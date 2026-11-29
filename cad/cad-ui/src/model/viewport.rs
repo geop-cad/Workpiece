@@ -172,10 +172,37 @@ pub(crate) fn shown(
     let ghost = |ghosts: &mut Drawing, world: &World, pose, hide: &Visibility| {
         ghosts.extend(scenes.draw(world, pose, Style::Ghost, hide));
     };
+    // A section of a part around the focused one (an assembly's, while one
+    // of its parts is edited) still cuts: found in the nearest part on the
+    // way that has it, as it cuts in that part, and moved into the
+    // focused part's own frame.
+    let around = |name: &str| {
+        located.contexts.iter().rev().find_map(|context| {
+            let built = engine.build(workspace, &context.part, None, &|_| true, cancel);
+            let cutting = built.ok()?.world.sections.get(name)?.clone();
+            Some(cutting.moved(located.pose.inverse() * context.pose))
+        })
+    };
+    let outer = display
+        .cut
+        .as_deref()
+        .filter(|_| !located.contexts.is_empty())
+        .and_then(around);
     for context in &located.contexts {
         let placing = context.steps;
         match engine.build(workspace, &context.part, None, &|i| i != placing, cancel) {
-            Ok(built) => ghost(&mut ghosts, &built.world, context.pose, &Visibility::ALL),
+            Ok(built) => {
+                // (Cut as the focused part is, by the same plane.)
+                let world = match &outer {
+                    Some(cutting) => super::display::Display {
+                        plane: Some(cutting.moved(context.pose.inverse() * located.pose)),
+                        ..super::display::Display::default()
+                    }
+                    .of(&built.world),
+                    None => built.world,
+                };
+                ghost(&mut ghosts, &world, context.pose, &Visibility::ALL);
+            }
             Err(e) => errors.push(format!("{e:#}")),
         }
     }
@@ -256,7 +283,22 @@ pub(crate) fn shown(
             cut: Some(id.to_owned()),
             ..display.clone()
         },
-        None => display.clone(),
+        // (A section the focused part does not have, but a part around
+        // it does: that one's plane, in this part's frame.)
+        None => match outer.filter(|_| {
+            display.plane.is_none()
+                && !display
+                    .cut
+                    .as_ref()
+                    .is_some_and(|name| after.sections.contains_key(name))
+        }) {
+            Some(cutting) => super::display::Display {
+                cut: None,
+                plane: Some(cutting),
+                ..display.clone()
+            },
+            None => display.clone(),
+        },
     };
     let named = display
         .cut

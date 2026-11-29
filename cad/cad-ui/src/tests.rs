@@ -4743,3 +4743,95 @@ fn a_part_its_mates_hold_drags_its_assembly_and_a_fixed_one_says_so() -> anyhow:
     assert!(said.contains("held by its mates"), "{said}");
     Ok(())
 }
+
+/// A section of an assembly keeps cutting while one of its parts is
+/// edited: the part, and the assembly around it, drawn cut by the same
+/// plane, seen from the part's own frame.
+#[test]
+fn an_assemblys_section_cuts_the_part_edited_in_it() -> anyhow::Result<()> {
+    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
+    use workpiece_ops_drawing::{Along, Section, SectionArgs};
+    let cube = |id: &str, long: f64| -> AnyOperation {
+        AddBox {
+            id: id.into(),
+            args: AddBoxArgs {
+                frame: Some(workpiece_core::Reference::datum("origin")),
+                size: [long, 2.0, 2.0].map(workpiece_core::Measure::new),
+            },
+        }
+        .into()
+    };
+    // A long bar, a plate placed 5 along x, and a section of the
+    // assembly across x at 5.5: through both.
+    let section: AnyOperation = Section {
+        id: "across".into(),
+        args: SectionArgs {
+            along: Along::Plane,
+            plane: Some(workpiece_core::Reference::frame_axis("origin", Axis::X)),
+            offset: workpiece_core::Measure::new(5.5),
+            ..SectionArgs::default()
+        },
+    }
+    .into();
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([
+        (
+            "asm".into(),
+            Part::new(vec![cube("bar", 20.0), place("plate1", "plate"), section])
+                .placing("plate1", &along(5.0)),
+        ),
+        (
+            "plate".into(),
+            Part {
+                program: vec![cube("slab", 2.0)],
+                ..Default::default()
+            },
+        ),
+    ]))));
+    m.update(Message::Open("asm".into()))?;
+    m.update(Message::SetDisplay(Display {
+        cut: Some("across".into()),
+        ..Display::default()
+    }))?;
+    let at_top = m.viewport.shown.cut.clone().expect("cut at the top");
+    // Into the plate: the same cut, where it is in the plate's frame.
+    m.update(Message::Focus(vec!["plate1".into()]))?;
+    let shown = &m.viewport.shown;
+    let inside = shown.cut.clone().expect("still cut, editing the plate");
+    let back = inside.moved(shown.pose);
+    assert!(
+        back.origin.distance(at_top.origin) < 1e-9,
+        "{back:?} {at_top:?}"
+    );
+    assert!(back.y.distance(at_top.y) < 1e-9);
+    assert_eq!(m.display.cut.as_deref(), Some("across"), "the choice stays");
+    // Drawn cut: the plate, and the assembly round it, reach less far
+    // along x than whole.
+    let reach = |d: &workpiece_rasterize::Drawing| {
+        let xs = d.items.iter().flat_map(|item| {
+            let pose = item.pose;
+            item.scene
+                .triangles
+                .triangles
+                .iter()
+                .flat_map(move |t| t.positions.map(|p| pose.transform_point(p.as_dvec3()).x))
+        });
+        xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
+        })
+    };
+    let (cut_scene, cut_ghosts) = (reach(&shown.scene), reach(&shown.ghosts));
+    m.update(Message::SetDisplay(Display::default()))?;
+    let shown = &m.viewport.shown;
+    assert!(shown.cut.is_none());
+    let (whole_scene, whole_ghosts) = (reach(&shown.scene), reach(&shown.ghosts));
+    let span = |r: (f64, f64)| r.1 - r.0;
+    assert!(
+        span(cut_scene) < span(whole_scene) - 0.4,
+        "{cut_scene:?} {whole_scene:?}"
+    );
+    assert!(
+        span(cut_ghosts) < span(whole_ghosts) - 0.4,
+        "{cut_ghosts:?} {whole_ghosts:?}"
+    );
+    Ok(())
+}

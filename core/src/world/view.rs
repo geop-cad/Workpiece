@@ -129,6 +129,19 @@ impl Cutting {
         self.x * left.x + self.y * left.y
     }
 
+    /// The same cut, its plane moved by `pose`: as it is seen from where
+    /// `pose` takes things (from a part placed in an assembly, say, into
+    /// the assembly).
+    #[must_use]
+    pub fn moved(&self, pose: crate::Pose) -> Self {
+        Self {
+            origin: pose.transform_point(self.origin),
+            x: pose.transform_vector(self.x),
+            y: pose.transform_vector(self.y),
+            ..self.clone()
+        }
+    }
+
     /// The same, the other side taken away.
     #[must_use]
     pub fn flipped(mut self) -> Self {
