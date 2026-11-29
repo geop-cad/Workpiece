@@ -142,6 +142,9 @@ pub enum Tone {
     Preview,
     /// Constraint badges.
     Badge,
+    /// Under what is selected: a wide pale band that sets it apart from
+    /// what is not, whatever color its own tone gives it.
+    Glow,
 }
 
 /// Something a canvas draws, in the plane's coordinates. Widths and sizes

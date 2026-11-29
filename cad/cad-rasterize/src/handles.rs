@@ -60,6 +60,7 @@ fn tone_color(tone: Tone) -> Color {
         Tone::Conflict => palette::CONFLICT,
         Tone::Preview => palette::PREVIEW,
         Tone::Badge => palette::BADGE,
+        Tone::Glow => palette::SELECTION_GLOW,
     }
 }
 
