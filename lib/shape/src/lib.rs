@@ -43,7 +43,9 @@ pub use blend::{
 };
 pub use bodies::Combine;
 pub use split::{halves, halves_by, section};
-pub use surface::{between, blended_sheet, faces_of, revolved, rounded, ruled, trimmed, whole};
+pub use surface::{
+    between, blended_sheet, faces_of, knitted, revolved, rounded, ruled, trimmed, whole,
+};
 pub use thick::{
     drafted, faces_moved, faces_offset, faces_placed, faces_to_plane, thicken, thickened,
 };

@@ -353,16 +353,19 @@ pub fn revolved(
     Ok(out)
 }
 
-/// All of `surface` as one face: bounded by its four sides. For a
-/// surface with four sides of its own: not one that closes on itself
-/// or comes to a point along a side.
+/// All of `surface` as one face, bounded by its four sides: each an
+/// edge of its own, or none where the side is one point (a pole: a
+/// sphere's, a cone's apex), or one edge with the side across from it
+/// where the two are the same curve (a seam: where a sphere or a
+/// cylinder closes on itself), walked both ways. A surface closed all
+/// round (a sphere, a torus) is a closed sheet: a solid as it is.
 pub fn whole(
     surface: &std::sync::Arc<workpiece_core::world::topo::NurbsSurface>,
     id: &str,
 ) -> anyhow::Result<Solid> {
     use std::sync::Arc;
     use workpiece_boolean::model::{Edge, Vertex};
-    use workpiece_core::math::Point2;
+    use workpiece_core::math::{Point2, Point3};
     use workpiece_core::world::topo::{Curve2, Curve3};
     let (p, q) = surface.degrees();
     let (nu, nv) = surface.counts();
@@ -374,8 +377,11 @@ pub fn whole(
             surface.weights()[i * nv + j],
         )
     };
-    // Its sides: along u at the first and the last v, along v at the
-    // first and the last u.
+    // Its sides, walked around it with the face on the left: along u
+    // at the first v (south), along v at the last u (east), back along
+    // u at the last v (north) and back along v at the first u (west).
+    // Each as its curve, which runs up its parameter, the corners it
+    // runs between, and its ends in (u, v).
     let along_u = |j: usize| -> anyhow::Result<Curve3> {
         let (points, weights): (Vec<_>, Vec<_>) = (0..nu).map(|i| at(i, j)).unzip();
         Ok(Curve3::new(p, ku.to_vec(), points, Some(weights))?)
@@ -384,45 +390,122 @@ pub fn whole(
         let (points, weights): (Vec<_>, Vec<_>) = (0..nv).map(|j| at(i, j)).unzip();
         Ok(Curve3::new(q, kv.to_vec(), points, Some(weights))?)
     };
+    let sides = [
+        (
+            along_u(0)?,
+            (u0, u1),
+            [0, 1],
+            [(u0, v0), (u1, v0)],
+            false,
+            "south",
+        ),
+        (
+            along_v(nu - 1)?,
+            (v0, v1),
+            [1, 2],
+            [(u1, v0), (u1, v1)],
+            false,
+            "east",
+        ),
+        (
+            along_u(nv - 1)?,
+            (u0, u1),
+            [3, 2],
+            [(u0, v1), (u1, v1)],
+            true,
+            "north",
+        ),
+        (
+            along_v(0)?,
+            (v0, v1),
+            [0, 3],
+            [(u0, v0), (u0, v1)],
+            true,
+            "west",
+        ),
+    ];
     let corners = [
         surface.point_at(u0, v0),
         surface.point_at(u1, v0),
         surface.point_at(u1, v1),
         surface.point_at(u0, v1),
     ];
-    let size = corners[0]
-        .distance(corners[2])
-        .max(corners[1].distance(corners[3]));
+    // How big it is: across the farthest of places spread over it.
+    let spread: Vec<Point3> = (0..=4)
+        .flat_map(|i| (0..=4).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let f = |k: i32, a: f64, b: f64| a + (b - a) * f64::from(k) / 4.0;
+            surface.point_at(f(i, u0, u1), f(j, v0, v1))
+        })
+        .collect();
+    let size = spread
+        .iter()
+        .flat_map(|a| spread.iter().map(move |b| a.distance(*b)))
+        .fold(0.0, f64::max);
+    ensure!(size > 0.0, "the surface is one point");
     let tolerance = size * 1e-9;
-    for k in 0..4 {
-        ensure!(
-            corners[k].distance(corners[(k + 1) % 4]) > tolerance * 16.0,
-            "the surface closes on itself or comes to a point: it has no four sides to go back to"
-        );
-    }
+    // Places along a side, from its start.
+    let on = |k: usize| {
+        let (curve, (a, b), ..) = &sides[k];
+        (0..=16)
+            .map(|n| curve.point_at(a + (b - a) * f64::from(n) / 16.0))
+            .collect::<Vec<_>>()
+    };
+    let same = |a: &[Point3], b: &[Point3]| {
+        a.iter()
+            .zip(b)
+            .all(|(x, y)| x.distance(*y) <= tolerance * 16.0)
+    };
+    let pole = |k: usize| {
+        let places = on(k);
+        places
+            .iter()
+            .all(|x| x.distance(places[0]) <= tolerance * 16.0)
+    };
+    let poles: [bool; 4] = std::array::from_fn(pole);
+    // A seam: two sides across from each other, the same all along,
+    // and not one point.
+    let seam_u = !poles[1] && same(&on(1), &on(3));
+    let seam_v = !poles[0] && same(&on(0), &on(2));
+    // The corners as vertices, those at one place one vertex.
     let mut out = Solid::default();
-    for point in corners {
-        out.vertices.push(Vertex {
-            point,
-            tolerance: tolerance * 4.0,
-            name: None,
-        });
+    let mut vertex = [0; 4];
+    for (k, point) in corners.into_iter().enumerate() {
+        let known = (0..k).find(|&m| corners[m].distance(point) <= tolerance * 16.0);
+        vertex[k] = match known {
+            Some(m) => vertex[m],
+            None => {
+                out.vertices.push(Vertex {
+                    point,
+                    tolerance: tolerance * 4.0,
+                    name: None,
+                });
+                out.vertices.len() - 1
+            }
+        };
     }
-    let sides = [
-        (along_u(0)?, (u0, u1), [0, 1], "south"),
-        (along_v(nu - 1)?, (v0, v1), [1, 2], "east"),
-        (along_u(nv - 1)?, (u0, u1), [3, 2], "north"),
-        (along_v(0)?, (v0, v1), [0, 3], "west"),
-    ];
-    for (curve, range, ends, name) in sides {
+    // The edges: one for each side that is not a pole, but one for both
+    // sides of a seam (the east's, or the south's).
+    let mut edge_of = [None; 4];
+    for (k, (curve, range, ends, _, _, name)) in sides.iter().enumerate() {
+        if poles[k] || (k == 3 && seam_u) || (k == 2 && seam_v) {
+            continue;
+        }
         out.edges.push(Edge {
-            curve: Arc::new(curve),
-            range,
-            ends,
+            curve: Arc::new(curve.clone()),
+            range: *range,
+            ends: ends.map(|c| vertex[c]),
             tolerance,
             name: Some(format!("{id}/{name}")),
             also: Vec::new(),
         });
+        edge_of[k] = Some(out.edges.len() - 1);
+    }
+    if seam_u {
+        edge_of[3] = edge_of[1];
+    }
+    if seam_v {
+        edge_of[2] = edge_of[0];
     }
     let line =
         |from: (f64, f64), to: (f64, f64), range: (f64, f64)| -> anyhow::Result<Arc<Curve2>> {
@@ -433,16 +516,35 @@ pub fn whole(
                 None,
             )?))
         };
-    let step = |edge, reversed, pcurve| Use {
-        walk: Walk::Edge { edge, reversed },
-        pcurve,
-    };
-    let walk = vec![
-        step(0, false, line((u0, v0), (u1, v0), (u0, u1))?),
-        step(1, false, line((u1, v0), (u1, v1), (v0, v1))?),
-        step(2, true, line((u0, v1), (u1, v1), (u0, u1))?),
-        step(3, true, line((u0, v0), (u0, v1), (v0, v1))?),
-    ];
+    let mut walk = Vec::new();
+    for (k, (_, range, ends, [from, to], reversed, _)) in sides.iter().enumerate() {
+        match edge_of[k] {
+            Some(edge) => walk.push(Use {
+                walk: Walk::Edge {
+                    edge,
+                    reversed: *reversed,
+                },
+                pcurve: line(*from, *to, *range)?,
+            }),
+            None => {
+                // (Walked the way the loop goes: from the side's end,
+                // where it is walked back.)
+                let (a, b) = if *reversed {
+                    (*to, *from)
+                } else {
+                    (*from, *to)
+                };
+                let pcurve = Curve2::line(Point2::new(a.0, a.1), Point2::new(b.0, b.1))?;
+                walk.push(Use {
+                    walk: Walk::Pole {
+                        vertex: vertex[ends[0]],
+                        range: pcurve.domain(),
+                    },
+                    pcurve: Arc::new(pcurve),
+                });
+            }
+        }
+    }
     out.faces.push(Face {
         surface: surface.clone(),
         outward: true,
@@ -453,6 +555,33 @@ pub fn whole(
         smooth: Vec::new(),
     });
     Ok(out)
+}
+
+/// The faces of `sheets` sewn into one solid, named `id`: where their
+/// edges lie on each other (to a millionth of their size) they become
+/// one, and the faces face out of what they enclose. Refused where an
+/// edge is left free: the faces do not close around a solid.
+pub fn knitted(sheets: &[Solid], id: &str) -> anyhow::Result<Solid> {
+    let size = sheets
+        .iter()
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let (lo, hi) = s.extent();
+            hi - lo
+        })
+        .fold(0.0, |most: f64, d| most.max(d.length()));
+    ensure!(size > 0.0, "there are no faces to sew");
+    let (mut solid, closed) = workpiece_boolean::stitched(sheets, size * 1e-6)?;
+    ensure!(
+        closed,
+        "the faces do not close around a solid: some of their edges meet no other face"
+    );
+    for (k, face) in solid.faces.iter_mut().enumerate() {
+        if face.name.is_none() {
+            face.name = Some(format!("{id}/f{k}"));
+        }
+    }
+    Ok(solid)
 }
 
 /// The surface between four curves that meet end to end around it

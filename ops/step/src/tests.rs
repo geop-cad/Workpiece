@@ -808,3 +808,106 @@ fn a_step_file_by_hand() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// A napkin ring whose ball has its poles on the ring's rims: a ball of
+/// radius 5 turned so that its axis runs to (3, 0, 4), bored through
+/// along z by a cylinder of radius 3. Its sphere is written with poles
+/// off every edge of its face (the face's loops would run through them,
+/// and a reader following them on the sphere's parameters is lost
+/// there), and the file reads back as the ring.
+#[test]
+fn a_sphere_is_written_with_its_poles_off_its_edges() -> anyhow::Result<()> {
+    use workpiece_boolean::{Op, combine, read};
+    use workpiece_core::math::{Point3, rotation_y};
+    use workpiece_core::world::{Datum, DatumFrame};
+    use workpiece_core::{Measure, Pose, Reference};
+    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs};
+    let mut b = Standalone::new();
+    let mut frame = |name: &str, pose: Pose| -> anyhow::Result<_> {
+        b.world
+            .datums
+            .insert(name.to_owned(), Datum::Frame(DatumFrame::from_pose(pose)?));
+        Ok(Reference::datum(name))
+    };
+    // (Turned about y so that z goes to (0.6, 0, 0.8).)
+    let turn = rotation_y(libm::atan2(0.6, 0.8));
+    let ball_at = frame(
+        "ball-frame",
+        Pose::from_rotation_translation(turn, Point3::ZERO),
+    )?;
+    let bore_at = frame(
+        "bore-frame",
+        Pose::from_rotation_translation(rotation_y(0.0), Point3::new(0.0, 0.0, -6.0)),
+    )?;
+    AddSphere {
+        id: "ball".into(),
+        args: AddSphereArgs {
+            frame: Some(ball_at),
+            radius: Measure::new(5.0),
+        },
+    }
+    .apply(&mut b)?;
+    AddCylinder {
+        id: "bore".into(),
+        args: AddCylinderArgs {
+            frame: Some(bore_at),
+            radius: Measure::new(3.0),
+            height: Measure::new(12.0),
+        },
+    }
+    .apply(&mut b)?;
+    let topo = &b.world.topo;
+    let solid = |name: &str| read(topo, topo.resolve(name).expect("a body"));
+    let ring = combine(Op::Cut, &solid("ball")?, &solid("bore")?)?.solid;
+    // A napkin ring of height 8: πh³/6.
+    let volume = PI * 512.0 / 6.0;
+    assert!((measure(&ring).volume / volume - 1.0).abs() < 1e-9);
+    let bodies = [("ring".to_owned(), ring)];
+    let text = crate::export("ring", &bodies, workpiece_core::Unit::Millimetre)?;
+    // The instances of the file, by number.
+    let line = |n: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(&format!("{n}=")))
+            .unwrap_or_else(|| panic!("no {n}"))
+            .to_owned()
+    };
+    let numbers = |l: &str| -> Vec<f64> {
+        let inner = &l[l.rfind('(').expect("a list") + 1..l.find(')').expect("a list")];
+        inner
+            .split(',')
+            .map(|x| x.parse().expect("a number"))
+            .collect()
+    };
+    let refs = |l: &str| -> Vec<String> {
+        l.split([',', ')', '('])
+            .filter(|x| x.starts_with('#'))
+            .map(str::to_owned)
+            .collect()
+    };
+    let sphere = text
+        .lines()
+        .find(|l| l.contains("SPHERICAL_SURFACE"))
+        .expect("a sphere");
+    let placed = line(&refs(sphere)[1]);
+    let [at, axis, _] = &refs(&placed)[..] else {
+        panic!("{placed}");
+    };
+    let centre = Point3::from_slice(&numbers(&line(at)));
+    let axis = Point3::from_slice(&numbers(&line(axis)));
+    let vertices: Vec<Point3> = text
+        .lines()
+        .filter(|l| l.contains("VERTEX_POINT"))
+        .map(|l| Point3::from_slice(&numbers(&line(refs(l).last().expect("a point")))))
+        .collect();
+    assert!(!vertices.is_empty());
+    for pole in [centre + axis * 5.0, centre - axis * 5.0] {
+        for v in &vertices {
+            assert!(v.distance(pole) > 0.1, "a pole {pole} at the vertex {v}");
+        }
+    }
+    let back = import(text.as_bytes())?;
+    assert!(back.refused.is_empty(), "{:?}", back.refused);
+    let m = measure(&back.bodies[0].solid);
+    assert!((m.volume / volume - 1.0).abs() < 1e-9, "{}", m.volume);
+    Ok(())
+}

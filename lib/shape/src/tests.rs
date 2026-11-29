@@ -495,3 +495,140 @@ fn a_sharp_tailed_wing_is_rounded_all_round_and_its_tip_refused_when_too_large()
     );
     Ok(())
 }
+
+/// The unit circle about z as a rational quadratic: its nine control
+/// points with their weights, on the knots `CIRCLE_KNOTS`.
+fn circle() -> [(f64, f64, f64); 9] {
+    let w = std::f64::consts::FRAC_1_SQRT_2;
+    [
+        (1.0, 0.0, 1.0),
+        (1.0, 1.0, w),
+        (0.0, 1.0, 1.0),
+        (-1.0, 1.0, w),
+        (-1.0, 0.0, 1.0),
+        (-1.0, -1.0, w),
+        (0.0, -1.0, 1.0),
+        (1.0, -1.0, w),
+        (1.0, 0.0, 1.0),
+    ]
+}
+
+const CIRCLE_KNOTS: [f64; 12] = [
+    0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+];
+
+/// The whole of the biquadratic NURBS sphere — closed on its seam and
+/// at its two poles — is one face that closes on itself: sewn, the ball.
+#[test]
+fn a_whole_sphere_surface_knits_into_its_ball() -> anyhow::Result<()> {
+    use std::f64::consts::{FRAC_1_SQRT_2, PI};
+    use workpiece_core::world::topo::NurbsSurface;
+    let w = FRAC_1_SQRT_2;
+    let meridian = [
+        (0.0, -5.0, 1.0),
+        (5.0, -5.0, w),
+        (5.0, 0.0, 1.0),
+        (5.0, 5.0, w),
+        (0.0, 5.0, 1.0),
+    ];
+    let (mut points, mut weights) = (Vec::new(), Vec::new());
+    for (cx, cy, wc) in circle() {
+        for (rho, z, wm) in meridian {
+            points.push(Point3::new(rho * cx, rho * cy, z));
+            weights.push(wc * wm);
+        }
+    }
+    let surface = NurbsSurface::new(
+        2,
+        2,
+        CIRCLE_KNOTS.to_vec(),
+        vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+        9,
+        5,
+        points,
+        Some(weights),
+    )?;
+    let face = crate::whole(&std::sync::Arc::new(surface), "ball")?;
+    // One edge, the seam, and two vertices, the poles.
+    assert_eq!((face.edges.len(), face.vertices.len()), (1, 2));
+    let ball = crate::knitted(&[face], "ball")?;
+    let m = measure(&ball);
+    assert!(
+        (m.volume / (4.0 / 3.0 * PI * 125.0) - 1.0).abs() < 1e-9,
+        "{}",
+        m.volume
+    );
+    assert!(
+        (m.area / (4.0 * PI * 25.0) - 1.0).abs() < 1e-9,
+        "{}",
+        m.area
+    );
+    Ok(())
+}
+
+/// A cone's side as one NURBS face, closed on its seam and coming to a
+/// point at its apex, and the flat disk over its one free edge, the
+/// base circle, sew into the cone; the side alone does not close.
+#[test]
+fn a_cone_side_and_its_base_knit_into_the_cone() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    use workpiece_core::world::topo::NurbsSurface;
+    let apex = Point3::new(0.0, 0.0, 10.0);
+    let (mut points, mut weights) = (Vec::new(), Vec::new());
+    for (cx, cy, w) in circle() {
+        points.extend([Point3::new(5.0 * cx, 5.0 * cy, 0.0), apex]);
+        weights.extend([w, w]);
+    }
+    let surface = NurbsSurface::new(
+        2,
+        1,
+        CIRCLE_KNOTS.to_vec(),
+        vec![0.0, 0.0, 1.0, 1.0],
+        9,
+        2,
+        points,
+        Some(weights),
+    )?;
+    let side = crate::whole(&std::sync::Arc::new(surface), "side")?;
+    // The seam and the base circle; the foot of the seam and the apex.
+    assert_eq!((side.edges.len(), side.vertices.len()), (2, 2));
+    assert!(crate::knitted(std::slice::from_ref(&side), "cone").is_err());
+    let rim = side
+        .edges
+        .iter()
+        .find(|e| e.ends[0] == e.ends[1])
+        .expect("a closed edge");
+    let base = crate::fill::Side {
+        curve: rim.curve.clone(),
+        range: rim.range,
+        across: None,
+        name: None,
+    };
+    let disk = crate::fill::flat_over(&[base], "base")?.expect("a flat circle");
+    let cone = crate::knitted(&[side, disk], "cone")?;
+    let m = measure(&cone);
+    assert!(
+        (m.volume / (PI * 25.0 * 10.0 / 3.0) - 1.0).abs() < 1e-9,
+        "{}",
+        m.volume
+    );
+    let area = PI * 25.0 + PI * 5.0 * 125f64.sqrt();
+    assert!((m.area / area - 1.0).abs() < 1e-9, "{}", m.area);
+    Ok(())
+}
+
+/// A surface with four sides of its own is still bounded by four edges.
+#[test]
+fn a_patch_has_four_edges() -> anyhow::Result<()> {
+    use workpiece_core::world::topo::NurbsSurface;
+    let patch = NurbsSurface::bilinear(
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(10.0, 0.0, 1.0),
+        Point3::new(0.0, 10.0, 2.0),
+        Point3::new(10.0, 10.0, 0.0),
+    )?;
+    let sheet = crate::whole(&std::sync::Arc::new(patch), "patch")?;
+    assert_eq!((sheet.edges.len(), sheet.vertices.len()), (4, 4));
+    assert!(crate::knitted(&[sheet], "patch").is_err());
+    Ok(())
+}

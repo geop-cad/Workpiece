@@ -142,8 +142,8 @@ impl Writer {
     /// what another system knows best — or, being none of them, as the
     /// B-spline it is here. The second value says whether what is
     /// written faces the other way than `surface`'s own normal.
-    fn surface(&mut self, surface: &NurbsSurface) -> (u32, bool) {
-        let Some(known) = known(surface) else {
+    fn surface(&mut self, surface: &NurbsSurface, known: Option<Known>) -> (u32, bool) {
+        let Some(known) = known else {
             return (self.spline(surface), false);
         };
         let place = |w: &mut Writer, at: Point3, axis: Point3, across: Point3| {
@@ -246,7 +246,8 @@ impl Writer {
         let mut made = Vec::new();
         for &f in faces {
             let face: &Face = &solid.faces[f];
-            let (surface, turned) = self.surface(&face.surface);
+            let known = known(&face.surface).map(|k| steered(k, solid, face));
+            let (surface, turned) = self.surface(&face.surface, known);
             // Whether the face's own normal is the surface's: out of
             // the material — or, around a hollow, into it (the shell is
             // then used turned around).
@@ -612,6 +613,172 @@ fn ring(surface: &NurbsSurface, seen: &[(Point3, Point3)], within: f64) -> Optio
             inward: minor < 0.0,
         })
     })
+}
+
+/// `known` with, for a sphere, an axis whose poles are off the edges of
+/// `face`, where the surface's own has a pole on one: the sphere is the
+/// same whatever its axis, and the file gives its edges by their curves
+/// in space alone, but a reader follows a face's loops on the sphere's
+/// parameters, and one through a pole there leaves the face's region
+/// unsettled. Where the face has a seam (an edge both ways along its
+/// loop) the axis stays in the seam's plane and the seam on its
+/// meridian, as the sphere's own seam; a face with none keeps its axis.
+fn steered(known: Known, solid: &Solid, face: &Face) -> Known {
+    let Known::Ball {
+        at,
+        axis,
+        radius,
+        inward,
+        ..
+    } = known
+    else {
+        return known;
+    };
+    // The face's edges, each with how many times its loops walk it.
+    let mut walked: BTreeMap<usize, usize> = BTreeMap::new();
+    for walk in &face.loops {
+        for step in walk {
+            if let Walk::Edge { edge, .. } = step.walk {
+                *walked.entry(edge).or_default() += 1;
+            }
+        }
+    }
+    // Places along them, as directions from the centre.
+    let along = |e: usize| {
+        let edge = &solid.edges[e];
+        let (t0, t1) = edge.range;
+        (0..=32).filter_map(move |k| {
+            let t = t0 + (t1 - t0) * f64::from(k) / 32.0;
+            (edge.point(t) - at).try_normalize()
+        })
+    };
+    let places: Vec<Point3> = walked.keys().flat_map(|&e| along(e)).collect();
+    // How near either pole of `axis` comes to the face's edges, as the
+    // chord between unit directions.
+    let nearest = |axis: Point3| {
+        places
+            .iter()
+            .map(|p| p.distance(axis).min(p.distance(-axis)))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let ball = |axis: Point3, across: Point3| Known::Ball {
+        at,
+        axis,
+        across,
+        radius,
+        inward,
+    };
+    if nearest(axis) > 1e-3 {
+        return known;
+    }
+    let seams: Vec<usize> = walked
+        .iter()
+        .filter(|&(_, &n)| n >= 2)
+        .map(|(&e, _)| e)
+        .collect();
+    let [seam] = seams[..] else {
+        return if seams.is_empty() {
+            unwound(solid, face, at, &nearest, axis)
+                .map_or(known, |(axis, across)| ball(axis, across))
+        } else {
+            known
+        };
+    };
+    // The seam's great circle: its plane, through the centre.
+    let on: Vec<Point3> = along(seam).collect();
+    let (Some(first), Some(middle)) = (on.first(), on.get(on.len() / 2)) else {
+        return known;
+    };
+    let Some(normal) = first.cross(*middle).try_normalize() else {
+        return known;
+    };
+    if on.iter().any(|p| p.dot(normal).abs() > 1e-9) {
+        return known;
+    }
+    // The axis in that plane farthest from every edge, a degree at a
+    // time round it; the seam on the meridian `across` points to.
+    let (e1, e2) = (*first, normal.cross(*first));
+    let best = (0..360)
+        .map(|k| {
+            let angle = f64::from(k).to_radians();
+            e1 * libm::cos(angle) + e2 * libm::sin(angle)
+        })
+        .max_by(|a, b| nearest(*a).total_cmp(&nearest(*b)))
+        .unwrap_or(axis);
+    if nearest(best) <= nearest(axis) {
+        return known;
+    }
+    match middle.reject_from_normalized(best).try_normalize() {
+        Some(across) => ball(best, across),
+        None => known,
+    }
+}
+
+/// For a sphere face with no seam: of directions all over the sphere,
+/// the axis through `at`, its centre, farther from the face's edges than
+/// `axis` and farthest,
+/// that none of the face's loops winds around (`nearest` says how near
+/// a direction's poles come to the edges); with a direction across it.
+fn unwound(
+    solid: &Solid,
+    face: &Face,
+    at: Point3,
+    nearest: &dyn Fn(Point3) -> f64,
+    axis: Point3,
+) -> Option<(Point3, Point3)> {
+    // Each loop as places along it in turn.
+    let loops: Vec<Vec<Point3>> = face
+        .loops
+        .iter()
+        .map(|walk| {
+            let mut places = Vec::new();
+            for step in walk {
+                if let Walk::Edge { edge, reversed } = step.walk {
+                    let edge = &solid.edges[edge];
+                    let (t0, t1) = edge.range;
+                    for k in 0..32 {
+                        let f = f64::from(k) / 32.0;
+                        let f = if reversed { 1.0 - f } else { f };
+                        places.push(edge.point(t0 + (t1 - t0) * f));
+                    }
+                }
+            }
+            places
+        })
+        .collect();
+    // How many times a loop goes around `axis`.
+    let winds = |axis: Point3, places: &[Point3]| {
+        let (e1, e2) = axis.any_orthonormal_pair();
+        let angle = |p: Point3| {
+            let d = p - at;
+            libm::atan2(d.dot(e2), d.dot(e1))
+        };
+        let mut turned = 0.0;
+        for k in 0..places.len() {
+            let (a, b) = (angle(places[k]), angle(places[(k + 1) % places.len()]));
+            let mut d = b - a;
+            while d > std::f64::consts::PI {
+                d -= std::f64::consts::TAU;
+            }
+            while d < -std::f64::consts::PI {
+                d += std::f64::consts::TAU;
+            }
+            turned += d;
+        }
+        (turned / std::f64::consts::TAU).round() as i64
+    };
+    // Directions spread evenly over the sphere (a Fibonacci lattice).
+    let golden = std::f64::consts::PI * (3.0 - libm::sqrt(5.0));
+    let best = (0..2000)
+        .map(|k| {
+            let z = 1.0 - (f64::from(k) + 0.5) / 1000.0;
+            let r = libm::sqrt((1.0 - z * z).max(0.0));
+            let a = golden * f64::from(k);
+            Point3::new(r * libm::cos(a), r * libm::sin(a), z)
+        })
+        .filter(|&d| loops.iter().all(|l| winds(d, l) == 0))
+        .max_by(|a, b| nearest(*a).total_cmp(&nearest(*b)))?;
+    (nearest(best) > nearest(axis)).then(|| (best, best.any_orthonormal_vector()))
 }
 
 /// What `surface` is, if it is a plane, a cylinder, a cone or a sphere:

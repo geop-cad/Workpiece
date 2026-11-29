@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `workpiece_shape::knitted`: faces sewn into a solid, refused where they do not close. `workpiece_shape::whole` takes surfaces that close on themselves or come to a point: a seam is one edge walked both ways, a pole no edge at all, so the whole NURBS sphere is one face that closes, and a cone's side and the disk under it sew into the cone.
+
+### Fixed
+- STEP export of a sphere whose pole lies on an edge of its face (a ball bored so its rims pass through its poles, a cylinder tangent inside a ball): the file gave the sphere its own axis, and readers following the face's loops through the pole read the wrong region. The sphere is now written with an axis whose poles are off the face's edges.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
