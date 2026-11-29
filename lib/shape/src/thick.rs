@@ -1897,6 +1897,56 @@ fn slab_between(
     Ok(out)
 }
 
+/// A face's slab run on past its creases, cut back where it runs past
+/// the plane the face across each crease is moved to (by `side`): its
+/// end is square to the face itself, which is that plane only where the
+/// crease is square. Only flat faces across a crease are cut so.
+fn mitred(
+    mut piece: Solid,
+    solid: &Solid,
+    face: usize,
+    creases: &[usize],
+    faces_of: &[Vec<usize>],
+    side: f64,
+) -> anyhow::Result<Solid> {
+    for &e in creases {
+        let Some(&other) = faces_of[e].iter().find(|&&g| g != face) else {
+            continue;
+        };
+        let Some((at, out)) = flat_out(solid, other, e) else {
+            continue;
+        };
+        let moved = at + out * side;
+        let [beyond, kept] = crate::halves(&piece, moved, out * side.signum())?;
+        if !beyond.is_empty() && !kept.is_empty() {
+            piece = kept;
+        }
+    }
+    Ok(piece)
+}
+
+/// Where face `face` of `solid` meets its edge `edge` halfway along it,
+/// and the face's outward normal, if the face is flat.
+fn flat_out(solid: &Solid, face: usize, edge: usize) -> Option<(Point3, Point3)> {
+    let f = &solid.faces[face];
+    let ((u0, u1), (v0, v1)) = f.surface.domain();
+    let n0 = normal(&f.surface, Point2::new(u0, v0));
+    let flat = [
+        (u1, v0),
+        (u0, v1),
+        (u1, v1),
+        ((u0 + u1) / 2.0, (v0 + v1) / 2.0),
+    ]
+    .iter()
+    .all(|&(u, v)| normal(&f.surface, Point2::new(u, v)).distance(n0) < 1e-9);
+    if !flat {
+        return None;
+    }
+    let e = &solid.edges[edge];
+    let at = e.point(e.middle());
+    Some((at, if f.outward { n0 } else { -n0 }))
+}
+
 /// How the two faces along edge `edge` of `solid` meet, halfway along
 /// it: the angle the body fills between them (less than a half turn at
 /// an outside edge, more at an inside one), or `None` where the edge is
@@ -3731,7 +3781,9 @@ pub fn thicken(
                     .filter(|p| across.contains(&p.0))
                     .copied()
                     .collect();
-                run_on(solid, f, &far).and_then(|wider| through(&wider, 0))
+                run_on(solid, f, &far)
+                    .and_then(|wider| through(&wider, 0))
+                    .and_then(|piece| mitred(piece, solid, f, &across, &faces_of, side))
             } else {
                 through(solid, f)
             };
