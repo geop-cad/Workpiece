@@ -70,8 +70,8 @@ pub enum Shape {
         /// The size.
         size: f64,
         /// The size at the edge's end, where it is not the same all
-        /// along: it grows evenly from `size` at the edge's start.
-        /// Only along straight edges between flat faces.
+        /// along: it grows evenly from `size` at the edge's start, by
+        /// the length along the edge.
         until: Option<f64>,
         /// How the section runs.
         section: Section,
@@ -2031,8 +2031,11 @@ fn blend_found(
     size: f64,
 ) -> anyhow::Result<Solid> {
     let reach = shape.reach();
-    // Whether a round is not of one size all along.
-    let grows = matches!(shape, Shape::Fillet { until: Some(_), .. });
+    // Whether a blend is not of one size all along.
+    let grows = matches!(
+        shape,
+        Shape::Fillet { until: Some(_), .. } | Shape::Chamfer { until: Some(_), .. }
+    );
     // Small beside the blend, so that the tool stays by its edge.
     let margin = (reach * 0.25).min(size * 0.01);
     let called = |edge: usize| called(solid, edge);
@@ -2390,6 +2393,15 @@ fn blend_found(
                 None => 0.0,
             });
             if inset.iter().any(|i| i.is_infinite()) {
+                continue;
+            }
+            // (Nothing is left of it between the patches of the corners
+            // at its two ends: they meet, and close it between them.)
+            let long: f64 = pieces.iter().map(|&(j, _)| found[j].1.length).sum();
+            if !*closed
+                && inset.iter().all(|i| *i > 0.0)
+                && inset[0] + inset[1] >= long - size * 1e-9
+            {
                 continue;
             }
             // Where it meets another blend at an angle (or itself, an
@@ -3592,6 +3604,154 @@ mod tests {
             placer.side(on_ball, 1e-7),
             Some(workpiece_boolean::Side::On)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_that_comes_to_nothing_at_a_corner_is_a_cone() -> anyhow::Result<()> {
+        // A cube's edge rounded by a radius that shrinks evenly from 2
+        // at the bottom to nothing at the top: what is taken is the
+        // corner outside the quarter circle, (1 − π/4)r², all along.
+        let solid = cuboid(
+            "box",
+            Point3::ZERO,
+            [Point3::X, Point3::Y, Point3::Z],
+            [10.0; 3],
+        )?;
+        let edges = edges_at(&solid, &[Point3::new(10.0, 10.0, 5.0)]);
+        let e = &solid.edges[edges[0]];
+        let up = e.point(e.range.0).z < 5.0;
+        let (from, to) = if up { (2.0, 0.0) } else { (0.0, 2.0) };
+        let shape = Shape::Fillet {
+            by: By::Radius,
+            size: from,
+            until: Some(to),
+            section: Section::Circular,
+            rho: 0.5,
+        };
+        let made = blend_solid(&solid, "fillet", &edges, &shape, true)?;
+        let volume = measure(&made).volume;
+        let wanted = 1000.0 - (1.0 - PI / 4.0) * 40.0 / 3.0;
+        assert!((volume - wanted).abs() < 1e-9, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_along_a_rim_grows_by_its_length() -> anyhow::Result<()> {
+        // A half disk of radius 5 stood 6 high, its top rim rounded by
+        // a radius that grows evenly round it from 1 to 2: each section
+        // takes (1 − π/4)r², about the axis at 5 − (its centroid's
+        // way in).
+        let solid = prism_turns(
+            &[Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0)],
+            &[(1, Point2::ZERO, true)],
+            (0.0, 6.0),
+        );
+        let edges = edges_at(&solid, &[Point3::new(0.0, 5.0, 6.0)]);
+        let shape = |from: f64, to: f64| Shape::Fillet {
+            by: By::Radius,
+            size: from,
+            until: Some(to),
+            section: Section::Circular,
+            rho: 0.5,
+        };
+        let made = blend_solid(&solid, "fillet", &edges, &shape(1.0, 2.0), true)?;
+        // ∫r²dφ = 7π/3 and ∫r³dφ = 15π/4, φ round the half.
+        let taken =
+            5.0 * (1.0 - PI / 4.0) * 7.0 * PI / 3.0 - (5.0 / 6.0 - PI / 4.0) * 15.0 * PI / 4.0;
+        let volume = measure(&made).volume;
+        let wanted = 75.0 * PI - taken;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        // A chamfer grows alike: each section takes d²/2.
+        let flat = Shape::Chamfer {
+            first: 1.0,
+            second: 1.0,
+            angle: None,
+            until: Some([2.0, 2.0]),
+        };
+        let made = blend_solid(&solid, "chamfer", &edges, &flat, true)?;
+        let taken = 5.0 / 2.0 * 7.0 * PI / 3.0 - 15.0 * PI / 4.0 / 6.0;
+        let volume = measure(&made).volume;
+        let wanted = 75.0 * PI - taken;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_plate_rounded_by_half_its_thickness_is_rounded_full() -> anyhow::Result<()> {
+        // A plate 40 by 30, 6 thick, every edge rounded by 3: the top's
+        // and the bottom's rounds meet along the middle of each side,
+        // and at each corner the balls of the top's and the bottom's
+        // corners are one, so nothing is left of the upright edges.
+        // What is left is the rectangle 34 by 24 grown by 3.
+        let solid = cuboid(
+            "plate",
+            Point3::ZERO,
+            [Point3::X, Point3::Y, Point3::Z],
+            [40.0, 30.0, 6.0],
+        )?;
+        let edges: Vec<usize> = (0..solid.edges.len()).collect();
+        let made = blend_solid(&solid, "fillet", &edges, &round(3.0), true)?;
+        let volume = measure(&made).volume;
+        let wanted = 34.0 * 24.0 * 6.0 + 116.0 * PI * 9.0 / 2.0 + 4.0 / 3.0 * PI * 27.0;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_pocket_s_floor_is_rounded_a_face_along_each_edge() -> anyhow::Result<()> {
+        // A pocket 50 by 30 with its corners rounded by 4, 10 deep in a
+        // block, its floor's rim rounded by 4: along each side a quarter
+        // cylinder, and at each corner, where the round is as tight as
+        // the corner, an eighth of a ball — each a face of its own.
+        let block = cuboid(
+            "block",
+            Point3::new(-40.0, -30.0, 0.0),
+            [Point3::X, Point3::Y, Point3::Z],
+            [80.0, 60.0, 16.0],
+        )?;
+        let p = Point2::new;
+        let corners = [
+            p(-21.0, -15.0),
+            p(21.0, -15.0),
+            p(25.0, -11.0),
+            p(25.0, 11.0),
+            p(21.0, 15.0),
+            p(-21.0, 15.0),
+            p(-25.0, 11.0),
+            p(-25.0, -11.0),
+        ];
+        let arcs = [
+            (1, p(21.0, -11.0), true),
+            (3, p(21.0, 11.0), true),
+            (5, p(-21.0, 11.0), true),
+            (7, p(-21.0, -11.0), true),
+        ];
+        let pocket = prism_turns(&corners, &arcs, (6.0, 17.0));
+        let pocketed = combine(Op::Cut, &block, &pocket)?.solid;
+        let floor: Vec<usize> = (0..pocketed.edges.len())
+            .filter(|&e| {
+                let m = pocketed.edges[e].point(pocketed.edges[e].middle());
+                (m.z - 6.0).abs() < 1e-9 && m.x.abs() < 30.0 && m.y.abs() < 20.0
+            })
+            .collect();
+        assert_eq!(floor.len(), 8);
+        let made = blend_solid(&pocketed, "fillet", &floor, &round(4.0), true)?;
+        let rounds: Vec<&str> = made
+            .faces
+            .iter()
+            .filter_map(|f| f.name.as_deref())
+            .filter(|n| n.starts_with("fillet/") && n.contains("side/e0"))
+            .collect();
+        let volume = measure(&made).volume;
+        let pocket_volume = (1500.0 - 64.0 + 16.0 * PI) * 10.0;
+        // Along the sides, (1 − π/4)r² of the corner filled; at each
+        // corner a quarter of the cylinder less a quarter of the ball's
+        // lower half.
+        let filled = 128.0 * 16.0 * (1.0 - PI / 4.0) + 4.0 * 16.0 * PI / 3.0;
+        let wanted = 80.0 * 60.0 * 16.0 - pocket_volume + filled;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        assert_eq!(rounds.len(), 8, "{rounds:?}");
         Ok(())
     }
 

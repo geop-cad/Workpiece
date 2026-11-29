@@ -2073,6 +2073,7 @@ pub fn tube(solid: &Solid, edge: usize, radius: f64, id: &str) -> anyhow::Result
         rings,
         closed,
         tolerance: (size * 1e-9).max(1e-9),
+        joints: Vec::new(),
     };
     let mut scratch = workpiece_core::world::topo::Topo::new();
     let body = sweep::loft(&mut scratch, id, &loft)?;

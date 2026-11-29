@@ -253,6 +253,7 @@ pub fn carried(
         rings,
         closed: around,
         tolerance: (size * 1e-9).max(1e-9),
+        joints: Vec::new(),
     };
     let mut scratch = Topo::new();
     let body = sweep::loft(&mut scratch, id, &loft)?;
@@ -1402,6 +1403,7 @@ fn lofted(
         rings,
         closed: false,
         tolerance: tolerance.max(1e-9),
+        joints: Vec::new(),
     };
     let mut scratch = Topo::new();
     let body = sweep::loft(&mut scratch, id, &loft)?;
