@@ -163,7 +163,7 @@ fn growing(from: f64, to: f64) -> BlendShape {
 }
 
 fn flat(first: f64, second: f64) -> BlendShape {
-    BlendShape::Chamfer { first, second }
+    BlendShape::chamfer(first, second)
 }
 
 /// `solid` with its edges `edges` blended: refused where the kernel

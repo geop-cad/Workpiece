@@ -1182,6 +1182,31 @@ pub struct Loft {
     pub closed: bool,
     /// How far the surfaces may be from what they stand for.
     pub tolerance: f64,
+    /// Control sections (by their place in `rings`) the sweep passes
+    /// through, its knot there as many times as its degree, where the
+    /// first side is cut across into faces of their own, each its own
+    /// piece of the surface: a blend along a chain of edges, a face
+    /// along each edge.
+    pub joints: Vec<usize>,
+}
+
+fn uv_of(u: f64, v: f64) -> Point2 {
+    Point2::new(u, v)
+}
+
+/// The use of one piece of a corner's rail ([`loft`]) in a side's
+/// outline, at `u`: along the sweep's way (`forward`) or back.
+fn rail_piece(
+    maker: &mut Maker<'_>,
+    (edge, from, _, va, vb): (Option<EdgeId>, VertexId, VertexId, f64, f64),
+    u: f64,
+    forward: bool,
+) -> anyhow::Result<CoedgeId> {
+    match edge {
+        Some(edge) => maker.coedge(edge, forward, uv_of(u, va), uv_of(u, vb)),
+        None if forward => maker.pole(from, uv_of(u, va), uv_of(u, vb)),
+        None => maker.pole(from, uv_of(u, vb), uv_of(u, va)),
+    }
 }
 
 fn point_of(h: [f64; 4]) -> (Point3, f64) {
@@ -1496,23 +1521,144 @@ pub fn loft(topo: &mut Topo, id: &str, loft: &Loft) -> anyhow::Result<BodyId> {
         ends[0].push(first);
         ends[1].push(last);
     }
-    let mut rails = Vec::new();
+    // Where the first side is cut across: the sections there (not at
+    // either end, nor where that side is one point).
+    let joints: Vec<usize> = {
+        let mut joints: Vec<usize> = loft
+            .joints
+            .iter()
+            .copied()
+            .filter(|&j| j > 0 && j + 1 < n)
+            .filter(|&j| {
+                along[j + 1..=j + loft.degree]
+                    .iter()
+                    .all(|k| *k == along[j + 1])
+            })
+            .collect();
+        joints.sort_unstable();
+        joints.dedup();
+        let open = |j: &usize| corner(&rings[*j], 0).distance(corner(&rings[*j], 1)) > tolerance;
+        if gone[0] || sides < 2 || !joints.iter().all(open) {
+            joints.clear();
+        }
+        joints
+    };
+    // The pieces of the sweep between them, by their sections' places,
+    // and the knots of each piece's own.
+    let cuts: Vec<usize> = std::iter::once(0)
+        .chain(joints.iter().copied())
+        .chain(std::iter::once(n - 1))
+        .collect();
+    let piece_knots = |a: usize, b: usize| -> Vec<f64> {
+        let d = loft.degree;
+        let (from, to) = (along[a + 1], along[b + 1]);
+        let mut knots = vec![from; d + 1];
+        knots.extend_from_slice(&along[a + d + 1..b + 1]);
+        knots.extend(std::iter::repeat_n(to, d + 1));
+        knots
+    };
+    let at_cut = |j: usize| {
+        if j == 0 {
+            v0
+        } else if j == n - 1 {
+            v1
+        } else {
+            along[j + 1]
+        }
+    };
+    // At each cut, the first side's two corners: the one before's, or
+    // the one after's, where the corner stays where it is between them
+    // (a rail that comes to a point along a piece).
+    let last_cut = cuts.len() - 1;
+    let mut cut_ends: Vec<[Option<VertexId>; 2]> = vec![[None; 2]; cuts.len()];
+    cut_ends[0] = [Some(ends[0][0]), Some(ends[0][1 % sides])];
+    cut_ends[last_cut] = [Some(ends[1][0]), Some(ends[1][1 % sides])];
+    for c in [0, 1] {
+        let at = |cut: usize| corner(&rings[cuts[cut]], c);
+        for cut in (1..last_cut).rev() {
+            if at(cut).distance(at(cut + 1)) <= tolerance {
+                cut_ends[cut][c] = cut_ends[cut + 1][c];
+            }
+        }
+        for cut in 1..last_cut {
+            if at(cut).distance(at(cut - 1)) <= tolerance {
+                cut_ends[cut][c] = cut_ends[cut - 1][c];
+            }
+            if cut_ends[cut][c].is_none() {
+                cut_ends[cut][c] =
+                    Some(maker.vertex(at(cut), tolerance * 4.0, &format!("joint{cut}/v{c}"))?);
+            }
+        }
+    }
+    let cut_ends: Vec<[VertexId; 2]> = cut_ends
+        .into_iter()
+        .map(|[a, b]| a.zip(b).map(|(a, b)| [a, b]))
+        .collect::<Option<_>>()
+        .context("a corner at each cut")?;
+    // Each corner's rail, in pieces where the first side is cut (a
+    // piece where it stays where it is, none): its edge, its ends, and
+    // from where along to where.
+    type Piece = (Option<EdgeId>, VertexId, VertexId, f64, f64);
+    let mut rails: Vec<Vec<Piece>> = Vec::new();
     for k in 0..sides {
-        if still[k] {
-            rails.push(None);
+        let split = k < 2 && !joints.is_empty();
+        if still[k] && !split {
+            rails.push(vec![(None, ends[0][k], ends[0][k], v0, v1)]);
             continue;
         }
-        let (points, weights): (Vec<Point3>, Vec<f64>) =
-            rings.iter().map(|ring| point_of(ring[starts[k]])).unzip();
-        let curve = Curve3::new(loft.degree, along.clone(), points, Some(weights))?;
-        rails.push(Some(maker.edge(
-            curve,
-            None,
-            (ends[0][k], ends[1][k]),
-            tolerance,
-            &format!("along/v{k}"),
-        )?));
+        let spans: Vec<(usize, usize)> = if split {
+            cuts.windows(2).map(|w| (w[0], w[1])).collect()
+        } else {
+            vec![(0, n - 1)]
+        };
+        let mut pieces = Vec::new();
+        for (p, &(a, b)) in spans.iter().enumerate() {
+            let (from, to) = if split {
+                (cut_ends[p][k], cut_ends[p + 1][k])
+            } else {
+                (ends[0][k], ends[1][k])
+            };
+            let (va, vb) = (at_cut(a), at_cut(b));
+            let at = point_of(rings[a][starts[k]]).0;
+            let stays = rings[a..=b]
+                .iter()
+                .all(|ring| point_of(ring[starts[k]]).0.distance(at) <= tolerance);
+            if stays {
+                pieces.push((None, from, to, va, vb));
+                continue;
+            }
+            let (points, weights): (Vec<Point3>, Vec<f64>) = rings[a..=b]
+                .iter()
+                .map(|ring| point_of(ring[starts[k]]))
+                .unzip();
+            let knots = if split {
+                piece_knots(a, b)
+            } else {
+                along.clone()
+            };
+            let curve = Curve3::new(loft.degree, knots, points, Some(weights))?;
+            let name = if p == 0 {
+                format!("along/v{k}")
+            } else {
+                format!("along/v{k}#{}", p + 1)
+            };
+            let edge = maker.edge(curve, None, (from, to), tolerance, &name)?;
+            pieces.push((Some(edge), from, to, va, vb));
+        }
+        rails.push(pieces);
     }
+    // The coedges of a corner's rail in a side's outline, along it at
+    // `u` (`forward`, the sweep's way), or back against it.
+    let rail_uses = |maker: &mut Maker<'_>, k: usize, u: f64, forward: bool| {
+        let mut uses = Vec::new();
+        for &piece in &rails[k] {
+            uses.push(rail_piece(maker, piece, u, forward)?);
+        }
+        if !forward {
+            uses.reverse();
+        }
+        anyhow::Ok(uses)
+    };
     // The sides of the sections at the two ends.
     let section = |ring: &[[f64; 4]], k: usize| {
         let (degree, knots) = &loft.sides[k];
@@ -1568,58 +1714,97 @@ pub fn loft(topo: &mut Topo, id: &str, loft: &Loft) -> anyhow::Result<BodyId> {
     let turns = around(&rings[mid]).dot(onward) + around(&rings[mid + 1]).dot(onward);
     let outward = turns > 0.0;
     let uv = Point2::new;
+    // The first side's edges across it where it is cut.
+    let mut cut_across: Vec<Option<EdgeId>> = vec![across[0][0]];
+    for (c, &j) in cuts.iter().enumerate().skip(1) {
+        cut_across.push(if c == cuts.len() - 1 {
+            across[1][0]
+        } else {
+            Some(maker.edge(
+                section(&rings[j], 0)?,
+                None,
+                (cut_ends[c][0], cut_ends[c][1]),
+                tolerance,
+                &format!("joint{c}/e0"),
+            )?)
+        });
+    }
     for k in 0..sides {
         if gone[k] {
             continue;
         }
         let (degree, knots) = &loft.sides[k];
         let count = loft.counts[k];
-        let mut points = Vec::new();
-        let mut weights = Vec::new();
-        for i in 0..count {
-            for ring in rings {
-                let (p, w) = point_of(ring[starts[k] + i]);
-                points.push(p);
-                weights.push(w);
+        // (The first side in its pieces, where it is cut.)
+        let spans: Vec<(usize, usize)> = if k == 0 && !joints.is_empty() {
+            cuts.windows(2).map(|w| (w[0], w[1])).collect()
+        } else {
+            vec![(0, n - 1)]
+        };
+        for (p, &(a, b)) in spans.iter().enumerate() {
+            let mut points = Vec::new();
+            let mut weights = Vec::new();
+            for i in 0..count {
+                for ring in &rings[a..=b] {
+                    let (q, w) = point_of(ring[starts[k] + i]);
+                    points.push(q);
+                    weights.push(w);
+                }
             }
+            let piece = spans.len() > 1;
+            let surface = NurbsSurface::new(
+                *degree,
+                loft.degree,
+                knots.clone(),
+                if piece {
+                    piece_knots(a, b)
+                } else {
+                    along.clone()
+                },
+                count,
+                b - a + 1,
+                points,
+                Some(weights),
+            )?;
+            let ((u0, u1), (va, vb)) = surface.domain();
+            let next = (k + 1) % sides;
+            let (start, end) = if piece {
+                (cut_across[p], cut_across[p + 1])
+            } else {
+                (across[0][k], across[1][k])
+            };
+            let (from, to) = if piece {
+                (cut_ends[p], cut_ends[p + 1])
+            } else {
+                ([ends[0][k], ends[0][next]], [ends[1][k], ends[1][next]])
+            };
+            let mut coedges = vec![match start {
+                Some(edge) => maker.coedge(edge, true, uv(u0, va), uv(u1, va))?,
+                None => maker.pole(from[0], uv(u0, va), uv(u1, va))?,
+            }];
+            if piece {
+                let on = |k: usize| rails[k][p];
+                coedges.push(rail_piece(&mut maker, on(next), u1, true)?);
+                coedges.push(match end {
+                    Some(edge) => maker.coedge(edge, false, uv(u0, vb), uv(u1, vb))?,
+                    None => maker.pole(to[0], uv(u1, vb), uv(u0, vb))?,
+                });
+                coedges.push(rail_piece(&mut maker, on(k), u0, false)?);
+            } else {
+                coedges.extend(rail_uses(&mut maker, next, u1, true)?);
+                coedges.push(match end {
+                    Some(edge) => maker.coedge(edge, false, uv(u0, vb), uv(u1, vb))?,
+                    None => maker.pole(to[0], uv(u1, vb), uv(u0, vb))?,
+                });
+                coedges.extend(rail_uses(&mut maker, k, u0, false)?);
+            }
+            let name = if p == 0 {
+                format!("side/e{k}")
+            } else {
+                format!("side/e{k}#{}", p + 1)
+            };
+            maker.face(surface, vec![coedges], tolerance, outward, &name)?;
         }
-        let surface = NurbsSurface::new(
-            *degree,
-            loft.degree,
-            knots.clone(),
-            along.clone(),
-            count,
-            n,
-            points,
-            Some(weights),
-        )?;
-        let ((u0, u1), _) = surface.domain();
-        let next = (k + 1) % sides;
-        let coedges = vec![
-            match across[0][k] {
-                Some(edge) => maker.coedge(edge, true, uv(u0, v0), uv(u1, v0))?,
-                None => maker.pole(ends[0][k], uv(u0, v0), uv(u1, v0))?,
-            },
-            match rails[next] {
-                Some(rail) => maker.coedge(rail, true, uv(u1, v0), uv(u1, v1))?,
-                None => maker.pole(ends[0][next], uv(u1, v0), uv(u1, v1))?,
-            },
-            match across[1][k] {
-                Some(edge) => maker.coedge(edge, false, uv(u0, v1), uv(u1, v1))?,
-                None => maker.pole(ends[1][k], uv(u1, v1), uv(u0, v1))?,
-            },
-            match rails[k] {
-                Some(rail) => maker.coedge(rail, false, uv(u0, v0), uv(u0, v1))?,
-                None => maker.pole(ends[0][k], uv(u0, v1), uv(u0, v0))?,
-            },
-        ];
-        maker.face(
-            surface,
-            vec![coedges],
-            tolerance,
-            outward,
-            &format!("side/e{k}"),
-        )?;
     }
     if !loft.closed {
         // The flat ends: each the outline of its section, in its plane.

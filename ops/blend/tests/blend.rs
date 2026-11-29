@@ -97,6 +97,32 @@ fn edges_are_rounded_and_cut_off() -> anyhow::Result<()> {
         32.0 - 0.5 * 0.25 / 2.0 * 4.0,
         1e-6,
     );
+
+    // A chamfer by a distance and an angle: 0.5 across one face at 30°
+    // to it, so 0.5 / √3 across the other, whichever face it is.
+    for flip in [false, true] {
+        let mut b = Standalone::new();
+        base(&mut b)?;
+        workpiece_ops_blend::Chamfer {
+            id: "chamfer".into(),
+            args: workpiece_ops_blend::ChamferArgs {
+                edges: workpiece_core::Reference::each(edges.clone()),
+                distance: Measure::new(0.5),
+                two: true,
+                by_angle: true,
+                angle: Measure::new(30.0),
+                flip,
+                ..Default::default()
+            },
+        }
+        .apply(&mut b)?;
+        check(&b);
+        close(
+            volume(&b.world.topo, body(&b, "base")),
+            32.0 - 0.5 * 0.5 / 3f64.sqrt() / 2.0 * 4.0,
+            1e-6,
+        );
+    }
     Ok(())
 }
 

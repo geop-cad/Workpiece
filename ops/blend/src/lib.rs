@@ -98,6 +98,7 @@ const OPTION_ICONS: &[(&str, &str)] = icons!(
     "blend-distance",
     "blend-radius",
     "blend-width",
+    "chamfer-angle",
     "chamfer-equal",
     "chamfer-two",
     "section-circular",

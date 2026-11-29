@@ -952,7 +952,7 @@ fn normals_at(solid: &Solid, f: usize, vertex: usize) -> Vec<Point3> {
 /// The point of the face `f` of `solid` nearest to `p` (on its surface,
 /// looked for from the nearest place of its outline), and its normal
 /// out of the body there.
-fn face_foot(solid: &Solid, f: usize, p: Point3) -> (Point3, Point3) {
+pub(crate) fn face_foot(solid: &Solid, f: usize, p: Point3) -> (Point3, Point3) {
     let face = &solid.faces[f];
     let start = face
         .loops
@@ -1751,10 +1751,7 @@ impl Rolled {
             return Ok(rolled);
         };
         // At each end: is there material on beyond it, in the corner?
-        let reach = match *shape {
-            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-            Shape::Chamfer { first, second } => first.max(second),
-        };
+        let reach = shape.reach();
         for (k, t) in [t0, t1].into_iter().enumerate() {
             let (at, along, into, _) = rolled.frame(t);
             let outward = if k == 0 { -along } else { along };
@@ -1803,9 +1800,58 @@ impl Rolled {
         (at, along, into, outs)
     }
 
-    /// How far along the edge `t` is, from 0 at its start to 1.
+    /// How far along the edge `t` is, from 0 at its start to 1: by its
+    /// length, not its parameter (along a curve the two need not keep
+    /// pace).
     fn share(&self, t: f64) -> f64 {
-        ((t - self.range.0) / (self.range.1 - self.range.0)).clamp(0.0, 1.0)
+        let (t0, t1) = self.range;
+        if self.line {
+            return ((t - t0) / (t1 - t0)).clamp(0.0, 1.0);
+        }
+        let whole = self.length_between(t0, t1);
+        if whole <= 0.0 {
+            return 0.0;
+        }
+        (self.length_between(t0, t.clamp(t0, t1)) / whole).clamp(0.0, 1.0)
+    }
+
+    /// How long the edge's curve is from `a` to `b`: Gauss's rule over
+    /// pieces between its knots, where it is smooth.
+    fn length_between(&self, a: f64, b: f64) -> f64 {
+        // The nodes and weights of the five-point rule on [−1, 1].
+        const NODES: [(f64, f64); 5] = [
+            (0.0, 0.568_888_888_888_888_9),
+            (0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+            (-0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+            (0.906_179_845_938_664, 0.236_926_885_056_189_1),
+            (-0.906_179_845_938_664, 0.236_926_885_056_189_1),
+        ];
+        const PIECES: usize = 8;
+        if b <= a {
+            return 0.0;
+        }
+        let mut breaks = vec![a];
+        breaks.extend(
+            self.curve
+                .knots()
+                .iter()
+                .copied()
+                .filter(|k| *k > a && *k < b),
+        );
+        breaks.push(b);
+        breaks.dedup();
+        let mut sum = 0.0;
+        for w in breaks.windows(2) {
+            let step = (w[1] - w[0]) / PIECES as f64;
+            for k in 0..PIECES {
+                let middle = w[0] + step * (k as f64 + 0.5);
+                for (x, weight) in NODES {
+                    let (_, d) = self.curve.derivative_at(middle + x * step / 2.0);
+                    sum += weight * d.length() * step / 2.0;
+                }
+            }
+        }
+        sum
     }
 
     /// Whether the ball is too large to roll along the edge touching
@@ -2066,6 +2112,63 @@ impl Rolled {
         ((p - at).dot(into[k]) > 0.0).then_some(uv)
     }
 
+    /// Where the line of an angled chamfer ([`Shape::Chamfer`]'s
+    /// `angle`) from its rail `from` on the face `k` first meets the
+    /// other face, in the plane square to the edge at the frame's
+    /// place: that face's (u, v) there. Looked for from `guess`, or from
+    /// where the line meets the other face's tangent at the edge.
+    fn angled(
+        &self,
+        frame: &Frame,
+        k: usize,
+        from: Point2,
+        angle: f64,
+        guess: Option<Point2>,
+    ) -> Option<Point2> {
+        let (t, (at, along, into, _)) = (frame.0, frame.1);
+        let (p, out) = self.sides[k].at(from);
+        let out = out.reject_from(along).try_normalize()?;
+        // The face's tangent back towards the edge, and the way the line
+        // turns from it: into the body, or out of it.
+        let back = out.cross(along);
+        let back = if back.dot(at - p) < 0.0 { -back } else { back };
+        let turn = if self.convex { -out } else { out };
+        let way = back * libm::cos(angle) + turn * libm::sin(angle);
+        let square = along.cross(way);
+        let (other, side) = (1 - k, &self.sides[1 - k]);
+        let start = guess.or_else(|| {
+            // P + s·way = at + r·into, in the plane square to the edge.
+            let (a, b) = (way, -into[other]);
+            let d = at - p;
+            let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
+            let det = aa * bb - ab * ab;
+            let r = if det.abs() > 1e-12 {
+                (aa * d.dot(b) - ab * d.dot(a)) / det
+            } else {
+                0.0
+            };
+            let r = if r > 0.0 { r } else { at.distance(p) };
+            let uv = side.on(t, at);
+            Some(side.foot(at + into[other] * r, uv))
+        })?;
+        let f = |x: &[f64; 2]| {
+            let (q, _) = side.past(Point2::new(x[0], x[1]));
+            [(q - at).dot(along), (q - p).dot(square)]
+        };
+        let s = side.steps();
+        let x = solve(
+            &f,
+            None,
+            [start.x, start.y],
+            [s.x, s.y],
+            1e-12 * (1.0 + self.size),
+        )?;
+        let uv = side.within(Point2::new(x[0], x[1]))?;
+        // (Ahead along the line, and into the face, not back out of it.)
+        let (q, _) = side.at(uv);
+        ((q - p).dot(way) > 0.0 && (q - at).dot(into[other]) > 0.0).then_some(uv)
+    }
+
     /// The blend at `t`; `near` is a station close by, to look from.
     pub fn station(&self, t: f64, near: Option<&Station>) -> anyhow::Result<Station> {
         if let Some((motion, first)) = self.steady() {
@@ -2091,10 +2194,7 @@ impl Rolled {
         let (at, along, _, edge_outs) = frame.1;
         // (From a station close by: one far along the edge is no better
         // a place to look from than the edge itself.)
-        let reach = match self.shape {
-            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-            Shape::Chamfer { first, second } => first.max(second),
-        };
+        let reach = self.shape.reach();
         let guess = near
             .filter(|s| s.at.distance(at) <= 4.0 * reach)
             .map(|s| (s.uv, s.on));
@@ -2145,27 +2245,90 @@ impl Rolled {
             }
         };
         match self.shape {
-            Shape::Chamfer { first, second } => {
-                ensure!(first > 0.0 && second > 0.0, "a chamfer needs a distance");
+            Shape::Chamfer {
+                first,
+                second,
+                angle,
+                until,
+            } => {
+                // (Growing evenly along the edge, where they do.)
+                let [first, second] = match until {
+                    Some([a, b]) => {
+                        let share = self.share(t);
+                        [first + (a - first) * share, second + (b - second) * share]
+                    }
+                    None => [first, second],
+                };
+                // Where it comes to nothing: the edge itself there.
+                let given = match angle {
+                    Some((_, k)) => [first, second].get(k).copied().unwrap_or(0.0),
+                    None => first.max(second),
+                };
+                if until.is_some() && given.abs() <= self.size * 1e-12 {
+                    let uv = [0, 1].map(|k| self.sides[k].on(t, at));
+                    return Ok(make((uv, [0, 0]), None, 0.0));
+                }
+                ensure!(
+                    match angle {
+                        Some((_, k)) => [first, second].get(k).is_some_and(|d| *d > 0.0),
+                        None => first > 0.0 && second > 0.0,
+                    },
+                    "a chamfer needs a distance"
+                );
                 // (Looked for from the station close by, or — if that
                 // is not close enough — from the edge itself.)
+                let near = |k: usize| guess.filter(|g| g.1 == [0, 0]).map(|g| g.0[k]);
                 let across = |k: usize, far: f64| {
-                    guess
-                        .filter(|g| g.1 == [0, 0])
-                        .and_then(|g| self.across(k, &frame, far, Some(g.0[k])))
+                    near(k)
+                        .and_then(|g| self.across(k, &frame, far, Some(g)))
                         .or_else(|| self.across(k, &frame, far, None))
                         .with_context(fits)
                 };
-                let uv = [across(0, first)?, across(1, second)?];
+                let uv = match angle {
+                    Some((angle, k)) => {
+                        ensure!(
+                            k < 2,
+                            "an angled chamfer's angle is with one of the two faces"
+                        );
+                        ensure!(
+                            angle > 0.0 && angle < std::f64::consts::PI,
+                            "a chamfer's angle is between nothing and a half turn"
+                        );
+                        let from = across(k, [first, second][k])?;
+                        let to = near(1 - k)
+                            .and_then(|g| self.angled(&frame, k, from, angle, Some(g)))
+                            .or_else(|| self.angled(&frame, k, from, angle, None))
+                            .context(
+                                "the chamfer's line at this angle does not meet the other face",
+                            )?;
+                        if k == 0 { [from, to] } else { [to, from] }
+                    }
+                    None => [across(0, first)?, across(1, second)?],
+                };
                 Ok(make((uv, [0, 0]), None, 0.0))
             }
             Shape::Fillet {
                 by, size, until, ..
             } => {
-                ensure!(size > 0.0 && size.is_finite(), "a round needs a size");
+                let last = until.unwrap_or(size);
+                ensure!(
+                    size >= 0.0 && last >= 0.0 && size.max(last) > 0.0 && last.is_finite(),
+                    "a round needs a size"
+                );
+                ensure!(size.is_finite(), "a round needs a size");
                 // (Growing evenly along the edge, where it does.)
-                let size =
-                    (size + (until.unwrap_or(size) - size) * self.share(t)) * self.swollen(t);
+                let grown = if until.is_some() {
+                    (last - size) * self.share(t)
+                } else {
+                    0.0
+                };
+                let size = (size + grown) * self.swollen(t);
+                // Where it comes to nothing: the round is the edge itself
+                // there.
+                if size <= self.size * 1e-12 {
+                    let uv = [0, 1].map(|k| self.sides[k].on(t, at));
+                    return Ok(make((uv, [0, 0]), Some(at), 0.0));
+                }
                 let rolled = |radius: f64, guess: Option<Touch>| {
                     let uv = self
                         .ball(&frame, radius, guess)
@@ -2649,7 +2812,14 @@ impl Rolled {
             Section::Circular | Section::Conic => {
                 let weight = if section == Section::Circular {
                     let centre = station.centre.context("a round has a centre")?;
-                    libm::cos(angle_between(a - centre, b - centre) / 2.0)
+                    // (One that comes to nothing turns as the faces'
+                    // normals do.)
+                    let turn = if station.radius > 0.0 {
+                        angle_between(a - centre, b - centre)
+                    } else {
+                        angle_between(station.outs[0], station.outs[1])
+                    };
+                    libm::cos(turn / 2.0)
                 } else {
                     ensure!(rho > 0.0 && rho < 1.0, "a conic's rho is between 0 and 1");
                     rho / (1.0 - rho)
@@ -2742,7 +2912,7 @@ impl Rolled {
     fn steady(&self) -> Option<Steady> {
         let even = match self.shape {
             Shape::Fillet { until, .. } => until.is_none(),
-            Shape::Chamfer { .. } => true,
+            Shape::Chamfer { until, .. } => until.is_none(),
         };
         if !even
             || self.swell.iter().any(Option::is_some)
@@ -2866,6 +3036,25 @@ impl Rolled {
         margin * 4.0 + wide * 2.0
     }
 
+    /// Whether the blend comes to nothing at the end `end` of the edge:
+    /// a size that grows from nothing there, or shrinks to it.
+    fn comes_to_nothing(&self, end: usize) -> bool {
+        let sizes = match self.shape {
+            Shape::Fillet { size, until, .. } => [size, until.unwrap_or(size)],
+            Shape::Chamfer {
+                first,
+                second,
+                until,
+                ..
+            } => {
+                let [a, b] = until.unwrap_or([first, second]);
+                let at = if end == 0 { [first, second] } else { [a, b] };
+                return at.iter().any(|d| *d <= 0.0);
+            }
+        };
+        sizes[end] <= 0.0
+    }
+
     /// The tool that blends the edge: a solid to take from the body (an
     /// outside edge) or to add to it (an inside one). It stops `inset`
     /// short of each end, where that is more than nothing, and else
@@ -2875,7 +3064,7 @@ impl Rolled {
         let (margin, probes) = self.held(margin, from, to)?;
         let swept = self.sections(margin, &probes, stretch, (from, to), true)?;
         let closed = self.closed && stretch.inset == [0.0, 0.0] && stretch.half.is_none();
-        self.lofted(id, margin, &probes[0], swept, closed)
+        self.lofted(id, margin, &probes[0], swept, closed, Vec::new())
     }
 
     /// Whether the tool of `stretch` just ends at the edge's end `end`:
@@ -3046,13 +3235,16 @@ impl Rolled {
         } else {
             // Past an end the body turns away from: the section there,
             // moved on along the edge, and the sweep run on to it as
-            // smoothly as it arrives.
+            // smoothly as it arrives. (But not where the blend comes to
+            // nothing at the end: moved on, its section would sweep
+            // nothing. It ends there, in the tool's margins.)
             for end in [1, 0] {
                 let asked = stretch.on[end].filter(|_| !inner(end));
                 if inset[end] > 0.0
                     || inner(end)
                     || rolled_on(end).is_some()
                     || !(self.ends[end].1 || asked.is_some())
+                    || self.comes_to_nothing(end)
                 {
                     continue;
                 }
@@ -3210,7 +3402,9 @@ impl Rolled {
 
     /// The tool of the sections `swept` (as [`Rolled::sections`] gives
     /// them, all the way round where `closed`), its section's sides as
-    /// they are at `probe`.
+    /// they are at `probe`; its blend cut across into a face of its own
+    /// between each two of `joints` (sections of `swept`'s, where the
+    /// edges of a chain meet).
     fn lofted(
         &self,
         id: &str,
@@ -3218,6 +3412,7 @@ impl Rolled {
         probe: &Station,
         (degree, knots, rings): Swept,
         closed: bool,
+        joints: Vec<usize>,
     ) -> anyhow::Result<Solid> {
         let tolerance = self.size * 1e-9;
         let (side, across, _) = self.section(probe)?;
@@ -3230,21 +3425,32 @@ impl Rolled {
             rings,
             closed,
             tolerance: tolerance.max(1e-9),
+            joints,
         };
         let mut scratch = Topo::new();
         let body = sweep::loft(&mut scratch, id, &loft)?;
         let mut tool = workpiece_boolean::read(&scratch, body)?;
         // A round runs on smoothly into the faces its rails lie in.
+        // (Its pieces, where it is cut across, are `…#2`, `…#3`, ….)
+        let piece_of = |name: &str, of: &str| {
+            name.strip_prefix(of)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('#'))
+        };
         if matches!(self.shape, Shape::Fillet { .. }) {
             let rails: Vec<usize> = (0..tool.edges.len())
                 .filter(|&e| {
                     tool.edges[e].name.as_deref().is_some_and(|name| {
-                        name == format!("{id}/along/v0") || name == format!("{id}/along/v1")
+                        piece_of(name, &format!("{id}/along/v0"))
+                            || piece_of(name, &format!("{id}/along/v1"))
                     })
                 })
                 .collect();
             for face in &mut tool.faces {
-                if face.name.as_deref() == Some(&format!("{id}/side/e0")) {
+                if face
+                    .name
+                    .as_deref()
+                    .is_some_and(|name| piece_of(name, &format!("{id}/side/e0")))
+                {
                     face.smooth = rails.clone();
                 }
             }
@@ -3763,6 +3969,15 @@ impl<'a> Chain<'a> {
             }
             at = piece.1[piece.1.len() - 1];
         }
+        // Where one piece ends and the next starts: each edge's blend a
+        // face of its own.
+        let joints: Vec<usize> = swept
+            .iter()
+            .scan(0, |at, piece| {
+                *at += piece.2.len() - 1;
+                Some(*at)
+            })
+            .collect();
         let (degree, knots, mut rings) = end_to_end(swept);
         let closed = self.closed && stretch.half.is_none();
         if closed {
@@ -3771,6 +3986,13 @@ impl<'a> Chain<'a> {
             *rings.last_mut().expect("never empty") = first;
         }
         let (rolled, _, _, _, _, probes) = &parts[0];
-        rolled.lofted(id, margin, &probes[0], (degree, knots, rings), closed)
+        rolled.lofted(
+            id,
+            margin,
+            &probes[0],
+            (degree, knots, rings),
+            closed,
+            joints,
+        )
     }
 }

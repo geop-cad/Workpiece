@@ -70,8 +70,8 @@ pub enum Shape {
         /// The size.
         size: f64,
         /// The size at the edge's end, where it is not the same all
-        /// along: it grows evenly from `size` at the edge's start.
-        /// Only along straight edges between flat faces.
+        /// along: it grows evenly from `size` at the edge's start, by
+        /// the length along the edge.
         until: Option<f64>,
         /// How the section runs.
         section: Section,
@@ -85,7 +85,61 @@ pub enum Shape {
         first: f64,
         /// Across the second.
         second: f64,
+        /// Where given, the angle (in radians) the cut makes with one
+        /// face, and which (0 the first, 1 the second), in place of the
+        /// distance across the other: in the plane square to the edge
+        /// the cut is the straight line from its rail on that face, the
+        /// distance across it from the edge, that leaves the face at
+        /// this angle — from the face's tangent there back towards the
+        /// edge, turned into the body along an outside edge (out of it,
+        /// into the groove, along an inside one) — as far as it first
+        /// meets the other face.
+        angle: Option<(f64, usize)>,
+        /// The distances at the edge's end, where they are not the same
+        /// all along: each grows evenly from its own at the edge's start,
+        /// by the length along the edge.
+        until: Option<[f64; 2]>,
     },
+}
+
+impl Shape {
+    /// A chamfer of the distance `first` across the first face and
+    /// `second` across the second, the same all along.
+    pub fn chamfer(first: f64, second: f64) -> Shape {
+        Shape::Chamfer {
+            first,
+            second,
+            angle: None,
+            until: None,
+        }
+    }
+
+    /// How far from the edge the blend reaches, at most, as far as is
+    /// known of the shape alone: an angled chamfer's second distance is
+    /// taken as across a square corner, and at least its first.
+    pub fn reach(&self) -> f64 {
+        match *self {
+            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
+            Shape::Chamfer {
+                first,
+                second,
+                angle,
+                until,
+            } => {
+                let [a, b] = until.unwrap_or([first, second]);
+                let (first, second) = (first.max(a), second.max(b));
+                match angle {
+                    // (Short of a right angle, where it would never meet
+                    // the other face.)
+                    Some((angle, k)) => {
+                        let given = if k == 0 { first } else { second };
+                        given.max(given * libm::tan(angle.clamp(0.0, 1.5)))
+                    }
+                    None => first.max(second),
+                }
+            }
+        }
+    }
 }
 
 /// A square block: from the plane through `origin` across `normal`, a
@@ -1595,10 +1649,7 @@ fn blend_back(
         let (lo, hi) = solid.extent();
         (hi - lo).length()
     };
-    let reach = match *shape {
-        Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-        Shape::Chamfer { first, second } => first.max(second),
-    };
+    let reach = shape.reach();
     ensure!(reach > 0.0 && reach.is_finite(), "a blend needs a size");
     let called = |edge: usize| called(solid, edge);
     // Each edge's blend, or why it has none.
@@ -2009,12 +2060,12 @@ fn blend_found(
     turns: bool,
     size: f64,
 ) -> anyhow::Result<Solid> {
-    let reach = match *shape {
-        Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-        Shape::Chamfer { first, second } => first.max(second),
-    };
-    // Whether a round is not of one size all along.
-    let grows = matches!(shape, Shape::Fillet { until: Some(_), .. });
+    let reach = shape.reach();
+    // Whether a blend is not of one size all along.
+    let grows = matches!(
+        shape,
+        Shape::Fillet { until: Some(_), .. } | Shape::Chamfer { until: Some(_), .. }
+    );
     // Small beside the blend, so that the tool stays by its edge.
     let margin = (reach * 0.25).min(size * 0.01);
     let called = |edge: usize| called(solid, edge);
@@ -2374,6 +2425,15 @@ fn blend_found(
             if inset.iter().any(|i| i.is_infinite()) {
                 continue;
             }
+            // (Nothing is left of it between the patches of the corners
+            // at its two ends: they meet, and close it between them.)
+            let long: f64 = pieces.iter().map(|&(j, _)| found[j].1.length).sum();
+            if !*closed
+                && inset.iter().all(|i| *i > 0.0)
+                && inset[0] + inset[1] >= long - size * 1e-9
+            {
+                continue;
+            }
             // Where it meets another blend at an angle (or itself, an
             // edge that comes back to its start at one), it runs on
             // past the corner and is cut back to the plane halfway
@@ -2610,12 +2670,19 @@ fn blend_found(
             .filter_map(|e| found.iter().find(|f| f.0 == *e))
             .collect();
         let all = |convex: bool| blended.iter().all(|b| b.1.convex == convex);
-        if at.len() < 3
-            || blended.len() != at.len()
-            || !all(true)
-            || patches.contains_key(&v)
-            || blended.iter().any(|b| !b.1.straight)
-        {
+        if at.len() < 3 || blended.len() != at.len() || !all(true) || patches.contains_key(&v) {
+            continue;
+        }
+        if blended.iter().any(|b| !b.1.straight) {
+            // Three rounds of one radius, not all along straight edges:
+            // closed by the ball that touches the three faces.
+            if let Some(tool) =
+                curved_corner(solid, &format!("{id}/v{v}"), v, &blended, shape, size)?
+            {
+                result = combine(Op::Cut, &result, &tool)
+                    .context("closing a corner between the blends")?
+                    .solid;
+            }
             continue;
         }
         // Of each edge here: which end of it this is, the way along it
@@ -2649,6 +2716,15 @@ fn blend_found(
                 };
                 let off = |k: usize| (centre - centres[k]).reject_from(away[k]).length();
                 if (0..centres.len()).any(|k| off(k) > 1e-6 * size) {
+                    // (No ball touches them all: they may meet in a
+                    // ridge.)
+                    let ridged =
+                        ridged_corner(solid, &format!("{id}/v{v}"), v, &blended, shape, size)?;
+                    for tool in ridged.into_iter().flatten() {
+                        result = combine(Op::Cut, &result, &tool)
+                            .context("closing a corner between the blends")?
+                            .solid;
+                    }
                     continue;
                 }
                 let radius = stations[0].radius;
@@ -2723,6 +2799,327 @@ fn blend_found(
             .solid;
     }
     Ok(result)
+}
+
+/// What is to be taken from the body at a corner where three outside
+/// rounds of one radius meet, not all of them along straight edges (a
+/// rim's round, a torus, between two of a cylinder's): beyond the ball
+/// of that radius that touches the corner's three faces, as much as
+/// lies nearer that ball's centre than any other place a ball's centre
+/// is inside the body — the cone at the centre between the faces'
+/// normals where the ball touches them. `v` is the corner's vertex.
+/// `None` where the corner is not one such ball closes.
+fn curved_corner(
+    solid: &Solid,
+    id: &str,
+    v: usize,
+    blended: &[&(usize, Rolled)],
+    shape: &Shape,
+    size: f64,
+) -> anyhow::Result<Option<Solid>> {
+    let Shape::Fillet {
+        by: By::Radius,
+        size: radius,
+        until: None,
+        section: Section::Circular,
+        ..
+    } = *shape
+    else {
+        return Ok(None);
+    };
+    let mut faces: Vec<usize> = blended.iter().flat_map(|b| b.1.faces).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    if blended.len() != 3 || faces.len() != 3 {
+        return Ok(None);
+    }
+    // The ball's centre: `radius` inside each of the three faces, found
+    // by Newton's method from the rounds' own balls where they end.
+    let mut centre = Point3::ZERO;
+    for b in blended {
+        let end = usize::from(b.1.vertices[0] != v);
+        let Some(c) = b.1.end(end)?.centre else {
+            return Ok(None);
+        };
+        centre += c / 3.0;
+    }
+    let mut normals = [Point3::ZERO; 3];
+    let mut settled = false;
+    for _ in 0..40 {
+        let mut rows = [Point3::ZERO; 3];
+        let mut miss = [0.0; 3];
+        for (k, &f) in faces.iter().enumerate() {
+            let (foot, n) = crate::roll::face_foot(solid, f, centre);
+            rows[k] = n;
+            miss[k] = (centre - foot).dot(n) + radius;
+        }
+        normals = rows;
+        if miss.iter().all(|m| m.abs() <= 1e-12 * size) {
+            settled = true;
+            break;
+        }
+        // rows · step = −miss.
+        let det = rows[0].dot(rows[1].cross(rows[2]));
+        if det.abs() < 1e-9 {
+            return Ok(None);
+        }
+        let step = (rows[1].cross(rows[2]) * -miss[0]
+            + rows[2].cross(rows[0]) * -miss[1]
+            + rows[0].cross(rows[1]) * -miss[2])
+            / det;
+        centre += step;
+    }
+    if !settled {
+        return Ok(None);
+    }
+    // The ball touches each face on the face itself.
+    for (k, &f) in faces.iter().enumerate() {
+        let touch = centre + normals[k] * radius;
+        if !workpiece_boolean::lies_on(solid, f, touch, size * 1e-7) {
+            return Ok(None);
+        }
+    }
+    let Some(cell) = cone(id, centre, normals, radius * 8.0)? else {
+        return Ok(None);
+    };
+    let round = ball(&format!("{id}/ball"), centre, radius)?;
+    Ok(Some(combine(Op::Cut, &cell, &round)?.solid))
+}
+
+/// The cone at `centre` between the three `normals` (as far as `reach`
+/// from it): inside each plane through the centre and two of them, on
+/// the third's side. `None` where two of them are one.
+fn cone(
+    id: &str,
+    centre: Point3,
+    normals: [Point3; 3],
+    reach: f64,
+) -> anyhow::Result<Option<Solid>> {
+    let mut sides = Vec::new();
+    for k in 0..3 {
+        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+        let Some(mut m) = normals[i].cross(normals[j]).try_normalize() else {
+            return Ok(None);
+        };
+        if m.dot(normals[k]) < 0.0 {
+            m = -m;
+        }
+        sides.push((centre, m));
+    }
+    within(id, &sides, reach).map(Some)
+}
+
+/// What is inside every one of the planes `sides` (each a point of it
+/// and the way in), as far as `reach` from the first's point.
+fn within(id: &str, sides: &[(Point3, Point3)], reach: f64) -> anyhow::Result<Solid> {
+    let mut cell: Option<Solid> = None;
+    for (k, &(at, m)) in sides.iter().enumerate() {
+        let half = block(&format!("{id}/h{k}"), at, m, reach, reach)?;
+        cell = Some(match cell {
+            None => half,
+            Some(cell) => combine(Op::Intersect, &cell, &half)?.solid,
+        });
+    }
+    cell.context("a cell has sides")
+}
+
+/// What is to be taken from the body at a corner where four or more
+/// flat faces meet, every edge between them rounded alike, and no ball
+/// touches them all (a pyramid's apex over a rectangle): the faces each
+/// moved in by the radius meet not in a point but in a short ridge
+/// between two or more points, each where three of them meet. A ball
+/// rolled along the ridge rounds it, between the two faces it touches
+/// there (that meet in no edge of the body), and at each of its ends
+/// the ball that also touches a third face closes it with a patch of
+/// its sphere; the rounds of the edges run into those. What is taken
+/// is beyond those balls and that roll, as much as lies nearer the
+/// ridge (or one of its ends) than anything else the faces moved in
+/// hold: the wedge along the ridge between the two faces' normals, and
+/// the cone at each end between its three. `v` is the corner's vertex.
+/// None where the corner is not one such ridge closes.
+fn ridged_corner(
+    solid: &Solid,
+    id: &str,
+    v: usize,
+    blended: &[&(usize, Rolled)],
+    shape: &Shape,
+    size: f64,
+) -> anyhow::Result<Option<Vec<Solid>>> {
+    let Shape::Fillet {
+        by: By::Radius,
+        size: radius,
+        until: None,
+        section: Section::Circular,
+        ..
+    } = *shape
+    else {
+        return Ok(None);
+    };
+    let vertex = solid.vertices[v].point;
+    let mut faces: Vec<usize> = blended.iter().flat_map(|b| b.1.faces).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    if faces.len() < 4 {
+        return Ok(None);
+    }
+    let within_size = 1e-9 * size;
+    // Each face's plane, moved in by the radius: its normal, and how
+    // far along that the plane is.
+    let mut planes = Vec::new();
+    for &f in &faces {
+        let (_, n) = crate::roll::face_foot(solid, f, vertex);
+        let flat = solid.faces[f]
+            .surface
+            .control_points()
+            .iter()
+            .all(|c| (*c - vertex).dot(n).abs() <= within_size * 10.0);
+        if !flat || n == Point3::ZERO {
+            return Ok(None);
+        }
+        planes.push((n, n.dot(vertex) - radius));
+    }
+    let inside = |p: Point3| planes.iter().all(|(n, d)| n.dot(p) <= d + within_size);
+    // Where three of them meet, inside the others.
+    let mut ends: Vec<(Point3, [usize; 3])> = Vec::new();
+    let count = planes.len();
+    for i in 0..count {
+        for j in i + 1..count {
+            for k in j + 1..count {
+                let (a, b, c) = (planes[i], planes[j], planes[k]);
+                let det = a.0.dot(b.0.cross(c.0));
+                if det.abs() < 1e-9 {
+                    continue;
+                }
+                let p = (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det;
+                if !inside(p) || p.distance(vertex) > radius * 20.0 {
+                    continue;
+                }
+                // (Four that meet in one point: a ball closes them.)
+                if ends.iter().any(|e| e.0.distance(p) <= within_size * 1e3) {
+                    return Ok(None);
+                }
+                ends.push((p, [i, j, k]));
+            }
+        }
+    }
+    if ends.len() < 2 {
+        return Ok(None);
+    }
+    // Whether two faces meet in an edge here: one that is rounded.
+    let edged = |i: usize, j: usize| {
+        blended
+            .iter()
+            .any(|b| b.1.faces.contains(&faces[i]) && b.1.faces.contains(&faces[j]))
+    };
+    let reach = radius * 8.0;
+    let mut tools = Vec::new();
+    for (k, (centre, three)) in ends.iter().enumerate() {
+        let normals = three.map(|i| planes[i].0);
+        let Some(cell) = cone(&format!("{id}/c{k}"), *centre, normals, reach)? else {
+            return Ok(None);
+        };
+        let round = ball(&format!("{id}/c{k}/ball"), *centre, radius)?;
+        tools.push(combine(Op::Cut, &cell, &round)?.solid);
+    }
+    let mut ridges = 0;
+    for a in 0..ends.len() {
+        for b in a + 1..ends.len() {
+            let shared: Vec<usize> = ends[a]
+                .1
+                .iter()
+                .copied()
+                .filter(|i| ends[b].1.contains(i))
+                .collect();
+            let &[i, j] = &shared[..] else {
+                continue;
+            };
+            if edged(i, j) {
+                continue;
+            }
+            let (from, to) = (ends[a].0, ends[b].0);
+            let Some(way) = (to - from).try_normalize() else {
+                continue;
+            };
+            let (ni, nj) = (planes[i].0, planes[j].0);
+            let toward = |m: Point3, other: Point3| if m.dot(other) < 0.0 { -m } else { m };
+            let sides = [
+                (from, way),
+                (to, -way),
+                (from, toward(way.cross(ni).normalize_or_zero(), nj)),
+                (from, toward(way.cross(nj).normalize_or_zero(), ni)),
+            ];
+            let cell = within(&format!("{id}/r{a}{b}"), &sides, reach)?;
+            let long = from.distance(to);
+            let roll = rod(
+                &format!("{id}/r{a}{b}/rod"),
+                from - way * radius,
+                way,
+                long + 2.0 * radius,
+                radius,
+            )?;
+            tools.push(combine(Op::Cut, &cell, &roll)?.solid);
+            ridges += 1;
+        }
+    }
+    Ok((ridges > 0).then_some(tools))
+}
+
+/// Every point within `radius` of the line from `from` along `axis`
+/// (unit) as far as `long`: a rectangle turned around it.
+fn rod(id: &str, from: Point3, axis: Point3, long: f64, radius: f64) -> anyhow::Result<Solid> {
+    let normal = axis.any_orthonormal_vector();
+    let middle = from + axis * (long / 2.0);
+    let plane = DatumPlane::new(middle, normal, axis.cross(normal))?;
+    // In the plane: x across, y along the axis (one way or the other),
+    // from its middle.
+    let mut profile = Profile::new(plane);
+    let half = long / 2.0;
+    let corners = [
+        Point2::new(0.0, -half),
+        Point2::new(radius, -half),
+        Point2::new(radius, half),
+        Point2::new(0.0, half),
+    ];
+    for (k, point) in corners.iter().enumerate() {
+        profile.vertices.push(ProfileVertex {
+            name: format!("v{k}"),
+            point: *point,
+            tolerance: 1e-9,
+        });
+        profile.edges.push(ProfileEdge {
+            name: format!("e{k}"),
+            entity: format!("e{k}"),
+            span: (0.0, 1.0),
+            curve: Curve2::line(*point, corners[(k + 1) % 4])?,
+            t0: 0.0,
+            t1: 1.0,
+            start: k,
+            end: (k + 1) % 4,
+            tolerance: 1e-9,
+        });
+    }
+    let walk: Vec<(usize, bool)> = (0..4).map(|k| (k, false)).collect();
+    profile.regions.push(ProfileRegion {
+        outer: walk.clone(),
+        holes: Vec::new(),
+        area: radius * long,
+    });
+    let mut scratch = Topo::new();
+    let turn = Turn {
+        origin: middle,
+        axis: plane.y_dir(),
+    };
+    let body = sweep::revolve(
+        &mut scratch,
+        id,
+        &profile,
+        &[walk],
+        true,
+        turn,
+        (0.0, std::f64::consts::TAU),
+        Make::Solid,
+    )?;
+    Ok(read(&scratch, body)?)
 }
 
 /// Where the line through `p` along `d` and the line through `q` along
@@ -3117,6 +3514,65 @@ mod tests {
     }
 
     #[test]
+    fn a_corner_with_a_rim_s_round_among_its_three_is_closed_by_a_ball() -> anyhow::Result<()> {
+        // A half disk of radius 5 stood 10 high, every edge rounded by
+        // 1: at each of its four corners a rim's round (a torus) meets
+        // two straight ones. What is left is every ball of radius 1 in
+        // it — the half disk shrunk by 1 and grown again — so its
+        // corners are pieces of those balls.
+        let (big, r, high) = (5.0, 1.0, 10.0);
+        let solid = prism_turns(
+            &[Point2::new(-big, 0.0), Point2::new(big, 0.0)],
+            &[(1, Point2::ZERO, true)],
+            (0.0, high),
+        );
+        let edges: Vec<usize> = (0..solid.edges.len()).collect();
+        let made = blend_solid(&solid, "fillet", &edges, &round(r), true)?;
+        let rho: f64 = big - r;
+        let half = libm::acos(r / rho);
+        let area = rho * rho * half - r * (rho * rho - r * r).sqrt();
+        let around = 2.0 * rho * half + 2.0 * (rho * rho - r * r).sqrt();
+        let h = high - 2.0 * r;
+        let expected = h * (area + around * r + PI * r * r)
+            + 2.0 * (area * r + PI * around * r * r / 4.0 + 2.0 * PI * r.powi(3) / 3.0);
+        let volume = measure(&made).volume;
+        assert!(
+            (volume - expected).abs() < expected * 1e-7,
+            "{volume} {expected}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_apex_no_ball_touches_all_its_faces_at_is_rounded_along_a_ridge() -> anyhow::Result<()> {
+        // A pyramid over the rectangle 20 by 12, 12 high, every edge
+        // rounded by 3/2: the faces 3/2 in meet in a hip roof, whose
+        // ridge the apex is rounded along.
+        let base = cuboid(
+            "base",
+            Point3::new(-20.0, -20.0, 0.0),
+            [Point3::X, Point3::Y, Point3::Z],
+            [40.0, 40.0, 20.0],
+        )?;
+        let mut pyramid = base;
+        for (corner, out) in [
+            (Point3::new(10.0, 0.0, 0.0), Point3::new(6.0, 0.0, 5.0)),
+            (Point3::new(-10.0, 0.0, 0.0), Point3::new(-6.0, 0.0, 5.0)),
+            (Point3::new(0.0, 6.0, 0.0), Point3::new(0.0, 2.0, 1.0)),
+            (Point3::new(0.0, -6.0, 0.0), Point3::new(0.0, -2.0, 1.0)),
+        ] {
+            let beyond = block("cut", corner, out, 100.0, 100.0)?;
+            pyramid = combine(Op::Cut, &pyramid, &beyond)?.solid;
+        }
+        assert!((measure(&pyramid).volume - 960.0).abs() < 1e-9);
+        let edges: Vec<usize> = (0..pyramid.edges.len()).collect();
+        let made = blend_solid(&pyramid, "fillet", &edges, &round(1.5), true)?;
+        let volume = measure(&made).volume;
+        assert!((volume - 848.690_972_16).abs() < 1e-6, "{volume}");
+        Ok(())
+    }
+
+    #[test]
     fn a_corner_is_set_back_and_rounds_of_three_sizes_meet_in_a_ball() -> anyhow::Result<()> {
         let sides = [12.0, 13.0, 14.0];
         let solid = cuboid(
@@ -3178,6 +3634,154 @@ mod tests {
             placer.side(on_ball, 1e-7),
             Some(workpiece_boolean::Side::On)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_that_comes_to_nothing_at_a_corner_is_a_cone() -> anyhow::Result<()> {
+        // A cube's edge rounded by a radius that shrinks evenly from 2
+        // at the bottom to nothing at the top: what is taken is the
+        // corner outside the quarter circle, (1 − π/4)r², all along.
+        let solid = cuboid(
+            "box",
+            Point3::ZERO,
+            [Point3::X, Point3::Y, Point3::Z],
+            [10.0; 3],
+        )?;
+        let edges = edges_at(&solid, &[Point3::new(10.0, 10.0, 5.0)]);
+        let e = &solid.edges[edges[0]];
+        let up = e.point(e.range.0).z < 5.0;
+        let (from, to) = if up { (2.0, 0.0) } else { (0.0, 2.0) };
+        let shape = Shape::Fillet {
+            by: By::Radius,
+            size: from,
+            until: Some(to),
+            section: Section::Circular,
+            rho: 0.5,
+        };
+        let made = blend_solid(&solid, "fillet", &edges, &shape, true)?;
+        let volume = measure(&made).volume;
+        let wanted = 1000.0 - (1.0 - PI / 4.0) * 40.0 / 3.0;
+        assert!((volume - wanted).abs() < 1e-9, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_along_a_rim_grows_by_its_length() -> anyhow::Result<()> {
+        // A half disk of radius 5 stood 6 high, its top rim rounded by
+        // a radius that grows evenly round it from 1 to 2: each section
+        // takes (1 − π/4)r², about the axis at 5 − (its centroid's
+        // way in).
+        let solid = prism_turns(
+            &[Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0)],
+            &[(1, Point2::ZERO, true)],
+            (0.0, 6.0),
+        );
+        let edges = edges_at(&solid, &[Point3::new(0.0, 5.0, 6.0)]);
+        let shape = |from: f64, to: f64| Shape::Fillet {
+            by: By::Radius,
+            size: from,
+            until: Some(to),
+            section: Section::Circular,
+            rho: 0.5,
+        };
+        let made = blend_solid(&solid, "fillet", &edges, &shape(1.0, 2.0), true)?;
+        // ∫r²dφ = 7π/3 and ∫r³dφ = 15π/4, φ round the half.
+        let taken =
+            5.0 * (1.0 - PI / 4.0) * 7.0 * PI / 3.0 - (5.0 / 6.0 - PI / 4.0) * 15.0 * PI / 4.0;
+        let volume = measure(&made).volume;
+        let wanted = 75.0 * PI - taken;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        // A chamfer grows alike: each section takes d²/2.
+        let flat = Shape::Chamfer {
+            first: 1.0,
+            second: 1.0,
+            angle: None,
+            until: Some([2.0, 2.0]),
+        };
+        let made = blend_solid(&solid, "chamfer", &edges, &flat, true)?;
+        let taken = 5.0 / 2.0 * 7.0 * PI / 3.0 - 15.0 * PI / 4.0 / 6.0;
+        let volume = measure(&made).volume;
+        let wanted = 75.0 * PI - taken;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_plate_rounded_by_half_its_thickness_is_rounded_full() -> anyhow::Result<()> {
+        // A plate 40 by 30, 6 thick, every edge rounded by 3: the top's
+        // and the bottom's rounds meet along the middle of each side,
+        // and at each corner the balls of the top's and the bottom's
+        // corners are one, so nothing is left of the upright edges.
+        // What is left is the rectangle 34 by 24 grown by 3.
+        let solid = cuboid(
+            "plate",
+            Point3::ZERO,
+            [Point3::X, Point3::Y, Point3::Z],
+            [40.0, 30.0, 6.0],
+        )?;
+        let edges: Vec<usize> = (0..solid.edges.len()).collect();
+        let made = blend_solid(&solid, "fillet", &edges, &round(3.0), true)?;
+        let volume = measure(&made).volume;
+        let wanted = 34.0 * 24.0 * 6.0 + 116.0 * PI * 9.0 / 2.0 + 4.0 / 3.0 * PI * 27.0;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_pocket_s_floor_is_rounded_a_face_along_each_edge() -> anyhow::Result<()> {
+        // A pocket 50 by 30 with its corners rounded by 4, 10 deep in a
+        // block, its floor's rim rounded by 4: along each side a quarter
+        // cylinder, and at each corner, where the round is as tight as
+        // the corner, an eighth of a ball — each a face of its own.
+        let block = cuboid(
+            "block",
+            Point3::new(-40.0, -30.0, 0.0),
+            [Point3::X, Point3::Y, Point3::Z],
+            [80.0, 60.0, 16.0],
+        )?;
+        let p = Point2::new;
+        let corners = [
+            p(-21.0, -15.0),
+            p(21.0, -15.0),
+            p(25.0, -11.0),
+            p(25.0, 11.0),
+            p(21.0, 15.0),
+            p(-21.0, 15.0),
+            p(-25.0, 11.0),
+            p(-25.0, -11.0),
+        ];
+        let arcs = [
+            (1, p(21.0, -11.0), true),
+            (3, p(21.0, 11.0), true),
+            (5, p(-21.0, 11.0), true),
+            (7, p(-21.0, -11.0), true),
+        ];
+        let pocket = prism_turns(&corners, &arcs, (6.0, 17.0));
+        let pocketed = combine(Op::Cut, &block, &pocket)?.solid;
+        let floor: Vec<usize> = (0..pocketed.edges.len())
+            .filter(|&e| {
+                let m = pocketed.edges[e].point(pocketed.edges[e].middle());
+                (m.z - 6.0).abs() < 1e-9 && m.x.abs() < 30.0 && m.y.abs() < 20.0
+            })
+            .collect();
+        assert_eq!(floor.len(), 8);
+        let made = blend_solid(&pocketed, "fillet", &floor, &round(4.0), true)?;
+        let rounds: Vec<&str> = made
+            .faces
+            .iter()
+            .filter_map(|f| f.name.as_deref())
+            .filter(|n| n.starts_with("fillet/") && n.contains("side/e0"))
+            .collect();
+        let volume = measure(&made).volume;
+        let pocket_volume = (1500.0 - 64.0 + 16.0 * PI) * 10.0;
+        // Along the sides, (1 − π/4)r² of the corner filled; at each
+        // corner a quarter of the cylinder less a quarter of the ball's
+        // lower half.
+        let filled = 128.0 * 16.0 * (1.0 - PI / 4.0) + 4.0 * 16.0 * PI / 3.0;
+        let wanted = 80.0 * 60.0 * 16.0 - pocket_volume + filled;
+        assert!((volume - wanted).abs() < 1e-7, "{volume} against {wanted}");
+        assert_eq!(rounds.len(), 8, "{rounds:?}");
         Ok(())
     }
 

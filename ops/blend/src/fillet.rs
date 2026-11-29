@@ -324,10 +324,27 @@ pub struct ChamferArgs {
     pub two: bool,
     /// How far from the edge the cut starts, across each face.
     pub distance: Measure,
+    /// Whether, with `two`, the cut is set by the angle it makes with
+    /// the first face rather than by a distance across the second.
+    #[serde(default)]
+    #[arg(
+        label = "Second",
+        options = "Distance|Angle",
+        icons = "chamfer-two|chamfer-angle",
+        when = "self.two"
+    )]
+    pub by_angle: bool,
     /// The distance across the second face, with `two`.
-    #[arg(when = "self.two")]
+    #[arg(when = "self.two && !self.by_angle")]
     pub second: Measure,
-    /// Whether the two distances change faces.
+    /// The angle, in degrees, the cut makes with the first face, with
+    /// `by_angle`: from the face back towards the edge, turned into the
+    /// body (out of it, into the groove, along an inside edge).
+    #[serde(default = "half_right")]
+    #[arg(label = "Angle °", when = "self.two && self.by_angle")]
+    pub angle: Measure,
+    /// Whether the two distances change faces (with `by_angle`, which
+    /// face the distance is across and the angle is with).
     #[arg(flip, row, when = "self.two")]
     pub flip: bool,
     /// Whether corners are left as the chamfers cut each other off,
@@ -347,11 +364,19 @@ impl Default for ChamferArgs {
             tangent: true,
             distance: Measure::new(1.0),
             two: false,
+            by_angle: false,
             second: Measure::new(1.0),
+            angle: half_right(),
             flip: false,
             mitered: false,
         }
     }
+}
+
+/// An angle of 45°: a chamfer by an angle as one of equal distances
+/// across a square corner.
+fn half_right() -> Measure {
+    Measure::new(45.0)
 }
 
 /// Of how many of its edges a blend's own size is said: at the first
@@ -406,7 +431,8 @@ impl Operation for Chamfer {
         let mut out = workpiece_shape::bodies::Out::default();
         let args = &self.args;
         let first = (*builder).measure(&args.distance, "the chamfer's distance")?;
-        let second = if args.two {
+        let angled = args.two && args.by_angle;
+        let second = if args.two && !angled {
             (*builder).measure(&args.second, "the chamfer's second distance")?
         } else {
             first
@@ -416,7 +442,17 @@ impl Operation for Chamfer {
         } else {
             (first, second)
         };
-        let shape = Shape::Chamfer { first, second };
+        let shape = if angled {
+            let angle = (*builder).measure(&args.angle, "the chamfer's angle")?;
+            Shape::Chamfer {
+                first,
+                second,
+                angle: Some((angle.to_radians(), usize::from(args.flip))),
+                until: None,
+            }
+        } else {
+            Shape::chamfer(first, second)
+        };
         let topo = &builder.tracked().topo;
         let blended = blend::blend(
             topo,
@@ -449,7 +485,7 @@ impl Operation for Chamfer {
                     .push((format!("{}/{what}", self.id), held));
             };
             say("distance", 0, first, &args.distance);
-            if args.two {
+            if args.two && !angled {
                 say("second", 1, second, &args.second);
             }
         }
@@ -473,7 +509,7 @@ impl Operation for Chamfer {
             if let Some(h) = arrow(&c, first, 1.0, value(&args.distance), args, put) {
                 handles.insert("distance".to_owned(), h);
             }
-            if args.two {
+            if args.two && !args.by_angle {
                 let put: fn(&mut ChamferArgs, Measure) = |a, m| a.second = m;
                 if let Some(h) = arrow(&c, 1 - first, 1.0, value(&args.second), args, put) {
                     handles.insert("second".to_owned(), h);
@@ -488,7 +524,9 @@ impl Operation for Chamfer {
     fn summary(&self) -> String {
         let op = self;
         let a = &op.args;
-        let how = if a.two {
+        let how = if a.two && a.by_angle {
+            format!("{} × {}°", a.distance, a.angle)
+        } else if a.two {
             format!("{} × {}", a.distance, a.second)
         } else {
             format!("{}", a.distance)
