@@ -29,10 +29,7 @@ fn chamfers_of_three_sizes_meet_at_a_corner() -> anyhow::Result<()> {
         let mut middle = Point3::from_array(sides);
         middle[axis] /= 2.0;
         let d = sizes[axis];
-        let shape = Shape::Chamfer {
-            first: d,
-            second: d,
-        };
+        let shape = Shape::chamfer(d, d);
         blends.push((edge_at(&solid, middle), shape));
     }
     let made = crate::blend_each(&solid, "chamfer", &blends)?;
@@ -51,11 +48,43 @@ fn chamfers_of_three_sizes_meet_at_a_corner() -> anyhow::Result<()> {
     assert_eq!(side([5.0, 11.6, 8.6]), Some(workpiece_boolean::Side::Out));
     assert_eq!(side([9.1, 11.1, 4.0]), Some(workpiece_boolean::Side::Out));
     // One too wide for its face is refused.
-    blends[0].1 = Shape::Chamfer {
-        first: 30.0,
-        second: 30.0,
-    };
+    blends[0].1 = Shape::chamfer(30.0, 30.0);
     assert!(crate::blend_each(&solid, "chamfer", &blends).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_chamfer_by_a_distance_and_an_angle_meets_the_other_face_where_its_line_does()
+-> anyhow::Result<()> {
+    // A square edge, 1 across one face and at 60° to it: the line meets
+    // the other face tan 60° from the edge, whichever face is taken.
+    let solid = block(
+        "box",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [10.0, 10.0, 10.0],
+    )?;
+    let edge = edge_at(&solid, Point3::new(10.0, 10.0, 5.0));
+    let along = 0.5 * libm::tan(60f64.to_radians()) * 10.0;
+    for k in [0, 1] {
+        let shape = Shape::Chamfer {
+            first: 1.0,
+            second: 1.0,
+            angle: Some((60f64.to_radians(), k)),
+            until: None,
+        };
+        let rolled = crate::roll::Rolled::of(&solid, edge, &shape)?;
+        let station = rolled.middle()?;
+        let reach = station.rails.map(|r| r.distance(station.at));
+        assert!((reach[k] - 1.0).abs() < 1e-9, "{reach:?}");
+        assert!(
+            (reach[1 - k] - libm::tan(60f64.to_radians())).abs() < 1e-9,
+            "{reach:?}"
+        );
+        let made = crate::blend_solid(&solid, "chamfer", &[edge], &shape, true)?;
+        let volume = measure(&made).volume;
+        assert!((volume - (1000.0 - along)).abs() < 1e-7, "{volume}");
+    }
     Ok(())
 }
 

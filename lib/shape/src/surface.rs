@@ -775,10 +775,7 @@ pub fn blended_sheet(
     shape: &crate::BlendShape,
     id: &str,
 ) -> anyhow::Result<Solid> {
-    let size = match *shape {
-        crate::BlendShape::Fillet { size, until, .. } => size.max(until.unwrap_or(0.0)),
-        crate::BlendShape::Chamfer { first, second } => first.max(second),
-    };
+    let size = shape.reach();
     ensure!(size > 0.0, "a blend has some size");
     // The sheet as a solid behind its faces, thick enough to hold the
     // blend; its edges blended as a solid's are; of what is left, the

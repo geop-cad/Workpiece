@@ -85,7 +85,61 @@ pub enum Shape {
         first: f64,
         /// Across the second.
         second: f64,
+        /// Where given, the angle (in radians) the cut makes with one
+        /// face, and which (0 the first, 1 the second), in place of the
+        /// distance across the other: in the plane square to the edge
+        /// the cut is the straight line from its rail on that face, the
+        /// distance across it from the edge, that leaves the face at
+        /// this angle — from the face's tangent there back towards the
+        /// edge, turned into the body along an outside edge (out of it,
+        /// into the groove, along an inside one) — as far as it first
+        /// meets the other face.
+        angle: Option<(f64, usize)>,
+        /// The distances at the edge's end, where they are not the same
+        /// all along: each grows evenly from its own at the edge's start,
+        /// by the length along the edge.
+        until: Option<[f64; 2]>,
     },
+}
+
+impl Shape {
+    /// A chamfer of the distance `first` across the first face and
+    /// `second` across the second, the same all along.
+    pub fn chamfer(first: f64, second: f64) -> Shape {
+        Shape::Chamfer {
+            first,
+            second,
+            angle: None,
+            until: None,
+        }
+    }
+
+    /// How far from the edge the blend reaches, at most, as far as is
+    /// known of the shape alone: an angled chamfer's second distance is
+    /// taken as across a square corner, and at least its first.
+    pub fn reach(&self) -> f64 {
+        match *self {
+            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
+            Shape::Chamfer {
+                first,
+                second,
+                angle,
+                until,
+            } => {
+                let [a, b] = until.unwrap_or([first, second]);
+                let (first, second) = (first.max(a), second.max(b));
+                match angle {
+                    // (Short of a right angle, where it would never meet
+                    // the other face.)
+                    Some((angle, k)) => {
+                        let given = if k == 0 { first } else { second };
+                        given.max(given * libm::tan(angle.clamp(0.0, 1.5)))
+                    }
+                    None => first.max(second),
+                }
+            }
+        }
+    }
 }
 
 /// A square block: from the plane through `origin` across `normal`, a
@@ -1565,10 +1619,7 @@ fn blend_back(
         let (lo, hi) = solid.extent();
         (hi - lo).length()
     };
-    let reach = match *shape {
-        Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-        Shape::Chamfer { first, second } => first.max(second),
-    };
+    let reach = shape.reach();
     ensure!(reach > 0.0 && reach.is_finite(), "a blend needs a size");
     let called = |edge: usize| called(solid, edge);
     // Each edge's blend, or why it has none.
@@ -1979,10 +2030,7 @@ fn blend_found(
     turns: bool,
     size: f64,
 ) -> anyhow::Result<Solid> {
-    let reach = match *shape {
-        Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-        Shape::Chamfer { first, second } => first.max(second),
-    };
+    let reach = shape.reach();
     // Whether a round is not of one size all along.
     let grows = matches!(shape, Shape::Fillet { until: Some(_), .. });
     // Small beside the blend, so that the tool stays by its edge.

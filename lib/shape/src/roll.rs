@@ -1751,10 +1751,7 @@ impl Rolled {
             return Ok(rolled);
         };
         // At each end: is there material on beyond it, in the corner?
-        let reach = match *shape {
-            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-            Shape::Chamfer { first, second } => first.max(second),
-        };
+        let reach = shape.reach();
         for (k, t) in [t0, t1].into_iter().enumerate() {
             let (at, along, into, _) = rolled.frame(t);
             let outward = if k == 0 { -along } else { along };
@@ -2066,6 +2063,63 @@ impl Rolled {
         ((p - at).dot(into[k]) > 0.0).then_some(uv)
     }
 
+    /// Where the line of an angled chamfer ([`Shape::Chamfer`]'s
+    /// `angle`) from its rail `from` on the face `k` first meets the
+    /// other face, in the plane square to the edge at the frame's
+    /// place: that face's (u, v) there. Looked for from `guess`, or from
+    /// where the line meets the other face's tangent at the edge.
+    fn angled(
+        &self,
+        frame: &Frame,
+        k: usize,
+        from: Point2,
+        angle: f64,
+        guess: Option<Point2>,
+    ) -> Option<Point2> {
+        let (t, (at, along, into, _)) = (frame.0, frame.1);
+        let (p, out) = self.sides[k].at(from);
+        let out = out.reject_from(along).try_normalize()?;
+        // The face's tangent back towards the edge, and the way the line
+        // turns from it: into the body, or out of it.
+        let back = out.cross(along);
+        let back = if back.dot(at - p) < 0.0 { -back } else { back };
+        let turn = if self.convex { -out } else { out };
+        let way = back * libm::cos(angle) + turn * libm::sin(angle);
+        let square = along.cross(way);
+        let (other, side) = (1 - k, &self.sides[1 - k]);
+        let start = guess.or_else(|| {
+            // P + s·way = at + r·into, in the plane square to the edge.
+            let (a, b) = (way, -into[other]);
+            let d = at - p;
+            let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
+            let det = aa * bb - ab * ab;
+            let r = if det.abs() > 1e-12 {
+                (aa * d.dot(b) - ab * d.dot(a)) / det
+            } else {
+                0.0
+            };
+            let r = if r > 0.0 { r } else { at.distance(p) };
+            let uv = side.on(t, at);
+            Some(side.foot(at + into[other] * r, uv))
+        })?;
+        let f = |x: &[f64; 2]| {
+            let (q, _) = side.past(Point2::new(x[0], x[1]));
+            [(q - at).dot(along), (q - p).dot(square)]
+        };
+        let s = side.steps();
+        let x = solve(
+            &f,
+            None,
+            [start.x, start.y],
+            [s.x, s.y],
+            1e-12 * (1.0 + self.size),
+        )?;
+        let uv = side.within(Point2::new(x[0], x[1]))?;
+        // (Ahead along the line, and into the face, not back out of it.)
+        let (q, _) = side.at(uv);
+        ((q - p).dot(way) > 0.0 && (q - at).dot(into[other]) > 0.0).then_some(uv)
+    }
+
     /// The blend at `t`; `near` is a station close by, to look from.
     pub fn station(&self, t: f64, near: Option<&Station>) -> anyhow::Result<Station> {
         if let Some((motion, first)) = self.steady() {
@@ -2091,10 +2145,7 @@ impl Rolled {
         let (at, along, _, edge_outs) = frame.1;
         // (From a station close by: one far along the edge is no better
         // a place to look from than the edge itself.)
-        let reach = match self.shape {
-            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
-            Shape::Chamfer { first, second } => first.max(second),
-        };
+        let reach = self.shape.reach();
         let guess = near
             .filter(|s| s.at.distance(at) <= 4.0 * reach)
             .map(|s| (s.uv, s.on));
@@ -2145,18 +2196,57 @@ impl Rolled {
             }
         };
         match self.shape {
-            Shape::Chamfer { first, second } => {
-                ensure!(first > 0.0 && second > 0.0, "a chamfer needs a distance");
+            Shape::Chamfer {
+                first,
+                second,
+                angle,
+                until,
+            } => {
+                // (Growing evenly along the edge, where they do.)
+                let [first, second] = match until {
+                    Some([a, b]) => {
+                        let share = self.share(t);
+                        [first + (a - first) * share, second + (b - second) * share]
+                    }
+                    None => [first, second],
+                };
+                ensure!(
+                    match angle {
+                        Some((_, k)) => [first, second].get(k).is_some_and(|d| *d > 0.0),
+                        None => first > 0.0 && second > 0.0,
+                    },
+                    "a chamfer needs a distance"
+                );
                 // (Looked for from the station close by, or — if that
                 // is not close enough — from the edge itself.)
+                let near = |k: usize| guess.filter(|g| g.1 == [0, 0]).map(|g| g.0[k]);
                 let across = |k: usize, far: f64| {
-                    guess
-                        .filter(|g| g.1 == [0, 0])
-                        .and_then(|g| self.across(k, &frame, far, Some(g.0[k])))
+                    near(k)
+                        .and_then(|g| self.across(k, &frame, far, Some(g)))
                         .or_else(|| self.across(k, &frame, far, None))
                         .with_context(fits)
                 };
-                let uv = [across(0, first)?, across(1, second)?];
+                let uv = match angle {
+                    Some((angle, k)) => {
+                        ensure!(
+                            k < 2,
+                            "an angled chamfer's angle is with one of the two faces"
+                        );
+                        ensure!(
+                            angle > 0.0 && angle < std::f64::consts::PI,
+                            "a chamfer's angle is between nothing and a half turn"
+                        );
+                        let from = across(k, [first, second][k])?;
+                        let to = near(1 - k)
+                            .and_then(|g| self.angled(&frame, k, from, angle, Some(g)))
+                            .or_else(|| self.angled(&frame, k, from, angle, None))
+                            .context(
+                                "the chamfer's line at this angle does not meet the other face",
+                            )?;
+                        if k == 0 { [from, to] } else { [to, from] }
+                    }
+                    None => [across(0, first)?, across(1, second)?],
+                };
                 Ok(make((uv, [0, 0]), None, 0.0))
             }
             Shape::Fillet {
@@ -2742,7 +2832,7 @@ impl Rolled {
     fn steady(&self) -> Option<Steady> {
         let even = match self.shape {
             Shape::Fillet { until, .. } => until.is_none(),
-            Shape::Chamfer { .. } => true,
+            Shape::Chamfer { until, .. } => until.is_none(),
         };
         if !even
             || self.swell.iter().any(Option::is_some)

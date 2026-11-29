@@ -367,10 +367,7 @@ impl Worker {
                 let mut blends = Vec::new();
                 for (p, d) in at.into_iter().zip(distances) {
                     let d = d.as_f64().ok_or_else(|| malformed("a distance"))?;
-                    let shape = BlendShape::Chamfer {
-                        first: d,
-                        second: d,
-                    };
+                    let shape = BlendShape::chamfer(d, d);
                     blends.push((edge_at(s, p)?, shape));
                 }
                 let made = workpiece_shape::blend_each(s, cmd, &blends)?;
@@ -1140,31 +1137,19 @@ fn blended(cmd: &str, solid: &Solid, v: &Value) -> Answer<Solid> {
         }
         "chamfer" => {
             let d = number(v, "distance")?;
-            (
-                edges_at(solid, v, "edges")?,
-                BlendShape::Chamfer {
-                    first: d,
-                    second: d,
-                },
-            )
+            (edges_at(solid, v, "edges")?, BlendShape::chamfer(d, d))
         }
         _ => {
             let e = edge_at(solid, named(v, "edge")?)?;
             let face = face_at(solid, named(v, "face")?)?;
             let (d1, d2) = (number(v, "d1")?, number(v, "d2")?);
             // Which of the edge's two faces the kernel takes first.
-            let probe = BlendShape::Chamfer {
-                first: d1,
-                second: d2,
-            };
+            let probe = BlendShape::chamfer(d1, d2);
             let faces = Rolled::of(solid, e, &probe)?.faces;
             let shape = if faces[0] == face {
                 probe
             } else if faces[1] == face {
-                BlendShape::Chamfer {
-                    first: d2,
-                    second: d1,
-                }
+                BlendShape::chamfer(d2, d1)
             } else {
                 return Err(No::Invalid("the face does not meet the edge".into()));
             };
