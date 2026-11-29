@@ -17,6 +17,11 @@ const CURVE: f32 = 1.8;
 const CONSTRUCTION: f32 = 1.2;
 const THIN: f32 = crate::layout::THIN;
 const POINT: f32 = 6.0;
+/// How much wider a curve is drawn while it is selected, or pointed at;
+/// and the band under a selected curve or point, across.
+const SELECTED_WIDER: f32 = 1.8;
+const HOVER_WIDER: f32 = 0.8;
+const GLOW: f32 = 9.0;
 /// How far badges sit from what they belong to, and from each other.
 const BADGE_LIFT: f64 = 14.0;
 const BADGE_STEP: f64 = 20.0;
@@ -188,12 +193,37 @@ pub(crate) fn axis_grip(args: &SketchArgs, id: Id, view: &CanvasView) -> Option<
 /// Collects shapes.
 struct Pen<'a> {
     out: Vec<CanvasShape>,
+    /// The bands under what is selected: drawn under everything but the
+    /// grid, so that none of them covers a curve beside it.
+    glow: Vec<CanvasShape>,
     view: &'a CanvasView,
 }
 
 impl Pen<'_> {
     fn px(&self, pixels: f64) -> f64 {
         pixels * self.view.pixel
+    }
+
+    /// A curve of the sketch: wider while it is selected or pointed at,
+    /// and on a pale band while it is selected, so that it stands out
+    /// from curves of the same color.
+    fn curve(&mut self, points: Vec<Point2>, tone: Tone, width: f32, dashed: bool) {
+        let width = match tone {
+            Tone::Selected => {
+                if points.len() >= 2 {
+                    self.glow.push(CanvasShape::Polyline {
+                        points: points.clone(),
+                        tone: Tone::Glow,
+                        width: width + GLOW,
+                        dashed: false,
+                    });
+                }
+                width + SELECTED_WIDER
+            }
+            Tone::Hover => width + HOVER_WIDER,
+            _ => width,
+        };
+        self.line(points, tone, width, dashed);
     }
 
     fn line(&mut self, points: Vec<Point2>, tone: Tone, width: f32, dashed: bool) {
@@ -260,6 +290,7 @@ pub(crate) fn shapes(
 ) -> Vec<CanvasShape> {
     let mut pen = Pen {
         out: Vec::new(),
+        glow: Vec::new(),
         view,
     };
     let marked = |item: Item, otherwise: Tone| {
@@ -307,6 +338,9 @@ pub(crate) fn shapes(
         }
     }
 
+    // (The bands under what is selected go here, over the grid.)
+    let under = pen.out.len();
+
     // The plane's axes through its origin, as far as anything is drawn.
     let reach = 2.0 * args.scale().max(pen.px(400.0));
     for (&id, entity) in &args.entities {
@@ -318,7 +352,7 @@ pub(crate) fn shapes(
             } else {
                 CONSTRUCTION
             };
-            pen.line(vec![a - along, a + along], tone, width, false);
+            pen.curve(vec![a - along, a + along], tone, width, false);
         }
     }
     // A rotation axis: a centre line across the whole view, and a grip
@@ -387,7 +421,7 @@ pub(crate) fn shapes(
                     }
                     _ => continue,
                 };
-                pen.line(points, tone, width, entity.construction);
+                pen.curve(points, tone, width, entity.construction);
             }
             // Selected or pointed at, its box shows it.
             if tone != base
@@ -397,7 +431,7 @@ pub(crate) fn shapes(
             }
             continue;
         }
-        pen.line(args.polyline(id), tone, width, entity.construction);
+        pen.curve(args.polyline(id), tone, width, entity.construction);
         // A spline's hull — of one that is the sketch's own: a curve
         // off the model is just its line.
         if let Shape::Spline { control, .. } = &entity.shape
@@ -423,10 +457,17 @@ pub(crate) fn shapes(
         if (of_model.contains_key(&id) || offered_points.contains(&id)) && tone == base {
             continue;
         }
-        let size = if tone == Tone::Hover {
-            POINT + 3.0
-        } else {
-            POINT
+        let size = match tone {
+            Tone::Hover => POINT + 3.0,
+            Tone::Selected => {
+                pen.glow.push(CanvasShape::Dot {
+                    at: point.at,
+                    tone: Tone::Glow,
+                    size: POINT + GLOW,
+                });
+                POINT + 2.0
+            }
+            _ => POINT,
         };
         pen.out.push(CanvasShape::Dot {
             at: point.at,
@@ -482,6 +523,8 @@ pub(crate) fn shapes(
     }
 
     preview(&mut pen, args, state);
+    let glow = std::mem::take(&mut pen.glow);
+    pen.out.splice(under..under, glow);
     pen.out
 }
 
@@ -801,6 +844,7 @@ fn marks(
 pub(crate) fn snap_cues(view: &CanvasView, snapped: &crate::tools::Snapped) -> Vec<CanvasShape> {
     let mut pen = Pen {
         out: Vec::new(),
+        glow: Vec::new(),
         view,
     };
     let tone = Tone::Preview;

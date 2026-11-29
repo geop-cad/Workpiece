@@ -2518,6 +2518,7 @@ fn tone_colour(tone: Tone) -> egui::Color32 {
         Tone::Dimension => egui::Color32::from_rgb(40, 60, 90),
         Tone::Preview => egui::Color32::from_rgb(60, 130, 230),
         Tone::Badge => egui::Color32::from_rgb(40, 130, 90),
+        Tone::Glow => egui::Color32::from_rgb(255, 214, 170),
     }
 }
 

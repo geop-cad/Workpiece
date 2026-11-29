@@ -2778,3 +2778,65 @@ fn trimming_at_a_middle_point_lets_go_of_the_middle() {
         a.abs_diff_eq(Point2::new(2.0, 0.0), 1e-9) && c.abs_diff_eq(Point2::new(4.0, 0.0), 1e-9)
     );
 }
+
+/// A selected line stands out from the others of its color: it is drawn
+/// wider, on a pale band under every curve of the sketch, and a hovered
+/// one a little wider; nothing else gets a band.
+#[test]
+fn what_is_selected_is_drawn_wider_on_a_band() {
+    use workpiece_core::handles::{CanvasShape, Tone};
+    let mut b = Bench::new();
+    b.tool(Tool::Rectangle);
+    b.click(0.0, 0.0);
+    b.click(4.0, 3.0);
+    b.tool(Tool::Select);
+    let lines = b.lines();
+    b.select(&[Item::Entity(lines[0])]);
+    let selected = b.args.polyline(lines[0]);
+    let shapes = draw::shapes(&b.args, &b.state, &b.args.diagnose(), &b.view);
+    let curve = |s: &CanvasShape| match s {
+        CanvasShape::Polyline {
+            points,
+            tone,
+            width,
+            ..
+        } => Some((points.clone(), *tone, *width)),
+        _ => None,
+    };
+    // The first curve of `tone`.
+    let at = |tone: Tone| {
+        shapes
+            .iter()
+            .position(|s| curve(s).is_some_and(|c| c.1 == tone))
+    };
+    let band = at(Tone::Glow).expect("a band");
+    let (_, _, band_width) = curve(&shapes[band]).expect("a curve");
+    assert_eq!(curve(&shapes[band]).expect("a curve").0, selected);
+    let line = at(Tone::Selected).expect("the selected line");
+    let (_, _, line_width) = curve(&shapes[line]).expect("a curve");
+    let other = at(Tone::Free).expect("another line");
+    let (_, _, other_width) = curve(&shapes[other]).expect("a curve");
+    assert!(band < line && band < other, "the band is under the curves");
+    assert!(line_width > other_width && band_width > line_width);
+    assert_eq!(
+        shapes
+            .iter()
+            .filter(|s| curve(s).is_some_and(|c| c.1 == Tone::Glow))
+            .count(),
+        1
+    );
+    // Pointed at, not selected: a little wider, no band.
+    b.select(&[]);
+    b.state.hover = Some(Item::Entity(lines[1]));
+    let shapes = draw::shapes(&b.args, &b.state, &b.args.diagnose(), &b.view);
+    assert!(
+        !shapes
+            .iter()
+            .any(|s| curve(s).is_some_and(|c| c.1 == Tone::Glow))
+    );
+    let hovered = shapes
+        .iter()
+        .find_map(|s| curve(s).filter(|c| c.1 == Tone::Hover))
+        .expect("the hovered line");
+    assert!(hovered.2 > other_width && hovered.2 < line_width);
+}
