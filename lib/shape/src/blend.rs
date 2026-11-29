@@ -559,12 +559,42 @@ pub fn apple(
     ring: f64,
     radius: f64,
 ) -> anyhow::Result<Solid> {
+    let axis = axis.try_normalize().context("the circle has an axis")?;
+    let across = axis.any_orthonormal_vector();
+    apple_part(
+        id,
+        centre,
+        axis,
+        across,
+        ring,
+        radius,
+        std::f64::consts::TAU,
+    )
+}
+
+/// As [`apple`], but only so far round as an arc of the circle goes:
+/// from the way `across` (square to `axis`) from the centre, `angle`
+/// about the axis. It is every point within `radius` of the arc whose
+/// nearest point of the circle is on the arc; its two flat ends lie in
+/// the balls about the arc's ends.
+pub fn apple_part(
+    id: &str,
+    centre: Point3,
+    axis: Point3,
+    across: Point3,
+    ring: f64,
+    radius: f64,
+    angle: f64,
+) -> anyhow::Result<Solid> {
     ensure!(
         ring >= 0.0 && ring < radius,
         "the tube is not wider than its circle"
     );
     let axis = axis.try_normalize().context("the circle has an axis")?;
-    let across = axis.any_orthonormal_vector();
+    let across = across
+        .reject_from_normalized(axis)
+        .try_normalize()
+        .context("the arc starts off its circle's axis")?;
     let plane = DatumPlane::new(centre, across.cross(axis), across)?;
     let mut profile = Profile::new(plane);
     let high = (radius * radius - ring * ring).sqrt();
@@ -615,7 +645,7 @@ pub fn apple(
         origin: centre,
         axis: plane.y_dir(),
     };
-    let range = (0.0, std::f64::consts::TAU);
+    let range = (0.0, angle);
     let body = sweep::revolve(
         &mut scratch,
         id,

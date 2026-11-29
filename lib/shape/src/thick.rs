@@ -87,6 +87,12 @@ fn checks(degree: usize, knots: &[f64]) -> Vec<(f64, f64, [f64; 2])> {
 
 /// The surface that is `surface` moved `off` along its normal ∂u × ∂v
 /// everywhere, to within `within`.
+///
+/// Where that is not one of the same kind (the surface off a spheroid,
+/// say), its splines of the surface's own degree would take many more
+/// knots to come that close, and everything made of it is the slower
+/// for them: it is fitted of splines of a higher degree instead, which
+/// come as close with far fewer.
 pub fn offset_surface(
     surface: &NurbsSurface,
     off: &dyn Fn(Point3) -> f64,
@@ -96,7 +102,63 @@ pub fn offset_surface(
         let at = surface.point_at(u, v);
         at + normal(surface, Point2::new(u, v)) * off(at)
     };
-    refit(surface, &moved, within)
+    let (p, q) = surface.degrees();
+    let (ku, kv) = surface.knots();
+    let weight = weight_of(surface)?;
+    let few = 2 * (ku.len() + kv.len()) + 64;
+    if let Some(fitted) = fit_over(
+        (p, q),
+        (ku.to_vec(), kv.to_vec()),
+        &weight,
+        &moved,
+        within,
+        few,
+    )? {
+        return Ok(fitted);
+    }
+    // (Each knot inside as many times more as the degree is raised: the
+    // surface's own splines are among these, as smooth as they were.)
+    const HIGHER: usize = 5;
+    let raised = |degree: usize, knots: &[f64]| -> Vec<f64> {
+        let more = HIGHER.saturating_sub(degree);
+        let mut out = Vec::new();
+        let mut k = 0;
+        while k < knots.len() {
+            let same = knots[k..].iter().take_while(|x| **x == knots[k]).count();
+            out.extend(std::iter::repeat_n(knots[k], same + more));
+            k += same;
+        }
+        out
+    };
+    let degrees = (p.max(HIGHER), q.max(HIGHER));
+    let knots = (raised(p, ku), raised(q, kv));
+    match fit_over(degrees, knots, &weight, &moved, within, 600)? {
+        Some(fitted) => Ok(fitted),
+        None => anyhow::bail!("a surface could not be moved off itself closely enough"),
+    }
+}
+
+/// `surface`'s own weight as a function of (u, v): what its weighted
+/// coordinates are scaled by.
+fn weight_of(surface: &NurbsSurface) -> anyhow::Result<impl Fn(f64, f64) -> f64> {
+    let (p, q) = surface.degrees();
+    let (ku, kv) = surface.knots();
+    let (nu, nv) = surface.counts();
+    let weigh = NurbsSurface::new(
+        p,
+        q,
+        ku.to_vec(),
+        kv.to_vec(),
+        nu,
+        nv,
+        surface
+            .weights()
+            .iter()
+            .map(|w| Point3::new(*w, 0.0, 0.0))
+            .collect(),
+        None,
+    )?;
+    Ok(move |u: f64, v: f64| weigh.point_at(u, v).x)
 }
 
 /// The surface that is at `moved(u, v)` over the (u, v) of `surface`,
@@ -107,26 +169,25 @@ pub fn refit(
     moved: &dyn Fn(f64, f64) -> Point3,
     within: f64,
 ) -> anyhow::Result<NurbsSurface> {
-    let (p, q) = surface.degrees();
-    let (mut ku, mut kv) = (surface.knots().0.to_vec(), surface.knots().1.to_vec());
-    // The surface's own weight as a function of (u, v): what its
-    // weighted coordinates are scaled by.
-    let (nu, nv) = surface.counts();
-    let weigh = NurbsSurface::new(
-        p,
-        q,
-        ku.clone(),
-        kv.clone(),
-        nu,
-        nv,
-        surface
-            .weights()
-            .iter()
-            .map(|w| Point3::new(*w, 0.0, 0.0))
-            .collect(),
-        None,
-    )?;
-    let weight = |u: f64, v: f64| weigh.point_at(u, v).x;
+    let (ku, kv) = surface.knots();
+    let weight = weight_of(surface)?;
+    let knots = (ku.to_vec(), kv.to_vec());
+    fit_over(surface.degrees(), knots, &weight, moved, within, 600)?
+        .context("a surface could not be moved off itself closely enough")
+}
+
+/// [`refit`] in the splines of `degrees` over `knots` (and more where
+/// it takes them), weighted by `weight`; `None` where it does not come
+/// close enough before it has more than `most` knots — or, for 600 or
+/// more, that closest one.
+fn fit_over(
+    (p, q): (usize, usize),
+    (mut ku, mut kv): (Vec<f64>, Vec<f64>),
+    weight: &dyn Fn(f64, f64) -> f64,
+    moved: &dyn Fn(f64, f64) -> Point3,
+    within: f64,
+    most: usize,
+) -> anyhow::Result<Option<NurbsSurface>> {
     for _ in 0..12 {
         let (su, sv) = (sites(p, &ku), sites(q, &kv));
         // Along v at every u site, then along u.
@@ -190,15 +251,18 @@ pub fn refit(
                 more_v.push((a + b) / 2.0);
             }
         }
-        if (more_u.is_empty() && more_v.is_empty()) || ku.len() + kv.len() > 600 {
-            return Ok(fitted);
+        if more_u.is_empty() && more_v.is_empty() {
+            return Ok(Some(fitted));
+        }
+        if ku.len() + kv.len() > most {
+            return Ok((most >= 600).then_some(fitted));
         }
         ku.extend(more_u);
         ku.sort_by(f64::total_cmp);
         kv.extend(more_v);
         kv.sort_by(f64::total_cmp);
     }
-    anyhow::bail!("a surface could not be moved off itself closely enough")
+    Ok(None)
 }
 
 /// The edge's own curve from `range.0` to `range.1` and the curve
@@ -376,13 +440,27 @@ pub fn slab_by(
             // (Where the face comes to a point, a little way in from
             // it: the surface fitted off it comes to its point only as
             // nearly as it is fitted, and has no normal to tell by
-            // there.)
+            // there. So too where only the moved face comes to a point
+            // — a torus grown until its hole closes to one — but not
+            // a little way in: it has turned there, not folded over.)
             let ((u0, u1), (v0, v1)) = f.surface.domain();
-            let (_, du, dv) = f.surface.derivatives_at(uv.x, uv.y);
-            let large = (du * (u1 - u0)).length().max((dv * (v1 - v0)).length());
-            let pointed = du.cross(dv).length() * (u1 - u0) * (v1 - v0) <= 1e-6 * large * large;
-            let uv = if pointed {
+            let pointed = |s: &NurbsSurface, uv: Point2| {
+                let (_, du, dv) = s.derivatives_at(uv.x, uv.y);
+                let large = (du * (u1 - u0)).length().max((dv * (v1 - v0)).length());
+                du.cross(dv).length() * (u1 - u0) * (v1 - v0) <= 1e-6 * large * large
+            };
+            let aside = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].map(|(x, y)| {
+                Point2::new(
+                    (uv.x + x * (u1 - u0) * 1e-2).clamp(u0, u1),
+                    (uv.y + y * (v1 - v0) * 1e-2).clamp(v0, v1),
+                )
+            });
+            let uv = if pointed(&f.surface, uv) {
                 uv + (Point2::new(u0 + u1, v0 + v1) / 2.0 - uv) * 1e-3
+            } else if pointed(&far, uv)
+                && let Some(near) = aside.into_iter().find(|near| !pointed(&far, *near))
+            {
+                near
             } else {
                 uv
             };
@@ -422,7 +500,7 @@ pub fn slab_by(
         // A cone moved in past its tip: the moved cone comes to a tip
         // of its own, lower on the axis, and what would be beyond it —
         // the cone crossing itself — is no part of it.
-        if let Some(tipped) = to_own_tip(&f.surface, &far, none) {
+        if let Some((tipped, normals_meet)) = to_own_tip(&f.surface, &far, none) {
             let tipped = Arc::new(tipped);
             let sound = f.loops.iter().flatten().all(|step| {
                 let (a, b) = solid.span(step);
@@ -434,7 +512,15 @@ pub fn slab_by(
                 })
             });
             if sound {
-                return slab_between(solid, face, tipped, off, id);
+                let slab = slab_between(solid, face, tipped, off, id)?;
+                let Some(centre) = normals_meet else {
+                    return Ok(slab);
+                };
+                // A frustum's: its side from the small rim goes to the
+                // moved cone's tip, short of where the rim's normals
+                // meet; what those pass through past it is between that
+                // side and the point they meet at.
+                return fanned_on(slab, centre, id);
             }
         }
         anyhow::bail!("the face bends more tightly than it is thickened: that is not made yet");
@@ -824,12 +910,18 @@ fn closed_over(solid: &Solid, distance: f64, id: &str) -> Option<Solid> {
     None
 }
 
-/// `far` — `surface`, which comes to a point along one side and runs
-/// straight from there to the other, moved off itself — ending in a
-/// point of its own where its straight lines meet: what a cone moved
-/// inwards is, short of where it would cross itself. `None` for
-/// surfaces that are not such.
-fn to_own_tip(surface: &NurbsSurface, far: &NurbsSurface, none: f64) -> Option<NurbsSurface> {
+/// `far` — `surface`, which narrows towards one side (or comes to a
+/// point there) and runs straight from there to the other, moved off
+/// itself — ending in a point of its own where its straight lines meet:
+/// what a cone moved inwards is, short of where it would cross itself.
+/// With it, where the surface narrows to a rim rather than a point, the
+/// point the rim's normals meet at short of the moved rim (a frustum's
+/// on its axis). `None` for surfaces that are not such.
+fn to_own_tip(
+    surface: &NurbsSurface,
+    far: &NurbsSurface,
+    none: f64,
+) -> Option<(NurbsSurface, Option<Point3>)> {
     let (p, q) = far.degrees();
     let (nu, nv) = far.counts();
     if surface.counts() != (nu, nv) || surface.degrees() != (p, q) {
@@ -857,38 +949,55 @@ fn to_own_tip(surface: &NurbsSurface, far: &NurbsSurface, none: f64) -> Option<N
                 at(s, which, k)
             }
         };
-        let tip = pick(surface, 0, true);
-        if (0..count).any(|k| pick(surface, k, true).distance(tip) > none) {
+        // (The narrow side: a cone's tip, or a frustum's small rim.)
+        let spread = |pole: bool| {
+            let first = pick(surface, 0, pole);
+            (0..count).fold(0.0_f64, |m, k| {
+                m.max(pick(surface, k, pole).distance(first))
+            })
+        };
+        if spread(true) > none && spread(true) >= spread(false) {
             continue;
         }
-        // Where two of the moved surface's lines meet, and all of them.
-        let (a0, b0) = (pick(far, 0, true), pick(far, 0, false));
-        let k1 = (1..count).max_by(|x, y| {
-            let turn = |k: usize| {
-                (pick(far, k, false) - pick(far, k, true))
-                    .cross(b0 - a0)
-                    .length()
-            };
-            turn(*x).total_cmp(&turn(*y))
-        })?;
-        let (a1, b1) = (pick(far, k1, true), pick(far, k1, false));
-        let (d0, d1) = (b0 - a0, b1 - a1);
-        let across = d0.cross(d1);
-        if across.length_squared() <= 1e-24 * d0.length_squared() * d1.length_squared() {
+        // Where the lines from `from(k)` to `to(k)` meet, all of them,
+        // and how far along from the first.
+        let meeting = |from: &dyn Fn(usize) -> Point3, to: &dyn Fn(usize) -> Point3| {
+            let (a0, b0) = (from(0), to(0));
+            let k1 = (1..count).max_by(|x, y| {
+                let turn = |k: usize| (to(k) - from(k)).cross(b0 - a0).length();
+                turn(*x).total_cmp(&turn(*y))
+            })?;
+            let (a1, b1) = (from(k1), to(k1));
+            let (d0, d1) = (b0 - a0, b1 - a1);
+            let across = d0.cross(d1);
+            if across.length_squared() <= 1e-24 * d0.length_squared() * d1.length_squared() {
+                return None;
+            }
+            let s0 = (a1 - a0).cross(d1).dot(across) / across.length_squared();
+            let meet = a0 + d0 * s0;
+            let all_meet = (0..count).all(|k| {
+                let (a, b) = (from(k), to(k));
+                (meet - a).cross(b - a).length() <= none * (b - a).length().max(1.0)
+            });
+            all_meet.then_some((meet, s0))
+        };
+        // Where the moved surface's lines meet.
+        let Some((meet, s0)) = meeting(&|k| pick(far, k, true), &|k| pick(far, k, false)) else {
             continue;
-        }
-        let s0 = (a1 - a0).cross(d1).dot(across) / across.length_squared();
-        let meet = a0 + d0 * s0;
+        };
         if !(0.0..1.0).contains(&s0) {
             continue;
         }
-        let all_meet = (0..count).all(|k| {
-            let (a, b) = (pick(far, k, true), pick(far, k, false));
-            (meet - a).cross(b - a).length() <= none * (b - a).length().max(1.0)
-        });
-        if !all_meet {
-            continue;
-        }
+        // (Where the narrow rim's normals meet: they are the lines from
+        // it to where it is moved.)
+        let normals_meet = if spread(true) > none {
+            match meeting(&|k| pick(surface, k, true), &|k| pick(far, k, true)) {
+                Some((centre, s)) if (0.0..=1.0).contains(&s) => Some(centre),
+                _ => continue,
+            }
+        } else {
+            None
+        };
         let mut points = far.control_points().to_vec();
         for k in 0..count {
             let index = if along_u {
@@ -898,7 +1007,7 @@ fn to_own_tip(surface: &NurbsSurface, far: &NurbsSurface, none: f64) -> Option<N
             };
             points[index] = meet;
         }
-        return NurbsSurface::new(
+        let tipped = NurbsSurface::new(
             p,
             q,
             ku.to_vec(),
@@ -908,9 +1017,49 @@ fn to_own_tip(surface: &NurbsSurface, far: &NurbsSurface, none: f64) -> Option<N
             points,
             Some(far.weights().to_vec()),
         )
-        .ok();
+        .ok()?;
+        return Some((tipped, normals_meet));
     }
     None
+}
+
+/// `slab` (a [`slab_between`] called `id`) with, beside each of its
+/// sides that runs from an edge to a point, what is between that side
+/// and `centre`: where a cone's moved surface has a tip of its own,
+/// the normals of the rim its side runs from go on past that tip, to
+/// meet at `centre`.
+fn fanned_on(slab: Solid, centre: Point3, id: &str) -> anyhow::Result<Solid> {
+    use workpiece_boolean::{Op, combine};
+    let size = {
+        let (lo, hi) = slab.extent();
+        (hi - lo).length()
+    };
+    let none = size * 1e-9 * 16.0;
+    let side = format!("{id}/side");
+    let pointed: Vec<usize> = (0..slab.faces.len())
+        .filter(|&k| {
+            let face = &slab.faces[k];
+            let ((u0, u1), (v0, v1)) = face.surface.domain();
+            let at = |i: usize, v: f64| face.surface.point_at(u0 + (u1 - u0) * i as f64 / 6.0, v);
+            face.name.as_deref().is_some_and(|n| n.starts_with(&side))
+                && (0..=6).all(|i| at(i, v1).distance(at(0, v1)) <= none)
+                && (0..=6).any(|i| at(i, v0).distance(at(0, v0)) > none)
+        })
+        .collect();
+    let mut out = slab;
+    for (n, k) in pointed.into_iter().enumerate() {
+        let sheet = crate::surface::faces_of(&out, &[k]);
+        let face = &sheet.faces[0];
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let uv = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        let at = face.surface.point_at(uv.x, uv.y);
+        let off = normal(&face.surface, uv).dot(centre - at).signum();
+        let fan = fan_to(&sheet, 0, centre, off, &format!("{id}/past{n}"))?;
+        out = combine(Op::Union, &out, &fan)
+            .context("putting what is past a moved cone's tip to it")?
+            .solid;
+    }
+    Ok(out)
 }
 
 /// Of a round face (part of a cylinder) moved `distance` off itself
@@ -1609,15 +1758,28 @@ fn slab_between(
             name: e.name.clone(),
             also: Vec::new(),
         });
-        out.edges.push(Edge {
-            curve: beside.clone(),
-            range: e.range,
-            ends: [twin[&e.ends[0]].0, twin[&e.ends[1]].0],
-            tolerance: e.tolerance.max(within * 2.0),
-            name: Some(format!("{id}/far{}", made.len())),
-            also: Vec::new(),
-        });
-        made.insert(edge, (lower, lower + 1));
+        // (A rim moved all onto one point — a frustum's small rim onto
+        // the tip of the cone it is moved to — has a point for its
+        // twin: the far surface's pole.)
+        let first = beside.control_points()[0];
+        let pointed = e.ends[0] == e.ends[1]
+            && beside
+                .control_points()
+                .iter()
+                .all(|p| p.distance(first) <= none);
+        if pointed {
+            made.insert(edge, (lower, usize::MAX));
+        } else {
+            out.edges.push(Edge {
+                curve: beside.clone(),
+                range: e.range,
+                ends: [twin[&e.ends[0]].0, twin[&e.ends[1]].0],
+                tolerance: e.tolerance.max(within * 2.0),
+                name: Some(format!("{id}/far{}", made.len())),
+                also: Vec::new(),
+            });
+            made.insert(edge, (lower, lower + 1));
+        }
         // An edge the face walks twice is where its surface closes on
         // itself: nothing is between it and its twin but the slab.
         if walked(edge) > 1 {
@@ -1682,12 +1844,22 @@ fn slab_between(
                 pcurve: line(uv(t0, 0.0), uv(t1, 0.0), e.range)?,
             },
             up(e.ends[1], t1, true)?,
-            Use {
-                walk: Walk::Edge {
-                    edge: lower + 1,
-                    reversed: true,
-                },
-                pcurve: line(uv(t0, 1.0), uv(t1, 1.0), e.range)?,
+            if pointed {
+                Use {
+                    walk: Walk::Pole {
+                        vertex: twin[&e.ends[0]].0,
+                        range: e.range,
+                    },
+                    pcurve: line(uv(t1, 1.0), uv(t0, 1.0), e.range)?,
+                }
+            } else {
+                Use {
+                    walk: Walk::Edge {
+                        edge: lower + 1,
+                        reversed: true,
+                    },
+                    pcurve: line(uv(t0, 1.0), uv(t1, 1.0), e.range)?,
+                }
             },
             up(e.ends[0], t0, false)?,
         ];
@@ -1842,6 +2014,14 @@ fn slab_between(
                 walk.iter()
                     .map(|step| Use {
                         walk: match step.walk {
+                            Walk::Edge { edge, .. }
+                                if which == 1 && made[&edge].1 == usize::MAX =>
+                            {
+                                Walk::Pole {
+                                    vertex: twin[&solid.edges[edge].ends[0]].0,
+                                    range: solid.span(step),
+                                }
+                            }
                             Walk::Edge { edge, reversed } => Walk::Edge {
                                 edge: if which == 0 {
                                     made[&edge].0
@@ -2015,6 +2195,40 @@ pub fn tube(solid: &Solid, edge: usize, radius: f64, id: &str) -> anyhow::Result
             });
         if round && ring < radius * (1.0 - 1e-9) {
             return crate::blend::apple(id, centre, axis, ring, radius);
+        }
+    }
+    // So too around an arc: what is within the tube's width of it and
+    // nearest it of all its circle, as far round as it goes (beyond
+    // its ends, what is within that of it is in the balls about them).
+    if e.ends[0] != e.ends[1] {
+        let (t0, t1) = e.range;
+        let at = |k: usize| e.curve.point_at(t0 + (t1 - t0) * k as f64 / 12.0);
+        let (a, m, b) = (at(0), at(6), at(12));
+        let (x, y) = (a - m, b - m);
+        let axis = x.cross(y);
+        if axis.length() > size * size * 1e-12 {
+            // (The centre of the circle through the three points.)
+            let centre = m
+                + (y * x.length_squared() - x * y.length_squared()).cross(axis)
+                    / (2.0 * axis.length_squared());
+            let ring = a.distance(centre);
+            let normal = (a - centre).cross(m - centre);
+            let round = normal.length() > 0.0
+                && (0..=12).all(|k| {
+                    let r = at(k) - centre;
+                    (r.length() - ring).abs() <= size * 1e-9
+                        && r.dot(normal).abs() <= size * 1e-9 * normal.length()
+                });
+            if round && ring < radius * (1.0 - 1e-9) {
+                let normal = normal.normalize();
+                let start = (a - centre) / ring;
+                let end = (b - centre) / ring;
+                let mut angle = libm::atan2(start.cross(end).dot(normal), start.dot(end));
+                if angle <= 0.0 {
+                    angle += std::f64::consts::TAU;
+                }
+                return crate::blend::apple_part(id, centre, normal, start, ring, radius, angle);
+            }
         }
     }
     // Turned as a face beside the edge is: the tube around a circle on
@@ -2443,11 +2657,26 @@ fn thickened_reaching(
         if backwards {
             order.reverse();
         }
-        for (id, piece) in order {
+        // (One that cannot be taken in yet is taken in after the others,
+        // as long as some other is taken in meanwhile.)
+        let mut waiting: std::collections::VecDeque<&(String, Solid)> = order.into_iter().collect();
+        let mut since = 0;
+        while let Some(next) = waiting.pop_front() {
+            let (id, piece) = next;
             let op = if grows { Op::Union } else { Op::Cut };
-            result = combine(op, &result, piece)
-                .with_context(|| format!("taking {id} in"))?
-                .solid;
+            match combine(op, &result, piece) {
+                Ok(made) => {
+                    result = made.solid;
+                    since = 0;
+                }
+                Err(e) if since >= waiting.len() => {
+                    return Err(e).with_context(|| format!("taking {id} in"));
+                }
+                Err(_) => {
+                    waiting.push_back(next);
+                    since += 1;
+                }
+            }
         }
         Ok(result)
     };
@@ -3009,6 +3238,74 @@ pub fn run_on(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resul
             }
             Walk::Pole { .. } => false,
         };
+        // Where a way out runs back along the edge walked before it (or
+        // a way back in along the edge walked after it) — the face runs
+        // on across an edge from an inside corner, along the other edge
+        // there — that edge ends where the way does, and the way is no
+        // part of the walk: there is no slit out and back between them.
+        let mut k = 0;
+        while steps.len() >= 3 && k < steps.len() {
+            let n = steps.len();
+            let (i, j) = (k, (k + 1) % n);
+            let out_after = is_way(&out, &steps[j], false) && !is_way(&out, &steps[i], true);
+            let back_before = is_way(&out, &steps[i], true) && !is_way(&out, &steps[j], false);
+            let (way, other) = match (out_after, back_before) {
+                (true, _) => (j, i),
+                (_, true) => (i, j),
+                _ => {
+                    k += 1;
+                    continue;
+                }
+            };
+            let (Walk::Edge { edge: w, .. }, Walk::Edge { edge: o, reversed }) =
+                (steps[way].walk, steps[other].walk)
+            else {
+                k += 1;
+                continue;
+            };
+            let far_vertex = out.edges[w].ends[1];
+            let (near, far) = (
+                steps[way].pcurve.point_at(0.0),
+                steps[way].pcurve.point_at(1.0),
+            );
+            let (lo, hi) = out.edges[o].range;
+            let (a, b) = if reversed { (hi, lo) } else { (lo, hi) };
+            // (The end of the edge at the way: its last for a way out
+            // after it, its first for a way back in before it.)
+            let (at_end, from_end) = if out_after { (b, a) } else { (a, b) };
+            let pcurve = steps[other].pcurve.clone();
+            let lie = (far - near).normalize_or_zero();
+            let heading = (pcurve.point_at(from_end) - pcurve.point_at(at_end)).normalize_or_zero();
+            let along = pcurve.point_at(at_end).distance(near) <= 1e-9 * (span.x + span.y)
+                && lie.dot(heading) > 1.0 - 1e-9;
+            // Where along the edge it passes the way's far end.
+            let (mut x, mut y) = (at_end, from_end);
+            let ahead = |t: f64| (pcurve.point_at(t) - far).dot(lie);
+            for _ in 0..80 {
+                let mid = (x + y) / 2.0;
+                if ahead(mid) < 0.0 {
+                    x = mid;
+                } else {
+                    y = mid;
+                }
+            }
+            let t = (x + y) / 2.0;
+            let reaches = ahead(from_end) > 1e-9 * (span.x + span.y)
+                && pcurve.point_at(t).distance(far) <= 1e-9 * (span.x + span.y);
+            if !(along && reaches) {
+                k += 1;
+                continue;
+            }
+            let edge = &mut out.edges[o];
+            let last = (at_end == hi) == (lo < hi);
+            if last {
+                (edge.range.1, edge.ends[1]) = (t, far_vertex);
+            } else {
+                (edge.range.0, edge.ends[0]) = (t, far_vertex);
+            }
+            steps.remove(way);
+            k = 0;
+        }
         let mut k = 0;
         while steps.len() >= 4 && k < steps.len() {
             let n = steps.len();

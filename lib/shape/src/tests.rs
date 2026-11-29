@@ -632,3 +632,267 @@ fn a_patch_has_four_edges() -> anyhow::Result<()> {
     assert!(crate::knitted(&[sheet], "patch").is_err());
     Ok(())
 }
+
+/// A piece of an outline in ρ and z: where it goes to, and the centre
+/// of the arc it goes along, if it is not straight.
+type Piece = ((f64, f64), Option<(f64, f64)>);
+
+/// What the outline from `start` through `pieces` (in ρ and z, counter-
+/// clockwise) sweeps turned all the way about the z axis: each piece a
+/// line to its point, or, with a centre, an arc about that to it.
+fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid> {
+    use workpiece_core::math::Point2;
+    use workpiece_core::world::topo::{Curve2, Topo};
+    use workpiece_core::world::{DatumPlane, Profile, ProfileEdge, ProfileRegion, ProfileVertex};
+    let plane = DatumPlane::new(Point3::ZERO, -Point3::Y, Point3::X)?;
+    let mut profile = Profile::new(plane);
+    let n = pieces.len();
+    let point = |k: usize| {
+        let (x, y) = if k == 0 { start } else { pieces[k - 1].0 };
+        Point2::new(x, y)
+    };
+    for k in 0..n {
+        profile.vertices.push(ProfileVertex {
+            name: format!("v{k}"),
+            point: point(k),
+            tolerance: 1e-9,
+        });
+    }
+    let mut area = 0.0;
+    for (k, &(_, centre)) in pieces.iter().enumerate() {
+        let (a, b) = (point(k), point((k + 1) % n));
+        let curve = match centre {
+            None => Curve2::line(a, b)?,
+            Some((x, y)) => {
+                let c = Point2::new(x, y);
+                let from = libm::atan2(a.y - c.y, a.x - c.x);
+                let mut turn = libm::atan2(b.y - c.y, b.x - c.x) - from;
+                if turn <= 1e-12 {
+                    turn += std::f64::consts::TAU;
+                }
+                let r = a.distance(c);
+                let (points, knots) = crate::arcs::arc_form(turn);
+                let (sin, cos) = libm::sincos(from);
+                let (mut controls, weights): (Vec<Point2>, Vec<f64>) = points
+                    .into_iter()
+                    .map(|(p, w)| {
+                        (
+                            c + Point2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos) * r,
+                            w,
+                        )
+                    })
+                    .unzip();
+                let last = controls.len() - 1;
+                (controls[0], controls[last]) = (a, b);
+                Curve2::new(2, knots, controls, Some(weights))?
+            }
+        };
+        let (t0, t1) = curve.domain();
+        for i in 0..64 {
+            let (p, q) = (
+                curve.point_at(t0 + (t1 - t0) * f64::from(i) / 64.0),
+                curve.point_at(t0 + (t1 - t0) * f64::from(i + 1) / 64.0),
+            );
+            area += p.perp_dot(q) / 2.0;
+        }
+        profile.edges.push(ProfileEdge {
+            name: format!("e{k}"),
+            entity: format!("e{k}"),
+            span: (0.0, 1.0),
+            curve,
+            t0,
+            t1,
+            start: k,
+            end: (k + 1) % n,
+            tolerance: 1e-9,
+        });
+    }
+    let walk: Vec<(usize, bool)> = (0..n).map(|k| (k, false)).collect();
+    profile.regions.push(ProfileRegion {
+        outer: walk.clone(),
+        holes: Vec::new(),
+        area,
+    });
+    let mut scratch = Topo::new();
+    let turn = crate::sweep::Turn {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+    };
+    let body = crate::sweep::revolve(
+        &mut scratch,
+        id,
+        &profile,
+        &[walk],
+        true,
+        turn,
+        (0.0, std::f64::consts::TAU),
+        crate::sweep::Make::Solid,
+    )?;
+    Ok(workpiece_boolean::read(&scratch, body)?)
+}
+
+/// Whether `a` is `b` to within a part in `parts`.
+fn near(a: f64, b: f64, parts: f64) -> bool {
+    (a / b - 1.0).abs() < 1.0 / parts
+}
+
+#[test]
+fn a_torus_grown_until_its_hole_closes_is_a_horn_torus() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    let torus = turned("torus", (6.0, 0.0), &[((6.0, 0.0), Some((4.0, 0.0)))])?;
+    let grown = crate::thick::thickened(&torus, 2.0, None, false)?;
+    let m = measure(&grown);
+    assert!(
+        near(m.volume, 2.0 * PI * PI * 4.0 * 16.0, 1e9),
+        "{}",
+        m.volume
+    );
+    assert!(near(m.area, 4.0 * PI * PI * 4.0 * 4.0, 1e9), "{}", m.area);
+    Ok(())
+}
+
+#[test]
+fn a_ball_tipped_cone_shrunk_past_its_tip_is_a_sharp_cone() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    // The cone of base radius 6 and height 12, its tip a ball of radius
+    // 1 tangent to its side.
+    let root5 = 5f64.sqrt();
+    let cone = turned(
+        "cone",
+        (0.0, 0.0),
+        &[
+            ((6.0, 0.0), None),
+            ((2.0 / root5, 12.0 - 4.0 / root5), None),
+            ((0.0, 13.0 - root5), Some((0.0, 12.0 - root5))),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    // Shrunk by 1.5 and by 2, the ball's face is gone, and the side runs
+    // on to a tip of its own.
+    for d in [1.5, 2.0] {
+        let shrunk = crate::thick::thickened(&cone, -d, None, false)?;
+        let h = 12.0 - d * root5 - d;
+        let m = measure(&shrunk);
+        assert!(near(m.volume, PI * h * h * h / 12.0, 1e9), "{}", m.volume);
+        assert!(
+            near(m.area, PI * h * h * (1.0 + root5) / 4.0, 1e9),
+            "{}",
+            m.area
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn an_arc_is_tubed_wider_than_it_is_round() -> anyhow::Result<()> {
+    // A quarter of a disk 1 across, 1 high: its rim's arcs tubed 1.5
+    // wide are a quarter of the apples around their circles.
+    let disk = turned(
+        "disk",
+        (0.0, 0.0),
+        &[
+            ((1.0, 0.0), None),
+            ((1.0, 1.0), None),
+            ((0.0, 1.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let quarter = block(
+        "quarter",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [2.0, 2.0, 1.0],
+    )?;
+    let piece =
+        workpiece_boolean::combine(workpiece_boolean::Op::Intersect, &disk, &quarter)?.solid;
+    let (s, c) = libm::sincos(std::f64::consts::FRAC_PI_4);
+    let arc = edge_at(&piece, Point3::new(c, s, 1.0));
+    let tube = crate::thick::tube(&piece, arc, 1.5, "tube")?;
+    let apple = crate::blend::apple("apple", Point3::Z, Point3::Z, 1.0, 1.5)?;
+    let (m, whole) = (measure(&tube), measure(&apple));
+    assert!(near(m.volume * 4.0, whole.volume, 1e9), "{}", m.volume);
+    Ok(())
+}
+
+#[test]
+fn a_concave_round_grown_by_its_radius_closes_up() -> anyhow::Result<()> {
+    // A plate 8 across and 2 thick with a frustum on it, from radius 4
+    // to 1 over 6, joined by a round of radius 1.
+    let boss = turned(
+        "boss",
+        (0.0, -2.0),
+        &[
+            ((8.0, -2.0), None),
+            ((8.0, 0.0), None),
+            ((4.0, 0.0), None),
+            ((1.0, 6.0), None),
+            ((0.0, 6.0), None),
+            ((0.0, -2.0), None),
+        ],
+    )?;
+    let root = (0..boss.edges.len())
+        .find(|&e| {
+            let edge = &boss.edges[e];
+            (0..4).all(|k| {
+                let (t0, t1) = edge.range;
+                let p = edge.point(t0 + (t1 - t0) * f64::from(k) / 4.0);
+                p.z.abs() < 1e-9 && (libm::hypot(p.x, p.y) - 4.0).abs() < 1e-9
+            })
+        })
+        .expect("the root's edge");
+    let rounded = crate::blend_each(&boss, "blend", &[(root, round(1.0))])?;
+    let grown = crate::thick::thickened(&rounded, 1.0, None, false)?;
+    // As the sharp one grown by 1.
+    let sharp = crate::thick::thickened(&boss, 1.0, None, false)?;
+    let (m, n) = (measure(&grown), measure(&sharp));
+    assert!(near(m.volume, n.volume, 1e9), "{} {}", m.volume, n.volume);
+    assert!(near(m.area, n.area, 1e9), "{} {}", m.area, n.area);
+    Ok(())
+}
+
+#[test]
+fn a_shell_out_of_an_l_open_at_its_step_keeps_the_walls_beside_it() -> anyhow::Result<()> {
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let low = block("low", Point3::ZERO, axes, [20.0, 5.0, 20.0])?;
+    let tall = block("tall", Point3::new(15.0, 0.0, 0.0), axes, [5.0, 20.0, 20.0])?;
+    let l = workpiece_boolean::combine(workpiece_boolean::Op::Union, &low, &tall)?.solid;
+    let step = (0..l.faces.len())
+        .find(|&f| {
+            l.faces[f].loops.iter().flatten().all(|step| {
+                let uv = l.start(step);
+                (l.faces[f].surface.point_at(uv.x, uv.y).y - 5.0).abs() < 1e-9
+            })
+        })
+        .expect("the step");
+    let shell = crate::thick::thickened(&l, 1.0, Some(&[step]), true)?;
+    let m = measure(&shell);
+    assert!(near(m.volume, 1868.0, 1e9), "{}", m.volume);
+    assert!(near(m.area, 3814.0, 1e9), "{}", m.area);
+    Ok(())
+}
+
+#[test]
+fn the_surface_off_a_spheroid_takes_few_control_points() -> anyhow::Result<()> {
+    let ball = crate::blend::ball("ball", Point3::ZERO, 3.0)?;
+    let spheroid = ball.mapped(&|p| Point3::new(p.x, p.y, p.z * 2.0), false, 2.0)?;
+    let surface = &spheroid.faces[0].surface;
+    let within = 12.0 * 1e-9;
+    let far = crate::thick::offset_surface(surface, &|_| -1.0, within)?;
+    let (nu, nv) = far.counts();
+    // (Fitted of the ball's own quadratics it took some 130 000.)
+    assert!(nu * nv < 30_000, "{nu} × {nv}");
+    // Everywhere 1 in from it, along its normal.
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    for i in 0..=10 {
+        for j in 1..10 {
+            let (u, v) = (
+                u0 + (u1 - u0) * f64::from(i) / 10.0,
+                v0 + (v1 - v0) * f64::from(j) / 10.0,
+            );
+            let uv = workpiece_core::math::Point2::new(u, v);
+            let moved = surface.point_at(u, v) - crate::thick::normal(surface, uv);
+            assert!(far.point_at(u, v).distance(moved) < within * 4.0);
+        }
+    }
+    Ok(())
+}
