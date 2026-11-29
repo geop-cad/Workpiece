@@ -8,8 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `workpiece_shape::knitted`: faces sewn into a solid, refused where they do not close. `workpiece_shape::whole` takes surfaces that close on themselves or come to a point: a seam is one edge walked both ways, a pole no edge at all, so the whole NURBS sphere is one face that closes, and a cone's side and the disk under it sew into the cone.
+- The sweep of a solid under a slide, a turn or a screw (`workpiece_shape::moved`): everything a tool passes through as it moves, its faces' contour traced and swept, flat-faced tools exactly.
+- Chamfers by a distance and an angle (the Chamfer tool's second size: Distance or Angle), on curved faces too; rounds and chamfers that grow along an edge by its length, or come to nothing at an end.
+- Rounds where a curved face is one of three at a corner, and where four or more flat faces meet at an apex (a short ridge round with a ball at each end); full rounds whose two sides use up the face between them. A round along a chain of edges is one face per edge.
+- Offsets past a face's bend: a face shrunk past its radius drops out, tubes round arcs narrower than the offset, a round grown by exactly its radius; offsets of curved surfaces fitted at a higher degree when their own does not fit closely, so a hollowed spheroid takes seconds, not minutes.
+- Deleting faces closes over rounds and bevels about an axis, rounds that meet at a corner, flats and grooves of a shaft, and faces whose neighbours wrap past a seam.
+- Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
 
 ### Fixed
+- Thicken with sharp creases: at creases that are not square each face's slab stuck out past its neighbour's.
+- Deleting a flat from a ball left it short of closed.
+- An assembly's section stays on while one of its parts or subassemblies is edited.
 - STEP export of a sphere whose pole lies on an edge of its face (a ball bored so its rims pass through its poles, a cylinder tangent inside a ball): the file gave the sphere its own axis, and readers following the face's loops through the pole read the wrong region. The sphere is now written with an axis whose poles are off the face's edges.
 
 ## [0.1.0] - 2026-11-29
