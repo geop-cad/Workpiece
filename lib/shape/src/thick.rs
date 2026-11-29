@@ -1175,7 +1175,9 @@ fn spine(solid: &Solid, face: usize, off: f64) -> Option<(f64, impl Fn(Point3) -
                 return None;
             }
             let r = *radius.get_or_insert(here);
-            if (here - r).abs() > r * 1e-5 {
+            // (As nearly as a bend is told by differences: less nearly
+            // at a knot, where a circle's pieces meet.)
+            if (here - r).abs() > r * 1e-4 {
                 return None;
             }
             // (Round about one place, the way it bends most.)
@@ -2787,6 +2789,152 @@ fn to_a_point(surface: &NurbsSurface, v: bool, low: bool) -> Option<f64> {
 /// one face (not closed), for a slab that reaches past the face's own
 /// edges — what a wall's inside is where it runs on to an opening.
 pub fn run_on(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Result<Solid> {
+    // (A face on a surface that closes, clear of its seam, is run on
+    // with the seam moved off the way it runs on: as far from the face
+    // as it can be.)
+    if let Some(turned) = off_seam(solid, face) {
+        return run_on_here(&turned, face, far);
+    }
+    run_on_here(solid, face, far)
+}
+
+/// `solid` with the surface of its face `face` started anew (its seam
+/// moved), where the surface closes on itself one way and the face
+/// keeps clear of the seam that way: the seam put halfway across what
+/// the face leaves of the surface, the face's (u, v) curves moved along.
+/// Nothing, where there is no such seam to move.
+fn off_seam(solid: &Solid, face: usize) -> Option<Solid> {
+    let f = &solid.faces[face];
+    let surface = &f.surface;
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let size = {
+        let (lo, hi) = solid.extent();
+        (hi - lo).length()
+    };
+    for v in [false, true] {
+        let (lo, hi) = if v { (v0, v1) } else { (u0, u1) };
+        let period = hi - lo;
+        let closes = [0.2, 0.5, 0.7].into_iter().all(|k| {
+            let (a, b) = if v {
+                let u = u0 + (u1 - u0) * k;
+                (surface.point_at(u, v0), surface.point_at(u, v1))
+            } else {
+                let w = v0 + (v1 - v0) * k;
+                (surface.point_at(u0, w), surface.point_at(u1, w))
+            };
+            a.distance(b) <= size * 1e-9
+        });
+        if !closes {
+            continue;
+        }
+        // How far the face goes that way.
+        let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
+        for step in f.loops.iter().flatten() {
+            let (a, b) = solid.span(step);
+            for k in 0..=32 {
+                let uv = step.pcurve.point_at(a + (b - a) * f64::from(k) / 32.0);
+                let at = if v { uv.y } else { uv.x };
+                (least, most) = (least.min(at), most.max(at));
+            }
+        }
+        // (Only a face well clear of the seam both ways.)
+        if least <= lo + period * 1e-3 || most >= hi - period * 1e-3 {
+            continue;
+        }
+        let seam = most + (period - (most - least)) / 2.0;
+        // (The face then on after it, a period on; or before it, where
+        // it is.)
+        let (seam, shift) = if seam < hi {
+            (seam, period)
+        } else {
+            (seam - period, 0.0)
+        };
+        let Some(moved) = seam_moved(surface, v, seam) else {
+            continue;
+        };
+        let mut out = solid.clone();
+        let at = &mut out.faces[face];
+        at.surface = Arc::new(moved);
+        for step in at.loops.iter_mut().flatten() {
+            let c = &step.pcurve;
+            let by = if v {
+                Point2::new(0.0, shift)
+            } else {
+                Point2::new(shift, 0.0)
+            };
+            let points = c.control_points().iter().map(|p| *p + by).collect();
+            let curve = Curve2::new(
+                c.degree(),
+                c.knots().to_vec(),
+                points,
+                Some(c.weights().to_vec()),
+            )
+            .ok()?;
+            step.pcurve = Arc::new(curve);
+        }
+        // (One way only: a face clear of the seams both ways is on
+        // a surface that closes both ways, a torus, and is run on
+        // the one way it is clear of first.)
+        return Some(out);
+    }
+    None
+}
+
+/// `surface`, which closes on itself in u (or, with `v`, in v), started
+/// at `at` instead: the same points, its parameters that way running
+/// from `at` around to `at` and one period more.
+fn seam_moved(surface: &NurbsSurface, v: bool, at: f64) -> Option<NurbsSurface> {
+    let (p, q) = surface.degrees();
+    let (nu, nv) = surface.counts();
+    let (ku, kv) = surface.knots();
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let (lo, hi) = if v { (v0, v1) } else { (u0, u1) };
+    if at <= lo || at >= hi {
+        return None;
+    }
+    let (degree, knots, rows, along) = if v { (q, kv, nu, nv) } else { (p, ku, nv, nu) };
+    let mut made: Vec<Curve3> = Vec::new();
+    for r in 0..rows {
+        let (points, weights): (Vec<Point3>, Vec<f64>) = (0..along)
+            .map(|k| {
+                let (i, j) = if v { (r, k) } else { (k, r) };
+                (surface.control_point(i, j), surface.weights()[i * nv + j])
+            })
+            .unzip();
+        let row = Curve3::new(degree, knots.to_vec(), points, Some(weights)).ok()?;
+        let (late, early) = (row.trimmed(at, hi).ok()?, row.trimmed(lo, at).ok()?);
+        // (The two pieces meet as heavily as they did at the seam: else
+        // the rows would not be one surface's.)
+        let (wl, we) = (late.weights()[late.weights().len() - 1], early.weights()[0]);
+        if (wl - we).abs() > 1e-12 * wl.abs().max(we.abs()) {
+            return None;
+        }
+        made.push(late.joined(&early, 1.0).ok()?);
+    }
+    let longer = made[0].knots().to_vec();
+    let count = made[0].control_points().len();
+    if made.iter().any(|c| c.knots() != &longer[..]) {
+        return None;
+    }
+    let (mu, mv) = if v { (nu, count) } else { (count, nv) };
+    let (mut points, mut weights) = (Vec::new(), Vec::new());
+    for i in 0..mu {
+        for j in 0..mv {
+            let (r, k) = if v { (i, j) } else { (j, i) };
+            points.push(made[r].control_points()[k]);
+            weights.push(made[r].weights()[k]);
+        }
+    }
+    let (ku, kv) = if v {
+        (ku.to_vec(), longer)
+    } else {
+        (longer, kv.to_vec())
+    };
+    NurbsSurface::new(p, q, ku, kv, mu, mv, points, Some(weights)).ok()
+}
+
+/// [`run_on`], on the surface as it is.
+fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Result<Solid> {
     let across: Vec<usize> = far.iter().map(|x| x.0).collect();
     let across = &across[..];
     let reach_of = |edge: usize| far.iter().find(|x| x.0 == edge).map_or(0.0, |x| x.1);
@@ -3171,6 +3319,20 @@ pub fn run_on(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resul
                 also: Vec::new(),
             });
             let far_edge = out.edges.len() - 1;
+            // (Where the face's surface does not close along it — a
+            // hole's rim in a plane, closed in (u, v) too — the edge run
+            // on is the loop alone: there is no seam to come out along.)
+            let (start, end) = (step.pcurve.point_at(t0), step.pcurve.point_at(t1));
+            if closes && start.distance(end) <= 1e-9 * (span.x + span.y) {
+                steps.push(Use {
+                    walk: Walk::Edge {
+                        edge: far_edge,
+                        reversed,
+                    },
+                    pcurve: Arc::new(far_pcurve),
+                });
+                continue;
+            }
             // The two ways out to it, at the edge's ends: straight in
             // (u, v).
             let mut ways = [0, 0];
