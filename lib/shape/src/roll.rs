@@ -952,7 +952,7 @@ fn normals_at(solid: &Solid, f: usize, vertex: usize) -> Vec<Point3> {
 /// The point of the face `f` of `solid` nearest to `p` (on its surface,
 /// looked for from the nearest place of its outline), and its normal
 /// out of the body there.
-fn face_foot(solid: &Solid, f: usize, p: Point3) -> (Point3, Point3) {
+pub(crate) fn face_foot(solid: &Solid, f: usize, p: Point3) -> (Point3, Point3) {
     let face = &solid.faces[f];
     let start = face
         .loops
