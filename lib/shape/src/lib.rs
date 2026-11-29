@@ -4,6 +4,8 @@
 //! * [`sweep`] turns the areas of a sketch into solids along a line or
 //!   around an axis; [`swept`] sweeps outlines along any path and lofts
 //!   through sections; [`paths`] reads a path out of a sketch or a curve.
+//! * [`moved`] sweeps a solid under a rigid motion: everything it passes
+//!   through as it is slid, turned or screwed.
 //! * [`blend`] (with [`roll`]) rounds edges and cuts them off.
 //! * [`thick`] offsets faces: thickening, shelling, drafting, moving;
 //!   [`heal`] takes faces off and closes the body over.
@@ -24,6 +26,7 @@ pub mod heal;
 pub mod interpolate;
 pub mod known;
 mod local;
+pub mod moved;
 pub mod on;
 pub mod outline;
 pub mod paths;
