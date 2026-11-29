@@ -2,9 +2,11 @@
 
 All notable changes to Workpiece are written here.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There are no releases yet, so there is no versioning policy to state; the part file format and the APIs are not stable.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the part file format and the APIs are not stable.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-11-29
 
 ### Added
 - The first release (0.1.0) contains: the NURBS B-rep kernel with booleans, fillets and chamfers, sweeps and lofts, shells and drafts; the sketcher with its constraint solver; the Modeling, Surfacing, Assembly, Sheet metal, Annotate and Properties tabs of the desktop app; ISO drawings with PDF and DXF export; STEP, IGES, STL and 3MF exchange; the `workpiece` command line; and the Python layer.
