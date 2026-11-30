@@ -1088,3 +1088,32 @@ fn a_sweep_whose_contour_runs_along_a_hollow_edge_is_refused() -> anyhow::Result
     assert!(format!("{why}").contains("hollow edge"), "{why}");
     Ok(())
 }
+
+#[test]
+fn zz_tight_helix() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed};
+    let ball = turned(
+        "ball",
+        (0.0, -2.0),
+        &[((0.0, 2.0), Some((0.0, 0.0))), ((0.0, -2.0), None)],
+    )?;
+    let ball = ball.moved(&|p| p + Point3::new(1.5, 0.0, 0.0))?;
+    let screw = Motion::Screw {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+        from: 0.0,
+        to: 2.0 * std::f64::consts::TAU,
+        rise: 3.0 / std::f64::consts::TAU,
+    };
+    let t = std::time::Instant::now();
+    let made = passed(&ball, &screw, "swept")?;
+    let m = measure(&made);
+    eprintln!(
+        "ZZ {} {} faces {} in {:?}",
+        m.volume,
+        m.area,
+        made.faces.len(),
+        t.elapsed()
+    );
+    Ok(())
+}

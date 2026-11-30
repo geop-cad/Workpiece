@@ -66,6 +66,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 mod folds;
+mod trim;
 pub use folds::folded;
 
 use anyhow::{Context, bail, ensure};
@@ -400,7 +401,20 @@ fn by_contour(
     size: f64,
     id: &str,
 ) -> anyhow::Result<Solid> {
-    folds::hollows(start, twist)?;
+    // (Where the sheet folds or runs along a hollow edge, it is trimmed
+    // to where it bounds what is passed; where that cannot be made, it
+    // is sewn as it is, sound away from there.)
+    if folds::any(start, contour, twist, size) {
+        let pieces = split(start, contour, twist, size)?;
+        match trim::trimmed(start, contour, twist, motion, pieces, size, id) {
+            Ok(made) => return Ok(made),
+            Err(why) => {
+                if std::env::var("WP_DEBUG_MOVED").is_ok() {
+                    eprintln!("TRIM {why:#}");
+                }
+            }
+        }
+    }
     // A flat face that turns in its own plane about a point of it sweeps
     // over itself there: what its edges sweep overlaps, and is not one
     // sheet.

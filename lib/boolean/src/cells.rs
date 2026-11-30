@@ -732,3 +732,94 @@ fn number(solid: &mut Solid) {
         face.name = Some(format!("{base}#{n}"));
     }
 }
+
+/// The faces of each of the two, cut into the pieces where the other's
+/// faces meet them, all kept: each a sheet of those pieces, which share
+/// the edges they are cut along with each other (and the other sheet
+/// has the same curves). What is in or out is not asked.
+pub(crate) fn pieces(fuse: &Fuse<'_>) -> Result<[Solid; 2], Refusal> {
+    let mut out = [Solid::default(), Solid::default()];
+    let mut vertex: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    let mut edge: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for fid in 0..fuse.works.len() {
+        let work = &fuse.works[fid];
+        let s = work.solid;
+        let face = &fuse.solids[s].faces[work.face];
+        for (k, cell) in cells_of(fuse, fid)?.into_iter().enumerate() {
+            let solid = &mut out[s];
+            let mut take = |solid: &mut Solid, v: usize| {
+                *vertex.entry((s, v)).or_insert_with(|| {
+                    let vert = &fuse.verts[v];
+                    solid.vertices.push(Vertex {
+                        point: vert.point,
+                        tolerance: vert.tol,
+                        name: vert.name.clone(),
+                    });
+                    solid.vertices.len() - 1
+                })
+            };
+            let mut loops = Vec::with_capacity(cell.loops.len());
+            // (What the face was known to run on smoothly along, its
+            // piece still is.)
+            let mut smooth: Vec<usize> = Vec::new();
+            for walk in &cell.loops {
+                let mut steps = Vec::with_capacity(walk.len());
+                for half in walk {
+                    let walk = match half.part {
+                        Some(p) => {
+                            let part = &fuse.parts[p];
+                            let ends = [take(solid, part.ends[0]), take(solid, part.ends[1])];
+                            let e = *edge.entry((s, p)).or_insert_with(|| {
+                                solid.edges.push(Edge {
+                                    curve: part.curve.clone(),
+                                    range: part.range,
+                                    ends,
+                                    tolerance: part.tol,
+                                    name: part.name.clone(),
+                                    also: Vec::new(),
+                                });
+                                solid.edges.len() - 1
+                            });
+                            if part
+                                .owner
+                                .is_some_and(|(o, of)| o == s && face.smooth.contains(&of))
+                                && !smooth.contains(&e)
+                            {
+                                smooth.push(e);
+                            }
+                            Walk::Edge {
+                                edge: e,
+                                reversed: !half.forward,
+                            }
+                        }
+                        None => Walk::Pole {
+                            vertex: take(solid, half.tail),
+                            range: half.range,
+                        },
+                    };
+                    steps.push(Use {
+                        walk,
+                        pcurve: Arc::clone(&half.pcurve),
+                    });
+                }
+                loops.push(steps);
+            }
+            solid.faces.push(Face {
+                surface: face.surface.clone(),
+                outward: face.outward,
+                loops,
+                tolerance: face.tolerance,
+                name: face.name.as_ref().map(|n| {
+                    if k == 0 {
+                        n.clone()
+                    } else {
+                        format!("{n}#{}", k + 1)
+                    }
+                }),
+                also: face.also.clone(),
+                smooth,
+            });
+        }
+    }
+    Ok(out)
+}

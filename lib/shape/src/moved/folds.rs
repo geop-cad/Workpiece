@@ -33,10 +33,11 @@
 //! grooves): [`folded`] says where a sweep folds, for what uses all of
 //! it.
 
-use anyhow::bail;
 use workpiece_boolean::Solid;
+use workpiece_boolean::model::Face;
 use workpiece_boolean::model::Walk;
 use workpiece_core::math::{Point2, Point3};
+use workpiece_core::world::topo::{Curve2, Curve3};
 
 use super::{LEADS, Leading, Motion, Twist};
 
@@ -114,10 +115,104 @@ fn bend(
     Some(q * size / speed)
 }
 
-/// Refused if a piece of an edge of the contour (a leading face on one
-/// side, a trailing one on the other) is hollow: its faces meet with
-/// the solid on more than half the way round it.
-pub(super) fn hollows(solid: &Solid, twist: &Twist) -> anyhow::Result<()> {
+/// Where along the curve `pcurve` across `face` (in its (u, v)) the
+/// sheet it sweeps does not fold: the stretches of its parameter where
+/// `q` is not less than nothing, its zeros found by bisection.
+pub(super) fn unfolded_stretches(
+    face: &Face,
+    pcurve: &Curve2,
+    twist: &Twist,
+    size: f64,
+) -> Vec<(f64, f64)> {
+    let (a, b) = pcurve.domain();
+    let q = |t: f64| bend(face, twist, pcurve.point_at(t), size).unwrap_or(0.0);
+    let good = |t: f64| q(t) >= -FOLDED;
+    let n = 256;
+    let at = |k: usize| a + (b - a) * k as f64 / n as f64;
+    let mut out = Vec::new();
+    let mut open = good(at(0)).then_some(a);
+    for k in 0..n {
+        let (mut x, mut y) = (at(k), at(k + 1));
+        let (gx, gy) = (good(x), good(y));
+        if gx == gy {
+            continue;
+        }
+        for _ in 0..60 {
+            let m = (x + y) / 2.0;
+            if good(m) == gx { x = m } else { y = m }
+        }
+        let t = (x + y) / 2.0;
+        match open.take() {
+            Some(from) => out.push((from, t)),
+            None => open = Some(t),
+        }
+    }
+    if let Some(from) = open {
+        out.push((from, b));
+    }
+    out
+}
+
+/// Whether the sheet `contour` (a piece of the contour along an edge
+/// of `solid`, in the middle of it) sweeps is inside: whether the edge
+/// it runs along is hollow there.
+pub(super) fn hollow_along(solid: &Solid, twist: &Twist, contour: &Curve3) -> bool {
+    let (a, b) = contour.domain();
+    let middle = contour.point_at((a + b) / 2.0);
+    let size = {
+        let (lo, hi) = solid.extent();
+        (hi - lo).length()
+    };
+    edge_uses(solid).into_iter().any(|(e, [x, y])| {
+        let edge = &solid.edges[e];
+        let (from, to) = edge.range;
+        (0..=256).any(|k| {
+            let t = from + (to - from) * f64::from(k) / 256.0;
+            edge.curve.point_at(t).distance(middle) <= size * 1e-2 / 256.0 && {
+                // (The nearest place, by Newton's method along it.)
+                let mut t = t;
+                for _ in 0..20 {
+                    let (p, d) = edge.curve.derivative_at(t);
+                    let step = (p - middle).dot(d) / d.length_squared().max(1e-300);
+                    t = (t - step).clamp(from.min(to), from.max(to));
+                }
+                edge.curve.point_at(t).distance(middle) <= size * 1e-7
+                    && hollow_at(solid, twist, x, y, t)
+            }
+        })
+    })
+}
+
+/// Of each edge walked by two faces, the edge and the two uses.
+fn edge_uses(solid: &Solid) -> Vec<(usize, [(usize, &workpiece_boolean::model::Use); 2])> {
+    let mut uses: Vec<Vec<(usize, &workpiece_boolean::model::Use)>> =
+        vec![Vec::new(); solid.edges.len()];
+    for (f, face) in solid.faces.iter().enumerate() {
+        for step in face.loops.iter().flatten() {
+            if let Walk::Edge { edge, .. } = step.walk {
+                uses[edge].push((f, step));
+            }
+        }
+    }
+    uses.into_iter()
+        .enumerate()
+        .filter_map(|(e, by)| match by.as_slice() {
+            [x, y] if x.0 != y.0 => Some((e, [*x, *y])),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether, at `t` along the edge two faces walk as `x` and `y`, one
+/// face leads and the other trails and they meet in a hollow there: the
+/// way into one goes out of the other.
+fn hollow_at(
+    solid: &Solid,
+    twist: &Twist,
+    (fa, a): (usize, &workpiece_boolean::model::Use),
+    (fb, b): (usize, &workpiece_boolean::model::Use),
+    t: f64,
+) -> bool {
     let (lo, hi) = solid.extent();
     let scale = (0..8)
         .map(|k| {
@@ -129,62 +224,45 @@ pub(super) fn hollows(solid: &Solid, twist: &Twist) -> anyhow::Result<()> {
             twist.velocity(corner).length()
         })
         .fold(0.0, f64::max);
-    let mut uses: Vec<Vec<(usize, &workpiece_boolean::model::Use)>> =
-        vec![Vec::new(); solid.edges.len()];
-    for (f, face) in solid.faces.iter().enumerate() {
-        for step in face.loops.iter().flatten() {
-            if let Walk::Edge { edge, .. } = step.walk {
-                uses[edge].push((f, step));
-            }
-        }
+    let la = Leading {
+        face: &solid.faces[fa],
+        twist,
+        scale,
+    };
+    let lb = Leading {
+        face: &solid.faces[fb],
+        twist,
+        scale,
+    };
+    if (la.beside(a, t) > LEADS) == (lb.beside(b, t) > LEADS) {
+        return false;
     }
-    for (e, by) in uses.iter().enumerate() {
-        let [(fa, a), (fb, b)] = by.as_slice() else {
-            continue;
-        };
-        if fa == fb {
-            continue;
-        }
-        let (la, lb) = (
-            Leading {
-                face: &solid.faces[*fa],
-                twist,
-                scale,
-            },
-            Leading {
-                face: &solid.faces[*fb],
-                twist,
-                scale,
-            },
-        );
+    let ua = a.pcurve.point_at(t);
+    let (_, du, dv) = la.face.surface.derivatives_at(ua.x, ua.y);
+    let inward = la.inward(a, t);
+    let into = (du * inward.x + dv * inward.y).normalize_or_zero();
+    let ub = b.pcurve.point_at(t);
+    let (_, eu, ev) = lb.face.surface.derivatives_at(ub.x, ub.y);
+    let other = eu.cross(ev).normalize_or_zero();
+    let other = if lb.face.outward { other } else { -other };
+    other.dot(into) > 1e-6
+}
+
+/// Whether the sheet any of `contour` sweeps is inside what `solid`
+/// passes through under `twist`: where it folds, or along a hollow
+/// edge.
+pub(super) fn any(solid: &Solid, contour: &super::Contour, twist: &Twist, size: f64) -> bool {
+    contour.crossings.iter().any(|c| {
+        c.pcurve.as_ref().is_some_and(|pcurve| {
+            let face = &solid.faces[c.face];
+            let (a, b) = pcurve.domain();
+            (1..64).any(|k| {
+                let uv = pcurve.point_at(a + (b - a) * f64::from(k) / 64.0);
+                bend(face, twist, uv, size).is_some_and(|q| q < -FOLDED)
+            })
+        })
+    }) || edge_uses(solid).into_iter().any(|(e, [x, y])| {
         let (from, to) = solid.edges[e].range;
-        for k in 1..16 {
-            let t = from + (to - from) * f64::from(k) / 16.0;
-            if (la.beside(a, t) > LEADS) == (lb.beside(b, t) > LEADS) {
-                continue;
-            }
-            // Hollow where the way into one face goes out of the other.
-            let (_, du, dv) = la
-                .face
-                .surface
-                .derivatives_at(a.pcurve.point_at(t).x, a.pcurve.point_at(t).y);
-            let inward = la.inward(a, t);
-            let into = (du * inward.x + dv * inward.y).normalize_or_zero();
-            let (_, eu, ev) = lb
-                .face
-                .surface
-                .derivatives_at(b.pcurve.point_at(t).x, b.pcurve.point_at(t).y);
-            let other = eu.cross(ev).normalize_or_zero();
-            let other = if lb.face.outward { other } else { -other };
-            if other.dot(into) > 1e-6 {
-                let p = solid.edges[e].curve.point_at(t);
-                bail!(
-                    "the contour runs along a hollow edge (at {p}), where one face leads and \
-                     the other trails: what it sweeps is inside what the solid passes through, \
-                     and trimming the sheets either side where they cross is not done"
-                );
-            }
-        }
-    }
-    Ok(())
+        (1..16).any(|k| hollow_at(solid, twist, x, y, from + (to - from) * f64::from(k) / 16.0))
+    })
 }

@@ -324,6 +324,54 @@ fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
     Err(refused)
 }
 
+/// The faces of `a` and of `b` (solids or sheets) cut into pieces
+/// where they meet — where they cross, and where an edge of one lies in
+/// a face of the other — every piece kept: of each, a sheet of its
+/// pieces, sharing the edges they are cut along. Nothing is thrown
+/// away; what to keep is for the caller to say (as of the pieces of a
+/// sheet that crosses itself, cut apart a patch at a time).
+pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
+    let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
+    let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
+        (Ok(a), Ok(b)) => (a, b),
+        _ => (a.clone(), b.clone()),
+    };
+    let found = |a: &Solid, b: &Solid| -> Result<[Solid; 2], Refusal> {
+        let mut fuse = Fuse::new([a, b]);
+        let pad = a.tolerance() + b.tolerance();
+        if fuse.data[0].bounds.meets(&fuse.data[1].bounds, pad) {
+            fuse.vertices_on_edges()?;
+            fuse.edges_on_edges()?;
+            fuse.vertices_in_faces()?;
+            fuse.edges_through_faces()?;
+            fuse.walk_boundaries()?;
+            fuse.touching_points();
+            fuse.faces_through_faces()?;
+            fuse.closed_crossings()?;
+        } else {
+            fuse.walk_boundaries()?;
+        }
+        crate::cells::pieces(&fuse)
+    };
+    let back = |[x, y]: [Solid; 2]| -> [Solid; 2] {
+        [
+            x.moved(&|p| p + by).unwrap_or(x.clone()),
+            y.moved(&|p| p + by).unwrap_or(y.clone()),
+        ]
+    };
+    let refused = match found(&a, &b) {
+        Ok(made) => return Ok(back(made)),
+        Err(why) => why,
+    };
+    for times in WIDEST {
+        let w = WIDER.map(|w| w * times);
+        if let Ok(made) = found(&widened(&a, w), &widened(&b, w)) {
+            return Ok(back(made.map(|s| widened(&s, w.map(|x| 1.0 / x)))));
+        }
+    }
+    Err(refused)
+}
+
 /// A curve, and the part of it that counts.
 pub type Stretch = (Arc<Curve3>, (f64, f64));
 
