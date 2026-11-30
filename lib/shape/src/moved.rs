@@ -606,7 +606,7 @@ fn by_contour(
     // cross one another and kept where they bound what is passed.
     if trim && (contour.across_axis.is_some() || folds::any(start, contour, twist, size)) {
         let pieces = split(start, contour, twist, size)?;
-        return trim::trimmed(start, contour, twist, motion, pieces, size, id);
+        return trim::trimmed_steady(start, contour, twist, motion, pieces, size, id);
     }
     folds::hollows(start, twist)?;
     // A flat face that turns in its own plane about a point of it sweeps

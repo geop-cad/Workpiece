@@ -1,6 +1,6 @@
 //! What a solid passes through where the sheet its contour sweeps
-//! folds back inside it, or runs along a hollow edge: the sheet trimmed
-//! to where it is the boundary.
+//! folds back inside it, runs along a hollow edge, or comes back over
+//! itself: the sheet trimmed to where it is the boundary.
 //!
 //! The pieces that may bound it are those that do where nothing folds
 //! (the pieces of the solid's faces that trail where it starts and lead
@@ -10,13 +10,24 @@
 //! it, and are left out. What is left crosses itself — the sheet on
 //! either side of a fold, the turns of a screw that come back over one
 //! another, a piece where it stops through the sheet before it — so it
-//! is cut a patch at a time (the sheet along the motion in pieces of no
-//! more than a quarter turn, each too short to come back over itself)
-//! where the patches meet, by [`workpiece_boolean::cut_apart`]. Of the
-//! pieces, a piece bounds what the solid passes through where one side
-//! of it is passed by the solid at no instant: a point just off it each
-//! way, put back where the solid was at each of many instants, and
-//! asked whether the solid holds it. The pieces kept are sewn whole.
+//! is swept in patches (along the motion no more than a quarter turn
+//! each, too short to come back over itself), and each patch is cut
+//! where the others cross it, all of them at once, sewn into one sheet
+//! ([`workpiece_boolean::cut_apart`]): where it crosses two that meet
+//! along an edge, the two curves run on into each other there.
+//!
+//! Of the pieces, a piece bounds what the solid passes through where
+//! one side of it is passed by the solid at no instant: a point just
+//! off it each way, put back where the solid was at each of many
+//! instants, and asked whether the solid holds it. Each piece is asked
+//! at a few places spread over it. The patches are cut first only where
+//! their crossings run from edges, which is quick; should a piece then
+//! answer both ways (a crossing closed on itself, inside it, was not
+//! looked for), they are cut again, looking for those too. The pieces
+//! kept are sewn whole.
+//!
+//! [`trimmed`] takes any sheet in patches, with the pieces either end:
+//! it asks nothing of how they were swept.
 
 use std::sync::Arc;
 
@@ -31,11 +42,11 @@ use super::{Contour, Motion, Twist, carried, folds, outline, within};
 /// How many instants along the motion a point is asked about.
 const INSTANTS: usize = 2048;
 
-/// What `start` (the solid where it starts) passes through under
-/// `motion`, its contour `contour` under `twist`, with the sheet
+/// What `start` (the solid where it starts) passes through under the
+/// steady `motion`, its contour `contour` under `twist`, with the sheet
 /// trimmed (see the module's doc); `pieces` are the pieces of its faces,
 /// each with whether it leads.
-pub(super) fn trimmed(
+pub(super) fn trimmed_steady(
     start: &Solid,
     contour: &Contour,
     twist: &Twist,
@@ -94,7 +105,8 @@ pub(super) fn trimmed(
             .iter()
             .map(|c| placed(c, &|p| at.of(p)))
             .collect::<anyhow::Result<_>>()?;
-        let part = part_of(motion, s0, s1);
+        let part = part_of(motion, s0, s1)
+            .context("only a steady motion's sheet is carried a part at a time")?;
         for (n, surface) in carried(&here, &part, size)?.into_iter().enumerate() {
             let mut patch = crate::surface::whole(&Arc::new(surface), &format!("{id}/t{k}s{n}"))?;
             // (It runs on smoothly, tangent, into the pieces of the
@@ -120,6 +132,7 @@ pub(super) fn trimmed(
             patches.push(patch);
         }
     }
+    let mut ends: Vec<Solid> = Vec::new();
     if !motion.closes() {
         let last = motion.from_start(1.0);
         for (leads, mut sheet) in pieces {
@@ -136,13 +149,36 @@ pub(super) fn trimmed(
             for face in &mut sheet.faces {
                 face.smooth = across.clone();
             }
-            patches.push(if leads {
+            ends.push(if leads {
                 sheet.moved(&|p| last.of(p))?
             } else {
                 sheet
             });
         }
     }
+    trimmed(start, motion, patches, ends, size, id)
+}
+
+/// What `start` (the solid where it starts) passes through under
+/// `motion`, bounded by what of `sheet` and `ends` bounds it: `sheet`
+/// what its contour sweeps, in patches none of which comes back over
+/// itself; `ends` the pieces of its faces that trail where it starts
+/// and, placed where it stops, those that lead there. Each is cut where
+/// the others cross it, and of the pieces those are kept one side of
+/// which the solid passes at no instant; they are sewn whole. A face's
+/// `smooth` edges (along which it runs on, tangent, into another: the
+/// sheet into the ends along the contour, a patch into the next) spare
+/// the two the search for crossings no edge reaches.
+pub(super) fn trimmed(
+    start: &Solid,
+    motion: &Motion,
+    sheet: Vec<Solid>,
+    ends: Vec<Solid>,
+    size: f64,
+    id: &str,
+) -> anyhow::Result<Solid> {
+    let mut patches = sheet;
+    patches.extend(ends);
     // Cut where they meet — first where the crossings run from edges
     // only, then, should a piece then not be wholly in or out, also
     // where they close on themselves away from every edge.
@@ -247,8 +283,8 @@ fn quarters(motion: &Motion) -> usize {
 
 /// The part of a steady motion from the instant `s0` to `s1`, from
 /// where it places the solid at `s0`.
-fn part_of(motion: &Motion, s0: f64, s1: f64) -> Motion {
-    match motion {
+fn part_of(motion: &Motion, s0: f64, s1: f64) -> Option<Motion> {
+    Some(match motion {
         Motion::Slide { by } => Motion::Slide {
             by: *by * (s1 - s0),
         },
@@ -271,7 +307,8 @@ fn part_of(motion: &Motion, s0: f64, s1: f64) -> Motion {
             }
         }
         both @ Motion::Both(..) => both.clone(),
-    }
+        Motion::Turning { .. } | Motion::Sliding { .. } => return None,
+    })
 }
 
 /// `curve` with every control point taken by the rigid `to`.
@@ -318,7 +355,15 @@ fn inner_points(sheet: &Solid, face: &Face) -> Vec<(Point3, Point3)> {
     while taken.len() < 5 {
         let next = inside
             .iter()
-            .map(|x| (taken.iter().map(|t| apart(*t, x.1)).fold(f64::MAX, f64::min), x.1))
+            .map(|x| {
+                (
+                    taken
+                        .iter()
+                        .map(|t| apart(*t, x.1))
+                        .fold(f64::MAX, f64::min),
+                    x.1,
+                )
+            })
             .max_by(|x, y| x.0.total_cmp(&y.0));
         match next {
             Some((far, uv)) if far > 0.0 => taken.push(uv),

@@ -593,3 +593,26 @@ fn cylinders_crossing_a_hair_deep_are_united_whole() -> anyhow::Result<()> {
     assert!((got / (v + w) - 1.0).abs() < 1e-9, "{got} is not {}", v + w);
     Ok(())
 }
+
+#[test]
+fn a_sheet_that_crosses_itself_cuts_through_an_edge_it_shares() -> anyhow::Result<()> {
+    // The top of a unit block, cut apart from a sheet that crosses
+    // itself: the block's side y = 0 (which shares the top's edge
+    // there) and the plane x = ½ through both. Where the plane crosses
+    // the top, it runs to the edge the top shares with the side — and
+    // through it, which only a sheet that crosses itself does.
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let unit = crate::block("a", Point3::ZERO, axes, [1.0; 3])?;
+    let wall = crate::block("c", Point3::new(0.5, -1.0, 0.0), axes, [1.0, 3.0, 2.0])?;
+    let top = unit.part(&[1]);
+    let (other, _) = crate::stitched(&[unit.part(&[2]), wall.part(&[4])], 1e-9)?;
+    for everywhere in [false, true] {
+        let [pieces, _] = crate::cut_apart(&top, &other, everywhere)?;
+        assert_eq!(pieces.faces.len(), 2);
+        for f in 0..2 {
+            let area = crate::face_area(&pieces, f);
+            assert!((area - 0.5).abs() < 1e-9, "{area}");
+        }
+    }
+    Ok(())
+}
