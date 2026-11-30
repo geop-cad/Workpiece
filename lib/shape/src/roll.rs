@@ -2308,6 +2308,35 @@ impl Rolled {
                 Ok(make((uv, [0, 0]), None, 0.0))
             }
             Shape::Fillet {
+                size,
+                second: Some(second),
+                by,
+                until,
+                section,
+                ..
+            } => {
+                // A round of two distances: its rails across each face
+                // as a chamfer's are, its section between them.
+                ensure!(
+                    by == By::Distance && until.is_none() && section == Section::Circular,
+                    "a round of two distances is measured by distance, the same all along, and \
+                     circular stretched"
+                );
+                ensure!(
+                    size > 0.0 && second > 0.0 && size.is_finite() && second.is_finite(),
+                    "a round of two distances needs both"
+                );
+                let near = |k: usize| guess.filter(|g| g.1 == [0, 0]).map(|g| g.0[k]);
+                let across = |k: usize, far: f64| {
+                    near(k)
+                        .and_then(|g| self.across(k, &frame, far, Some(g)))
+                        .or_else(|| self.across(k, &frame, far, None))
+                        .with_context(fits)
+                };
+                let uv = [across(0, size)?, across(1, second)?];
+                Ok(make((uv, [0, 0]), None, 0.0))
+            }
+            Shape::Fillet {
                 by, size, until, ..
             } => {
                 let last = until.unwrap_or(size);
@@ -2810,7 +2839,18 @@ impl Rolled {
         };
         Ok(match section {
             Section::Circular | Section::Conic => {
-                let weight = if section == Section::Circular {
+                let stretched = matches!(
+                    self.shape,
+                    Shape::Fillet {
+                        second: Some(_),
+                        ..
+                    }
+                );
+                let weight = if stretched {
+                    // (Stretched from a circular arc that turns as the
+                    // faces' normals do at its rails.)
+                    libm::cos(angle_between(station.outs[0], station.outs[1]) / 2.0)
+                } else if section == Section::Circular {
                     let centre = station.centre.context("a round has a centre")?;
                     // (One that comes to nothing turns as the faces'
                     // normals do.)

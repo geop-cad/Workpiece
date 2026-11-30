@@ -761,6 +761,7 @@ pub fn rounded(sheet: &Solid, edges: &[usize], radius: f64, id: &str) -> anyhow:
         until: None,
         section: crate::Section::Circular,
         rho: 0.5,
+        second: None,
     };
     blended_sheet(sheet, edges, &shape, id)
 }

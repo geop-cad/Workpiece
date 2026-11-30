@@ -519,6 +519,7 @@ mod tests {
             until: None,
             section: Section::Circular,
             rho: 0.5,
+            second: None,
         }
     }
 
