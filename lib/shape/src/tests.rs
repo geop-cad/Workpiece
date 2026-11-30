@@ -134,6 +134,7 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
         until: None,
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     };
     let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
     let made = crate::local::blended(&solid, "round", &found, &shape, 0.05, 29.0_f64.sqrt())
@@ -266,6 +267,7 @@ fn edges_that_lean_are_rounded_past_where_their_faces_end() -> anyhow::Result<()
         until: None,
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     };
     let round = crate::blend_chains(&leant, "round", &corners, &shape, true)?;
     // About (1 − π/4) r² off each corner, along its 2 of height.
@@ -302,6 +304,23 @@ fn the_walls_of_a_shell_meet_sharply_inside_an_inside_edge() -> anyhow::Result<(
         (6.0 - 2.0 * t) * (5.0 - 2.0 * t) * (1.0 - t) + (4.0 - 2.0 * t) * (3.0 - 2.0 * t) * 2.0;
     let volume = measure(&hollow).volume;
     assert!((volume - (54.0 - cavity)).abs() < 1e-9, "{volume}");
+    Ok(())
+}
+
+#[test]
+fn a_shell_too_thick_to_hollow_is_the_body_as_it_was() -> anyhow::Result<()> {
+    // A block 4 × 3 × 2 opened at its top, with walls 1.5 thick: the
+    // sides alone take all of it across its width, and nothing is left
+    // to hollow out. Every point is wall; the top is not opened.
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let solid = block("block", Point3::ZERO, axes, [4.0, 3.0, 2.0])?;
+    let top = (0..solid.faces.len())
+        .find(|&f| workpiece_boolean::lies_on(&solid, f, Point3::new(2.0, 1.5, 2.0), 1e-9))
+        .expect("the top");
+    let shell = crate::thick::shelled(&solid, 1.5, &[top])?;
+    assert_eq!(shell.faces.len(), solid.faces.len());
+    let volume = measure(&shell).volume;
+    assert!((volume - 24.0).abs() < 1e-9, "{volume}");
     Ok(())
 }
 
@@ -434,6 +453,7 @@ fn round(size: f64) -> Shape {
         until: None,
         section: crate::blend::Section::Circular,
         rho: 0.5,
+        second: None,
     }
 }
 
@@ -950,6 +970,92 @@ fn rounds_ending_at_a_sharp_inside_edge_turn_about_its_end() -> anyhow::Result<(
 }
 
 #[test]
+fn an_elliptic_rod_shrunk_past_its_curvature_meets_itself_sharply() -> anyhow::Result<()> {
+    // The ellipse x²/25 + y²/9 ≤ 1 from z = 0 to 10, shrunk by 2.5: the
+    // ellipse bends more tightly than that about the ends of its long
+    // axis (to a radius of 1.8), where its side moved in by 2.5 turns
+    // back on itself. What is left is the moved side trimmed where it
+    // crosses itself on the long axis, from z = 2.5 to 7.5.
+    let disk = turned(
+        "disk",
+        (0.0, 0.0),
+        &[
+            ((1.0, 0.0), None),
+            ((1.0, 10.0), None),
+            ((0.0, 10.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let rod = disk.mapped(&|p| p * Point3::new(5.0, 3.0, 1.0), false, 5.0)?;
+    let shrunk = crate::thick::thickened(&rod, -2.5, None, false)?;
+    // The moved ellipse, and where it crosses the long axis, past its
+    // swallowtail; its area and length from there round to the other
+    // end, by Simpson's rule.
+    let (a, b, d) = (5.0, 3.0, 2.5);
+    let moved = |t: f64| {
+        let (s, c) = libm::sincos(t);
+        let n = libm::hypot(b * c, a * s);
+        (a * c - d * b * c / n, b * s - d * a * s / n)
+    };
+    let (mut lo, mut hi) = (0.3, 1.2);
+    for _ in 0..100 {
+        let mid = (lo + hi) / 2.0;
+        if moved(mid).1 < 0.0 {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    let h = 1e-6;
+    let pace = |t: f64| {
+        let ((x0, y0), (x1, y1)) = (moved(t - h), moved(t + h));
+        ((x1 - x0) / (2.0 * h), (y1 - y0) / (2.0 * h))
+    };
+    let simpson = |g: &dyn Fn(f64) -> f64| {
+        let (from, to, n) = (lo, std::f64::consts::PI - lo, 2000);
+        let step = (to - from) / n as f64;
+        (0..=n)
+            .map(|k| {
+                let weight = if k == 0 || k == n {
+                    1.0
+                } else if k % 2 == 1 {
+                    4.0
+                } else {
+                    2.0
+                };
+                weight * g(from + step * k as f64)
+            })
+            .sum::<f64>()
+            * step
+            / 3.0
+    };
+    let plan = 2.0
+        * simpson(&|t| {
+            let ((x, y), (dx, dy)) = (moved(t), pace(t));
+            (x * dy - y * dx) / 2.0
+        });
+    let rim = 2.0
+        * simpson(&|t| {
+            let (dx, dy) = pace(t);
+            libm::hypot(dx, dy)
+        });
+    let m = measure(&shrunk);
+    assert!(
+        near(m.volume, plan * 5.0, 1e7),
+        "{} {}",
+        m.volume,
+        plan * 5.0
+    );
+    assert!(
+        near(m.area, 2.0 * plan + rim * 5.0, 1e7),
+        "{} {}",
+        m.area,
+        2.0 * plan + rim * 5.0
+    );
+    Ok(())
+}
+
+#[test]
 fn a_disc_turned_about_a_line_through_its_rim_sweeps_round_onto_the_line() -> anyhow::Result<()> {
     use crate::moved::{Motion, Place, passed};
     // The disc of radius 2 about the line through (2, 0, 0) along y, from
@@ -1115,5 +1221,34 @@ fn zz_tight_helix() -> anyhow::Result<()> {
         made.faces.len(),
         t.elapsed()
     );
+    Ok(())
+}
+
+#[test]
+fn a_round_of_two_distances_is_a_quarter_ellipse_across_a_square_edge() -> anyhow::Result<()> {
+    use crate::blend::{By, Section};
+    // A 4 × 5 × 6 block, its edge along z at x = 4, y = 5 rounded 1
+    // across the face x = 4 and 3 across the face y = 5 (or the other
+    // way): the corner outside the quarter ellipse of semi-axes 1 and 3
+    // is gone, 3 (1 − π/4) across, all 6 along.
+    let solid = block(
+        "box",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [4.0, 5.0, 6.0],
+    )?;
+    let edge = edge_at(&solid, Point3::new(4.0, 5.0, 3.0));
+    let shape = Shape::Fillet {
+        by: By::Distance,
+        size: 1.0,
+        until: None,
+        section: Section::Circular,
+        rho: 0.5,
+        second: Some(3.0),
+    };
+    let made = crate::blend_solid(&solid, "round", &[edge], &shape, true)?;
+    let lost = 3.0 * (1.0 - std::f64::consts::FRAC_PI_4) * 6.0;
+    let volume = measure(&made).volume;
+    assert!((volume - (120.0 - lost)).abs() < 1e-9, "{volume}");
     Ok(())
 }

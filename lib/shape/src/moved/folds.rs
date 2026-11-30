@@ -59,6 +59,9 @@ pub fn folded(tool: &Solid, motion: &Motion) -> anyhow::Result<Option<Point3>> {
         .context("only a slide, a turn or a screw is swept so far")?;
     let size = super::reach(&start, motion);
     let contour = super::contour(&start, &twist, size)?;
+    if let Some(p) = contour.across_axis {
+        return Ok(Some(p));
+    }
     for crossing in &contour.crossings {
         let Some(pcurve) = &crossing.pcurve else {
             continue;

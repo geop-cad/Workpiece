@@ -124,6 +124,7 @@ pub fn run(files: &[PathBuf], out: &Path) -> Result<(), String> {
                 until: None,
                 section: Section::Circular,
                 rho: 0.5,
+                second: None,
             };
             let started = Instant::now();
             let made = std::panic::catch_unwind(|| {
