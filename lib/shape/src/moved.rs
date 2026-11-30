@@ -1108,9 +1108,9 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         });
     }
     // (Where the contour runs through a point the motion leaves where
-    // it is — on a turn's axis — what it sweeps pinches to that point,
-    // and the part of it beyond sweeps back the other way, through what
-    // the rest sweeps.)
+    // it is — across a turn's axis — what it sweeps pinches to that
+    // point, and the part of it beyond sweeps back the other way,
+    // through what the rest sweeps.)
     for c in &out.all {
         let (a, b) = c.domain();
         let speed = |t: f64| twist.velocity(c.point_at(t)).length();
@@ -1127,9 +1127,14 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                 lo = x;
             }
         }
-        let p = c.point_at((lo + hi) / 2.0);
+        // (Through it, not to it: a contour that ends on the axis — a
+        // corner of the solid there — sweeps to that point and back no
+        // further.)
+        let t = (lo + hi) / 2.0;
+        let p = c.point_at(t);
+        let inside = t - a > (b - a) * 1e-6 && b - t > (b - a) * 1e-6;
         ensure!(
-            twist.velocity(p).length() > scale * 1e-9,
+            !inside || twist.velocity(p).length() > scale * 1e-9,
             "the contour runs through the axis the solid is turned about (at {p}): what it sweeps \
              folds back through itself there, and is not trimmed"
         );
