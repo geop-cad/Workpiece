@@ -53,15 +53,20 @@
 //! What is not made, and refused: a motion that does not keep its
 //! contour still on the solid (a tumble: two turns about skew axes);
 //! a contour that cannot be followed across a face, or does not close;
-//! a flat face that leads in more than one part. Nor is it checked
-//! that the sheet does not run into itself or the solid — a motion that
-//! comes back over where the solid has been, a sheet that folds where
-//! the solid turns tighter than it is wide, a solid hollow enough that
+//! a flat face that leads in more than one part; for a solid sewn
+//! whole, a contour along a hollow edge, whose sheet is inside what the
+//! solid passes through. Nor is it checked that the sheet does not run
+//! into itself or the solid — a motion that comes back over where the
+//! solid has been, a sheet that folds where the solid turns tighter
+//! than it is wide (which [`folded`] tells), a solid hollow enough that
 //! what one part of it sweeps passes through another — which the
 //! motion has to be short enough for, and the solid round enough.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+mod folds;
+pub use folds::folded;
 
 use anyhow::{Context, bail, ensure};
 use workpiece_boolean::model::{Face, Walk};
@@ -395,6 +400,7 @@ fn by_contour(
     size: f64,
     id: &str,
 ) -> anyhow::Result<Solid> {
+    folds::hollows(start, twist)?;
     // A flat face that turns in its own plane about a point of it sweeps
     // over itself there: what its edges sweep overlaps, and is not one
     // sheet.
@@ -850,10 +856,14 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                     continue;
                 }
                 let g = leading[f].at(uv);
-                out.whole[f] &= g > LEADS;
+                out.whole[f] &= g >= -LEADS;
                 out.along[f] &= g.abs() <= LEADS;
             }
         }
+        // (It leads all over if it trails nowhere and does not move
+        // along itself everywhere: where it is nothing, as at a point
+        // of it on the axis of a turn, it leads all about.)
+        out.whole[f] &= !out.along[f];
     }
     // The uses of each edge: the face and its curve there.
     let mut uses: BTreeMap<usize, Vec<(usize, &workpiece_boolean::model::Use)>> = BTreeMap::new();
@@ -1107,6 +1117,37 @@ fn changes(
         // (At an end of the range it changes from one edge to the next,
         // which is told by the two.)
         let (ox, oy) = (on(x), on(y));
+        // (Along an edge the face moves along itself all the way, `on`
+        // is nothing at both: there it changes where `g` changes sign.)
+        if ox.abs() <= LEADS * 1e-3 && oy.abs() <= LEADS * 1e-3 {
+            // (Where it is all but nothing at a sample, beside the
+            // other, that is where.)
+            if gy.abs() <= gx.abs() * 1e-6 {
+                if y < b {
+                    out.push(y);
+                }
+                continue;
+            }
+            if gx.abs() <= gy.abs() * 1e-6 {
+                if x > a {
+                    out.push(x);
+                }
+                continue;
+            }
+            for _ in 0..200 {
+                let m = (x + y) / 2.0;
+                if m <= x || m >= y {
+                    break;
+                }
+                if (g(m) > 0.0) == (gx > 0.0) {
+                    x = m
+                } else {
+                    y = m
+                }
+            }
+            out.push((x + y) / 2.0);
+            continue;
+        }
         if ox.abs() <= LEADS * 1e-3 {
             if x > a {
                 out.push(x);
@@ -1134,6 +1175,11 @@ fn changes(
         }
         out.push((x + y) / 2.0);
     }
+    // (Not at either end, where the next piece of the boundary tells
+    // whether it changes; within a hair of a pole there, where the face
+    // has no normal, what it is says nothing.)
+    let hair = (b - a).abs() * 1e-9;
+    out.retain(|t| (t - a).abs() > hair && (b - t).abs() > hair);
     out
 }
 

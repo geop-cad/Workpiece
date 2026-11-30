@@ -1051,3 +1051,143 @@ fn an_elliptic_rod_shrunk_past_its_curvature_meets_itself_sharply() -> anyhow::R
     );
     Ok(())
 }
+
+#[test]
+fn a_disc_turned_about_a_line_through_its_rim_sweeps_round_onto_the_line() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed};
+    // The disc of radius 2 about the line through (2, 0, 0) along y, from
+    // y = 0 to 0.5: its rim at y = 0 runs through the z axis, where the
+    // turn holds it still, and its face there leads nowhere and trails
+    // nowhere at that point alone.
+    let disc = turned(
+        "disc",
+        (0.0, 0.0),
+        &[
+            ((2.0, 0.0), None),
+            ((2.0, 0.5), None),
+            ((0.0, 0.5), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let place = Place {
+        axes: [Point3::X, -Point3::Z, Point3::Y],
+        shift: Point3::new(2.0, 0.0, 0.0),
+    };
+    let disc = disc.moved(&|p| place.of(p))?;
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, std::f64::consts::FRAC_PI_2);
+    let made = passed(&disc, &turn, "turned")?;
+    // (Open CASCADE's and cadrs's volume, to the twelve figures they
+    // agree to.)
+    assert!(near(measure(&made).volume, 46.5470010749, 1e9));
+    Ok(())
+}
+
+#[test]
+fn where_a_sweep_folds_back_inside_itself_is_told() -> anyhow::Result<()> {
+    use crate::moved::{Motion, folded};
+    let ball = turned(
+        "ball",
+        (0.0, -1.0),
+        &[((0.0, 1.0), Some((0.0, 0.0))), ((0.0, -1.0), None)],
+    )?;
+    let ball = ball.moved(&|p| p + Point3::new(0.5, 0.0, 0.0))?;
+    // Pushed, or turned about an axis clear of it, it folds nowhere.
+    let push = Motion::Slide {
+        by: Point3::new(1.0, 2.0, 3.0),
+    };
+    assert_eq!(folded(&ball, &push)?, None);
+    let far = Motion::turn(Point3::new(-3.0, 0.0, 0.0), Point3::Z, 0.0, 1.0);
+    assert_eq!(folded(&ball, &far)?, None);
+    // Turned about an axis through it, the inside of its contour sweeps
+    // a sheet the ball covers before and after: there, on the side of
+    // the axis away from its centre.
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 1.0);
+    let at = folded(&ball, &turn)?.expect("folded");
+    assert!(at.x < 0.0, "{at}");
+    // Screwed round a helix that turns tighter than the ball is wide.
+    let screw = Motion::Screw {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+        from: 0.0,
+        to: 2.0,
+        rise: 0.2,
+    };
+    assert!(folded(&ball, &screw)?.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_cone_screwed_point_first_through_a_rod_threads_it() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed};
+    use workpiece_boolean::{Op, combine};
+    // A cone opening at 60° from its point at the origin to its base 8
+    // up, laid along x with its point at (4, 0, 0): its contour runs into
+    // its point from either side, and the edges of its side end there.
+    let wide = 8.0 * libm::tan(std::f64::consts::FRAC_PI_6);
+    let cone = turned(
+        "cone",
+        (0.0, 0.0),
+        &[((wide, 8.0), None), ((0.0, 8.0), None), ((0.0, 0.0), None)],
+    )?;
+    let place = Place {
+        axes: [-Point3::Z, Point3::Y, Point3::X],
+        shift: Point3::new(4.0, 0.0, 0.0),
+    };
+    let cone = cone.moved(&|p| place.of(p))?;
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((5.0, 0.0), None),
+            ((5.0, 20.0), None),
+            ((0.0, 20.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let screw = Motion::Screw {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+        from: -std::f64::consts::FRAC_PI_2,
+        to: 7.5 * std::f64::consts::PI,
+        rise: 6.0 / std::f64::consts::TAU,
+    };
+    let groove = passed(&cone, &screw, "groove")?;
+    let cut = combine(Op::Cut, &rod, &groove)?.solid;
+    // (cad-kernel's, next.BREP's and cadrs's volume, which agree to
+    // 6e-10.)
+    assert!(near(measure(&cut).volume, 1513.245602523, 1e8));
+    Ok(())
+}
+
+#[test]
+fn a_sweep_whose_contour_runs_along_a_hollow_edge_is_refused() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed};
+    use workpiece_boolean::{Op, combine};
+    // A ball of radius 0.8 about (10, 0, 0) on a stem of radius 0.4
+    // leaning 20° from upright toward +y, swung about the z axis: where
+    // the stem meets the ball the solid is hollow, and the contour runs
+    // along that edge between the ball's and the stem's.
+    let ball = turned(
+        "ball",
+        (0.0, -0.8),
+        &[((0.0, 0.8), Some((0.0, 0.0))), ((0.0, -0.8), None)],
+    )?;
+    let stem = turned(
+        "stem",
+        (0.0, 0.0),
+        &[
+            ((0.4, 0.0), None),
+            ((0.4, 3.0), None),
+            ((0.0, 3.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let lean = Place::turning(Point3::ZERO, Point3::X, -20f64.to_radians());
+    let stem = stem.moved(&|p| lean.of(p))?;
+    let tool = combine(Op::Union, &ball, &stem)?.solid;
+    let tool = tool.moved(&|p| p + Point3::new(10.0, 0.0, 0.0))?;
+    let swing = Motion::turn(Point3::ZERO, Point3::Z, -1.0, 0.5);
+    let why = passed(&tool, &swing, "swung").expect_err("hollow");
+    assert!(format!("{why}").contains("hollow edge"), "{why}");
+    Ok(())
+}
