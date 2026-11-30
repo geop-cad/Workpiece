@@ -101,6 +101,7 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
 mod general;
+mod halved;
 
 /// A rigid placement: a turn, given by where it takes the three axes,
 /// and then a shift.
@@ -494,6 +495,9 @@ fn passed_as(tool: &Solid, motion: &Motion, id: &str, trim: bool) -> anyhow::Res
     };
     let size = reach(&start, motion);
     let contour = contour(&start, &twist, size)?;
+    if trim && let Some(plane) = halved::plane(&start, &contour, &twist, size) {
+        return halved::passed(&start, motion, plane, id);
+    }
     if let Some(p) = contour.across_axis
         && !trim
     {
