@@ -60,28 +60,60 @@ pub(super) fn passed(
     id: &str,
 ) -> anyhow::Result<Solid> {
     let sheet = Sheet::new(start, motion, size)?;
-    let mut sheets = sheet.patches(id)?;
-    for (leads, piece) in split(start, &sheet.first, &motion.twist_at(0.0), size)? {
-        if !leads {
-            sheets.push(piece);
+    let mut patches = Vec::new();
+    for (k, (l, s0, s1, surface)) in sheet.surfaces()?.into_iter().enumerate() {
+        let mut patch = sheet.unfolded(l, (s0, s1), &Arc::new(surface), &format!("{id}/e{k}"))?;
+        // (Along its sides where an instant is, it runs on smoothly,
+        // tangent, into the patch before or after it, or into the
+        // pieces of the solid's faces where the motion starts or stops.)
+        for face in &mut patch.faces {
+            face.smooth = face
+                .loops
+                .iter()
+                .flatten()
+                .filter_map(|step| match step.walk {
+                    Walk::Edge { edge, .. } => {
+                        let (a, b) = step.pcurve.domain();
+                        let (p, q) = (step.pcurve.point_at(a), step.pcurve.point_at(b));
+                        let m = step.pcurve.point_at((a + b) / 2.0);
+                        let row = (p.y - q.y).abs() <= 1e-12 && (p.y - m.y).abs() <= 1e-12;
+                        let end = p.y.abs() <= 1e-12 || (p.y - 1.0).abs() <= 1e-12;
+                        (row && end).then_some(edge)
+                    }
+                    Walk::Pole { .. } => None,
+                })
+                .collect();
+        }
+        patches.push(patch);
+    }
+    let mut ends = Vec::new();
+    let last = motion.from_start(1.0);
+    for (contour, s) in [(&sheet.first, 0.0), (&sheet.last, 1.0)] {
+        for (leads, mut piece) in split(start, contour, &motion.twist_at(s), size)? {
+            if leads != (s == 1.0) {
+                continue;
+            }
+            // (Along the curves of the contour across it, it runs on
+            // smoothly into the sheet.)
+            let across: Vec<usize> = (0..piece.edges.len())
+                .filter(|&e| {
+                    contour
+                        .crossings
+                        .iter()
+                        .any(|c| Arc::ptr_eq(&c.curve, &piece.edges[e].curve))
+                })
+                .collect();
+            for face in &mut piece.faces {
+                face.smooth = across.clone();
+            }
+            ends.push(if leads {
+                piece.moved(&|p| last.of(p))?
+            } else {
+                piece
+            });
         }
     }
-    let end = motion.from_start(1.0);
-    let seams = sheet.seams_at_end();
-    for (leads, piece) in split(start, &sheet.last, &motion.twist_at(1.0), size)? {
-        if leads {
-            let piece = cut_through(&piece, &seams, size * 1e-7)?;
-            sheets.push(piece.moved(&|p| end.of(p))?);
-        }
-    }
-    for (i, sh) in sheets.iter().enumerate() {
-        eprintln!("DBG sheet {i}: {} faces {} edges", sh.faces.len(), sh.edges.len());
-        for e in &sh.edges {
-            let (a, b) = e.range;
-            eprintln!("DBG    edge {:?} -> {:?}", e.curve.point_at(a), e.curve.point_at(b));
-        }
-    }
-    crate::surface::knitted(&sheets, id)
+    super::trim::trimmed(start, motion, patches, ends, size, id)
 }
 
 /// A place on the solid's surface: a face, and (u, v) on it.
@@ -633,27 +665,43 @@ impl Chain {
     }
 }
 
-/// The knots of a cubic spline over [0, 1] with inner knots `inner`,
-/// and the places its control points weigh most (where it is made to
-/// pass).
+/// The degree of the sheet's splines, around and along: quintic, so
+/// that a few marks around keep it within the tolerance.
+const DEGREE: usize = 5;
+
+/// The knots of a spline of [`DEGREE`] over [0, 1] with inner knots
+/// `inner`, and the places its control points weigh most (where it is
+/// made to pass).
 fn spline_knots(inner: &[f64]) -> (Vec<f64>, Vec<f64>) {
-    let mut knots = vec![0.0; 4];
+    let mut knots = vec![0.0; DEGREE + 1];
     knots.extend_from_slice(inner);
-    knots.extend([1.0; 4]);
-    let count = inner.len() + 4;
+    knots.extend([1.0; DEGREE + 1]);
+    let count = inner.len() + DEGREE + 1;
     let greville = (0..count)
-        .map(|j| knots[j + 1..=j + 3].iter().sum::<f64>() / 3.0)
+        .map(|j| knots[j + 1..=j + DEGREE].iter().sum::<f64>() / DEGREE as f64)
         .collect();
     (knots, greville)
 }
 
-/// What takes the places at `at` to the control points of the cubic
-/// spline over `knots` through them: the inverse of its basis there.
+/// A spline of [`DEGREE`] over `pieces` even spans of [0, 1],
+/// straight: what is swept along it takes its knots and degree.
+fn carrier(pieces: usize) -> anyhow::Result<Curve3> {
+    let (knots, greville) = spline_knots(
+        &(1..pieces)
+            .map(|k| k as f64 / pieces as f64)
+            .collect::<Vec<_>>(),
+    );
+    let points = greville.iter().map(|g| Point3::X * *g).collect();
+    Ok(Curve3::new(DEGREE, knots, points, None)?)
+}
+
+/// What takes the places at `at` to the control points of the spline
+/// over `knots` through them: the inverse of its basis there.
 fn inverse(knots: &[f64], at: &[f64]) -> anyhow::Result<Vec<Vec<f64>>> {
     let n = at.len();
     let mut m: Vec<Vec<f64>> = vec![vec![0.0; 2 * n]; n];
     for (j, row) in m.iter_mut().enumerate() {
-        let (first, values) = crate::sweep::basis(3, knots, at[j]);
+        let (first, values) = crate::sweep::basis(DEGREE, knots, at[j]);
         row[first..first + values.len()].copy_from_slice(&values);
         row[n + j] = 1.0;
     }
@@ -700,6 +748,8 @@ fn apply(inverse: &[Vec<f64>], places: &[Point3]) -> Vec<Point3> {
 /// through.
 struct Ring {
     knots: Vec<f64>,
+    /// Where around it its marks are (shares of its length where the
+    /// motion starts).
     greville: Vec<f64>,
     inverse: Vec<Vec<f64>>,
     paths: Vec<Vec<Mark>>,
@@ -759,6 +809,16 @@ impl<'a> Sheet<'a> {
             let chain = Chain::new(&first, &ring, size)?;
             let clock = std::time::Instant::now();
             let r = carry(&track, &chain, tolerance)?;
+            if std::env::var("BENDMIN").is_ok() {
+                for k in (0..track.times.len()).step_by(8) {
+                    let (mut lo, mut at) = (f64::MAX, 0);
+                    for (j, p) in r.paths.iter().enumerate() {
+                        let b = track.body.bend(p[k].spot, &track.moments[k]);
+                        if b < lo { lo = b; at = j; }
+                    }
+                    eprintln!("BEND {:5.3} {lo:.5} at {at}", track.times[k]);
+                }
+            }
             if std::env::var("FOLDMAP").is_ok() {
                 let cols = 120usize;
                 for k in (0..track.times.len()).step_by((track.times.len() / 60).max(1)) {
@@ -785,14 +845,14 @@ impl<'a> Sheet<'a> {
 
     /// The patches of the sheet, each a face of its own: of each loop,
     /// one over each stretch of the motion.
-    fn patches(&self, id: &str) -> anyhow::Result<Vec<Solid>> {
+    fn surfaces(&self) -> anyhow::Result<Vec<(usize, f64, f64, NurbsSurface)>> {
         let tolerance = self.size * NEAR;
         let motion = self.track.motion;
         let mut out = Vec::new();
         for (l, ring) in self.rings.iter().enumerate() {
             for (k, w) in self.stretches.windows(2).enumerate() {
                 let (s0, s1) = (w[0], w[1]);
-                let carrier = super::spans(16)?;
+                let carrier = carrier(8)?;
                 let (from, to) = carrier.domain();
                 let mut flat = |t: f64| -> anyhow::Result<Vec<[f64; 4]>> {
                     let s = s0 + (s1 - s0) * (t - from) / (to - from);
@@ -812,7 +872,7 @@ impl<'a> Sheet<'a> {
                 };
                 let (degree, knots_v, rows) =
                     crate::sweep::along(&carrier, (from, to), tolerance, self.size, &mut flat)?;
-                let nu = ring.knots.len() - 4;
+                let nu = ring.knots.len() - DEGREE - 1;
                 let nv = rows.len();
                 let mut points = Vec::with_capacity(nu * nv);
                 for i in 0..nu {
@@ -822,7 +882,7 @@ impl<'a> Sheet<'a> {
                     }
                 }
                 let surface = NurbsSurface::new(
-                    3,
+                    DEGREE,
                     degree,
                     ring.knots.clone(),
                     knots_v,
@@ -832,18 +892,91 @@ impl<'a> Sheet<'a> {
                     None,
                 )?;
                 eprintln!("DBG patch l{l} k{k}: nv {nv}");
-                let cuts = [
-                    if k == 0 { ring.joins.clone() } else { Vec::new() },
-                    if k + 2 == self.stretches.len() {
-                        self.joins_at_end(ring)?
-                    } else {
-                        Vec::new()
-                    },
-                ];
-                out.push(band(&surface, &cuts, self.size, &format!("{id}/e{l}s{k}"))?);
+                out.push((l, s0, s1, surface));
             }
         }
         Ok(out)
+    }
+
+    /// How the solid's place at (u, v) of the patch `surface` of loop
+    /// `l` over the stretch `(s0, s1)` is left as the motion goes on
+    /// ([`Body::bend`]): less than nothing where the sheet folds back.
+    fn bend_at(
+        &self,
+        l: usize,
+        (s0, s1): (f64, f64),
+        surface: &NurbsSurface,
+        uv: Point2,
+    ) -> anyhow::Result<f64> {
+        let ring = &self.rings[l];
+        let track = &self.track;
+        let s = s0 + (s1 - s0) * uv.y;
+        let back = track.motion.from_start(s).inverse();
+        let p = back.of(surface.point_at(uv.x, uv.y));
+        let k = track.times.partition_point(|t| *t < s).min(track.times.len() - 1);
+        let k = if k > 0 && s - track.times[k - 1] < track.times[k] - s {
+            k - 1
+        } else {
+            k
+        };
+        let j = ring
+            .greville
+            .partition_point(|g| *g < uv.x)
+            .min(ring.greville.len() - 1);
+        let moment = Moment::at(track.motion, s);
+        let spot = track.body.located(ring.paths[j][k].spot, p)?;
+        let spot = track.body.settled(spot, &moment)?;
+        Ok(track.body.bend(spot, &moment))
+    }
+
+    /// The patch `surface` of loop `l` over the stretch `(s0, s1)` as
+    /// faces of a sheet, named `id`: all of it, or where it folds back
+    /// inside what the solid passes through (where the place on it is
+    /// held by the solid just before and just after its instant) cut
+    /// out along the fold — which is inside too, and is no boundary.
+    fn unfolded(
+        &self,
+        l: usize,
+        stretch: (f64, f64),
+        surface: &Arc<NurbsSurface>,
+        id: &str,
+    ) -> anyhow::Result<Solid> {
+        // How it bends over a grid of its (u, v): twice as many across
+        // as marks around, and as many along as rows of control points.
+        let (nu, nv) = surface.counts();
+        let (cols, rows) = (2 * nu, nv.max(16));
+        let mut grid = vec![vec![0.0; rows + 1]; cols + 1];
+        let at = |i: usize, j: usize| Point2::new(i as f64 / cols as f64, j as f64 / rows as f64);
+        let mut folds = false;
+        for (i, column) in grid.iter_mut().enumerate() {
+            for (j, b) in column.iter_mut().enumerate() {
+                *b = self.bend_at(l, stretch, surface, at(i, j))?;
+                folds |= *b < 0.0;
+            }
+        }
+        if !folds {
+            return crate::surface::whole(surface, id);
+        }
+        if std::env::var("KEEPMAP").is_ok() {
+            let start = self.track.body.solid;
+            let holder = workpiece_boolean::Holder::new(start);
+            let motion = self.track.motion;
+            let places: Vec<_> = (0..=2048).map(|k| motion.from_start(k as f64 / 2048.0).inverse()).collect();
+            let passed = |p: Point3| places.iter().any(|b| holder.holds(b.of(p)) == Some(true));
+            for j in (0..=rows).rev() {
+                let line: String = (0..=cols).map(|i| {
+                    if grid[i][j] < 0.0 { return '#'; }
+                    let uv = at(i, j);
+                    let (p, du, dv) = surface.derivatives_at(uv.x.clamp(1e-6, 1.0 - 1e-6), uv.y.clamp(1e-6, 1.0 - 1e-6));
+                    let n = du.cross(dv).normalize() * self.size * 1e-6;
+                    if passed(p + n) && passed(p - n) { 'o' } else { '.' }
+                }).collect();
+                eprintln!("KEEP {j:3} {line}");
+            }
+        }
+        let bend = |uv: Point2| self.bend_at(l, stretch, surface, uv);
+        let region = Region::traced(&grid, &bend)?;
+        region.faces(surface, self.size, id)
     }
 
     /// Where the seam of each loop's sheet ends where the motion stops,
@@ -863,7 +996,7 @@ impl<'a> Sheet<'a> {
             .iter()
             .map(|path| path[path.len() - 1].point)
             .collect();
-        let curve = Curve3::new(3, ring.knots.clone(), apply(&ring.inverse, &places), None)?;
+        let curve = Curve3::new(DEGREE, ring.knots.clone(), apply(&ring.inverse, &places), None)?;
         let near = self.size * 1e-6;
         let mut out = Vec::new();
         for c in &self.last.crossings {
@@ -907,7 +1040,7 @@ impl<'a> Sheet<'a> {
 /// its length, more added where the spline through them strays from
 /// the contour by more than `tolerance`, at instants all along.
 fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
-    let mut inner: Vec<f64> = (1..32).map(|k| f64::from(k) / 32.0).collect();
+    let mut inner: Vec<f64> = (1..16).map(|k| f64::from(k) / 16.0).collect();
     let mut known: Vec<(f64, Vec<Mark>)> = Vec::new();
     let path_of = |share: f64, known: &mut Vec<(f64, Vec<Mark>)>| -> anyhow::Result<Vec<Mark>> {
         if let Some((_, p)) = known.iter().find(|(s, _)| (*s - share).abs() <= 1e-15) {
@@ -929,7 +1062,7 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
         // How far the spline strays from the contour between its
         // places, at each of the looks.
         let mut more = Vec::new();
-        for k in 3..knots.len() - 4 {
+        for k in DEGREE..knots.len() - DEGREE - 1 {
             let (a, b) = (knots[k], knots[k + 1]);
             if b <= a {
                 continue;
@@ -938,7 +1071,7 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
             for &i in &looks {
                 let places: Vec<Point3> = paths.iter().map(|p| p[i].point).collect();
                 let points = apply(&inv, &places);
-                let curve = Curve3::new(3, knots.clone(), points, None)?;
+                let curve = Curve3::new(DEGREE, knots.clone(), points, None)?;
                 let moment = &track.moments[i];
                 for f in [0.25, 0.5, 0.75] {
                     let u = a + (b - a) * f;
@@ -1175,6 +1308,456 @@ fn band(
     });
     out.settle();
     Ok(out)
+}
+
+/// The part of a patch's (u, v) square where the sheet does not fold:
+/// the curves around it, each a run of places where it starts to fold
+/// (found on the grid's lines between places that do and that do not)
+/// or a piece of a side of the square.
+struct Region {
+    loops: Vec<Vec<Piece>>,
+}
+
+/// A piece of a loop around the part of a patch that does not fold.
+#[derive(Debug, Clone)]
+enum Piece {
+    /// Along where it starts to fold, through these places, with the
+    /// part that does not fold on its left.
+    Fold(Vec<Point2>),
+    /// Along the square's side, around it the way it goes round (with
+    /// the square on its left), from one place of its rim to another:
+    /// how far round each is, from (0, 0), a unit to a side.
+    Rim(f64, f64),
+}
+
+/// The place on the square's rim `p` (how far round it is) of the way.
+fn rim_point(p: f64) -> Point2 {
+    let p = p.rem_euclid(4.0);
+    match p {
+        p if p < 1.0 => Point2::new(p, 0.0),
+        p if p < 2.0 => Point2::new(1.0, p - 1.0),
+        p if p < 3.0 => Point2::new(3.0 - p, 1.0),
+        p => Point2::new(0.0, 4.0 - p),
+    }
+}
+
+/// How far round the square's rim the place `uv` on it is.
+fn round_of(uv: Point2) -> f64 {
+    let e = 1e-12;
+    if uv.y <= e {
+        uv.x
+    } else if uv.x >= 1.0 - e {
+        1.0 + uv.y
+    } else if uv.y >= 1.0 - e {
+        3.0 - uv.x
+    } else {
+        4.0 - uv.y
+    }
+}
+
+impl Region {
+    /// Traced from `grid` (how the sheet bends at even places of the
+    /// square, by column and row), the places where it starts to fold
+    /// found between them by halving with `bend`.
+    fn traced(grid: &[Vec<f64>], bend: &dyn Fn(Point2) -> anyhow::Result<f64>) -> anyhow::Result<Region> {
+        use std::collections::BTreeMap;
+        let cols = grid.len() - 1;
+        let rows = grid[0].len() - 1;
+        let at = |i: usize, j: usize| Point2::new(i as f64 / cols as f64, j as f64 / rows as f64);
+        let good = |i: usize, j: usize| grid[i][j] >= 0.0;
+        // Where it starts to fold on each line of the grid between a
+        // place that does and one that does not: (0, i, j) along u from
+        // (i, j), (1, i, j) along v.
+        let mut cut: BTreeMap<(u8, usize, usize), Point2> = BTreeMap::new();
+        let mut find = |key: (u8, usize, usize)| -> anyhow::Result<Point2> {
+            if let Some(p) = cut.get(&key) {
+                return Ok(*p);
+            }
+            let (w, i, j) = key;
+            let (a, b) = if w == 0 {
+                (at(i, j), at(i + 1, j))
+            } else {
+                (at(i, j), at(i, j + 1))
+            };
+            let first = if w == 0 { good(i, j) } else { good(i, j) };
+            let (mut x, mut y) = (0.0, 1.0);
+            for _ in 0..40 {
+                let m = (x + y) / 2.0;
+                if (bend(a + (b - a) * m)? >= 0.0) == first {
+                    x = m;
+                } else {
+                    y = m;
+                }
+            }
+            let p = a + (b - a) * ((x + y) / 2.0);
+            cut.insert(key, p);
+            Ok(p)
+        };
+        // In each cell, from where its rim (walked round) goes from not
+        // folding to folding to where it goes back: the part that does
+        // not fold on the left.
+        let mut next: BTreeMap<(u8, usize, usize), (u8, usize, usize)> = BTreeMap::new();
+        for i in 0..cols {
+            for j in 0..rows {
+                let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+                let sides = [(0, i, j), (1, i + 1, j), (0, i, j + 1), (1, i, j)];
+                let g: Vec<bool> = corners.iter().map(|&(a, b)| good(a, b)).collect();
+                let mut out = Vec::new();
+                let mut back = Vec::new();
+                for k in 0..4 {
+                    match (g[k], g[(k + 1) % 4]) {
+                        (true, false) => out.push(k),
+                        (false, true) => back.push(k),
+                        _ => {}
+                    }
+                }
+                if out.is_empty() {
+                    continue;
+                }
+                let middle = if out.len() == 2 {
+                    bend(Point2::new(
+                        (i as f64 + 0.5) / cols as f64,
+                        (j as f64 + 0.5) / rows as f64,
+                    ))? >= 0.0
+                } else {
+                    true
+                };
+                for &o in &out {
+                    // (Round the cell from `o`: the next side it comes
+                    // back on, or the one before if the middle folds.)
+                    let b = if middle {
+                        (1..4).map(|d| (o + d) % 4).find(|k| back.contains(k))
+                    } else {
+                        (1..4).map(|d| (o + 4 - d) % 4).find(|k| back.contains(k))
+                    }
+                    .context("a cell of the grid is cut oddly")?;
+                    next.insert(sides[o], sides[b]);
+                }
+            }
+        }
+        let on_rim = |k: &(u8, usize, usize)| match *k {
+            (0, _, j) => j == 0 || j == rows,
+            (_, i, _) => i == 0 || i == cols,
+        };
+        // The runs: from the rim to the rim, or closed.
+        let mut runs: Vec<(Vec<(u8, usize, usize)>, bool)> = Vec::new();
+        let mut used: std::collections::BTreeSet<(u8, usize, usize)> = Default::default();
+        let starts: Vec<_> = next
+            .keys()
+            .copied()
+            .filter(|k| on_rim(k) && !next.values().any(|v| v == k))
+            .collect();
+        for first in starts.into_iter().chain(next.keys().copied().collect::<Vec<_>>()) {
+            if used.contains(&first) {
+                continue;
+            }
+            let mut run = vec![first];
+            used.insert(first);
+            let mut here = first;
+            let closed = loop {
+                let Some(&to) = next.get(&here) else {
+                    break false;
+                };
+                if to == first {
+                    break true;
+                }
+                ensure!(!used.contains(&to), "where the sheet folds is not traced");
+                used.insert(to);
+                run.push(to);
+                here = to;
+            };
+            runs.push((run, closed));
+        }
+        let mut folds: Vec<(Vec<Point2>, bool)> = Vec::new();
+        for (run, closed) in runs {
+            let mut places = run.iter().map(|k| find(*k)).collect::<anyhow::Result<Vec<_>>>()?;
+            if closed {
+                places.push(places[0]);
+            }
+            folds.push((places, closed));
+        }
+        // The loops: each closed run alone, and the open ones joined
+        // round the rim by the stretches of it that do not fold.
+        let mut loops: Vec<Vec<Piece>> = Vec::new();
+        let open: Vec<&Vec<Point2>> = folds.iter().filter(|f| !f.1).map(|f| &f.0).collect();
+        for (places, closed) in &folds {
+            if *closed {
+                loops.push(vec![Piece::Fold(places.clone())]);
+            }
+        }
+        if open.is_empty() {
+            // (The rim all one way.)
+            if good(0, 0) {
+                loops.push(vec![Piece::Rim(0.0, 4.0)]);
+            }
+        } else {
+            let starts: Vec<f64> = open.iter().map(|f| round_of(f[0])).collect();
+            let ends: Vec<f64> = open.iter().map(|f| round_of(f[f.len() - 1])).collect();
+            let mut taken = vec![false; open.len()];
+            for first in 0..open.len() {
+                if taken[first] {
+                    continue;
+                }
+                let mut pieces = Vec::new();
+                let mut k = first;
+                loop {
+                    taken[k] = true;
+                    pieces.push(Piece::Fold(open[k].clone()));
+                    // Round the rim from where it ends to the next start.
+                    let from = ends[k];
+                    let (m, to) = (0..open.len())
+                        .map(|m| (m, (starts[m] - from).rem_euclid(4.0)))
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .context("where the sheet folds ends on the rim alone")?;
+                    pieces.push(Piece::Rim(from, from + to));
+                    if m == first {
+                        break;
+                    }
+                    ensure!(!taken[m], "where the sheet folds is not traced");
+                    k = m;
+                }
+                loops.push(pieces);
+            }
+        }
+        Ok(Region { loops })
+    }
+
+    /// The loop's places in (u, v), in order: for telling its way round
+    /// and what it holds.
+    fn outline(pieces: &[Piece]) -> Vec<Point2> {
+        let mut out = Vec::new();
+        for piece in pieces {
+            match piece {
+                Piece::Fold(places) => out.extend(places.iter().copied()),
+                Piece::Rim(a, b) => {
+                    let n = ((b - a) * 16.0).ceil().max(1.0) as usize;
+                    out.extend((0..=n).map(|k| rim_point(a + (b - a) * k as f64 / n as f64)));
+                }
+            }
+        }
+        out
+    }
+
+    /// The faces the loops bound on `surface` (closed around in u: its
+    /// sides where u is least and most are one), each loop that goes
+    /// round the way of the square with the loops inside it that go
+    /// the other way, named `id`.
+    fn faces(&self, surface: &Arc<NurbsSurface>, size: f64, id: &str) -> anyhow::Result<Solid> {
+        let tolerance = size * NEAR;
+        let sides = sides_of(surface)?;
+        let mut out = Solid::default();
+        let mut vertex = |out: &mut Solid, point: Point3| -> usize {
+            if let Some(k) = out
+                .vertices
+                .iter()
+                .position(|v| v.point.distance(point) <= tolerance * 10.0)
+            {
+                return k;
+            }
+            out.vertices.push(Vertex {
+                point,
+                tolerance,
+                name: None,
+            });
+            out.vertices.len() - 1
+        };
+        let line = |a: Point2, b: Point2, range: (f64, f64)| -> anyhow::Result<Arc<Curve2>> {
+            Ok(Arc::new(Curve2::new(
+                1,
+                vec![range.0, range.0, range.1, range.1],
+                vec![a, b],
+                None,
+            )?))
+        };
+        // The seam's pieces, made once for both its sides.
+        let mut seams: Vec<((f64, f64), usize)> = Vec::new();
+        let mut walks: Vec<Vec<Use>> = Vec::new();
+        for pieces in &self.loops {
+            let mut walk = Vec::new();
+            for piece in pieces {
+                match piece {
+                    Piece::Fold(places) => {
+                        let (curve, pcurve) = on_surface(surface, places, size)?;
+                        let (a, b) = curve.domain();
+                        let ends = [
+                            vertex(&mut out, curve.point_at(a)),
+                            vertex(&mut out, curve.point_at(b)),
+                        ];
+                        out.edges.push(Edge {
+                            curve: Arc::new(curve),
+                            range: (a, b),
+                            ends,
+                            tolerance,
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        walk.push(Use {
+                            walk: Walk::Edge {
+                                edge: out.edges.len() - 1,
+                                reversed: false,
+                            },
+                            pcurve: Arc::new(pcurve),
+                        });
+                    }
+                    Piece::Rim(from, to) => {
+                        // Side by side.
+                        let mut a = *from;
+                        while a < to - 1e-12 {
+                            let side = a.floor();
+                            let b = (side + 1.0).min(*to);
+                            if b - a > 1e-12 {
+                                let (p, q) = (rim_point(a), rim_point(b));
+                                let (curve, x, y, reversed, seam) = match side.rem_euclid(4.0) as i64 {
+                                    0 => (&sides[0], p.x, q.x, false, false),
+                                    1 => (&sides[3], p.y, q.y, false, true),
+                                    2 => (&sides[1], q.x, p.x, true, false),
+                                    _ => (&sides[2], q.y, p.y, true, true),
+                                };
+                                let found = if seam {
+                                    seams
+                                        .iter()
+                                        .find(|(r, _)| (r.0 - x).abs() <= 1e-12 && (r.1 - y).abs() <= 1e-12)
+                                        .map(|(_, e)| *e)
+                                } else {
+                                    None
+                                };
+                                let edge = match found {
+                                    Some(e) => e,
+                                    None => {
+                                        let ends = [
+                                            vertex(&mut out, curve.point_at(x)),
+                                            vertex(&mut out, curve.point_at(y)),
+                                        ];
+                                        out.edges.push(Edge {
+                                            curve: Arc::new(sides[if seam { 3 } else if side as i64 % 4 == 0 { 0 } else { 1 }].clone()),
+                                            range: (x, y),
+                                            ends,
+                                            tolerance,
+                                            name: None,
+                                            also: Vec::new(),
+                                        });
+                                        let e = out.edges.len() - 1;
+                                        if seam {
+                                            seams.push(((x, y), e));
+                                        }
+                                        e
+                                    }
+                                };
+                                let (pa, pb) = if reversed { (q, p) } else { (p, q) };
+                                walk.push(Use {
+                                    walk: Walk::Edge { edge, reversed },
+                                    pcurve: line(pa, pb, (x, y))?,
+                                });
+                            }
+                            a = b;
+                        }
+                    }
+                }
+            }
+            walks.push(walk);
+        }
+        // Which loops go round the square's way, and which are inside.
+        let outlines: Vec<Vec<Point2>> = self.loops.iter().map(|l| Region::outline(l)).collect();
+        let area = |o: &[Point2]| {
+            (0..o.len())
+                .map(|k| {
+                    let (a, b) = (o[k], o[(k + 1) % o.len()]);
+                    a.x * b.y - b.x * a.y
+                })
+                .sum::<f64>()
+        };
+        let outer: Vec<usize> = (0..walks.len()).filter(|&k| area(&outlines[k]) > 0.0).collect();
+        let mut faces: Vec<Vec<Vec<Use>>> = outer.iter().map(|&k| vec![walks[k].clone()]).collect();
+        for k in 0..walks.len() {
+            if outer.contains(&k) {
+                continue;
+            }
+            let p = outlines[k][0];
+            let home = outer
+                .iter()
+                .position(|&o| within(&[outlines[o].clone()], p))
+                .context("a hole of the sheet where it folds is in no part of it")?;
+            faces[home].push(walks[k].clone());
+        }
+        for (n, loops) in faces.into_iter().enumerate() {
+            out.faces.push(Face {
+                surface: surface.clone(),
+                outward: true,
+                loops,
+                tolerance,
+                name: Some(format!("{id}/f{n}")),
+                also: Vec::new(),
+                smooth: Vec::new(),
+            });
+        }
+        out.settle();
+        Ok(out)
+    }
+}
+
+/// The curve on `surface` through the places `places` of its (u, v),
+/// in space and in (u, v) on the same knots: a cubic in (u, v) through
+/// them with the way between its neighbours at each, and the curve in
+/// space fitted to where that is on the surface, to a billionth of
+/// `size`.
+fn on_surface(
+    surface: &NurbsSurface,
+    places: &[Point2],
+    size: f64,
+) -> anyhow::Result<(Curve3, Curve2)> {
+    let n = places.len();
+    ensure!(n >= 2, "a fold of no length");
+    let mut shares = vec![0.0];
+    for w in places.windows(2) {
+        shares.push(shares[shares.len() - 1] + w[0].distance(w[1]));
+    }
+    let whole = shares[n - 1];
+    ensure!(whole > 0.0, "a fold of no length");
+    let shares: Vec<f64> = shares.iter().map(|l| l / whole).collect();
+    let tangents: Vec<Point2> = (0..n)
+        .map(|k| {
+            let (a, b) = (k.saturating_sub(1), (k + 1).min(n - 1));
+            (places[b] - places[a]) / (shares[b] - shares[a]).max(1e-300)
+        })
+        .collect();
+    let on = |s: f64| -> Point2 {
+        let s = s.clamp(0.0, 1.0);
+        let k = shares.partition_point(|x| *x <= s).clamp(1, n - 1) - 1;
+        let h = shares[k + 1] - shares[k];
+        if h <= 0.0 {
+            return places[k];
+        }
+        let x = (s - shares[k]) / h;
+        let (x2, x3) = (x * x, x * x * x);
+        places[k] * (2.0 * x3 - 3.0 * x2 + 1.0)
+            + tangents[k] * (h * (x3 - 2.0 * x2 + x))
+            + places[k + 1] * (-2.0 * x3 + 3.0 * x2)
+            + tangents[k + 1] * (h * (x3 - x2))
+    };
+    let carrier = super::spans(n.min(64))?;
+    let (from, to) = carrier.domain();
+    let mut sections = |t: f64| -> anyhow::Result<Vec<[f64; 4]>> {
+        let uv = on((t - from) / (to - from));
+        let p = surface.point_at(uv.x, uv.y);
+        Ok(vec![
+            [p.x, p.y, p.z, 1.0],
+            [uv.x * size, uv.y * size, 0.0, 1.0],
+        ])
+    };
+    let (degree, knots, rings) =
+        crate::sweep::along(&carrier, (from, to), size * 1e-9, size, &mut sections)?;
+    let points = rings
+        .iter()
+        .map(|r| Point3::new(r[0][0], r[0][1], r[0][2]) / r[0][3])
+        .collect();
+    let flat = rings
+        .iter()
+        .map(|r| Point2::new(r[1][0] / r[1][3] / size, r[1][1] / r[1][3] / size))
+        .collect();
+    Ok((
+        Curve3::new(degree, knots.clone(), points, None)?,
+        Curve2::new(degree, knots, flat, None)?,
+    ))
 }
 
 #[cfg(test)]
