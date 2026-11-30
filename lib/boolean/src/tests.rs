@@ -575,3 +575,21 @@ fn the_spread_of_a_block_is_what_the_books_say() {
         assert!((s.inertia[k][k] - w).abs() < 1e-6 * w, "{:?}", s.inertia);
     }
 }
+
+#[test]
+fn cylinders_crossing_a_hair_deep_are_united_whole() -> anyhow::Result<()> {
+    // A thin cylinder along x and a wide one along y, whose walls overlap
+    // by only 5·10⁻⁶ about (0, 0, 2): the union holds both.
+    let mut b = Bench::new();
+    let thin = b.cylinder("thin", [0.0, 0.0, -13.0], 2.0, 26.0);
+    let wide = b.cylinder("wide", [7.499995, 0.0, -13.0], 5.5, 26.0);
+    let topo = &b.0.world.topo;
+    let thin = read(topo, thin)?.moved(&|p| Point3::new(p.z, p.x, p.y))?;
+    let wide = read(topo, wide)?.moved(&|p| Point3::new(p.y, p.z, p.x))?;
+    let both = combine(Op::Union, &thin, &wide)?.solid;
+    let (v, w) = (crate::measure(&thin).volume, crate::measure(&wide).volume);
+    let got = crate::measure(&both).volume;
+    // (What the two share is far less than a millionth of either.)
+    assert!((got / (v + w) - 1.0).abs() < 1e-9, "{got} is not {}", v + w);
+    Ok(())
+}

@@ -545,6 +545,68 @@ pub(crate) fn closed(a: &Known, b: &Known, at: (Point3, Point3), tol: f64) -> Cl
     }
 }
 
+/// Places on what two cylinders whose axes cross askew cross in, near
+/// where the axes come closest: where the line of each that lies
+/// nearest the other goes into the other. However shallowly they go
+/// into each other there — a closed curve only a hair across, where
+/// they meet at a hair of an angle — these are on it; looked for from
+/// afar, it is found only where it is wide. Nothing for other faces, or
+/// cylinders that do not reach each other there.
+pub(crate) fn nearest_crossing(a: &Known, b: &Known) -> Vec<Point3> {
+    let (
+        Known::Cylinder {
+            centre: ca,
+            axis: da,
+            radius: ra,
+            ..
+        },
+        Known::Cylinder {
+            centre: cb,
+            axis: db,
+            radius: rb,
+            ..
+        },
+    ) = (a, b)
+    else {
+        return Vec::new();
+    };
+    let (da, db) = (da.normalize_or_zero(), db.normalize_or_zero());
+    let across = da.cross(db);
+    if across.length() <= 1e-9 {
+        return Vec::new();
+    }
+    // Where the axes come closest, and the way from the one to the other.
+    let w = *cb - *ca;
+    let dd = da.dot(db);
+    let det = 1.0 - dd * dd;
+    let s = (w.dot(da) - w.dot(db) * dd) / det;
+    let t = (w.dot(da) * dd - w.dot(db)) / det;
+    let (pa, pb) = (*ca + da * s, *cb + db * t);
+    let apart = pb - pa;
+    let way = apart.try_normalize().unwrap_or_else(|| across.normalize());
+    if apart.length() >= ra + rb {
+        return Vec::new();
+    }
+    // Along the line `from + d·u`, where it is `r` from the axis through
+    // `c` the way `e`.
+    let hits = |from: Point3, d: Point3, c: Point3, e: Point3, r: f64| -> Vec<Point3> {
+        let q = from - c;
+        let (q, d2) = (q - e * q.dot(e), d - e * d.dot(e));
+        let (a2, b2, c2) = (d2.dot(d2), 2.0 * q.dot(d2), q.dot(q) - r * r);
+        let disc = b2 * b2 - 4.0 * a2 * c2;
+        if a2 <= 0.0 || disc < 0.0 {
+            return Vec::new();
+        }
+        let root = disc.sqrt();
+        [(-b2 - root) / (2.0 * a2), (-b2 + root) / (2.0 * a2)]
+            .map(|u| from + d * u)
+            .to_vec()
+    };
+    let mut out = hits(pa + way * *ra, da, pb, db, *rb);
+    out.extend(hits(pb - way * *rb, db, pa, da, *ra));
+    out
+}
+
 /// Whether the two touch in no single point where branches of their
 /// crossing meet: where they touch, it is along a line, or in a point
 /// nothing crosses at.

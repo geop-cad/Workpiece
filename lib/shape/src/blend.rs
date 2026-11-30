@@ -1449,8 +1449,11 @@ pub fn blend_chains(
 
 /// `solid` with its edges `edges` blended to `shape`. With `corners`, a
 /// corner where every edge is blended is closed (by a ball between
-/// rounds, a flat between chamfers); without, the blends run on until
-/// they cut each other off.
+/// rounds, a flat between chamfers), and where two rounds of outside
+/// edges end at an inside edge that is not rounded, the ball turns
+/// about that edge's end from the one to the other, as it rolls
+/// ([`turned`]); without, the blends run on until they cut each other
+/// off.
 pub fn blend_solid(
     solid: &Solid,
     id: &str,
@@ -1458,7 +1461,7 @@ pub fn blend_solid(
     shape: &Shape,
     corners: bool,
 ) -> anyhow::Result<Solid> {
-    blend_with(solid, id, edges, shape, corners, false)
+    blend_with(solid, id, edges, shape, corners, corners)
 }
 
 /// `solid` with each of `blends` — an edge, with all of its tangent

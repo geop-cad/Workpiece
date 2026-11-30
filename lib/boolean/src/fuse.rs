@@ -426,13 +426,15 @@ fn combine_as_written(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> 
     // first solid's are left, the result is all or nothing of each
     // solid — and a place well inside each says which it has to be:
     // what the two share holds it if the other solid does, the first
-    // without the second if the second does not. Where the pieces were
-    // sorted another way than that, the faces lie too nearly on each
-    // other to have been told apart (two blocks, one turned a hair).
+    // without the second if the second does not, and both together
+    // always. Where the pieces were sorted another way than that, the
+    // faces lie too nearly on each other to have been told apart (two
+    // blocks, one turned a hair), or they cross where no crossing was
+    // found: never is a whole solid lost for it.
     let whole = made.solid.is_empty()
         || (op == Op::Cut && made.solid.faces.len() == a.faces.len())
         || fuse.extra.iter().all(Vec::is_empty);
-    if op != Op::Union && whole {
+    if whole {
         let deep = fuse.scale * 1e-3;
         let well_inside = |s: usize| {
             let (solid, data) = (fuse.solids[s], &fuse.data[s]);
@@ -472,7 +474,8 @@ fn combine_as_written(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> 
             };
             let wanted = match op {
                 Op::Intersect => other,
-                _ => s == 0 && !other,
+                Op::Cut => s == 0 && !other,
+                Op::Union => true,
             };
             if got != wanted {
                 return Err(degenerate(
@@ -1936,6 +1939,24 @@ impl<'a> Fuse<'a> {
                             }
                         }
                         Closed::Unknown => {}
+                    }
+                }
+                // Two cylinders crossing askew: where they cross nearest
+                // their axes' meeting is known, however shallowly they
+                // go into each other there (a curve too small to be
+                // found by looking), and is followed first.
+                if !told && let (Some(a), Some(b)) = (&known[0][fa], &known[1][fb - na]) {
+                    for p in crate::known::nearest_crossing(a, b) {
+                        let on = |face: &crate::model::Face, data: &crate::query::FaceData| {
+                            let over = Over(&face.surface, data.uv);
+                            let found =
+                                contacts(&At(p), &[Piece::point(p)], &over, &data.patches, tol)
+                                    .ok()?;
+                            found.first().map(|c| Point2::new(c.b[0], c.b[1]))
+                        };
+                        if let (Some(ua), Some(ub)) = (on(face_a, data_a), on(face_b, data_b)) {
+                            seeds.push((p, ua, ub));
+                        }
                     }
                 }
                 // (How much looking past the usual depth this pair gets.)

@@ -925,3 +925,26 @@ fn the_surface_off_a_spheroid_takes_few_control_points() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn rounds_ending_at_a_sharp_inside_edge_turn_about_its_end() -> anyhow::Result<()> {
+    // An L-prism, every edge but the inside one rounded to 1 in one go:
+    // at each end of the inside edge the ball rolling along the two
+    // rounds there turns about it, a quarter of a horn torus.
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let along_x = block("x", Point3::ZERO, axes, [9.0, 3.0, 5.0])?;
+    let along_y = block("y", Point3::ZERO, axes, [3.0, 7.0, 5.0])?;
+    let l = workpiece_boolean::combine(workpiece_boolean::Op::Union, &along_x, &along_y)?.solid;
+    let inside = edge_at(&l, Point3::new(3.0, 3.0, 2.5));
+    let others: Vec<usize> = (0..l.edges.len()).filter(|&e| e != inside).collect();
+    let made = crate::blend_solid(&l, "round", &others, &round(1.0), true)?;
+    // (The prism opened by a ball of radius 1 and closed again.)
+    let m = measure(&made);
+    assert!(
+        (m.volume - 177.423_886_618_713_28).abs() < 1e-7,
+        "{}",
+        m.volume
+    );
+    assert!((m.area - 198.607_359_769_007_86).abs() < 1e-7, "{}", m.area);
+    Ok(())
+}
