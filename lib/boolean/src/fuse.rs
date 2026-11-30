@@ -344,14 +344,21 @@ pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
         fuse.itself = true;
         let pad = a.tolerance() + b.tolerance();
         if fuse.data[0].bounds.meets(&fuse.data[1].bounds, pad) {
+            let t = std::time::Instant::now();
+            let mut lap = |what: &str| if std::env::var("WP_TIME").is_ok() { eprintln!("  {what} {:?}", t.elapsed()); };
             fuse.vertices_on_edges()?;
             fuse.edges_on_edges()?;
+            lap("edges");
             fuse.vertices_in_faces()?;
             fuse.edges_through_faces()?;
+            lap("through");
             fuse.walk_boundaries()?;
             fuse.touching_points();
+            lap("touching");
             fuse.faces_through_faces()?;
+            lap("faces");
             fuse.closed_crossings()?;
+            lap("closed");
         } else {
             fuse.walk_boundaries()?;
         }
@@ -365,7 +372,7 @@ pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
     };
     let refused = match found(&a, &b) {
         Ok(made) => return Ok(back(made)),
-        Err(why) => why,
+        Err(why) => { if std::env::var("WP_DEBUG_TRACE").is_ok() || std::env::var("WP_DEBUG_MOVED").is_ok() { eprintln!("APART widened: {why}"); } why }
     };
     for times in WIDEST {
         let w = WIDER.map(|w| w * times);
@@ -1856,7 +1863,9 @@ impl<'a> Fuse<'a> {
                 {
                     continue;
                 }
-                if self.smooth(fa, fb) {
+                // (Sheets that cross themselves may cross where they also
+                // run on smoothly into each other: beside a fold.)
+                if self.smooth(fa, fb) && !self.itself {
                     continue;
                 }
                 if std::env::var("WP_DEBUG_TRACE").is_ok() && self.solids[0].faces[fa].name.as_deref() == Some("swept/t0s0/face") && self.solids[1].faces[fb-na].name.as_deref() == Some("ball/side/e0") {

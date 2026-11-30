@@ -116,7 +116,7 @@ pub(super) fn trimmed(
                         Walk::Pole { .. } => None,
                     })
                     .collect();
-                if std::env::var("NOSMOOTH").is_err() { face.smooth = along; }
+                face.smooth = along;
             }
             patches.push(patch);
         }
@@ -135,7 +135,7 @@ pub(super) fn trimmed(
                 })
                 .collect();
             for face in &mut sheet.faces {
-                if std::env::var("NOSMOOTH").is_err() { face.smooth = across.clone(); }
+                face.smooth = across.clone();
             }
             patches.push(if leads {
                 sheet.moved(&|p| last.of(p))?
@@ -164,12 +164,14 @@ pub(super) fn trimmed(
             cut.push(patch.clone());
             continue;
         }
+        let clock = std::time::Instant::now();
+        let n_others = others.len();
         let (others, _) = workpiece_boolean::stitched(&others, size * 1e-6)?;
         let [x, _] = cut_apart(patch, &others).map_err(|why| {
             anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
         })?;
         if std::env::var("WP_DEBUG_MOVED").is_ok() {
-            eprintln!("CUT {} -> {}", patch.faces[0].name.as_deref().unwrap_or("?"), x.faces.len());
+            eprintln!("CUT {} -> {} against {n_others} in {:?}", patch.faces[0].name.as_deref().unwrap_or("?"), x.faces.len(), clock.elapsed());
         }
         cut.push(x);
     }
