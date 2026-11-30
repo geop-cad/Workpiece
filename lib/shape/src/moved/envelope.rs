@@ -231,6 +231,7 @@ impl<'a> Body<'a> {
     /// per unit of `s`): square to the contour across the face, as
     /// fast as keeps `n · v` at nothing there.
     fn carried(&self, at: Spot, moment: &Moment) -> anyhow::Result<Point3> {
+        let at = self.off_pole(at);
         let (p, du, dv, n) = self.frame(at);
         let grad = self.slope(at, moment);
         // (The slope in space: across the face, by its metric.)
@@ -249,6 +250,45 @@ impl<'a> Body<'a> {
              and that is not followed"
         );
         Ok(-way * (n.dot(moment.change(p)) / steep))
+    }
+
+    /// How far `q` (which `at` is the place of the surface nearest) is
+    /// from the contour under `moment`: off the surface, and across it
+    /// by as far as `n · v` there says, over how steeply it changes.
+    fn astray(&self, at: Spot, q: Point3, moment: &Moment) -> f64 {
+        let off = self.point(at).distance(q);
+        let at = self.off_pole(at);
+        let (p, du, dv, n) = self.frame(at);
+        let grad = self.slope(at, moment);
+        let (e, f, g) = (du.dot(du), du.dot(dv), dv.dot(dv));
+        let det = e * g - f * f;
+        if det <= 0.0 {
+            return off;
+        }
+        let way = (du * (g * grad.x - f * grad.y) + dv * (e * grad.y - f * grad.x)) / det;
+        let steep = way.length();
+        if steep == 0.0 {
+            return f64::MAX;
+        }
+        let across = n.dot(moment.velocity(p)) / steep;
+        (off * off + across * across).sqrt()
+    }
+
+    /// `at`, or where it is at a pole (where the face has no normal), a
+    /// hair off it toward the middle of the face: the contour through a
+    /// pole goes on through it as it goes beside it.
+    fn off_pole(&self, at: Spot) -> Spot {
+        let (_, du, dv, _) = self.frame(at);
+        if du.cross(dv).length() > 1e-9 * du.length_squared().max(dv.length_squared()) {
+            return at;
+        }
+        let ((u0, u1), (v0, v1)) = self.solid.faces[at.face].surface.domain();
+        let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        let way = (middle - at.uv).try_normalize().unwrap_or(Point2::ZERO);
+        Spot {
+            face: at.face,
+            uv: at.uv + way * (self.hair[at.face] * 10.0),
+        }
     }
 
     /// How the solid's place at `at` (on the contour under `moment`)
@@ -486,6 +526,9 @@ impl Track<'_> {
     /// The mark at `first` where the motion starts, carried through all
     /// of `times`.
     fn path(&self, first: Spot) -> anyhow::Result<Vec<Mark>> {
+        if std::env::var("PATHDBG").is_ok() {
+            eprintln!("DBG path from {:?}", first);
+        }
         let mut out: Vec<Mark> = Vec::with_capacity(self.times.len());
         let mut spot = self.body.settled(first, &self.moments[0])?;
         for k in 0..self.times.len() {
@@ -976,7 +1019,14 @@ impl<'a> Sheet<'a> {
         }
         let bend = |uv: Point2| self.bend_at(l, stretch, surface, uv);
         let region = Region::traced(&grid, &bend)?;
-        region.faces(surface, self.size, id)
+        let made = region.faces(surface, self.size, id)?;
+        for e in &made.edges {
+            eprintln!("DBGE {id} edge tol {:e} from {:?} to {:?}", e.tolerance, e.curve.point_at(e.range.0), e.curve.point_at(e.range.1));
+        }
+        for v in &made.vertices {
+            eprintln!("DBGE {id} vertex tol {:e}", v.tolerance);
+        }
+        Ok(made)
     }
 
     /// Where the seam of each loop's sheet ends where the motion stops,
@@ -1079,8 +1129,7 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
                     // (From the mark nearest before it.)
                     let j = greville.partition_point(|g| *g <= u).clamp(1, greville.len()) - 1;
                     let spot = track.body.located(paths[j][i].spot, q)?;
-                    let spot = track.body.settled(spot, moment)?;
-                    worst = worst.max(track.body.point(spot).distance(q));
+                    worst = worst.max(track.body.astray(spot, q, moment));
                 }
             }
             if worst > tolerance {
@@ -1836,6 +1885,31 @@ mod probe {
                 );
             }
             Err(e) => println!("torus error {e:#} in {:?}", time.elapsed()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod probe_ball {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn probe_ball() {
+        let ball = super::super::tests::ball_at(0.0);
+        let rolled = Motion::Both(
+            Box::new(Motion::turn(Point3::ZERO, Point3::Z, 0.0, std::f64::consts::PI)),
+            Box::new(Motion::Slide {
+                by: Point3::new(25.0, 0.0, 0.0),
+            }),
+        );
+        let time = std::time::Instant::now();
+        match super::super::passed(&ball, &rolled, "rolled") {
+            Ok(m) => {
+                let x = workpiece_boolean::measure(&m);
+                println!("ball volume {:.10} area {:.10} in {:?}", x.volume, x.area, time.elapsed());
+            }
+            Err(e) => println!("ball error {e:#} in {:?}", time.elapsed()),
         }
     }
 }
