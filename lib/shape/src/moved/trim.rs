@@ -32,12 +32,16 @@
 use std::sync::Arc;
 
 use anyhow::{Context, ensure};
-use workpiece_boolean::model::{Face, Walk};
+use workpiece_boolean::model::Face;
 use workpiece_boolean::{Holder, Solid, cut_apart};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::Curve3;
 
-use super::{Contour, Motion, Twist, carried, folds, outline, within};
+use super::{Contour, Motion, Twist, carried, folds, outline, shared, within};
+
+/// How far apart, for the size of it all, the pieces of the sheet are
+/// sewn together across.
+pub(super) const SEWN: f64 = 1e-6;
 
 /// How many instants along the motion a point is asked about.
 const INSTANTS: usize = 2048;
@@ -77,10 +81,30 @@ pub(super) fn trimmed_steady(
                 // parameters.)
                 let (x, y) = c.curve.domain();
                 for (s, t) in folds::unfolded_stretches(face, pcurve, twist, size) {
-                    if (t - s) <= (y - x) * 1e-9 {
+                    // (A stretch no longer than the sheets are sewn
+                    // across sweeps nothing that can be told from the
+                    // sheet beside it: where the fold ends at a crossing
+                    // of the contour, it is one by a hair either side.)
+                    let far = [0.5, 1.0].map(|f| {
+                        c.curve
+                            .point_at(s + (t - s) * f)
+                            .distance(c.curve.point_at(s))
+                    });
+                    if far[0].max(far[1]) <= size * SEWN {
                         continue;
                     }
+                    // (Nor does one that runs from where it crosses another
+                    // curve of the contour, inside the face, no farther
+                    // than the contour is followed in a step: there the
+                    // two roots cross, the bend is nothing, and beside it
+                    // it is told no better than that.)
+                    let inner = |k: usize| contour.ends[c.ends[k]].inside;
+                    let from_inner = (inner(0) && s <= x + (y - x) * 1e-12)
+                        || (inner(1) && t >= y - (y - x) * 1e-12);
                     let whole = s <= x + (y - x) * 1e-12 && t >= y - (y - x) * 1e-12;
+                    if from_inner && !whole && far[0].max(far[1]) <= size / super::STEPS {
+                        continue;
+                    }
                     kept.push(if whole {
                         piece.clone()
                     } else {
@@ -110,6 +134,8 @@ pub(super) fn trimmed_steady(
             }
         }
     }
+    // (Of pieces that sweep one sheet, the one behind sweeps it.)
+    let (kept, ahead) = shared::behind(kept, twist, motion, size);
     // The patches that may bound it.
     let mut patches: Vec<Solid> = Vec::new();
     let steps = quarters(motion);
@@ -128,23 +154,26 @@ pub(super) fn trimmed_steady(
             // solid's faces along the contour where it starts and
             // stops, and into the patches before and after it: along
             // those edges it crosses nothing of them.)
-            for face in &mut patch.faces {
-                let along: Vec<usize> = face
-                    .loops
-                    .iter()
-                    .flatten()
-                    .filter_map(|step| match step.walk {
-                        Walk::Edge { edge, .. } => {
-                            let (a, b) = step.pcurve.domain();
-                            let (p, q) = (step.pcurve.point_at(a), step.pcurve.point_at(b));
-                            ((p.y - q.y).abs() <= 1e-12 * (1.0 + p.y.abs())).then_some(edge)
-                        }
-                        Walk::Pole { .. } => None,
-                    })
-                    .collect();
-                face.smooth = along;
-            }
+            shared::smooth_along(&mut patch);
             patches.push(patch);
+        }
+    }
+    // Past where the motion stops, as far as the pieces ahead go: what
+    // of it they sweep is told by where they go.
+    let mut past: Vec<(Solid, Vec<Curve3>)> = Vec::new();
+    let last = motion.from_start(1.0);
+    for (n, (piece, ahead)) in kept.iter().zip(ahead).enumerate() {
+        if ahead.is_empty() {
+            continue;
+        }
+        let on = shared::on_past(piece, &ahead, twist, motion, size)?;
+        let part = part_of(motion, 1.0, 1.0 + on)
+            .context("only a steady motion's sheet is carried a part at a time")?;
+        let here = placed(piece, &|p| last.of(p))?;
+        for (k, surface) in carried(&[here], &part, size)?.into_iter().enumerate() {
+            let mut patch = crate::surface::whole(&Arc::new(surface), &format!("{id}/on{n}s{k}"))?;
+            shared::smooth_along(&mut patch);
+            past.push((patch, ahead.clone()));
         }
     }
     let mut ends: Vec<Solid> = Vec::new();
@@ -171,7 +200,15 @@ pub(super) fn trimmed_steady(
             });
         }
     }
-    trimmed(start, motion, patches, ends, size, id)
+    let past: Vec<(Solid, Past<'_>)> = past
+        .into_iter()
+        .map(|(patch, ahead)| {
+            let told: Past<'_> =
+                Box::new(move |p| shared::swept_ahead(p, &ahead, twist, motion, size));
+            (patch, told)
+        })
+        .collect();
+    trimmed_past(start, motion, patches, ends, past, size, id)
 }
 
 /// What `start` (the solid where it starts) passes through under
@@ -184,6 +221,7 @@ pub(super) fn trimmed_steady(
 /// `smooth` edges (along which it runs on, tangent, into another: the
 /// sheet into the ends along the contour, a patch into the next) spare
 /// the two the search for crossings no edge reaches.
+#[allow(dead_code)] // (Its callers sweep their sheets some other way.)
 pub(super) fn trimmed(
     start: &Solid,
     motion: &Motion,
@@ -192,8 +230,32 @@ pub(super) fn trimmed(
     size: f64,
     id: &str,
 ) -> anyhow::Result<Solid> {
+    trimmed_past(start, motion, sheet, ends, Vec::new(), size, id)
+}
+
+/// Of a point of a patch of the sheet swept on past where the motion
+/// stops, whether it is on what the motion sweeps.
+type Past<'a> = Box<dyn Fn(Point3) -> bool + 'a>;
+
+/// [`trimmed`], with patches of the sheet swept on past where the
+/// motion stops (see [`shared`]): of those, a piece is kept where it
+/// also is on what the motion sweeps, as each says.
+fn trimmed_past(
+    start: &Solid,
+    motion: &Motion,
+    sheet: Vec<Solid>,
+    ends: Vec<Solid>,
+    past: Vec<(Solid, Past<'_>)>,
+    size: f64,
+    id: &str,
+) -> anyhow::Result<Solid> {
     let mut patches = sheet;
     patches.extend(ends);
+    let mut told: Vec<Option<Past<'_>>> = patches.iter().map(|_| None).collect();
+    for (patch, on) in past {
+        patches.push(patch);
+        told.push(Some(on));
+    }
     // Cut where they meet — first where the crossings run from edges
     // only, then, should a piece then not be wholly in or out, also
     // where they close on themselves away from every edge.
@@ -211,7 +273,7 @@ pub(super) fn trimmed(
     let mut refused = None;
     for everywhere in [false, true] {
         let made = cut_all(&patches, size, everywhere)
-            .and_then(|pieces| bounding(&pieces, &passed, size))
+            .and_then(|pieces| bounding(&pieces, &told, &passed, size))
             .and_then(|kept| crate::surface::knitted(&kept, id));
         match made {
             Ok(made) => return Ok(made),
@@ -243,7 +305,7 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
             cut.push(patch.clone());
             continue;
         }
-        let (others, _) = workpiece_boolean::stitched(&others, size * 1e-6)?;
+        let (others, _) = workpiece_boolean::stitched(&others, size * SEWN)?;
         let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {
             anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
         })?;
@@ -253,21 +315,24 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
 }
 
 /// Of the pieces of `patches`, those one side of which the solid never
-/// passes (`passed` says whether it does a point), each a sheet of its
-/// own. Refused if a piece is not wholly one or the other: asked at
+/// passes (`passed` says whether it does a point), and which are on
+/// what the motion sweeps where a patch says (`told`), each a sheet of
+/// its own. Refused if a piece is not wholly one or the other: asked at
 /// several places, it answers both ways.
 fn bounding(
     patches: &[Solid],
+    told: &[Option<Past<'_>>],
     passed: &dyn Fn(Point3) -> bool,
     size: f64,
 ) -> anyhow::Result<Vec<Solid>> {
     let off = size * 1e-6;
     let mut kept: Vec<Solid> = Vec::new();
-    for patch in patches {
+    for (patch, told) in patches.iter().zip(told) {
         for (f, face) in patch.faces.iter().enumerate() {
             let mut bounds = None;
             for (p, normal) in inner_points(patch, face) {
-                let here = !passed(p + normal * off) || !passed(p - normal * off);
+                let here = (!passed(p + normal * off) || !passed(p - normal * off))
+                    && told.as_ref().is_none_or(|on| on(p));
                 ensure!(
                     *bounds.get_or_insert(here) == here,
                     "a piece of the swept sheet is not cut where it crosses itself (near {p})"
