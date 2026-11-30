@@ -29,7 +29,8 @@
 //! it. The contour's curves across faces are found on the faces
 //! themselves — followed from where they cross the faces' edges, each
 //! point put on `n · v = 0` by Newton's method — and fitted to the
-//! same; a contour that is straight is a line.
+//! same; a contour that is straight is a line. Where a face is creased
+//! the contour turns there, or runs along the crease ([`creases`]).
 //!
 //! The solid is then made one of two ways.
 //!
@@ -88,6 +89,7 @@ pub use program::{cut_in_turn, passed_in_turn};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod creases;
 mod folds;
 mod trim;
 pub use folds::folded;
@@ -1008,6 +1010,9 @@ struct Crossing {
     curve: Arc<Curve3>,
     pcurve: Option<Arc<Curve2>>,
     ends: [usize; 2],
+    /// Where it has corners, crossing or running along a crease of the
+    /// face ([`creases`]).
+    bends: creases::Bends,
 }
 
 /// Where the leading part of a solid's surface ends.
@@ -1303,6 +1308,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                 curve: Arc::new(line),
                 pcurve: None,
                 ends: [pair[0], pair[1]],
+                bends: creases::Bends::default(),
             });
         }
     }
@@ -1320,14 +1326,18 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
             .with_context(|| format!("the contour across face {f} could not be followed"))?;
         used[k] = true;
         used[last] = true;
-        let (curve, pcurve) = fitted(&leading[f], &track, ends[k].point, ends[last].point, size)?;
-        out.of_face[f].push(curve.clone());
-        out.all.push(curve.clone());
+        let (curve, pcurve, bends) =
+            creases::fitted_across(&leading[f], &track, ends[k].point, ends[last].point, size)?;
+        for piece in bends.pieces(&curve)? {
+            out.of_face[f].push(piece.clone());
+            out.all.push(piece);
+        }
         out.crossings.push(Crossing {
             face: f,
             curve: Arc::new(curve),
             pcurve: Some(Arc::new(pcurve)),
             ends: [k, last],
+            bends,
         });
     }
     // (Where the contour runs across a point the motion leaves where
@@ -2356,29 +2366,35 @@ fn piece(
                 }
                 Bit::Across { crossing, reversed } => {
                     let c = &contour.crossings[crossing];
-                    let range = c.curve.domain();
-                    let ends = [
-                        vertex(out, c.curve.point_at(range.0)),
-                        vertex(out, c.curve.point_at(range.1)),
-                    ];
-                    out.edges.push(Edge {
-                        curve: c.curve.clone(),
-                        range,
-                        ends,
-                        tolerance: near,
-                        name: None,
-                        also: Vec::new(),
-                    });
-                    uses.push(Use {
-                        walk: Walk::Edge {
-                            edge: out.edges.len() - 1,
-                            reversed,
-                        },
-                        pcurve: c
-                            .pcurve
-                            .clone()
-                            .context("a curve across has no curve in (u, v)")?,
-                    });
+                    // (An edge for each piece between its corners.)
+                    let mut ranges = c.bends.ranges(c.curve.domain());
+                    if reversed {
+                        ranges.reverse();
+                    }
+                    for range in ranges {
+                        let ends = [
+                            vertex(out, c.curve.point_at(range.0)),
+                            vertex(out, c.curve.point_at(range.1)),
+                        ];
+                        out.edges.push(Edge {
+                            curve: c.curve.clone(),
+                            range,
+                            ends,
+                            tolerance: near,
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        uses.push(Use {
+                            walk: Walk::Edge {
+                                edge: out.edges.len() - 1,
+                                reversed,
+                            },
+                            pcurve: c
+                                .pcurve
+                                .clone()
+                                .context("a curve across has no curve in (u, v)")?,
+                        });
+                    }
                 }
             }
         }
