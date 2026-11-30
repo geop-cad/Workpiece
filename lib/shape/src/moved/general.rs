@@ -14,7 +14,7 @@
 //! face (its characteristic line), which moves.
 //!
 //! The motion is cut into stretches short enough that the solid turns
-//! by an eighth of a turn at most in each, so that what one stretch
+//! by a quarter of a turn at most in each, so that what one stretch
 //! sweeps does not come back over itself; what it sweeps is the solid
 //! where the stretch starts and what the leading parts of the faces
 //! sweep in it. It is cut again at every instant the characteristic
@@ -77,8 +77,8 @@ pub(super) fn passed(start: &Solid, motion: &Motion, id: &str) -> anyhow::Result
 /// a face starts or stops leading at a corner.
 const LOOKS: usize = 512;
 
-/// The longest a stretch turns the solid: an eighth of a turn.
-const LONGEST_TURN: f64 = std::f64::consts::FRAC_PI_4;
+/// The longest a stretch turns the solid: a quarter of a turn.
+const LONGEST_TURN: f64 = std::f64::consts::FRAC_PI_2;
 
 /// One of the curves around the leading part of a flat face at an
 /// instant: a whole step of its loop, a piece of a straight step from
