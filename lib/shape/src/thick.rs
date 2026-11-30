@@ -523,9 +523,361 @@ pub fn slab_by(
                 return fanned_on(slab, centre, id);
             }
         }
+        // A prism's side moved further in than it bends in places: the
+        // moved side, its swallowtails cut off.
+        if let Some(made) = swallowtailed(solid, face, by, id) {
+            return made;
+        }
         anyhow::bail!("the face bends more tightly than it is thickened: that is not made yet");
     }
     slab_between(solid, face, far, off, id)
+}
+
+/// The slab of a prism's side moved further off than it bends in
+/// places: of face `face` of `solid`, straight one way — each line
+/// across it straight, the same way, and its normal the same all along
+/// it — and bounded by two of those lines and two sections square to
+/// them (or closed around on itself), moved off by what `by` says, the
+/// same all over it.
+///
+/// Its section moved that far turns back on itself wherever the face
+/// bends more tightly than that, in a swallowtail: two cusps and a loop
+/// between them, the moved curve crossing itself before and after. What
+/// the face's normals pass through on their way that far is bounded by
+/// the moved curve only up to where it crosses itself, from both sides:
+/// past that crossing, everything between the face and the line across
+/// it there. So the slab is made of the face's pieces between the
+/// crossings, each moved off as it is (it does not turn back), and of
+/// the pieces each swallowtail comes from, each with what is between it
+/// and the line through its crossing; the moved face meets itself in a
+/// sharp edge along that line.
+///
+/// `None` for a face that is no such side, or that turns back on itself
+/// otherwise: at its own edge, where no crossing is (its normals pass
+/// through more there), or in loops within loops.
+fn swallowtailed(
+    solid: &Solid,
+    face: usize,
+    by: &dyn Fn(Point3) -> f64,
+    id: &str,
+) -> Option<anyhow::Result<Solid>> {
+    use workpiece_boolean::{Op, combine};
+    let f = &solid.faces[face];
+    let surface = &f.surface;
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let (p, q) = surface.degrees();
+    let (nu, nv) = surface.counts();
+    let (lo, hi) = solid.extent();
+    let size = (hi - lo).length();
+    let none = size * 1e-9 * 16.0;
+    // Straight along u (or else along v): the section is a row of its
+    // control points, the other row that one moved by `w`.
+    let along_u = p == 1 && nu == 2;
+    if !along_u && !(q == 1 && nv == 2) {
+        return None;
+    }
+    let (ku, kv) = surface.knots();
+    let points = surface.control_points();
+    let weights = surface.weights();
+    let (degree, knots, count) = if along_u {
+        (q, kv.to_vec(), nv)
+    } else {
+        (p, ku.to_vec(), nu)
+    };
+    let index = |row: usize, k: usize| if along_u { row * nv + k } else { k * nv + row };
+    let row = |r: usize| -> (Vec<Point3>, Vec<f64>) {
+        (0..count)
+            .map(|k| (points[index(r, k)], weights[index(r, k)]))
+            .unzip()
+    };
+    let (first, w0) = row(0);
+    let (second, w1) = row(1);
+    let w = second[0] - first[0];
+    let way = w.try_normalize()?;
+    let same_row = (0..count).all(|k| {
+        (second[k] - first[k] - w).length() <= none
+            && (w1[k] - w0[k]).abs() <= 1e-12 * w0[k].abs()
+            && (first[k] - first[0]).dot(way).abs() <= none
+    });
+    if !same_row {
+        return None;
+    }
+    // (Its edges on the rim of its domain: the lines and sections that
+    // bound it, not trimmed otherwise.)
+    let on_rim = |uv: Point2| {
+        let ends = 1e-9;
+        (uv.x - u0).abs() <= ends * (u1 - u0)
+            || (uv.x - u1).abs() <= ends * (u1 - u0)
+            || (uv.y - v0).abs() <= ends * (v1 - v0)
+            || (uv.y - v1).abs() <= ends * (v1 - v0)
+    };
+    let mut distances = Vec::new();
+    for step in f.loops.iter().flatten() {
+        let (a, b) = solid.span(step);
+        for k in 0..=8 {
+            let uv = step.pcurve.point_at(a + (b - a) * f64::from(k) / 8.0);
+            if !on_rim(uv) {
+                return None;
+            }
+            distances.push(by(surface.point_at(uv.x, uv.y)));
+        }
+    }
+    let flip = if f.outward { 1.0 } else { -1.0 };
+    let off = distances.first()? * flip;
+    if distances.iter().any(|d| (d * flip - off).abs() > none) {
+        return None;
+    }
+    // The section, along t, and where it is moved to.
+    let (t0, t1) = if along_u { (v0, v1) } else { (u0, u1) };
+    let uv = |t: f64| {
+        if along_u {
+            Point2::new(u0, t)
+        } else {
+            Point2::new(t, v0)
+        }
+    };
+    let at = |t: f64| {
+        let uv = uv(t);
+        surface.point_at(uv.x, uv.y)
+    };
+    let moved = |t: f64| at(t) + normal(surface, uv(t)) * off;
+    let closed = at(t0).distance(at(t1)) <= none;
+    // (In the plane square to the lines.)
+    let (e1, e2) = way.any_orthonormal_pair();
+    let flat = |x: Point3| Point2::new(x.dot(e1), x.dot(e2));
+    let spans = knots.windows(2).filter(|k| k[1] > k[0]).count();
+    let n = (64 * spans).max(512);
+    let t_of = |k: usize| t0 + (t1 - t0) * k as f64 / n as f64;
+    let section: Vec<Point2> = (0..=n).map(|k| flat(at(t_of(k)))).collect();
+    let offset: Vec<Point2> = (0..=n).map(|k| flat(moved(t_of(k)))).collect();
+    // Where the moved section runs back against the section.
+    let back: Vec<bool> = (0..n)
+        .map(|k| (offset[k + 1] - offset[k]).dot(section[k + 1] - section[k]) < 0.0)
+        .collect();
+    // Each run of those (around the seam too, of a closed face).
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let mut k = 0;
+    while k < n {
+        if back[k] {
+            let start = k;
+            while k < n && back[k] {
+                k += 1;
+            }
+            runs.push((start, k));
+        } else {
+            k += 1;
+        }
+    }
+    if closed && runs.len() > 1 && runs[0].0 == 0 && runs[runs.len() - 1].1 == n {
+        let last = runs.pop()?;
+        runs[0].0 = last.0;
+    }
+    if runs.is_empty() {
+        return None;
+    }
+    // How far along the section from k to l, the way it runs (around
+    // the seam, for a closed face).
+    let ahead = |k: usize, l: usize| if l >= k { l - k } else { l + n - k };
+    if !closed && runs.iter().any(|r| r.0 > r.1) {
+        return None;
+    }
+    // Where the moved section crosses itself.
+    let crossing = |i: usize, j: usize| -> Option<(f64, f64)> {
+        let (a, b) = (offset[i], offset[i + 1]);
+        let (c, d) = (offset[j], offset[j + 1]);
+        let (r, s) = (b - a, d - c);
+        let den = r.perp_dot(s);
+        if den.abs() <= f64::MIN_POSITIVE {
+            return None;
+        }
+        let x = (c - a).perp_dot(s) / den;
+        let y = (c - a).perp_dot(r) / den;
+        ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((x, y))
+    };
+    let mut loops: Vec<(f64, f64)> = Vec::new();
+    for &(start, end) in &runs {
+        // The nearest crossing before the run with one after it.
+        let mut best: Option<(usize, f64, f64)> = None;
+        for back in 1..n {
+            let i = (start + n - back) % n;
+            if !closed && i >= start {
+                break;
+            }
+            if best.is_some_and(|b| back > b.0) {
+                break;
+            }
+            for on in 0..n - back {
+                let j = (end + on) % n;
+                if !closed && j < end {
+                    break;
+                }
+                let length = back + ahead(start, j);
+                if best.is_some_and(|b| length >= b.0) || length >= n - 1 {
+                    break;
+                }
+                if let Some((x, y)) = crossing(i, j) {
+                    let (a, b) = (
+                        t_of(i) + (t_of(i + 1) - t_of(i)) * x,
+                        t_of(j) + (t_of(j + 1) - t_of(j)) * y,
+                    );
+                    best = Some((length, a, b));
+                }
+            }
+        }
+        let (_, a, b) = best?;
+        loops.push((a, b));
+    }
+    // Each crossing as nearly as it is: the moved section at a and at b
+    // the same point.
+    let span = t1 - t0;
+    let wrap = |t: f64| {
+        if closed {
+            t0 + (t - t0).rem_euclid(span)
+        } else {
+            t.clamp(t0, t1)
+        }
+    };
+    let on = |t: f64| flat(moved(wrap(t)));
+    let h = span * 1e-7;
+    let pace = |t: f64| (on(t + h) - on(t - h)) / (2.0 * h);
+    for (a, b) in &mut loops {
+        for _ in 0..50 {
+            let miss = on(*a) - on(*b);
+            if miss.length() <= size * 1e-15 {
+                break;
+            }
+            let (da, db) = (pace(*a), -pace(*b));
+            let det = da.perp_dot(db);
+            if det.abs() <= f64::MIN_POSITIVE {
+                return None;
+            }
+            // (Solving da·x + db·y = −miss.)
+            *a = wrap(*a - miss.perp_dot(db) / det);
+            *b = wrap(*b + miss.perp_dot(da) / det);
+        }
+        if on(*a).distance(on(*b)) > none {
+            return None;
+        }
+    }
+    // The loops apart, one after the other around the section.
+    let place = |t: f64| (t - t0) / span;
+    loops.sort_by(|x, y| place(x.0).total_cmp(&place(y.0)));
+    let length = |(a, b): (f64, f64)| (place(b) - place(a)).rem_euclid(1.0);
+    for k in 0..loops.len() {
+        let next = loops[(k + 1) % loops.len()];
+        if loops.len() > 1 && length((loops[k].0, next.0)) < length(loops[k]) {
+            return None;
+        }
+    }
+    // Each piece of the face the loop comes from has to be seen from
+    // the crossing's line all of it, each point once.
+    for &(a, b) in &loops {
+        let cross = on(a);
+        let sides: Vec<f64> = (0..=64)
+            .map(|k| {
+                let t = a + length((a, b)) * span * f64::from(k) / 64.0;
+                let (_, du, dv) = surface.derivatives_at(uv(wrap(t)).x, uv(wrap(t)).y);
+                let tangent = flat(if along_u { dv } else { du });
+                (flat(at(wrap(t))) - cross).perp_dot(tangent)
+            })
+            .collect();
+        if !(sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0)) {
+            return None;
+        }
+    }
+    // The pieces, from one crossing to the next: moved, or to the line.
+    let mut pieces: Vec<(f64, f64, Option<Point3>)> = Vec::new();
+    for k in 0..loops.len() {
+        let (a, b) = loops[k];
+        let line = moved(a) * 0.5 + moved(b) * 0.5;
+        pieces.push((a, b, Some(line)));
+        if closed {
+            pieces.push((b, loops[(k + 1) % loops.len()].0, None));
+        }
+    }
+    if !closed {
+        pieces.push((t0, loops[0].0, None));
+        for k in 0..loops.len() {
+            let to = loops.get(k + 1).map_or(t1, |next| next.0);
+            pieces.push((loops[k].1, to, None));
+        }
+    }
+    let made = (|| -> anyhow::Result<Solid> {
+        let rows = [
+            Curve3::new(degree, knots.clone(), first, Some(w0))?,
+            Curve3::new(degree, knots.clone(), second, Some(w1))?,
+        ];
+        let mut all = Solid::default();
+        let mut k = 0;
+        for (a, b, line) in pieces {
+            // (Around the seam, in two.)
+            let parts = if b > a {
+                vec![(a, b)]
+            } else {
+                vec![(a, t1), (t0, b)]
+            };
+            for (a, b) in parts {
+                if b - a <= span * 1e-12 {
+                    continue;
+                }
+                let [r0, r1] = [rows[0].trimmed(a, b)?, rows[1].trimmed(a, b)?];
+                let m = r0.control_points().len();
+                let (mut points, mut weights) = (vec![Point3::ZERO; 2 * m], vec![0.0; 2 * m]);
+                for (r, curve) in [&r0, &r1].into_iter().enumerate() {
+                    for j in 0..m {
+                        let i = if along_u { r * m + j } else { j * 2 + r };
+                        points[i] = curve.control_points()[j];
+                        weights[i] = curve.weights()[j];
+                    }
+                }
+                let straight = if along_u { (u0, u1) } else { (v0, v1) };
+                let straight = vec![straight.0, straight.0, straight.1, straight.1];
+                let piece = if along_u {
+                    NurbsSurface::new(
+                        1,
+                        degree,
+                        straight,
+                        r0.knots().to_vec(),
+                        2,
+                        m,
+                        points,
+                        Some(weights),
+                    )?
+                } else {
+                    NurbsSurface::new(
+                        degree,
+                        1,
+                        r0.knots().to_vec(),
+                        straight,
+                        m,
+                        2,
+                        points,
+                        Some(weights),
+                    )?
+                };
+                let pid = format!("{id}/p{k}");
+                k += 1;
+                let mut sheet = crate::surface::whole(&Arc::new(piece), &pid)?;
+                sheet.faces[0].outward = f.outward;
+                let slab = match line {
+                    None => slab_by(&sheet, 0, by, &pid)?,
+                    Some(line) => {
+                        let foot = |x: Point3| line + way * (x - line).dot(way);
+                        wedge_to(&sheet, 0, &foot, &pid)?
+                    }
+                };
+                all = if all.is_empty() {
+                    slab
+                } else {
+                    combine(Op::Union, &all, &slab)
+                        .context("putting the pieces of a slab together")?
+                        .solid
+                };
+            }
+        }
+        Ok(all)
+    })();
+    Some(made)
 }
 
 /// The solid `face` of `solid` sweeps as it is moved by `by` without
@@ -2341,7 +2693,7 @@ pub fn thickened(
     {
         return made;
     }
-    thickened_once(solid, distance, open, sharp, false, true)
+    thickened_once(solid, distance, open, sharp, false)
 }
 
 /// The shell of `solid` with walls `thickness` thick inside it, open
@@ -2349,7 +2701,8 @@ pub fn thickened(
 /// moved in by the thickness, and the moved faces run on or cut back to
 /// meet each other — sharply too inside an inside edge of the solid,
 /// where [`thickened`] leaves the round that keeps every point of the
-/// wall within the thickness of the faces.
+/// wall within the thickness of the faces. Walls so thick that they
+/// leave no hollow leave the body as it was: all of it is wall.
 pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<Solid> {
     // A smooth network of patches (a subdivision surface), opened where
     // it runs on smoothly into the opening: its inside moved in as one,
@@ -2360,7 +2713,7 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
     if let Some(made) = smooth_walls(solid, &walls, &[-thickness, 0.0], true, "thick") {
         return made;
     }
-    let sharp = match thickened_once(solid, -thickness, Some(open), false, true, true) {
+    let sharp = match thickened_once(solid, -thickness, Some(open), false, true) {
         Ok(made) => return Ok(made),
         Err(sharp) => sharp,
     };
@@ -2391,16 +2744,13 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
     thickened(solid, -thickness, Some(open), false).map_err(|_| sharp)
 }
 
-/// [`thickened`]; `meeting` says whether walls that leave no hollow are
-/// looked at again a hair thinner, to tell those that just meet from
-/// those too thick.
+/// [`thickened`].
 fn thickened_once(
     solid: &Solid,
     distance: f64,
     open: Option<&[usize]>,
     sharp: bool,
     meet: bool,
-    meeting: bool,
 ) -> anyhow::Result<Solid> {
     // A wall is run on past an opening as far as the body goes; where
     // that takes it through something else of the body (past a step
@@ -2414,14 +2764,14 @@ fn thickened_once(
             return Ok(made);
         }
     }
-    let first = match thickened_reaching(solid, distance, open, sharp, meet, meeting, false) {
+    let first = match thickened_reaching(solid, distance, open, sharp, meet, false) {
         Ok(made) => return Ok(made),
         Err(first) => first,
     };
     if open.is_none() || distance > 0.0 {
         return Err(first);
     }
-    thickened_reaching(solid, distance, open, sharp, meet, meeting, true).map_err(|_| first)
+    thickened_reaching(solid, distance, open, sharp, meet, true).map_err(|_| first)
 }
 
 /// [`thickened_once`]; `short` says whether a wall runs on past an
@@ -2433,7 +2783,6 @@ fn thickened_reaching(
     open: Option<&[usize]>,
     sharp: bool,
     meet: bool,
-    meeting: bool,
     short: bool,
 ) -> anyhow::Result<Solid> {
     let shell = open.is_some();
@@ -2703,16 +3052,10 @@ fn thickened_reaching(
     }
     if !grows {
         if result.is_empty() {
-            // Walls that just meet leave no hollow, and the body as it
-            // was; thicker than fits, there is no such shell.
-            let too_thick =
-                "the wall is thicker than the body takes: nothing is left to hollow out";
-            ensure!(meeting, too_thick);
-            let thinner = distance * (1.0 - 1e-6);
-            ensure!(
-                thickened_once(solid, thinner, Some(open), sharp, meet, false).is_ok(),
-                too_thick
-            );
+            // Walls that meet, or would pass each other, leave no
+            // hollow: every point of the body is within the thickness
+            // of a wall, and the shell is the body as it was, its
+            // openings not opened.
             return Ok(solid.clone());
         }
         // A shell into the body: what of the body the shrunk one

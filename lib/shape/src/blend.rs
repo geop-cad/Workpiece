@@ -77,6 +77,17 @@ pub enum Shape {
         section: Section,
         /// A conic's fullness, between 0 and 1.
         rho: f64,
+        /// Where given, a round of two distances: `size` is the
+        /// distance across the first face from the edge to the round's
+        /// rail there, and this the distance across the second (`by`
+        /// is then [`By::Distance`], and `until` none). Its section is
+        /// the circular round's stretched across the faces: the conic
+        /// tangent to both faces at the two rails that a circular round
+        /// of one distance is, drawn over the corner between them with
+        /// the weight a circular arc turning as the faces' normals do
+        /// has — between faces square to each other, the quarter of the
+        /// ellipse of those two semi-axes.
+        second: Option<f64>,
     },
     /// A flat cut: the distance to its rail across the first face, and
     /// across the second.
@@ -119,7 +130,12 @@ impl Shape {
     /// taken as across a square corner, and at least its first.
     pub fn reach(&self) -> f64 {
         match *self {
-            Shape::Fillet { size, until, .. } => size.max(until.unwrap_or(size)),
+            Shape::Fillet {
+                size,
+                until,
+                second,
+                ..
+            } => size.max(until.unwrap_or(size)).max(second.unwrap_or(0.0)),
             Shape::Chamfer {
                 first,
                 second,
@@ -1484,6 +1500,7 @@ pub fn blend_each(solid: &Solid, id: &str, blends: &[(usize, Shape)]) -> anyhow:
             until: None,
             section,
             rho,
+            second: None,
         } => Some((by, size, section, rho)),
         _ => None,
     };
@@ -1508,6 +1525,7 @@ pub fn blend_each(solid: &Solid, id: &str, blends: &[(usize, Shape)]) -> anyhow:
             until: None,
             section: rounds[0].2,
             rho: rounds[0].3,
+            second: None,
         };
         let meeting = Meeting {
             setback: None,
@@ -1636,6 +1654,7 @@ fn blend_back(
                     until,
                     section,
                     rho,
+                    second,
                     ..
                 },
             ) => Shape::Fillet {
@@ -1644,6 +1663,7 @@ fn blend_back(
                 until,
                 section,
                 rho,
+                second,
             },
             _ => *shape,
         }
@@ -1771,6 +1791,7 @@ fn blend_back(
                     until: None,
                     section,
                     rho,
+                    second: None,
                 } => [0.5, 0.25, 0.125].into_iter().find_map(|share: f64| {
                     let of = |share: f64| Shape::Fillet {
                         by,
@@ -1778,6 +1799,7 @@ fn blend_back(
                         until: None,
                         section,
                         rho,
+                        second: None,
                     };
                     // (With room to spare: not the largest that rolls.)
                     let rolls = |share: f64| {
@@ -2006,6 +2028,7 @@ pub fn full_round(
         until: None,
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     };
     // How far the round of the first edge reaches past the round of the
     // second on the middle face, both of `radius`, where the first
@@ -3318,6 +3341,7 @@ mod tests {
             until: None,
             section: Section::Circular,
             rho: 0.5,
+            second: None,
         }
     }
 
@@ -3661,6 +3685,7 @@ mod tests {
             until: Some(to),
             section: Section::Circular,
             rho: 0.5,
+            second: None,
         };
         let made = blend_solid(&solid, "fillet", &edges, &shape, true)?;
         let volume = measure(&made).volume;
@@ -3687,6 +3712,7 @@ mod tests {
             until: Some(to),
             section: Section::Circular,
             rho: 0.5,
+            second: None,
         };
         let made = blend_solid(&solid, "fillet", &edges, &shape(1.0, 2.0), true)?;
         // ∫r²dφ = 7π/3 and ∫r³dφ = 15π/4, φ round the half.
