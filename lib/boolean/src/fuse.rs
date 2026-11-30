@@ -235,6 +235,9 @@ pub(crate) struct Fuse<'a> {
     pub extra: Vec<Vec<(usize, Arc<Curve2>)>>,
     pub works: Vec<Work>,
     pub touched: bool,
+    /// Whether either may cross itself (sheets cut apart, not solids):
+    /// an edge the two share may then go through a face of either.
+    pub itself: bool,
     /// What each face's surface is told to be, once it is asked.
     known: std::cell::OnceCell<[Vec<Option<crate::known::Known>>; 2]>,
 }
@@ -319,6 +322,66 @@ fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
             made.solid = widened(&made.solid, by.map(|w| 1.0 / w));
             made.solid.settle();
             return Ok(made);
+        }
+    }
+    Err(refused)
+}
+
+/// The faces of `a` and of `b` (solids or sheets, either of which may
+/// cross itself) cut into pieces where they meet — where they cross,
+/// and where an edge of one lies in a face of the other — every piece
+/// kept: of each, a sheet of its pieces, sharing the edges they are cut
+/// along. Nothing is thrown away; what to keep is for the caller to say
+/// (as of the pieces of a sheet that crosses itself, cut apart a patch
+/// at a time).
+///
+/// Without `everywhere`, only the crossings that run from an edge of
+/// either are found: not those that close on themselves inside two
+/// faces, nor the points where faces touch and crossings branch, which
+/// are the long searches. That is for a caller that tells for itself
+/// whether a piece was left uncut.
+pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], Refusal> {
+    let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
+    let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
+        (Ok(a), Ok(b)) => (a, b),
+        _ => (a.clone(), b.clone()),
+    };
+    let found = |a: &Solid, b: &Solid| -> Result<[Solid; 2], Refusal> {
+        let mut fuse = Fuse::new([a, b]);
+        fuse.itself = true;
+        let pad = a.tolerance() + b.tolerance();
+        if fuse.data[0].bounds.meets(&fuse.data[1].bounds, pad) {
+            fuse.vertices_on_edges()?;
+            fuse.edges_on_edges()?;
+            fuse.vertices_in_faces()?;
+            fuse.edges_through_faces()?;
+            fuse.walk_boundaries()?;
+            if everywhere {
+                fuse.touching_points();
+            }
+            fuse.faces_through_faces()?;
+            if everywhere {
+                fuse.closed_crossings()?;
+            }
+        } else {
+            fuse.walk_boundaries()?;
+        }
+        crate::cells::pieces(&fuse)
+    };
+    let back = |[x, y]: [Solid; 2]| -> [Solid; 2] {
+        [
+            x.moved(&|p| p + by).unwrap_or(x.clone()),
+            y.moved(&|p| p + by).unwrap_or(y.clone()),
+        ]
+    };
+    let refused = match found(&a, &b) {
+        Ok(made) => return Ok(back(made)),
+        Err(why) => why,
+    };
+    for times in WIDEST {
+        let w = WIDER.map(|w| w * times);
+        if let Ok(made) = found(&widened(&a, w), &widened(&b, w)) {
+            return Ok(back(made.map(|s| widened(&s, w.map(|x| 1.0 / x)))));
         }
     }
     Err(refused)
@@ -505,6 +568,7 @@ impl<'a> Fuse<'a> {
             extra: vec![Vec::new(); faces],
             works: Vec::new(),
             touched: false,
+            itself: false,
             known: std::cell::OnceCell::new(),
         };
         for (s, solid) in solids.iter().enumerate() {
@@ -635,6 +699,11 @@ impl<'a> Fuse<'a> {
         }
         self.parts[pieces[0]].name = self.parts[p].name.take();
         self.parts[p].alive = false;
+        if self.itself {
+            for &id in &pieces {
+                self.parts[id].shared = self.parts[p].shared;
+            }
+        }
         let chain = &mut self.chains[s][e];
         if let Some(at) = chain.iter().position(|l| l.part == p) {
             let links = pieces.iter().map(|&id| Link {
@@ -645,10 +714,75 @@ impl<'a> Fuse<'a> {
             });
             chain.splice(at..=at, links);
         }
+        // (Shared by an edge of the other, it is cut on that edge too,
+        // in the order that edge runs, each piece told where it is
+        // along that edge's own curve.)
+        if self.itself {
+            for so in 0..2 {
+                for eo in 0..self.chains[so].len() {
+                    let Some(at) = self.chains[so][eo]
+                        .iter()
+                        .position(|l| l.part == p && l.foreign)
+                    else {
+                        continue;
+                    };
+                    let link = self.chains[so][eo][at].clone();
+                    let own = &self.solids[so].edges[eo].curve;
+                    let (r0, r1) = link.range;
+                    let along = |t: f64| {
+                        let f = (t - a) / (b - a);
+                        let guess = if link.reversed {
+                            r1 - f * (r1 - r0)
+                        } else {
+                            r0 + f * (r1 - r0)
+                        };
+                        let point = self.parts[p].curve.point_at(t);
+                        let (_, y, _, _) = crate::solve::closest(
+                            &At(point),
+                            &Along(own, (r0, r1)),
+                            [0.0; 2],
+                            [guess, 0.0],
+                        );
+                        y[0].clamp(r0.min(r1), r0.max(r1))
+                    };
+                    let mut links: Vec<Link> = pieces
+                        .iter()
+                        .map(|&id| {
+                            let (x, y) = self.parts[id].range;
+                            let (x, y) = (along(x), along(y));
+                            Link {
+                                part: id,
+                                range: (x.min(y), x.max(y)),
+                                reversed: link.reversed,
+                                foreign: true,
+                            }
+                        })
+                        .collect();
+                    if link.reversed {
+                        links.reverse();
+                    }
+                    self.chains[so][eo].splice(at..=at, links);
+                }
+            }
+        }
         pieces
     }
 
     /// The living parts of solid `s` that are its own.
+    /// Whether part `p` is a piece of an edge of face `f` of solid `s`.
+    fn bounds_face(&self, s: usize, f: usize, p: usize) -> bool {
+        self.solids[s].faces[f]
+            .loops
+            .iter()
+            .flatten()
+            .any(|step| match step.walk {
+                crate::model::Walk::Edge { edge, .. } => {
+                    self.chains[s][edge].iter().any(|l| l.part == p)
+                }
+                crate::model::Walk::Pole { .. } => false,
+            })
+    }
+
     fn own_parts(&self, s: usize) -> Vec<usize> {
         self.chains[s]
             .iter()
@@ -976,10 +1110,15 @@ impl<'a> Fuse<'a> {
         for s in 0..2 {
             let other = 1 - s;
             for p in self.own_parts(s) {
-                if self.parts[p].shared {
+                if self.parts[p].shared && !self.itself {
                     continue;
                 }
                 for f in 0..self.solids[other].faces.len() {
+                    // (An edge the two share goes through no face it
+                    // bounds.)
+                    if self.parts[p].shared && self.bounds_face(other, f, p) {
+                        continue;
+                    }
                     let (face, data) = (&self.solids[other].faces[f], &self.data[other].faces[f]);
                     let part = &self.parts[p];
                     let tol = part.tol + face.tolerance;
@@ -1717,7 +1856,9 @@ impl<'a> Fuse<'a> {
                 {
                     continue;
                 }
-                if self.smooth(fa, fb) {
+                // (Sheets that cross themselves may cross where they also
+                // run on smoothly into each other: beside a fold.)
+                if self.smooth(fa, fb) && !self.itself {
                     continue;
                 }
                 let both: Vec<usize> = of[fa].intersection(&of[fb]).copied().collect();

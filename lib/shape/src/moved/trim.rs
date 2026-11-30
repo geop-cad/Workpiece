@@ -1,0 +1,380 @@
+//! What a solid passes through where the sheet its contour sweeps
+//! folds back inside it, runs along a hollow edge, or comes back over
+//! itself: the sheet trimmed to where it is the boundary.
+//!
+//! The pieces that may bound it are those that do where nothing folds
+//! (the pieces of the solid's faces that trail where it starts and lead
+//! where it stops, and the sheet its contour sweeps), less what is
+//! inside for certain: the stretches of the contour where it folds
+//! ([`super::folds`]) and along hollow edges sweep nothing that bounds
+//! it, and are left out. What is left crosses itself — the sheet on
+//! either side of a fold, the turns of a screw that come back over one
+//! another, a piece where it stops through the sheet before it — so it
+//! is swept in patches (along the motion no more than a quarter turn
+//! each, too short to come back over itself), and each patch is cut
+//! where the others cross it, all of them at once, sewn into one sheet
+//! ([`workpiece_boolean::cut_apart`]): where it crosses two that meet
+//! along an edge, the two curves run on into each other there.
+//!
+//! Of the pieces, a piece bounds what the solid passes through where
+//! one side of it is passed by the solid at no instant: a point just
+//! off it each way, put back where the solid was at each of many
+//! instants, and asked whether the solid holds it. Each piece is asked
+//! at a few places spread over it. The patches are cut first only where
+//! their crossings run from edges, which is quick; should a piece then
+//! answer both ways (a crossing closed on itself, inside it, was not
+//! looked for), they are cut again, looking for those too. The pieces
+//! kept are sewn whole.
+//!
+//! [`trimmed`] takes any sheet in patches, with the pieces either end:
+//! it asks nothing of how they were swept.
+
+use std::sync::Arc;
+
+use anyhow::{Context, ensure};
+use workpiece_boolean::model::{Face, Walk};
+use workpiece_boolean::{Holder, Solid, cut_apart};
+use workpiece_core::math::{Point2, Point3};
+use workpiece_core::world::topo::Curve3;
+
+use super::{Contour, Motion, Twist, carried, folds, outline, within};
+
+/// How many instants along the motion a point is asked about.
+const INSTANTS: usize = 2048;
+
+/// What `start` (the solid where it starts) passes through under the
+/// steady `motion`, its contour `contour` under `twist`, with the sheet
+/// trimmed (see the module's doc); `pieces` are the pieces of its faces,
+/// each with whether it leads.
+pub(super) fn trimmed_steady(
+    start: &Solid,
+    contour: &Contour,
+    twist: &Twist,
+    motion: &Motion,
+    pieces: Vec<(bool, Solid)>,
+    size: f64,
+    id: &str,
+) -> anyhow::Result<Solid> {
+    // The contour less where it folds, and less its hollow edges.
+    let mut kept: Vec<Curve3> = Vec::new();
+    for piece in &contour.all {
+        let (a, b) = piece.domain();
+        let crossing = contour.crossings.iter().find(|c| {
+            let (x, y) = c.curve.domain();
+            c.curve.point_at(x).distance(piece.point_at(a)) <= size * 1e-9
+                && c.curve.point_at(y).distance(piece.point_at(b)) <= size * 1e-9
+                && c.curve
+                    .point_at((x + y) / 2.0)
+                    .distance(piece.point_at((a + b) / 2.0))
+                    <= size * 1e-9
+        });
+        match crossing {
+            Some(c) if c.pcurve.is_some() => {
+                let face = &start.faces[c.face];
+                let pcurve = c.pcurve.as_ref().context("a curve in (u, v)")?;
+                // (The stretches are along the curve across the face,
+                // which runs as the piece does but over its own
+                // parameters.)
+                let (x, y) = c.curve.domain();
+                for (s, t) in folds::unfolded_stretches(face, pcurve, twist, size) {
+                    if (t - s) <= (y - x) * 1e-9 {
+                        continue;
+                    }
+                    let whole = s <= x + (y - x) * 1e-12 && t >= y - (y - x) * 1e-12;
+                    kept.push(if whole {
+                        piece.clone()
+                    } else {
+                        c.curve.trimmed(s, t)?
+                    });
+                }
+            }
+            _ => {
+                if !folds::hollow_along(start, twist, piece) {
+                    kept.push(piece.clone());
+                }
+            }
+        }
+    }
+    // The patches that may bound it.
+    let mut patches: Vec<Solid> = Vec::new();
+    let steps = quarters(motion);
+    for k in 0..steps {
+        let (s0, s1) = (k as f64 / steps as f64, (k + 1) as f64 / steps as f64);
+        let at = motion.from_start(s0);
+        let here: Vec<Curve3> = kept
+            .iter()
+            .map(|c| placed(c, &|p| at.of(p)))
+            .collect::<anyhow::Result<_>>()?;
+        let part = part_of(motion, s0, s1)
+            .context("only a steady motion's sheet is carried a part at a time")?;
+        for (n, surface) in carried(&here, &part, size)?.into_iter().enumerate() {
+            let mut patch = crate::surface::whole(&Arc::new(surface), &format!("{id}/t{k}s{n}"))?;
+            // (It runs on smoothly, tangent, into the pieces of the
+            // solid's faces along the contour where it starts and
+            // stops, and into the patches before and after it: along
+            // those edges it crosses nothing of them.)
+            for face in &mut patch.faces {
+                let along: Vec<usize> = face
+                    .loops
+                    .iter()
+                    .flatten()
+                    .filter_map(|step| match step.walk {
+                        Walk::Edge { edge, .. } => {
+                            let (a, b) = step.pcurve.domain();
+                            let (p, q) = (step.pcurve.point_at(a), step.pcurve.point_at(b));
+                            ((p.y - q.y).abs() <= 1e-12 * (1.0 + p.y.abs())).then_some(edge)
+                        }
+                        Walk::Pole { .. } => None,
+                    })
+                    .collect();
+                face.smooth = along;
+            }
+            patches.push(patch);
+        }
+    }
+    let mut ends: Vec<Solid> = Vec::new();
+    if !motion.closes() {
+        let last = motion.from_start(1.0);
+        for (leads, mut sheet) in pieces {
+            // (Along the curves of the contour across it, it runs on
+            // smoothly into the sheet.)
+            let across: Vec<usize> = (0..sheet.edges.len())
+                .filter(|&e| {
+                    contour
+                        .crossings
+                        .iter()
+                        .any(|c| Arc::ptr_eq(&c.curve, &sheet.edges[e].curve))
+                })
+                .collect();
+            for face in &mut sheet.faces {
+                face.smooth = across.clone();
+            }
+            ends.push(if leads {
+                sheet.moved(&|p| last.of(p))?
+            } else {
+                sheet
+            });
+        }
+    }
+    trimmed(start, motion, patches, ends, size, id)
+}
+
+/// What `start` (the solid where it starts) passes through under
+/// `motion`, bounded by what of `sheet` and `ends` bounds it: `sheet`
+/// what its contour sweeps, in patches none of which comes back over
+/// itself; `ends` the pieces of its faces that trail where it starts
+/// and, placed where it stops, those that lead there. Each is cut where
+/// the others cross it, and of the pieces those are kept one side of
+/// which the solid passes at no instant; they are sewn whole. A face's
+/// `smooth` edges (along which it runs on, tangent, into another: the
+/// sheet into the ends along the contour, a patch into the next) spare
+/// the two the search for crossings no edge reaches.
+pub(super) fn trimmed(
+    start: &Solid,
+    motion: &Motion,
+    sheet: Vec<Solid>,
+    ends: Vec<Solid>,
+    size: f64,
+    id: &str,
+) -> anyhow::Result<Solid> {
+    let mut patches = sheet;
+    patches.extend(ends);
+    // Cut where they meet — first where the crossings run from edges
+    // only, then, should a piece then not be wholly in or out, also
+    // where they close on themselves away from every edge.
+    let holder = Holder::new(start);
+    let places: Vec<_> = (0..=INSTANTS)
+        .map(|k| motion.from_start(k as f64 / INSTANTS as f64).inverse())
+        .collect();
+    let (lo, hi) = start.extent();
+    let passed = |p: Point3| {
+        places.iter().any(|back| {
+            let q = back.of(p);
+            (0..3).all(|d| q[d] > lo[d] && q[d] < hi[d]) && holder.holds(q) == Some(true)
+        })
+    };
+    let mut refused = None;
+    for everywhere in [false, true] {
+        let made = cut_all(&patches, size, everywhere)
+            .and_then(|pieces| bounding(&pieces, &passed, size))
+            .and_then(|kept| crate::surface::knitted(&kept, id));
+        match made {
+            Ok(made) => return Ok(made),
+            Err(why) => refused = Some(why),
+        }
+    }
+    Err(refused.context("nothing was cut")?)
+}
+
+/// `patches` cut where they meet: each against all the others near it
+/// at once, sewn into one sheet, so that where it crosses two of them
+/// that meet along an edge, the curves run on into each other there.
+/// With `everywhere`, crossings no edge reaches are looked for too.
+fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec<Solid>> {
+    let pad = size * 1e-7;
+    let near = |x: &Solid, y: &Solid| {
+        let ((alo, ahi), (blo, bhi)) = (x.extent(), y.extent());
+        (0..3).all(|d| alo[d] <= bhi[d] + pad && blo[d] <= ahi[d] + pad)
+    };
+    let mut cut: Vec<Solid> = Vec::with_capacity(patches.len());
+    for (i, patch) in patches.iter().enumerate() {
+        let others: Vec<Solid> = patches
+            .iter()
+            .enumerate()
+            .filter(|&(j, other)| j != i && near(patch, other))
+            .map(|(_, other)| other.clone())
+            .collect();
+        if others.is_empty() {
+            cut.push(patch.clone());
+            continue;
+        }
+        let (others, _) = workpiece_boolean::stitched(&others, size * 1e-6)?;
+        let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {
+            anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
+        })?;
+        cut.push(pieces);
+    }
+    Ok(cut)
+}
+
+/// Of the pieces of `patches`, those one side of which the solid never
+/// passes (`passed` says whether it does a point), each a sheet of its
+/// own. Refused if a piece is not wholly one or the other: asked at
+/// several places, it answers both ways.
+fn bounding(
+    patches: &[Solid],
+    passed: &dyn Fn(Point3) -> bool,
+    size: f64,
+) -> anyhow::Result<Vec<Solid>> {
+    let off = size * 1e-6;
+    let mut kept: Vec<Solid> = Vec::new();
+    for patch in patches {
+        for (f, face) in patch.faces.iter().enumerate() {
+            let mut bounds = None;
+            for (p, normal) in inner_points(patch, face) {
+                let here = !passed(p + normal * off) || !passed(p - normal * off);
+                ensure!(
+                    *bounds.get_or_insert(here) == here,
+                    "a piece of the swept sheet is not cut where it crosses itself (near {p})"
+                );
+            }
+            if bounds == Some(true) {
+                kept.push(crate::surface::faces_of(patch, &[f]));
+            }
+        }
+    }
+    ensure!(
+        !kept.is_empty(),
+        "nothing of the swept sheet bounds what the solid passes through"
+    );
+    Ok(kept)
+}
+
+/// Into how many pieces a motion is cut so that none comes back over
+/// itself: a quarter turn at most.
+fn quarters(motion: &Motion) -> usize {
+    match motion {
+        Motion::Screw { from, to, .. } => ((to - from).abs() / std::f64::consts::FRAC_PI_2 - 1e-9)
+            .ceil()
+            .max(1.0) as usize,
+        _ => 1,
+    }
+}
+
+/// The part of a steady motion from the instant `s0` to `s1`, from
+/// where it places the solid at `s0`.
+fn part_of(motion: &Motion, s0: f64, s1: f64) -> Option<Motion> {
+    Some(match motion {
+        Motion::Slide { by } => Motion::Slide {
+            by: *by * (s1 - s0),
+        },
+        Motion::Screw {
+            origin,
+            axis,
+            from,
+            to,
+            rise,
+        } => {
+            // (Seen from where it is at `s0`, its axis is where it was:
+            // a screw moves its own axis along itself.)
+            let at = |s: f64| from + (to - from) * s;
+            Motion::Screw {
+                origin: *origin,
+                axis: *axis,
+                from: 0.0,
+                to: at(s1) - at(s0),
+                rise: *rise,
+            }
+        }
+        both @ Motion::Both(..) => both.clone(),
+        Motion::Turning { .. } | Motion::Sliding { .. } => return None,
+    })
+}
+
+/// `curve` with every control point taken by the rigid `to`.
+fn placed(curve: &Curve3, to: &dyn Fn(Point3) -> Point3) -> anyhow::Result<Curve3> {
+    Ok(Curve3::new(
+        curve.degree(),
+        curve.knots().to_vec(),
+        curve.control_points().iter().map(|p| to(*p)).collect(),
+        Some(curve.weights().to_vec()),
+    )?)
+}
+
+/// Points well inside `face` (of `sheet`), each with its normal there:
+/// of a grid over its (u, v), the point inside its loops farthest from
+/// them, then of those at least a third as far, each farthest from the
+/// ones taken — a few, spread over it.
+fn inner_points(sheet: &Solid, face: &Face) -> Vec<(Point3, Point3)> {
+    let loops = outline(sheet, face);
+    let ((u0, u1), (v0, v1)) = face.surface.domain();
+    let (su, sv) = (1.0 / (u1 - u0), 1.0 / (v1 - v0));
+    let apart = |p: Point2, q: Point2| Point2::new((q.x - p.x) * su, (q.y - p.y) * sv).length();
+    let mut inside: Vec<(f64, Point2)> = Vec::new();
+    for i in 1..48 {
+        for j in 1..48 {
+            let uv = Point2::new(
+                u0 + (u1 - u0) * f64::from(i) / 48.0,
+                v0 + (v1 - v0) * f64::from(j) / 48.0,
+            );
+            if within(&loops, uv) {
+                let clear = loops
+                    .iter()
+                    .flatten()
+                    .map(|q| apart(uv, *q))
+                    .fold(f64::MAX, f64::min);
+                inside.push((clear, uv));
+            }
+        }
+    }
+    let Some(&(most, first)) = inside.iter().max_by(|x, y| x.0.total_cmp(&y.0)) else {
+        return Vec::new();
+    };
+    inside.retain(|x| x.0 >= most / 3.0);
+    let mut taken = vec![first];
+    while taken.len() < 5 {
+        let next = inside
+            .iter()
+            .map(|x| {
+                (
+                    taken
+                        .iter()
+                        .map(|t| apart(*t, x.1))
+                        .fold(f64::MAX, f64::min),
+                    x.1,
+                )
+            })
+            .max_by(|x, y| x.0.total_cmp(&y.0));
+        match next {
+            Some((far, uv)) if far > 0.0 => taken.push(uv),
+            _ => break,
+        }
+    }
+    taken
+        .into_iter()
+        .filter_map(|uv| {
+            let (p, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+            Some((p, du.cross(dv).try_normalize()?))
+        })
+        .collect()
+}
