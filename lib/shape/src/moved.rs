@@ -81,7 +81,13 @@
 //! sheet, and the pieces where the solid starts and stops, are cut
 //! where they cross one another and kept where they bound what the
 //! solid passes through ([`trim`]'s doc says how). It is slower, by as
-//! much as the sheet comes back over itself.
+//! much as the sheet comes back over itself. Curves of the contour that
+//! cross inside a face (where the two roots of `n · v = 0` cross: a rod
+//! turned about a line through it, its side moving along itself all
+//! round where the line crosses it) are cut where they cross, and the
+//! face into the pieces around that point; two pieces of the contour
+//! that sweep one sheet (a solid the same either side of a plane
+//! through a turn's axis) sweep it once ([`shared`]'s doc says how).
 
 pub mod program;
 pub use program::{cut_in_turn, passed_in_turn};
@@ -91,6 +97,7 @@ use std::sync::Arc;
 
 mod creases;
 mod folds;
+mod shared;
 mod trim;
 pub use folds::folded;
 
@@ -884,6 +891,10 @@ fn arc_knots(pieces: usize) -> Vec<f64> {
     knots
 }
 
+/// In how many steps, of the solid's size, the contour is followed
+/// across a face.
+const STEPS: f64 = 1024.0;
+
 /// How much `n · v` (scaled to the fastest the solid moves) has to be
 /// for a face to lead: less is moving along it.
 const LEADS: f64 = 1e-10;
@@ -999,6 +1010,10 @@ struct End {
     inward: Point2,
     /// Whether it is at a pole.
     pole: bool,
+    /// Whether it is inside the face, not on its boundary: where two
+    /// curves of the contour across it cross (its loop, step and
+    /// parameter then say nothing).
+    inside: bool,
 }
 
 /// A curve of the contour across a face: in space, in the face's
@@ -1234,6 +1249,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                             point: place(from),
                             inward: leading[f].inward(step, from),
                             pole,
+                            inside: false,
                         },
                     ));
                     from = t;
@@ -1269,7 +1285,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
     // followed from one end to another across any other.
     // (Followed in steps of a thousandth of the solid's size, so that a
     // cubic between two of them is as close to it as a fitted curve is.)
-    let step = (hi - lo).length() / 1024.0;
+    let step = (hi - lo).length() / STEPS;
     let mut used = vec![false; ends.len()];
     for f in 0..faces {
         let mine: Vec<usize> = (0..ends.len()).filter(|&k| ends[k].face == f).collect();
@@ -1300,8 +1316,6 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                 continue;
             }
             let line = Curve3::line(p, q)?;
-            out.of_face[f].push(line.clone());
-            out.all.push(line.clone());
             out.crossings.push(Crossing {
                 face: f,
                 curve: Arc::new(line),
@@ -1327,10 +1341,6 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         used[last] = true;
         let (curve, pcurve, bends) =
             creases::fitted_across(&leading[f], &track, ends[k].point, ends[last].point, size)?;
-        for piece in bends.pieces(&curve)? {
-            out.of_face[f].push(piece.clone());
-            out.all.push(piece);
-        }
         out.crossings.push(Crossing {
             face: f,
             curve: Arc::new(curve),
@@ -1338,6 +1348,15 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
             ends: [k, last],
             bends,
         });
+    }
+    // (Curves across one face that cross each other end where they
+    // cross, both: the face is cut into pieces around that point.)
+    out.crossings = cut_where_crossed(std::mem::take(&mut out.crossings), &mut ends, solid)?;
+    for c in &out.crossings {
+        for piece in c.bends.pieces(&c.curve)? {
+            out.of_face[c.face].push(piece.clone());
+            out.all.push(piece);
+        }
     }
     // (Where the contour runs across a point the motion leaves where
     // it is — across a turn's axis — what it sweeps pinches to that
@@ -1382,6 +1401,125 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
     loops(&out.all, size)?;
     out.ends = ends;
     Ok(out)
+}
+
+/// The curves across faces `crossings`, each cut where another across
+/// the same face crosses it, inside the face: there the two roots of
+/// `n · v = 0` cross (a solid turned about an axis through it, whose
+/// side moves along itself all round where the axis crosses it; a ring
+/// slid square to its axis, its top and bottom circles crossed by two
+/// of its meridians), and each of the four pieces ends at that point,
+/// a new end inside the face.
+fn cut_where_crossed(
+    crossings: Vec<Crossing>,
+    ends: &mut Vec<End>,
+    solid: &Solid,
+) -> anyhow::Result<Vec<Crossing>> {
+    // Where each is cut: its parameter, and the end there.
+    let mut cuts: Vec<Vec<(f64, usize)>> = vec![Vec::new(); crossings.len()];
+    for i in 0..crossings.len() {
+        for j in i + 1..crossings.len() {
+            let (x, y) = (&crossings[i], &crossings[j]);
+            let (Some(px), Some(py)) = (&x.pcurve, &y.pcurve) else {
+                continue;
+            };
+            if x.face != y.face {
+                continue;
+            }
+            for (s, t) in pcurves_crossing(px, py) {
+                let face = &solid.faces[x.face];
+                let uv = (px.point_at(s) + py.point_at(t)) * 0.5;
+                ends.push(End {
+                    face: x.face,
+                    lp: 0,
+                    step: 0,
+                    t: 0.0,
+                    uv,
+                    point: face.surface.point_at(uv.x, uv.y),
+                    inward: Point2::ZERO,
+                    pole: false,
+                    inside: true,
+                });
+                cuts[i].push((s, ends.len() - 1));
+                cuts[j].push((t, ends.len() - 1));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (c, mut at) in crossings.into_iter().zip(cuts) {
+        if at.is_empty() {
+            out.push(c);
+            continue;
+        }
+        let pcurve = c.pcurve.as_ref().context("a curve in (u, v)")?;
+        at.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let (a, b) = c.curve.domain();
+        let mut from = (a, c.ends[0]);
+        for to in at.into_iter().chain([(b, c.ends[1])]) {
+            out.push(Crossing {
+                face: c.face,
+                curve: Arc::new(c.curve.trimmed(from.0, to.0)?),
+                pcurve: Some(Arc::new(pcurve.trimmed(from.0, to.0)?)),
+                ends: [from.1, to.1],
+                bends: c.bends.clone(),
+            });
+            from = to;
+        }
+    }
+    Ok(out)
+}
+
+/// Where the curves `x` and `y` (in one face's (u, v)) cross, away
+/// from their ends: the parameters along each. Found between their
+/// polylines and settled by Newton's method.
+fn pcurves_crossing(x: &Curve2, y: &Curve2) -> Vec<(f64, f64)> {
+    const N: usize = 256;
+    let ((xa, xb), (ya, yb)) = (x.domain(), y.domain());
+    let at = |(a, b): (f64, f64), k: usize| a + (b - a) * k as f64 / N as f64;
+    let xs: Vec<Point2> = (0..=N).map(|k| x.point_at(at((xa, xb), k))).collect();
+    let ys: Vec<Point2> = (0..=N).map(|k| y.point_at(at((ya, yb), k))).collect();
+    let cross = |p: Point2, q: Point2| p.x * q.y - p.y * q.x;
+    let mut found: Vec<(f64, f64)> = Vec::new();
+    for i in 0..N {
+        for j in 0..N {
+            let (p, r) = (xs[i], xs[i + 1] - xs[i]);
+            let (q, w) = (ys[j], ys[j + 1] - ys[j]);
+            let d = cross(r, w);
+            if d == 0.0 {
+                continue;
+            }
+            let (f, g) = (cross(q - p, w) / d, cross(q - p, r) / d);
+            if !(0.0..=1.0).contains(&f) || !(0.0..=1.0).contains(&g) {
+                continue;
+            }
+            let (mut s, mut t) = (
+                xa + (xb - xa) * (i as f64 + f) / N as f64,
+                ya + (yb - ya) * (j as f64 + g) / N as f64,
+            );
+            for _ in 0..30 {
+                let ((p, dp), (q, dq)) = (x.derivative_at(s), y.derivative_at(t));
+                let d = cross(dp, -dq);
+                if d.abs() <= 1e-300 {
+                    break;
+                }
+                let e = q - p;
+                s = (s + cross(e, -dq) / d).clamp(xa, xb);
+                t = (t + cross(dp, e) / d).clamp(ya, yb);
+            }
+            let inner =
+                |v: f64, (a, b): (f64, f64)| v - a > (b - a) * 1e-6 && b - v > (b - a) * 1e-6;
+            let near = x.point_at(s).distance(y.point_at(t));
+            let reach = (xs[i + 1] - xs[i]).length() + (ys[j + 1] - ys[j]).length();
+            if inner(s, (xa, xb))
+                && inner(t, (ya, yb))
+                && near <= reach * 1e-6
+                && !found.iter().any(|f| (f.0 - s).abs() <= (xb - xa) * 1e-6)
+            {
+                found.push((s, t));
+            }
+        }
+    }
+    found
 }
 
 /// The parameters in `range` where `g` starts or stops being more than
@@ -2065,13 +2203,21 @@ fn split(
         };
         // The ends on each loop, in the order it is walked, and the
         // curve across from each.
+        // (Of the ends inside it, where curves across cross, the curves
+        // that leave each, and whether against their way.)
+        let ends = &contour.ends;
         let mut at: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
+        let mut meet: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
         for &c in &mine {
             let [a, b] = contour.crossings[c].ends;
-            at.insert(a, (c, false));
-            at.insert(b, (c, true));
+            for (e, reversed) in [(a, false), (b, true)] {
+                if ends[e].inside {
+                    meet.entry(e).or_default().push((c, reversed));
+                } else {
+                    at.insert(e, (c, reversed));
+                }
+            }
         }
-        let ends = &contour.ends;
         let along = |e: usize| {
             let end = &ends[e];
             let step = &face.loops[end.lp][end.step];
@@ -2151,8 +2297,51 @@ fn split(
                 arcs.push((from, to, bits));
             }
         }
+        // The way a curve across goes in (u, v) where it leaves an end
+        // (where it comes to it, `reversed`), the way it is walked.
+        let leaving = |c: usize, reversed: bool| -> Point2 {
+            let crossing = &contour.crossings[c];
+            let (a, b) = crossing.curve.domain();
+            match &crossing.pcurve {
+                Some(pcurve) if reversed => -pcurve.derivative_at(b).1,
+                Some(pcurve) => pcurve.derivative_at(a).1,
+                None => Point2::ZERO,
+            }
+        };
+        // Which way the walk turns into the face from its edge: to the
+        // left, or the right, in (u, v). Where curves across cross, it
+        // turns the same way: onto the first that leaves on that side of
+        // the way it came (the piece's side).
+        let left = at.iter().next().is_some_and(|(&e, &(c, reversed))| {
+            let end = &ends[e];
+            let step = &face.loops[end.lp][end.step];
+            let (a, b) = solid.span(step);
+            let along = step.pcurve.derivative_at(end.t).1 * if b < a { -1.0 } else { 1.0 };
+            let into = leaving(c, reversed);
+            along.x * into.y - along.y * into.x > 0.0
+        });
+        let turned = |node: usize, came: (usize, bool)| -> anyhow::Result<(usize, bool)> {
+            let back = leaving(came.0, !came.1);
+            let angle = |p: Point2| libm::atan2(p.y, p.x);
+            let from = angle(back);
+            meet.get(&node)
+                .into_iter()
+                .flatten()
+                .filter(|&&(c, _)| c != came.0)
+                .map(|&(c, reversed)| {
+                    let mut turn = from - angle(leaving(c, reversed));
+                    if !left {
+                        turn = -turn;
+                    }
+                    (turn.rem_euclid(std::f64::consts::TAU), (c, reversed))
+                })
+                .min_by(|x, y| x.0.total_cmp(&y.0))
+                .map(|x| x.1)
+                .context("curves of the contour across a face meet inside it and go no further")
+        };
         // The pieces: along an arc to its end, across to the end the
-        // curve there runs to, and on along the arc from that.
+        // curve there runs to (turning, where curves across cross, onto
+        // the next), and on along the arc from that.
         let mut taken = vec![false; arcs.len()];
         let mut pieces: Vec<Vec<Bit>> = Vec::new();
         for first in 0..arcs.len() {
@@ -2165,9 +2354,19 @@ fn split(
                 taken[arc] = true;
                 let (_, to, bits) = &arcs[arc];
                 walk.extend(bits.iter().copied());
-                let (crossing, reversed) = at[to];
-                walk.push(Bit::Across { crossing, reversed });
-                let other = contour.crossings[crossing].ends[usize::from(!reversed)];
+                let (mut crossing, mut reversed) = at[to];
+                let other = loop {
+                    walk.push(Bit::Across { crossing, reversed });
+                    let other = contour.crossings[crossing].ends[usize::from(!reversed)];
+                    if !ends[other].inside {
+                        break other;
+                    }
+                    ensure!(
+                        walk.len() <= 4 * (arcs.len() + contour.crossings.len()),
+                        "the contour cuts a face into pieces that do not close"
+                    );
+                    (crossing, reversed) = turned(other, (crossing, reversed))?;
+                };
                 arc = arcs.iter().position(|(from, ..)| *from == other).context(
                     "the contour across a face ends where no stretch of its edge starts",
                 )?;

@@ -408,9 +408,29 @@ impl Tracer<'_> {
                 }
             }
             let stepped = [Some(go), short].into_iter().flatten().find_map(|go| {
+                let ahead = cur.p + cur.tangent * go;
                 let guess_a = cur.a + pull(self.a, cur.a, cur.tangent) * go;
                 let guess_b = cur.b + pull(self.b, cur.b, cur.tangent) * go;
-                self.correct(guess_a, guess_b, cur.p + cur.tangent * go, cur.tangent)
+                // (Where a surface has no normal — its sides there run
+                // one way, as along the rim of a sheet a curve sweeps
+                // where the curve runs the way it is swept — the way in
+                // its (u, v) is not told by them: the place a step on
+                // is found on it instead.)
+                let flat = |s: &NurbsSurface, q: Point2| {
+                    let (_, du, dv) = s.derivatives_at(q.x, q.y);
+                    du.cross(dv).length() <= 1e-9 * du.length().max(dv.length()).powi(2)
+                };
+                let guess_a = if flat(self.a, cur.a) {
+                    foot(self.a, ahead, cur.a).0
+                } else {
+                    guess_a
+                };
+                let guess_b = if flat(self.b, cur.b) {
+                    foot(self.b, ahead, cur.b).0
+                } else {
+                    guess_b
+                };
+                self.correct(guess_a, guess_b, ahead, cur.tangent)
                     .map(|next| (self.same_side(&cur, next), go))
             });
             let Some((mut next, go)) = stepped else {

@@ -1278,6 +1278,71 @@ fn a_ball_screwed_round_a_helix_tighter_than_itself_is_trimmed() -> anyhow::Resu
 }
 
 #[test]
+fn a_rod_spun_about_a_line_through_it_is_trimmed_where_it_folds() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    // A rod of radius 1/2 along x from -3 to 5, turned a third of the
+    // way round the z axis, which crosses it square: about the axis the
+    // sheet its side sweeps folds back on itself, and there its flat
+    // ends' sheets touch it. (The values: next.BREP and cadrs, to 7e-9.)
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((0.5, 0.0), None),
+            ((0.5, 8.0), None),
+            ((0.0, 8.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let lay = Place::turning(Point3::ZERO, Point3::Y, std::f64::consts::FRAC_PI_2);
+    let rod = rod.moved(&|p| lay.of(p) - Point3::new(3.0, 0.0, 0.0))?;
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 120f64.to_radians());
+    let made = passed_trimmed(&rod, &turn, "swept")?;
+    let m = measure(&made);
+    assert!(
+        (m.volume / 41.685_706_174_65 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!((m.area / 111.350_261_639 - 1.0).abs() < 1e-6, "{}", m.area);
+    Ok(())
+}
+
+#[test]
+fn a_pin_swung_past_its_own_end_sweeps_the_zone_its_rim_does_once() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    // A pin of radius 1/2 along x from 6 to 11, swung about the z axis
+    // from -140° to 140°: the two halves of its far rim sweep one zone
+    // of a sphere, a little apart along the turn, which is made once —
+    // swept by the half behind on past where the turn stops, as far as
+    // the half ahead goes. (The value: as measured of this sweep, whose
+    // cut from the ring sector of brep-bench's
+    // swept/pin-swung-through-ring-sector meets the references there.)
+    let pin = turned(
+        "pin",
+        (0.0, 0.0),
+        &[
+            ((0.5, 0.0), None),
+            ((0.5, 5.0), None),
+            ((0.0, 5.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let lay = Place::turning(Point3::ZERO, Point3::Y, std::f64::consts::FRAC_PI_2);
+    let pin = pin.moved(&|p| lay.of(p) + Point3::new(6.0, 0.0, 0.0))?;
+    let swing = Motion::turn(
+        Point3::ZERO,
+        Point3::Z,
+        (-140f64).to_radians(),
+        140f64.to_radians(),
+    );
+    let slot = passed_trimmed(&pin, &swing, "slot")?;
+    let volume = measure(&slot).volume;
+    assert!((volume / 212.032_876_250_5 - 1.0).abs() < 1e-6, "{volume}");
+    Ok(())
+}
+
+#[test]
 fn a_round_of_two_distances_is_a_quarter_ellipse_across_a_square_edge() -> anyhow::Result<()> {
     use crate::blend::{By, Section};
     // A 4 × 5 × 6 block, its edge along z at x = 4, y = 5 rounded 1
