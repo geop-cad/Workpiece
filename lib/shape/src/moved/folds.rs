@@ -103,14 +103,23 @@ fn bend(
     let (bu, bv) = (du.dot(v), dv.dot(v));
     let d = Point2::new((ww * bu - uw * bv) / det, (uu * bv - uw * bu) / det);
     // Its bend by central differences, a ten-thousandth of the face's
-    // (u, v) along.
+    // (u, v) along — or, at the rim of its (u, v) (on a seam), by
+    // differences all to the side within it.
     let ((u0, u1), (v0, v1)) = s.domain();
     let h = (u1 - u0).max(v1 - v0) * 1e-4 / d.length().max(1e-300);
+    let within = |t: f64| {
+        let x = uv + d * t;
+        (u0..=u1).contains(&x.x) && (v0..=v1).contains(&x.y)
+    };
     let at = |t: f64| {
         let x = uv + d * t;
         s.point_at(x.x, x.y)
     };
-    let second: Point3 = (at(h) + at(-h) - p * 2.0) / (h * h);
+    let second: Point3 = match (within(-h), within(h)) {
+        (false, true) => (at(2.0 * h) - at(h) * 2.0 + p) / (h * h),
+        (true, false) => (at(-2.0 * h) - at(-h) * 2.0 + p) / (h * h),
+        _ => (at(h) + at(-h) - p * 2.0) / (h * h),
+    };
     let q = -normal.dot(second) + normal.dot(twist.spin.cross(v));
     Some(q * size / speed)
 }

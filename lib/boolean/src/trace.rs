@@ -381,6 +381,11 @@ impl Tracer<'_> {
             }
             let cur = *nodes.last().expect("never empty");
             if h < least {
+                if std::env::var("WP_DEBUG_TRACE").is_ok() {
+                    eprintln!("STUCK cur {:?} t {:?} a {:?} {:?} b {:?} {:?} lean {}", cur.p, cur.tangent, cur.a, self.a.domain(), cur.b, self.b.domain(), normal(self.a, cur.a).cross(normal(self.b, cur.b)).length());
+                    let (_, du, dv) = self.a.derivatives_at(cur.a.x, cur.a.y); eprintln!("   a du {du:?} dv {dv:?}");
+                    for g in goals { eprintln!("   goal {} {:?} r {} d {}", g.0, g.1, g.2, g.1.distance(cur.p)); }
+                }
                 return Some((nodes, Stop::Lost("it cannot be followed further")));
             }
             // No farther than the next vertex ahead: the step ends on it,
@@ -626,6 +631,41 @@ impl Tracer<'_> {
                 return Some((nodes, Stop::Vertex(id)));
             }
             if !inside(&next) {
+                // Straight on toward a vertex both faces share, where
+                // they meet at a slant too shallow for where they cross
+                // to be placed sharply (on an edge one runs along in
+                // the other, and touches), a crossing that runs out of
+                // a face a few steps short of the vertex ends there:
+                // the edge it goes out through runs into that vertex,
+                // and so near it the two are not told apart.
+                let touch = goals
+                    .iter()
+                    .filter(|g| g.0 != own || travelled >= own_reach)
+                    .filter(|g| {
+                        let to = g.1 - cur.p;
+                        to.length() <= length * 4.0 && to.dot(cur.tangent) > to.length() * 0.999
+                    })
+                    .filter_map(|&(id, q, r)| {
+                        let (ua, off_a) = foot(self.a, q, cur.a);
+                        let (ub, off_b) = foot(self.b, q, cur.b);
+                        let within = r + self.target * 2.0;
+                        let shallow = normal(self.a, ua).cross(normal(self.b, ub)).length() <= 0.05;
+                        (shallow && off_a <= within && off_b <= within).then_some((id, q, ua, ub))
+                    })
+                    .min_by(|x, y| cur.p.distance(x.1).total_cmp(&cur.p.distance(y.1)));
+                if let Some((id, q, ua, ub)) = touch {
+                    nodes.push(Node {
+                        p: q,
+                        a: ua,
+                        b: ub,
+                        tangent: cur.tangent,
+                    });
+                    return Some((nodes, Stop::Vertex(id)));
+                }
+                if std::env::var("WP_DEBUG_TRACE").is_ok() {
+                    eprintln!("OUT cur {:?} next {:?} go {go} len {length} lean {}", cur.p, next.p, self.lean(&cur));
+                    for g in goals { eprintln!("   goal {} {:?} r {} d {}", g.0, g.1, g.2, g.1.distance(cur.p)); }
+                }
                 return Some((
                     nodes,
                     Stop::Lost("it leaves a face where nothing was found to cross"),

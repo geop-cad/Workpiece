@@ -61,10 +61,21 @@ pub(super) fn trimmed(
             Some(c) if c.pcurve.is_some() => {
                 let face = &start.faces[c.face];
                 let pcurve = c.pcurve.as_ref().context("a curve in (u, v)")?;
+                // (The stretches are along the curve across the face,
+                // which runs as the piece does but over its own
+                // parameters.)
+                let (x, y) = c.curve.domain();
                 for (s, t) in folds::unfolded_stretches(face, pcurve, twist, size) {
-                    if (t - s) > (b - a) * 1e-9 {
-                        kept.push(piece.trimmed(s, t)?);
+                    if std::env::var("WP_DEBUG_MOVED").is_ok() { eprintln!("STRETCH piece {:?}..{:?} dom {:?} cdom {:?} stretch {s}..{t} at {:?}..{:?}", piece.point_at(a), piece.point_at(b), (a,b), (x,y), c.curve.point_at(s), c.curve.point_at(t)); }
+                    if (t - s) <= (y - x) * 1e-9 {
+                        continue;
                     }
+                    let whole = s <= x + (y - x) * 1e-12 && t >= y - (y - x) * 1e-12;
+                    kept.push(if whole {
+                        piece.clone()
+                    } else {
+                        c.curve.trimmed(s, t)?
+                    });
                 }
             }
             _ => {
@@ -105,7 +116,7 @@ pub(super) fn trimmed(
                         Walk::Pole { .. } => None,
                     })
                     .collect();
-                face.smooth = along;
+                if std::env::var("NOSMOOTH").is_err() { face.smooth = along; }
             }
             patches.push(patch);
         }
@@ -124,7 +135,7 @@ pub(super) fn trimmed(
                 })
                 .collect();
             for face in &mut sheet.faces {
-                face.smooth = across.clone();
+                if std::env::var("NOSMOOTH").is_err() { face.smooth = across.clone(); }
             }
             patches.push(if leads {
                 sheet.moved(&|p| last.of(p))?
@@ -133,21 +144,36 @@ pub(super) fn trimmed(
             });
         }
     }
-    // Cut where they meet.
+    // Cut where they meet: each against all the others near it at
+    // once, sewn into one sheet, so that where it crosses two of them
+    // that meet along an edge, the curves run on into each other there.
     let pad = size * 1e-7;
-    for i in 0..patches.len() {
-        for j in i + 1..patches.len() {
-            let ((alo, ahi), (blo, bhi)) = (patches[i].extent(), patches[j].extent());
-            if (0..3).any(|d| alo[d] > bhi[d] + pad || blo[d] > ahi[d] + pad) {
-                continue;
-            }
-            let [x, y] = cut_apart(&patches[i], &patches[j]).map_err(|why| {
-                anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
-            })?;
-            patches[i] = x;
-            patches[j] = y;
+    let near = |x: &Solid, y: &Solid| {
+        let ((alo, ahi), (blo, bhi)) = (x.extent(), y.extent());
+        (0..3).all(|d| alo[d] <= bhi[d] + pad && blo[d] <= ahi[d] + pad)
+    };
+    let mut cut: Vec<Solid> = Vec::with_capacity(patches.len());
+    for (i, patch) in patches.iter().enumerate() {
+        let others: Vec<Solid> = patches
+            .iter()
+            .enumerate()
+            .filter(|&(j, other)| j != i && near(patch, other))
+            .map(|(_, other)| other.clone())
+            .collect();
+        if others.is_empty() {
+            cut.push(patch.clone());
+            continue;
         }
+        let (others, _) = workpiece_boolean::stitched(&others, size * 1e-6)?;
+        let [x, _] = cut_apart(patch, &others).map_err(|why| {
+            anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
+        })?;
+        if std::env::var("WP_DEBUG_MOVED").is_ok() {
+            eprintln!("CUT {} -> {}", patch.faces[0].name.as_deref().unwrap_or("?"), x.faces.len());
+        }
+        cut.push(x);
     }
+    let patches = cut;
     // The pieces one side of which the solid never passes.
     let holder = Holder::new(start);
     let places: Vec<_> = (0..=INSTANTS)
