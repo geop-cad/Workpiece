@@ -48,6 +48,17 @@ pub(crate) fn pull(surface: &NurbsSurface, uv: Point2, d: Point3) -> Point2 {
     )
 }
 
+/// Whether `surface` folds at `uv`: its two directions there, neither
+/// of them nothing, run along each other (as where a line turned about
+/// an axis is nearest it). A curve in space that crosses such a place
+/// runs away in (u, v) there, as fast as it likes: which way it goes in
+/// (u, v) is not told by the way it goes in space.
+fn folds(surface: &NurbsSurface, uv: Point2) -> bool {
+    let (_, su, sv) = surface.derivatives_at(uv.x, uv.y);
+    let (a, c) = (su.length_squared(), sv.length_squared());
+    a > c * 1e-12 && c > a * 1e-12 && su.cross(sv).length_squared() < a * c * 1e-6
+}
+
 /// Where on `surface` the point nearest to `p` is, near `guess`.
 pub(crate) fn foot(surface: &NurbsSurface, p: Point3, guess: Point2) -> (Point2, f64) {
     let (u, v) = surface.domain();
@@ -145,6 +156,21 @@ pub(crate) fn fit(
         let (uv, d) = walk(first[k + 1], first[k], nodes[k + 1].1);
         nodes[k] = (first[k], uv, d);
     }
+    // At a node where the surface folds and the curve runs away in
+    // (u, v) — many times faster than it goes from foot to foot there —
+    // the way on is that to the feet beside it: a cubic through it
+    // with the way it is given would swing far out past its neighbours.
+    let unfold = |nodes: &mut Vec<(f64, Point2, Point2)>| {
+        let n = nodes.len();
+        for i in 0..n {
+            let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
+            let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
+            if nodes[i].2.length() > chord.length() * 8.0 && folds(surface, nodes[i].1) {
+                nodes[i].2 = chord;
+            }
+        }
+    };
+    unfold(&mut nodes);
     let on = |uv: Point2| surface.point_at(uv.x, uv.y);
     let mut curve = hermite(&nodes)?;
     // A curve that is not quite on the surface has feet that the
@@ -257,6 +283,7 @@ pub(crate) fn fit(
         nodes.extend(more);
         nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
         follow(&mut nodes);
+        unfold(&mut nodes);
         curve = hermite(&nodes)?;
     }
     let mut off = 0.0_f64;
@@ -523,4 +550,58 @@ pub(crate) fn reparametrize(
         &corners(curve),
         target,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::FRAC_1_SQRT_2;
+
+    #[test]
+    fn a_curve_onto_where_a_surface_folds_stays_between_its_ends() {
+        // A quarter turn about the z axis of the line through (1, 0, 0)
+        // along y, from there out to (1, 1, 0): a flat sheet whose two
+        // directions run together along u = 0, where the line is
+        // nearest the axis (the unit circle).
+        let w = FRAC_1_SQRT_2;
+        let mut points = Vec::new();
+        for y in [0.0, 1.0] {
+            let p = Point3::new(1.0, y, 0.0);
+            points.extend([
+                p,
+                Point3::new(p.x - p.y, p.x + p.y, 0.0),
+                Point3::new(-p.y, p.x, 0.0),
+            ]);
+        }
+        let sheet = NurbsSurface::new(
+            1,
+            2,
+            vec![0.0, 0.0, 1.0, 1.0],
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+            3,
+            points,
+            Some(vec![1.0, w, 1.0, 1.0, w, 1.0]),
+        )
+        .expect("a sheet");
+        // From a point 1.2 out from the axis, straight to the unit
+        // circle, which it crosses: in (u, v) it runs away there.
+        let (a, b) = (
+            Point3::new(0.6, 1.2 * 0.75_f64.sqrt(), 0.0),
+            Point3::new(0.75_f64.sqrt(), 0.5, 0.0),
+        );
+        let line = Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, b], None).expect("a line");
+        let seed = foot(&sheet, a, Point2::new(0.5, 0.5)).0;
+        let made = project(&sheet, &line, (0.0, 1.0), (0.0, seed), 1e-9).expect("fitted");
+        let end = foot(&sheet, b, seed).0;
+        for k in 0..=1000 {
+            let t = f64::from(k) / 1000.0;
+            let uv = made.curve.point_at(t);
+            assert!(
+                (-1e-6..=1.0).contains(&uv.x) && uv.y >= end.y.min(seed.y) - 1e-6,
+                "at {t}: {uv} (from {seed} to {end})"
+            );
+            assert!(sheet.point_at(uv.x, uv.y).distance(line.point_at(t)) < 1e-6);
+        }
+    }
 }
