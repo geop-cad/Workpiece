@@ -381,11 +381,6 @@ impl Tracer<'_> {
             }
             let cur = *nodes.last().expect("never empty");
             if h < least {
-                if std::env::var("WP_DEBUG_TRACE").is_ok() {
-                    eprintln!("STUCK cur {:?} t {:?} a {:?} {:?} b {:?} {:?} lean {}", cur.p, cur.tangent, cur.a, self.a.domain(), cur.b, self.b.domain(), normal(self.a, cur.a).cross(normal(self.b, cur.b)).length());
-                    let (_, du, dv) = self.a.derivatives_at(cur.a.x, cur.a.y); eprintln!("   a du {du:?} dv {dv:?}");
-                    for g in goals { eprintln!("   goal {} {:?} r {} d {}", g.0, g.1, g.2, g.1.distance(cur.p)); }
-                }
                 return Some((nodes, Stop::Lost("it cannot be followed further")));
             }
             // No farther than the next vertex ahead: the step ends on it,
@@ -661,10 +656,6 @@ impl Tracer<'_> {
                         tangent: cur.tangent,
                     });
                     return Some((nodes, Stop::Vertex(id)));
-                }
-                if std::env::var("WP_DEBUG_TRACE").is_ok() {
-                    eprintln!("OUT cur {:?} next {:?} go {go} len {length} lean {}", cur.p, next.p, self.lean(&cur));
-                    for g in goals { eprintln!("   goal {} {:?} r {} d {}", g.0, g.1, g.2, g.1.distance(cur.p)); }
                 }
                 return Some((
                     nodes,

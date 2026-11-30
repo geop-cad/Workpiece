@@ -327,13 +327,20 @@ fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
     Err(refused)
 }
 
-/// The faces of `a` and of `b` (solids or sheets) cut into pieces
-/// where they meet — where they cross, and where an edge of one lies in
-/// a face of the other — every piece kept: of each, a sheet of its
-/// pieces, sharing the edges they are cut along. Nothing is thrown
-/// away; what to keep is for the caller to say (as of the pieces of a
-/// sheet that crosses itself, cut apart a patch at a time).
-pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
+/// The faces of `a` and of `b` (solids or sheets, either of which may
+/// cross itself) cut into pieces where they meet — where they cross,
+/// and where an edge of one lies in a face of the other — every piece
+/// kept: of each, a sheet of its pieces, sharing the edges they are cut
+/// along. Nothing is thrown away; what to keep is for the caller to say
+/// (as of the pieces of a sheet that crosses itself, cut apart a patch
+/// at a time).
+///
+/// Without `everywhere`, only the crossings that run from an edge of
+/// either are found: not those that close on themselves inside two
+/// faces, nor the points where faces touch and crossings branch, which
+/// are the long searches. That is for a caller that tells for itself
+/// whether a piece was left uncut.
+pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], Refusal> {
     let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
     let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -344,21 +351,18 @@ pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
         fuse.itself = true;
         let pad = a.tolerance() + b.tolerance();
         if fuse.data[0].bounds.meets(&fuse.data[1].bounds, pad) {
-            let t = std::time::Instant::now();
-            let mut lap = |what: &str| if std::env::var("WP_TIME").is_ok() { eprintln!("  {what} {:?}", t.elapsed()); };
             fuse.vertices_on_edges()?;
             fuse.edges_on_edges()?;
-            lap("edges");
             fuse.vertices_in_faces()?;
             fuse.edges_through_faces()?;
-            lap("through");
             fuse.walk_boundaries()?;
-            fuse.touching_points();
-            lap("touching");
+            if everywhere {
+                fuse.touching_points();
+            }
             fuse.faces_through_faces()?;
-            lap("faces");
-            fuse.closed_crossings()?;
-            lap("closed");
+            if everywhere {
+                fuse.closed_crossings()?;
+            }
         } else {
             fuse.walk_boundaries()?;
         }
@@ -372,7 +376,7 @@ pub fn cut_apart(a: &Solid, b: &Solid) -> Result<[Solid; 2], Refusal> {
     };
     let refused = match found(&a, &b) {
         Ok(made) => return Ok(back(made)),
-        Err(why) => { if std::env::var("WP_DEBUG_TRACE").is_ok() || std::env::var("WP_DEBUG_MOVED").is_ok() { eprintln!("APART widened: {why}"); } why }
+        Err(why) => why,
     };
     for times in WIDEST {
         let w = WIDER.map(|w| w * times);
@@ -632,7 +636,6 @@ impl<'a> Fuse<'a> {
 
     /// A vertex both solids have, at `p`.
     fn meeting(&mut self, p: Point3, r: f64) -> usize {
-        if std::env::var("WP_DEBUG_TRACE").is_ok() && p.distance(Point3::new(-0.40678, 0.07872, -0.59833)) < 1e-3 { eprintln!("MEETING16 {}", std::backtrace::Backtrace::force_capture()); }
         let id = self.vertex(p, r, 0);
         self.verts[id].of = [true; 2];
         self.touched = true;
@@ -1742,12 +1745,7 @@ impl<'a> Fuse<'a> {
                         first: (self.scale * 0.02).min(radius * 0.1),
                         ..tracer
                     };
-                    if std::env::var("WP_DEBUG_TRACE").is_ok() {
-                        eprintln!("FACES a {:?} b {:?}", face_a.name, face_b.name);
-                        for e in &self.solids[0].edges { let (x,y)=e.range; eprintln!("  A-edge {:?} {:?}..{:?}", e.name, e.curve.point_at(x), e.curve.point_at(y)); }
-                    }
                     let inside = |n: &Node| {
-                        if std::env::var("WP_DEBUG_TRACE").is_ok() { eprintln!("  in? {:?} a {:?} b {:?} {:?} {:?}", n.p, n.a, n.b, data_a.trim.holds(n.a), data_b.trim.holds(n.b)); }
                         data_a.trim.holds(n.a) != Some(false)
                             && data_b.trim.holds(n.b) != Some(false)
                     };
@@ -1767,11 +1765,6 @@ impl<'a> Fuse<'a> {
                             continue;
                         }
                         Stop::Lost(why) => {
-                            if std::env::var("WP_DEBUG_TRACE").is_ok() {
-                                eprintln!("LOST at {:?} across {} tangent {:?} nodes {} last {:?} tol {}", at, across.length(), tangent, nodes.len(), nodes.last().map(|n| n.p), self.verts[v].tol);
-                                eprintln!("  fa={fa} fb={fb} na={} A {:?}\n  B {:?}", self.solids[0].faces.len(), self.vertices_of(fa).iter().map(|&v| (v, self.verts[v].point)).collect::<Vec<_>>(), self.vertices_of(fb).iter().map(|&v| (v, self.verts[v].point)).collect::<Vec<_>>());
-                                for (k, w) in self.works.iter().enumerate() { if self.vertices_of(k).contains(&v) { eprintln!("  v in work {k} {:?}", self.solids[w.solid].faces[w.face].name); } }
-                            }
                             return Err(degenerate(format!(
                                 "where {} and {} cross: {why}",
                                 face_a.name.as_deref().unwrap_or("a face"),
@@ -1867,11 +1860,6 @@ impl<'a> Fuse<'a> {
                 // run on smoothly into each other: beside a fold.)
                 if self.smooth(fa, fb) && !self.itself {
                     continue;
-                }
-                if std::env::var("WP_DEBUG_TRACE").is_ok() && self.solids[0].faces[fa].name.as_deref() == Some("swept/t0s0/face") && self.solids[1].faces[fb-na].name.as_deref() == Some("ball/side/e0") {
-                    eprintln!("PAIR A verts: {:?}", of[fa].iter().map(|&v| (v, self.verts[v].point)).collect::<Vec<_>>());
-                    eprintln!("PAIR B verts: {:?}", of[fb].iter().map(|&v| (v, self.verts[v].point)).collect::<Vec<_>>());
-                    for (k, v) in self.verts.iter().enumerate() { if v.point.distance(Point3::new(-0.4182,0.0512,-0.5638)) < 1e-3 { eprintln!("NEAR vert {k} {:?}", v.point); } }
                 }
                 let both: Vec<usize> = of[fa].intersection(&of[fb]).copied().collect();
                 for v in both {
@@ -1987,7 +1975,6 @@ impl<'a> Fuse<'a> {
                         continue;
                     }
                     let v = self.meeting(p, tol);
-                    if std::env::var("WP_DEBUG_TRACE").is_ok() { eprintln!("TOUCHPT {v} {p:?} {:?} {:?} lean {}", face_a.name, face_b.name, normal(&face_a.surface, ua).cross(normal(&face_b.surface, ub)).length()); }
                     if !self.vertices_of(fa).contains(&v) {
                         self.inner[fa].push((v, ua));
                     }

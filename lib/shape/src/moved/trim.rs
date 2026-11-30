@@ -66,7 +66,6 @@ pub(super) fn trimmed(
                 // parameters.)
                 let (x, y) = c.curve.domain();
                 for (s, t) in folds::unfolded_stretches(face, pcurve, twist, size) {
-                    if std::env::var("WP_DEBUG_MOVED").is_ok() { eprintln!("STRETCH piece {:?}..{:?} dom {:?} cdom {:?} stretch {s}..{t} at {:?}..{:?}", piece.point_at(a), piece.point_at(b), (a,b), (x,y), c.curve.point_at(s), c.curve.point_at(t)); }
                     if (t - s) <= (y - x) * 1e-9 {
                         continue;
                     }
@@ -144,9 +143,38 @@ pub(super) fn trimmed(
             });
         }
     }
-    // Cut where they meet: each against all the others near it at
-    // once, sewn into one sheet, so that where it crosses two of them
-    // that meet along an edge, the curves run on into each other there.
+    // Cut where they meet — first where the crossings run from edges
+    // only, then, should a piece then not be wholly in or out, also
+    // where they close on themselves away from every edge.
+    let holder = Holder::new(start);
+    let places: Vec<_> = (0..=INSTANTS)
+        .map(|k| motion.from_start(k as f64 / INSTANTS as f64).inverse())
+        .collect();
+    let (lo, hi) = start.extent();
+    let passed = |p: Point3| {
+        places.iter().any(|back| {
+            let q = back.of(p);
+            (0..3).all(|d| q[d] > lo[d] && q[d] < hi[d]) && holder.holds(q) == Some(true)
+        })
+    };
+    let mut refused = None;
+    for everywhere in [false, true] {
+        let made = cut_all(&patches, size, everywhere)
+            .and_then(|pieces| bounding(&pieces, &passed, size))
+            .and_then(|kept| crate::surface::knitted(&kept, id));
+        match made {
+            Ok(made) => return Ok(made),
+            Err(why) => refused = Some(why),
+        }
+    }
+    Err(refused.context("nothing was cut")?)
+}
+
+/// `patches` cut where they meet: each against all the others near it
+/// at once, sewn into one sheet, so that where it crosses two of them
+/// that meet along an edge, the curves run on into each other there.
+/// With `everywhere`, crossings no edge reaches are looked for too.
+fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec<Solid>> {
     let pad = size * 1e-7;
     let near = |x: &Solid, y: &Solid| {
         let ((alo, ahi), (blo, bhi)) = (x.extent(), y.extent());
@@ -164,84 +192,46 @@ pub(super) fn trimmed(
             cut.push(patch.clone());
             continue;
         }
-        let clock = std::time::Instant::now();
-        let n_others = others.len();
         let (others, _) = workpiece_boolean::stitched(&others, size * 1e-6)?;
-        let [x, _] = cut_apart(patch, &others).map_err(|why| {
+        let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {
             anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
         })?;
-        if std::env::var("WP_DEBUG_MOVED").is_ok() {
-            eprintln!("CUT {} -> {} against {n_others} in {:?}", patch.faces[0].name.as_deref().unwrap_or("?"), x.faces.len(), clock.elapsed());
-        }
-        cut.push(x);
+        cut.push(pieces);
     }
-    let patches = cut;
-    // The pieces one side of which the solid never passes.
-    let holder = Holder::new(start);
-    let places: Vec<_> = (0..=INSTANTS)
-        .map(|k| motion.from_start(k as f64 / INSTANTS as f64).inverse())
-        .collect();
-    let (lo, hi) = start.extent();
-    let passed = |p: Point3| {
-        places.iter().any(|back| {
-            let q = back.of(p);
-            (0..3).all(|d| q[d] > lo[d] && q[d] < hi[d]) && holder.holds(q) == Some(true)
-        })
-    };
+    Ok(cut)
+}
+
+/// Of the pieces of `patches`, those one side of which the solid never
+/// passes (`passed` says whether it does a point), each a sheet of its
+/// own. Refused if a piece is not wholly one or the other: asked at
+/// several places, it answers both ways.
+fn bounding(
+    patches: &[Solid],
+    passed: &dyn Fn(Point3) -> bool,
+    size: f64,
+) -> anyhow::Result<Vec<Solid>> {
     let off = size * 1e-6;
-    let mut bounding: Vec<Solid> = Vec::new();
-    for patch in &patches {
-        for f in 0..patch.faces.len() {
-            let face = &patch.faces[f];
-            let Some((p, normal)) = inner_point(patch, face) else {
-                continue;
-            };
-            if !passed(p + normal * off) || !passed(p - normal * off) {
-                bounding.push(crate::surface::faces_of(patch, &[f]));
+    let mut kept: Vec<Solid> = Vec::new();
+    for patch in patches {
+        for (f, face) in patch.faces.iter().enumerate() {
+            let mut bounds = None;
+            for (p, normal) in inner_points(patch, face) {
+                let here = !passed(p + normal * off) || !passed(p - normal * off);
+                ensure!(
+                    *bounds.get_or_insert(here) == here,
+                    "a piece of the swept sheet is not cut where it crosses itself (near {p})"
+                );
             }
-        }
-    }
-    if std::env::var("WP_DEBUG_MOVED").is_ok() {
-        let total: usize = patches.iter().map(|p| p.faces.len()).sum();
-        eprintln!(
-            "TRIMDBG kept contour {} patches {} pieces {} bounding {}",
-            kept.len(),
-            patches.len(),
-            total,
-            bounding.len()
-        );
-        for (k, b) in bounding.iter().enumerate() {
-            let f = &b.faces[0];
-            let (p, _) = inner_point(b, f).unwrap_or((Point3::ZERO, Point3::ZERO));
-            eprintln!("  kept {k} {:?} at {p:?}", f.name);
-        }
-        if let Ok((all, closed)) = workpiece_boolean::stitched(&bounding, size * 1e-6) {
-            let mut times = vec![0; all.edges.len()];
-            for step in all.faces.iter().flat_map(|f| f.loops.iter().flatten()) {
-                if let Walk::Edge { edge, .. } = step.walk {
-                    times[edge] += 1;
-                }
-            }
-            eprintln!("  closed {closed}");
-            for (e, t) in times.iter().enumerate() {
-                if *t != 2 {
-                    let ed = &all.edges[e];
-                    let (a, b) = ed.range;
-                    eprintln!(
-                        "  free({t}) {:?} .. {:?} {:?}",
-                        ed.curve.point_at(a),
-                        ed.curve.point_at(b),
-                        ed.name
-                    );
-                }
+            if bounds == Some(true) {
+                kept.push(crate::surface::faces_of(patch, &[f]));
             }
         }
     }
     ensure!(
-        !bounding.is_empty(),
+        !kept.is_empty(),
         "nothing of the swept sheet bounds what the solid passes through"
     );
-    crate::surface::knitted(&bounding, id)
+    Ok(kept)
 }
 
 /// Into how many pieces a motion is cut so that none comes back over
@@ -294,34 +284,52 @@ fn placed(curve: &Curve3, to: &dyn Fn(Point3) -> Point3) -> anyhow::Result<Curve
     )?)
 }
 
-/// A point well inside `face` (of `sheet`), with its normal there: the
-/// point of a grid over its (u, v) inside its loops farthest from them.
-fn inner_point(sheet: &Solid, face: &Face) -> Option<(Point3, Point3)> {
+/// Points well inside `face` (of `sheet`), each with its normal there:
+/// of a grid over its (u, v), the point inside its loops farthest from
+/// them, then of those at least a third as far, each farthest from the
+/// ones taken — a few, spread over it.
+fn inner_points(sheet: &Solid, face: &Face) -> Vec<(Point3, Point3)> {
     let loops = outline(sheet, face);
     let ((u0, u1), (v0, v1)) = face.surface.domain();
     let (su, sv) = (1.0 / (u1 - u0), 1.0 / (v1 - v0));
-    let mut best: Option<(f64, Point2)> = None;
+    let apart = |p: Point2, q: Point2| Point2::new((q.x - p.x) * su, (q.y - p.y) * sv).length();
+    let mut inside: Vec<(f64, Point2)> = Vec::new();
     for i in 1..48 {
         for j in 1..48 {
             let uv = Point2::new(
                 u0 + (u1 - u0) * f64::from(i) / 48.0,
                 v0 + (v1 - v0) * f64::from(j) / 48.0,
             );
-            if !within(&loops, uv) {
-                continue;
-            }
-            let near = loops
-                .iter()
-                .flatten()
-                .map(|q| Point2::new((q.x - uv.x) * su, (q.y - uv.y) * sv).length())
-                .fold(f64::MAX, f64::min);
-            if best.is_none_or(|(d, _)| near > d) {
-                best = Some((near, uv));
+            if within(&loops, uv) {
+                let clear = loops
+                    .iter()
+                    .flatten()
+                    .map(|q| apart(uv, *q))
+                    .fold(f64::MAX, f64::min);
+                inside.push((clear, uv));
             }
         }
     }
-    let (_, uv) = best?;
-    let (p, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
-    let normal = du.cross(dv).try_normalize()?;
-    Some((p, normal))
+    let Some(&(most, first)) = inside.iter().max_by(|x, y| x.0.total_cmp(&y.0)) else {
+        return Vec::new();
+    };
+    inside.retain(|x| x.0 >= most / 3.0);
+    let mut taken = vec![first];
+    while taken.len() < 5 {
+        let next = inside
+            .iter()
+            .map(|x| (taken.iter().map(|t| apart(*t, x.1)).fold(f64::MAX, f64::min), x.1))
+            .max_by(|x, y| x.0.total_cmp(&y.0));
+        match next {
+            Some((far, uv)) if far > 0.0 => taken.push(uv),
+            _ => break,
+        }
+    }
+    taken
+        .into_iter()
+        .filter_map(|uv| {
+            let (p, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+            Some((p, du.cross(dv).try_normalize()?))
+        })
+        .collect()
 }

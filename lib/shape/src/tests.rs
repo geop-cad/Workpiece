@@ -1197,7 +1197,7 @@ fn a_sweep_whose_contour_runs_along_a_hollow_edge_is_refused() -> anyhow::Result
 
 #[test]
 fn zz_tight_helix() -> anyhow::Result<()> {
-    use crate::moved::{Motion, passed};
+    use crate::moved::{Motion, passed_trimmed as passed};
     let ball = turned(
         "ball",
         (0.0, -2.0),
