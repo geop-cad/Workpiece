@@ -50,9 +50,16 @@
 //!   told just beside it; where it runs through a pole (a cone's point,
 //!   a ball's), from which way it comes.
 //!
-//! What is not made, and refused: a motion that does not keep its
-//! contour still on the solid (a tumble: two turns about skew axes);
-//! a contour that cannot be followed across a face, or does not close;
+//! Under any other motion — a tumble (two turns about skew axes at
+//! once), a roll (a turn and a slide square to it), a turn seen from a
+//! frame that turns too, any of them at rates that change ([`Law`]) —
+//! the contour moves across the solid as it goes. The solid's points
+//! move at each instant by the twist [`Motion::twist_at`] gives, and a
+//! solid of flat faces is swept as the `general` module says; one with
+//! curved faces is refused, its moving contour not yet followed.
+//!
+//! What is not made, and refused: a contour that cannot be followed
+//! across a face, or does not close;
 //! a flat face that leads in more than one part. Nor is it checked
 //! that the sheet does not run into itself or the solid — a motion that
 //! comes back over where the solid has been, a sheet that folds where
@@ -68,6 +75,8 @@ use workpiece_boolean::model::{Face, Walk};
 use workpiece_boolean::{Op, Solid, combine};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
+
+mod general;
 
 /// A rigid placement: a turn, given by where it takes the three axes,
 /// and then a shift.
@@ -440,10 +449,10 @@ pub fn passed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> 
     }
     let first = motion.place(0.0);
     let start = tool.moved(&|p| first.of(p))?;
-    let twist = motion.steady().context(
-        "only a slide, a turn or a screw is swept so far: under this motion the solid's contour \
-         moves across it",
-    )?;
+    let Some(twist) = motion.steady() else {
+        // (Its contour moves across it.)
+        return general::passed(&start, motion, id);
+    };
     let size = reach(&start, motion);
     let contour = contour(&start, &twist, size)?;
     if contour.all.is_empty() {
@@ -853,8 +862,18 @@ impl Leading<'_> {
     /// from the step.
     fn beside_by(&self, step: &workpiece_boolean::model::Use, t: f64, by: f64) -> f64 {
         let ((u0, u1), (v0, v1)) = self.face.surface.domain();
+        let reach = (u1 - u0).max(v1 - v0) * by;
         let uv = step.pcurve.point_at(t);
-        self.at(uv + self.inward(step, t) * ((u1 - u0).max(v1 - v0) * by))
+        let beside = uv + self.inward(step, t) * reach;
+        // (Where the step ends at a pole, just beside its end is the
+        // pole, where the face has no normal: a hair along the step.)
+        let (_, du, dv) = self.face.surface.derivatives_at(beside.x, beside.y);
+        if du.cross(dv).length() > 1e-9 * du.length_squared().max(dv.length_squared()) {
+            return self.at(beside);
+        }
+        let (a, b) = step.pcurve.domain();
+        let t = t + ((a + b) / 2.0 - t) * 1e-6;
+        self.at(step.pcurve.point_at(t) + self.inward(step, t) * reach)
     }
 
     /// The way into the face, in (u, v), from the place at `t` of the
@@ -1374,31 +1393,47 @@ fn follow(
     let surface = &leading.face.surface;
     let point = |uv: Point2| surface.point_at(uv.x, uv.y);
     for _ in 0..200_000 {
-        // A step along, the way taken at the middle of it.
-        let middle = way(leading, here + d * 0.5, step).context("the contour runs into a point")?;
-        let middle = if middle.dot(d) < 0.0 { -middle } else { middle };
-        let next = leading.settled(here + middle);
-        // An end within reach of it: the contour ends there.
-        let p = point(next);
-        // (Of ends at one place — where seams cross — the one it comes
-        // to in (u, v).)
-        // (An end where it started — on a seam's other side — only once
-        // it has gone away from there.)
+        // A step along, the way taken at the middle of it; shorter where
+        // a whole one would leave the face with no end near (beside a
+        // pole, where a step in space is a long one in (u, v)).
+        let mut short = 1.0;
+        let (middle, next, p, reached) = loop {
+            let Some(middle) = way(leading, here + d * (0.5 * short), step * short) else {
+                ensure!(short >= 1e-6, "the contour runs into a point");
+                short /= 2.0;
+                continue;
+            };
+            let middle = if middle.dot(d) < 0.0 { -middle } else { middle };
+            let next = leading.settled(here + middle);
+            // An end within reach of it: the contour ends there.
+            let p = point(next);
+            // (Of ends at one place — where seams cross — the one it
+            // comes to in (u, v).)
+            // (An end where it started — on a seam's other side — only
+            // once it has gone away from there.)
+            let far = far.max(p.distance(ends[from].point));
+            let reached = others
+                .iter()
+                .copied()
+                .filter(|&m| ends[m].point.distance(p) <= step * 1.5)
+                .filter(|&m| {
+                    far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 3.0
+                })
+                .min_by(|a, b| {
+                    let off = |m: usize| (ends[m].point.distance(p), ends[m].uv.distance(next));
+                    let (x, y) = (off(*a), off(*b));
+                    if (x.0 - y.0).abs() <= step * 1e-6 {
+                        x.1.total_cmp(&y.1)
+                    } else {
+                        x.0.total_cmp(&y.0)
+                    }
+                });
+            if within(outline, next) || reached.is_some() || short < 1e-6 {
+                break (middle, next, p, reached);
+            }
+            short /= 2.0;
+        };
         far = far.max(p.distance(ends[from].point));
-        let reached = others
-            .iter()
-            .copied()
-            .filter(|&m| ends[m].point.distance(p) <= step * 1.5)
-            .filter(|&m| far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 3.0)
-            .min_by(|a, b| {
-                let off = |m: usize| (ends[m].point.distance(p), ends[m].uv.distance(next));
-                let (x, y) = (off(*a), off(*b));
-                if (x.0 - y.0).abs() <= step * 1e-6 {
-                    x.1.total_cmp(&y.1)
-                } else {
-                    x.0.total_cmp(&y.0)
-                }
-            });
         let gone = !within(outline, next);
         if let Some(m) = reached.filter(|_| gone || track.len() > 1) {
             track.push(ends[m].uv);
@@ -1728,12 +1763,73 @@ mod tests {
     }
 
     #[test]
-    fn a_tumble_is_refused() {
-        let tumble = Motion::Both(
-            Box::new(Motion::turn(Point3::ZERO, Point3::X, 0.0, 1.0)),
-            Box::new(Motion::turn(Point3::Y, Point3::Z, 0.0, 1.0)),
+    fn a_box_slid_two_ways_at_once_is_swept_as_by_its_contour_moving() -> anyhow::Result<()> {
+        // Two slides at once are one, but not one the sweep knows for
+        // steady: it is swept as under any motion, and comes to the
+        // same as the slide.
+        let by = Point3::new(2.0, 1.0, 0.5);
+        let two = Motion::Both(
+            Box::new(Motion::Slide {
+                by: Point3::new(2.0, 0.0, 0.5),
+            }),
+            Box::new(Motion::Sliding {
+                way: Point3::Y,
+                distance: Law::steady(0.0, 1.0),
+            }),
         );
-        assert!(passed(&bar(), &tumble, "tumbled").is_err());
+        assert!(two.steady().is_none());
+        let made = passed(&bar(), &two, "slid")?;
+        close(&made, 1.0 + by.x + by.y + by.z, 1e-12);
+        Ok(())
+    }
+
+    #[test]
+    fn a_square_carried_round_on_a_planet_sweeps_a_ring_with_trochoids() -> anyhow::Result<()> {
+        // The square of side 2 about (5, 0), from z = 0 to 2, turned by
+        // -3t about its centre and carried by t about the z axis, t all
+        // the way round: it ends where it started, and the motion is
+        // taken round. Three kernels of brep-bench agree on its volume
+        // to 5e-9.
+        let square = block(
+            "square",
+            Point3::new(4.0, -1.0, 0.0),
+            [Point3::X, Point3::Y, Point3::Z],
+            [2.0, 2.0, 2.0],
+        )?;
+        let planet = Motion::Both(
+            Box::new(Motion::turn(
+                Point3::new(5.0, 0.0, 0.0),
+                Point3::Z,
+                0.0,
+                -3.0 * TAU,
+            )),
+            Box::new(Motion::turn(Point3::ZERO, Point3::Z, 0.0, TAU)),
+        );
+        close(
+            &passed(&square, &planet, "carried")?,
+            155.336_677_534_3,
+            1e-8,
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_ball_slid_with_its_contour_passing_by_a_pole_is_a_capsule() -> anyhow::Result<()> {
+        // Its poles tipped so that the contour, the great circle square
+        // to the slide, passes a hair from one: followed past it.
+        let tip = Place::turning(
+            Point3::new(5.0, 0.0, 0.0),
+            Point3::new(1.0, 2.0, 3.0).normalize(),
+            1.0,
+        );
+        let ball = ball().moved(&|p| tip.of(p))?;
+        let by = Point3::new(25.0, 15.7, 0.0);
+        close(
+            &passed(&ball, &Motion::Slide { by }, "slid")?,
+            4.0 / 3.0 * PI + PI * by.length(),
+            1e-8,
+        );
+        Ok(())
     }
 }
 
