@@ -490,6 +490,7 @@ pub fn export(
 }
 
 /// A surface another system has a name for.
+#[derive(Clone, Copy)]
 enum Known {
     /// A plane through `at` across `normal`.
     Plane {
@@ -781,9 +782,82 @@ fn unwound(
     (nearest(best) > nearest(axis)).then(|| (best, best.any_orthonormal_vector()))
 }
 
-/// What `surface` is, if it is a plane, a cylinder, a cone or a sphere:
-/// told from places all over it and its normals there.
+/// What `surface` is, if it is a plane, a cylinder, a cone, a sphere
+/// or a torus: told from places all over it and its normals there, and
+/// then looked at in every piece of it between its knots. A surface
+/// that is one of them nearly all over but not in a narrow stretch (a
+/// round that rolls along a ring and, near its end, onto a face beside
+/// the ring's) is not: written as one, its edges there would be off it.
 fn known(surface: &NurbsSurface) -> Option<Known> {
+    let known = looked(surface)?;
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let (ku, kv) = surface.knots();
+    // Each piece's ends and middle, both ways.
+    let places = |knots: &[f64], lo: f64, hi: f64| -> Vec<f64> {
+        let mut at: Vec<f64> = vec![lo];
+        for k in knots
+            .windows(2)
+            .filter(|k| k[1] > k[0] && k[0] >= lo && k[1] <= hi)
+        {
+            at.extend([(k[0] + k[1]) / 2.0, k[1]]);
+        }
+        at.push(hi);
+        at.dedup();
+        at
+    };
+    let (us, vs) = (places(ku, u0, u1), places(kv, v0, v1));
+    // (So many that it would take long: every so many of them.)
+    let most = 40_000;
+    let every = (us.len() * vs.len()).div_ceil(most).max(1);
+    let (lo, hi) = (surface.point_at(u0, v0), surface.point_at(u1, v1));
+    let size = (0..=4)
+        .flat_map(|i| (0..=4).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            surface.point_at(
+                u0 + (u1 - u0) * f64::from(i) / 4.0,
+                v0 + (v1 - v0) * f64::from(j) / 4.0,
+            )
+        })
+        .map(|p| p.distance(lo).max(p.distance(hi)))
+        .fold(0.0, f64::max);
+    // (As closely as a surface fitted to one of them comes to it.)
+    let within = size * 1e-7;
+    let off = |p: Point3| -> f64 {
+        match known {
+            Known::Plane { at, normal, .. } => (p - at).dot(normal).abs(),
+            Known::Round {
+                at,
+                axis,
+                radius,
+                slope,
+                ..
+            } => {
+                let d = p - at;
+                let high = d.dot(axis);
+                (d.reject_from_normalized(axis).length() - (radius + slope * high)).abs()
+            }
+            Known::Ball { at, radius, .. } => (p.distance(at) - radius).abs(),
+            Known::Ring {
+                at,
+                axis,
+                major,
+                minor,
+                ..
+            } => {
+                let d = p - at;
+                let high = d.dot(axis);
+                (libm::hypot(d.reject_from_normalized(axis).length() - major, high) - minor).abs()
+            }
+        }
+    };
+    let all = us.iter().flat_map(|u| vs.iter().map(move |v| (*u, *v)));
+    all.step_by(every)
+        .all(|(u, v)| off(surface.point_at(u, v)) <= within)
+        .then_some(known)
+}
+
+/// [`known`], from the places it is told from.
+fn looked(surface: &NurbsSurface) -> Option<Known> {
     let ((u0, u1), (v0, v1)) = surface.domain();
     let mut seen = Vec::new();
     for i in 0..5 {
@@ -992,4 +1066,46 @@ fn known(surface: &NurbsSurface) -> Option<Known> {
         slope,
         inward: out(p0).dot(n0) < 0.0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_surface_that_leaves_a_cylinder_near_its_end_is_written_as_the_spline_it_is()
+    -> anyhow::Result<()> {
+        // A quarter of a cylinder of radius 2, 10 long, straight along
+        // v in two pieces: up to 9.7 and on to 10. Moved out by a
+        // thousandth at its end, it leaves the cylinder only in the
+        // last piece, past every place it is first told from.
+        let w = std::f64::consts::FRAC_1_SQRT_2;
+        let quarter = |out: f64| -> anyhow::Result<NurbsSurface> {
+            let mut points = Vec::new();
+            let mut weights = Vec::new();
+            for (x, y, weight) in [(2.0, 0.0, 1.0), (2.0, 2.0, w), (0.0, 2.0, 1.0)] {
+                for (z, grow) in [(0.0, 1.0), (9.7, 1.0), (10.0, 1.0 + out)] {
+                    points.push(Point3::new(x * grow, y * grow, z));
+                    weights.push(weight);
+                }
+            }
+            Ok(NurbsSurface::new(
+                2,
+                1,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![0.0, 0.0, 0.97, 1.0, 1.0],
+                3,
+                3,
+                points,
+                Some(weights),
+            )?)
+        };
+        assert!(matches!(
+            known(&quarter(0.0)?),
+            Some(Known::Round { slope: 0.0, .. })
+        ));
+        assert!(looked(&quarter(5e-4)?).is_some());
+        assert!(known(&quarter(5e-4)?).is_none());
+        Ok(())
+    }
 }
