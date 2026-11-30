@@ -159,6 +159,7 @@ fn growing(from: f64, to: f64) -> BlendShape {
         until: (from != to).then_some(to),
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     }
 }
 

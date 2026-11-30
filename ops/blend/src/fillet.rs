@@ -40,6 +40,11 @@ fn first_corner(
         .next()
 }
 
+/// The serde default of a round's second distance: one.
+fn one() -> Measure {
+    Measure::new(1.0)
+}
+
 /// The serde default of the `tangent` arguments: on.
 fn yes() -> bool {
     true
@@ -107,6 +112,22 @@ pub struct FilletArgs {
     /// The size: a radius, a width or a distance.
     #[arg(label_by = "self.by.label()")]
     pub size: Measure,
+    /// Whether, measured by distance, it reaches another distance
+    /// across the second face: a round of two distances, the circular
+    /// round stretched across the faces (between faces square to each
+    /// other, a quarter of an ellipse).
+    #[serde(default)]
+    #[arg(
+        label = "Distances",
+        options = "Equal|Two",
+        icons = "chamfer-equal|chamfer-two",
+        when = "self.by == By::Distance"
+    )]
+    pub two: bool,
+    /// The distance across the second face, with `two`.
+    #[serde(default = "one")]
+    #[arg(when = "self.by == By::Distance && self.two")]
+    pub second: Measure,
     /// How the round runs from one face to the other.
     #[arg(choice)]
     pub section: Section,
@@ -130,6 +151,8 @@ impl Default for FilletArgs {
             tangent: true,
             by: By::Radius,
             size: Measure::new(1.0),
+            two: false,
+            second: one(),
             section: Section::Circular,
             rho: Measure::new(0.5),
             mitered: false,
@@ -176,12 +199,18 @@ impl Operation for Fillet {
             Section::Conic => (*builder).measure(&args.rho, "the conic's rho")?,
             _ => 0.5,
         };
+        let second = if args.by == By::Distance && args.two {
+            Some((*builder).measure(&args.second, "the distance across the second face")?)
+        } else {
+            None
+        };
         let shape = Shape::Fillet {
             by: args.by,
             size,
             until: None,
             section: args.section,
             rho,
+            second,
         };
         let topo = &builder.tracked().topo;
         let blended = blend::blend(

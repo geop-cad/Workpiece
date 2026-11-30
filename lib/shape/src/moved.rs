@@ -5,6 +5,9 @@
 //! along a line, turned about an axis, screwed along one (turned and
 //! risen at once), or one motion seen from a frame that another moves.
 //!
+//! A solid moved by one motion after another — a machine tool's program
+//! — passes through what it does over each ([`program`]).
+//!
 //! What the solid passes through is bounded by three things: the part
 //! of its surface that trails where it starts, the part that leads
 //! where it stops, and between them the sheet its *contour* sweeps. At
@@ -55,12 +58,19 @@
 //! a contour that cannot be followed across a face, or does not close;
 //! a flat face that leads in more than one part; for a solid sewn
 //! whole, a contour along a hollow edge, whose sheet is inside what the
-//! solid passes through. Nor is it checked that the sheet does not run
-//! into itself or the solid — a motion that comes back over where the
-//! solid has been, a sheet that folds where the solid turns tighter
-//! than it is wide (which [`folded`] tells), a solid hollow enough that
+//! solid passes through; curves of the contour that cross (a ring slid
+//! square to its axis: its top and bottom circles and two of its
+//! meridians), or a contour that runs through a turn's axis, where
+//! nothing moves — what they sweep runs back into itself. Nor is it
+//! checked that the sheet does not run into itself or the solid — a
+//! motion that comes back over where the solid has been, a sheet that
+//! folds where the solid turns tighter than it is wide (which
+//! [`folded`] tells), a solid hollow enough that
 //! what one part of it sweeps passes through another — which the
 //! motion has to be short enough for, and the solid round enough.
+
+pub mod program;
+pub use program::{cut_in_turn, passed_in_turn};
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -300,6 +310,12 @@ pub fn passed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> 
     )?;
     let size = reach(&start, motion);
     let contour = contour(&start, &twist, size)?;
+    if let Some(p) = contour.across_axis {
+        bail!(
+            "the contour runs across the axis the solid is turned about (at {p}): what it sweeps \
+             folds back through itself there, and is not trimmed"
+        );
+    }
     if contour.all.is_empty() {
         // It moves along itself everywhere: a solid turned about an
         // axis it is round about.
@@ -700,8 +716,16 @@ impl Leading<'_> {
     /// `n · v` just inside the face from the place at `t` of the
     /// step `step` of a loop of it: what tells which way it leads by
     /// an edge along which it moves along itself.
+    /// (Where it is nothing on the edge itself — the face moves along
+    /// itself there — it grows from nothing away from the edge, and the
+    /// slower the nearer another curve of the contour or a pole is: it
+    /// is asked a ten-thousandth of the face's size in, scaled back.)
     fn beside(&self, step: &workpiece_boolean::model::Use, t: f64) -> f64 {
-        self.beside_by(step, t, 1e-7)
+        if self.at(step.pcurve.point_at(t)).abs() <= LEADS * 1e-3 {
+            self.beside_by(step, t, 1e-4) * 1e3
+        } else {
+            self.beside_by(step, t, 1e-7)
+        }
     }
 
     /// As [`Leading::beside`], `by` (a share of the face's (u, v)) in
@@ -806,6 +830,9 @@ struct Contour {
     /// leading (and its ends): what the pieces of faces are cut at,
     /// so that their edges are the same as those of what is swept.
     cuts: BTreeMap<usize, Vec<f64>>,
+    /// Where the contour runs across a turn's axis, if it does: there
+    /// what it sweeps folds back through itself (see [`contour`]).
+    across_axis: Option<Point3>,
 }
 
 /// The contour of `solid` under `twist` (see [`Contour`]); `size` is
@@ -837,6 +864,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         ends: Vec::new(),
         crossings: Vec::new(),
         cuts: BTreeMap::new(),
+        across_axis: None,
     };
     // How each face leads, over a grid of its (u, v) inside it.
     for (f, face) in solid.faces.iter().enumerate() {
@@ -880,9 +908,16 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         // Where each use starts or stops leading along the edge.
         let mut cuts = vec![a, b];
         for (f, step) in by {
+            // (A face that moves along itself all over starts and stops
+            // leading nowhere along it.)
+            if out.along[*f] {
+                continue;
+            }
             let on = |t: f64| leading[*f].at(step.pcurve.point_at(t));
             let side = |t: f64| leading[*f].beside(step, t);
-            cuts.extend(changes(&side, &on, edge.curve.knots(), (a, b)));
+            let mut found = changes(&side, &on, edge.curve.knots(), (a, b));
+            unhaired(&mut found, &on, (a, b), false);
+            cuts.extend(found);
         }
         cuts.sort_by(f64::total_cmp);
         cuts.dedup_by(|x, y| (*x - *y).abs() <= (b - a) * 1e-9);
@@ -893,7 +928,9 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         // The stretches where something leads, joined: by each use,
         // where its face leads; across the edge, where one side does
         // and the other not.
-        let leads_at = |k: usize, t: f64| leading[by[k].0].beside(by[k].1, t) > LEADS;
+        // (A face that moves along itself all over leads nowhere.)
+        let leads_at =
+            |k: usize, t: f64| !out.along[by[k].0] && leading[by[k].0].beside(by[k].1, t) > LEADS;
         let stretches = |on: &dyn Fn(f64) -> bool| -> Vec<(f64, f64)> {
             let mut runs: Vec<(f64, f64)> = Vec::new();
             let mut open = false;
@@ -927,6 +964,11 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
     // Where each face starts or stops leading, walking around it.
     let mut ends: Vec<End> = Vec::new();
     for (f, face) in solid.faces.iter().enumerate() {
+        // (One that moves along itself all over starts and stops
+        // leading nowhere.)
+        if out.along[f] {
+            continue;
+        }
         for (lp, walk) in face.loops.iter().enumerate() {
             // Its stretches one after another: whether it leads along
             // each, and where each starts.
@@ -964,6 +1006,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                 };
                 let (lo, hi) = (a.min(b), a.max(b));
                 let mut cuts = changes(&g, &on, knots, (lo, hi));
+                unhaired(&mut cuts, &on, (lo, hi), pole);
                 if a > b {
                     cuts.reverse();
                 }
@@ -1084,6 +1127,46 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
             ends: [k, last],
         });
     }
+    // (Where the contour runs across a point the motion leaves where
+    // it is — across a turn's axis — what it sweeps pinches to that
+    // point, and the part of it beyond sweeps back the other way,
+    // through what the rest sweeps. Where it only touches the axis and
+    // turns back, the points beside move the same way, and nothing
+    // folds.)
+    for c in &out.all {
+        let (a, b) = c.domain();
+        let speed = |t: f64| twist.velocity(c.point_at(t)).length();
+        let at = |k: usize| a + (b - a) * k as f64 / 256.0;
+        let slowest = (0..=256)
+            .min_by(|x, y| speed(at(*x)).total_cmp(&speed(at(*y))))
+            .unwrap_or(0);
+        let (mut lo, mut hi) = (at(slowest.saturating_sub(1)), at((slowest + 1).min(256)));
+        for _ in 0..100 {
+            let (x, y) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            if speed(x) < speed(y) {
+                hi = y;
+            } else {
+                lo = x;
+            }
+        }
+        // (Through it, not to it: a contour that ends on the axis — a
+        // corner of the solid there — sweeps to that point and back no
+        // further.)
+        let t = (lo + hi) / 2.0;
+        let p = c.point_at(t);
+        let inside = t - a > (b - a) * 1e-6 && b - t > (b - a) * 1e-6;
+        if !inside || twist.velocity(p).length() > scale * 1e-9 {
+            continue;
+        }
+        let beside = (b - a) * 1e-3;
+        let (before, after) = (
+            twist.velocity(c.point_at((t - beside).max(a))),
+            twist.velocity(c.point_at((t + beside).min(b))),
+        );
+        if before.dot(after) < 0.0 {
+            out.across_axis.get_or_insert(p);
+        }
+    }
     loops(&out.all, size)?;
     out.ends = ends;
     Ok(out)
@@ -1116,51 +1199,23 @@ fn changes(
         // (Where it is nothing at a sample, that is where it changes.)
         // (At an end of the range it changes from one edge to the next,
         // which is told by the two.)
+        // (Where it is nothing at both, the face moves along itself all
+        // along the edge there, and the change is found beside it.)
         let (ox, oy) = (on(x), on(y));
-        // (Along an edge the face moves along itself all the way, `on`
-        // is nothing at both: there it changes where `g` changes sign.)
-        if ox.abs() <= LEADS * 1e-3 && oy.abs() <= LEADS * 1e-3 {
-            // (Where it is all but nothing at a sample, beside the
-            // other, that is where.)
-            if gy.abs() <= gx.abs() * 1e-6 {
-                if y < b {
-                    out.push(y);
-                }
-                continue;
-            }
-            if gx.abs() <= gy.abs() * 1e-6 {
-                if x > a {
-                    out.push(x);
-                }
-                continue;
-            }
-            for _ in 0..200 {
-                let m = (x + y) / 2.0;
-                if m <= x || m >= y {
-                    break;
-                }
-                if (g(m) > 0.0) == (gx > 0.0) {
-                    x = m
-                } else {
-                    y = m
-                }
-            }
-            out.push((x + y) / 2.0);
-            continue;
-        }
-        if ox.abs() <= LEADS * 1e-3 {
+        let (zx, zy) = (ox.abs() <= LEADS * 1e-3, oy.abs() <= LEADS * 1e-3);
+        if zx && !zy {
             if x > a {
                 out.push(x);
             }
             continue;
         }
-        if oy.abs() <= LEADS * 1e-3 {
+        if zy && !zx {
             if y < b {
                 out.push(y);
             }
             continue;
         }
-        let sign = ox * oy < 0.0;
+        let sign = !zx && !zy && ox * oy < 0.0;
         for _ in 0..200 {
             let m = (x + y) / 2.0;
             if m <= x || m >= y {
@@ -1181,6 +1236,21 @@ fn changes(
     let hair = (b - a).abs() * 1e-9;
     out.retain(|t| (t - a).abs() > hair && (b - t).abs() > hair);
     out
+}
+
+/// `cuts` (along a step from `lo` to `hi`, `on` what `n · v` is on it)
+/// with none a hair from its ends: by a pole, and along a seam the
+/// contour runs on, the face moves along itself there, and seems to
+/// change — the more slowly the nearer the pole, so that along an edge
+/// the face moves along itself all along the hair is a thousandth of
+/// it.
+fn unhaired(cuts: &mut Vec<f64>, on: &dyn Fn(f64) -> f64, (lo, hi): (f64, f64), pole: bool) {
+    let along = !pole
+        && [0.25, 0.5, 0.75]
+            .iter()
+            .all(|k| on(lo + (hi - lo) * k).abs() <= LEADS * 1e-3);
+    let hair = (hi - lo) * if along { 1e-3 } else { 1e-6 };
+    cuts.retain(|t| *t - lo > hair && hi - *t > hair);
 }
 
 /// A face's loops in (u, v), as polygons: for telling what is in it.
@@ -1266,6 +1336,7 @@ fn follow(
     let mut track = vec![start];
     let mut here = start;
     let mut far = 0.0_f64;
+    let mut steepest = 0.0_f64;
     let surface = &leading.face.surface;
     let point = |uv: Point2| surface.point_at(uv.x, uv.y);
     for _ in 0..200_000 {
@@ -1302,6 +1373,31 @@ fn follow(
         ensure!(
             !gone,
             "the contour leaves the face where no edge says it does"
+        );
+        // (Where another curve of the contour crosses this one, `n · v`
+        // is flat across both: its slope in space falls to nothing.)
+        let slope = {
+            let (_, du, dv) = surface.derivatives_at(next.x, next.y);
+            let grad = leading.gradient(next);
+            let reach = du.length().max(dv.length());
+            if reach > 0.0 {
+                grad.length() / reach
+            } else {
+                0.0
+            }
+        };
+        // (Not near a turn's axis, where it is small all round.)
+        let fast = leading.twist.velocity(p).length() >= leading.scale * 0.25;
+        steepest = steepest.max(slope);
+        let clear = fast
+            && p.distance(ends[from].point) > step * 8.0
+            && others
+                .iter()
+                .all(|&m| ends[m].point.distance(p) > step * 8.0);
+        ensure!(
+            !clear || slope >= steepest * 1e-2,
+            "curves of the contour cross (at {p}): what they sweep runs into itself, and is not \
+             made"
         );
         let ahead = way(leading, next, step).context("the contour runs into a point")?;
         d = if ahead.dot(middle) < 0.0 {
@@ -1472,6 +1568,10 @@ mod tests {
     /// radian about them (off the plane y = 0, where a turn about the z
     /// axis has its contour).
     fn ball() -> Solid {
+        ball_at(1.0)
+    }
+
+    pub(super) fn ball_at(seam: f64) -> Solid {
         let w = FRAC_1_SQRT_2;
         let circle = [
             (1.0, 0.0, 1.0),
@@ -1513,7 +1613,7 @@ mod tests {
         .expect("a sphere");
         let face = crate::surface::whole(&Arc::new(surface), "ball").expect("its face");
         let ball = crate::surface::knitted(&[face], "ball").expect("the ball");
-        let seam = Place::turning(Point3::new(5.0, 0.0, 0.0), Point3::Z, 1.0);
+        let seam = Place::turning(Point3::new(5.0, 0.0, 0.0), Point3::Z, seam);
         ball.moved(&|p| seam.of(p)).expect("the ball turned")
     }
 
@@ -1774,10 +1874,16 @@ fn split(
                 if !matches!(original.walk, Walk::Edge { .. }) {
                     continue;
                 }
+                // (Also a little inside it: along a seam the contour
+                // runs on, the face moves along itself on the edge.)
                 for x in [0.25, 0.5, 0.75] {
-                    let g = leading.at(original.pcurve.point_at(from + (to - from) * x));
-                    if g.abs() > most.abs() {
-                        most = g;
+                    let t = from + (to - from) * x;
+                    let on = leading.at(original.pcurve.point_at(t));
+                    let inside = leading.beside_by(original, t, 1e-4);
+                    for g in [on, inside] {
+                        if g.abs() > most.abs() {
+                            most = g;
+                        }
                     }
                 }
             }
@@ -2071,4 +2177,49 @@ fn sides_of(surface: &NurbsSurface) -> anyhow::Result<Vec<Curve3>> {
         along_v(0)?,
         along_v(nu - 1)?,
     ])
+}
+
+#[cfg(test)]
+mod seams {
+    use super::*;
+    use std::f64::consts::PI;
+    use workpiece_boolean::measure;
+
+    #[test]
+    fn a_ball_whose_seam_is_on_its_contour_sweeps_the_same_tube() -> anyhow::Result<()> {
+        // Turned about the z axis, its contour is the great circle in
+        // the plane y = 0, and its seam turned by nothing runs along it.
+        let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 1.0);
+        for seam in [0.0, PI] {
+            let made = passed(&super::tests::ball_at(seam), &turn, "turned")?;
+            let volume = measure(&made).volume;
+            let tube = 4.0 / 3.0 * PI + PI * 5.0;
+            assert!(
+                (volume / tube - 1.0).abs() < 1e-9,
+                "{volume} against {tube}"
+            );
+        }
+        // Its own ball, made by turning a half disc about the z axis,
+        // its seam where the turn's contour is too.
+        let ball = crate::blend::ball("b", Point3::new(4.0, 0.0, 0.0), 2.0)?;
+        let made = passed(&ball, &turn, "turned")?;
+        let tube = 32.0 / 3.0 * PI + 4.0 * PI * 4.0;
+        let volume = measure(&made).volume;
+        assert!(
+            (volume / tube - 1.0).abs() < 1e-9,
+            "{volume} against {tube}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_ball_turned_about_an_axis_through_it_is_refused() -> anyhow::Result<()> {
+        // Its contour crosses the axis, where nothing moves: what lies
+        // beyond sweeps back through the rest.
+        let ball = crate::blend::ball("b", Point3::X, 2.0)?;
+        let third = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 2.0);
+        let refused = passed(&ball, &third, "turned").expect_err("refused");
+        assert!(format!("{refused:#}").contains("axis"), "{refused:#}");
+        Ok(())
+    }
 }

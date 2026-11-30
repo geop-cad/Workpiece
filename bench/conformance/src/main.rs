@@ -389,6 +389,7 @@ impl Worker {
                         until: None,
                         section: Section::Circular,
                         rho: 0.5,
+                        second: None,
                     };
                     blends.push((edge_at(s, p)?, shape));
                 }
@@ -407,6 +408,7 @@ impl Worker {
                     until: None,
                     section: Section::Circular,
                     rho: 0.5,
+                    second: None,
                 };
                 let made = workpiece_shape::blend_faces(s, cmd, faces, &shape)?;
                 Ok(self.keep(made))
@@ -1071,6 +1073,7 @@ fn blended(cmd: &str, solid: &Solid, v: &Value) -> Answer<Solid> {
             until,
             section,
             rho,
+            second: None,
         };
     let (edges, shape) = match cmd {
         "fillet" => (

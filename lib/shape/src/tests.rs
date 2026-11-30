@@ -134,6 +134,7 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
         until: None,
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     };
     let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
     let made = crate::local::blended(&solid, "round", &found, &shape, 0.05, 29.0_f64.sqrt())
@@ -266,6 +267,7 @@ fn edges_that_lean_are_rounded_past_where_their_faces_end() -> anyhow::Result<()
         until: None,
         section: Section::Circular,
         rho: 0.5,
+        second: None,
     };
     let round = crate::blend_chains(&leant, "round", &corners, &shape, true)?;
     // About (1 − π/4) r² off each corner, along its 2 of height.
@@ -451,6 +453,7 @@ fn round(size: f64) -> Shape {
         until: None,
         section: crate::blend::Section::Circular,
         rho: 0.5,
+        second: None,
     }
 }
 
@@ -1189,5 +1192,34 @@ fn a_sweep_whose_contour_runs_along_a_hollow_edge_is_refused() -> anyhow::Result
     let swing = Motion::turn(Point3::ZERO, Point3::Z, -1.0, 0.5);
     let why = passed(&tool, &swing, "swung").expect_err("hollow");
     assert!(format!("{why}").contains("hollow edge"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn a_round_of_two_distances_is_a_quarter_ellipse_across_a_square_edge() -> anyhow::Result<()> {
+    use crate::blend::{By, Section};
+    // A 4 × 5 × 6 block, its edge along z at x = 4, y = 5 rounded 1
+    // across the face x = 4 and 3 across the face y = 5 (or the other
+    // way): the corner outside the quarter ellipse of semi-axes 1 and 3
+    // is gone, 3 (1 − π/4) across, all 6 along.
+    let solid = block(
+        "box",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [4.0, 5.0, 6.0],
+    )?;
+    let edge = edge_at(&solid, Point3::new(4.0, 5.0, 3.0));
+    let shape = Shape::Fillet {
+        by: By::Distance,
+        size: 1.0,
+        until: None,
+        section: Section::Circular,
+        rho: 0.5,
+        second: Some(3.0),
+    };
+    let made = crate::blend_solid(&solid, "round", &[edge], &shape, true)?;
+    let lost = 3.0 * (1.0 - std::f64::consts::FRAC_PI_4) * 6.0;
+    let volume = measure(&made).volume;
+    assert!((volume - (120.0 - lost)).abs() < 1e-9, "{volume}");
     Ok(())
 }
