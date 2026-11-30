@@ -62,19 +62,56 @@ pub fn folded(tool: &Solid, motion: &Motion) -> anyhow::Result<Option<Point3>> {
         return Ok(Some(p));
     }
     for crossing in &contour.crossings {
+        let face = &start.faces[crossing.face];
         let Some(pcurve) = &crossing.pcurve else {
+            // (Across a flat face, which does not bend: only the turn
+            // carries the point in.)
+            let (a, b) = crossing.curve.domain();
+            for k in 1..64 {
+                let p = crossing.curve.point_at(a + (b - a) * f64::from(k) / 64.0);
+                if flat_bend(face, &twist, p, size).is_some_and(|q| q < -FOLDED) {
+                    return Ok(Some(p));
+                }
+            }
             continue;
         };
-        let face = &start.faces[crossing.face];
         let (a, b) = pcurve.domain();
         for k in 1..64 {
-            let uv = pcurve.point_at(a + (b - a) * f64::from(k) / 64.0);
+            let t = a + (b - a) * f64::from(k) / 64.0;
+            // (Along a crease the face does not bend either way: it is
+            // an edge there, and hollow or not as [`hollows`] tells.)
+            if crossing.bends.on_crease(t) {
+                continue;
+            }
+            let uv = pcurve.point_at(t);
             if bend(face, &twist, uv, size).is_some_and(|q| q < -FOLDED) {
                 return Ok(Some(face.surface.point_at(uv.x, uv.y)));
             }
         }
     }
     Ok(None)
+}
+
+/// `q` at the point `p` of the flat `face`, scaled as [`bend`] scales
+/// it: `n · (ω × v)`, the face not bending at all.
+fn flat_bend(
+    face: &workpiece_boolean::model::Face,
+    twist: &Twist,
+    p: Point3,
+    size: f64,
+) -> Option<f64> {
+    let ((u0, u1), (v0, v1)) = face.surface.domain();
+    let (_, du, dv) = face
+        .surface
+        .derivatives_at((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let normal = du.cross(dv).try_normalize()?;
+    let normal = if face.outward { normal } else { -normal };
+    let v = twist.velocity(p);
+    let speed = v.length_squared();
+    if speed <= 1e-18 * size * size {
+        return None;
+    }
+    Some(normal.dot(twist.spin.cross(v)) * size / speed)
 }
 
 /// `q` at (u, v) of `face`, scaled by the speed squared over `size`:

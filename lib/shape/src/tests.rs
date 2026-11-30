@@ -1120,6 +1120,30 @@ fn where_a_sweep_folds_back_inside_itself_is_told() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_flat_end_turned_away_from_the_axis_folds() -> anyhow::Result<()> {
+    use crate::moved::{Motion, folded};
+    // A pin of radius 0.5 from 6 to 11 up z, swung about the y axis: its
+    // far end moves along itself across its middle, where the turn
+    // carries the points beside into the pin just before and after —
+    // the sheet that line sweeps is inside. (The near end's, facing the
+    // axis, is the floor of the slot the pin sweeps.)
+    let pin = turned(
+        "pin",
+        (0.0, 6.0),
+        &[
+            ((0.5, 6.0), None),
+            ((0.5, 11.0), None),
+            ((0.0, 11.0), None),
+            ((0.0, 6.0), None),
+        ],
+    )?;
+    let swing = Motion::turn(Point3::ZERO, Point3::Y, -1.0, 1.0);
+    let at = folded(&pin, &swing)?.expect("folded");
+    assert!(at.length() > 11.0 - 1e-9, "{at}");
+    Ok(())
+}
+
+#[test]
 fn a_cone_screwed_point_first_through_a_rod_threads_it() -> anyhow::Result<()> {
     use crate::moved::{Motion, Place, passed};
     use workpiece_boolean::{Op, combine};
