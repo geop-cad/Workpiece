@@ -68,6 +68,12 @@
 //! [`folded`] tells), a solid hollow enough that
 //! what one part of it sweeps passes through another — which the
 //! motion has to be short enough for, and the solid round enough.
+//!
+//! [`passed_trimmed`] makes those too, for a solid sewn whole: the
+//! sheet, and the pieces where the solid starts and stops, are cut
+//! where they cross one another and kept where they bound what the
+//! solid passes through ([`trim`]'s doc says how). It is slower, by as
+//! much as the sheet comes back over itself.
 
 pub mod program;
 pub use program::{cut_in_turn, passed_in_turn};
@@ -296,6 +302,21 @@ impl Motion {
 /// Everything `tool` passes through as `motion` moves it, named `id`:
 /// see the module's doc for how it is made, and what is refused.
 pub fn passed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> {
+    passed_as(tool, motion, id, false)
+}
+
+/// Everything `tool` passes through as `motion` moves it, named `id`,
+/// as [`passed`] makes it — and also where the sheet its contour
+/// sweeps folds back inside it, runs along a hollow edge, or comes back
+/// over itself or over where the solid starts or stops: the sheet
+/// trimmed to where it bounds what is passed. Refused, saying why,
+/// where that cannot be made.
+pub fn passed_trimmed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> {
+    passed_as(tool, motion, id, true)
+}
+
+/// [`passed`], or with `trim` [`passed_trimmed`].
+fn passed_as(tool: &Solid, motion: &Motion, id: &str, trim: bool) -> anyhow::Result<Solid> {
     ensure!(!tool.is_empty(), "there is no solid to move");
     if let Motion::Screw { from, to, rise, .. } = motion {
         ensure!(
@@ -311,10 +332,12 @@ pub fn passed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> 
     )?;
     let size = reach(&start, motion);
     let contour = contour(&start, &twist, size)?;
-    if let Some(p) = contour.across_axis {
+    if let Some(p) = contour.across_axis
+        && !trim
+    {
         bail!(
             "the contour runs across the axis the solid is turned about (at {p}): what it sweeps \
-             folds back through itself there, and is not trimmed"
+             folds back through itself there, and is trimmed only by `passed_trimmed`"
         );
     }
     if contour.all.is_empty() {
@@ -325,7 +348,7 @@ pub fn passed(tool: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> 
     if start.faces.iter().all(|f| flat(&f.surface, size * 1e-9)) {
         by_faces(&start, &contour, motion, size, id)
     } else {
-        by_contour(&start, &contour, &twist, motion, size, id)
+        by_contour(&start, &contour, &twist, motion, size, id, trim)
     }
 }
 
@@ -416,21 +439,16 @@ fn by_contour(
     motion: &Motion,
     size: f64,
     id: &str,
+    trim: bool,
 ) -> anyhow::Result<Solid> {
-    // (Where the sheet folds or runs along a hollow edge, it is trimmed
-    // to where it bounds what is passed; where that cannot be made, it
-    // is sewn as it is, sound away from there.)
-    if folds::any(start, contour, twist, size) {
+    // Trimmed, where asked: where the sheet folds or runs along a
+    // hollow edge, it and the pieces either end are cut where they
+    // cross one another and kept where they bound what is passed.
+    if trim && (contour.across_axis.is_some() || folds::any(start, contour, twist, size)) {
         let pieces = split(start, contour, twist, size)?;
-        match trim::trimmed(start, contour, twist, motion, pieces, size, id) {
-            Ok(made) => return Ok(made),
-            Err(why) => {
-                if std::env::var("WP_DEBUG_MOVED").is_ok() {
-                    eprintln!("TRIM {why:#}");
-                }
-            }
-        }
+        return trim::trimmed(start, contour, twist, motion, pieces, size, id);
     }
+    folds::hollows(start, twist)?;
     // A flat face that turns in its own plane about a point of it sweeps
     // over itself there: what its edges sweep overlaps, and is not one
     // sheet.

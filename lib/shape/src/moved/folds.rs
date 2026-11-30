@@ -215,6 +215,27 @@ fn edge_uses(solid: &Solid) -> Vec<(usize, [(usize, &workpiece_boolean::model::U
         .collect()
 }
 
+/// Refused if a piece of an edge of the contour (a leading face on one
+/// side, a trailing one on the other) is hollow: its faces meet with
+/// the solid on more than half the way round it.
+pub(super) fn hollows(solid: &Solid, twist: &Twist) -> anyhow::Result<()> {
+    for (e, [x, y]) in edge_uses(solid) {
+        let (from, to) = solid.edges[e].range;
+        for k in 1..16 {
+            let t = from + (to - from) * f64::from(k) / 16.0;
+            if hollow_at(solid, twist, x, y, t) {
+                let p = solid.edges[e].curve.point_at(t);
+                anyhow::bail!(
+                    "the contour runs along a hollow edge (at {p}), where one face leads and \
+                     the other trails: what it sweeps is inside what the solid passes through, \
+                     and is trimmed only by `passed_trimmed`"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whether, at `t` along the edge two faces walk as `x` and `y`, one
 /// face leads and the other trails and they meet in a hollow there: the
 /// way into one goes out of the other.
