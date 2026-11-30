@@ -173,9 +173,26 @@ pub(super) fn unfolded_stretches(
     twist: &Twist,
     size: f64,
 ) -> Vec<(f64, f64)> {
-    let (a, b) = pcurve.domain();
     let q = |t: f64| bend(face, twist, pcurve.point_at(t), size).unwrap_or(0.0);
-    let good = |t: f64| q(t) >= -FOLDED;
+    stretches_where(&|t| q(t) >= -FOLDED, pcurve.domain())
+}
+
+/// The stretches of `curve`, a curve of the contour across the flat
+/// `face`, where what it sweeps does not fold, as [`unfolded_stretches`]
+/// finds them across a face that bends.
+pub(super) fn unfolded_flat_stretches(
+    face: &Face,
+    curve: &workpiece_core::world::topo::Curve3,
+    twist: &Twist,
+    size: f64,
+) -> Vec<(f64, f64)> {
+    let q = |t: f64| flat_bend(face, twist, curve.point_at(t), size).unwrap_or(0.0);
+    stretches_where(&|t| q(t) >= -FOLDED, curve.domain())
+}
+
+/// The stretches of `(a, b)` where `good` holds, their ends found by
+/// bisection between 256 samples.
+fn stretches_where(good: &dyn Fn(f64) -> bool, (a, b): (f64, f64)) -> Vec<(f64, f64)> {
     let n = 256;
     let at = |k: usize| a + (b - a) * k as f64 / n as f64;
     let mut out = Vec::new();
@@ -323,14 +340,25 @@ fn hollow_at(
 /// edge.
 pub(super) fn any(solid: &Solid, contour: &super::Contour, twist: &Twist, size: f64) -> bool {
     contour.crossings.iter().any(|c| {
-        c.pcurve.as_ref().is_some_and(|pcurve| {
-            let face = &solid.faces[c.face];
-            let (a, b) = pcurve.domain();
-            (1..64).any(|k| {
-                let uv = pcurve.point_at(a + (b - a) * f64::from(k) / 64.0);
-                bend(face, twist, uv, size).is_some_and(|q| q < -FOLDED)
-            })
-        })
+        let face = &solid.faces[c.face];
+        match c.pcurve.as_ref() {
+            Some(pcurve) => {
+                let (a, b) = pcurve.domain();
+                (1..64).any(|k| {
+                    let t = a + (b - a) * f64::from(k) / 64.0;
+                    !c.bends.on_crease(t)
+                        && bend(face, twist, pcurve.point_at(t), size).is_some_and(|q| q < -FOLDED)
+                })
+            }
+            // (Across a flat face.)
+            None => {
+                let (a, b) = c.curve.domain();
+                (1..64).any(|k| {
+                    let p = c.curve.point_at(a + (b - a) * f64::from(k) / 64.0);
+                    flat_bend(face, twist, p, size).is_some_and(|q| q < -FOLDED)
+                })
+            }
+        }
     }) || edge_uses(solid).into_iter().any(|(e, [x, y])| {
         let (from, to) = solid.edges[e].range;
         (1..16).any(|k| hollow_at(solid, twist, x, y, from + (to - from) * f64::from(k) / 16.0))

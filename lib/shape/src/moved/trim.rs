@@ -88,7 +88,22 @@ pub(super) fn trimmed_steady(
                     });
                 }
             }
-            _ => {
+            Some(c) => {
+                // (Across a flat face: the piece is the curve itself.)
+                let face = &start.faces[c.face];
+                for (s, t) in folds::unfolded_flat_stretches(face, &c.curve, twist, size) {
+                    if (t - s) <= (b - a) * 1e-9 {
+                        continue;
+                    }
+                    let whole = s <= a + (b - a) * 1e-12 && t >= b - (b - a) * 1e-12;
+                    kept.push(if whole {
+                        piece.clone()
+                    } else {
+                        c.curve.trimmed(s, t)?
+                    });
+                }
+            }
+            None => {
                 if !folds::hollow_along(start, twist, piece) {
                     kept.push(piece.clone());
                 }
