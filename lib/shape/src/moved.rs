@@ -174,6 +174,59 @@ pub enum Motion {
     /// second, both at the same instant (a tumble: turned about an axis
     /// that itself turns about another).
     Both(Box<Motion>, Box<Motion>),
+    /// Turned about the axis through `origin` along `axis`, right-handed,
+    /// by the angle `angle` gives at each instant (radians, from where
+    /// it is as given): a turn that need not go at a steady rate.
+    Turning {
+        /// A point of the axis.
+        origin: Point3,
+        /// The axis's way.
+        axis: Point3,
+        /// The angle at each instant.
+        angle: Law,
+    },
+    /// Slid along `way`, by `way` times what `distance` gives at each
+    /// instant: a slide that need not go at a steady rate.
+    Sliding {
+        /// The way it goes (its length a unit of `distance`).
+        way: Point3,
+        /// How far, at each instant.
+        distance: Law,
+    },
+}
+
+/// How far a motion has gone at each instant `s` from 0 to 1 (an angle,
+/// or a distance), and how fast it is going then: a smooth function of
+/// `s` and its rate.
+#[derive(Clone)]
+pub struct Law(Arc<dyn Fn(f64) -> (f64, f64) + Send + Sync>);
+
+impl Law {
+    /// From `from` to `to` at a steady rate.
+    pub fn steady(from: f64, to: f64) -> Law {
+        Law(Arc::new(move |s| (from + (to - from) * s, to - from)))
+    }
+
+    /// What `f` gives at each instant: how far, and how fast.
+    pub fn new(f: impl Fn(f64) -> (f64, f64) + Send + Sync + 'static) -> Law {
+        Law(Arc::new(f))
+    }
+
+    /// How far it has gone at `s`.
+    pub fn at(&self, s: f64) -> f64 {
+        (self.0)(s).0
+    }
+
+    /// How fast it is going at `s`.
+    pub fn rate(&self, s: f64) -> f64 {
+        (self.0)(s).1
+    }
+}
+
+impl std::fmt::Debug for Law {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Law({} to {})", self.at(0.0), self.at(1.0))
+    }
 }
 
 /// How the points of a solid move, all at once, under a motion that
@@ -195,6 +248,26 @@ impl Twist {
     /// How fast the point `p` moves, and which way.
     pub fn velocity(&self, p: Point3) -> Point3 {
         self.spin.cross(p - self.origin) + self.shift
+    }
+
+    /// Both at once: each point moving as the two add up.
+    pub fn plus(&self, other: &Twist) -> Twist {
+        Twist {
+            origin: Point3::ZERO,
+            spin: self.spin + other.spin,
+            shift: self.shift + other.shift
+                - self.spin.cross(self.origin)
+                - other.spin.cross(other.origin),
+        }
+    }
+
+    /// As it is seen once `place` has placed everything it moves.
+    pub fn placed(&self, place: &Place) -> Twist {
+        Twist {
+            origin: place.of(self.origin),
+            spin: place.turned(self.spin),
+            shift: place.turned(self.shift),
+        }
     }
 }
 
@@ -227,7 +300,85 @@ impl Motion {
                 Place::turning(*origin, axis, angle).then(&Place::shifting(axis * (rise * angle)))
             }
             Motion::Both(first, second) => first.place(s).then(&second.place(s)),
+            Motion::Turning {
+                origin,
+                axis,
+                angle,
+            } => Place::turning(*origin, axis.normalize(), angle.at(s)),
+            Motion::Sliding { way, distance } => Place::shifting(*way * distance.at(s)),
         }
+    }
+
+    /// Where it places the solid at the instant `s`, and how the points
+    /// of the solid so placed move then (per unit of `s`).
+    pub fn moving(&self, s: f64) -> (Place, Twist) {
+        let still = Twist {
+            origin: Point3::ZERO,
+            spin: Point3::ZERO,
+            shift: Point3::ZERO,
+        };
+        match self {
+            Motion::Slide { by } => (
+                Place::shifting(*by * s),
+                Twist {
+                    shift: *by,
+                    ..still
+                },
+            ),
+            Motion::Screw {
+                origin,
+                axis,
+                from,
+                to,
+                rise,
+            } => {
+                // (The axis is where it was: the rise is along it.)
+                let axis = axis.normalize();
+                let rate = to - from;
+                let twist = Twist {
+                    origin: *origin,
+                    spin: axis * rate,
+                    shift: axis * (rise * rate),
+                };
+                (self.place(s), twist)
+            }
+            Motion::Turning {
+                origin,
+                axis,
+                angle,
+            } => {
+                let twist = Twist {
+                    origin: *origin,
+                    spin: axis.normalize() * angle.rate(s),
+                    shift: Point3::ZERO,
+                };
+                (self.place(s), twist)
+            }
+            Motion::Sliding { way, distance } => (
+                self.place(s),
+                Twist {
+                    shift: *way * distance.rate(s),
+                    ..still
+                },
+            ),
+            Motion::Both(first, second) => {
+                // What the first does, carried by the second, and what
+                // the second does to where the first has put it.
+                let (a, inner) = first.moving(s);
+                let (b, outer) = second.moving(s);
+                (a.then(&b), inner.placed(&b).plus(&outer))
+            }
+        }
+    }
+
+    /// How the points of the solid move at the instant `s` (per unit of
+    /// `s`), as they are where it starts: what [`Motion::moving`] says,
+    /// taken back by [`Motion::from_start`]. Where the motion keeps
+    /// doing the same this is [`Motion::steady`] at every instant;
+    /// where it does not, the solid's contour moves across it.
+    pub fn twist_at(&self, s: f64) -> Twist {
+        let (_, twist) = self.moving(s);
+        twist.placed(&self.from_start(s).inverse())
     }
 
     /// How far from where it starts it places the solid at `s`: its
@@ -261,7 +412,7 @@ impl Motion {
                     shift: axis * (rise * (to - from)),
                 })
             }
-            Motion::Both(..) => None,
+            Motion::Both(..) | Motion::Turning { .. } | Motion::Sliding { .. } => None,
         }
     }
 
@@ -599,7 +750,7 @@ fn carried(contour: &[Curve3], motion: &Motion, size: f64) -> anyhow::Result<Vec
             knots.push(pieces as f64);
             (3, knots, rings)
         }
-        Motion::Both(..) => {
+        Motion::Both(..) | Motion::Turning { .. } | Motion::Sliding { .. } => {
             // Fitted: a spline along the motion through where its
             // control places take the control points, with knots added
             // until it is within a billionth of the size between them.
@@ -1539,6 +1690,41 @@ mod tests {
             1e-6,
         );
         Ok(())
+    }
+
+    #[test]
+    fn how_a_tumble_moves_the_solid_is_how_its_placements_change() {
+        // Turned about z while seen from a frame turned about a skew
+        // line, and slid at a rate that is not steady.
+        let tumble = Motion::Both(
+            Box::new(Motion::Both(
+                Box::new(Motion::turn(
+                    Point3::new(2.0, 0.0, 0.0),
+                    Point3::Z,
+                    -0.3,
+                    0.4,
+                )),
+                Box::new(Motion::Turning {
+                    origin: Point3::new(0.0, 0.5, 0.5),
+                    axis: Point3::new(1.0, 0.2, 0.1),
+                    angle: Law::new(|s| (1.5 * s * s, 3.0 * s)),
+                }),
+            )),
+            Box::new(Motion::Sliding {
+                way: Point3::new(0.0, 1.0, 1.0),
+                distance: Law::steady(0.0, 2.0),
+            }),
+        );
+        let p = Point3::new(3.0, -0.4, 1.7);
+        for s in [0.1, 0.45, 0.9] {
+            let h = 1e-6;
+            let at = tumble.from_start(s);
+            let moved =
+                (tumble.from_start(s + h).of(p) - tumble.from_start(s - h).of(p)) / (2.0 * h);
+            let back = at.inverse().turned(moved);
+            let twist = tumble.twist_at(s).velocity(p);
+            assert!(back.distance(twist) < 1e-7, "{back} against {twist}");
+        }
     }
 
     #[test]
