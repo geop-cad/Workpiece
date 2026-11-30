@@ -1196,6 +1196,64 @@ fn a_sweep_whose_contour_runs_along_a_hollow_edge_is_refused() -> anyhow::Result
 }
 
 #[test]
+fn a_ball_swung_across_the_axis_through_it_is_trimmed_where_it_folds() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed, passed_trimmed};
+    // A ball of radius 2 about (1, 0, 0), turned a third of the way
+    // round the z axis, which runs through it: the sheet its contour
+    // sweeps folds back through itself about the axis, and what is
+    // inside is buried in the ball where it starts and stops. (The
+    // value: OCCT and cadrs, to 1e-9.)
+    let ball = turned(
+        "ball",
+        (0.0, -2.0),
+        &[((0.0, 2.0), Some((0.0, 0.0))), ((0.0, -2.0), None)],
+    )?;
+    let ball = ball.moved(&|p| p + Point3::new(1.0, 0.0, 0.0))?;
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 120f64.to_radians());
+    let why = passed(&ball, &turn, "swept").expect_err("not trimmed");
+    assert!(format!("{why}").contains("axis"), "{why}");
+    let made = passed_trimmed(&ball, &turn, "swept")?;
+    let volume = measure(&made).volume;
+    assert!((volume / 59.333_194_370_9 - 1.0).abs() < 1e-6, "{volume}");
+    Ok(())
+}
+
+#[test]
+fn a_ball_screwed_round_a_helix_tighter_than_itself_is_trimmed() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed_trimmed};
+    // A ball of radius 2 about (1.5, 0, 0), screwed two turns about the
+    // z axis rising 3 a turn: the sheet folds where the ball crosses
+    // the axis, and each turn runs through the next. (The values:
+    // cad-kernel and cadrs, to 5e-10.)
+    let ball = turned(
+        "ball",
+        (0.0, -2.0),
+        &[((0.0, 2.0), Some((0.0, 0.0))), ((0.0, -2.0), None)],
+    )?;
+    let ball = ball.moved(&|p| p + Point3::new(1.5, 0.0, 0.0))?;
+    let screw = Motion::Screw {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+        from: 0.0,
+        to: 2.0 * std::f64::consts::TAU,
+        rise: 3.0 / std::f64::consts::TAU,
+    };
+    let made = passed_trimmed(&ball, &screw, "swept")?;
+    let m = measure(&made);
+    assert!(
+        (m.volume / 253.449_373_663 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!(
+        (m.area / 220.314_739_292_5 - 1.0).abs() < 1e-6,
+        "{}",
+        m.area
+    );
+    Ok(())
+}
+
+#[test]
 fn a_round_of_two_distances_is_a_quarter_ellipse_across_a_square_edge() -> anyhow::Result<()> {
     use crate::blend::{By, Section};
     // A 4 × 5 × 6 block, its edge along z at x = 4, y = 5 rounded 1

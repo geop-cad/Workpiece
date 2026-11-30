@@ -626,6 +626,37 @@ impl Tracer<'_> {
                 return Some((nodes, Stop::Vertex(id)));
             }
             if !inside(&next) {
+                // Straight on toward a vertex both faces share, where
+                // they meet at a slant too shallow for where they cross
+                // to be placed sharply (on an edge one runs along in
+                // the other, and touches), a crossing that runs out of
+                // a face a few steps short of the vertex ends there:
+                // the edge it goes out through runs into that vertex,
+                // and so near it the two are not told apart.
+                let touch = goals
+                    .iter()
+                    .filter(|g| g.0 != own || travelled >= own_reach)
+                    .filter(|g| {
+                        let to = g.1 - cur.p;
+                        to.length() <= length * 4.0 && to.dot(cur.tangent) > to.length() * 0.999
+                    })
+                    .filter_map(|&(id, q, r)| {
+                        let (ua, off_a) = foot(self.a, q, cur.a);
+                        let (ub, off_b) = foot(self.b, q, cur.b);
+                        let within = r + self.target * 2.0;
+                        let shallow = normal(self.a, ua).cross(normal(self.b, ub)).length() <= 0.05;
+                        (shallow && off_a <= within && off_b <= within).then_some((id, q, ua, ub))
+                    })
+                    .min_by(|x, y| cur.p.distance(x.1).total_cmp(&cur.p.distance(y.1)));
+                if let Some((id, q, ua, ub)) = touch {
+                    nodes.push(Node {
+                        p: q,
+                        a: ua,
+                        b: ub,
+                        tangent: cur.tangent,
+                    });
+                    return Some((nodes, Stop::Vertex(id)));
+                }
                 return Some((
                     nodes,
                     Stop::Lost("it leaves a face where nothing was found to cross"),
