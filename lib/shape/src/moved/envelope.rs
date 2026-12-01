@@ -53,12 +53,7 @@ const NEAR: f64 = 1e-9;
 
 /// What `start` (a solid placed where `motion` starts) passes through
 /// under `motion`, named `id`; `size` is about how big all of it is.
-pub(super) fn passed(
-    start: &Solid,
-    motion: &Motion,
-    size: f64,
-    id: &str,
-) -> anyhow::Result<Solid> {
+pub(super) fn passed(start: &Solid, motion: &Motion, size: f64, id: &str) -> anyhow::Result<Solid> {
     let sheet = Sheet::new(start, motion, size)?;
     let mut patches = Vec::new();
     for (k, (l, s0, s1, surface)) in sheet.surfaces()?.into_iter().enumerate() {
@@ -382,13 +377,17 @@ impl<'a> Body<'a> {
                 // The other use of the edge: the face across it (the
                 // same face, across a seam).
                 let other = solid.faces.iter().enumerate().find_map(|(g, f)| {
-                    f.loops.iter().enumerate().find_map(|(l, walk)| {
-                        walk.iter().enumerate().find_map(|(m, s)| {
-                            let same = matches!(s.walk, Walk::Edge { edge: e, .. } if e == edge);
-                            (same && !(g == face && l == lp && m == k)).then_some(s)
+                    f.loops
+                        .iter()
+                        .enumerate()
+                        .find_map(|(l, walk)| {
+                            walk.iter().enumerate().find_map(|(m, s)| {
+                                let same =
+                                    matches!(s.walk, Walk::Edge { edge: e, .. } if e == edge);
+                                (same && !(g == face && l == lp && m == k)).then_some(s)
+                            })
                         })
-                    })
-                    .map(|s| (g, s))
+                        .map(|s| (g, s))
                 });
                 let (g, s) = other.context("a mark leaves the solid by an edge with one face")?;
                 Ok(Spot {
@@ -404,7 +403,9 @@ impl<'a> Body<'a> {
                 let off = (u1 - u0).max(v1 - v0) * 1e-3;
                 let (_, d) = step.pcurve.derivative_at((x + y) / 2.0);
                 let d = if y < x { -d } else { d };
-                let inward = Point2::new(-d.y, d.x).try_normalize().unwrap_or(Point2::ZERO);
+                let inward = Point2::new(-d.y, d.x)
+                    .try_normalize()
+                    .unwrap_or(Point2::ZERO);
                 let n = 256;
                 let spot = (0..=n)
                     .map(|i| {
@@ -510,7 +511,10 @@ impl Track<'_> {
     fn step(&self, at: Spot, s: f64, ds: f64, then: &Moment) -> anyhow::Result<Spot> {
         let body = &self.body;
         let p = body.point(at);
-        let (m0, m1) = (Moment::at(self.motion, s), Moment::at(self.motion, s + ds / 2.0));
+        let (m0, m1) = (
+            Moment::at(self.motion, s),
+            Moment::at(self.motion, s + ds / 2.0),
+        );
         let k1 = body.carried(at, &m0)?;
         let a = body.located(at, p + k1 * (ds / 2.0))?;
         let k2 = body.carried(a, &m1)?;
@@ -526,9 +530,6 @@ impl Track<'_> {
     /// The mark at `first` where the motion starts, carried through all
     /// of `times`.
     fn path(&self, first: Spot) -> anyhow::Result<Vec<Mark>> {
-        if std::env::var("PATHDBG").is_ok() {
-            eprintln!("DBG path from {:?}", first);
-        }
         let mut out: Vec<Mark> = Vec::with_capacity(self.times.len());
         let mut spot = self.body.settled(first, &self.moments[0])?;
         for k in 0..self.times.len() {
@@ -549,7 +550,11 @@ impl Track<'_> {
     /// the cubic between where it is at the instants either side (and
     /// how it goes there), put on the face and on the contour.
     fn at(&self, path: &[Mark], s: f64) -> anyhow::Result<Point3> {
-        let k = self.times.partition_point(|t| *t <= s).clamp(1, self.times.len() - 1) - 1;
+        let k = self
+            .times
+            .partition_point(|t| *t <= s)
+            .clamp(1, self.times.len() - 1)
+            - 1;
         let (from, to) = (self.times[k], self.times[k + 1]);
         let (a, b) = (&path[k], &path[k + 1]);
         let h = to - from;
@@ -565,7 +570,9 @@ impl Track<'_> {
             + a.way * (h * (x3 - 2.0 * x2 + x))
             + b.point * (-2.0 * x3 + 3.0 * x2)
             + b.way * (h * (x3 - x2));
-        let spot = self.body.located(if x < 0.5 { a.spot } else { b.spot }, q)?;
+        let spot = self
+            .body
+            .located(if x < 0.5 { a.spot } else { b.spot }, q)?;
         let spot = self.body.settled(spot, &Moment::at(self.motion, s))?;
         Ok(self.body.point(spot))
     }
@@ -697,15 +704,6 @@ impl Chain {
             uv: pcurve.point_at(t),
         }
     }
-
-    /// The shares of the way along it where its parts meet.
-    fn joins(&self) -> Vec<f64> {
-        self.table
-            .iter()
-            .skip(1)
-            .map(|rows| rows[0].1 / self.length)
-            .collect()
-    }
 }
 
 /// The degree of the sheet's splines, around and along: quintic, so
@@ -796,8 +794,6 @@ struct Ring {
     greville: Vec<f64>,
     inverse: Vec<Vec<f64>>,
     paths: Vec<Vec<Mark>>,
-    /// Where its parts meet where the motion starts (shares around).
-    joins: Vec<f64>,
 }
 
 /// The sheet the contour sweeps: its loops carried along, and the
@@ -850,31 +846,7 @@ impl<'a> Sheet<'a> {
         let mut rings = Vec::new();
         for ring in loops(&first.all, size)? {
             let chain = Chain::new(&first, &ring, size)?;
-            let clock = std::time::Instant::now();
-            let r = carry(&track, &chain, tolerance)?;
-            if std::env::var("BENDMIN").is_ok() {
-                for k in (0..track.times.len()).step_by(8) {
-                    let (mut lo, mut at) = (f64::MAX, 0);
-                    for (j, p) in r.paths.iter().enumerate() {
-                        let b = track.body.bend(p[k].spot, &track.moments[k]);
-                        if b < lo { lo = b; at = j; }
-                    }
-                    eprintln!("BEND {:5.3} {lo:.5} at {at}", track.times[k]);
-                }
-            }
-            if std::env::var("FOLDMAP").is_ok() {
-                let cols = 120usize;
-                for k in (0..track.times.len()).step_by((track.times.len() / 60).max(1)) {
-                    let line: String = (0..cols).map(|c| {
-                        let j = c * (r.paths.len() - 1) / (cols - 1);
-                        let b = track.body.bend(r.paths[j][k].spot, &track.moments[k]);
-                        if b < 0.0 { '#' } else { '.' }
-                    }).collect();
-                    eprintln!("FOLD {:5.3} {line}", track.times[k]);
-                }
-            }
-            eprintln!("DBG ring: {} marks, joins {:?}, {:?}, times {}", r.paths.len(), chain.joins(), clock.elapsed(), track.times.len());
-            rings.push(r);
+            rings.push(carry(&track, &chain, tolerance)?);
         }
         Ok(Sheet {
             track,
@@ -893,7 +865,7 @@ impl<'a> Sheet<'a> {
         let motion = self.track.motion;
         let mut out = Vec::new();
         for (l, ring) in self.rings.iter().enumerate() {
-            for (k, w) in self.stretches.windows(2).enumerate() {
+            for w in self.stretches.windows(2) {
                 let (s0, s1) = (w[0], w[1]);
                 let carrier = carrier(8)?;
                 let (from, to) = carrier.domain();
@@ -934,7 +906,6 @@ impl<'a> Sheet<'a> {
                     points,
                     None,
                 )?;
-                eprintln!("DBG patch l{l} k{k}: nv {nv}");
                 out.push((l, s0, s1, surface));
             }
         }
@@ -956,7 +927,10 @@ impl<'a> Sheet<'a> {
         let s = s0 + (s1 - s0) * uv.y;
         let back = track.motion.from_start(s).inverse();
         let p = back.of(surface.point_at(uv.x, uv.y));
-        let k = track.times.partition_point(|t| *t < s).min(track.times.len() - 1);
+        let k = track
+            .times
+            .partition_point(|t| *t < s)
+            .min(track.times.len() - 1);
         let k = if k > 0 && s - track.times[k - 1] < track.times[k] - s {
             k - 1
         } else {
@@ -1000,89 +974,9 @@ impl<'a> Sheet<'a> {
         if !folds {
             return crate::surface::whole(surface, id);
         }
-        if std::env::var("KEEPMAP").is_ok() {
-            let start = self.track.body.solid;
-            let holder = workpiece_boolean::Holder::new(start);
-            let motion = self.track.motion;
-            let places: Vec<_> = (0..=2048).map(|k| motion.from_start(k as f64 / 2048.0).inverse()).collect();
-            let passed = |p: Point3| places.iter().any(|b| holder.holds(b.of(p)) == Some(true));
-            for j in (0..=rows).rev() {
-                let line: String = (0..=cols).map(|i| {
-                    if grid[i][j] < 0.0 { return '#'; }
-                    let uv = at(i, j);
-                    let (p, du, dv) = surface.derivatives_at(uv.x.clamp(1e-6, 1.0 - 1e-6), uv.y.clamp(1e-6, 1.0 - 1e-6));
-                    let n = du.cross(dv).normalize() * self.size * 1e-6;
-                    if passed(p + n) && passed(p - n) { 'o' } else { '.' }
-                }).collect();
-                eprintln!("KEEP {j:3} {line}");
-            }
-        }
         let bend = |uv: Point2| self.bend_at(l, stretch, surface, uv);
         let region = Region::traced(&grid, &bend)?;
-        let made = region.faces(surface, self.size, id)?;
-        for e in &made.edges {
-            eprintln!("DBGE {id} edge tol {:e} from {:?} to {:?}", e.tolerance, e.curve.point_at(e.range.0), e.curve.point_at(e.range.1));
-        }
-        for v in &made.vertices {
-            eprintln!("DBGE {id} vertex tol {:e}", v.tolerance);
-        }
-        Ok(made)
-    }
-
-    /// Where the seam of each loop's sheet ends where the motion stops,
-    /// as the solid is where it starts.
-    fn seams_at_end(&self) -> Vec<Point3> {
-        self.rings
-            .iter()
-            .map(|r| r.paths[0][r.paths[0].len() - 1].point)
-            .collect()
-    }
-
-    /// Where the parts of the contour where the motion stops meet
-    /// along the loop `ring` there: shares around it.
-    fn joins_at_end(&self, ring: &Ring) -> anyhow::Result<Vec<f64>> {
-        let places: Vec<Point3> = ring
-            .paths
-            .iter()
-            .map(|path| path[path.len() - 1].point)
-            .collect();
-        let curve = Curve3::new(DEGREE, ring.knots.clone(), apply(&ring.inverse, &places), None)?;
-        let near = self.size * 1e-6;
-        let mut out = Vec::new();
-        for c in &self.last.crossings {
-            let (a, b) = c.curve.domain();
-            for p in [c.curve.point_at(a), c.curve.point_at(b)] {
-                // (The nearest place of the loop: among many, then by
-                // Newton's method.)
-                let n = 4096;
-                let (mut best, mut t) = (f64::MAX, 0.0);
-                for i in 0..=n {
-                    let u = f64::from(i) / f64::from(n);
-                    let d = curve.point_at(u).distance(p);
-                    if d < best {
-                        best = d;
-                        t = u;
-                    }
-                }
-                if best > near * 1e3 {
-                    continue;
-                }
-                for _ in 0..20 {
-                    let (q, d) = curve.derivative_at(t);
-                    let dd = d.length_squared();
-                    if dd == 0.0 {
-                        break;
-                    }
-                    t = (t - (q - p).dot(d) / dd).clamp(0.0, 1.0);
-                }
-                if curve.point_at(t).distance(p) <= near {
-                    out.push(t);
-                }
-            }
-        }
-        out.sort_by(f64::total_cmp);
-        out.dedup_by(|x, y| (*x - *y).abs() <= 1e-9);
-        Ok(out)
+        region.faces(surface, self.size, id)
     }
 }
 
@@ -1127,7 +1021,10 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
                     let u = a + (b - a) * f;
                     let q = curve.point_at(u);
                     // (From the mark nearest before it.)
-                    let j = greville.partition_point(|g| *g <= u).clamp(1, greville.len()) - 1;
+                    let j = greville
+                        .partition_point(|g| *g <= u)
+                        .clamp(1, greville.len())
+                        - 1;
                     let spot = track.body.located(paths[j][i].spot, q)?;
                     worst = worst.max(track.body.astray(spot, q, moment));
                 }
@@ -1142,7 +1039,6 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
                 greville,
                 inverse: inv,
                 paths,
-                joins: chain.joins(),
             });
         }
         ensure!(
@@ -1153,210 +1049,6 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
         inner.sort_by(f64::total_cmp);
     }
     bail!("a loop of the contour is not fitted around closely enough")
-}
-
-/// `sheet` with its edges cut where they pass through `points` (not
-/// at their ends, to within `within`): so that what meets it there
-/// meets it end to end.
-fn cut_through(sheet: &Solid, points: &[Point3], within: f64) -> anyhow::Result<Solid> {
-    let mut out = sheet.clone();
-    for &p in points {
-        let found = out.edges.iter().enumerate().find_map(|(e, edge)| {
-            let (a, b) = edge.range;
-            let curve = &edge.curve;
-            if curve.point_at(a).distance(p) <= within || curve.point_at(b).distance(p) <= within {
-                return None;
-            }
-            let n = 512;
-            let mut t = a;
-            for i in 0..=n {
-                let x = a + (b - a) * f64::from(i) / f64::from(n);
-                if curve.point_at(x).distance(p) < curve.point_at(t).distance(p) {
-                    t = x;
-                }
-            }
-            for _ in 0..30 {
-                let (q, d) = curve.derivative_at(t);
-                let dd = d.length_squared();
-                if dd == 0.0 {
-                    break;
-                }
-                t = (t - (q - p).dot(d) / dd).clamp(a, b);
-            }
-            (curve.point_at(t).distance(p) <= within && t > a && t < b).then_some((e, t))
-        });
-        let Some((e, t)) = found else {
-            continue;
-        };
-        out.vertices.push(Vertex {
-            point: p,
-            tolerance: within,
-            name: None,
-        });
-        let v = out.vertices.len() - 1;
-        let old = out.edges[e].clone();
-        let (a, b) = old.range;
-        out.edges[e] = Edge {
-            range: (a, t),
-            ends: [old.ends[0], v],
-            ..old.clone()
-        };
-        out.edges.push(Edge {
-            range: (t, b),
-            ends: [v, old.ends[1]],
-            ..old
-        });
-        let second = out.edges.len() - 1;
-        for face in &mut out.faces {
-            for walk in &mut face.loops {
-                let mut steps = Vec::new();
-                for step in walk.drain(..) {
-                    match step.walk {
-                        Walk::Edge { edge, reversed } if edge == e => {
-                            let one = Use {
-                                walk: step.walk,
-                                pcurve: Arc::new(step.pcurve.trimmed(a, t)?),
-                            };
-                            let two = Use {
-                                walk: Walk::Edge {
-                                    edge: second,
-                                    reversed,
-                                },
-                                pcurve: Arc::new(step.pcurve.trimmed(t, b)?),
-                            };
-                            if reversed {
-                                steps.extend([two, one]);
-                            } else {
-                                steps.extend([one, two]);
-                            }
-                        }
-                        _ => steps.push(step),
-                    }
-                }
-                *walk = steps;
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// The sheet `surface` (closed around in `u`) as one face, its sides
-/// where the motion starts and stops cut at the shares `cuts`, its
-/// sides along the motion one seam.
-fn band(
-    surface: &NurbsSurface,
-    cuts: &[Vec<f64>; 2],
-    size: f64,
-    id: &str,
-) -> anyhow::Result<Solid> {
-    let ((u0, u1), (v0, v1)) = surface.domain();
-    let sides = sides_of(surface)?;
-    let tolerance = size * NEAR;
-    let mut out = Solid::default();
-    let vertex = |out: &mut Solid, point: Point3| -> usize {
-        if let Some(k) = out
-            .vertices
-            .iter()
-            .position(|v| v.point.distance(point) <= tolerance)
-        {
-            return k;
-        }
-        out.vertices.push(Vertex {
-            point,
-            tolerance,
-            name: None,
-        });
-        out.vertices.len() - 1
-    };
-    let line = |a: Point2, b: Point2, range: (f64, f64)| -> anyhow::Result<Arc<Curve2>> {
-        Ok(Arc::new(Curve2::new(
-            1,
-            vec![range.0, range.0, range.1, range.1],
-            vec![a, b],
-            None,
-        )?))
-    };
-    let mut walk = Vec::new();
-    // The seam: where the loop is taken around from, along the motion.
-    let (a, b) = (
-        vertex(&mut out, surface.point_at(u0, v0)),
-        vertex(&mut out, surface.point_at(u0, v1)),
-    );
-    out.edges.push(Edge {
-        curve: Arc::new(sides[3].clone()),
-        range: (v0, v1),
-        ends: [a, b],
-        tolerance,
-        name: Some(format!("{id}/seam")),
-        also: Vec::new(),
-    });
-    let seam = out.edges.len() - 1;
-    for (end, row) in [(0, &sides[0]), (1, &sides[1])] {
-        let v = if end == 0 { v0 } else { v1 };
-        let mut at: Vec<f64> = cuts[end]
-            .iter()
-            .map(|c| u0 + (u1 - u0) * c)
-            .filter(|u| *u > u0 + (u1 - u0) * 1e-9 && *u < u1 - (u1 - u0) * 1e-9)
-            .collect();
-        at.sort_by(f64::total_cmp);
-        let stops: Vec<f64> = [u0].into_iter().chain(at).chain([u1]).collect();
-        let row = Arc::new(row.clone());
-        let mut uses = Vec::new();
-        for w in stops.windows(2) {
-            let ends = [
-                vertex(&mut out, surface.point_at(w[0], v)),
-                vertex(&mut out, surface.point_at(w[1], v)),
-            ];
-            out.edges.push(Edge {
-                curve: row.clone(),
-                range: (w[0], w[1]),
-                ends,
-                tolerance,
-                name: None,
-                also: Vec::new(),
-            });
-            uses.push(Use {
-                walk: Walk::Edge {
-                    edge: out.edges.len() - 1,
-                    reversed: end == 1,
-                },
-                pcurve: line(Point2::new(w[0], v), Point2::new(w[1], v), (w[0], w[1]))?,
-            });
-        }
-        if end == 1 {
-            uses.reverse();
-        }
-        walk.push(uses);
-    }
-    let north = walk.pop().unwrap_or_default();
-    let south = walk.pop().unwrap_or_default();
-    let mut lp = south;
-    lp.push(Use {
-        walk: Walk::Edge {
-            edge: seam,
-            reversed: false,
-        },
-        pcurve: line(Point2::new(u1, v0), Point2::new(u1, v1), (v0, v1))?,
-    });
-    lp.extend(north);
-    lp.push(Use {
-        walk: Walk::Edge {
-            edge: seam,
-            reversed: true,
-        },
-        pcurve: line(Point2::new(u0, v0), Point2::new(u0, v1), (v0, v1))?,
-    });
-    out.faces.push(Face {
-        surface: Arc::new(surface.clone()),
-        outward: true,
-        loops: vec![lp],
-        tolerance,
-        name: Some(format!("{id}/face")),
-        also: Vec::new(),
-        smooth: Vec::new(),
-    });
-    out.settle();
-    Ok(out)
 }
 
 /// The part of a patch's (u, v) square where the sheet does not fold:
@@ -1408,7 +1100,10 @@ impl Region {
     /// Traced from `grid` (how the sheet bends at even places of the
     /// square, by column and row), the places where it starts to fold
     /// found between them by halving with `bend`.
-    fn traced(grid: &[Vec<f64>], bend: &dyn Fn(Point2) -> anyhow::Result<f64>) -> anyhow::Result<Region> {
+    fn traced(
+        grid: &[Vec<f64>],
+        bend: &dyn Fn(Point2) -> anyhow::Result<f64>,
+    ) -> anyhow::Result<Region> {
         use std::collections::BTreeMap;
         let cols = grid.len() - 1;
         let rows = grid[0].len() - 1;
@@ -1428,7 +1123,7 @@ impl Region {
             } else {
                 (at(i, j), at(i, j + 1))
             };
-            let first = if w == 0 { good(i, j) } else { good(i, j) };
+            let first = good(i, j);
             let (mut x, mut y) = (0.0, 1.0);
             for _ in 0..40 {
                 let m = (x + y) / 2.0;
@@ -1496,7 +1191,10 @@ impl Region {
             .copied()
             .filter(|k| on_rim(k) && !next.values().any(|v| v == k))
             .collect();
-        for first in starts.into_iter().chain(next.keys().copied().collect::<Vec<_>>()) {
+        for first in starts
+            .into_iter()
+            .chain(next.keys().copied().collect::<Vec<_>>())
+        {
             if used.contains(&first) {
                 continue;
             }
@@ -1519,7 +1217,10 @@ impl Region {
         }
         let mut folds: Vec<(Vec<Point2>, bool)> = Vec::new();
         for (run, closed) in runs {
-            let mut places = run.iter().map(|k| find(*k)).collect::<anyhow::Result<Vec<_>>>()?;
+            let mut places = run
+                .iter()
+                .map(|k| find(*k))
+                .collect::<anyhow::Result<Vec<_>>>()?;
             if closed {
                 places.push(places[0]);
             }
@@ -1595,7 +1296,7 @@ impl Region {
         let tolerance = size * NEAR;
         let sides = sides_of(surface)?;
         let mut out = Solid::default();
-        let mut vertex = |out: &mut Solid, point: Point3| -> usize {
+        let vertex = |out: &mut Solid, point: Point3| -> usize {
             if let Some(k) = out
                 .vertices
                 .iter()
@@ -1656,16 +1357,19 @@ impl Region {
                             let b = (side + 1.0).min(*to);
                             if b - a > 1e-12 {
                                 let (p, q) = (rim_point(a), rim_point(b));
-                                let (curve, x, y, reversed, seam) = match side.rem_euclid(4.0) as i64 {
-                                    0 => (&sides[0], p.x, q.x, false, false),
-                                    1 => (&sides[3], p.y, q.y, false, true),
-                                    2 => (&sides[1], q.x, p.x, true, false),
-                                    _ => (&sides[2], q.y, p.y, true, true),
-                                };
+                                let (curve, x, y, reversed, seam) =
+                                    match side.rem_euclid(4.0) as i64 {
+                                        0 => (&sides[0], p.x, q.x, false, false),
+                                        1 => (&sides[3], p.y, q.y, false, true),
+                                        2 => (&sides[1], q.x, p.x, true, false),
+                                        _ => (&sides[2], q.y, p.y, true, true),
+                                    };
                                 let found = if seam {
                                     seams
                                         .iter()
-                                        .find(|(r, _)| (r.0 - x).abs() <= 1e-12 && (r.1 - y).abs() <= 1e-12)
+                                        .find(|(r, _)| {
+                                            (r.0 - x).abs() <= 1e-12 && (r.1 - y).abs() <= 1e-12
+                                        })
                                         .map(|(_, e)| *e)
                                 } else {
                                     None
@@ -1678,7 +1382,16 @@ impl Region {
                                             vertex(&mut out, curve.point_at(y)),
                                         ];
                                         out.edges.push(Edge {
-                                            curve: Arc::new(sides[if seam { 3 } else if side as i64 % 4 == 0 { 0 } else { 1 }].clone()),
+                                            curve: Arc::new(
+                                                sides[if seam {
+                                                    3
+                                                } else if side as i64 % 4 == 0 {
+                                                    0
+                                                } else {
+                                                    1
+                                                }]
+                                                .clone(),
+                                            ),
                                             range: (x, y),
                                             ends,
                                             tolerance,
@@ -1715,7 +1428,9 @@ impl Region {
                 })
                 .sum::<f64>()
         };
-        let outer: Vec<usize> = (0..walks.len()).filter(|&k| area(&outlines[k]) > 0.0).collect();
+        let outer: Vec<usize> = (0..walks.len())
+            .filter(|&k| area(&outlines[k]) > 0.0)
+            .collect();
         let mut faces: Vec<Vec<Vec<Use>>> = outer.iter().map(|&k| vec![walks[k].clone()]).collect();
         for k in 0..walks.len() {
             if outer.contains(&k) {
@@ -1898,7 +1613,12 @@ mod probe_ball {
     fn probe_ball() {
         let ball = super::super::tests::ball_at(0.0);
         let rolled = Motion::Both(
-            Box::new(Motion::turn(Point3::ZERO, Point3::Z, 0.0, std::f64::consts::PI)),
+            Box::new(Motion::turn(
+                Point3::ZERO,
+                Point3::Z,
+                0.0,
+                std::f64::consts::PI,
+            )),
             Box::new(Motion::Slide {
                 by: Point3::new(25.0, 0.0, 0.0),
             }),
@@ -1907,7 +1627,12 @@ mod probe_ball {
         match super::super::passed(&ball, &rolled, "rolled") {
             Ok(m) => {
                 let x = workpiece_boolean::measure(&m);
-                println!("ball volume {:.10} area {:.10} in {:?}", x.volume, x.area, time.elapsed());
+                println!(
+                    "ball volume {:.10} area {:.10} in {:?}",
+                    x.volume,
+                    x.area,
+                    time.elapsed()
+                );
             }
             Err(e) => println!("ball error {e:#} in {:?}", time.elapsed()),
         }
