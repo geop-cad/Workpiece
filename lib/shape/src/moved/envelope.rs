@@ -41,7 +41,11 @@
 //! What is refused: a contour that runs along an edge where the motion
 //! starts, or whose loops meet, split or close up as the motion goes
 //! (a mark finds no contour near it, or the contour has no way across
-//! the face there).
+//! the face there); and, told before anything is cut, a sheet that
+//! folds where the motion starts or stops, or whose folds appear or end
+//! partway through it (a swallowtail), or that may come back over
+//! itself from stretches of the motion that do not meet: where it
+//! crosses itself or the solid's faces there is not found yet.
 
 use std::sync::Arc;
 
@@ -61,8 +65,11 @@ const NEAR: f64 = 1e-9;
 /// under `motion`, named `id`; `size` is about how big all of it is.
 pub(super) fn passed(start: &Solid, motion: &Motion, size: f64, id: &str) -> anyhow::Result<Solid> {
     let sheet = Sheet::new(start, motion, size)?;
+    sheet.folds_steadily()?;
+    sheet.not_back_over_itself()?;
+    let surfaces = sheet.surfaces()?;
     let mut patches = Vec::new();
-    for (k, (l, s0, s1, surface)) in sheet.surfaces()?.into_iter().enumerate() {
+    for (k, (l, s0, s1, surface)) in surfaces.into_iter().enumerate() {
         let unfolded = sheet.unfolded(l, (s0, s1), &Arc::new(surface), &format!("{id}/e{k}"))?;
         // (Each piece of it apart: the sheets either side of where it
         // folds cross each other, and only pieces apart are cut where
@@ -1051,6 +1058,96 @@ impl<'a> Sheet<'a> {
         })
     }
 
+    /// Refused where the sheet folds where the motion starts or stops,
+    /// or where a fold appears or ends partway through the motion (a
+    /// swallowtail): told by how the solid's place at each mark is left
+    /// ([`Body::bend`]), around each loop at each instant. Where the
+    /// sheet folds there, the pieces either side of the fold go into the
+    /// solid where it starts or stops, or cross each other within one
+    /// patch, from where all of them are tangent; those crossings are
+    /// not found yet.
+    fn folds_steadily(&self) -> anyhow::Result<()> {
+        let track = &self.track;
+        let last = track.times.len() - 1;
+        for ring in &self.rings {
+            let folds = |k: usize| -> Vec<bool> {
+                ring.paths
+                    .iter()
+                    .map(|path| track.body.bend(path[k].spot, &track.moments[k]) < 0.0)
+                    .collect()
+            };
+            // (How many times around the loop it starts or stops
+            // folding.)
+            let changes = |f: &[bool]| {
+                (0..f.len())
+                    .filter(|&j| f[j] != f[(j + 1) % f.len()])
+                    .count()
+            };
+            let mut before = None;
+            for k in 0..=last {
+                let f = folds(k);
+                if (k == 0 || k == last) && f.iter().any(|x| *x) {
+                    bail!(
+                        "the sheet the contour sweeps folds where the motion {}: where the \
+                         pieces either side of the fold go into the solid there is not cut yet",
+                        if k == 0 { "starts" } else { "stops" }
+                    );
+                }
+                let now = changes(&f);
+                if before.is_some_and(|b| b != now) {
+                    bail!(
+                        "a fold of the sheet the contour sweeps appears or ends partway through \
+                         the motion (a swallowtail): where the sheet crosses itself there is not \
+                         cut yet"
+                    );
+                }
+                before = Some(now);
+            }
+        }
+        Ok(())
+    }
+
+    /// Refused where the sheet over stretches of the motion that do
+    /// not meet comes near itself (by the boxes around where its marks
+    /// are, at the instants of each stretch): it may come back over
+    /// itself there, from far along the motion, which is not trimmed
+    /// yet.
+    fn not_back_over_itself(&self) -> anyhow::Result<()> {
+        let track = &self.track;
+        let mut boxes: Vec<(f64, f64, Point3, Point3)> = Vec::new();
+        for ring in &self.rings {
+            for w in self.stretches.windows(2) {
+                let (mut lo, mut hi) = (Point3::splat(f64::MAX), Point3::splat(f64::MIN));
+                for (k, &s) in track.times.iter().enumerate() {
+                    if s < w[0] || s > w[1] {
+                        continue;
+                    }
+                    let place = track.motion.from_start(s);
+                    for path in &ring.paths {
+                        let p = place.of(path[k].point);
+                        (lo, hi) = (lo.min(p), hi.max(p));
+                    }
+                }
+                boxes.push((w[0], w[1], lo, hi));
+            }
+        }
+        // (Between marks and instants the sheet bulges a little past
+        // the box around them.)
+        let pad = self.size * 1e-3;
+        for (i, a) in boxes.iter().enumerate() {
+            for b in &boxes[i + 1..] {
+                let apart = a.1 < b.0 - 1e-12 || b.1 < a.0 - 1e-12;
+                let near = (0..3).all(|d| a.2[d] <= b.3[d] + pad && b.2[d] <= a.3[d] + pad);
+                ensure!(
+                    !(apart && near),
+                    "the sheet the contour sweeps may come back over itself from stretches of \
+                     the motion that do not meet: that is not trimmed yet"
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// The patches of the sheet, each a face of its own: of each loop,
     /// one over each stretch of the motion.
     fn surfaces(&self) -> anyhow::Result<Vec<(usize, f64, f64, NurbsSurface)>> {
@@ -1196,6 +1293,19 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
             .iter()
             .map(|g| path_of(*g, &mut known))
             .collect::<anyhow::Result<Vec<_>>>()?;
+        // (Refused as soon as the sheet is seen to fold where the
+        // motion starts or stops: see [`Sheet::folds_steadily`].)
+        let last = count - 1;
+        for k in [0, last] {
+            ensure!(
+                !paths
+                    .iter()
+                    .any(|path| track.body.bend(path[k].spot, &track.moments[k]) < 0.0),
+                "the sheet the contour sweeps folds where the motion {}: where the pieces either \
+                 side of the fold go into the solid there is not cut yet",
+                if k == 0 { "starts" } else { "stops" }
+            );
+        }
         // How far the spline strays from the contour between its
         // places, at each of the looks.
         let mut more = Vec::new();
@@ -1773,5 +1883,65 @@ mod tests {
             m.area
         );
         Ok(())
+    }
+
+    fn torus(centre: Point3, major: f64, minor: f64) -> Solid {
+        let w = std::f64::consts::FRAC_1_SQRT_2;
+        let circle = [
+            (1.0, 0.0, 1.0),
+            (1.0, 1.0, w),
+            (0.0, 1.0, 1.0),
+            (-1.0, 1.0, w),
+            (-1.0, 0.0, 1.0),
+            (-1.0, -1.0, w),
+            (0.0, -1.0, 1.0),
+            (1.0, -1.0, w),
+            (1.0, 0.0, 1.0),
+        ];
+        let (mut points, mut weights) = (Vec::new(), Vec::new());
+        for (cx, cy, wc) in circle {
+            for (a, b, wm) in circle {
+                let rho = major + minor * a;
+                points.push(centre + Point3::new(rho * cx, rho * cy, minor * b));
+                weights.push(wc * wm);
+            }
+        }
+        let knots = vec![
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let surface = NurbsSurface::new(2, 2, knots.clone(), knots, 9, 9, points, Some(weights))
+            .expect("a torus");
+        let face = crate::surface::whole(&Arc::new(surface), "torus").expect("its face");
+        crate::surface::knitted(&[face], "torus").expect("the torus")
+    }
+
+    /// A torus tumbled about two lines at once, so far that the sheet
+    /// its contour sweeps folds where the motion stops: refused, and
+    /// told so, before anything is cut.
+    #[test]
+    fn a_fold_where_the_motion_stops_is_refused() {
+        let ring = torus(Point3::new(3.0, 0.0, 2.0), 1.0, 0.22);
+        let (l, a, h) = (45f64.to_radians(), 20f64.to_radians(), 0.7);
+        let q = Point3::new(0.0, h * libm::cos(l), h * libm::sin(l));
+        let u = Point3::new(
+            libm::cos(a),
+            libm::sin(a) * libm::cos(l),
+            libm::sin(a) * libm::sin(l),
+        );
+        let (t0, t1) = ((-100f64).to_radians(), 100f64.to_radians());
+        let tumble = Motion::Both(
+            Box::new(Motion::turn(
+                Point3::new(2.0, 0.0, 0.0),
+                Point3::Z,
+                0.7 * t0,
+                0.7 * t1,
+            )),
+            Box::new(Motion::turn(q, u, -t0, -t1)),
+        );
+        let why = super::super::passed(&ring, &tumble, "tumbled").expect_err("refused");
+        assert!(
+            format!("{why:#}").contains("folds where the motion stops"),
+            "{why:#}"
+        );
     }
 }
