@@ -107,6 +107,7 @@ use workpiece_boolean::{Op, Solid, combine};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
+mod envelope;
 mod general;
 mod halved;
 
