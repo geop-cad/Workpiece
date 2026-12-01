@@ -690,6 +690,17 @@ impl Tracer<'_> {
                 h = go / 2.0;
                 continue;
             }
+            // Creeping on in steps hardly longer than the least, where
+            // the two are told apart no better than that (along the
+            // edge of a face that the other touches all along it, as at
+            // the cusp of an outline), the two may touch on to a vertex
+            // just ahead: it ends there, as where no step on can be told.
+            if go <= least * 4.0
+                && let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
+            {
+                nodes.push(end);
+                return Some((nodes, Stop::Vertex(id)));
+            }
             // A vertex on the way: the nearest to here that the step
             // passes.
             let mut reached: Option<(f64, usize, Node)> = None;
@@ -778,6 +789,14 @@ impl Tracer<'_> {
                         b: ub,
                         tangent: cur.tangent,
                     });
+                    return Some((nodes, Stop::Vertex(id)));
+                }
+                // Or, pressed against the edge of a face that the other
+                // touches all along it, the two touch on to a vertex just
+                // ahead (as where no step on can be told, above).
+                if let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
+                {
+                    nodes.push(end);
                     return Some((nodes, Stop::Vertex(id)));
                 }
                 return Some((

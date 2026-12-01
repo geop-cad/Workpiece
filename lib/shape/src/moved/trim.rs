@@ -80,7 +80,11 @@ pub(super) fn trimmed_steady(
                 // which runs as the piece does but over its own
                 // parameters.)
                 let (x, y) = c.curve.domain();
-                for (s, t) in folds::unfolded_stretches(face, pcurve, twist, size) {
+                for (s, t) in sewn_over(
+                    folds::unfolded_stretches(face, pcurve, twist, size),
+                    &c.curve,
+                    size,
+                ) {
                     // (A stretch no longer than the sheets are sewn
                     // across sweeps nothing that can be told from the
                     // sheet beside it: where the fold ends at a crossing
@@ -324,19 +328,34 @@ fn bounding(
     passed: &dyn Fn(Point3) -> bool,
     size: f64,
 ) -> anyhow::Result<Vec<Solid>> {
-    let off = size * 1e-6;
     let mut kept: Vec<Solid> = Vec::new();
     for (patch, told) in patches.iter().zip(told) {
         for (f, face) in patch.faces.iter().enumerate() {
-            let mut bounds = None;
-            for (p, normal) in inner_points(patch, face) {
-                let here = (!passed(p + normal * off) || !passed(p - normal * off))
-                    && told.as_ref().is_none_or(|on| on(p));
-                ensure!(
-                    *bounds.get_or_insert(here) == here,
-                    "a piece of the swept sheet is not cut where it crosses itself (near {p})"
-                );
-            }
+            let points = inner_points(patch, face);
+            // Asked a millionth of the size off it, each way; and should
+            // that not answer one way all over, a hundred times nearer:
+            // a sliver between surfaces that all but touch (a crossing
+            // that runs into an outline's cusp beside the contour) is
+            // thinner than that, and from as far off a point beside it
+            // is past the surface on the other side of it.
+            let answer = |off: f64| {
+                let mut bounds = None;
+                for (p, normal) in &points {
+                    let here = (!passed(*p + *normal * off) || !passed(*p - *normal * off))
+                        && told.as_ref().is_none_or(|on| on(*p));
+                    if *bounds.get_or_insert(here) != here {
+                        return Err(*p);
+                    }
+                }
+                Ok(bounds)
+            };
+            let bounds = answer(size * 1e-6)
+                .or_else(|_| answer(size * 1e-8))
+                .map_err(|p| {
+                    anyhow::anyhow!(
+                        "a piece of the swept sheet is not cut where it crosses itself (near {p})"
+                    )
+                })?;
             if bounds == Some(true) {
                 kept.push(crate::surface::faces_of(patch, &[f]));
             }
@@ -347,6 +366,44 @@ fn bounding(
         "nothing of the swept sheet bounds what the solid passes through"
     );
     Ok(kept)
+}
+
+/// `stretches` of `curve` (where what it sweeps does not fold) run on
+/// over what is between them, and to its ends, where that is no longer
+/// than the sheets are sewn across: a fold so short sweeps nothing that
+/// can be told from the sheet beside it, and a stretch that ended short
+/// of the curve's end by as much (beside a pole, where how the face
+/// bends is told no closer) would leave its sheet's edge off the pieces
+/// of the solid's faces it is sewn to.
+fn sewn_over(stretches: Vec<(f64, f64)>, curve: &Curve3, size: f64) -> Vec<(f64, f64)> {
+    let (x, y) = curve.domain();
+    let short = |a: f64, b: f64| {
+        [0.5, 1.0]
+            .map(|f| curve.point_at(a + (b - a) * f).distance(curve.point_at(a)))
+            .into_iter()
+            .fold(0.0, f64::max)
+            <= size * SEWN
+    };
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (s, t) in stretches {
+        match out.last_mut() {
+            Some(last) if short(last.1, s) => last.1 = t,
+            _ => out.push((s, t)),
+        }
+    }
+    if let Some(first) = out.first_mut()
+        && first.0 > x
+        && short(x, first.0)
+    {
+        first.0 = x;
+    }
+    if let Some(last) = out.last_mut()
+        && last.1 < y
+        && short(last.1, y)
+    {
+        last.1 = y;
+    }
+    out
 }
 
 /// Into how many pieces a motion is cut so that none comes back over

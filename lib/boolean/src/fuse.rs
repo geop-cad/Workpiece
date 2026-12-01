@@ -1853,11 +1853,18 @@ impl<'a> Fuse<'a> {
                         // like a crossing is their touching: nothing
                         // to draw.
                         Stop::Lost(_) if across.length() < 1e-3 => continue,
-                        // From a point a surface collapses to (a pole)
-                        // there is no telling which way in (u, v) the
-                        // crossing leaves; it is followed from its
-                        // other end, to here.
-                        Stop::Lost(_) if site_a.at_pole() || site_b.at_pole() => {
+                        // From a point a surface collapses to (a pole),
+                        // or where it folds (the corner of a swept sheet
+                        // at a cusp of the curve that sweeps it), there
+                        // is no telling which way in (u, v) the crossing
+                        // leaves; it is followed from its other end, to
+                        // here.
+                        Stop::Lost(_)
+                            if site_a.at_pole()
+                                || site_b.at_pole()
+                                || crate::fit::folds(&surface_a, ua)
+                                || crate::fit::folds(&surface_b, ub) =>
+                        {
                             continue;
                         }
                         Stop::Lost(why) => {

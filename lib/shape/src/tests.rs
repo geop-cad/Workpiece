@@ -1377,8 +1377,11 @@ fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> any
     // outline seen down the slide has cusps; where a patch of the sheet
     // ends at one, its side touches the ring's end to the third order,
     // and the crossing of the two runs into the patch's corner along
-    // its edge, where the patch folds. With its seam in two places. (The
-    // values: cad-kernel and cadrs, to 2e-9.)
+    // its edge, where the patch folds. With its seam in several places:
+    // where it is decides where the sheet's patches and the ring's
+    // pieces end, which way a crossing at a cusp is followed (from the
+    // corner where the patch folds, or to it), and how near the cusp a
+    // piece is cut off. (The values: cad-kernel and cadrs, to 2e-9.)
     let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
     let lean = Place::turning(Point3::ZERO, Point3::Y, 65f64.to_radians());
     let push = Motion::Slide {
@@ -1390,7 +1393,7 @@ fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> any
         [Point3::X, Point3::Y, Point3::Z],
         [16.0, 16.0, 8.0],
     )?;
-    for seam in [-65.0, 135.0] {
+    for seam in [-65.0, 0.0, 4.0, 30.0, 72.0, 90.0, 135.0, 180.0, 270.0] {
         let seam = Place::turning(Point3::ZERO, Point3::Z, f64::to_radians(seam));
         let ring = ring.moved(&|p| lean.of(seam.of(p)) + Point3::new(0.0, 0.0, 4.0))?;
         let hole = passed_trimmed(&ring, &push, "hole")?;
@@ -1437,41 +1440,46 @@ fn a_ball_on_a_leaning_stem_swung_partway_keeps_the_sliver_between_its_crossings
     )?;
     let lean = Place::turning(Point3::ZERO, Point3::X, -20f64.to_radians());
     let at = Point3::new(10.0, 0.0, 0.0);
-    // (Its poles along the way it starts to move, off the contour.)
-    let poles = Place::turning(Point3::ZERO, Point3::X, 90f64.to_radians());
-    let ball = ball.moved(&|p| poles.of(p) + at)?;
     let stem = stem.moved(&|p| lean.of(p) + at)?;
-    let tool = combine(Op::Union, &ball, &stem)?.solid;
-    let turn = Motion::turn(
-        Point3::ZERO,
-        Point3::Z,
-        -140f64.to_radians(),
-        30f64.to_radians(),
-    );
-    let notch = passed_trimmed(&tool, &turn, "notch")?;
-    let sector = turned_through(
-        "sector",
-        (8.0, -1.0),
-        &[
-            ((12.0, -1.0), None),
-            ((12.0, 1.0), None),
-            ((8.0, 1.0), None),
-            ((8.0, -1.0), None),
-        ],
-        60f64.to_radians(),
-    )?;
-    let made = combine(Op::Cut, &sector, &notch)?.solid;
-    let m = measure(&made);
-    assert!(
-        (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
-        "{}",
-        m.volume
-    );
-    assert!(
-        (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
-        "{}",
-        m.area
-    );
+    // Its poles along the way it starts to move, off the contour; and
+    // up and down, on it: where the contour runs into a pole, how the
+    // ball bends is told no closer than a hair from it, and the sheet
+    // it sweeps runs all the way to the pole all the same.
+    for poles in [90.0, 0.0] {
+        let poles = Place::turning(Point3::ZERO, Point3::X, f64::to_radians(poles));
+        let ball = ball.moved(&|p| poles.of(p) + at)?;
+        let tool = combine(Op::Union, &ball, &stem)?.solid;
+        let turn = Motion::turn(
+            Point3::ZERO,
+            Point3::Z,
+            -140f64.to_radians(),
+            30f64.to_radians(),
+        );
+        let notch = passed_trimmed(&tool, &turn, "notch")?;
+        let sector = turned_through(
+            "sector",
+            (8.0, -1.0),
+            &[
+                ((12.0, -1.0), None),
+                ((12.0, 1.0), None),
+                ((8.0, 1.0), None),
+                ((8.0, -1.0), None),
+            ],
+            60f64.to_radians(),
+        )?;
+        let made = combine(Op::Cut, &sector, &notch)?.solid;
+        let m = measure(&made);
+        assert!(
+            (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
+            "{}",
+            m.volume
+        );
+        assert!(
+            (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
+            "{}",
+            m.area
+        );
+    }
     Ok(())
 }
 
