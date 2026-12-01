@@ -579,8 +579,19 @@ impl<'a> Fuse<'a> {
             known: std::cell::OnceCell::new(),
         };
         for (s, solid) in solids.iter().enumerate() {
-            for v in &solid.vertices {
-                let id = fuse.vertex(v.point, v.tolerance, s);
+            // (A vertex holds the ends of its edges: where an edge's
+            // curve ends farther from it than it reaches, it reaches
+            // that far — or the same place, as two solids give it, is
+            // two vertices.)
+            let mut reach: Vec<f64> = solid.vertices.iter().map(|v| v.tolerance).collect();
+            for edge in &solid.edges {
+                for (v, t) in edge.ends.into_iter().zip([edge.range.0, edge.range.1]) {
+                    let gap = edge.curve.point_at(t).distance(solid.vertices[v].point);
+                    reach[v] = reach[v].max(gap);
+                }
+            }
+            for (v, reach) in solid.vertices.iter().zip(reach) {
+                let id = fuse.vertex(v.point, reach, s);
                 if fuse.verts[id].name.is_none() {
                     fuse.verts[id].name = v.name.clone();
                 }
