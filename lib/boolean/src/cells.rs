@@ -286,7 +286,15 @@ fn cells_of(fuse: &Fuse<'_>, fid: usize) -> Result<Vec<Cell>, Refusal> {
                         // is to one side of it only seen from farther.)
                         let back =
                             |t: &(f64, usize)| t.0 < 1e-4 || t.0 > std::f64::consts::TAU - 1e-4;
-                        if b - a > 1e-4 && !turns.iter().any(back) {
+                        // (Nearer than farthest, ways that leave less
+                        // than a hundredth of a radian apart are not told
+                        // apart there: beside a curve a face is singular
+                        // along — a fold of a swept sheet — a curve in its
+                        // (u, v) is not known that closely so near a
+                        // vertex. Ways that do not cross keep their order
+                        // seen from farther.)
+                        let apart = if f < 1e-1 { 1e-2 } else { 1e-4 };
+                        if b - a > apart && !turns.iter().any(back) {
                             return choice;
                         }
                     }
@@ -305,6 +313,24 @@ fn cells_of(fuse: &Fuse<'_>, fid: usize) -> Result<Vec<Cell>, Refusal> {
             loop {
                 if seen[h] {
                     if h != start {
+                        if std::env::var("XDBG").is_ok() {
+                            eprintln!("XCELL face {:?} solid {} start {start} h {h}", fuse.solids[work.solid].faces[work.face].name, work.solid);
+                            for (i, x) in halves.iter().enumerate() {
+                                eprintln!("  half {i} part {:?} tail {} head {} nodes {}->{} uv {:?} -> {:?} len {:e} seen {} dead {}", x.part, x.tail, x.head, tail[i], head[i], x.uv(0.0), x.uv(1.0), length(x), seen[i], dead[i]);
+                            }
+                            eprintln!("  walk {:?}", walk);
+                            for hh in 0..halves.len() {
+                                let out = &leaving[head[hh]];
+                                if out.len() < 2 { continue; }
+                                for f in [1e-3, 1e-2, 1e-1] {
+                                    let shortest = out.iter().chain([&hh]).map(|&x| length(&halves[x])).fold(f64::INFINITY, f64::min);
+                                    let far = shortest * f;
+                                    let back = angle(away(&halves[hh], true, far));
+                                    let t: Vec<(usize, f64, Point2)> = out.iter().filter(|&&x| Some(x) != twin[hh]).map(|&x| (x, (back - angle(away(&halves[x], false, far))).rem_euclid(std::f64::consts::TAU), away(&halves[x], false, far))).collect();
+                                    eprintln!("  from {hh} f {f} far {far:e} back {:?} turns {:?}", away(&halves[hh], true, far), t);
+                                }
+                            }
+                        }
                         return Err(degenerate("a face's pieces do not close up"));
                     }
                     break;

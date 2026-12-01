@@ -741,6 +741,27 @@ impl Tracer<'_> {
                     });
                     return Some((nodes, Stop::Vertex(id)));
                 }
+                // Or where the faces hold every place of the straight
+                // way on to a vertex just ahead (where a curve a face is
+                // singular along runs into it — a fold of a swept sheet
+                // — the crossing slips out across that curve a little
+                // before it): it ends there.
+                let clear = nodes
+                    .iter()
+                    .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
+                if let Some(id) = clear
+                    .then(|| self.touching_to(&cur, goals, own, travelled, own_reach))
+                    .flatten()
+                {
+                    let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
+                    nodes.push(Node {
+                        p: q,
+                        a: foot(self.a, q, cur.a).0,
+                        b: foot(self.b, q, cur.b).0,
+                        tangent: cur.tangent,
+                    });
+                    return Some((nodes, Stop::Vertex(id)));
+                }
                 return Some((
                     nodes,
                     Stop::Lost("it leaves a face where nothing was found to cross"),
@@ -812,6 +833,7 @@ impl Tracer<'_> {
                 // two of them: many where it swings round in (u, v)
                 // within a short stretch (by a point the surface comes
                 // to), few along the rest.
+                crate::fit::unfold(surface, &mut all);
                 let mut fitted = hermite(&all)?;
                 for _ in 0..48 {
                     let mut more = Vec::with_capacity(all.len() * 2);
@@ -834,6 +856,7 @@ impl Tracer<'_> {
                         break;
                     }
                     all = more;
+                    crate::fit::unfold(surface, &mut all);
                     fitted = hermite(&all)?;
                 }
                 Some(fitted)
@@ -897,6 +920,8 @@ impl Tracer<'_> {
             in_a.push((t, n.a, pull(self.a, n.a, n.tangent)));
             in_b.push((t, n.b, pull(self.b, n.b, n.tangent)));
         }
+        crate::fit::unfold(self.a, &mut in_a);
+        crate::fit::unfold(self.b, &mut in_b);
         let (curve, pa, pb) = (hermite(&space)?, hermite(&in_a)?, hermite(&in_b)?);
         let mut off = 0.0_f64;
         for pair in space.windows(2) {

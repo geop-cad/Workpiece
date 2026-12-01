@@ -812,6 +812,9 @@ impl<'a> Fuse<'a> {
                 for (v, vert) in self.verts.iter().enumerate() {
                     let part = &self.parts[p];
                     let tol = vert.tol + part.tol;
+                    if std::env::var("XDBG").is_ok() && (vert.point - Point3::new(3.079599408684327, 2.6882696870111995, 1.6778271833336813)).length() < 1e-6 && part.curve.degree() == 5 {
+                        eprintln!("XDBG pre s{s} part {p} v{v} ends {:?} of {:?} holds {}", part.ends, vert.of, part.bounds.holds(vert.point, tol));
+                    }
                     if !vert.of[1 - s]
                         || part.ends.contains(&v)
                         || !part.bounds.holds(vert.point, tol)
@@ -826,6 +829,9 @@ impl<'a> Fuse<'a> {
                         tol,
                     )
                     .map_err(|_| Self::too_close("a vertex and an edge"))?;
+                    if std::env::var("XDBG").is_ok() && (vert.point - Point3::new(3.079599408684327, 2.6882696870111995, 1.6778271833336813)).length() < 1e-6 {
+                        eprintln!("XDBG voe s{s} part {p} ends {:?} range {:?} found {}", part.ends, part.range, found.len());
+                    }
                     cuts.extend(found.iter().map(|c| (c.b[0], v)));
                 }
                 for &(_, v) in &cuts {
@@ -944,7 +950,37 @@ impl<'a> Fuse<'a> {
                     &b.bez,
                     tol,
                 )
-                .map_err(|_| Self::too_close("two edges"))?;
+                .map_err(|_| {
+                    if std::env::var("XDBG").is_ok() {
+                        let e = |x: &Part| (x.name.clone(), x.curve.point_at(x.range.0), x.curve.point_at(x.range.1), x.tol, x.curve.degree(), x.curve.knots().len());
+                        eprintln!("XDBG two edges: {:?}\n   {:?}", e(a), e(b));
+                        eprintln!("   ranges a {:?} b {:?} ends a {:?} b {:?}", a.range, b.range, a.ends, b.ends);
+                        for end in [a.curve.point_at(a.range.0), a.curve.point_at(a.range.1)] {
+                            let mut best = (f64::MAX, 0.0);
+                            for j in 0..=200 { let g = b.range.0 + (b.range.1-b.range.0)*j as f64/200.0;
+                                let (_, y, pa, pb) = crate::solve::closest(&At(end), &Along(&b.curve, b.range), [0.0; 2], [g, 0.0]);
+                                if pa.distance(pb) < best.0 { best = (pa.distance(pb), y[0]); } }
+                            eprintln!("   a end to b: {:?}", best);
+                        }
+                        for end in [b.curve.point_at(b.range.0), b.curve.point_at(b.range.1)] {
+                            let mut best = (f64::MAX, 0.0);
+                            for j in 0..=200 { let g = a.range.0 + (a.range.1-a.range.0)*j as f64/200.0;
+                                let (_, y, pa, pb) = crate::solve::closest(&At(end), &Along(&a.curve, a.range), [0.0; 2], [g, 0.0]);
+                                if pa.distance(pb) < best.0 { best = (pa.distance(pb), y[0]); } }
+                            eprintln!("   b end to a: {:?}", best);
+                        }
+                        for (i, v) in self.verts.iter().enumerate() { eprintln!("   vert {i} {:?} tol {:e} of {:?}", v.point, v.tol, v.of); }
+                        for k in 0..=20 {
+                            let t = a.range.0 + (a.range.1 - a.range.0) * k as f64 / 20.0;
+                            let pt = a.curve.point_at(t);
+                            let (_, y, pa, pb) = crate::solve::closest(&At(pt), &Along(&b.curve, b.range), [0.0; 2], [b.middle(), 0.0]);
+                            let mut best = f64::MAX;
+                            for j in 0..=2000 { let u = b.range.0 + (b.range.1-b.range.0)*j as f64/2000.0; best = best.min(b.curve.point_at(u).distance(pt)); }
+                            eprintln!("   a@{k}: {:e} (grid {:e}) at b {}", pa.distance(pb), best, y[0]);
+                        }
+                    }
+                    Self::too_close("two edges")
+                })?;
                 let reach = a.tol.max(b.tol);
                 let mut hits: Vec<(f64, f64, Point3, f64)> = Vec::new();
                 // Where two edges cross is where they are nearest each

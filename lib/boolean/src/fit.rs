@@ -59,6 +59,26 @@ fn folds(surface: &NurbsSurface, uv: Point2) -> bool {
     a > c * 1e-12 && c > a * 1e-12 && su.cross(sv).length_squared() < a * c * 1e-6
 }
 
+/// `nodes` (places of a curve in the (u, v) of `surface`, each with
+/// its parameter and its way on there), with the way on at a node where
+/// the surface folds and the curve runs away in (u, v) — many times
+/// faster than it goes from place to place there — that to the places
+/// beside it: a cubic through it with the way it is given would swing
+/// far out past its neighbours.
+pub(crate) fn unfold(surface: &NurbsSurface, nodes: &mut [(f64, Point2, Point2)]) {
+    let n = nodes.len();
+    for i in 0..n {
+        let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
+        if nodes[b].0 <= nodes[a].0 {
+            continue;
+        }
+        let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
+        if nodes[i].2.length() > chord.length() * 8.0 && folds(surface, nodes[i].1) {
+            nodes[i].2 = chord;
+        }
+    }
+}
+
 /// Where on `surface` the point nearest to `p` is, near `guess`.
 pub(crate) fn foot(surface: &NurbsSurface, p: Point3, guess: Point2) -> (Point2, f64) {
     let (u, v) = surface.domain();
@@ -156,21 +176,7 @@ pub(crate) fn fit(
         let (uv, d) = walk(first[k + 1], first[k], nodes[k + 1].1);
         nodes[k] = (first[k], uv, d);
     }
-    // At a node where the surface folds and the curve runs away in
-    // (u, v) — many times faster than it goes from foot to foot there —
-    // the way on is that to the feet beside it: a cubic through it
-    // with the way it is given would swing far out past its neighbours.
-    let unfold = |nodes: &mut Vec<(f64, Point2, Point2)>| {
-        let n = nodes.len();
-        for i in 0..n {
-            let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-            let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
-            if nodes[i].2.length() > chord.length() * 8.0 && folds(surface, nodes[i].1) {
-                nodes[i].2 = chord;
-            }
-        }
-    };
-    unfold(&mut nodes);
+    unfold(surface, &mut nodes);
     let on = |uv: Point2| surface.point_at(uv.x, uv.y);
     let mut curve = hermite(&nodes)?;
     // A curve that is not quite on the surface has feet that the
@@ -283,7 +289,7 @@ pub(crate) fn fit(
         nodes.extend(more);
         nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
         follow(&mut nodes);
-        unfold(&mut nodes);
+        unfold(surface, &mut nodes);
         curve = hermite(&nodes)?;
     }
     let mut off = 0.0_f64;

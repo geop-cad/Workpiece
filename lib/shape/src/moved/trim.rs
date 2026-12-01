@@ -309,6 +309,10 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
         let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {
             anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
         })?;
+        if std::env::var("XDBG").is_ok() {
+            let names: Vec<_> = patches.iter().enumerate().filter(|&(j, o)| j != i && near(patch, o)).map(|(_, o)| o.faces.iter().map(|f| f.name.clone().unwrap_or_default()).collect::<Vec<_>>().join(",")).collect();
+            eprintln!("XCUT {:?} every {everywhere} -> {} faces; others {:?}", patch.faces.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), pieces.faces.len(), names);
+        }
         cut.push(pieces);
     }
     Ok(cut)
@@ -330,6 +334,10 @@ fn bounding(
     for (patch, told) in patches.iter().zip(told) {
         for (f, face) in patch.faces.iter().enumerate() {
             let mut bounds = None;
+            if std::env::var("XDBG").is_ok() {
+                let ans: Vec<_> = inner_points(patch, face).iter().map(|(p, n)| (*p, passed(*p + *n * off), passed(*p - *n * off))).collect();
+                eprintln!("XBOUND {:?} {:?}", face.name, ans);
+            }
             for (p, normal) in inner_points(patch, face) {
                 let here = (!passed(p + normal * off) || !passed(p - normal * off))
                     && told.as_ref().is_none_or(|on| on(p));

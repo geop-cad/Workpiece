@@ -57,29 +57,17 @@ pub(super) fn passed(start: &Solid, motion: &Motion, size: f64, id: &str) -> any
     let sheet = Sheet::new(start, motion, size)?;
     let mut patches = Vec::new();
     for (k, (l, s0, s1, surface)) in sheet.surfaces()?.into_iter().enumerate() {
-        let mut patch = sheet.unfolded(l, (s0, s1), &Arc::new(surface), &format!("{id}/e{k}"))?;
-        // (Along its sides where an instant is, it runs on smoothly,
-        // tangent, into the patch before or after it, or into the
-        // pieces of the solid's faces where the motion starts or stops.)
-        for face in &mut patch.faces {
-            face.smooth = face
-                .loops
-                .iter()
-                .flatten()
-                .filter_map(|step| match step.walk {
-                    Walk::Edge { edge, .. } => {
-                        let (a, b) = step.pcurve.domain();
-                        let (p, q) = (step.pcurve.point_at(a), step.pcurve.point_at(b));
-                        let m = step.pcurve.point_at((a + b) / 2.0);
-                        let row = (p.y - q.y).abs() <= 1e-12 && (p.y - m.y).abs() <= 1e-12;
-                        let end = p.y.abs() <= 1e-12 || (p.y - 1.0).abs() <= 1e-12;
-                        (row && end).then_some(edge)
-                    }
-                    Walk::Pole { .. } => None,
-                })
-                .collect();
+        let unfolded = sheet.unfolded(l, (s0, s1), &Arc::new(surface), &format!("{id}/e{k}"))?;
+        // (Each piece of it apart: the sheets either side of where it
+        // folds cross each other, and only pieces apart are cut where
+        // they cross.)
+        for f in 0..unfolded.faces.len() {
+            let mut patch = crate::surface::faces_of(&unfolded, &[f]);
+            if std::env::var("XNOSMOOTH").is_err() || unfolded.faces.len() == 1 && unfolded.faces[0].name.as_deref().is_some_and(|n| n.ends_with("/face")) {
+                smooth_at_instants(&mut patch);
+            }
+            patches.push(patch);
         }
-        patches.push(patch);
     }
     let mut ends = Vec::new();
     let last = motion.from_start(1.0);
@@ -109,6 +97,31 @@ pub(super) fn passed(start: &Solid, motion: &Motion, size: f64, id: &str) -> any
         }
     }
     super::trim::trimmed(start, motion, patches, ends, size, id)
+}
+
+/// Marks the edges of `patch` (a piece of a patch of the sheet) along
+/// its sides where an instant is as smooth: there it runs on, tangent,
+/// into the patch before or after it, or into the pieces of the solid's
+/// faces where the motion starts or stops.
+fn smooth_at_instants(patch: &mut Solid) {
+    for face in &mut patch.faces {
+        face.smooth = face
+            .loops
+            .iter()
+            .flatten()
+            .filter_map(|step| match step.walk {
+                Walk::Edge { edge, .. } => {
+                    let (a, b) = step.pcurve.domain();
+                    let (p, q) = (step.pcurve.point_at(a), step.pcurve.point_at(b));
+                    let m = step.pcurve.point_at((a + b) / 2.0);
+                    let row = (p.y - q.y).abs() <= 1e-12 && (p.y - m.y).abs() <= 1e-12;
+                    let end = p.y.abs() <= 1e-12 || (p.y - 1.0).abs() <= 1e-12;
+                    (row && end).then_some(edge)
+                }
+                Walk::Pole { .. } => None,
+            })
+            .collect();
+    }
 }
 
 /// A place on the solid's surface: a face, and (u, v) on it.
@@ -226,7 +239,17 @@ impl<'a> Body<'a> {
     /// per unit of `s`): square to the contour across the face, as
     /// fast as keeps `n · v` at nothing there.
     fn carried(&self, at: Spot, moment: &Moment) -> anyhow::Result<Point3> {
-        let at = self.off_pole(at);
+        // (At a pole the face is as smooth as anywhere, and only its
+        // (u, v) fails: there, as fast as halfway between a hair off it
+        // either side.)
+        if let Some([a, b]) = self.across_pole(at) {
+            return Ok((self.carried_at(a, moment)? + self.carried_at(b, moment)?) / 2.0);
+        }
+        self.carried_at(self.off_pole(at), moment)
+    }
+
+    /// [`Body::carried`] where the face has a normal.
+    fn carried_at(&self, at: Spot, moment: &Moment) -> anyhow::Result<Point3> {
         let (p, du, dv, n) = self.frame(at);
         let grad = self.slope(at, moment);
         // (The slope in space: across the face, by its metric.)
@@ -270,8 +293,9 @@ impl<'a> Body<'a> {
     }
 
     /// `at`, or where it is at a pole (where the face has no normal), a
-    /// hair off it toward the middle of the face: the contour through a
-    /// pole goes on through it as it goes beside it.
+    /// hair off it into the face, along the way the face's (u, v) runs
+    /// off the pole there: the contour through a pole goes on through
+    /// it as it goes beside it.
     fn off_pole(&self, at: Spot) -> Spot {
         let (_, du, dv, _) = self.frame(at);
         if du.cross(dv).length() > 1e-9 * du.length_squared().max(dv.length_squared()) {
@@ -279,10 +303,89 @@ impl<'a> Body<'a> {
         }
         let ((u0, u1), (v0, v1)) = self.solid.faces[at.face].surface.domain();
         let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-        let way = (middle - at.uv).try_normalize().unwrap_or(Point2::ZERO);
+        let toward = middle - at.uv;
+        // (Off a pole along the parameter that does not run along it;
+        // where neither is nothing, toward the middle of the face.)
+        let way = if du.length() <= 1e-9 * dv.length() {
+            Point2::new(0.0, toward.y.signum())
+        } else if dv.length() <= 1e-9 * du.length() {
+            Point2::new(toward.x.signum(), 0.0)
+        } else {
+            toward.try_normalize().unwrap_or(Point2::ZERO)
+        };
         Spot {
             face: at.face,
             uv: at.uv + way * (self.hair[at.face] * 10.0),
+        }
+    }
+
+    /// Where `at` is at a pole of a face that closes around it: the
+    /// places a hair off it on either side, across it.
+    fn across_pole(&self, at: Spot) -> Option<[Spot; 2]> {
+        let off = self.off_pole(at);
+        if off.uv == at.uv {
+            return None;
+        }
+        let ((u0, u1), (v0, v1)) = self.solid.faces[at.face].surface.domain();
+        let across = if (off.uv.x - at.uv.x).abs() < (off.uv.y - at.uv.y).abs() {
+            let u = off.uv.x + (u1 - u0) / 2.0;
+            Point2::new(if u > u1 { u - (u1 - u0) } else { u }, off.uv.y)
+        } else {
+            let v = off.uv.y + (v1 - v0) / 2.0;
+            Point2::new(off.uv.x, if v > v1 { v - (v1 - v0) } else { v })
+        };
+        let other = Spot {
+            face: at.face,
+            uv: across,
+        };
+        // (Only where the face closes around the pole: across it is a
+        // hair from it too.)
+        let pole = self.point(at);
+        let near = self.point(off).distance(pole) * 2.0;
+        (self.inside(at.face, across) && self.point(other).distance(pole) <= near)
+            .then_some([off, other])
+    }
+
+    /// Of the places a hair off the pole at `at` (all around it), the
+    /// one nearest `q`: where to look for the place nearest `q` from,
+    /// when `at` is at a pole.
+    fn beside_pole(&self, at: Spot, q: Point3) -> Spot {
+        let off = self.off_pole(at);
+        let face = &self.solid.faces[at.face];
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let (_, du, _, _) = self.frame(at);
+        // (Around the pole runs the parameter that is nothing there.)
+        let around = du.length() <= self.frame(off).1.length() * 1e-6;
+        let (lo, hi) = if around { (u0, u1) } else { (v0, v1) };
+        let place = |t: f64| {
+            if around {
+                Point2::new(t, off.uv.y)
+            } else {
+                Point2::new(off.uv.x, t)
+            }
+        };
+        let far = |t: f64| {
+            let uv = place(t);
+            face.surface.point_at(uv.x, uv.y).distance(q)
+        };
+        let n = 64;
+        let mut t = (0..=n)
+            .map(|k| lo + (hi - lo) * f64::from(k) / f64::from(n))
+            .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+            .unwrap_or(lo);
+        let mut step = (hi - lo) / f64::from(n);
+        for _ in 0..60 {
+            step /= 2.0;
+            for x in [t - step, t + step] {
+                let x = x.clamp(lo, hi);
+                if far(x) < far(t) {
+                    t = x;
+                }
+            }
+        }
+        Spot {
+            face: at.face,
+            uv: place(t),
         }
     }
 
@@ -438,7 +541,40 @@ impl<'a> Body<'a> {
                 uv: to,
             });
         }
-        self.across(at, to, toward)
+        // (Out by no more than a hair, past a side of its (u, v): on
+        // that side, where a place on a seam is pushed back and forth
+        // across it by nothing.)
+        let ((u0, u1), (v0, v1)) = self.solid.faces[at.face].surface.domain();
+        let kept = Point2::new(to.x.clamp(u0, u1), to.y.clamp(v0, v1));
+        if kept.distance(to) <= self.hair[at.face] * 10.0 && self.inside(at.face, kept) {
+            return Ok(Spot {
+                face: at.face,
+                uv: kept,
+            });
+        }
+        let crossed = self.across(at, to, toward)?;
+        // (Across a seam, onto the face itself again: the rest of the
+        // step goes on from there, or a place on the seam that the
+        // step only grazes would never move along it.)
+        if crossed.face == at.face {
+            let (mut a, mut b) = (0.0, 1.0);
+            for _ in 0..60 {
+                let m = (a + b) / 2.0;
+                if self.inside(at.face, at.uv + by * m) {
+                    a = m;
+                } else {
+                    b = m;
+                }
+            }
+            let on = crossed.uv + by * (1.0 - a);
+            if self.inside(at.face, on) {
+                return Ok(Spot {
+                    face: at.face,
+                    uv: on,
+                });
+            }
+        }
+        Ok(crossed)
     }
 
     /// The place on the surface nearest `q` (which is near it), found
@@ -452,11 +588,9 @@ impl<'a> Body<'a> {
             let (e, f, g) = (du.dot(du), du.dot(dv), dv.dot(dv));
             let det = e * g - f * f;
             if det <= (e * g) * 1e-12 {
-                // (At a pole, where the face has no normal: from a hair
-                // off it, toward the middle of the face.)
-                let ((u0, u1), (v0, v1)) = self.solid.faces[at.face].surface.domain();
-                let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-                at.uv += (middle - at.uv) * 1e-6;
+                // (At a pole, where the face has no normal: from the
+                // place a hair off it, all around it, nearest `q`.)
+                at = self.beside_pole(at, q);
                 continue;
             }
             let (a, b) = (du.dot(r), dv.dot(r));
@@ -480,10 +614,19 @@ impl<'a> Body<'a> {
             if g.abs() <= fast * 1e-15 {
                 break;
             }
-            let grad = self.slope(at, moment);
-            let len = grad.length_squared();
+            // (Square to the contour on the face, in space: by the
+            // face's metric — beside a pole, (u, v) is far from even.)
+            let grad = self.slope(self.off_pole(at), moment);
+            let (e, f, h) = (du.dot(du), du.dot(dv), dv.dot(dv));
+            let det = e * h - f * f;
+            let way = if det > (e * h) * 1e-12 {
+                Point2::new(h * grad.x - f * grad.y, e * grad.y - f * grad.x) / det
+            } else {
+                grad
+            };
+            let len = grad.dot(way);
             ensure!(len > 0.0, "the contour runs flat (at {p})");
-            let by = -grad * (g / len);
+            let by = -way * (g / len);
             let toward = p + du * by.x + dv * by.y;
             let moved = (du * by.x + dv * by.y).length();
             at = self.stepped(at, by, toward)?;
@@ -629,6 +772,11 @@ impl Chain {
             let (a, b) = c.domain();
             (c.point_at(a), c.point_at(b))
         };
+        // (Each walked from where the one before it ends: the first so
+        // that it runs on into the next. Two curves between the same
+        // two points — through both poles of a ball — are told apart
+        // only so.)
+        let mut at: Option<Point3> = None;
         for (i, &k) in ring.iter().enumerate() {
             let crossing = &contour.crossings[k];
             let pcurve = crossing
@@ -636,11 +784,16 @@ impl Chain {
                 .clone()
                 .context("a curve of the contour across a flat face")?;
             let (p, q) = ends(k);
-            // (Walked so that it runs on into the next.)
-            let next = ring[(i + 1) % ring.len()];
-            let (x, y) = ends(next);
-            let meets = |a: Point3| a.distance(x) <= near || a.distance(y) <= near;
-            let reversed = ring.len() > 1 && meets(p) && !meets(q);
+            let reversed = match at {
+                Some(from) => p.distance(from) > near && q.distance(from) <= near,
+                None => {
+                    let next = ring[(i + 1) % ring.len()];
+                    let (x, y) = ends(next);
+                    let meets = |a: Point3| a.distance(x) <= near || a.distance(y) <= near;
+                    ring.len() > 1 && meets(p) && !meets(q)
+                }
+            };
+            at = Some(if reversed { p } else { q });
             parts.push((crossing.curve.clone(), pcurve, crossing.face, reversed));
         }
         let mut table = Vec::new();
@@ -806,6 +959,12 @@ struct Sheet<'a> {
     /// The instants the motion is cut at into stretches.
     stretches: Vec<f64>,
     size: f64,
+    /// The solid where it starts, to be asked how far a point is off it.
+    ends: Surface<'a>,
+    /// What takes a point back to where the solid is where the motion
+    /// starts, and where it stops: from where it is then.
+    started: super::Place,
+    stopped: super::Place,
 }
 
 impl<'a> Sheet<'a> {
@@ -855,6 +1014,9 @@ impl<'a> Sheet<'a> {
             last,
             stretches,
             size,
+            ends: Surface::new(start, size),
+            started: motion.from_start(0.0).inverse(),
+            stopped: motion.from_start(1.0).inverse(),
         })
     }
 
@@ -974,9 +1136,148 @@ impl<'a> Sheet<'a> {
         if !folds {
             return crate::surface::whole(surface, id);
         }
-        let bend = |uv: Point2| self.bend_at(l, stretch, surface, uv);
-        let region = Region::traced(&grid, &bend)?;
+        // Where it does not fold, less what is inside the solid where
+        // the motion starts or where it stops: there the sheet beside
+        // a fold goes into it from where the fold meets it, at a slant
+        // nothing tells where it crosses (all three are tangent there),
+        // and it is cut along where it does, in its own (u, v).
+        let (s0, s1) = stretch;
+        let kept = |uv: Point2| -> anyhow::Result<f64> {
+            let b = self.bend_at(l, stretch, surface, uv)?;
+            if b < 0.0 {
+                return Ok(b);
+            }
+            let s = s0 + (s1 - s0) * uv.y;
+            let q = surface.point_at(uv.x, uv.y);
+            for (end, at) in [(0.0, &self.started), (1.0, &self.stopped)] {
+                if (s - end).abs() > 1e-12 {
+                    let d = self.ends.off(at.of(q));
+                    if d < 0.0 {
+                        return Ok(d);
+                    }
+                }
+            }
+            Ok(b)
+        };
+        if std::env::var("XDBG").is_ok() { eprintln!("XTIME start grid"); }
+        for (i, column) in grid.iter_mut().enumerate() {
+            for (j, b) in column.iter_mut().enumerate() {
+                if *b >= 0.0 {
+                    *b = kept(at(i, j))?;
+                }
+            }
+        }
+        let clock = std::time::Instant::now();
+        let region = Region::traced(&grid, &kept)?;
+        if std::env::var("XDBG").is_ok() { eprintln!("XTIME traced {:?}", clock.elapsed()); }
+        // (Where it does not fold either side, what it is cut along is
+        // where it goes inside.)
+        let crossing = |uv: Point2| Ok(self.bend_at(l, stretch, surface, uv)? >= 0.0);
+        let region = region.refined(surface, &kept, &crossing, self.size * NEAR)?;
+        if std::env::var("XDBG").is_ok() { eprintln!("XTIME refined {:?}", clock.elapsed()); }
         region.faces(surface, self.size, id)
+    }
+}
+
+/// A solid's surface made ready to be asked how far a point is off
+/// it: each face sampled over its (u, v), for where to look from.
+struct Surface<'a> {
+    solid: &'a Solid,
+    holder: workpiece_boolean::Holder<'a>,
+    outlines: Vec<Vec<Vec<Point2>>>,
+    /// Of each face, places over its (u, v) inside it, with their
+    /// points.
+    samples: Vec<Vec<(Point2, Point3)>>,
+    size: f64,
+}
+
+impl<'a> Surface<'a> {
+    fn new(solid: &'a Solid, size: f64) -> Surface<'a> {
+        let outlines: Vec<_> = solid.faces.iter().map(|f| outline(solid, f)).collect();
+        let n = 64;
+        let samples = solid
+            .faces
+            .iter()
+            .zip(&outlines)
+            .map(|(face, loops)| {
+                let ((u0, u1), (v0, v1)) = face.surface.domain();
+                let mut out = Vec::new();
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let uv = Point2::new(
+                            u0 + (u1 - u0) * f64::from(i) / f64::from(n),
+                            v0 + (v1 - v0) * f64::from(j) / f64::from(n),
+                        );
+                        if within(loops, uv) {
+                            out.push((uv, face.surface.point_at(uv.x, uv.y)));
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        Surface {
+            solid,
+            holder: workpiece_boolean::Holder::new(solid),
+            outlines,
+            samples,
+            size,
+        }
+    }
+
+    /// How far `p` is off the solid's surface: more than nothing
+    /// outside it, less inside. Near the surface, by the way its
+    /// outward normal faces at the place nearest `p`; farther, as the
+    /// solid holds `p` or not.
+    fn off(&self, p: Point3) -> f64 {
+        let mut best: Option<(f64, f64)> = None;
+        for (f, face) in self.solid.faces.iter().enumerate() {
+            let Some(&(mut uv, _)) = self.samples[f]
+                .iter()
+                .min_by(|a, b| a.1.distance(p).total_cmp(&b.1.distance(p)))
+            else {
+                continue;
+            };
+            let ((u0, u1), (v0, v1)) = face.surface.domain();
+            for _ in 0..40 {
+                let (q, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+                let r = p - q;
+                let (e, f, g) = (du.dot(du), du.dot(dv), dv.dot(dv));
+                let det = e * g - f * f;
+                if det <= (e * g) * 1e-12 {
+                    break;
+                }
+                let (a, b) = (du.dot(r), dv.dot(r));
+                let by = Point2::new((g * a - f * b) / det, (e * b - f * a) / det);
+                let next = Point2::new((uv.x + by.x).clamp(u0, u1), (uv.y + by.y).clamp(v0, v1));
+                let moved = (next - uv).length();
+                uv = next;
+                if moved <= 1e-15 * (u1 - u0 + v1 - v0) {
+                    break;
+                }
+            }
+            if !within(&self.outlines[f], uv) {
+                continue;
+            }
+            let (q, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+            let n = du.cross(dv).try_normalize().unwrap_or(Point3::ZERO);
+            let n = if face.outward { n } else { -n };
+            let d = p.distance(q);
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, if (p - q).dot(n) >= 0.0 { d } else { -d }));
+            }
+        }
+        let far = self.size * 1e-6;
+        match best {
+            Some((d, signed)) if d <= far => signed,
+            Some((d, signed)) => match self.holder.holds(p) {
+                Some(true) => -d,
+                Some(false) => d,
+                None => signed,
+            },
+            None if self.holder.holds(p) == Some(true) => -far,
+            None => far,
+        }
     }
 }
 
@@ -996,7 +1297,7 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
     };
     let count = track.times.len();
     let looks: Vec<usize> = (0..=16).map(|k| k * (count - 1) / 16).collect();
-    for _ in 0..12 {
+    for _ in 0..32 {
         let (knots, greville) = spline_knots(&inner);
         let inv = inverse(&knots, &greville)?;
         let paths = greville
@@ -1026,12 +1327,22 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
                         .clamp(1, greville.len())
                         - 1;
                     let spot = track.body.located(paths[j][i].spot, q)?;
-                    worst = worst.max(track.body.astray(spot, q, moment));
+                    let w = track.body.astray(spot, q, moment);
+                    if std::env::var("XDBG").is_ok() && w > tolerance && inner.len() > 300 {
+                        eprintln!("XASTRAY u {u} look {i} w {w:e} q {q:?} spot {:?} p {:?}", spot, track.body.point(spot));
+                    }
+                    worst = worst.max(w);
                 }
             }
             if worst > tolerance {
                 more.push((a + b) / 2.0);
             }
+        }
+        if std::env::var("XDBG").is_ok() && inner.len() < 40 {
+            for j in 0..12 { eprintln!("XMARK g {} uv {:?} p {:?} | end {:?}", greville[j], paths[j][0].spot.uv, paths[j][0].point, paths[j][paths[j].len()-1].point); }
+        }
+        if std::env::var("XDBG").is_ok() {
+            eprintln!("XCARRY inner {} more {} at {:?}", inner.len(), more.len(), &more[..more.len().min(8)]);
         }
         if more.is_empty() {
             return Ok(Ring {
@@ -1272,6 +1583,35 @@ impl Region {
         Ok(Region { loops })
     }
 
+    /// The region with its curves where it goes inside something
+    /// (`crossing` tells a place beside one of those, not beside where
+    /// it folds; `kept` is less than nothing where it is not kept)
+    /// followed more closely, a place more between two of its places
+    /// wherever the curve through them is farther than `tolerance`, on
+    /// `surface`, from where it is found looking square across.
+    fn refined(
+        self,
+        surface: &NurbsSurface,
+        kept: &dyn Fn(Point2) -> anyhow::Result<f64>,
+        crossing: &dyn Fn(Point2) -> anyhow::Result<bool>,
+        tolerance: f64,
+    ) -> anyhow::Result<Region> {
+        let mut loops = Vec::with_capacity(self.loops.len());
+        for pieces in self.loops {
+            let mut out = Vec::with_capacity(pieces.len());
+            for piece in pieces {
+                out.push(match piece {
+                    Piece::Fold(places) => {
+                        Piece::Fold(closer(places, surface, kept, crossing, tolerance)?)
+                    }
+                    rim => rim,
+                });
+            }
+            loops.push(out);
+        }
+        Ok(Region { loops })
+    }
+
     /// The loop's places in (u, v), in order: for telling its way round
     /// and what it holds.
     fn outline(pieces: &[Piece]) -> Vec<Point2> {
@@ -1457,6 +1797,82 @@ impl Region {
         out.settle();
         Ok(out)
     }
+}
+
+/// Of `places` (in (u, v), with chord-length shares), the cubic
+/// between places `k` and `k + 1` with the ways between their
+/// neighbours, at its middle: as [`on_surface`] runs through them.
+fn between(places: &[Point2], k: usize) -> Point2 {
+    let n = places.len();
+    let way = |i: usize| {
+        let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
+        let span: f64 = (a..b).map(|j| places[j].distance(places[j + 1])).sum();
+        (places[b] - places[a]) / span.max(1e-300)
+    };
+    let h = places[k].distance(places[k + 1]);
+    (places[k] + places[k + 1]) / 2.0 + (way(k) - way(k + 1)) * (h / 8.0)
+}
+
+/// `places` (a curve where `kept` changes sign, in the (u, v) of
+/// `surface`) with more put between where the curve through them is
+/// farther than `tolerance` from it: each found square across the
+/// chord from the middle of the curve, by halving.
+fn closer(
+    mut places: Vec<Point2>,
+    surface: &NurbsSurface,
+    kept: &dyn Fn(Point2) -> anyhow::Result<f64>,
+    crossing: &dyn Fn(Point2) -> anyhow::Result<bool>,
+    tolerance: f64,
+) -> anyhow::Result<Vec<Point2>> {
+    let inside = |p: Point2| Point2::new(p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0));
+    let on = |p: Point2| surface.point_at(p.x, p.y);
+    for _ in 0..24 {
+        let mut more = Vec::with_capacity(places.len() * 2);
+        let mut added = false;
+        for k in 0..places.len() - 1 {
+            more.push(places[k]);
+            let (a, b) = (places[k], places[k + 1]);
+            let chord = b - a;
+            let length = chord.length();
+            // (Not where it starts to fold, which bounds nothing: a
+            // place on it need only be on the right side of it. Nor
+            // between places too near to stray between.)
+            let m = between(&places, k);
+            if length <= 1e-9 || on(a).distance(on(b)) <= tolerance * 1e4 {
+                continue;
+            }
+            let across = Point2::new(-chord.y, chord.x) / length * (length / 2.0);
+            let (x, y) = (inside(m - across), inside(m + across));
+            if !crossing(x)? || !crossing(y)? {
+                continue;
+            }
+            let first = kept(x)? >= 0.0;
+            if (kept(y)? >= 0.0) == first {
+                continue;
+            }
+            let (mut lo, mut hi) = (0.0, 1.0);
+            for _ in 0..52 {
+                let mid = (lo + hi) / 2.0;
+                if (kept(x + (y - x) * mid)? >= 0.0) == first {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let z = x + (y - x) * ((lo + hi) / 2.0);
+            if on(z).distance(on(m)) > tolerance {
+                more.push(z);
+                added = true;
+            }
+        }
+        more.push(places[places.len() - 1]);
+        if std::env::var("XDBG").is_ok() { eprintln!("XCLOSER {} -> {}", places.len(), more.len()); }
+        places = more;
+        if !added {
+            break;
+        }
+    }
+    Ok(places)
 }
 
 /// The curve on `surface` through the places `places` of its (u, v),
