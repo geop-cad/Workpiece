@@ -1427,3 +1427,165 @@ fn a_sweep_runs_on_smoothly_into_the_tool_where_it_starts_and_stops() -> anyhow:
     assert!(near(volume, want, 1e9), "{volume} against {want}");
     Ok(())
 }
+
+/// A piece of the path the axis of an upright rod of radius 1 follows
+/// in the plane z = 0: a straight stretch, or half a circle about a
+/// centre, from its right through its top to its left.
+#[derive(Clone, Copy)]
+enum Path {
+    Line(Point3, Point3),
+    Top(Point3, f64),
+}
+
+/// The area of all within 1 of `path` (what a rod of radius 1 passes
+/// through along it, seen from above): along x, the length of the
+/// intervals each piece has across, joined, summed by the middle rule.
+/// (Where the pieces' sides cross, the length has a corner: the sum
+/// is then as near as some ten-millionths with millions of steps.)
+fn area_near(path: &[Path], (lo, hi): (f64, f64), steps: usize) -> f64 {
+    let disc = |c: Point3, x: f64, out: &mut Vec<(f64, f64)>| {
+        let h = 1.0 - (x - c.x) * (x - c.x);
+        if h > 0.0 {
+            out.push((c.y - h.sqrt(), c.y + h.sqrt()));
+        }
+    };
+    let width = (hi - lo) / steps as f64;
+    let mut sum = 0.0;
+    for k in 0..steps {
+        let x = lo + width * (k as f64 + 0.5);
+        let mut spans: Vec<(f64, f64)> = Vec::new();
+        for piece in path {
+            match *piece {
+                Path::Line(a, b) => {
+                    disc(a, x, &mut spans);
+                    disc(b, x, &mut spans);
+                    // Between the ends, within 1 across: where each of
+                    // two linear bounds in y holds.
+                    let d = b - a;
+                    let mut span = (f64::NEG_INFINITY, f64::INFINITY);
+                    let mut holds = true;
+                    // (c0 + c1 y between lo and hi.)
+                    let ways = [
+                        ((x - a.x) * d.x - a.y * d.y, d.y, 0.0, d.dot(d)),
+                        (d.x * (-a.y) - d.y * (x - a.x), d.x, -d.length(), d.length()),
+                    ];
+                    for (c0, c1, from, to) in ways {
+                        if c1 == 0.0 {
+                            holds &= c0 >= from && c0 <= to;
+                        } else {
+                            let (p, q) = ((from - c0) / c1, (to - c0) / c1);
+                            span = (span.0.max(p.min(q)), span.1.min(p.max(q)));
+                        }
+                    }
+                    if holds && span.0 < span.1 {
+                        spans.push(span);
+                    }
+                }
+                Path::Top(c, r) => {
+                    let dx = (x - c.x).abs();
+                    if dx < r + 1.0 {
+                        let inner = if dx < r - 1.0 {
+                            ((r - 1.0) * (r - 1.0) - dx * dx).sqrt()
+                        } else {
+                            0.0
+                        };
+                        let outer = ((r + 1.0) * (r + 1.0) - dx * dx).sqrt();
+                        spans.push((c.y + inner, c.y + outer));
+                    }
+                    disc(c + Point3::new(r, 0.0, 0.0), x, &mut spans);
+                    disc(c - Point3::new(r, 0.0, 0.0), x, &mut spans);
+                }
+            }
+        }
+        spans.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut end = f64::NEG_INFINITY;
+        for (a, b) in spans {
+            let a = a.max(end);
+            if b > a {
+                sum += (b - a) * width;
+                end = b;
+            }
+        }
+    }
+    sum
+}
+
+/// What an upright rod of radius 1, 1 high, passes through over
+/// `moves` from the origin, against the area within 1 of `path` (its
+/// axis's way), 1 high.
+fn rod_passes(moves: &[crate::moved::Motion], path: &[Path], x: (f64, f64)) -> anyhow::Result<()> {
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((1.0, 0.0), None),
+            ((1.0, 1.0), None),
+            ((0.0, 1.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let made = crate::moved::program::passed_in_turn(&rod, moves, "rod")?;
+    let volume = measure(&made).volume;
+    let want = area_near(path, x, 8_000_000);
+    assert!(near(volume, want, 1e7), "{volume} against {want}");
+    Ok(())
+}
+
+#[test]
+fn a_rod_slid_out_and_straight_back_passes_through_what_it_did_going_out() -> anyhow::Result<()> {
+    use crate::moved::Motion;
+    // (The sweeps lie on each other all over, and run on smoothly into
+    // the rod where they meet.)
+    let moves = [
+        Motion::Slide {
+            by: Point3::new(5.0, 0.0, 0.0),
+        },
+        Motion::Slide {
+            by: Point3::new(-5.0, 0.0, 0.0),
+        },
+    ];
+    let (a, b) = (Point3::ZERO, Point3::new(5.0, 0.0, 0.0));
+    rod_passes(&moves, &[Path::Line(a, b)], (-1.0, 6.0))
+}
+
+#[test]
+fn a_rod_slid_and_swung_back_across_its_slide_passes_through_both() -> anyhow::Result<()> {
+    use crate::moved::Motion;
+    // Slid 5 along x, then half a turn about (2.5, 0) back to where it
+    // started: the turn crosses the slide's sweep near both its ends.
+    let moves = [
+        Motion::Slide {
+            by: Point3::new(5.0, 0.0, 0.0),
+        },
+        Motion::turn(
+            Point3::new(2.5, 0.0, 0.0),
+            Point3::Z,
+            0.0,
+            std::f64::consts::PI,
+        ),
+    ];
+    let path = [
+        Path::Line(Point3::ZERO, Point3::new(5.0, 0.0, 0.0)),
+        Path::Top(Point3::new(2.5, 0.0, 0.0), 2.5),
+    ];
+    rod_passes(&moves, &path, (-1.0, 6.0))
+}
+
+#[test]
+fn a_rod_zigzagging_back_across_its_first_slide_passes_through_all_three() -> anyhow::Result<()> {
+    use crate::moved::Motion;
+    // From the origin to (4, 0), on to (2, 3), and down through the
+    // first slide's sweep to (2, −2).
+    let corners = [
+        Point3::ZERO,
+        Point3::new(4.0, 0.0, 0.0),
+        Point3::new(2.0, 3.0, 0.0),
+        Point3::new(2.0, -2.0, 0.0),
+    ];
+    let moves: Vec<Motion> = corners
+        .windows(2)
+        .map(|w| Motion::Slide { by: w[1] - w[0] })
+        .collect();
+    let path: Vec<Path> = corners.windows(2).map(|w| Path::Line(w[0], w[1])).collect();
+    rod_passes(&moves, &path, (-1.0, 5.0))
+}
