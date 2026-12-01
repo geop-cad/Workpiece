@@ -559,8 +559,17 @@ impl Tracer<'_> {
                 // (a sheet a curve sweeps, into the face it is swept
                 // from), and, within a hair of each other all the way
                 // there, where it meets that edge is not told any
-                // closer — it ends at the vertex.
-                if let Some(id) = self.touching_to(&cur, goals, own, travelled, own_reach) {
+                // closer — it ends at the vertex. (Only a crossing found
+                // where they cross clearly: where they all but touch from
+                // the first, what looked like a crossing is their
+                // touching.)
+                let clear = nodes
+                    .iter()
+                    .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
+                if let Some(id) = clear
+                    .then(|| self.touching_to(&cur, goals, own, travelled, own_reach))
+                    .flatten()
+                {
                     let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
                     nodes.push(Node {
                         p: q,

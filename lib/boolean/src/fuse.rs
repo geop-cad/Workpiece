@@ -1326,17 +1326,26 @@ impl<'a> Fuse<'a> {
                             })
                             .flatten()
                             .or_else(|| {
-                                // (Or an end of the edge a little
-                                // farther off, the edge in the face's
-                                // surface all the way there: where it
-                                // left the face is known no better than
-                                // anywhere along that stretch.)
+                                // (Or, found where the face's surface
+                                // ends, an end of the edge a little
+                                // farther off that is a corner of the
+                                // face too, the edge in the surface all
+                                // the way there: where it left the face
+                                // is known no better than anywhere
+                                // along that stretch.)
                                 let surface = &self.solids[other].faces[f].surface;
+                                let ((u0, u1), (v0, v1)) = surface.domain();
+                                let rim = |x: f64, lo: f64, hi: f64| {
+                                    (x - lo).min(hi - x) <= (hi - lo) * 1e-9
+                                };
+                                let at_rim = rim(uv.x, u0, u1) || rim(uv.y, v0, v1);
                                 let ends =
                                     [(part.ends[0], part.range.0), (part.ends[1], part.range.1)];
                                 ends.into_iter()
                                     .filter(|&(w, _)| {
                                         grazing
+                                            && at_rim
+                                            && boundary.contains(&w)
                                             && at.distance(self.verts[w].point) <= self.scale * 1e-4
                                     })
                                     .find(|&(w, end)| {
