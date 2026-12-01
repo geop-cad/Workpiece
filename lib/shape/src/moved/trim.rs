@@ -325,19 +325,34 @@ fn bounding(
     passed: &dyn Fn(Point3) -> bool,
     size: f64,
 ) -> anyhow::Result<Vec<Solid>> {
-    let off = size * 1e-6;
     let mut kept: Vec<Solid> = Vec::new();
     for (patch, told) in patches.iter().zip(told) {
         for (f, face) in patch.faces.iter().enumerate() {
-            let mut bounds = None;
-            for (p, normal) in inner_points(patch, face) {
-                let here = (!passed(p + normal * off) || !passed(p - normal * off))
-                    && told.as_ref().is_none_or(|on| on(p));
-                ensure!(
-                    *bounds.get_or_insert(here) == here,
-                    "a piece of the swept sheet is not cut where it crosses itself (near {p})"
-                );
-            }
+            let points = inner_points(patch, face);
+            // Asked a millionth of the size off it, each way; and should
+            // that not answer one way all over, a hundred times nearer:
+            // a sliver between surfaces that all but touch (a crossing
+            // that runs into an outline's cusp beside the contour) is
+            // thinner than that, and from as far off a point beside it
+            // is past the surface on the other side of it.
+            let answer = |off: f64| {
+                let mut bounds = None;
+                for (p, normal) in &points {
+                    let here = (!passed(*p + *normal * off) || !passed(*p - *normal * off))
+                        && told.as_ref().is_none_or(|on| on(*p));
+                    if *bounds.get_or_insert(here) != here {
+                        return Err(*p);
+                    }
+                }
+                Ok(bounds)
+            };
+            let bounds = answer(size * 1e-6)
+                .or_else(|_| answer(size * 1e-8))
+                .map_err(|p| {
+                    anyhow::anyhow!(
+                        "a piece of the swept sheet is not cut where it crosses itself (near {p})"
+                    )
+                })?;
             if bounds == Some(true) {
                 kept.push(crate::surface::faces_of(patch, &[f]));
             }

@@ -283,10 +283,17 @@ fn cells_of(fuse: &Fuse<'_>, fid: usize) -> Result<Vec<Cell>, Refusal> {
                         choice = Some(x);
                         // (One that leaves along the way back — a
                         // curve that touches the edge it starts on —
-                        // is to one side of it only seen from farther.)
-                        let back =
-                            |t: &(f64, usize)| t.0 < 1e-4 || t.0 > std::f64::consts::TAU - 1e-4;
-                        if b - a > 1e-4 && !turns.iter().any(back) {
+                        // is to one side of it only seen from farther.
+                        // Ways that leave within a hundredth of a
+                        // radian of each other are told apart from
+                        // farther too: so near the vertex, a curve in
+                        // (u, v) fitted through a crossing that touches
+                        // another there is off its way by as much.)
+                        let together = 1e-2;
+                        let back = |t: &(f64, usize)| {
+                            t.0 < together || t.0 > std::f64::consts::TAU - together
+                        };
+                        if b - a > together && !turns.iter().any(back) {
                             return choice;
                         }
                     }

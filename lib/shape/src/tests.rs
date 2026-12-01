@@ -1377,8 +1377,11 @@ fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> any
     // outline seen down the slide has cusps; where a patch of the sheet
     // ends at one, its side touches the ring's end to the third order,
     // and the crossing of the two runs into the patch's corner along
-    // its edge, where the patch folds. With its seam in two places. (The
-    // values: cad-kernel and cadrs, to 2e-9.)
+    // its edge, where the patch folds. With its seam in several places:
+    // where it is decides where the sheet's patches and the ring's
+    // pieces end, which way a crossing at a cusp is followed (from the
+    // corner where the patch folds, or to it), and how near the cusp a
+    // piece is cut off. (The values: cad-kernel and cadrs, to 2e-9.)
     let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
     let lean = Place::turning(Point3::ZERO, Point3::Y, 65f64.to_radians());
     let push = Motion::Slide {
@@ -1390,7 +1393,7 @@ fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> any
         [Point3::X, Point3::Y, Point3::Z],
         [16.0, 16.0, 8.0],
     )?;
-    for seam in [-65.0, 135.0] {
+    for seam in [-65.0, 0.0, 4.0, 30.0, 72.0, 90.0, 135.0, 180.0, 270.0] {
         let seam = Place::turning(Point3::ZERO, Point3::Z, f64::to_radians(seam));
         let ring = ring.moved(&|p| lean.of(seam.of(p)) + Point3::new(0.0, 0.0, 4.0))?;
         let hole = passed_trimmed(&ring, &push, "hole")?;
