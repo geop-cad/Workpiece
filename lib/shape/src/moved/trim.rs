@@ -277,7 +277,12 @@ fn trimmed_past(
             .and_then(|kept| crate::surface::knitted(&kept, id));
         match made {
             Ok(made) => return Ok(made),
-            Err(why) => refused = Some(why),
+            Err(why) => {
+                if std::env::var("WPDBG").is_ok() {
+                    eprintln!("DBG trim everywhere={everywhere}: {why:#}");
+                }
+                refused = Some(why)
+            }
         }
     }
     Err(refused.context("nothing was cut")?)
@@ -304,6 +309,17 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
         if others.is_empty() {
             cut.push(patch.clone());
             continue;
+        }
+        if std::env::var("WPDBG").is_ok() {
+            eprintln!(
+                "DBG cut patch {i} {:?} extent {:?}",
+                patch
+                    .faces
+                    .iter()
+                    .map(|f| f.name.clone())
+                    .collect::<Vec<_>>(),
+                patch.extent()
+            );
         }
         let (others, _) = workpiece_boolean::stitched(&others, size * SEWN)?;
         let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {

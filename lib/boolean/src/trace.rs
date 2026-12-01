@@ -72,6 +72,48 @@ impl Tracer<'_> {
             .clamp(0.1, 1.0)
     }
 
+    /// Where the crossing followed so far (`nodes`) ends, if the two
+    /// surfaces touch from its last place on to a vertex just ahead (see
+    /// [`Tracer::touching_to`]): the crossing runs into an edge along
+    /// which the two touch (a sheet a curve sweeps, into the face it is
+    /// swept from), and, within a hair of each other all the way there,
+    /// where it meets that edge is not told any closer — it ends at the
+    /// vertex. Only for a crossing found where they cross clearly: where
+    /// they all but touch from the first, what looked like a crossing
+    /// is their touching.
+    fn touching_end(
+        &self,
+        nodes: &[Node],
+        goals: &[Goal],
+        own: usize,
+        travelled: f64,
+        own_reach: f64,
+    ) -> Option<(Node, usize)> {
+        let cur = nodes.last()?;
+        let clear = nodes
+            .iter()
+            .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
+        if !clear {
+            return None;
+        }
+        let id = self.touching_to(cur, goals, own, travelled, own_reach)?;
+        let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
+        let end = Node {
+            p: q,
+            a: foot(self.a, q, cur.a).0,
+            b: foot(self.b, q, cur.b).0,
+            tangent: cur.tangent,
+        };
+        Some((end, id))
+    }
+
+    /// Whether `uv` is on the rim of `surface`'s (u, v).
+    fn at_rim(&self, surface: &NurbsSurface, uv: Point2) -> bool {
+        let ((u0, u1), (v0, v1)) = surface.domain();
+        let rim = |x: f64, lo: f64, hi: f64| (x - lo).min(hi - x) <= (hi - lo) * 1e-12;
+        rim(uv.x, u0, u1) || rim(uv.y, v0, v1)
+    }
+
     /// Of `goals`, a vertex just ahead of `cur` that the two surfaces
     /// touch all the way to: on both of them, and every place between
     /// on the one within the vertex's reach of the other. `own`, the
@@ -420,6 +462,23 @@ impl Tracer<'_> {
             }
             let cur = *nodes.last().expect("never empty");
             if h < least {
+                // (Where no step on can be told — pressed against the
+                // edge of a face that the other touches all along it,
+                // as at the cusp of an outline — it may still touch on
+                // to a vertex just ahead.)
+                // (The places held at the rim of a face's (u, v) on the
+                // way are where the crossing was pressed against it, not
+                // on it: they are left out.)
+                let pressed = |n: &Node| self.at_rim(self.a, n.a) || self.at_rim(self.b, n.b);
+                let mut kept = nodes.clone();
+                while kept.len() > 1 && kept.last().is_some_and(pressed) {
+                    kept.pop();
+                }
+                if let Some((end, id)) = self.touching_end(&kept, goals, own, travelled, own_reach)
+                {
+                    kept.push(end);
+                    return Some((kept, Stop::Vertex(id)));
+                }
                 return Some((nodes, Stop::Lost("it cannot be followed further")));
             }
             // No farther than the next vertex ahead: the step ends on it,
@@ -554,29 +613,10 @@ impl Tracer<'_> {
                     h = go / 2.0;
                     continue;
                 }
-                // Or they touch from here on to a vertex just ahead: the
-                // crossing runs into an edge along which the two touch
-                // (a sheet a curve sweeps, into the face it is swept
-                // from), and, within a hair of each other all the way
-                // there, where it meets that edge is not told any
-                // closer — it ends at the vertex. (Only a crossing found
-                // where they cross clearly: where they all but touch from
-                // the first, what looked like a crossing is their
-                // touching.)
-                let clear = nodes
-                    .iter()
-                    .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
-                if let Some(id) = clear
-                    .then(|| self.touching_to(&cur, goals, own, travelled, own_reach))
-                    .flatten()
+                // Or they touch from here on to a vertex just ahead.
+                if let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
                 {
-                    let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
-                    nodes.push(Node {
-                        p: q,
-                        a: foot(self.a, q, cur.a).0,
-                        b: foot(self.b, q, cur.b).0,
-                        tangent: cur.tangent,
-                    });
+                    nodes.push(end);
                     return Some((nodes, Stop::Vertex(id)));
                 }
                 // Or they touch at one point only, where branches of

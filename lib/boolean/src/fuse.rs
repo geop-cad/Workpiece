@@ -1809,6 +1809,28 @@ impl<'a> Fuse<'a> {
                             continue;
                         }
                         Stop::Lost(why) => {
+                            if std::env::var("WPDBG").is_ok() {
+                                let l = nodes.last().unwrap();
+                                eprintln!(
+                                    "DBG lost {why}: {:?} x {:?} at={at} across={} tangent={tangent} nodes={} last={} a={} b={} na={} nb={} goals={:?}",
+                                    face_a.name,
+                                    face_b.name,
+                                    across.length(),
+                                    nodes.len(),
+                                    l.p,
+                                    l.a,
+                                    l.b,
+                                    normal(&surface_a, l.a),
+                                    normal(&surface_b, l.b),
+                                    goals.iter().map(|g| (g.0, g.1)).collect::<Vec<_>>()
+                                );
+                                for n in nodes.iter().rev().take(6) {
+                                    eprintln!(
+                                        "   node {} a={} b={} t={}",
+                                        n.p, n.a, n.b, n.tangent
+                                    );
+                                }
+                            }
                             return Err(degenerate(format!(
                                 "where {} and {} cross: {why}",
                                 face_a.name.as_deref().unwrap_or("a face"),
