@@ -1440,41 +1440,46 @@ fn a_ball_on_a_leaning_stem_swung_partway_keeps_the_sliver_between_its_crossings
     )?;
     let lean = Place::turning(Point3::ZERO, Point3::X, -20f64.to_radians());
     let at = Point3::new(10.0, 0.0, 0.0);
-    // (Its poles along the way it starts to move, off the contour.)
-    let poles = Place::turning(Point3::ZERO, Point3::X, 90f64.to_radians());
-    let ball = ball.moved(&|p| poles.of(p) + at)?;
     let stem = stem.moved(&|p| lean.of(p) + at)?;
-    let tool = combine(Op::Union, &ball, &stem)?.solid;
-    let turn = Motion::turn(
-        Point3::ZERO,
-        Point3::Z,
-        -140f64.to_radians(),
-        30f64.to_radians(),
-    );
-    let notch = passed_trimmed(&tool, &turn, "notch")?;
-    let sector = turned_through(
-        "sector",
-        (8.0, -1.0),
-        &[
-            ((12.0, -1.0), None),
-            ((12.0, 1.0), None),
-            ((8.0, 1.0), None),
-            ((8.0, -1.0), None),
-        ],
-        60f64.to_radians(),
-    )?;
-    let made = combine(Op::Cut, &sector, &notch)?.solid;
-    let m = measure(&made);
-    assert!(
-        (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
-        "{}",
-        m.volume
-    );
-    assert!(
-        (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
-        "{}",
-        m.area
-    );
+    // Its poles along the way it starts to move, off the contour; and
+    // up and down, on it: where the contour runs into a pole, how the
+    // ball bends is told no closer than a hair from it, and the sheet
+    // it sweeps runs all the way to the pole all the same.
+    for poles in [90.0, 0.0] {
+        let poles = Place::turning(Point3::ZERO, Point3::X, f64::to_radians(poles));
+        let ball = ball.moved(&|p| poles.of(p) + at)?;
+        let tool = combine(Op::Union, &ball, &stem)?.solid;
+        let turn = Motion::turn(
+            Point3::ZERO,
+            Point3::Z,
+            -140f64.to_radians(),
+            30f64.to_radians(),
+        );
+        let notch = passed_trimmed(&tool, &turn, "notch")?;
+        let sector = turned_through(
+            "sector",
+            (8.0, -1.0),
+            &[
+                ((12.0, -1.0), None),
+                ((12.0, 1.0), None),
+                ((8.0, 1.0), None),
+                ((8.0, -1.0), None),
+            ],
+            60f64.to_radians(),
+        )?;
+        let made = combine(Op::Cut, &sector, &notch)?.solid;
+        let m = measure(&made);
+        assert!(
+            (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
+            "{}",
+            m.volume
+        );
+        assert!(
+            (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
+            "{}",
+            m.area
+        );
+    }
     Ok(())
 }
 
