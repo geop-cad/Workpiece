@@ -23,9 +23,11 @@ const FACES: [[usize; 4]; 6] = [
 ];
 
 /// The block from `corner` as far as `sizes` along each of `axes` (unit
-/// vectors square to each other, the third the first two's cross), its
-/// faces called `{id}/f0` … `{id}/f5`: `f1` is the one the third axis
-/// points out of, `f0` the one opposite.
+/// vectors square to each other), its faces called `{id}/f0` …
+/// `{id}/f5`: `f1` is the one the third axis points out of, `f0` the one
+/// opposite. Axes that run the other way round (the third against the
+/// first two's cross), or a size less than nothing, make the same block:
+/// its faces still face out of it.
 pub fn block(
     id: &str,
     corner: Point3,
@@ -42,6 +44,10 @@ pub fn block(
         p
     };
     let tolerance = sizes.iter().fold(0.0_f64, |a, b| a.max(b.abs())) * 1e-12;
+    // (The faces are laid out to face out of a block whose edges from
+    // `corner` run the right way round; else their sides face in.)
+    let edges_out = [0, 1, 2].map(|k| axes[k] * sizes[k]);
+    let outward = edges_out[0].cross(edges_out[1]).dot(edges_out[2]) >= 0.0;
     let mut solid = Solid::default();
     for i in 0..8 {
         solid.vertices.push(Vertex {
@@ -102,7 +108,7 @@ pub fn block(
         }
         solid.faces.push(Face {
             surface: Arc::new(surface),
-            outward: true,
+            outward,
             loops: vec![walk],
             tolerance,
             name: Some(format!("{id}/f{f}")),

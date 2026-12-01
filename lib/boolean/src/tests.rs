@@ -234,6 +234,41 @@ fn blocks_are_sound_and_cut_as_blocks_do() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_block_on_axes_the_other_way_round_faces_out_all_the_same() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    // The block from (0, 0, 0) to (2, 3, 4) three ways: on x, y and z;
+    // on y, x and z (the third axis against the first two's cross); and
+    // on x, y and z from its far corner, its sizes less than nothing.
+    // (A block laid out on such axes once faced in: cut from or
+    // intersected with anything, an edge of the result bounded its
+    // faces the same way round.)
+    let (x, y, z) = (Point3::X, Point3::Y, Point3::Z);
+    let blocks = [
+        crate::block("a", Point3::ZERO, [x, y, z], [2.0, 3.0, 4.0])?,
+        crate::block("b", Point3::ZERO, [y, x, z], [3.0, 2.0, 4.0])?,
+        crate::block(
+            "c",
+            Point3::new(2.0, 3.0, 4.0),
+            [x, y, z],
+            [-2.0, -3.0, -4.0],
+        )?,
+    ];
+    let other = crate::block("o", Point3::splat(1.0), [x, y, z], [4.0, 4.0, 4.0])?;
+    for block in &blocks {
+        let mut topo = workpiece_core::world::Topo::new();
+        crate::write(&mut topo, block, "block")?;
+        assert_eq!(topo.validate(), Ok(()));
+        let m = crate::measure(block);
+        assert!((m.volume - 24.0).abs() < 1e-12 && (m.area - 52.0).abs() < 1e-12);
+        let common = combine(Op::Intersect, block, &other)?.solid;
+        assert!((crate::measure(&common).volume - 6.0).abs() < 1e-9);
+        let left = combine(Op::Cut, block, &other)?.solid;
+        assert!((crate::measure(&left).volume - 18.0).abs() < 1e-9);
+    }
+    Ok(())
+}
+
+#[test]
 fn closed_meshes_bound_solids_with_flat_faces() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
     // A cube of twelve triangles: six faces, of volume 8.
