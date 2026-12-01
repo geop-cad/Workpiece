@@ -13,9 +13,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rounds where a curved face is one of three at a corner, and where four or more flat faces meet at an apex (a short ridge round with a ball at each end); full rounds whose two sides use up the face between them. A round along a chain of edges is one face per edge.
 - Offsets past a face's bend: a face shrunk past its radius drops out, tubes round arcs narrower than the offset, a round grown by exactly its radius; offsets of curved surfaces fitted at a higher degree when their own does not fit closely, so a hollowed spheroid takes seconds, not minutes.
 - Deleting faces closes over rounds and bevels about an axis, rounds that meet at a corner, flats and grooves of a shaft, and faces whose neighbours wrap past a seam.
+- Sweeps of a solid under any rigid motion: turns and slides at rates that vary, nested one in another's frame (a tumble, a planet carrier, a rack rolling a gear blank); flat-faced solids exactly, curved solids by tracking their contour as it moves across them. Sweeps that fold or come back over themselves are trimmed (`passed_trimmed`), and programs of moves are swept and cut in one go (`cut_in_turn`).
+- Rounds of two distances (the Fillet tool's "Distances: Two"): an elliptic section across the edge.
 - Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
 
 ### Fixed
+- A union of two cylinders crossing a hair deep kept only one of them; a union now never loses what is inside either solid.
+- Rounds ending at a sharp inside edge ran on into each other instead of turning about its end.
+- STEP export wrote a surface as a torus (or other simple surface) where it is one only over part of its span.
+- A shell whose walls leave no hollow is the body as it was, not a refusal; an inward offset past a prism side's curvature meets itself in a sharp edge.
 - Thicken with sharp creases: at creases that are not square each face's slab stuck out past its neighbour's.
 - Deleting a flat from a ball left it short of closed.
 - An assembly's section stays on while one of its parts or subassemblies is edited.
