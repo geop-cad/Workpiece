@@ -690,6 +690,16 @@ type Piece = ((f64, f64), Option<(f64, f64)>);
 /// clockwise) sweeps turned all the way about the z axis: each piece a
 /// line to its point, or, with a centre, an arc about that to it.
 fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid> {
+    turned_through(id, start, pieces, std::f64::consts::TAU)
+}
+
+/// [`turned`], through `angle` only, from the plane y = 0 toward +y.
+fn turned_through(
+    id: &str,
+    start: (f64, f64),
+    pieces: &[Piece],
+    angle: f64,
+) -> anyhow::Result<Solid> {
     use workpiece_core::math::Point2;
     use workpiece_core::world::topo::{Curve2, Topo};
     use workpiece_core::world::{DatumPlane, Profile, ProfileEdge, ProfileRegion, ProfileVertex};
@@ -774,7 +784,7 @@ fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid
         &[walk],
         true,
         turn,
-        (0.0, std::f64::consts::TAU),
+        (0.0, angle),
         crate::sweep::Make::Solid,
     )?;
     Ok(workpiece_boolean::read(&scratch, body)?)
@@ -1393,6 +1403,75 @@ fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> any
         );
         assert!((m.area / 1_164.568_666_67 - 1.0).abs() < 1e-6, "{}", m.area);
     }
+    Ok(())
+}
+
+#[test]
+fn a_ball_on_a_leaning_stem_swung_partway_keeps_the_sliver_between_its_crossings()
+-> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    use workpiece_boolean::{Op, combine};
+    // A ball of radius 0.8 about (10, 0, 0) and a stem of radius 0.4
+    // from its centre 3 along (0, sin 20°, cos 20°), together turned
+    // about the z axis from -140° to 30°, and what they pass through
+    // cut from the sector of the ring between 8 and 12 from the axis,
+    // z from -1 to 1, from 0° to 60° (brep-bench's swept/ball-on-a-
+    // leaning-stem-swung-partway). Where the stem starts, a piece of its
+    // side between two crossings that run side by side is a sliver no
+    // coarse grid over its (u, v) falls in, and is kept all the same.
+    // (The values: cad-kernel and cadrs, to 2e-11.)
+    let ball = turned(
+        "ball",
+        (0.0, -0.8),
+        &[((0.0, 0.8), Some((0.0, 0.0))), ((0.0, -0.8), None)],
+    )?;
+    let stem = turned(
+        "stem",
+        (0.0, 0.0),
+        &[
+            ((0.4, 0.0), None),
+            ((0.4, 3.0), None),
+            ((0.0, 3.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let lean = Place::turning(Point3::ZERO, Point3::X, -20f64.to_radians());
+    let at = Point3::new(10.0, 0.0, 0.0);
+    // (Its poles along the way it starts to move, off the contour.)
+    let poles = Place::turning(Point3::ZERO, Point3::X, 90f64.to_radians());
+    let ball = ball.moved(&|p| poles.of(p) + at)?;
+    let stem = stem.moved(&|p| lean.of(p) + at)?;
+    let tool = combine(Op::Union, &ball, &stem)?.solid;
+    let turn = Motion::turn(
+        Point3::ZERO,
+        Point3::Z,
+        -140f64.to_radians(),
+        30f64.to_radians(),
+    );
+    let notch = passed_trimmed(&tool, &turn, "notch")?;
+    let sector = turned_through(
+        "sector",
+        (8.0, -1.0),
+        &[
+            ((12.0, -1.0), None),
+            ((12.0, 1.0), None),
+            ((8.0, 1.0), None),
+            ((8.0, -1.0), None),
+        ],
+        60f64.to_radians(),
+    )?;
+    let made = combine(Op::Cut, &sector, &notch)?.solid;
+    let m = measure(&made);
+    assert!(
+        (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!(
+        (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
+        "{}",
+        m.area
+    );
     Ok(())
 }
 
