@@ -26,16 +26,22 @@
 //! all along. The sheet is made in patches, each over a stretch of the
 //! motion that turns the solid a quarter of a turn at most.
 //!
-//! The solid is then sewn whole, with no boolean: the pieces of the
-//! faces that trail where the motion starts, the patches of the sheet,
-//! and the pieces that lead where it stops.
+//! Where the sheet folds back inside what the solid passes through
+//! (where the place on it is held by the solid just before and just
+//! after its instant: [`Body::bend`]), it is cut out of each patch along
+//! the fold, and each piece left is a patch of its own. The patches and
+//! the pieces of the faces that trail where the motion starts and lead
+//! where it stops are then trimmed where they cross ([`super::trim`]).
+//!
+//! A pole of a face (where its (u, v) collapses to a point) is no
+//! place where the face itself fails: a mark there is carried, and the
+//! sheet is told to fold or not, as halfway between places a hair off
+//! it either side.
 //!
 //! What is refused: a contour that runs along an edge where the motion
 //! starts, or whose loops meet, split or close up as the motion goes
 //! (a mark finds no contour near it, or the contour has no way across
-//! the face there); and, as under a steady motion, a sheet that folds
-//! back inside what the solid passes through or comes back over itself
-//! (see [`super::folds`]) — that is told, and not trimmed here.
+//! the face there).
 
 use std::sync::Arc;
 
@@ -63,9 +69,7 @@ pub(super) fn passed(start: &Solid, motion: &Motion, size: f64, id: &str) -> any
         // they cross.)
         for f in 0..unfolded.faces.len() {
             let mut patch = crate::surface::faces_of(&unfolded, &[f]);
-            if std::env::var("XNOSMOOTH").is_err() || unfolded.faces.len() == 1 && unfolded.faces[0].name.as_deref().is_some_and(|n| n.ends_with("/face")) {
-                smooth_at_instants(&mut patch);
-            }
+            smooth_at_instants(&mut patch);
             patches.push(patch);
         }
     }
@@ -416,8 +420,14 @@ impl<'a> Body<'a> {
             let other = at.uv.x + (u1 - u0) / 2.0;
             let other = if other > u1 { other - (u1 - u0) } else { other };
             let (a, b) = (
-                Spot { face: at.face, uv: Point2::new(at.uv.x, off) },
-                Spot { face: at.face, uv: Point2::new(other, off) },
+                Spot {
+                    face: at.face,
+                    uv: Point2::new(at.uv.x, off),
+                },
+                Spot {
+                    face: at.face,
+                    uv: Point2::new(other, off),
+                },
             );
             if self.inside(at.face, a.uv) && self.inside(at.face, b.uv) {
                 return (self.bend_at(a, moment) + self.bend_at(b, moment)) / 2.0;
@@ -989,12 +999,6 @@ struct Sheet<'a> {
     /// The instants the motion is cut at into stretches.
     stretches: Vec<f64>,
     size: f64,
-    /// The solid where it starts, to be asked how far a point is off it.
-    ends: Surface<'a>,
-    /// What takes a point back to where the solid is where the motion
-    /// starts, and where it stops: from where it is then.
-    started: super::Place,
-    stopped: super::Place,
 }
 
 impl<'a> Sheet<'a> {
@@ -1044,9 +1048,6 @@ impl<'a> Sheet<'a> {
             last,
             stretches,
             size,
-            ends: Surface::new(start, size),
-            started: motion.from_start(0.0).inverse(),
-            stopped: motion.from_start(1.0).inverse(),
         })
     }
 
@@ -1160,131 +1161,15 @@ impl<'a> Sheet<'a> {
         for (i, column) in grid.iter_mut().enumerate() {
             for (j, b) in column.iter_mut().enumerate() {
                 *b = self.bend_at(l, stretch, surface, at(i, j))?;
-                if std::env::var("XDBG").is_ok() && *b < 0.0 { eprintln!("XNEG {id} {:?} {:e} p {:?}", at(i, j), *b, surface.point_at(at(i,j).x, at(i,j).y)); }
                 folds |= *b < 0.0;
             }
         }
         if !folds {
             return crate::surface::whole(surface, id);
         }
-        // Where it does not fold, less what is inside the solid where
-        // the motion starts or where it stops: there the sheet beside
-        // a fold goes into it from where the fold meets it, at a slant
-        // nothing tells where it crosses (all three are tangent there),
-        // and it is cut along where it does, in its own (u, v).
-        let (s0, s1) = stretch;
-        let kept = |uv: Point2| -> anyhow::Result<f64> {
-            let b = self.bend_at(l, stretch, surface, uv)?;
-            if b < 0.0 {
-                return Ok(b);
-            }
-            let s = s0 + (s1 - s0) * uv.y;
-            let q = surface.point_at(uv.x, uv.y);
-            for (end, at) in [(0.0, &self.started), (1.0, &self.stopped)] {
-                if (s - end).abs() > 1e-12 {
-                    let d = self.ends.off(at.of(q));
-                    if d < 0.0 {
-                        return Ok(d);
-                    }
-                }
-            }
-            Ok(b)
-        };
-        if std::env::var("XDBG").is_ok() { eprintln!("XTIME start grid"); }
-        for (i, column) in grid.iter_mut().enumerate() {
-            for (j, b) in column.iter_mut().enumerate() {
-                if *b >= 0.0 {
-                    *b = kept(at(i, j))?;
-                }
-            }
-        }
-        let clock = std::time::Instant::now();
-        let region = Region::traced(&grid, &kept)?;
-        if std::env::var("XDBG").is_ok() { eprintln!("XTIME traced {:?}", clock.elapsed()); }
-        // (Where it does not fold either side, what it is cut along is
-        // where it goes inside.)
-        let crossing = |uv: Point2| Ok(self.bend_at(l, stretch, surface, uv)? >= 0.0);
-        let region = region.refined(surface, &kept, &crossing, self.size * NEAR)?;
-        if std::env::var("XDBG").is_ok() { eprintln!("XTIME refined {:?}", clock.elapsed()); }
+        let bend = |uv: Point2| self.bend_at(l, stretch, surface, uv);
+        let region = Region::traced(&grid, &bend)?;
         region.faces(surface, self.size, id)
-    }
-}
-
-/// A solid's surface made ready to be asked how far a point is off
-/// it: each face sampled over its (u, v), for where to look from.
-struct Surface<'a> {
-    body: Body<'a>,
-    holder: workpiece_boolean::Holder<'a>,
-    /// Of each face, places over its (u, v) inside it, with their
-    /// points.
-    samples: Vec<Vec<(Point2, Point3)>>,
-    size: f64,
-}
-
-impl<'a> Surface<'a> {
-    fn new(solid: &'a Solid, size: f64) -> Surface<'a> {
-        let outlines: Vec<_> = solid.faces.iter().map(|f| outline(solid, f)).collect();
-        let n = 64;
-        let samples = solid
-            .faces
-            .iter()
-            .zip(&outlines)
-            .map(|(face, loops)| {
-                let ((u0, u1), (v0, v1)) = face.surface.domain();
-                let mut out = Vec::new();
-                for i in 0..=n {
-                    for j in 0..=n {
-                        let uv = Point2::new(
-                            u0 + (u1 - u0) * f64::from(i) / f64::from(n),
-                            v0 + (v1 - v0) * f64::from(j) / f64::from(n),
-                        );
-                        if within(loops, uv) {
-                            out.push((uv, face.surface.point_at(uv.x, uv.y)));
-                        }
-                    }
-                }
-                out
-            })
-            .collect();
-        Surface {
-            body: Body::new(solid, size),
-            holder: workpiece_boolean::Holder::new(solid),
-            samples,
-            size,
-        }
-    }
-
-    /// How far `p` is off the solid's surface: more than nothing
-    /// outside it, less inside. Near the surface, by the way its
-    /// outward normal faces at the place nearest `p`; farther, as the
-    /// solid holds `p` or not.
-    fn off(&self, p: Point3) -> f64 {
-        // (From the nearest of the places sampled, by Newton's method
-        // across the faces' edges and seams.)
-        let mut best: Option<(f64, f64)> = None;
-        if let Some((face, &(uv, _))) = self
-            .samples
-            .iter()
-            .enumerate()
-            .flat_map(|(f, s)| s.iter().map(move |x| (f, x)))
-            .min_by(|a, b| a.1.1.distance(p).total_cmp(&b.1.1.distance(p)))
-            && let Ok(at) = self.body.located(Spot { face, uv }, p)
-        {
-            let (q, n) = (self.body.point(at), self.body.frame(self.body.off_pole(at)).3);
-            let d = p.distance(q);
-            best = Some((d, if (p - q).dot(n) >= 0.0 { d } else { -d }));
-        }
-        let far = self.size * 1e-6;
-        match best {
-            Some((d, signed)) if d <= far => signed,
-            Some((d, signed)) => match self.holder.holds(p) {
-                Some(true) => -d,
-                Some(false) => d,
-                None => signed,
-            },
-            None if self.holder.holds(p) == Some(true) => -far,
-            None => far,
-        }
     }
 }
 
@@ -1334,22 +1219,12 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
                         .clamp(1, greville.len())
                         - 1;
                     let spot = track.body.located(paths[j][i].spot, q)?;
-                    let w = track.body.astray(spot, q, moment);
-                    if std::env::var("XDBG").is_ok() && w > tolerance && inner.len() > 300 {
-                        eprintln!("XASTRAY u {u} look {i} w {w:e} q {q:?} spot {:?} p {:?}", spot, track.body.point(spot));
-                    }
-                    worst = worst.max(w);
+                    worst = worst.max(track.body.astray(spot, q, moment));
                 }
             }
             if worst > tolerance {
                 more.push((a + b) / 2.0);
             }
-        }
-        if std::env::var("XDBG").is_ok() && inner.len() < 40 {
-            for j in 0..12 { eprintln!("XMARK g {} uv {:?} p {:?} | end {:?}", greville[j], paths[j][0].spot.uv, paths[j][0].point, paths[j][paths[j].len()-1].point); }
-        }
-        if std::env::var("XDBG").is_ok() {
-            eprintln!("XCARRY inner {} more {} at {:?}", inner.len(), more.len(), &more[..more.len().min(8)]);
         }
         if more.is_empty() {
             return Ok(Ring {
@@ -1368,6 +1243,10 @@ fn carry(track: &Track, chain: &Chain, tolerance: f64) -> anyhow::Result<Ring> {
     }
     bail!("a loop of the contour is not fitted around closely enough")
 }
+
+/// A side of a cell of a grid over a patch's (u, v): along u from a
+/// corner (`0`) or along v (`1`), and the corner's column and row.
+type Side = (u8, usize, usize);
 
 /// The part of a patch's (u, v) square where the sheet does not fold:
 /// the curves around it, each a run of places where it starts to fold
@@ -1502,7 +1381,7 @@ impl Region {
             (_, i, _) => i == 0 || i == cols,
         };
         // The runs: from the rim to the rim, or closed.
-        let mut runs: Vec<(Vec<(u8, usize, usize)>, bool)> = Vec::new();
+        let mut runs: Vec<(Vec<Side>, bool)> = Vec::new();
         let mut used: std::collections::BTreeSet<(u8, usize, usize)> = Default::default();
         let starts: Vec<_> = next
             .keys()
@@ -1586,35 +1465,6 @@ impl Region {
                 }
                 loops.push(pieces);
             }
-        }
-        Ok(Region { loops })
-    }
-
-    /// The region with its curves where it goes inside something
-    /// (`crossing` tells a place beside one of those, not beside where
-    /// it folds; `kept` is less than nothing where it is not kept)
-    /// followed more closely, a place more between two of its places
-    /// wherever the curve through them is farther than `tolerance`, on
-    /// `surface`, from where it is found looking square across.
-    fn refined(
-        self,
-        surface: &NurbsSurface,
-        kept: &dyn Fn(Point2) -> anyhow::Result<f64>,
-        crossing: &dyn Fn(Point2) -> anyhow::Result<bool>,
-        tolerance: f64,
-    ) -> anyhow::Result<Region> {
-        let mut loops = Vec::with_capacity(self.loops.len());
-        for pieces in self.loops {
-            let mut out = Vec::with_capacity(pieces.len());
-            for piece in pieces {
-                out.push(match piece {
-                    Piece::Fold(places) => {
-                        Piece::Fold(closer(places, surface, kept, crossing, tolerance)?)
-                    }
-                    rim => rim,
-                });
-            }
-            loops.push(out);
         }
         Ok(Region { loops })
     }
@@ -1806,85 +1656,6 @@ impl Region {
     }
 }
 
-/// Of `places` (in (u, v), with chord-length shares), the cubic
-/// between places `k` and `k + 1` with the ways between their
-/// neighbours, at its middle: as [`on_surface`] runs through them.
-fn between(places: &[Point2], k: usize) -> Point2 {
-    let n = places.len();
-    let way = |i: usize| {
-        let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-        let span: f64 = (a..b).map(|j| places[j].distance(places[j + 1])).sum();
-        (places[b] - places[a]) / span.max(1e-300)
-    };
-    let h = places[k].distance(places[k + 1]);
-    (places[k] + places[k + 1]) / 2.0 + (way(k) - way(k + 1)) * (h / 8.0)
-}
-
-/// `places` (a curve where `kept` changes sign, in the (u, v) of
-/// `surface`) with more put between where the curve through them is
-/// farther than `tolerance` from it: each found square across the
-/// chord from the middle of the curve, by halving.
-fn closer(
-    mut places: Vec<Point2>,
-    surface: &NurbsSurface,
-    kept: &dyn Fn(Point2) -> anyhow::Result<f64>,
-    crossing: &dyn Fn(Point2) -> anyhow::Result<bool>,
-    tolerance: f64,
-) -> anyhow::Result<Vec<Point2>> {
-    let inside = |p: Point2| Point2::new(p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0));
-    let on = |p: Point2| surface.point_at(p.x, p.y);
-    for _ in 0..24 {
-        let mut more = Vec::with_capacity(places.len() * 2);
-        let mut added = false;
-        for k in 0..places.len() - 1 {
-            more.push(places[k]);
-            let (a, b) = (places[k], places[k + 1]);
-            let chord = b - a;
-            let length = chord.length();
-            // (Not where it starts to fold, which bounds nothing: a
-            // place on it need only be on the right side of it. Nor
-            // between places too near to stray between.)
-            let m = between(&places, k);
-            if length <= 1e-9 || on(a).distance(on(b)) <= tolerance * 1e4 {
-                continue;
-            }
-            let across = Point2::new(-chord.y, chord.x) / length * (length / 2.0);
-            let (x, y) = (inside(m - across), inside(m + across));
-            if !crossing(x)? || !crossing(y)? {
-                continue;
-            }
-            let first = kept(x)? >= 0.0;
-            if (kept(y)? >= 0.0) == first {
-                continue;
-            }
-            let (mut lo, mut hi) = (0.0, 1.0);
-            for _ in 0..52 {
-                let mid = (lo + hi) / 2.0;
-                if (kept(x + (y - x) * mid)? >= 0.0) == first {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            let z = x + (y - x) * ((lo + hi) / 2.0);
-            if std::env::var("XDBG").is_ok() && places.len() > 600 && on(z).distance(on(m)) > tolerance {
-                eprintln!("XINS a {a:?} b {b:?} z {z:?} m {m:?} off {:e} len {:e}", on(z).distance(on(m)), on(a).distance(on(b)));
-            }
-            if on(z).distance(on(m)) > tolerance {
-                more.push(z);
-                added = true;
-            }
-        }
-        more.push(places[places.len() - 1]);
-        if std::env::var("XDBG").is_ok() { eprintln!("XCLOSER {} -> {}", places.len(), more.len()); }
-        places = more;
-        if !added {
-            break;
-        }
-    }
-    Ok(places)
-}
-
 /// The curve on `surface` through the places `places` of its (u, v),
 /// in space and in (u, v) on the same knots: a cubic in (u, v) through
 /// them with the way between its neighbours at each, and the curve in
@@ -1951,92 +1722,16 @@ fn on_surface(
 }
 
 #[cfg(test)]
-mod probe {
-    use super::*;
-    use std::f64::consts::FRAC_1_SQRT_2;
-
-    /// The torus about the vertical line through `centre`, radii
-    /// `major` and `minor`: the whole of the biquadratic NURBS torus.
-    pub(super) fn torus(centre: Point3, major: f64, minor: f64) -> Solid {
-        let w = FRAC_1_SQRT_2;
-        let circle = [
-            (1.0, 0.0, 1.0),
-            (1.0, 1.0, w),
-            (0.0, 1.0, 1.0),
-            (-1.0, 1.0, w),
-            (-1.0, 0.0, 1.0),
-            (-1.0, -1.0, w),
-            (0.0, -1.0, 1.0),
-            (1.0, -1.0, w),
-            (1.0, 0.0, 1.0),
-        ];
-        let (mut points, mut weights) = (Vec::new(), Vec::new());
-        for (cx, cy, wc) in circle {
-            for (a, b, wm) in circle {
-                let rho = major + minor * a;
-                points.push(centre + Point3::new(rho * cx, rho * cy, minor * b));
-                weights.push(wc * wm);
-            }
-        }
-        let knots = vec![
-            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-        ];
-        let surface = NurbsSurface::new(2, 2, knots.clone(), knots, 9, 9, points, Some(weights))
-            .expect("a torus");
-        let face = crate::surface::whole(&Arc::new(surface), "torus").expect("its face");
-        crate::surface::knitted(&[face], "torus").expect("the torus")
-    }
-
-    #[test]
-    #[ignore]
-    fn probe_torus() {
-        let get = |k: &str, d: f64| -> f64 {
-            std::env::var(k)
-                .ok()
-                .and_then(|x| x.parse().ok())
-                .unwrap_or(d)
-        };
-        let (t0, t1) = (get("T0", -90.0), get("T1", 60.0));
-        let (l, a, h) = (get("L", 30.0), get("A", 20.0), get("H", 0.7071));
-        let (rate, sign, minor) = (get("K", 0.375), get("SG", -1.0), get("R", 0.16));
-        let (cx, cz) = (get("CX", 3.0), get("CZ", 2.0));
-        let (l, a) = (l.to_radians(), a.to_radians());
-        let q = Point3::new(0.0, h * l.cos(), h * l.sin());
-        let u = Point3::new(a.cos(), a.sin() * l.cos(), a.sin() * l.sin());
-        let (t0, t1) = (t0.to_radians(), t1.to_radians());
-        let motion = Motion::Both(
-            Box::new(Motion::turn(
-                Point3::new(2.0, 0.0, 0.0),
-                Point3::Z,
-                rate * t0,
-                rate * t1,
-            )),
-            Box::new(Motion::turn(q, u, sign * t0, sign * t1)),
-        );
-        let tor = torus(Point3::new(cx, 0.0, cz), 1.0, minor);
-        let time = std::time::Instant::now();
-        match super::super::passed(&tor, &motion, "t") {
-            Ok(m) => {
-                let x = workpiece_boolean::measure(&m);
-                println!(
-                    "torus volume {:.10} area {:.10} in {:?}",
-                    x.volume,
-                    x.area,
-                    time.elapsed()
-                );
-            }
-            Err(e) => println!("torus error {e:#} in {:?}", time.elapsed()),
-        }
-    }
-}
-
-#[cfg(test)]
-mod probe_ball {
+mod tests {
     use super::*;
 
+    /// A ball turned half a turn about a line beside it while it slides
+    /// along: its contour runs through both its poles at every instant,
+    /// and along its seam halfway. What it passes through is a tube
+    /// about its centre's path, with half a ball at either end: as long
+    /// as that path is, times the ball's section, and the ball.
     #[test]
-    #[ignore]
-    fn probe_ball() {
+    fn a_ball_rolled_along_sweeps_a_tube_about_its_centre() -> anyhow::Result<()> {
         let ball = super::super::tests::ball_at(0.0);
         let rolled = Motion::Both(
             Box::new(Motion::turn(
@@ -2049,18 +1744,34 @@ mod probe_ball {
                 by: Point3::new(25.0, 0.0, 0.0),
             }),
         );
-        let time = std::time::Instant::now();
-        match super::super::passed(&ball, &rolled, "rolled") {
-            Ok(m) => {
-                let x = workpiece_boolean::measure(&m);
-                println!(
-                    "ball volume {:.10} area {:.10} in {:?}",
-                    x.volume,
-                    x.area,
-                    time.elapsed()
+        let swept = super::super::passed(&ball, &rolled, "rolled")?;
+        let m = workpiece_boolean::measure(&swept);
+        // (The centre goes along (5 cos πt + 25t, 5 sin πt, 0).)
+        let n = 20000;
+        let length: f64 = (0..n)
+            .map(|k| {
+                let t = (f64::from(k) + 0.5) / f64::from(n);
+                let pi = std::f64::consts::PI;
+                let d = Point3::new(
+                    25.0 - 5.0 * pi * libm::sin(pi * t),
+                    5.0 * pi * libm::cos(pi * t),
+                    0.0,
                 );
-            }
-            Err(e) => println!("ball error {e:#} in {:?}", time.elapsed()),
-        }
+                d.length() / f64::from(n)
+            })
+            .sum();
+        let pi = std::f64::consts::PI;
+        let (volume, area) = (pi * length + 4.0 * pi / 3.0, 2.0 * pi * length + 4.0 * pi);
+        assert!(
+            (m.volume - volume).abs() <= volume * 1e-7,
+            "{} against {volume}",
+            m.volume
+        );
+        assert!(
+            (m.area - area).abs() <= area * 1e-7,
+            "{} against {area}",
+            m.area
+        );
+        Ok(())
     }
 }

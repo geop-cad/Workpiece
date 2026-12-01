@@ -68,9 +68,6 @@ pub(crate) fn unfold(surface: &NurbsSurface, nodes: &mut [(f64, Point2, Point2)]
     let n = nodes.len();
     for i in 0..n {
         let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
-        if nodes[b].0 <= nodes[a].0 {
-            continue;
-        }
         let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
         if nodes[i].2.length() > chord.length() * 8.0 && folds(surface, nodes[i].1) {
             nodes[i].2 = chord;

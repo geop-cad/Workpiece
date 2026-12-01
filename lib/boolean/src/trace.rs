@@ -780,16 +780,6 @@ impl Tracer<'_> {
                     });
                     return Some((nodes, Stop::Vertex(id)));
                 }
-                // Or where the faces hold every place of the straight
-                // way on to a vertex just ahead (where a curve a face is
-                // singular along runs into it — a fold of a swept sheet
-                // — the crossing slips out across that curve a little
-                // before it): it ends there.
-                if let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
-                {
-                    nodes.push(end);
-                    return Some((nodes, Stop::Vertex(id)));
-                }
                 return Some((
                     nodes,
                     Stop::Lost("it leaves a face where nothing was found to cross"),
@@ -861,7 +851,6 @@ impl Tracer<'_> {
                 // two of them: many where it swings round in (u, v)
                 // within a short stretch (by a point the surface comes
                 // to), few along the rest.
-                crate::fit::unfold(surface, &mut all);
                 let mut fitted = hermite(&all)?;
                 for _ in 0..48 {
                     let mut more = Vec::with_capacity(all.len() * 2);
@@ -884,7 +873,6 @@ impl Tracer<'_> {
                         break;
                     }
                     all = more;
-                    crate::fit::unfold(surface, &mut all);
                     fitted = hermite(&all)?;
                 }
                 Some(fitted)
