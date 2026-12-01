@@ -18,7 +18,10 @@
 //! the stock all along cuts nothing, and is not swept. What the others
 //! sweep is joined two at a time, neighbours first, so that each
 //! boolean takes two pieces of about the same size, and the stock is
-//! cut once by all of it.
+//! cut once by all of it. Each move's sweep is told where it runs on
+//! smoothly into the tool where the move starts and stops: there the
+//! sweeps of the moves before and after it touch it, and the booleans
+//! need not look along those edges for where they cross.
 
 use anyhow::{Context, ensure};
 use std::f64::consts::PI;
@@ -157,11 +160,69 @@ fn sweeps(
             }
         }
         let placed = tool.moved(&|p| from.of(p))?;
-        let swept = passed(&placed, motion, &format!("{id}/m{k}"))
+        let mut swept = passed(&placed, motion, &format!("{id}/m{k}"))
             .with_context(|| format!("move {k} of {}", moves.len()))?;
+        let [first, last] = [0.0, 1.0].map(|s| from.then(&motion.place(s)));
+        let (first, last) = (tool.moved(&|p| first.of(p))?, tool.moved(&|p| last.of(p))?);
+        smooth_at_ends(&mut swept, [&first, &last]);
         out.push(swept);
     }
     Ok(out)
+}
+
+/// `swept`, what the tool passes through over one move, told where it
+/// runs on smoothly into the tool where the move starts and where it
+/// stops (`ends`): along the edges of its faces off the tool that lie
+/// on the tool there with the face tangent to it all along — the
+/// contour, where the sheet it sweeps leaves the tool. The moves before
+/// and after start and stop there with the tool there too: two sweeps
+/// that meet so touch along those edges, and are not looked at for a
+/// crossing along them, where the booleans would look long and find
+/// nothing.
+pub(crate) fn smooth_at_ends(swept: &mut Solid, ends: [&Solid; 2]) {
+    use workpiece_boolean::model::Walk;
+    let (lo, hi) = swept.extent();
+    let tol = (hi - lo).length() * 1e-7;
+    // The tool's normal at `p`, where `p` is on it at one of its ends.
+    let tool_normal = |p: Point3| {
+        ends.iter().find_map(|tool| {
+            (0..tool.faces.len()).find_map(|g| {
+                let uv = workpiece_boolean::foot_on(tool, g, p, tol)?;
+                let (_, du, dv) = tool.faces[g].surface.derivatives_at(uv.x, uv.y);
+                du.cross(dv).try_normalize()
+            })
+        })
+    };
+    let mut marks = Vec::new();
+    for (f, face) in swept.faces.iter().enumerate() {
+        // (Not the tool's own faces, where it starts and stops.)
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let middle = face.surface.point_at((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        if tool_normal(middle).is_some() {
+            continue;
+        }
+        for step in face.loops.iter().flatten() {
+            let Walk::Edge { edge, .. } = step.walk else {
+                continue;
+            };
+            let (a, b) = swept.edges[edge].range;
+            let tangent = [0.2, 0.5, 0.8].iter().all(|share| {
+                let t = a + (b - a) * share;
+                let uv = step.pcurve.point_at(t);
+                let (p, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+                match (du.cross(dv).try_normalize(), tool_normal(p)) {
+                    (Some(n), Some(m)) => n.cross(m).length() <= 1e-6,
+                    _ => false,
+                }
+            });
+            if tangent && !face.smooth.contains(&edge) {
+                marks.push((f, edge));
+            }
+        }
+    }
+    for (f, edge) in marks {
+        swept.faces[f].smooth.push(edge);
+    }
 }
 
 /// `pieces` joined, two at a time, neighbours first; `None` where there

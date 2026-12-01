@@ -139,6 +139,19 @@ pub fn lies_on(solid: &Solid, face: usize, p: workpiece_core::math::Point3, tol:
     query::on_face(&solid.faces[face], &data, p, tol).is_some()
 }
 
+/// Where the point `p` is on face `face` of `solid`, within `tol`: its
+/// (u, v) on the face's surface, if it is inside the face's loops or on
+/// them.
+pub fn foot_on(
+    solid: &Solid,
+    face: usize,
+    p: workpiece_core::math::Point3,
+    tol: f64,
+) -> Option<workpiece_core::math::Point2> {
+    let data = query::FaceData::new(solid, &solid.faces[face]);
+    query::on_face(&solid.faces[face], &data, p, tol)
+}
+
 /// `first` combined by `op` with each of `rest`, one after the other:
 /// the union of them all, what `first` and all of them share, or
 /// `first` without any of them.

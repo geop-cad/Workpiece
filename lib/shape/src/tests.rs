@@ -1370,3 +1370,60 @@ fn a_round_of_two_distances_is_a_quarter_ellipse_across_a_square_edge() -> anyho
     assert!((volume - (120.0 - lost)).abs() < 1e-9, "{volume}");
     Ok(())
 }
+
+#[test]
+fn a_sweep_runs_on_smoothly_into_the_tool_where_it_starts_and_stops() -> anyhow::Result<()> {
+    use crate::moved::program::{passed_in_turn, smooth_at_ends};
+    use crate::moved::{Motion, passed};
+    // A rod of radius 1, 1 high, slid 5 along x and then turned a
+    // quarter round (5, 3) on the way it goes: a slab 5 by 2 and a
+    // quarter of the ring between 2 and 4, with half the rod's disc
+    // beyond each end.
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((1.0, 0.0), None),
+            ((1.0, 1.0), None),
+            ((0.0, 1.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let moves = [
+        Motion::Slide {
+            by: Point3::new(5.0, 0.0, 0.0),
+        },
+        Motion::turn(
+            Point3::new(5.0, 3.0, 0.0),
+            Point3::Z,
+            0.0,
+            std::f64::consts::FRAC_PI_2,
+        ),
+    ];
+    // Where the turn starts and stops, the side it sweeps leaves the
+    // rod along the upright lines of its contour, and the floor and the
+    // roof it sweeps run on in the planes of the rod's ends: there, and
+    // nowhere else, it runs on smoothly into the rod.
+    let start = rod.moved(&|p| p + Point3::new(5.0, 0.0, 0.0))?;
+    let end = start.moved(&|p| moves[1].from_start(1.0).of(p))?;
+    let mut swept = passed(&start, &moves[1], "turn")?;
+    smooth_at_ends(&mut swept, [&start, &end]);
+    let smooth: Vec<usize> = swept.faces.iter().flat_map(|f| f.smooth.clone()).collect();
+    let mut upright = 0;
+    for &e in &smooth {
+        let edge = &swept.edges[e];
+        let (a, b) = (edge.point(edge.range.0), edge.point(edge.range.1));
+        if (a - b).cross(Point3::Z).length() < 1e-9 {
+            upright += 1;
+        } else {
+            let flat = |z: f64| (a.z - z).abs() < 1e-9 && (b.z - z).abs() < 1e-9;
+            assert!(flat(0.0) || flat(1.0), "in an end's plane: {a} to {b}");
+        }
+    }
+    assert_eq!(upright, 4, "the contour, where the turn starts and stops");
+    let made = passed_in_turn(&rod, &moves, "rod")?;
+    let volume = measure(&made).volume;
+    let want = 10.0 + 4.0 * std::f64::consts::PI;
+    assert!(near(volume, want, 1e9), "{volume} against {want}");
+    Ok(())
+}
