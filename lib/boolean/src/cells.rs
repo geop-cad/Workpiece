@@ -276,9 +276,6 @@ fn cells_of(fuse: &Fuse<'_>, fid: usize) -> Result<Vec<Cell>, Refusal> {
                     })
                     .collect();
                 turns.sort_by(|a, b| a.0.total_cmp(&b.0));
-                if std::env::var("WPDBG3").is_ok() && halves.len() == 15 {
-                    eprintln!("DBG3 h={h} f={f} far={far} back={back} turns={turns:?} aways={:?}", out.iter().map(|&x| (x, away(&halves[x], false, far))).collect::<Vec<_>>());
-                }
                 match turns[..] {
                     [] => return twin[h].filter(|t| !dead[*t]),
                     [(_, x)] => return Some(x),
@@ -308,13 +305,6 @@ fn cells_of(fuse: &Fuse<'_>, fid: usize) -> Result<Vec<Cell>, Refusal> {
             loop {
                 if seen[h] {
                     if h != start {
-                        if std::env::var("WPDBG").is_ok() {
-                            let name = fuse.solids[work.solid].faces[work.face].name.clone();
-                            eprintln!("DBG noclose {name:?} uv={:?} walk={walk:?} h={h}", fuse.data[work.solid].faces[work.face].uv);
-                            for (k, x) in halves.iter().enumerate() {
-                                eprintln!("  half {k} part={:?} fwd={} {}->{} nodes {}->{} uv {} {} {} dead={}", x.part, x.forward, x.tail, x.head, tail[k], head[k], x.uv(0.0), x.uv(0.5), x.uv(1.0), dead[k]);
-                            }
-                        }
                         return Err(degenerate("a face's pieces do not close up"));
                     }
                     break;

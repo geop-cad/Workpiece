@@ -1356,6 +1356,47 @@ fn a_cone_spun_about_a_line_through_it_is_trimmed_where_it_folds() -> anyhow::Re
 }
 
 #[test]
+fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    use workpiece_boolean::{Op, block, combine};
+    // A ring (the circle through its tube's centres of radius 3, its
+    // tube of radius 1) about (0, 0, 4), its axis leaning 65° from the z
+    // axis toward x, slid 8 down the z axis, and what it passes through
+    // cut from the box from (-8, -8, -8) to (8, 8, 0) (brep-bench's
+    // swept/ring-pushed-in-past-its-fold). Leaning past its fold, its
+    // outline seen down the slide has cusps; where a patch of the sheet
+    // ends at one, its side touches the ring's end to the third order,
+    // and the crossing of the two runs into the patch's corner along
+    // its edge, where the patch folds. With its seam in two places. (The
+    // values: cad-kernel and cadrs, to 2e-9.)
+    let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
+    let lean = Place::turning(Point3::ZERO, Point3::Y, 65f64.to_radians());
+    let push = Motion::Slide {
+        by: Point3::new(0.0, 0.0, -8.0),
+    };
+    let box_ = block(
+        "block",
+        Point3::splat(-8.0),
+        [Point3::X, Point3::Y, Point3::Z],
+        [16.0, 16.0, 8.0],
+    )?;
+    for seam in [-65.0, 135.0] {
+        let seam = Place::turning(Point3::ZERO, Point3::Z, f64::to_radians(seam));
+        let ring = ring.moved(&|p| lean.of(seam.of(p)) + Point3::new(0.0, 0.0, 4.0))?;
+        let hole = passed_trimmed(&ring, &push, "hole")?;
+        let made = combine(Op::Cut, &box_, &hole)?.solid;
+        let m = measure(&made);
+        assert!(
+            (m.volume / 1_907.002_117_765 - 1.0).abs() < 1e-6,
+            "{}",
+            m.volume
+        );
+        assert!((m.area / 1_164.568_666_67 - 1.0).abs() < 1e-6, "{}", m.area);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_pin_swung_past_its_own_end_sweeps_the_zone_its_rim_does_once() -> anyhow::Result<()> {
     use crate::moved::{Motion, Place, passed_trimmed};
     // A pin of radius 1/2 along x from 6 to 11, swung about the z axis

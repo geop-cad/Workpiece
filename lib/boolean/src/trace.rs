@@ -12,7 +12,7 @@
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
-use crate::fit::{foot, hermite, pull};
+use crate::fit::{foot, hermite, pull, unfold};
 use crate::query::normal;
 use crate::solve::solve;
 
@@ -462,13 +462,12 @@ impl Tracer<'_> {
             }
             let cur = *nodes.last().expect("never empty");
             if h < least {
-                // (Where no step on can be told — pressed against the
-                // edge of a face that the other touches all along it,
-                // as at the cusp of an outline — it may still touch on
-                // to a vertex just ahead.)
-                // (The places held at the rim of a face's (u, v) on the
-                // way are where the crossing was pressed against it, not
-                // on it: they are left out.)
+                // Where no step on can be told — pressed against the
+                // edge of a face that the other touches all along it, as
+                // at the cusp of an outline — the two may still touch on
+                // to a vertex just ahead. (The places held at the rim of
+                // a surface's (u, v) on the way are where the crossing
+                // was pressed against it, not on it: they are left out.)
                 let pressed = |n: &Node| self.at_rim(self.a, n.a) || self.at_rim(self.b, n.b);
                 let mut kept = nodes.clone();
                 while kept.len() > 1 && kept.last().is_some_and(pressed) {
@@ -937,7 +936,15 @@ impl Tracer<'_> {
             in_a.push((t, n.a, pull(self.a, n.a, n.tangent)));
             in_b.push((t, n.b, pull(self.b, n.b, n.tangent)));
         }
-        let (curve, pa, pb) = (hermite(&space)?, hermite(&in_a)?, hermite(&in_b)?);
+        // (Where a surface folds, the way on in its (u, v) is not told
+        // by the way on in space.)
+        unfold(self.a, &mut in_a);
+        unfold(self.b, &mut in_b);
+        let (curve, pa, pb) = (
+            hermite(&space)?,
+            held_within(self.a, hermite(&in_a)?)?,
+            held_within(self.b, hermite(&in_b)?)?,
+        );
         let mut off = 0.0_f64;
         for pair in space.windows(2) {
             for f in [0.25, 0.5, 0.75] {
@@ -951,6 +958,33 @@ impl Tracer<'_> {
         }
         Some((curve, pa, pb, off))
     }
+}
+
+/// `curve`, a curve in `surface`'s (u, v) through places of a crossing,
+/// held within the surface's (u, v). The places are in it, but a spline
+/// through those pressed against its rim — a crossing that runs into a
+/// corner along an edge of the face — may bulge past the rim between
+/// them, where there is no surface. Its control points are held within
+/// the rim instead, and so is all of it: a spline lies within the hull
+/// of its control points.
+fn held_within(surface: &NurbsSurface, curve: Curve2) -> Option<Curve2> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let inside = |q: &Point2| (u0..=u1).contains(&q.x) && (v0..=v1).contains(&q.y);
+    if curve.control_points().iter().all(inside) {
+        return Some(curve);
+    }
+    let points = curve
+        .control_points()
+        .iter()
+        .map(|q| Point2::new(q.x.clamp(u0, u1), q.y.clamp(v0, v1)))
+        .collect();
+    Curve2::new(
+        curve.degree(),
+        curve.knots().to_vec(),
+        points,
+        Some(curve.weights().to_vec()),
+    )
+    .ok()
 }
 
 /// A line or a circle that the first places of a crossing lie on.

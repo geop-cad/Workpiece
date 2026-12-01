@@ -1263,7 +1263,15 @@ impl<'a> Fuse<'a> {
                                             // Where the edge goes through
                                             // the face (a hole's wall a
                                             // hair inside a side), it is
-                                            // on both sides of it there.
+                                            // on both sides of it there,
+                                            // farther than the tolerances
+                                            // on each: within them, it is
+                                            // in the face (a sheet's side
+                                            // that touches the face to the
+                                            // third order at its corner,
+                                            // and crosses it as near as
+                                            // the tolerances leave room
+                                            // for anywhere along there).
                                             let side = |k: f64| {
                                                 let at = (c.a[0] + (c.a[0] - t) * k)
                                                     .clamp(part.range.0, part.range.1);
@@ -1275,7 +1283,7 @@ impl<'a> Fuse<'a> {
                                             };
                                             let (before, after) = (side(-1.0), side(1.0));
                                             let through = before * after < 0.0
-                                                && before.abs().min(after.abs()) > tol * 0.05;
+                                                && before.abs().min(after.abs()) > tol;
                                             !through
                                                 && [0.25, 0.5, 0.75].into_iter().all(|k| {
                                                     on((t + (c.a[0] - t) * k - part.range.0) / span)
@@ -1575,6 +1583,20 @@ impl<'a> Fuse<'a> {
         out
     }
 
+    /// `uv`, a place of vertex `v` on face `fid` (of `surface`), or,
+    /// where the surface folds there and so many places in (u, v) lie
+    /// on the vertex, the face's own place of it nearest `uv`.
+    fn folded_at(&self, fid: usize, v: usize, surface: &NurbsSurface, uv: Point2) -> Point2 {
+        if !crate::fit::folds(surface, uv) {
+            return uv;
+        }
+        self.sites(fid, v)
+            .iter()
+            .map(Site::uv)
+            .min_by(|x, y| x.distance(uv).total_cmp(&y.distance(uv)))
+            .unwrap_or(uv)
+    }
+
     /// The vertices with a place on face `fid`.
     fn vertices_of(&self, fid: usize) -> BTreeSet<usize> {
         let mut out: BTreeSet<usize> = self.inner[fid].iter().map(|x| x.0).collect();
@@ -1828,28 +1850,6 @@ impl<'a> Fuse<'a> {
                             continue;
                         }
                         Stop::Lost(why) => {
-                            if std::env::var("WPDBG").is_ok() {
-                                let l = nodes.last().unwrap();
-                                eprintln!(
-                                    "DBG lost {why}: {:?} x {:?} at={at} across={} tangent={tangent} nodes={} last={} a={} b={} na={} nb={} goals={:?}",
-                                    face_a.name,
-                                    face_b.name,
-                                    across.length(),
-                                    nodes.len(),
-                                    l.p,
-                                    l.a,
-                                    l.b,
-                                    normal(&surface_a, l.a),
-                                    normal(&surface_b, l.b),
-                                    goals.iter().map(|g| (g.0, g.1)).collect::<Vec<_>>()
-                                );
-                                for n in nodes.iter().rev().take(6) {
-                                    eprintln!(
-                                        "   node {} a={} b={} t={}",
-                                        n.p, n.a, n.b, n.tangent
-                                    );
-                                }
-                            }
                             return Err(degenerate(format!(
                                 "where {} and {} cross: {why}",
                                 face_a.name.as_deref().unwrap_or("a face"),
@@ -1857,6 +1857,15 @@ impl<'a> Fuse<'a> {
                             )));
                         }
                     };
+                    // Where a surface folds at the vertex the crossing
+                    // comes to (an edge of a swept sheet along its
+                    // fold), space does not tell where in (u, v) it
+                    // comes: it comes where the face has the vertex.
+                    let mut nodes = nodes;
+                    if let Some(last) = nodes.last_mut() {
+                        last.a = self.folded_at(fa, end, &surface_a, last.a);
+                        last.b = self.folded_at(fb, end, &surface_b, last.b);
+                    }
                     let (curve, pa, pb, off) = tracer
                         .curves(&nodes)
                         .ok_or_else(|| degenerate("a crossing could not be fitted"))?;
