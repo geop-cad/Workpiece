@@ -410,30 +410,40 @@ fn placed(curve: &Curve3, to: &dyn Fn(Point3) -> Point3) -> anyhow::Result<Curve
 }
 
 /// Points well inside `face` (of `sheet`), each with its normal there:
-/// of a grid over its (u, v), the point inside its loops farthest from
-/// them, then of those at least a third as far, each farthest from the
-/// ones taken — a few, spread over it.
+/// of a grid over the (u, v) its loops span, the point inside them
+/// farthest from them, then of those at least a third as far, each
+/// farthest from the ones taken — a few, spread over it. A sliver no
+/// point of the grid falls in (a strip between two crossings that run
+/// side by side) is looked at on finer grids until one does.
 fn inner_points(sheet: &Solid, face: &Face) -> Vec<(Point3, Point3)> {
     let loops = outline(sheet, face);
     let ((u0, u1), (v0, v1)) = face.surface.domain();
     let (su, sv) = (1.0 / (u1 - u0), 1.0 / (v1 - v0));
     let apart = |p: Point2, q: Point2| Point2::new((q.x - p.x) * su, (q.y - p.y) * sv).length();
+    let (mut lo, mut hi) = (Point2::new(u1, v1), Point2::new(u0, v0));
+    for q in loops.iter().flatten() {
+        (lo, hi) = (lo.min(*q), hi.max(*q));
+    }
     let mut inside: Vec<(f64, Point2)> = Vec::new();
-    for i in 1..48 {
-        for j in 1..48 {
-            let uv = Point2::new(
-                u0 + (u1 - u0) * f64::from(i) / 48.0,
-                v0 + (v1 - v0) * f64::from(j) / 48.0,
-            );
-            if within(&loops, uv) {
-                let clear = loops
-                    .iter()
-                    .flatten()
-                    .map(|q| apart(uv, *q))
-                    .fold(f64::MAX, f64::min);
-                inside.push((clear, uv));
+    let mut steps = 48_u32;
+    while inside.is_empty() && steps <= 48 * 64 && lo.x < hi.x && lo.y < hi.y {
+        for i in 1..steps {
+            for j in 1..steps {
+                let uv = Point2::new(
+                    lo.x + (hi.x - lo.x) * f64::from(i) / f64::from(steps),
+                    lo.y + (hi.y - lo.y) * f64::from(j) / f64::from(steps),
+                );
+                if within(&loops, uv) {
+                    let clear = loops
+                        .iter()
+                        .flatten()
+                        .map(|q| apart(uv, *q))
+                        .fold(f64::MAX, f64::min);
+                    inside.push((clear, uv));
+                }
             }
         }
+        steps *= 4;
     }
     let Some(&(most, first)) = inside.iter().max_by(|x, y| x.0.total_cmp(&y.0)) else {
         return Vec::new();

@@ -12,7 +12,7 @@
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
-use crate::fit::{foot, hermite, pull};
+use crate::fit::{foot, hermite, pull, unfold};
 use crate::query::normal;
 use crate::solve::solve;
 
@@ -70,6 +70,48 @@ impl Tracer<'_> {
             .cross(normal(self.b, n.b))
             .length()
             .clamp(0.1, 1.0)
+    }
+
+    /// Where the crossing followed so far (`nodes`) ends, if the two
+    /// surfaces touch from its last place on to a vertex just ahead (see
+    /// [`Tracer::touching_to`]): the crossing runs into an edge along
+    /// which the two touch (a sheet a curve sweeps, into the face it is
+    /// swept from), and, within a hair of each other all the way there,
+    /// where it meets that edge is not told any closer — it ends at the
+    /// vertex. Only for a crossing found where they cross clearly: where
+    /// they all but touch from the first, what looked like a crossing
+    /// is their touching.
+    fn touching_end(
+        &self,
+        nodes: &[Node],
+        goals: &[Goal],
+        own: usize,
+        travelled: f64,
+        own_reach: f64,
+    ) -> Option<(Node, usize)> {
+        let cur = nodes.last()?;
+        let clear = nodes
+            .iter()
+            .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
+        if !clear {
+            return None;
+        }
+        let id = self.touching_to(cur, goals, own, travelled, own_reach)?;
+        let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
+        let end = Node {
+            p: q,
+            a: foot(self.a, q, cur.a).0,
+            b: foot(self.b, q, cur.b).0,
+            tangent: cur.tangent,
+        };
+        Some((end, id))
+    }
+
+    /// Whether `uv` is on the rim of `surface`'s (u, v).
+    fn at_rim(&self, surface: &NurbsSurface, uv: Point2) -> bool {
+        let ((u0, u1), (v0, v1)) = surface.domain();
+        let rim = |x: f64, lo: f64, hi: f64| (x - lo).min(hi - x) <= (hi - lo) * 1e-12;
+        rim(uv.x, u0, u1) || rim(uv.y, v0, v1)
     }
 
     /// Of `goals`, a vertex just ahead of `cur` that the two surfaces
@@ -420,6 +462,22 @@ impl Tracer<'_> {
             }
             let cur = *nodes.last().expect("never empty");
             if h < least {
+                // Where no step on can be told — pressed against the
+                // edge of a face that the other touches all along it, as
+                // at the cusp of an outline — the two may still touch on
+                // to a vertex just ahead. (The places held at the rim of
+                // a surface's (u, v) on the way are where the crossing
+                // was pressed against it, not on it: they are left out.)
+                let pressed = |n: &Node| self.at_rim(self.a, n.a) || self.at_rim(self.b, n.b);
+                let mut kept = nodes.clone();
+                while kept.len() > 1 && kept.last().is_some_and(pressed) {
+                    kept.pop();
+                }
+                if let Some((end, id)) = self.touching_end(&kept, goals, own, travelled, own_reach)
+                {
+                    kept.push(end);
+                    return Some((kept, Stop::Vertex(id)));
+                }
                 return Some((nodes, Stop::Lost("it cannot be followed further")));
             }
             // No farther than the next vertex ahead: the step ends on it,
@@ -554,29 +612,10 @@ impl Tracer<'_> {
                     h = go / 2.0;
                     continue;
                 }
-                // Or they touch from here on to a vertex just ahead: the
-                // crossing runs into an edge along which the two touch
-                // (a sheet a curve sweeps, into the face it is swept
-                // from), and, within a hair of each other all the way
-                // there, where it meets that edge is not told any
-                // closer — it ends at the vertex. (Only a crossing found
-                // where they cross clearly: where they all but touch from
-                // the first, what looked like a crossing is their
-                // touching.)
-                let clear = nodes
-                    .iter()
-                    .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
-                if let Some(id) = clear
-                    .then(|| self.touching_to(&cur, goals, own, travelled, own_reach))
-                    .flatten()
+                // Or they touch from here on to a vertex just ahead.
+                if let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
                 {
-                    let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
-                    nodes.push(Node {
-                        p: q,
-                        a: foot(self.a, q, cur.a).0,
-                        b: foot(self.b, q, cur.b).0,
-                        tangent: cur.tangent,
-                    });
+                    nodes.push(end);
                     return Some((nodes, Stop::Vertex(id)));
                 }
                 // Or they touch at one point only, where branches of
@@ -920,9 +959,15 @@ impl Tracer<'_> {
             in_a.push((t, n.a, pull(self.a, n.a, n.tangent)));
             in_b.push((t, n.b, pull(self.b, n.b, n.tangent)));
         }
-        crate::fit::unfold(self.a, &mut in_a);
-        crate::fit::unfold(self.b, &mut in_b);
-        let (curve, pa, pb) = (hermite(&space)?, hermite(&in_a)?, hermite(&in_b)?);
+        // (Where a surface folds, the way on in its (u, v) is not told
+        // by the way on in space.)
+        unfold(self.a, &mut in_a);
+        unfold(self.b, &mut in_b);
+        let (curve, pa, pb) = (
+            hermite(&space)?,
+            held_within(self.a, hermite(&in_a)?)?,
+            held_within(self.b, hermite(&in_b)?)?,
+        );
         let mut off = 0.0_f64;
         for pair in space.windows(2) {
             for f in [0.25, 0.5, 0.75] {
@@ -936,6 +981,33 @@ impl Tracer<'_> {
         }
         Some((curve, pa, pb, off))
     }
+}
+
+/// `curve`, a curve in `surface`'s (u, v) through places of a crossing,
+/// held within the surface's (u, v). The places are in it, but a spline
+/// through those pressed against its rim — a crossing that runs into a
+/// corner along an edge of the face — may bulge past the rim between
+/// them, where there is no surface. Its control points are held within
+/// the rim instead, and so is all of it: a spline lies within the hull
+/// of its control points.
+fn held_within(surface: &NurbsSurface, curve: Curve2) -> Option<Curve2> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let inside = |q: &Point2| (u0..=u1).contains(&q.x) && (v0..=v1).contains(&q.y);
+    if curve.control_points().iter().all(inside) {
+        return Some(curve);
+    }
+    let points = curve
+        .control_points()
+        .iter()
+        .map(|q| Point2::new(q.x.clamp(u0, u1), q.y.clamp(v0, v1)))
+        .collect();
+    Curve2::new(
+        curve.degree(),
+        curve.knots().to_vec(),
+        points,
+        Some(curve.weights().to_vec()),
+    )
+    .ok()
 }
 
 /// A line or a circle that the first places of a crossing lie on.

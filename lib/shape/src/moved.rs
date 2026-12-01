@@ -84,8 +84,10 @@
 //! much as the sheet comes back over itself. Curves of the contour that
 //! cross inside a face (where the two roots of `n · v = 0` cross: a rod
 //! turned about a line through it, its side moving along itself all
-//! round where the line crosses it) are cut where they cross, and the
-//! face into the pieces around that point; two pieces of the contour
+//! round where the line crosses it; a ring turned about a line beside
+//! it, its top and bottom circles crossed by two of its meridians) are
+//! each followed straight across where the other crosses it, cut there,
+//! and the face into the pieces around that point; two pieces of the contour
 //! that sweep one sheet (a solid the same either side of a plane
 //! through a turn's axis) sweep it once ([`shared`]'s doc says how).
 
@@ -514,6 +516,14 @@ fn passed_as(tool: &Solid, motion: &Motion, id: &str, trim: bool) -> anyhow::Res
              folds back through itself there, and is trimmed only by `passed_trimmed`"
         );
     }
+    if let Some(p) = contour.ends.iter().find(|e| e.inside).map(|e| e.point)
+        && !trim
+    {
+        bail!(
+            "curves of the contour cross (at {p}): what they sweep runs into itself, and is \
+             trimmed only by `passed_trimmed`"
+        );
+    }
     if contour.all.is_empty() {
         // It moves along itself everywhere: a solid turned about an
         // axis it is round about.
@@ -618,7 +628,9 @@ fn by_contour(
     // Trimmed, where asked: where the sheet folds or runs along a
     // hollow edge, it and the pieces either end are cut where they
     // cross one another and kept where they bound what is passed.
-    if trim && (contour.across_axis.is_some() || folds::any(start, contour, twist, size)) {
+    let crossed = contour.ends.iter().any(|e| e.inside);
+    if trim && (contour.across_axis.is_some() || crossed || folds::any(start, contour, twist, size))
+    {
         let pieces = split(start, contour, twist, size)?;
         return trim::trimmed_steady(start, contour, twist, motion, pieces, size, id);
     }
@@ -1734,22 +1746,26 @@ fn follow(
             let next = leading.settled(here + middle);
             // An end within reach of it: the contour ends there.
             let p = point(next);
-            // (Of ends at one place — where seams cross — the one it
-            // comes to in (u, v).)
+            // (Of ends at one place — where seams cross, or either side
+            // of a seam, found a hair apart from each side: nearer each
+            // other than following tells apart — the one it comes to in
+            // (u, v).)
             // (An end where it started — on a seam's other side — only
-            // once it has gone away from there.)
+            // once it has gone away from there; one just beside it, a
+            // short way across a corner of the face, at once.)
             let far = far.max(p.distance(ends[from].point));
             let reached = others
                 .iter()
                 .copied()
                 .filter(|&m| ends[m].point.distance(p) <= step * 1.5)
                 .filter(|&m| {
-                    far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 3.0
+                    far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 1e-2
                 })
                 .min_by(|a, b| {
                     let off = |m: usize| (ends[m].point.distance(p), ends[m].uv.distance(next));
                     let (x, y) = (off(*a), off(*b));
-                    if (x.0 - y.0).abs() <= step * 1e-6 {
+                    let one = ends[*a].point.distance(ends[*b].point) <= step * 1e-2;
+                    if one || (x.0 - y.0).abs() <= step * 1e-6 {
                         x.1.total_cmp(&y.1)
                     } else {
                         x.0.total_cmp(&y.0)
@@ -1790,11 +1806,25 @@ fn follow(
             && others
                 .iter()
                 .all(|&m| ends[m].point.distance(p) > step * 8.0);
-        ensure!(
-            !clear || slope >= steepest * 1e-2,
-            "curves of the contour cross (at {p}): what they sweep runs into itself, and is not \
-             made"
-        );
+        if clear && slope < steepest * 1e-2 {
+            // There which way it goes on is not told: it goes on
+            // straight across, as it came — from as far beyond as a
+            // step or two, settled back onto `n · v = 0`, on the same
+            // curve, the other running across it there. (Where the two
+            // cross is found once both are followed, and each is cut
+            // there.)
+            let beyond = leading.settled(next + middle * 2.0);
+            let on = beyond - next;
+            ensure!(
+                within(outline, beyond) && on.dot(middle) >= on.length() * middle.length() * 0.9,
+                "curves of the contour cross (at {p}), and it is not followed across"
+            );
+            track.push(next);
+            here = beyond;
+            track.push(here);
+            d = middle;
+            continue;
+        }
         let ahead = way(leading, next, step).context("the contour runs into a point")?;
         d = if ahead.dot(middle) < 0.0 {
             -ahead
@@ -2011,6 +2041,33 @@ mod tests {
         let ball = crate::surface::knitted(&[face], "ball").expect("the ball");
         let seam = Place::turning(Point3::new(5.0, 0.0, 0.0), Point3::Z, seam);
         ball.moved(&|p| seam.of(p)).expect("the ball turned")
+    }
+
+    #[test]
+    fn the_contour_of_a_coil_slid_aslant_is_followed_from_seam_to_seam() -> anyhow::Result<()> {
+        // A coil: the ball about (5, 0, 0) screwed three turns about the
+        // z axis, rising 3.75 a turn; then slid aslant (brep-bench's
+        // swept/coil-spring-pushed-aslant-through-plate, 2.5 times as
+        // large). Its contour winds
+        // along the tube, across its seam; from each side of it the
+        // seam is found to be crossed a hair apart, and the curve that
+        // comes to it ends on its own side. Across a half ball at the
+        // coil's end it runs from the seam to the rim a short way off.
+        let screw = Motion::Screw {
+            origin: Point3::ZERO,
+            axis: Point3::Z,
+            from: 0.0,
+            to: 3.0 * TAU,
+            rise: 3.75 / TAU,
+        };
+        let coil = passed(&ball_at(0.0), &screw, "coil")?;
+        let slide = Motion::Slide {
+            by: Point3::new(3.0, 1.0, 18.0) * 2.5,
+        };
+        let twist = slide.steady().context("steady")?;
+        let made = contour(&coil, &twist, reach(&coil, &slide))?;
+        assert!(!made.all.is_empty());
+        Ok(())
     }
 
     /// Whether `made` has the volume `volume`, to `within` of it.

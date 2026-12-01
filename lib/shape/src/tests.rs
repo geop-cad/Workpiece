@@ -690,6 +690,16 @@ type Piece = ((f64, f64), Option<(f64, f64)>);
 /// clockwise) sweeps turned all the way about the z axis: each piece a
 /// line to its point, or, with a centre, an arc about that to it.
 fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid> {
+    turned_through(id, start, pieces, std::f64::consts::TAU)
+}
+
+/// [`turned`], through `angle` only, from the plane y = 0 toward +y.
+fn turned_through(
+    id: &str,
+    start: (f64, f64),
+    pieces: &[Piece],
+    angle: f64,
+) -> anyhow::Result<Solid> {
     use workpiece_core::math::Point2;
     use workpiece_core::world::topo::{Curve2, Topo};
     use workpiece_core::world::{DatumPlane, Profile, ProfileEdge, ProfileRegion, ProfileVertex};
@@ -774,7 +784,7 @@ fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid
         &[walk],
         true,
         turn,
-        (0.0, std::f64::consts::TAU),
+        (0.0, angle),
         crate::sweep::Make::Solid,
     )?;
     Ok(workpiece_boolean::read(&scratch, body)?)
@@ -1352,6 +1362,142 @@ fn a_cone_spun_about_a_line_through_it_is_trimmed_where_it_folds() -> anyhow::Re
             m.area
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_ring_pushed_along_past_its_fold_is_trimmed_where_its_outline_cusps() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    use workpiece_boolean::{Op, block, combine};
+    // A ring (the circle through its tube's centres of radius 3, its
+    // tube of radius 1) about (0, 0, 4), its axis leaning 65° from the z
+    // axis toward x, slid 8 down the z axis, and what it passes through
+    // cut from the box from (-8, -8, -8) to (8, 8, 0) (brep-bench's
+    // swept/ring-pushed-in-past-its-fold). Leaning past its fold, its
+    // outline seen down the slide has cusps; where a patch of the sheet
+    // ends at one, its side touches the ring's end to the third order,
+    // and the crossing of the two runs into the patch's corner along
+    // its edge, where the patch folds. With its seam in two places. (The
+    // values: cad-kernel and cadrs, to 2e-9.)
+    let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
+    let lean = Place::turning(Point3::ZERO, Point3::Y, 65f64.to_radians());
+    let push = Motion::Slide {
+        by: Point3::new(0.0, 0.0, -8.0),
+    };
+    let box_ = block(
+        "block",
+        Point3::splat(-8.0),
+        [Point3::X, Point3::Y, Point3::Z],
+        [16.0, 16.0, 8.0],
+    )?;
+    for seam in [-65.0, 135.0] {
+        let seam = Place::turning(Point3::ZERO, Point3::Z, f64::to_radians(seam));
+        let ring = ring.moved(&|p| lean.of(seam.of(p)) + Point3::new(0.0, 0.0, 4.0))?;
+        let hole = passed_trimmed(&ring, &push, "hole")?;
+        let made = combine(Op::Cut, &box_, &hole)?.solid;
+        let m = measure(&made);
+        assert!(
+            (m.volume / 1_907.002_117_765 - 1.0).abs() < 1e-6,
+            "{}",
+            m.volume
+        );
+        assert!((m.area / 1_164.568_666_67 - 1.0).abs() < 1e-6, "{}", m.area);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_ball_on_a_leaning_stem_swung_partway_keeps_the_sliver_between_its_crossings()
+-> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    use workpiece_boolean::{Op, combine};
+    // A ball of radius 0.8 about (10, 0, 0) and a stem of radius 0.4
+    // from its centre 3 along (0, sin 20°, cos 20°), together turned
+    // about the z axis from -140° to 30°, and what they pass through
+    // cut from the sector of the ring between 8 and 12 from the axis,
+    // z from -1 to 1, from 0° to 60° (brep-bench's swept/ball-on-a-
+    // leaning-stem-swung-partway). Where the stem starts, a piece of its
+    // side between two crossings that run side by side is a sliver no
+    // coarse grid over its (u, v) falls in, and is kept all the same.
+    // (The values: cad-kernel and cadrs, to 2e-11.)
+    let ball = turned(
+        "ball",
+        (0.0, -0.8),
+        &[((0.0, 0.8), Some((0.0, 0.0))), ((0.0, -0.8), None)],
+    )?;
+    let stem = turned(
+        "stem",
+        (0.0, 0.0),
+        &[
+            ((0.4, 0.0), None),
+            ((0.4, 3.0), None),
+            ((0.0, 3.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let lean = Place::turning(Point3::ZERO, Point3::X, -20f64.to_radians());
+    let at = Point3::new(10.0, 0.0, 0.0);
+    // (Its poles along the way it starts to move, off the contour.)
+    let poles = Place::turning(Point3::ZERO, Point3::X, 90f64.to_radians());
+    let ball = ball.moved(&|p| poles.of(p) + at)?;
+    let stem = stem.moved(&|p| lean.of(p) + at)?;
+    let tool = combine(Op::Union, &ball, &stem)?.solid;
+    let turn = Motion::turn(
+        Point3::ZERO,
+        Point3::Z,
+        -140f64.to_radians(),
+        30f64.to_radians(),
+    );
+    let notch = passed_trimmed(&tool, &turn, "notch")?;
+    let sector = turned_through(
+        "sector",
+        (8.0, -1.0),
+        &[
+            ((12.0, -1.0), None),
+            ((12.0, 1.0), None),
+            ((8.0, 1.0), None),
+            ((8.0, -1.0), None),
+        ],
+        60f64.to_radians(),
+    )?;
+    let made = combine(Op::Cut, &sector, &notch)?.solid;
+    let m = measure(&made);
+    assert!(
+        (m.volume / 71.033_248_555_15 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!(
+        (m.area / 164.172_953_524_5 - 1.0).abs() < 1e-6,
+        "{}",
+        m.area
+    );
+    Ok(())
+}
+
+#[test]
+fn a_ring_turned_whole_beside_its_axis_is_followed_across_where_its_contour_crosses()
+-> anyhow::Result<()> {
+    use crate::moved::{Motion, passed, passed_trimmed};
+    use std::f64::consts::PI;
+    // A ring (the circle through its tube's centres of radius 3, its
+    // tube of radius 1) lying flat about (8, 0, 0), turned a whole turn
+    // about the z axis (brep-bench's swept/ring-lying-flat-turned-
+    // whole). Its contour is its top and bottom circles and the two
+    // meridians nearest and farthest from the axis, which cross them:
+    // each is followed straight across where the other crosses it.
+    // What they sweep runs into itself: refused untrimmed, trimmed it
+    // is all that lies 5 - w to 11 + w from the axis at height z,
+    // w = √(1 - z²).
+    let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
+    let ring = ring.moved(&|p| p + Point3::new(8.0, 0.0, 0.0))?;
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 2.0 * PI);
+    let why = passed(&ring, &turn, "swept").expect_err("not trimmed");
+    assert!(format!("{why}").contains("cross"), "{why}");
+    let made = passed_trimmed(&ring, &turn, "swept")?;
+    let volume = measure(&made).volume;
+    let exact = 192.0 * PI + 16.0 * PI * PI;
+    assert!((volume / exact - 1.0).abs() < 1e-6, "{volume}");
     Ok(())
 }
 

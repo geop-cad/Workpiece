@@ -53,18 +53,17 @@ pub(crate) fn pull(surface: &NurbsSurface, uv: Point2, d: Point3) -> Point2 {
 /// an axis is nearest it). A curve in space that crosses such a place
 /// runs away in (u, v) there, as fast as it likes: which way it goes in
 /// (u, v) is not told by the way it goes in space.
-fn folds(surface: &NurbsSurface, uv: Point2) -> bool {
+pub(crate) fn folds(surface: &NurbsSurface, uv: Point2) -> bool {
     let (_, su, sv) = surface.derivatives_at(uv.x, uv.y);
     let (a, c) = (su.length_squared(), sv.length_squared());
     a > c * 1e-12 && c > a * 1e-12 && su.cross(sv).length_squared() < a * c * 1e-6
 }
 
-/// `nodes` (places of a curve in the (u, v) of `surface`, each with
-/// its parameter and its way on there), with the way on at a node where
-/// the surface folds and the curve runs away in (u, v) — many times
-/// faster than it goes from place to place there — that to the places
-/// beside it: a cubic through it with the way it is given would swing
-/// far out past its neighbours.
+/// `nodes` (parameter, (u, v) and way on of each, for [`hermite`]) with
+/// the way on at a node where `surface` folds and the curve runs away
+/// in (u, v) — many times faster than it goes from node to node there —
+/// taken from the nodes beside it instead: a cubic through it with the
+/// way it is given would swing far out past its neighbours.
 pub(crate) fn unfold(surface: &NurbsSurface, nodes: &mut [(f64, Point2, Point2)]) {
     let n = nodes.len();
     for i in 0..n {
