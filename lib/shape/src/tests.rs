@@ -1309,6 +1309,53 @@ fn a_rod_spun_about_a_line_through_it_is_trimmed_where_it_folds() -> anyhow::Res
 }
 
 #[test]
+fn a_cone_spun_about_a_line_through_it_is_trimmed_where_it_folds() -> anyhow::Result<()> {
+    use crate::moved::{Motion, Place, passed_trimmed};
+    // A cone opening at 50° from its point to a flat base 7 on, its axis
+    // 60° from the z axis, which crosses it 2 from its point, turned 150°
+    // about the z axis (brep-bench's swept/cone-spun-about-a-line-
+    // through-it, and ten times as large). The turn holds its side still
+    // where the axis leaves it, and the contour runs through those
+    // points and down the two lines of the side in the plane y = 0, to
+    // its point and across the middle of its base; where it starts and
+    // stops the cone crosses itself about the axis, symmetrically about
+    // the plane half way round, so that what meets there meets at once:
+    // edges and faces of the pieces either end, and of the sheet. (The
+    // values: cad-kernel and cadrs, to 2e-9.)
+    for size in [1.0, 10.0] {
+        let radius = 7.0 * size * libm::tan(25f64.to_radians());
+        let cone = turned(
+            "cone",
+            (0.0, 0.0),
+            &[
+                ((radius, 7.0 * size), None),
+                ((0.0, 7.0 * size), None),
+                ((0.0, 0.0), None),
+            ],
+        )?;
+        // (Its seam turned off the plane y = 0 the contour runs in.)
+        let seam = Place::turning(Point3::ZERO, Point3::Z, 1.0);
+        let lay = Place::turning(Point3::ZERO, Point3::Y, 60f64.to_radians());
+        let cone = cone.moved(&|p| lay.of(seam.of(p) - Point3::new(0.0, 0.0, 2.0 * size)))?;
+        let spin = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 150f64.to_radians());
+        let made = passed_trimmed(&cone, &spin, "spun")?;
+        let m = measure(&made);
+        let cube = size * size * size;
+        assert!(
+            (m.volume / (288.495_056_967 * cube) - 1.0).abs() < 1e-6,
+            "{size}: {}",
+            m.volume
+        );
+        assert!(
+            (m.area / (267.008_823_656 * size * size) - 1.0).abs() < 1e-6,
+            "{size}: {}",
+            m.area
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_pin_swung_past_its_own_end_sweeps_the_zone_its_rim_does_once() -> anyhow::Result<()> {
     use crate::moved::{Motion, Place, passed_trimmed};
     // A pin of radius 1/2 along x from 6 to 11, swung about the z axis

@@ -355,6 +355,10 @@ pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], R
             fuse.edges_on_edges()?;
             fuse.vertices_in_faces()?;
             fuse.edges_through_faces()?;
+            // (Where an edge of one goes through a face of the other,
+            // a sheet that crosses itself may pass there too: the
+            // point is then in a face of its own as well.)
+            fuse.vertices_in_faces()?;
             fuse.walk_boundaries()?;
             if everywhere {
                 fuse.touching_points();
@@ -918,7 +922,10 @@ impl<'a> Fuse<'a> {
         let (first, second) = (self.own_parts(0), self.own_parts(1));
         let mut cuts: BTreeMap<usize, Vec<(f64, usize)>> = BTreeMap::new();
         for &p in &first {
-            if self.parts[p].shared {
+            // (An edge the two share is the other's too, and crosses
+            // none of its edges — unless the other crosses itself: a
+            // sheet's edge it shares may cross another of the sheet's.)
+            if self.parts[p].shared && !self.itself {
                 continue;
             }
             for &q in &second {
@@ -1079,7 +1086,10 @@ impl<'a> Fuse<'a> {
                 let tol = self.solids[s].faces[f].tolerance;
                 let fid = self.fid(s, f);
                 for v in 0..self.verts.len() {
-                    if !self.verts[v].of[1 - s] || boundary.contains(&v) {
+                    if !self.verts[v].of[1 - s]
+                        || boundary.contains(&v)
+                        || self.inner[fid].iter().any(|x| x.0 == v)
+                    {
                         continue;
                     }
                     let vert = &self.verts[v];
@@ -1314,7 +1324,32 @@ impl<'a> Fuse<'a> {
                                         d(x).total_cmp(&d(y))
                                     })
                             })
-                            .flatten();
+                            .flatten()
+                            .or_else(|| {
+                                // (Or an end of the edge a little
+                                // farther off, the edge in the face's
+                                // surface all the way there: where it
+                                // left the face is known no better than
+                                // anywhere along that stretch.)
+                                let surface = &self.solids[other].faces[f].surface;
+                                let ends =
+                                    [(part.ends[0], part.range.0), (part.ends[1], part.range.1)];
+                                ends.into_iter()
+                                    .filter(|&(w, _)| {
+                                        grazing
+                                            && at.distance(self.verts[w].point) <= self.scale * 1e-4
+                                    })
+                                    .find(|&(w, end)| {
+                                        (1..=8).all(|k| {
+                                            let t = c.a[0] + (end - c.a[0]) * f64::from(k) / 8.0;
+                                            let q = part.curve.point_at(t);
+                                            let (foot, _) = crate::geometry::foot(surface, q, uv);
+                                            q.distance(surface.point_at(foot.x, foot.y))
+                                                <= self.verts[w].tol + tol
+                                        })
+                                    })
+                                    .map(|(w, _)| w)
+                            });
                         let v = match nearby {
                             Some(w) => {
                                 self.verts[w].of = [true; 2];

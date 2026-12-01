@@ -1312,6 +1312,28 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                 .dot(way)
                 .total_cmp(&(ends[*y].point - a).dot(way))
         });
+        // (Ends at one place — the line runs through a pole, a disc's
+        // middle, where the face's loop passes by it once for each way
+        // out of it — are taken in the order of the way each heads into
+        // the face: the one that heads back along the line is paired
+        // with the end behind it.)
+        let heading = |k: usize| {
+            let (end, surface) = (&ends[k], &solid.faces[f].surface);
+            let ((u0, u1), (v0, v1)) = surface.domain();
+            let q = end.uv + end.inward * ((u1 - u0).max(v1 - v0) * 1e-4);
+            (surface.point_at(q.x, q.y) - end.point).dot(way)
+        };
+        let mut from = 0;
+        while from < along.len() {
+            let at = ends[along[from]].point;
+            let to = from
+                + along[from..]
+                    .iter()
+                    .take_while(|&&k| ends[k].point.distance(at) <= size * 1e-9)
+                    .count();
+            along[from..to].sort_by(|x, y| heading(*x).total_cmp(&heading(*y)));
+            from = to;
+        }
         for pair in along.chunks(2) {
             let (p, q) = (ends[pair[0]].point, ends[pair[1]].point);
             used[pair[0]] = true;
@@ -2408,6 +2430,34 @@ fn split(
                     let on = leading.at(original.pcurve.point_at(t));
                     let inside = leading.beside_by(original, t, 1e-4);
                     for g in [on, inside] {
+                        if g.abs() > most.abs() {
+                            most = g;
+                        }
+                    }
+                }
+            }
+            // (A piece with no stretch of edge — between curves of the
+            // contour and a pole, as by a cone's point — leads as it
+            // does a little inside from those curves: to the left of
+            // the way it is walked, as the face is of its loops.)
+            if most.abs() <= LEADS {
+                let ((u0, u1), (v0, v1)) = face.surface.domain();
+                let reach = (u1 - u0).max(v1 - v0) * 1e-4;
+                for bit in &walk {
+                    let Bit::Across { crossing, reversed } = *bit else {
+                        continue;
+                    };
+                    let Some(pcurve) = &contour.crossings[crossing].pcurve else {
+                        continue;
+                    };
+                    let (a, b) = pcurve.domain();
+                    for x in [0.25, 0.5, 0.75] {
+                        let (uv, d) = pcurve.derivative_at(a + (b - a) * x);
+                        let d = if reversed { -d } else { d };
+                        let Some(left) = Point2::new(-d.y, d.x).try_normalize() else {
+                            continue;
+                        };
+                        let g = leading.at(uv + left * reach);
                         if g.abs() > most.abs() {
                             most = g;
                         }

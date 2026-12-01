@@ -72,6 +72,45 @@ impl Tracer<'_> {
             .clamp(0.1, 1.0)
     }
 
+    /// Of `goals`, a vertex just ahead of `cur` that the two surfaces
+    /// touch all the way to: on both of them, and every place between
+    /// on the one within the vertex's reach of the other. `own`, the
+    /// vertex the crossing started at, only once it is `travelled`
+    /// farther than `own_reach` from it.
+    fn touching_to(
+        &self,
+        cur: &Node,
+        goals: &[Goal],
+        own: usize,
+        travelled: f64,
+        own_reach: f64,
+    ) -> Option<usize> {
+        goals
+            .iter()
+            .filter(|g| g.0 != own || travelled >= own_reach)
+            .filter(|&&(_, q, r)| {
+                let d = q - cur.p;
+                let along = d.dot(cur.tangent);
+                let beside = d.reject_from_normalized(cur.tangent).length();
+                let within = r + self.target * 2.0;
+                if along <= 0.0 || d.length() > self.scale * 1e-2 || beside > along * 0.25 + within
+                {
+                    return false;
+                }
+                let (mut ua, mut ub) = (cur.a, cur.b);
+                (1..=8).all(|k| {
+                    let at = cur.p + d * (f64::from(k) / 8.0);
+                    let (a, _) = foot(self.a, at, ua);
+                    let on_a = self.a.point_at(a.x, a.y);
+                    let (b, apart) = foot(self.b, on_a, ub);
+                    (ua, ub) = (a, b);
+                    apart <= within && (k < 8 || on_a.distance(q) <= within)
+                })
+            })
+            .min_by(|x, y| cur.p.distance(x.1).total_cmp(&cur.p.distance(y.1)))
+            .map(|g| g.0)
+    }
+
     fn clamp(&self, a: Point2, b: Point2) -> (Point2, Point2) {
         let fit = |s: &NurbsSurface, q: Point2| {
             let ((u0, u1), (v0, v1)) = s.domain();
@@ -514,6 +553,22 @@ impl Tracer<'_> {
                 if go > self.scale * 1e-6 {
                     h = go / 2.0;
                     continue;
+                }
+                // Or they touch from here on to a vertex just ahead: the
+                // crossing runs into an edge along which the two touch
+                // (a sheet a curve sweeps, into the face it is swept
+                // from), and, within a hair of each other all the way
+                // there, where it meets that edge is not told any
+                // closer — it ends at the vertex.
+                if let Some(id) = self.touching_to(&cur, goals, own, travelled, own_reach) {
+                    let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
+                    nodes.push(Node {
+                        p: q,
+                        a: foot(self.a, q, cur.a).0,
+                        b: foot(self.b, q, cur.b).0,
+                        tangent: cur.tangent,
+                    });
+                    return Some((nodes, Stop::Vertex(id)));
                 }
                 // Or they touch at one point only, where branches of
                 // their crossing pass through each other (two vaults
