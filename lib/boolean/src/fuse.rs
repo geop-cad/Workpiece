@@ -358,7 +358,10 @@ pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], R
             // (Where an edge of one goes through a face of the other,
             // a sheet that crosses itself may pass there too: the
             // point is then in a face of its own as well.)
-            fuse.vertices_in_faces()?;
+            // (Only those found closely: one found as wide as two faces
+            // that run on smoothly into each other leave room for is
+            // near them both.)
+            fuse.vertices_in_own_faces()?;
             fuse.walk_boundaries()?;
             if everywhere {
                 fuse.touching_points();
@@ -1080,6 +1083,21 @@ impl<'a> Fuse<'a> {
     }
 
     fn vertices_in_faces(&mut self) -> Result<(), Refusal> {
+        self.vertices_within(true)
+    }
+
+    /// [`Self::vertices_in_faces`] again, after edges were found
+    /// through faces, for a sheet that crosses itself: the vertices
+    /// found then that lie in faces of their own solid too, to within
+    /// the faces' tolerances only.
+    fn vertices_in_own_faces(&mut self) -> Result<(), Refusal> {
+        self.vertices_within(false)
+    }
+
+    /// The vertices of either solid that lie inside a face of the other
+    /// (to within the face's tolerance, and with `wide` the vertex's
+    /// own), made vertices of that face.
+    fn vertices_within(&mut self, wide: bool) -> Result<(), Refusal> {
         for s in 0..2 {
             for f in 0..self.solids[s].faces.len() {
                 let boundary = self.boundary_vertices(s, f);
@@ -1093,7 +1111,8 @@ impl<'a> Fuse<'a> {
                         continue;
                     }
                     let vert = &self.verts[v];
-                    if let Some(uv) = self.inside_face(s, f, vert.point, vert.tol + tol) {
+                    let reach = if wide { vert.tol + tol } else { tol };
+                    if let Some(uv) = self.inside_face(s, f, vert.point, reach) {
                         self.inner[fid].push((v, uv));
                         self.verts[v].of = [true; 2];
                         self.touched = true;

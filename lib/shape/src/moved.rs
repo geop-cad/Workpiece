@@ -1315,13 +1315,14 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
         // (Ends at one place — the line runs through a pole, a disc's
         // middle, where the face's loop passes by it once for each way
         // out of it — are taken in the order of the way each heads into
-        // the face: the one that heads back along the line is paired
-        // with the end behind it.)
+        // the face, where each heads along the line: the one that heads
+        // back along it is paired with the end behind it.)
         let heading = |k: usize| {
             let (end, surface) = (&ends[k], &solid.faces[f].surface);
             let ((u0, u1), (v0, v1)) = surface.domain();
             let q = end.uv + end.inward * ((u1 - u0).max(v1 - v0) * 1e-4);
-            (surface.point_at(q.x, q.y) - end.point).dot(way)
+            let into = (surface.point_at(q.x, q.y) - end.point).normalize_or_zero();
+            into.dot(way.normalize_or_zero())
         };
         let mut from = 0;
         while from < along.len() {
@@ -1331,7 +1332,9 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
                     .iter()
                     .take_while(|&&k| ends[k].point.distance(at) <= size * 1e-9)
                     .count();
-            along[from..to].sort_by(|x, y| heading(*x).total_cmp(&heading(*y)));
+            if along[from..to].iter().all(|&k| heading(k).abs() >= 0.5) {
+                along[from..to].sort_by(|x, y| heading(*x).total_cmp(&heading(*y)));
+            }
             from = to;
         }
         for pair in along.chunks(2) {
