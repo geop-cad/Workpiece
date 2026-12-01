@@ -84,8 +84,10 @@
 //! much as the sheet comes back over itself. Curves of the contour that
 //! cross inside a face (where the two roots of `n · v = 0` cross: a rod
 //! turned about a line through it, its side moving along itself all
-//! round where the line crosses it) are cut where they cross, and the
-//! face into the pieces around that point; two pieces of the contour
+//! round where the line crosses it; a ring turned about a line beside
+//! it, its top and bottom circles crossed by two of its meridians) are
+//! each followed straight across where the other crosses it, cut there,
+//! and the face into the pieces around that point; two pieces of the contour
 //! that sweep one sheet (a solid the same either side of a plane
 //! through a turn's axis) sweep it once ([`shared`]'s doc says how).
 
@@ -513,6 +515,14 @@ fn passed_as(tool: &Solid, motion: &Motion, id: &str, trim: bool) -> anyhow::Res
              folds back through itself there, and is trimmed only by `passed_trimmed`"
         );
     }
+    if let Some(p) = contour.ends.iter().find(|e| e.inside).map(|e| e.point)
+        && !trim
+    {
+        bail!(
+            "curves of the contour cross (at {p}): what they sweep runs into itself, and is \
+             trimmed only by `passed_trimmed`"
+        );
+    }
     if contour.all.is_empty() {
         // It moves along itself everywhere: a solid turned about an
         // axis it is round about.
@@ -617,7 +627,9 @@ fn by_contour(
     // Trimmed, where asked: where the sheet folds or runs along a
     // hollow edge, it and the pieces either end are cut where they
     // cross one another and kept where they bound what is passed.
-    if trim && (contour.across_axis.is_some() || folds::any(start, contour, twist, size)) {
+    let crossed = contour.ends.iter().any(|e| e.inside);
+    if trim && (contour.across_axis.is_some() || crossed || folds::any(start, contour, twist, size))
+    {
         let pieces = split(start, contour, twist, size)?;
         return trim::trimmed_steady(start, contour, twist, motion, pieces, size, id);
     }
@@ -1789,11 +1801,25 @@ fn follow(
             && others
                 .iter()
                 .all(|&m| ends[m].point.distance(p) > step * 8.0);
-        ensure!(
-            !clear || slope >= steepest * 1e-2,
-            "curves of the contour cross (at {p}): what they sweep runs into itself, and is not \
-             made"
-        );
+        if clear && slope < steepest * 1e-2 {
+            // There which way it goes on is not told: it goes on
+            // straight across, as it came — from as far beyond as a
+            // step or two, settled back onto `n · v = 0`, on the same
+            // curve, the other running across it there. (Where the two
+            // cross is found once both are followed, and each is cut
+            // there.)
+            let beyond = leading.settled(next + middle * 2.0);
+            let on = beyond - next;
+            ensure!(
+                within(outline, beyond) && on.dot(middle) >= on.length() * middle.length() * 0.9,
+                "curves of the contour cross (at {p}), and it is not followed across"
+            );
+            track.push(next);
+            here = beyond;
+            track.push(here);
+            d = middle;
+            continue;
+        }
         let ahead = way(leading, next, step).context("the contour runs into a point")?;
         d = if ahead.dot(middle) < 0.0 {
             -ahead

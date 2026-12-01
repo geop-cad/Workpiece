@@ -1476,6 +1476,32 @@ fn a_ball_on_a_leaning_stem_swung_partway_keeps_the_sliver_between_its_crossings
 }
 
 #[test]
+fn a_ring_turned_whole_beside_its_axis_is_followed_across_where_its_contour_crosses()
+-> anyhow::Result<()> {
+    use crate::moved::{Motion, passed, passed_trimmed};
+    use std::f64::consts::PI;
+    // A ring (the circle through its tube's centres of radius 3, its
+    // tube of radius 1) lying flat about (8, 0, 0), turned a whole turn
+    // about the z axis (brep-bench's swept/ring-lying-flat-turned-
+    // whole). Its contour is its top and bottom circles and the two
+    // meridians nearest and farthest from the axis, which cross them:
+    // each is followed straight across where the other crosses it.
+    // What they sweep runs into itself: refused untrimmed, trimmed it
+    // is all that lies 5 - w to 11 + w from the axis at height z,
+    // w = √(1 - z²).
+    let ring = turned("ring", (4.0, 0.0), &[((4.0, 0.0), Some((3.0, 0.0)))])?;
+    let ring = ring.moved(&|p| p + Point3::new(8.0, 0.0, 0.0))?;
+    let turn = Motion::turn(Point3::ZERO, Point3::Z, 0.0, 2.0 * PI);
+    let why = passed(&ring, &turn, "swept").expect_err("not trimmed");
+    assert!(format!("{why}").contains("cross"), "{why}");
+    let made = passed_trimmed(&ring, &turn, "swept")?;
+    let volume = measure(&made).volume;
+    let exact = 192.0 * PI + 16.0 * PI * PI;
+    assert!((volume / exact - 1.0).abs() < 1e-6, "{volume}");
+    Ok(())
+}
+
+#[test]
 fn a_pin_swung_past_its_own_end_sweeps_the_zone_its_rim_does_once() -> anyhow::Result<()> {
     use crate::moved::{Motion, Place, passed_trimmed};
     // A pin of radius 1/2 along x from 6 to 11, swung about the z axis
