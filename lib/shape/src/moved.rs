@@ -1745,22 +1745,26 @@ fn follow(
             let next = leading.settled(here + middle);
             // An end within reach of it: the contour ends there.
             let p = point(next);
-            // (Of ends at one place — where seams cross — the one it
-            // comes to in (u, v).)
+            // (Of ends at one place — where seams cross, or either side
+            // of a seam, found a hair apart from each side: nearer each
+            // other than following tells apart — the one it comes to in
+            // (u, v).)
             // (An end where it started — on a seam's other side — only
-            // once it has gone away from there.)
+            // once it has gone away from there; one just beside it, a
+            // short way across a corner of the face, at once.)
             let far = far.max(p.distance(ends[from].point));
             let reached = others
                 .iter()
                 .copied()
                 .filter(|&m| ends[m].point.distance(p) <= step * 1.5)
                 .filter(|&m| {
-                    far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 3.0
+                    far > step * 4.0 || ends[m].point.distance(ends[from].point) > step * 1e-2
                 })
                 .min_by(|a, b| {
                     let off = |m: usize| (ends[m].point.distance(p), ends[m].uv.distance(next));
                     let (x, y) = (off(*a), off(*b));
-                    if (x.0 - y.0).abs() <= step * 1e-6 {
+                    let one = ends[*a].point.distance(ends[*b].point) <= step * 1e-2;
+                    if one || (x.0 - y.0).abs() <= step * 1e-6 {
                         x.1.total_cmp(&y.1)
                     } else {
                         x.0.total_cmp(&y.0)
@@ -2036,6 +2040,33 @@ mod tests {
         let ball = crate::surface::knitted(&[face], "ball").expect("the ball");
         let seam = Place::turning(Point3::new(5.0, 0.0, 0.0), Point3::Z, seam);
         ball.moved(&|p| seam.of(p)).expect("the ball turned")
+    }
+
+    #[test]
+    fn the_contour_of_a_coil_slid_aslant_is_followed_from_seam_to_seam() -> anyhow::Result<()> {
+        // A coil: the ball about (5, 0, 0) screwed three turns about the
+        // z axis, rising 3.75 a turn; then slid aslant (brep-bench's
+        // swept/coil-spring-pushed-aslant-through-plate, 2.5 times as
+        // large). Its contour winds
+        // along the tube, across its seam; from each side of it the
+        // seam is found to be crossed a hair apart, and the curve that
+        // comes to it ends on its own side. Across a half ball at the
+        // coil's end it runs from the seam to the rim a short way off.
+        let screw = Motion::Screw {
+            origin: Point3::ZERO,
+            axis: Point3::Z,
+            from: 0.0,
+            to: 3.0 * TAU,
+            rise: 3.75 / TAU,
+        };
+        let coil = passed(&ball_at(0.0), &screw, "coil")?;
+        let slide = Motion::Slide {
+            by: Point3::new(3.0, 1.0, 18.0) * 2.5,
+        };
+        let twist = slide.steady().context("steady")?;
+        let made = contour(&coil, &twist, reach(&coil, &slide))?;
+        assert!(!made.all.is_empty());
+        Ok(())
     }
 
     /// Whether `made` has the volume `volume`, to `within` of it.
