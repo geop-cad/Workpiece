@@ -785,20 +785,9 @@ impl Tracer<'_> {
                 // singular along runs into it — a fold of a swept sheet
                 // — the crossing slips out across that curve a little
                 // before it): it ends there.
-                let clear = nodes
-                    .iter()
-                    .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
-                if let Some(id) = clear
-                    .then(|| self.touching_to(&cur, goals, own, travelled, own_reach))
-                    .flatten()
+                if let Some((end, id)) = self.touching_end(&nodes, goals, own, travelled, own_reach)
                 {
-                    let (_, q, _) = goals.iter().find(|g| g.0 == id).copied()?;
-                    nodes.push(Node {
-                        p: q,
-                        a: foot(self.a, q, cur.a).0,
-                        b: foot(self.b, q, cur.b).0,
-                        tangent: cur.tangent,
-                    });
+                    nodes.push(end);
                     return Some((nodes, Stop::Vertex(id)));
                 }
                 return Some((

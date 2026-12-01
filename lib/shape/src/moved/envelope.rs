@@ -398,6 +398,36 @@ impl<'a> Body<'a> {
     /// how the surface bends along the way the place goes across it,
     /// less how the motion's change and its turning carry the place.
     fn bend(&self, at: Spot, moment: &Moment) -> f64 {
+        // (At a pole, or so near one that how the normal turns is not
+        // told across the face's (u, v): halfway between places a
+        // little off it either side.)
+        let face = &self.solid.faces[at.face];
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let near = self.hair[at.face] * 1e3;
+        let row = |v: f64| {
+            let (_, du, dv) = face.surface.derivatives_at(at.uv.x, v);
+            du.length() <= dv.length() * 1e-9
+        };
+        let pole = [v0, v1]
+            .into_iter()
+            .find(|&v| (at.uv.y - v).abs() <= near && row(v));
+        if let Some(v) = pole {
+            let off = if v == v0 { v0 + near } else { v1 - near };
+            let other = at.uv.x + (u1 - u0) / 2.0;
+            let other = if other > u1 { other - (u1 - u0) } else { other };
+            let (a, b) = (
+                Spot { face: at.face, uv: Point2::new(at.uv.x, off) },
+                Spot { face: at.face, uv: Point2::new(other, off) },
+            );
+            if self.inside(at.face, a.uv) && self.inside(at.face, b.uv) {
+                return (self.bend_at(a, moment) + self.bend_at(b, moment)) / 2.0;
+            }
+        }
+        self.bend_at(self.off_pole(at), moment)
+    }
+
+    /// [`Body::bend`] where the face has a normal.
+    fn bend_at(&self, at: Spot, moment: &Moment) -> f64 {
         let (p, du, dv, n) = self.frame(at);
         let w = moment.velocity(p);
         // (The way across the face, in (u, v), that goes along `w`.)
@@ -1130,6 +1160,7 @@ impl<'a> Sheet<'a> {
         for (i, column) in grid.iter_mut().enumerate() {
             for (j, b) in column.iter_mut().enumerate() {
                 *b = self.bend_at(l, stretch, surface, at(i, j))?;
+                if std::env::var("XDBG").is_ok() && *b < 0.0 { eprintln!("XNEG {id} {:?} {:e} p {:?}", at(i, j), *b, surface.point_at(at(i,j).x, at(i,j).y)); }
                 folds |= *b < 0.0;
             }
         }
@@ -1182,9 +1213,8 @@ impl<'a> Sheet<'a> {
 /// A solid's surface made ready to be asked how far a point is off
 /// it: each face sampled over its (u, v), for where to look from.
 struct Surface<'a> {
-    solid: &'a Solid,
+    body: Body<'a>,
     holder: workpiece_boolean::Holder<'a>,
-    outlines: Vec<Vec<Vec<Point2>>>,
     /// Of each face, places over its (u, v) inside it, with their
     /// points.
     samples: Vec<Vec<(Point2, Point3)>>,
@@ -1217,9 +1247,8 @@ impl<'a> Surface<'a> {
             })
             .collect();
         Surface {
-            solid,
+            body: Body::new(solid, size),
             holder: workpiece_boolean::Holder::new(solid),
-            outlines,
             samples,
             size,
         }
@@ -1230,42 +1259,20 @@ impl<'a> Surface<'a> {
     /// outward normal faces at the place nearest `p`; farther, as the
     /// solid holds `p` or not.
     fn off(&self, p: Point3) -> f64 {
+        // (From the nearest of the places sampled, by Newton's method
+        // across the faces' edges and seams.)
         let mut best: Option<(f64, f64)> = None;
-        for (f, face) in self.solid.faces.iter().enumerate() {
-            let Some(&(mut uv, _)) = self.samples[f]
-                .iter()
-                .min_by(|a, b| a.1.distance(p).total_cmp(&b.1.distance(p)))
-            else {
-                continue;
-            };
-            let ((u0, u1), (v0, v1)) = face.surface.domain();
-            for _ in 0..40 {
-                let (q, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
-                let r = p - q;
-                let (e, f, g) = (du.dot(du), du.dot(dv), dv.dot(dv));
-                let det = e * g - f * f;
-                if det <= (e * g) * 1e-12 {
-                    break;
-                }
-                let (a, b) = (du.dot(r), dv.dot(r));
-                let by = Point2::new((g * a - f * b) / det, (e * b - f * a) / det);
-                let next = Point2::new((uv.x + by.x).clamp(u0, u1), (uv.y + by.y).clamp(v0, v1));
-                let moved = (next - uv).length();
-                uv = next;
-                if moved <= 1e-15 * (u1 - u0 + v1 - v0) {
-                    break;
-                }
-            }
-            if !within(&self.outlines[f], uv) {
-                continue;
-            }
-            let (q, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
-            let n = du.cross(dv).try_normalize().unwrap_or(Point3::ZERO);
-            let n = if face.outward { n } else { -n };
+        if let Some((face, &(uv, _))) = self
+            .samples
+            .iter()
+            .enumerate()
+            .flat_map(|(f, s)| s.iter().map(move |x| (f, x)))
+            .min_by(|a, b| a.1.1.distance(p).total_cmp(&b.1.1.distance(p)))
+            && let Ok(at) = self.body.located(Spot { face, uv }, p)
+        {
+            let (q, n) = (self.body.point(at), self.body.frame(self.body.off_pole(at)).3);
             let d = p.distance(q);
-            if best.is_none_or(|b| d < b.0) {
-                best = Some((d, if (p - q).dot(n) >= 0.0 { d } else { -d }));
-            }
+            best = Some((d, if (p - q).dot(n) >= 0.0 { d } else { -d }));
         }
         let far = self.size * 1e-6;
         match best {
@@ -1860,6 +1867,9 @@ fn closer(
                 }
             }
             let z = x + (y - x) * ((lo + hi) / 2.0);
+            if std::env::var("XDBG").is_ok() && places.len() > 600 && on(z).distance(on(m)) > tolerance {
+                eprintln!("XINS a {a:?} b {b:?} z {z:?} m {m:?} off {:e} len {:e}", on(z).distance(on(m)), on(a).distance(on(b)));
+            }
             if on(z).distance(on(m)) > tolerance {
                 more.push(z);
                 added = true;
