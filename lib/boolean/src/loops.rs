@@ -175,7 +175,16 @@ fn held_apart(a: &Held, b: &Held, tol: f64) -> bool {
 /// A point that is not within a tolerance of one of them is not within
 /// it of the surface — told without looking for the nearest place on
 /// it.
-pub(crate) struct Hull(Vec<Around>, Told);
+#[derive(Debug, Clone)]
+pub(crate) struct Hull(std::rc::Rc<Arounds>, Told);
+
+/// What each patch lies inside, with the patches' boxes in a tree.
+#[derive(Debug)]
+struct Arounds {
+    around: Vec<Around>,
+    boxes: Vec<Bounds>,
+    tree: crate::bezier::BoxTree,
+}
 
 /// The points found to be on the surface already. (The corners of a
 /// patch are asked after again with each halving of the patch it is
@@ -196,7 +205,20 @@ impl Hull {
             });
             (p.bounds(), slab, p.middle())
         };
-        Self(patches.iter().map(around).collect(), Told::default())
+        let around: Vec<Around> = patches.iter().map(around).collect();
+        let boxes: Vec<Bounds> = around.iter().map(|a| a.0).collect();
+        let tree = crate::bezier::BoxTree::of(&boxes);
+        let arounds = Arounds {
+            around,
+            boxes,
+            tree,
+        };
+        Self(std::rc::Rc::new(arounds), Told::default())
+    }
+
+    /// The same, with nothing yet told about the points on the surface.
+    pub(crate) fn fresh(&self) -> Self {
+        Self(self.0.clone(), Told::default())
     }
 
     /// The middles of the patches `p` may be within `tol` of.
@@ -204,14 +226,22 @@ impl Hull {
         // (A little more than the tolerance: what is on the surface is
         // inside what bounds it only up to rounding.)
         let pad = tol * (1.0 + 1e-6) + 1e-12 * (1.0 + p.abs().max_element());
-        let holds = move |(bounds, slab, _): &&Around| {
-            bounds.holds(p, pad)
-                && slab.is_none_or(|(n, lo, hi)| {
-                    let d = p.dot(n);
-                    d >= lo - pad && d <= hi + pad
-                })
-        };
-        self.0.iter().filter(holds).map(|(_, _, middle)| *middle)
+        let mut boxed = Vec::new();
+        let Arounds {
+            around,
+            boxes,
+            tree,
+        } = &*self.0;
+        tree.meeting(boxes, &Bounds { lo: p, hi: p }, pad, &mut boxed);
+        boxed.sort_unstable();
+        boxed.into_iter().filter_map(move |k| {
+            let (_, slab, middle) = &around[k];
+            slab.is_none_or(|(n, lo, hi)| {
+                let d = p.dot(n);
+                d >= lo - pad && d <= hi + pad
+            })
+            .then_some(*middle)
+        })
     }
 
     /// Whether `p` is within `tol` of the surface `over` that this

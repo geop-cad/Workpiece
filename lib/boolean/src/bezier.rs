@@ -122,6 +122,121 @@ impl Bounds {
     }
 }
 
+/// The pairs `(i, j)` of boxes `a[i]` and `b[j]` that come within `pad`
+/// of each other, in order. (Many boxes held against many: through a
+/// tree of `b`'s, not each against each — two faces of thousands of
+/// patches meet in few of their pairs.)
+pub(crate) fn meeting(a: &[Bounds], b: &[Bounds], tree: &BoxTree, pad: f64) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut found = Vec::new();
+    for (i, x) in a.iter().enumerate() {
+        found.clear();
+        tree.meeting(b, x, pad, &mut found);
+        found.sort_unstable();
+        out.extend(found.iter().map(|&j| (i, j)));
+    }
+    out
+}
+
+/// [`meeting`], for boxes not held in a tree yet.
+pub(crate) fn meeting_of(a: &[Bounds], b: &[Bounds], pad: f64) -> Vec<(usize, usize)> {
+    if a.len() < 8 || a.len() * b.len() <= 256 {
+        let mut out = Vec::new();
+        for (i, x) in a.iter().enumerate() {
+            for (j, y) in b.iter().enumerate() {
+                if x.meets(y, pad) {
+                    out.push((i, j));
+                }
+            }
+        }
+        return out;
+    }
+    meeting(a, b, &BoxTree::of(b), pad)
+}
+
+/// Boxes held in a tree of the boxes around them, halved along where
+/// they are most spread out.
+#[derive(Debug, Clone)]
+pub(crate) struct BoxTree {
+    /// The boxes' places, each node's together.
+    order: Vec<usize>,
+    nodes: Vec<BoxNode>,
+}
+
+/// A node of a [`BoxTree`]: the box around its boxes, which of the
+/// tree's `order` it holds, and its two halves (none for a leaf).
+type BoxNode = (Bounds, (usize, usize), Option<(usize, usize)>);
+
+impl BoxTree {
+    /// The tree of `boxes`.
+    pub(crate) fn of(boxes: &[Bounds]) -> Self {
+        let mut tree = Self {
+            order: (0..boxes.len()).collect(),
+            nodes: Vec::new(),
+        };
+        if !boxes.is_empty() {
+            tree.build(boxes, 0, boxes.len());
+        }
+        tree
+    }
+
+    fn build(&mut self, boxes: &[Bounds], lo: usize, hi: usize) -> usize {
+        let around = self.order[lo..hi]
+            .iter()
+            .fold(Bounds::EMPTY, |b, &k| b.union(boxes[k]));
+        let at = self.nodes.len();
+        self.nodes.push((around, (lo, hi), None));
+        if hi - lo <= 4 {
+            return at;
+        }
+        let middle = |b: &Bounds| (b.lo + b.hi) * 0.5;
+        let spread = self.order[lo..hi].iter().fold(Bounds::EMPTY, |mut s, &k| {
+            s.add(middle(&boxes[k]));
+            s
+        });
+        let extent = spread.hi - spread.lo;
+        let axis = if extent.x >= extent.y && extent.x >= extent.z {
+            0
+        } else if extent.y >= extent.z {
+            1
+        } else {
+            2
+        };
+        let mid = (lo + hi) / 2;
+        self.order[lo..hi].select_nth_unstable_by(mid - lo, |&p, &q| {
+            middle(&boxes[p])[axis].total_cmp(&middle(&boxes[q])[axis])
+        });
+        let first = self.build(boxes, lo, mid);
+        let second = self.build(boxes, mid, hi);
+        self.nodes[at].2 = Some((first, second));
+        at
+    }
+
+    /// Adds to `out` the places of those of `boxes` (what the tree was
+    /// made of) within `pad` of `x`.
+    pub(crate) fn meeting(&self, boxes: &[Bounds], x: &Bounds, pad: f64, out: &mut Vec<usize>) {
+        let mut stack = if self.nodes.is_empty() {
+            Vec::new()
+        } else {
+            vec![0]
+        };
+        while let Some(n) = stack.pop() {
+            let (around, (lo, hi), halves) = &self.nodes[n];
+            if !around.meets(x, pad) {
+                continue;
+            }
+            match halves {
+                Some((a, b)) => stack.extend([*a, *b]),
+                None => out.extend(
+                    self.order[*lo..*hi]
+                        .iter()
+                        .filter(|&&k| boxes[k].meets(x, pad)),
+                ),
+            }
+        }
+    }
+}
+
 /// How many numbers along a parameter are held in place, without
 /// asking for memory: enough for a degree of fifteen.
 const HELD: usize = 16;

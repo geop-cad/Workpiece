@@ -16,9 +16,11 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::NurbsSurface;
 
 use crate::Refusal;
-use crate::bezier::{Bounds, Piece, bernstein, curve_pieces, roots, surface_pieces};
+use crate::bezier::{
+    Bounds, BoxTree, Piece, bernstein, curve_pieces, meeting, roots, surface_pieces,
+};
 use crate::model::{Face, Solid, Walk};
-use crate::solve::{Along, At, Contact, Over, contacts};
+use crate::solve::{Along, At, Contact, Over, contacts, contacts_on};
 
 /// Directions of rays in (u, v): none along an axis or a diagonal.
 const RAYS: [(f64, f64); 6] = [
@@ -52,6 +54,11 @@ pub(crate) struct Trim {
     /// The box around each piece: its least and greatest u, then v.
     /// What a ray passes by is told from these, without the piece.
     boxes: Vec<[f64; 4]>,
+    /// For each of the [`RAYS`], once it is cast: the boxes, turned to
+    /// it — across it, then along it — in a tree. (Many pieces: those a
+    /// ray from a point may cross are found without passing by all of
+    /// them.)
+    turned: [std::cell::OnceCell<(Vec<Bounds>, BoxTree)>; RAYS.len()],
 }
 
 /// Where a ray from a point crosses the pieces.
@@ -94,6 +101,7 @@ impl Trim {
             pieces,
             range,
             boxes,
+            turned: Default::default(),
         }
     }
 
@@ -112,10 +120,54 @@ impl Trim {
         libm::hypot(u.1 - u.0, v.1 - v.0).max(f64::MIN_POSITIVE)
     }
 
-    fn crossings(&self, q: Point2, d: Point2) -> Crossings {
+    /// The pieces whose boxes a ray from `q` along `RAYS[ray]` may pass
+    /// within `near` of, in order.
+    fn passed(&self, q: Point2, ray: usize, near: f64) -> Vec<usize> {
+        if self.pieces.len() < 32 {
+            return (0..self.pieces.len()).collect();
+        }
+        let d = Point2::new(RAYS[ray].0, RAYS[ray].1);
+        let (across, along) = (
+            |u: f64, v: f64| u * d.y - v * d.x,
+            |u: f64, v: f64| u * d.x + v * d.y,
+        );
+        let (boxes, tree) = self.turned[ray].get_or_init(|| {
+            let boxes: Vec<Bounds> = self
+                .boxes
+                .iter()
+                .map(|b| {
+                    let corners = [(b[0], b[2]), (b[1], b[2]), (b[1], b[3]), (b[0], b[3])];
+                    Bounds::of(corners.map(|(u, v)| Point3::new(across(u, v), along(u, v), 0.0)))
+                })
+                .collect();
+            let tree = BoxTree::of(&boxes);
+            (boxes, tree)
+        });
+        // (Wider by what rounding takes off the sides turned so, which
+        // are not taken from `q` as they are below.)
+        let large = q.abs().max_element().max(
+            self.range
+                .iter()
+                .map(|r| r.0.abs().max(r.1.abs()))
+                .fold(0.0, f64::max),
+        );
+        let pad = 2.0 * near + 1e-12 * (1.0 + large);
+        let ray_box = Bounds {
+            lo: Point3::new(across(q.x, q.y), along(q.x, q.y), 0.0),
+            hi: Point3::new(across(q.x, q.y), f64::INFINITY, 0.0),
+        };
+        let mut out = Vec::new();
+        tree.meeting(boxes, &ray_box, pad, &mut out);
+        out.sort_unstable();
+        out
+    }
+
+    fn crossings(&self, q: Point2, ray: usize) -> Crossings {
+        let d = Point2::new(RAYS[ray].0, RAYS[ray].1);
         let near = self.size() * 1e-12;
         let mut count = 0;
-        for (piece, b) in self.pieces.iter().zip(&self.boxes) {
+        for k in self.passed(q, ray, near) {
+            let (piece, b) = (&self.pieces[k], &self.boxes[k]);
             // A piece whose box is all to one side of the ray, or all
             // behind where it starts, is not crossed.
             let corners = [(b[0], b[2]), (b[1], b[2]), (b[1], b[3]), (b[0], b[3])];
@@ -174,8 +226,8 @@ impl Trim {
         if self.pieces.is_empty() {
             return Some(true);
         }
-        for (x, y) in RAYS {
-            match self.crossings(q, Point2::new(x, y)) {
+        for ray in 0..RAYS.len() {
+            match self.crossings(q, ray) {
                 Crossings::Count(n) => return Some(n % 2 == 1),
                 Crossings::On => return None,
                 Crossings::Unclear => {}
@@ -275,6 +327,12 @@ pub(crate) fn normal(surface: &NurbsSurface, uv: Point2) -> Point3 {
 pub(crate) struct FaceData {
     /// Its surface's Bézier patches, as far as its loops reach.
     pub patches: Vec<Piece>,
+    /// The box around each of them.
+    pub boxes: Vec<Bounds>,
+    /// Those boxes in a tree, once it is asked for.
+    tree: std::cell::OnceCell<BoxTree>,
+    /// What the patches lie inside, once it is asked for.
+    hull: std::cell::OnceCell<crate::loops::Hull>,
     /// The box around them.
     pub bounds: Bounds,
     /// Its loops.
@@ -303,15 +361,37 @@ impl FaceData {
             [fit(trim.range[0], du), fit(trim.range[1], dv)]
         };
         let patches = surface_pieces(surface, uv[0], uv[1]);
-        let bounds = patches
-            .iter()
-            .fold(Bounds::EMPTY, |b, p| b.union(p.bounds()));
+        let boxes: Vec<Bounds> = patches.iter().map(Piece::bounds).collect();
+        let bounds = boxes.iter().fold(Bounds::EMPTY, |b, p| b.union(*p));
         Self {
             patches,
+            boxes,
+            tree: std::cell::OnceCell::new(),
+            hull: std::cell::OnceCell::new(),
             bounds,
             trim,
             uv,
         }
+    }
+
+    /// The pairs `(i, j)` of a patch `i` of `self` and a patch `j` of
+    /// `other` whose boxes come within `pad` of each other, in order.
+    pub(crate) fn meeting(&self, other: &FaceData, pad: f64) -> Vec<(usize, usize)> {
+        let (_, boxes, tree) = other.held();
+        meeting(&self.boxes, boxes, tree, pad)
+    }
+
+    /// Its patches, the boxes around them, and those in a tree.
+    pub(crate) fn held(&self) -> (&[Piece], &[Bounds], &BoxTree) {
+        let tree = self.tree.get_or_init(|| BoxTree::of(&self.boxes));
+        (&self.patches, &self.boxes, tree)
+    }
+
+    /// What its patches lie inside (see [`crate::loops::Hull`]).
+    pub(crate) fn hull(&self) -> crate::loops::Hull {
+        self.hull
+            .get_or_init(|| crate::loops::Hull::of(&self.patches))
+            .fresh()
     }
 }
 
@@ -354,11 +434,11 @@ pub(crate) fn on_face(face: &Face, data: &FaceData, p: Point3, tol: f64) -> Opti
     if !data.bounds.holds(p, tol) {
         return None;
     }
-    let found = contacts(
+    let found = contacts_on(
         &At(p),
         &[Piece::point(p)],
         &Over(&face.surface, data.uv),
-        &data.patches,
+        data,
         tol,
     )
     .ok()?;
@@ -428,11 +508,11 @@ fn crossings_within(
         {
             continue;
         }
-        let hits: Vec<Contact> = contacts(
+        let hits: Vec<Contact> = contacts_on(
             &Along(&segment, (0.0, 1.0)),
             &ray,
             &Over(&face.surface, fd.uv),
-            &fd.patches,
+            fd,
             fine,
         )
         .ok()?;
@@ -518,11 +598,11 @@ pub(crate) fn meetings(
         {
             continue;
         }
-        let hits: Vec<Contact> = contacts(
+        let hits: Vec<Contact> = contacts_on(
             &Along(&segment, (0.0, 1.0)),
             &ray,
             &Over(&face.surface, fd.uv),
-            &fd.patches,
+            fd,
             fine,
         )
         .ok()?;

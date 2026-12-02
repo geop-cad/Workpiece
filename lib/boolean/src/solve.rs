@@ -15,7 +15,7 @@
 use workpiece_core::math::Point3;
 use workpiece_core::world::topo::{Curve3, NurbsSurface};
 
-use crate::bezier::Piece;
+use crate::bezier::{Bounds, Piece};
 
 /// Something with up to two parameters and a point at each.
 pub(crate) trait Shape {
@@ -469,15 +469,52 @@ pub(crate) fn contacts(
     b_pieces: &[Piece],
     tol: f64,
 ) -> Result<Vec<Contact>, TooMany> {
+    let pairs = crate::bezier::meeting_of(&boxes(a_pieces), &boxes(b_pieces), tol);
+    contacts_among(a, a_pieces, b, b_pieces, pairs, tol)
+}
+
+/// [`contacts`] of `a` with the face `face` of surface `b`.
+pub(crate) fn contacts_on(
+    a: &dyn Shape,
+    a_pieces: &[Piece],
+    b: &dyn Shape,
+    face: &crate::query::FaceData,
+    tol: f64,
+) -> Result<Vec<Contact>, TooMany> {
+    contacts_in(a, a_pieces, b, face.held(), tol)
+}
+
+/// [`contacts`], with `b`'s pieces, the boxes around them and those in
+/// a tree.
+pub(crate) fn contacts_in(
+    a: &dyn Shape,
+    a_pieces: &[Piece],
+    b: &dyn Shape,
+    (b_pieces, b_boxes, tree): (&[Piece], &[Bounds], &crate::bezier::BoxTree),
+    tol: f64,
+) -> Result<Vec<Contact>, TooMany> {
+    let pairs = crate::bezier::meeting(&boxes(a_pieces), b_boxes, tree, tol);
+    contacts_among(a, a_pieces, b, b_pieces, pairs, tol)
+}
+
+/// The boxes around `pieces`.
+fn boxes(pieces: &[Piece]) -> Vec<Bounds> {
+    pieces.iter().map(Piece::bounds).collect()
+}
+
+/// [`contacts`], looked for between the pieces `pairs` say might meet.
+fn contacts_among(
+    a: &dyn Shape,
+    a_pieces: &[Piece],
+    b: &dyn Shape,
+    b_pieces: &[Piece],
+    pairs: Vec<(usize, usize)>,
+    tol: f64,
+) -> Result<Vec<Contact>, TooMany> {
     let mut leaves = Vec::new();
     let mut budget = BUDGET * 8;
-    for pa in a_pieces {
-        let bounds = pa.bounds();
-        for pb in b_pieces {
-            if bounds.meets(&pb.bounds(), tol) {
-                search(pa, pb, tol, &mut leaves, &mut budget)?;
-            }
-        }
+    for (i, j) in pairs {
+        search(&a_pieces[i], &b_pieces[j], tol, &mut leaves, &mut budget)?;
     }
     let mut found: Vec<Contact> = Vec::new();
     for (la, lb) in leaves {

@@ -148,6 +148,7 @@ impl NurbsSurface {
             surface: self,
             at: v,
             first: 0,
+            origin: Point3::ZERO,
             rows: Vec::new(),
         };
         if self.degree_u >= HELD || self.degree_v >= HELD {
@@ -166,12 +167,16 @@ impl NurbsSurface {
         let low = find_span(self.degree_u, &self.knots_u, self.count_u, from.min(to));
         let high = find_span(self.degree_u, &self.knots_u, self.count_u, from.max(to));
         out.first = low - self.degree_u;
+        // (From one of the control points held, as in
+        // [`NurbsSurface::derivatives_at`].)
+        out.origin = self.control_points[out.first * self.count_v + sv - self.degree_v];
+        let origin = out.origin;
         out.rows = (out.first..=high)
             .map(|i| {
                 let row = i * self.count_v + sv - self.degree_v;
                 let (mut c, mut cw, mut cv, mut cvw) = (Point3::ZERO, 0.0, Point3::ZERO, 0.0);
                 for j in 0..=self.degree_v {
-                    let (wk, p) = (self.weights[row + j], self.control_points[row + j]);
+                    let (wk, p) = (self.weights[row + j], self.control_points[row + j] - origin);
                     c += p * (bv[j] * wk);
                     cw += bv[j] * wk;
                     cv += p * (dv[j] * wk);
@@ -203,6 +208,12 @@ impl NurbsSurface {
                 rv = basis_derivatives(self.degree_v, &self.knots_v, sv, v.clamp(v0, v1));
                 (&ru.0, &ru.1, &rv.0, &rv.1)
             };
+        // (Summed from one of the control points that bear on it, not
+        // from the origin: far from the origin, a derivative is the
+        // small difference of large sums otherwise, and as much of it
+        // is lost to rounding as the surface is further off than it is
+        // large.)
+        let origin = self.control_points[(su - self.degree_u) * self.count_v + sv - self.degree_v];
         let (mut a, mut au, mut av) = (Point3::ZERO, Point3::ZERO, Point3::ZERO);
         let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
         let across = self.degree_v + 1;
@@ -212,7 +223,7 @@ impl NurbsSurface {
             let points = &self.control_points[row..row + across];
             let (bui, dui) = (bu[i], du[i]);
             for j in 0..across {
-                let (wk, c) = (weights[j], points[j]);
+                let (wk, c) = (weights[j], points[j] - origin);
                 let (s, su, sv) = (bui * bv[j] * wk, dui * bv[j] * wk, bui * dv[j] * wk);
                 a += c * s;
                 au += c * su;
@@ -223,7 +234,7 @@ impl NurbsSurface {
             }
         }
         let point = a / w;
-        (point, (au - point * wu) / w, (av - point * wv) / w)
+        (origin + point, (au - point * wu) / w, (av - point * wv) / w)
     }
 }
 
@@ -236,7 +247,9 @@ pub struct AlongU<'a> {
     at: f64,
     /// The first row of control points held.
     first: usize,
-    /// For each row held: its points summed along v by the basis there
+    /// The point the rows are summed from.
+    origin: Point3,
+    /// For each row held: its points (less `origin`) summed along v by the basis there
     /// (with their weights), the weights summed so, and the same by
     /// the basis's derivative.
     rows: Vec<(Point3, f64, Point3, f64)>,
@@ -274,7 +287,11 @@ impl AlongU<'_> {
             wv += cvw * bu[i];
         }
         let point = a / w;
-        (point, (au - point * wu) / w, (av - point * wv) / w)
+        (
+            self.origin + point,
+            (au - point * wu) / w,
+            (av - point * wv) / w,
+        )
     }
 
     fn v(&self) -> f64 {
@@ -317,6 +334,46 @@ mod tests {
             let fv = (s.point_at(u, vb) - s.point_at(u, va)) / (vb - va);
             assert!(du.abs_diff_eq(fu, 1e-5), "{du} {fu}");
             assert!(dv.abs_diff_eq(fv, 1e-5), "{dv} {fv}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn derivatives_far_from_the_origin_are_as_close_as_near_it() -> anyhow::Result<()> {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        // A quarter disk, its centre a pole (v = 0), as it is at the
+        // origin and moved 1000s off. Its derivatives are the same either
+        // way: they are not lost to the size of the coordinates — least
+        // of all near the pole, where ∂u comes to nothing.
+        let disk = |at: Point3| {
+            let rim = [
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+            ];
+            NurbsSurface::new(
+                2,
+                1,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![0.0, 0.0, 1.0, 1.0],
+                3,
+                2,
+                rim.iter().flat_map(|r| [at, at + *r]).collect(),
+                Some(vec![1.0, 1.0, h, h, 1.0, 1.0]),
+            )
+        };
+        let far = Point3::new(1000.0, -2000.0, 1000.0);
+        let (near, moved) = (disk(Point3::ZERO)?, disk(far)?);
+        for (u, v) in [(0.4, 1e-6), (0.1, 1e-3), (0.8, 0.5)] {
+            let (p, du, dv) = near.derivatives_at(u, v);
+            let (q, eu, ev) = moved.derivatives_at(u, v);
+            assert!((q - far).abs_diff_eq(p, 1e-12));
+            assert!((eu - du).length() <= 1e-9 * du.length(), "{du} {eu}");
+            assert!((ev - dv).length() <= 1e-9 * dv.length(), "{dv} {ev}");
+            let along = moved.along_u(v, 0.0, 1.0);
+            let (_, au, av) = along.derivatives_at(u);
+            assert!((au - du).length() <= 1e-9 * du.length(), "{du} {au}");
+            assert!((av - dv).length() <= 1e-9 * dv.length(), "{dv} {av}");
         }
         Ok(())
     }
