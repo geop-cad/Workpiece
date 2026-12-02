@@ -148,7 +148,6 @@ impl NurbsSurface {
             surface: self,
             at: v,
             first: 0,
-            origin: Point3::ZERO,
             rows: Vec::new(),
         };
         if self.degree_u >= HELD || self.degree_v >= HELD {
@@ -167,22 +166,29 @@ impl NurbsSurface {
         let low = find_span(self.degree_u, &self.knots_u, self.count_u, from.min(to));
         let high = find_span(self.degree_u, &self.knots_u, self.count_u, from.max(to));
         out.first = low - self.degree_u;
-        // (From one of the control points held, as in
-        // [`NurbsSurface::derivatives_at`].)
-        out.origin = self.control_points[out.first * self.count_v + sv - self.degree_v];
-        let origin = out.origin;
+        // (Far off for its size, from one of the control points held:
+        // see [`summed_from`].)
+        let origin = summed_from(
+            self.control_points[out.first * self.count_v + sv - self.degree_v],
+            self.control_points[high * self.count_v + sv],
+        );
         out.rows = (out.first..=high)
             .map(|i| {
                 let row = i * self.count_v + sv - self.degree_v;
                 let (mut c, mut cw, mut cv, mut cvw) = (Point3::ZERO, 0.0, Point3::ZERO, 0.0);
+                let mut whole = Point3::ZERO;
                 for j in 0..=self.degree_v {
-                    let (wk, p) = (self.weights[row + j], self.control_points[row + j] - origin);
+                    let (wk, p) = (self.weights[row + j], self.control_points[row + j]);
+                    if origin.is_some() {
+                        whole += p * (bv[j] * wk);
+                    }
+                    let p = origin.map_or(p, |o| p - o);
                     c += p * (bv[j] * wk);
                     cw += bv[j] * wk;
                     cv += p * (dv[j] * wk);
                     cvw += dv[j] * wk;
                 }
-                (c, cw, cv, cvw)
+                (c, cw, cv, cvw, origin.map_or(c, |_| whole))
             })
             .collect();
         out
@@ -208,13 +214,14 @@ impl NurbsSurface {
                 rv = basis_derivatives(self.degree_v, &self.knots_v, sv, v.clamp(v0, v1));
                 (&ru.0, &ru.1, &rv.0, &rv.1)
             };
-        // (Summed from one of the control points that bear on it, not
-        // from the origin: far from the origin, a derivative is the
-        // small difference of large sums otherwise, and as much of it
-        // is lost to rounding as the surface is further off than it is
-        // large.)
-        let origin = self.control_points[(su - self.degree_u) * self.count_v + sv - self.degree_v];
+        // (Far off for its size, summed from one of the control points
+        // that bear on it: see [`summed_from`].)
+        let origin = summed_from(
+            self.control_points[(su - self.degree_u) * self.count_v + sv - self.degree_v],
+            self.control_points[su * self.count_v + sv],
+        );
         let (mut a, mut au, mut av) = (Point3::ZERO, Point3::ZERO, Point3::ZERO);
+        let mut whole = Point3::ZERO;
         let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
         let across = self.degree_v + 1;
         for i in 0..=self.degree_u {
@@ -223,8 +230,12 @@ impl NurbsSurface {
             let points = &self.control_points[row..row + across];
             let (bui, dui) = (bu[i], du[i]);
             for j in 0..across {
-                let (wk, c) = (weights[j], points[j] - origin);
+                let (wk, c) = (weights[j], points[j]);
                 let (s, su, sv) = (bui * bv[j] * wk, dui * bv[j] * wk, bui * dv[j] * wk);
+                if origin.is_some() {
+                    whole += c * s;
+                }
+                let c = origin.map_or(c, |o| c - o);
                 a += c * s;
                 au += c * su;
                 av += c * sv;
@@ -233,9 +244,23 @@ impl NurbsSurface {
                 wv += sv;
             }
         }
+        // (The point itself summed as it is: what is asked for at one
+        // place is the same point however it is asked for.)
         let point = a / w;
-        (origin + point, (au - point * wu) / w, (av - point * wv) / w)
+        let at = if origin.is_some() { whole / w } else { point };
+        (at, (au - point * wu) / w, (av - point * wv) / w)
     }
+}
+
+/// Where the derivatives of a surface are summed from, for a span whose
+/// control points run from `first` to `last`: from `first` where the
+/// span is far off for its size (the derivatives there are small
+/// differences of large sums otherwise, and as much of them is lost to
+/// rounding as the span is further off than it is large); `None` — from
+/// the origin, as the points are written — elsewhere.
+fn summed_from(first: Point3, last: Point3) -> Option<Point3> {
+    let far = first.abs().max_element();
+    (far * far > 4096.0 * first.distance_squared(last)).then_some(first)
 }
 
 /// A surface along `u` at one `v`: what [`NurbsSurface::along_u`]
@@ -247,12 +272,11 @@ pub struct AlongU<'a> {
     at: f64,
     /// The first row of control points held.
     first: usize,
-    /// The point the rows are summed from.
-    origin: Point3,
-    /// For each row held: its points (less `origin`) summed along v by the basis there
-    /// (with their weights), the weights summed so, and the same by
-    /// the basis's derivative.
-    rows: Vec<(Point3, f64, Point3, f64)>,
+    /// For each row held: its points (less where they are summed from) summed along v by
+    /// the basis there (with their weights), the weights summed so, the
+    /// same by the basis's derivative, and its points summed as they
+    /// are.
+    rows: Vec<(Point3, f64, Point3, f64, Point3)>,
 }
 
 impl AlongU<'_> {
@@ -278,7 +302,9 @@ impl AlongU<'_> {
         let (mut a, mut au, mut av) = (Point3::ZERO, Point3::ZERO, Point3::ZERO);
         let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
         let rows = &self.rows[low - self.first..=su - self.first];
-        for (i, (c, cw, cv, cvw)) in rows.iter().enumerate() {
+        let mut whole = Point3::ZERO;
+        for (i, (c, cw, cv, cvw, row)) in rows.iter().enumerate() {
+            whole += *row * bu[i];
             a += *c * bu[i];
             au += *c * du[i];
             av += *cv * bu[i];
@@ -287,11 +313,7 @@ impl AlongU<'_> {
             wv += cvw * bu[i];
         }
         let point = a / w;
-        (
-            self.origin + point,
-            (au - point * wu) / w,
-            (av - point * wv) / w,
-        )
+        (whole / w, (au - point * wu) / w, (av - point * wv) / w)
     }
 
     fn v(&self) -> f64 {

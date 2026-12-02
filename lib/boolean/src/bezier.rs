@@ -127,6 +127,9 @@ impl Bounds {
 /// tree of `b`'s, not each against each — two faces of thousands of
 /// patches meet in few of their pairs.)
 pub(crate) fn meeting(a: &[Bounds], b: &[Bounds], tree: &BoxTree, pad: f64) -> Vec<(usize, usize)> {
+    if a.len() * b.len() <= 256 {
+        return each_against_each(a, b, pad);
+    }
     let mut out = Vec::new();
     let mut found = Vec::new();
     for (i, x) in a.iter().enumerate() {
@@ -141,17 +144,22 @@ pub(crate) fn meeting(a: &[Bounds], b: &[Bounds], tree: &BoxTree, pad: f64) -> V
 /// [`meeting`], for boxes not held in a tree yet.
 pub(crate) fn meeting_of(a: &[Bounds], b: &[Bounds], pad: f64) -> Vec<(usize, usize)> {
     if a.len() < 8 || a.len() * b.len() <= 256 {
-        let mut out = Vec::new();
-        for (i, x) in a.iter().enumerate() {
-            for (j, y) in b.iter().enumerate() {
-                if x.meets(y, pad) {
-                    out.push((i, j));
-                }
-            }
-        }
-        return out;
+        return each_against_each(a, b, pad);
     }
     meeting(a, b, &BoxTree::of(b), pad)
+}
+
+/// [`meeting`], each box held against each: for few, the quicker.
+fn each_against_each(a: &[Bounds], b: &[Bounds], pad: f64) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, x) in a.iter().enumerate() {
+        for (j, y) in b.iter().enumerate() {
+            if x.meets(y, pad) {
+                out.push((i, j));
+            }
+        }
+    }
+    out
 }
 
 /// Boxes held in a tree of the boxes around them, halved along where

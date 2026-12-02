@@ -121,10 +121,11 @@ impl Trim {
     }
 
     /// The pieces whose boxes a ray from `q` along `RAYS[ray]` may pass
-    /// within `near` of, in order.
-    fn passed(&self, q: Point2, ray: usize, near: f64) -> Vec<usize> {
+    /// within `near` of, in order; `None` for all of them (few, passed
+    /// by one after the other).
+    fn passed(&self, q: Point2, ray: usize, near: f64) -> Option<Vec<usize>> {
         if self.pieces.len() < 32 {
-            return (0..self.pieces.len()).collect();
+            return None;
         }
         let d = Point2::new(RAYS[ray].0, RAYS[ray].1);
         let (across, along) = (
@@ -159,14 +160,20 @@ impl Trim {
         let mut out = Vec::new();
         tree.meeting(boxes, &ray_box, pad, &mut out);
         out.sort_unstable();
-        out
+        Some(out)
     }
 
     fn crossings(&self, q: Point2, ray: usize) -> Crossings {
         let d = Point2::new(RAYS[ray].0, RAYS[ray].1);
         let near = self.size() * 1e-12;
         let mut count = 0;
-        for k in self.passed(q, ray, near) {
+        let passed = self.passed(q, ray, near);
+        let all = 0..if passed.is_none() {
+            self.pieces.len()
+        } else {
+            0
+        };
+        for k in all.chain(passed.into_iter().flatten()) {
             let (piece, b) = (&self.pieces[k], &self.boxes[k]);
             // A piece whose box is all to one side of the ray, or all
             // behind where it starts, is not crossed.

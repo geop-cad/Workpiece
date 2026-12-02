@@ -226,15 +226,21 @@ impl Hull {
         // (A little more than the tolerance: what is on the surface is
         // inside what bounds it only up to rounding.)
         let pad = tol * (1.0 + 1e-6) + 1e-12 * (1.0 + p.abs().max_element());
-        let mut boxed = Vec::new();
         let Arounds {
             around,
             boxes,
             tree,
         } = &*self.0;
-        tree.meeting(boxes, &Bounds { lo: p, hi: p }, pad, &mut boxed);
-        boxed.sort_unstable();
-        boxed.into_iter().filter_map(move |k| {
+        // (Few patches are passed by one after the other; many, through
+        // the tree of their boxes.)
+        let few = boxes.len() <= 16;
+        let mut boxed = Vec::new();
+        if !few {
+            tree.meeting(boxes, &Bounds { lo: p, hi: p }, pad, &mut boxed);
+            boxed.sort_unstable();
+        }
+        let each = (0..if few { boxes.len() } else { 0 }).filter(move |&k| boxes[k].holds(p, pad));
+        each.chain(boxed).filter_map(move |k| {
             let (_, slab, middle) = &around[k];
             slab.is_none_or(|(n, lo, hi)| {
                 let d = p.dot(n);
