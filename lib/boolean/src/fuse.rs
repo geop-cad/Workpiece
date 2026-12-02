@@ -1050,6 +1050,40 @@ impl<'a> Fuse<'a> {
                             continue;
                         }
                     }
+                    // And where both end at one vertex and only touch
+                    // there, one bending away from the other (a ring's
+                    // top circle, and the arc its point there sweeps
+                    // about an axis), the stretch is that vertex: from
+                    // it they part steadily, by about half their turn
+                    // against each other times how far along, where
+                    // two that run together and then part are apart by
+                    // no more than a hair however much they turn.
+                    let span = |r: (f64, f64), t: f64| {
+                        let hair = (r.1 - r.0).abs() * 1e-9;
+                        (t - r.0).abs() <= hair || (r.1 - t).abs() <= hair
+                    };
+                    let touch = (0..2).find(|&near| {
+                        let far = 1 - near;
+                        let (t, s, pa, _) = ends[near];
+                        let (tf, sf, qa, _) = ends[far];
+                        let turn = |t: f64, s: f64| {
+                            let da = a.curve.derivative_at(t).1.normalize_or_zero();
+                            let db = b.curve.derivative_at(s).1.normalize_or_zero();
+                            da.cross(db).length()
+                        };
+                        let parted = gaps[far] - gaps[near];
+                        let along = pa.distance(qa);
+                        span(a.range, t)
+                            && span(b.range, s)
+                            && turn(t, s) < 1e-3
+                            && parted > 0.0
+                            && parted >= 0.2 * turn(tf, sf) * along
+                    });
+                    if let Some(near) = touch {
+                        let (t, s, pa, pb) = ends[near];
+                        hits.push((t, s, (pa + pb) / 2.0, reach + pa.distance(pb) / 2.0));
+                        continue;
+                    }
                     for (t, s, pa, pb) in ends {
                         hits.push((t, s, (pa + pb) / 2.0, reach + pa.distance(pb) / 2.0));
                     }
@@ -1401,12 +1435,23 @@ impl<'a> Fuse<'a> {
                                             && at.distance(self.verts[w].point) <= self.scale * 1e-4
                                     })
                                     .find(|&(w, end)| {
+                                        // (Asked of the face's surface
+                                        // as it is laid out, up to where
+                                        // it ends: a point of the edge
+                                        // short of its corner is as near
+                                        // its rim as its own.)
+                                        let data = &self.data[other].faces[f];
                                         (1..=8).all(|k| {
                                             let t = c.a[0] + (end - c.a[0]) * f64::from(k) / 8.0;
                                             let q = part.curve.point_at(t);
-                                            let (foot, _) = crate::geometry::foot(surface, q, uv);
-                                            q.distance(surface.point_at(foot.x, foot.y))
-                                                <= self.verts[w].tol + tol
+                                            contacts(
+                                                &At(q),
+                                                &[Piece::point(q)],
+                                                &Over(surface, data.uv),
+                                                &data.patches,
+                                                self.verts[w].tol + tol,
+                                            )
+                                            .is_ok_and(|c| !c.is_empty())
                                         })
                                     })
                                     .map(|(w, _)| w)

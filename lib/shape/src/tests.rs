@@ -1847,3 +1847,44 @@ fn a_ring_slid_flat_less_than_its_hole_leaves_a_lens() -> anyhow::Result<()> {
     assert!((m.area / 748.657_817_72 - 1.0).abs() < 1e-6, "{}", m.area);
     Ok(())
 }
+
+#[test]
+fn a_flat_ring_swung_partway_into_a_ring_sector_notches_it() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed_trimmed};
+    use workpiece_boolean::{Op, combine};
+    // A ring (its tube of radius 0.4 about the circle of radius 1 round
+    // the upright line through (10, 0)) turned about the z axis from
+    // −140° to 30°, into a sector of a ring about it: its top circle's
+    // halves sweep one flat sheet, and its meridians, which meet the
+    // top circle where it is farthest from and nearest the axis, sweep
+    // sheets that touch the flat one along the arcs those points take.
+    // (The values: next.BREP, cad-kernel and OCCT, to twelve figures.)
+    let ring = turned("ring", (1.4, 0.0), &[((1.4, 0.0), Some((1.0, 0.0)))])?;
+    let ring = ring.moved(&|p| p + Point3::X * 10.0)?;
+    let turn = Motion::turn(
+        Point3::ZERO,
+        Point3::Z,
+        (-140f64).to_radians(),
+        30f64.to_radians(),
+    );
+    let notch = passed_trimmed(&ring, &turn, "notch")?;
+    let sector = turned_through(
+        "sector",
+        (8.0, -1.0),
+        &[
+            ((12.0, -1.0), None),
+            ((12.0, 1.0), None),
+            ((8.0, 1.0), None),
+            ((8.0, -1.0), None),
+        ],
+        60f64.to_radians(),
+    )?;
+    let m = measure(&combine(Op::Cut, &sector, &notch)?.solid);
+    assert!(
+        (m.volume / 70.586_082_479_1 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!((m.area / 181.759_218_941 - 1.0).abs() < 1e-6, "{}", m.area);
+    Ok(())
+}

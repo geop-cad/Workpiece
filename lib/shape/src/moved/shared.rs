@@ -46,22 +46,34 @@ pub(super) fn behind(
     let most = if motion.closes() { f64::INFINITY } else { 1.0 };
     for b in 0..n {
         let (lo, hi) = pieces[b].domain();
+        // Of each place along it, the pieces on whose paths it is.
+        let on: Vec<Vec<usize>> = (0..PLACES)
+            .map(|k| {
+                let p = pieces[b].point_at(lo + (hi - lo) * (k as f64 + 0.5) / PLACES as f64);
+                (0..n)
+                    .filter(|&a| {
+                        a != b
+                            && !left_out[a]
+                            && on_paths(twist, motion, &pieces[a], p, true, size)
+                                .is_some_and(|(_, s)| s >= 0.0 && s <= most * (1.0 + 1e-9))
+                    })
+                    .collect()
+            })
+            .collect();
+        let all_on = on.iter().all(|at| !at.is_empty());
+        // (Each place is told to the piece that most of them are on: a
+        // piece it meets at an end is beside it there, within any
+        // tolerance of its sheet for a little way, but is not what
+        // sweeps it — a ring's meridian beside its top circle.)
+        let count = |a: usize| on.iter().filter(|at| at.contains(&a)).count();
         let mut by: Vec<usize> = Vec::new();
-        let all_on = (0..PLACES).all(|k| {
-            let p = pieces[b].point_at(lo + (hi - lo) * (k as f64 + 0.5) / PLACES as f64);
-            let on = (0..n).find(|&a| {
-                a != b
-                    && !left_out[a]
-                    && on_paths(twist, motion, &pieces[a], p, true, size)
-                        .is_some_and(|(_, s)| s >= 0.0 && s <= most * (1.0 + 1e-9))
-            });
-            if let Some(a) = on
+        for at in &on {
+            if let Some(&a) = at.iter().max_by_key(|&&a| count(a))
                 && !by.contains(&a)
             {
                 by.push(a);
             }
-            on.is_some()
-        });
+        }
         if all_on {
             left_out[b] = true;
             for a in by {
