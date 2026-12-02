@@ -4191,6 +4191,7 @@ dependencies = [
  "serde",
  "workpiece-boolean",
  "workpiece-core",
+ "workpiece-ops-basic-shapes",
 ]
 
 [[package]]

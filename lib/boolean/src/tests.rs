@@ -180,6 +180,45 @@ fn balls_are_cut_like_anything_else() -> anyhow::Result<()> {
 }
 
 #[test]
+fn pads_a_hair_apart_in_height_on_a_cut_ball_are_one_top() -> anyhow::Result<()> {
+    // A ball of radius 1200 with all above z = 720 cut off, and on its
+    // flat two pads side by side, 230 high and 230.0000001: their tops
+    // are one face, a ten-millionth off the edge along the higher pad's
+    // far side — an edge that has to be as wide as that, measured to
+    // the rounding of coordinates a thousand long.
+    let mut b = Bench::new();
+    let frame = Some(b.frame("ball", Point3::ZERO));
+    let ball = AddSphere {
+        id: "ball".into(),
+        args: AddSphereArgs {
+            frame,
+            radius: Measure::new(1200.0),
+        },
+    };
+    ball.apply(&mut b.0).expect("a sphere");
+    let ball = b.0.world.topo.resolve("ball").expect("its body");
+    let lid = b.cube("lid", [0.0, 0.0, 1320.0], [2402.0, 2402.0, 1200.0]);
+    let first = b.cube("first", [768.0, 0.0, 835.0], [230.0; 3]);
+    let second = b.cube(
+        "second",
+        [768.0, 230.0, 835.000_000_05],
+        [230.0, 230.0, 230.000_000_1],
+    );
+    let topo = &b.0.world.topo;
+    let cut = combine(Op::Cut, &read(topo, ball)?, &read(topo, lid)?)?.solid;
+    let one = combine(Op::Union, &cut, &read(topo, first)?)?.solid;
+    let two = combine(Op::Union, &one, &read(topo, second)?)?.solid;
+    let mut out = Topo::new();
+    write(&mut out, &two, "result")?;
+    assert_eq!(out.validate(), Ok(()));
+    // The cap below z = 720 (height 1920), and the pads.
+    let cap = PI * 1920.0 * 1920.0 * (3.0 * 1200.0 - 1920.0) / 3.0;
+    let pads = 230.0 * 230.0 * (230.0 + 230.000_000_1);
+    close(crate::measure(&two).volume, cap + pads, (cap + pads) * 1e-9);
+    Ok(())
+}
+
+#[test]
 fn blocks_side_by_side_become_one_block() -> anyhow::Result<()> {
     let mut b = Bench::new();
     // Two cubes set flush: one block, with nothing left of where they

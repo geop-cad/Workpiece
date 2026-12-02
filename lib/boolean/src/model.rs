@@ -179,7 +179,19 @@ impl Solid {
     /// vertices' first, then the edges'.)
     pub fn tolerances(&self) -> (Vec<f64>, Vec<f64>) {
         let solid = self;
-        let grow = |t: f64| t * (1.0 + 1e-9) + 1e-13;
+        // What is measured is measured in floating point, at the size of
+        // the coordinates: the same distance worked out again — by
+        // whoever checks it, at a parameter between those sampled —
+        // may come out a few units in the last place of those
+        // coordinates larger. A tolerance covers that too.
+        let far = solid
+            .vertices
+            .iter()
+            .map(|v| v.point)
+            .chain(solid.edges.iter().map(|e| e.point(e.middle())))
+            .fold(0.0, |far: f64, p| far.max(p.abs().max_element()));
+        let noise = 1e-13_f64.max(far * 1e-15);
+        let grow = |t: f64| t * (1.0 + 1e-9) + noise;
         let mut edges: Vec<f64> = solid.edges.iter().map(|e| e.tolerance).collect();
         let mut vertices: Vec<f64> = solid.vertices.iter().map(|v| v.tolerance).collect();
         for face in &solid.faces {
@@ -274,6 +286,64 @@ impl Solid {
         for (e, t) in self.edges.iter_mut().zip(edges) {
             e.tolerance = t;
         }
+    }
+
+    /// What of it is closer together than its tolerances tell apart,
+    /// once its vertices and edges have the tolerances they need (see
+    /// [`tolerances`](Self::tolerances)): an edge whose ends' balls
+    /// meet, which has no length to speak of, or a closed one that
+    /// never leaves its vertex's ball; or two vertices whose balls
+    /// meet, which are one place. `None` where everything is apart.
+    pub fn crowded(&self) -> Option<String> {
+        let (vertices, edges) = self.tolerances();
+        let name = |e: &Edge, k: usize| e.name.clone().unwrap_or_else(|| format!("{k}"));
+        for (k, e) in self.edges.iter().enumerate() {
+            let [s, t] = e.ends;
+            let start = self.vertices[s].point;
+            let (gap, reach) = if s == t {
+                (e.point(e.middle()).distance(start), vertices[s])
+            } else {
+                (
+                    start.distance(self.vertices[t].point),
+                    vertices[s] + vertices[t],
+                )
+            };
+            if gap <= reach {
+                return Some(format!(
+                    "the edge {} is {gap:e} long, within the tolerance {reach:e} of its ends \
+                     (its own is {:e})",
+                    name(e, k),
+                    edges[k]
+                ));
+            }
+        }
+        // (Swept along x: only those that overlap in x are looked at.)
+        let most = vertices.iter().copied().fold(0.0, f64::max);
+        let mut order: Vec<usize> = (0..self.vertices.len()).collect();
+        order.sort_by(|&a, &b| {
+            self.vertices[a]
+                .point
+                .x
+                .total_cmp(&self.vertices[b].point.x)
+        });
+        for (i, &a) in order.iter().enumerate() {
+            let p = self.vertices[a].point;
+            for &b in &order[i + 1..] {
+                let q = self.vertices[b].point;
+                if q.x - p.x > vertices[a] + most {
+                    break;
+                }
+                if p.distance(q) <= vertices[a] + vertices[b] {
+                    return Some(format!(
+                        "two corners {:e} apart, within their tolerances {:e} and {:e}",
+                        p.distance(q),
+                        vertices[a],
+                        vertices[b]
+                    ));
+                }
+            }
+        }
+        None
     }
 
     /// The solid moved: every point of it taken to `to` of it, which

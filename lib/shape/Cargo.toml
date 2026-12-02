@@ -18,5 +18,8 @@ workpiece-boolean.workspace = true
 workpiece-core.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+workpiece-ops-basic-shapes.workspace = true
+
 [lints]
 workspace = true

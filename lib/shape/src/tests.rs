@@ -1915,3 +1915,70 @@ fn a_round_given_sizes_along_its_edge_grows_evenly_between_them() -> anyhow::Res
     assert!(crate::blend_varying(&solid, "fillet", &[edge], &round(1.0), &off).is_err());
     Ok(())
 }
+
+/// A cone (top radius `top`) or, with `top` its radius, a cylinder,
+/// made as an editor makes it: standing on `at`, `height` high along z.
+fn standing(id: &str, at: Point3, radius: f64, top: f64, height: f64) -> anyhow::Result<Solid> {
+    use workpiece_core::world::{Datum, DatumFrame};
+    use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
+    use workpiece_ops_basic_shapes::{AddCone, AddConeArgs};
+    let mut world = Standalone::new();
+    let frame = DatumFrame::from_pose(Pose::from_translation(at))?;
+    world
+        .world
+        .datums
+        .insert(format!("{id}-frame"), Datum::Frame(frame));
+    let args = AddConeArgs {
+        frame: Some(Reference::datum(format!("{id}-frame"))),
+        radius: Measure::new(radius),
+        top: Measure::new(top),
+        height: Measure::new(height),
+    };
+    AddCone {
+        id: id.into(),
+        args,
+    }
+    .apply(&mut world)?;
+    let body = world.world.topo.resolve(id).expect("its body");
+    Ok(workpiece_boolean::read(&world.world.topo, body)?)
+}
+
+#[test]
+fn a_face_raised_beside_a_hole_a_millionth_from_its_rim_stays_sound() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    use workpiece_boolean::{Op, combine};
+    // A cone 2000 high, radius 1000 at its foot and 400 at its top, and
+    // down into its top a hole of radius 48 and depth 400 whose side
+    // comes within a millionth of the top's rim.
+    let cone = standing("cone", Point3::ZERO, 1000.0, 400.0, 2000.0)?;
+    let rod = standing(
+        "rod",
+        Point3::new(351.999_999, 0.0, 1600.0),
+        48.0,
+        48.0,
+        400.0,
+    )?;
+    let solid = combine(Op::Cut, &cone, &rod)?.solid;
+    assert_eq!(faults(&solid), Vec::<String>::new());
+    let top = (0..solid.faces.len())
+        .find(|&f| {
+            let mut steps = solid.faces[f].loops.iter().flatten();
+            steps.all(|step| {
+                let uv = solid.start(step);
+                (solid.faces[f].surface.point_at(uv.x, uv.y).z - 2000.0).abs() < 1e-9
+            })
+        })
+        .expect("a top");
+    // Raised by 320: the slab on it is told apart only to a few
+    // millionths, wider than the wall between hole and rim. What the
+    // two make has its rim and the hole's as one corner, not a sliver
+    // of an edge between corners closer than their tolerances.
+    let raised = crate::thick::faces_offset(&solid, &[top], 320.0)?;
+    assert_eq!(faults(&raised), Vec::<String>::new());
+    let frustum = PI * 2000.0 / 3.0 * (1000.0 * 1000.0 + 1000.0 * 400.0 + 400.0 * 400.0);
+    let hole = PI * 48.0 * 48.0;
+    let exact = frustum - hole * 400.0 + (PI * 400.0 * 400.0 - hole) * 320.0;
+    let volume = measure(&raised).volume;
+    assert!((volume / exact - 1.0).abs() < 1e-9, "{volume} {exact}");
+    Ok(())
+}

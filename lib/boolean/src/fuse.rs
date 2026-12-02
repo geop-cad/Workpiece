@@ -311,8 +311,18 @@ fn widened(solid: &Solid, by: [f64; 3]) -> Solid {
 /// tolerances taken wider (see [`WIDER`]). The result is as narrow as
 /// the solids were, but for what it needs to hold its own edges and
 /// vertices.
+///
+/// A result in which things are closer together than its own
+/// tolerances tell apart — an edge between two vertices whose balls
+/// meet, as where the tolerance of one solid is wider than a wall of
+/// the other is thick — is no result: they are taken wider too, which
+/// makes such things one, and refused if they are still apart.
 fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
-    let refused = match combine_as_written(op, a, b) {
+    let apart = |made: Outcome| match made.solid.crowded() {
+        Some(what) => Err(degenerate(what)),
+        None => Ok(made),
+    };
+    let refused = match combine_as_written(op, a, b).and_then(apart) {
         Err(why @ (Refusal::Degenerate(_) | Refusal::Open(_))) => why,
         done => return done,
     };
@@ -321,7 +331,9 @@ fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
         if let Ok(mut made) = combine_as_written(op, &widened(a, by), &widened(b, by)) {
             made.solid = widened(&made.solid, by.map(|w| 1.0 / w));
             made.solid.settle();
-            return Ok(made);
+            if let Ok(made) = apart(made) {
+                return Ok(made);
+            }
         }
     }
     Err(refused)
