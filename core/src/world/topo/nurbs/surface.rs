@@ -166,18 +166,29 @@ impl NurbsSurface {
         let low = find_span(self.degree_u, &self.knots_u, self.count_u, from.min(to));
         let high = find_span(self.degree_u, &self.knots_u, self.count_u, from.max(to));
         out.first = low - self.degree_u;
+        // (Far off for its size, from one of the control points held:
+        // see [`summed_from`].)
+        let origin = summed_from(
+            self.control_points[out.first * self.count_v + sv - self.degree_v],
+            self.control_points[high * self.count_v + sv],
+        );
         out.rows = (out.first..=high)
             .map(|i| {
                 let row = i * self.count_v + sv - self.degree_v;
                 let (mut c, mut cw, mut cv, mut cvw) = (Point3::ZERO, 0.0, Point3::ZERO, 0.0);
+                let mut whole = Point3::ZERO;
                 for j in 0..=self.degree_v {
                     let (wk, p) = (self.weights[row + j], self.control_points[row + j]);
+                    if origin.is_some() {
+                        whole += p * (bv[j] * wk);
+                    }
+                    let p = origin.map_or(p, |o| p - o);
                     c += p * (bv[j] * wk);
                     cw += bv[j] * wk;
                     cv += p * (dv[j] * wk);
                     cvw += dv[j] * wk;
                 }
-                (c, cw, cv, cvw)
+                (c, cw, cv, cvw, origin.map_or(c, |_| whole))
             })
             .collect();
         out
@@ -203,7 +214,14 @@ impl NurbsSurface {
                 rv = basis_derivatives(self.degree_v, &self.knots_v, sv, v.clamp(v0, v1));
                 (&ru.0, &ru.1, &rv.0, &rv.1)
             };
+        // (Far off for its size, summed from one of the control points
+        // that bear on it: see [`summed_from`].)
+        let origin = summed_from(
+            self.control_points[(su - self.degree_u) * self.count_v + sv - self.degree_v],
+            self.control_points[su * self.count_v + sv],
+        );
         let (mut a, mut au, mut av) = (Point3::ZERO, Point3::ZERO, Point3::ZERO);
+        let mut whole = Point3::ZERO;
         let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
         let across = self.degree_v + 1;
         for i in 0..=self.degree_u {
@@ -214,6 +232,10 @@ impl NurbsSurface {
             for j in 0..across {
                 let (wk, c) = (weights[j], points[j]);
                 let (s, su, sv) = (bui * bv[j] * wk, dui * bv[j] * wk, bui * dv[j] * wk);
+                if origin.is_some() {
+                    whole += c * s;
+                }
+                let c = origin.map_or(c, |o| c - o);
                 a += c * s;
                 au += c * su;
                 av += c * sv;
@@ -222,9 +244,23 @@ impl NurbsSurface {
                 wv += sv;
             }
         }
+        // (The point itself summed as it is: what is asked for at one
+        // place is the same point however it is asked for.)
         let point = a / w;
-        (point, (au - point * wu) / w, (av - point * wv) / w)
+        let at = if origin.is_some() { whole / w } else { point };
+        (at, (au - point * wu) / w, (av - point * wv) / w)
     }
+}
+
+/// Where the derivatives of a surface are summed from, for a span whose
+/// control points run from `first` to `last`: from `first` where the
+/// span is far off for its size (the derivatives there are small
+/// differences of large sums otherwise, and as much of them is lost to
+/// rounding as the span is further off than it is large); `None` — from
+/// the origin, as the points are written — elsewhere.
+fn summed_from(first: Point3, last: Point3) -> Option<Point3> {
+    let far = first.abs().max_element();
+    (far * far > 4096.0 * first.distance_squared(last)).then_some(first)
 }
 
 /// A surface along `u` at one `v`: what [`NurbsSurface::along_u`]
@@ -236,10 +272,11 @@ pub struct AlongU<'a> {
     at: f64,
     /// The first row of control points held.
     first: usize,
-    /// For each row held: its points summed along v by the basis there
-    /// (with their weights), the weights summed so, and the same by
-    /// the basis's derivative.
-    rows: Vec<(Point3, f64, Point3, f64)>,
+    /// For each row held: its points (less where they are summed from) summed along v by
+    /// the basis there (with their weights), the weights summed so, the
+    /// same by the basis's derivative, and its points summed as they
+    /// are.
+    rows: Vec<(Point3, f64, Point3, f64, Point3)>,
 }
 
 impl AlongU<'_> {
@@ -265,7 +302,9 @@ impl AlongU<'_> {
         let (mut a, mut au, mut av) = (Point3::ZERO, Point3::ZERO, Point3::ZERO);
         let (mut w, mut wu, mut wv) = (0.0, 0.0, 0.0);
         let rows = &self.rows[low - self.first..=su - self.first];
-        for (i, (c, cw, cv, cvw)) in rows.iter().enumerate() {
+        let mut whole = Point3::ZERO;
+        for (i, (c, cw, cv, cvw, row)) in rows.iter().enumerate() {
+            whole += *row * bu[i];
             a += *c * bu[i];
             au += *c * du[i];
             av += *cv * bu[i];
@@ -274,7 +313,7 @@ impl AlongU<'_> {
             wv += cvw * bu[i];
         }
         let point = a / w;
-        (point, (au - point * wu) / w, (av - point * wv) / w)
+        (whole / w, (au - point * wu) / w, (av - point * wv) / w)
     }
 
     fn v(&self) -> f64 {
@@ -317,6 +356,46 @@ mod tests {
             let fv = (s.point_at(u, vb) - s.point_at(u, va)) / (vb - va);
             assert!(du.abs_diff_eq(fu, 1e-5), "{du} {fu}");
             assert!(dv.abs_diff_eq(fv, 1e-5), "{dv} {fv}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn derivatives_far_from_the_origin_are_as_close_as_near_it() -> anyhow::Result<()> {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        // A quarter disk, its centre a pole (v = 0), as it is at the
+        // origin and moved 1000s off. Its derivatives are the same either
+        // way: they are not lost to the size of the coordinates — least
+        // of all near the pole, where ∂u comes to nothing.
+        let disk = |at: Point3| {
+            let rim = [
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+                Point3::new(0.0, 1.0, 0.0),
+            ];
+            NurbsSurface::new(
+                2,
+                1,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![0.0, 0.0, 1.0, 1.0],
+                3,
+                2,
+                rim.iter().flat_map(|r| [at, at + *r]).collect(),
+                Some(vec![1.0, 1.0, h, h, 1.0, 1.0]),
+            )
+        };
+        let far = Point3::new(1000.0, -2000.0, 1000.0);
+        let (near, moved) = (disk(Point3::ZERO)?, disk(far)?);
+        for (u, v) in [(0.4, 1e-6), (0.1, 1e-3), (0.8, 0.5)] {
+            let (p, du, dv) = near.derivatives_at(u, v);
+            let (q, eu, ev) = moved.derivatives_at(u, v);
+            assert!((q - far).abs_diff_eq(p, 1e-12));
+            assert!((eu - du).length() <= 1e-9 * du.length(), "{du} {eu}");
+            assert!((ev - dv).length() <= 1e-9 * dv.length(), "{dv} {ev}");
+            let along = moved.along_u(v, 0.0, 1.0);
+            let (_, au, av) = along.derivatives_at(u);
+            assert!((au - du).length() <= 1e-9 * du.length(), "{du} {au}");
+            assert!((av - dv).length() <= 1e-9 * dv.length(), "{dv} {av}");
         }
         Ok(())
     }

@@ -2768,7 +2768,9 @@ fn thickened_once(
         Ok(made) => return Ok(made),
         Err(first) => first,
     };
-    if open.is_none() || distance > 0.0 {
+    // (Without an opening, no wall runs on past one, short or not: that
+    // would be the same again.)
+    if open.is_none_or(<[usize]>::is_empty) || distance > 0.0 {
         return Err(first);
     }
     thickened_reaching(solid, distance, open, sharp, meet, true).map_err(|_| first)

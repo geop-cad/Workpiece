@@ -308,6 +308,50 @@ fn the_walls_of_a_shell_meet_sharply_inside_an_inside_edge() -> anyhow::Result<(
 }
 
 #[test]
+fn a_long_rod_with_a_blind_hole_at_its_far_end_is_shelled() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    use workpiece_boolean::{Op, combine};
+    // A rod 1 across and 1000 long, a hole 0.1 across and 0.4 deep in
+    // its top end, closed in to walls 0.06 thick. The hole's floor, a
+    // disk 1000 from the origin, moved down by the wall: a disk again,
+    // fitted at once. (Its normal, from derivatives summed from the
+    // origin, came out a little off at its centre, and the fit took
+    // more and more knots there without ever coming close: the shell
+    // never came to an end.)
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((0.5, 0.0), None),
+            ((0.5, 1000.0), None),
+            ((0.0, 1000.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let hole = turned(
+        "hole",
+        (0.0, 999.6),
+        &[
+            ((0.05, 999.6), None),
+            ((0.05, 1000.0), None),
+            ((0.0, 1000.0), None),
+            ((0.0, 999.6), None),
+        ],
+    )?;
+    let solid = combine(Op::Cut, &rod, &hole)?.solid;
+    let t = 0.06;
+    let shell = crate::thick::shelled(&solid, t, &[])?;
+    assert!(faults(&shell).is_empty(), "{:?}", faults(&shell));
+    // The hollow: the rod moved in by the wall, less the hole moved out
+    // by it, which meets it sharply.
+    let rod = PI * 0.25 * 1000.0 - PI * 0.05 * 0.05 * 0.4;
+    let hollow = PI * 0.44 * 0.44 * (1000.0 - 2.0 * t) - PI * 0.11 * 0.11 * 0.4;
+    let volume = measure(&shell).volume;
+    assert!(near(volume, rod - hollow, 1e8), "{volume}");
+    Ok(())
+}
+
+#[test]
 fn a_shell_too_thick_to_hollow_is_the_body_as_it_was() -> anyhow::Result<()> {
     // A block 4 × 3 × 2 opened at its top, with walls 1.5 thick: the
     // sides alone take all of it across its width, and nothing is left

@@ -34,7 +34,7 @@ use crate::bezier::{Bounds, Piece, curve_pieces};
 use crate::fit::{project, pull, reparametrize};
 use crate::model::{Solid, Walk};
 use crate::query::{SolidData, normal};
-use crate::solve::{Along, At, Over, contacts};
+use crate::solve::{Along, At, Over, contacts_on};
 use crate::trace::{Goal, Node, Stop, Tracer};
 use crate::{Op, Refusal};
 
@@ -66,6 +66,10 @@ pub(crate) struct Part {
     pub tol: f64,
     pub name: Option<String>,
     pub bez: Vec<Piece>,
+    /// The box around each of its pieces, and those in a tree once it
+    /// is asked for.
+    pub boxes: Vec<Bounds>,
+    tree: std::cell::OnceCell<crate::bezier::BoxTree>,
     pub bounds: Bounds,
     pub alive: bool,
     /// The solid and edge it is a piece of.
@@ -77,6 +81,26 @@ pub(crate) struct Part {
 impl Part {
     pub(crate) fn middle(&self) -> f64 {
         (self.range.0 + self.range.1) / 2.0
+    }
+
+    /// Every place where `a` (with its pieces) is within `tol` of it
+    /// (see [`crate::solve::contacts`]).
+    fn contacts(
+        &self,
+        a: &dyn crate::solve::Shape,
+        a_pieces: &[Piece],
+        tol: f64,
+    ) -> Result<Vec<crate::solve::Contact>, crate::solve::TooMany> {
+        let tree = self
+            .tree
+            .get_or_init(|| crate::bezier::BoxTree::of(&self.boxes));
+        crate::solve::contacts_in(
+            a,
+            a_pieces,
+            &Along(&self.curve, self.range),
+            (&self.bez, &self.boxes, tree),
+            tol,
+        )
     }
 }
 
@@ -697,7 +721,8 @@ impl<'a> Fuse<'a> {
         owner: Option<(usize, usize)>,
     ) -> usize {
         let bez = curve_pieces(&*curve, range.0, range.1);
-        let bounds = bez.iter().fold(Bounds::EMPTY, |b, p| b.union(p.bounds()));
+        let boxes: Vec<Bounds> = bez.iter().map(Piece::bounds).collect();
+        let bounds = boxes.iter().fold(Bounds::EMPTY, |b, p| b.union(*p));
         self.parts.push(Part {
             curve,
             range,
@@ -705,6 +730,8 @@ impl<'a> Fuse<'a> {
             tol,
             name: None,
             bez,
+            boxes,
+            tree: std::cell::OnceCell::new(),
             bounds,
             alive: true,
             owner,
@@ -857,14 +884,9 @@ impl<'a> Fuse<'a> {
                     {
                         continue;
                     }
-                    let found = contacts(
-                        &At(vert.point),
-                        &[Piece::point(vert.point)],
-                        &Along(&part.curve, part.range),
-                        &part.bez,
-                        tol,
-                    )
-                    .map_err(|_| Self::too_close("a vertex and an edge"))?;
+                    let found = part
+                        .contacts(&At(vert.point), &[Piece::point(vert.point)], tol)
+                        .map_err(|_| Self::too_close("a vertex and an edge"))?;
                     cuts.extend(found.iter().map(|c| (c.b[0], v)));
                 }
                 for &(_, v) in &cuts {
@@ -885,14 +907,8 @@ impl<'a> Fuse<'a> {
         let on = |x: &Part, y: &Part, f: f64| {
             let at = x.curve.point_at(x.range.0 + (x.range.1 - x.range.0) * f);
             y.bounds.holds(at, tol)
-                && contacts(
-                    &At(at),
-                    &[Piece::point(at)],
-                    &Along(&y.curve, y.range),
-                    &y.bez,
-                    tol,
-                )
-                .is_ok_and(|c| !c.is_empty())
+                && y.contacts(&At(at), &[Piece::point(at)], tol)
+                    .is_ok_and(|c| !c.is_empty())
         };
         [0.5, 0.2, 0.8, 0.35, 0.65].into_iter().all(|f| on(a, b, f)) && on(b, a, 0.5)
     }
@@ -976,14 +992,9 @@ impl<'a> Fuse<'a> {
                 if !a.bounds.meets(&b.bounds, tol) {
                     continue;
                 }
-                let found = contacts(
-                    &Along(&a.curve, a.range),
-                    &a.bez,
-                    &Along(&b.curve, b.range),
-                    &b.bez,
-                    tol,
-                )
-                .map_err(|_| Self::too_close("two edges"))?;
+                let found = b
+                    .contacts(&Along(&a.curve, a.range), &a.bez, tol)
+                    .map_err(|_| Self::too_close("two edges"))?;
                 let reach = a.tol.max(b.tol);
                 let mut hits: Vec<(f64, f64, Point3, f64)> = Vec::new();
                 // Where two edges cross is where they are nearest each
@@ -1141,11 +1152,11 @@ impl<'a> Fuse<'a> {
         if !data.bounds.holds(p, tol) {
             return None;
         }
-        let found = contacts(
+        let found = contacts_on(
             &At(p),
             &[Piece::point(p)],
             &Over(&face.surface, data.uv),
-            &data.patches,
+            data,
             tol,
         )
         .ok()?;
@@ -1245,7 +1256,7 @@ impl<'a> Fuse<'a> {
                         let at = part
                             .curve
                             .point_at(part.range.0 + (part.range.1 - part.range.0) * fr);
-                        contacts(&At(at), &[Piece::point(at)], &surface, &data.patches, tol)
+                        contacts_on(&At(at), &[Piece::point(at)], &surface, data, tol)
                             .is_ok_and(|c| !c.is_empty())
                     };
                     let found = match quick {
@@ -1266,11 +1277,11 @@ impl<'a> Fuse<'a> {
                                 lying.push((p, other, f));
                                 continue;
                             }
-                            contacts(
+                            contacts_on(
                                 &Along(&part.curve, part.range),
                                 &part.bez,
                                 &surface,
-                                &data.patches,
+                                data,
                                 tol,
                             )
                         }
@@ -1288,7 +1299,7 @@ impl<'a> Fuse<'a> {
                             let at = part.curve.point_at(
                                 part.range.0 + (part.range.1 - part.range.0) * k as f64 / 32.0,
                             );
-                            contacts(&At(at), &[Piece::point(at)], &surface, &data.patches, tol)
+                            contacts_on(&At(at), &[Piece::point(at)], &surface, data, tol)
                                 .is_ok_and(|found| {
                                     found.iter().any(|c| {
                                         data.trim.holds(Point2::new(c.b[0], c.b[1])) != Some(false)
@@ -1456,11 +1467,11 @@ impl<'a> Fuse<'a> {
                                         (1..=8).all(|k| {
                                             let t = c.a[0] + (end - c.a[0]) * f64::from(k) / 8.0;
                                             let q = part.curve.point_at(t);
-                                            contacts(
+                                            contacts_on(
                                                 &At(q),
                                                 &[Piece::point(q)],
                                                 &Over(surface, data.uv),
-                                                &data.patches,
+                                                data,
                                                 self.verts[w].tol + tol,
                                             )
                                             .is_ok_and(|c| !c.is_empty())
@@ -1702,14 +1713,9 @@ impl<'a> Fuse<'a> {
                 let tol = 2.0 * part.tol / lean.clamp(0.01, 1.0) + self.target * 8.0;
                 v.is_none_or(|v| part.ends.contains(&v))
                     && part.bounds.holds(p, tol)
-                    && contacts(
-                        &At(p),
-                        &[Piece::point(p)],
-                        &Along(&part.curve, part.range),
-                        &part.bez,
-                        tol,
-                    )
-                    .is_ok_and(|c| !c.is_empty())
+                    && part
+                        .contacts(&At(p), &[Piece::point(p)], tol)
+                        .is_ok_and(|c| !c.is_empty())
             })
     }
 
@@ -2098,15 +2104,11 @@ impl<'a> Fuse<'a> {
                     Over(&face_b.surface, data_b.uv),
                 );
                 let mut near = Vec::new();
-                let hulls = (
-                    crate::loops::Hull::of(&data_a.patches),
-                    crate::loops::Hull::of(&data_b.patches),
-                );
+                let hulls = (data_a.hull(), data_b.hull());
                 let hulls = (&hulls.0, &hulls.1);
-                for pa in &data_a.patches {
-                    for pb in &data_b.patches {
-                        crate::loops::touches(&over_a, pa, &over_b, pb, hulls, tol, &mut near);
-                    }
+                for (i, j) in data_a.meeting(data_b, tol) {
+                    let (pa, pb) = (&data_a.patches[i], &data_b.patches[j]);
+                    crate::loops::touches(&over_a, pa, &over_b, pb, hulls, tol, &mut near);
                 }
                 // Each place is come at from many sides; more than a
                 // few places means the faces touch along a curve, which
@@ -2205,11 +2207,11 @@ impl<'a> Fuse<'a> {
                                 let on =
                                     |face: &crate::model::Face, data: &crate::query::FaceData| {
                                         let over = Over(&face.surface, data.uv);
-                                        let found = contacts(
+                                        let found = contacts_on(
                                             &At(p),
                                             &[Piece::point(p)],
                                             &over,
-                                            &data.patches,
+                                            data,
                                             tol,
                                         )
                                         .ok()?;
@@ -2274,8 +2276,7 @@ impl<'a> Fuse<'a> {
                         let on = |face: &crate::model::Face, data: &crate::query::FaceData| {
                             let over = Over(&face.surface, data.uv);
                             let found =
-                                contacts(&At(p), &[Piece::point(p)], &over, &data.patches, tol)
-                                    .ok()?;
+                                contacts_on(&At(p), &[Piece::point(p)], &over, data, tol).ok()?;
                             found.first().map(|c| Point2::new(c.b[0], c.b[1]))
                         };
                         if let (Some(ua), Some(ub)) = (on(face_a, data_a), on(face_b, data_b)) {
@@ -2285,35 +2286,33 @@ impl<'a> Fuse<'a> {
                 }
                 // (How much looking past the usual depth this pair gets.)
                 let mut left = if told { 0 } else { 1_500 };
-                let hulls = (
-                    crate::loops::Hull::of(&data_a.patches),
-                    crate::loops::Hull::of(&data_b.patches),
-                );
+                let hulls = (data_a.hull(), data_b.hull());
                 let hulls = (&hulls.0, &hulls.1);
-                for pa in &data_a.patches {
-                    if told {
-                        break;
-                    }
-                    for pb in &data_b.patches {
-                        // (A face with loops: its patches reach no
-                        // farther than what the loops lie in.)
-                        crate::loops::seeds(
-                            (
-                                &Over(&face_a.surface, data_a.uv),
-                                !data_a.trim.pieces.is_empty(),
-                            ),
-                            pa,
-                            (
-                                &Over(&face_b.surface, data_b.uv),
-                                !data_b.trim.pieces.is_empty(),
-                            ),
-                            pb,
-                            hulls,
-                            tol,
-                            &mut left,
-                            &mut seeds,
-                        );
-                    }
+                let meeting = if told {
+                    Vec::new()
+                } else {
+                    data_a.meeting(data_b, tol)
+                };
+                for (i, j) in meeting {
+                    let (pa, pb) = (&data_a.patches[i], &data_b.patches[j]);
+                    // (A face with loops: its patches reach no
+                    // farther than what the loops lie in.)
+                    crate::loops::seeds(
+                        (
+                            &Over(&face_a.surface, data_a.uv),
+                            !data_a.trim.pieces.is_empty(),
+                        ),
+                        pa,
+                        (
+                            &Over(&face_b.surface, data_b.uv),
+                            !data_b.trim.pieces.is_empty(),
+                        ),
+                        pb,
+                        hulls,
+                        tol,
+                        &mut left,
+                        &mut seeds,
+                    );
                 }
                 for (p, ua, ub) in seeds {
                     let (data_a, data_b) = (&self.data[0].faces[fa], &self.data[1].faces[fb - na]);
