@@ -4426,9 +4426,87 @@ fn stays_within(solid: &Solid, face: usize, distance: f64) -> anyhow::Result<()>
     Ok(())
 }
 
+/// Whether the faces beside face `face` of `solid` (but those of
+/// `faces`, moved with it) stand square to it all along the edges
+/// between them, each with a straight line of its own surface running
+/// off the edge along the face's normal: then the side of the face's
+/// slab is that face run on (or cut back) in itself. An error naming
+/// the first that does not.
+fn square_beside(solid: &Solid, faces: &[usize], face: usize, size: f64) -> anyhow::Result<()> {
+    let f = &solid.faces[face];
+    let tol = solid.tolerance().max(size * 1e-9);
+    // (How far along the normal a face beside is asked to go straight:
+    // a ball's face, square at its equator, is off the line by the
+    // square of that over its diameter.)
+    let reach = size * 1e-3;
+    for step in f.loops.iter().flatten() {
+        let Walk::Edge { edge, .. } = step.walk else {
+            continue;
+        };
+        for (g, other) in solid.faces.iter().enumerate() {
+            if g == face || faces.contains(&g) {
+                continue;
+            }
+            let Some(there) = other
+                .loops
+                .iter()
+                .flatten()
+                .find(|s| matches!(s.walk, Walk::Edge { edge: e, .. } if e == edge))
+            else {
+                continue;
+            };
+            let flat = crate::tweak::flat_way(&other.surface, tol * 1e-3).is_some();
+            let (a, b) = solid.edges[edge].range;
+            let square = (0..=4).all(|k| {
+                let t = a + (b - a) * f64::from(k) / 4.0;
+                let n = normal_out(f, step.pcurve.point_at(t));
+                let uv = there.pcurve.point_at(t);
+                if normal(&other.surface, uv).dot(n).abs() > 1e-9 {
+                    return false;
+                }
+                if flat {
+                    return true;
+                }
+                // (Straight across along a parameter that runs along the
+                // normal there: a cylinder's side along its axis.)
+                let s = &other.surface;
+                let ((p, q), (nu, nv)) = (s.degrees(), s.counts());
+                let (_, du, dv) = s.derivatives_at(uv.x, uv.y);
+                let along = |d: Point3| d.normalize_or_zero().cross(n).length() <= 1e-9;
+                if (p == 1 && nu == 2 && along(du)) || (q == 1 && nv == 2 && along(dv)) {
+                    return true;
+                }
+                let p = other.surface.point_at(uv.x, uv.y);
+                [1.0, -1.0].into_iter().any(|way: f64| {
+                    [0.5, 1.0].into_iter().all(|share| {
+                        let q = p + n * (way * share * reach);
+                        let (at, _) = workpiece_boolean::geometry::foot(&other.surface, q, uv);
+                        other.surface.point_at(at.x, at.y).distance(q) <= tol
+                    })
+                })
+            });
+            ensure!(
+                square,
+                "the face {} beside the offset face {} does not stand square to it, and it \
+                 cannot run on (or be cut back) along its own surface to meet it with the \
+                 body made up as it is: offsets that change that are not made yet",
+                other.name.as_deref().unwrap_or("there"),
+                f.name.as_deref().unwrap_or("picked"),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// `solid` with its faces `faces` moved off themselves by `distance`
 /// along their normals: out of the solid, or (less than nothing) into
-/// it — a hole widened, a boss made thinner, a wall pushed out.
+/// it — a hole widened, a boss made thinner, a wall pushed out. The
+/// faces beside them run on (or are cut back) along their own surfaces
+/// to meet them: a frustum's side on along its cone to its moved top, a
+/// ball's face on around the ball. Where one cannot — it does not reach
+/// that far, or meeting there would change how the body is made up —
+/// and does not stand square to the face either (then the face's slab
+/// is what it runs on through), the offset is refused.
 pub fn faces_offset(solid: &Solid, faces: &[usize], distance: f64) -> anyhow::Result<Solid> {
     use workpiece_boolean::{Op, combine};
     ensure!(!faces.is_empty(), "pick the faces to offset");
@@ -4440,8 +4518,26 @@ pub fn faces_offset(solid: &Solid, faces: &[usize], distance: f64) -> anyhow::Re
     {
         return made;
     }
+    let size = {
+        let (lo, hi) = solid.extent();
+        (hi - lo).length()
+    };
+    // Made where it is: the faces beside them run on (or are cut back)
+    // in their own surfaces to meet them — a cone's side on along the
+    // cone to its moved top, a slanted wall on in its plane.
+    let mut off = vec![0.0; solid.faces.len()];
+    for &face in faces {
+        off[face] = distance;
+    }
+    if let Some(made) = crate::tweak::offset_same(solid, &off, size, true) {
+        return Ok(made);
+    }
+    // Otherwise each face's slab, added or taken: what the faces beside
+    // it are run on to only where they stand square to it, each along
+    // the straight lines it has that way.
     for &face in faces {
         stays_within(solid, face, distance)?;
+        square_beside(solid, faces, face, size)?;
     }
     // Where two of them part at the edge between them as they move (an
     // outside edge, moving out), each runs on until it meets the other.
@@ -4462,13 +4558,6 @@ pub fn faces_offset(solid: &Solid, faces: &[usize], distance: f64) -> anyhow::Re
         };
         (gap > 1e-9 && moved_at(edge)).then(|| distance.abs() * libm::tan(gap / 2.0))
     };
-    let size = {
-        let (lo, hi) = solid.extent();
-        (hi - lo).length()
-    };
-    if let Some(made) = crate::tweak::faces_off_same(solid, faces, &|_| distance, size) {
-        return Ok(made);
-    }
     let mut made = solid.clone();
     for (k, &face) in faces.iter().enumerate() {
         let id = format!("offset/f{k}");
@@ -4830,6 +4919,9 @@ pub fn drafted(
             })
             .collect();
         let mut result = part.clone();
+        for &f in moves.keys() {
+            shut_short_of_edges(&part, f, &by)?;
+        }
         for (k, (&f, &(out_of, _))) in moves.iter().enumerate() {
             let wedge = slab_by(&part, f, &by, &format!("draft/f{k}"))
                 .with_context(|| format!("drafting face {:?}", part.faces[f].name))?;
@@ -4880,7 +4972,71 @@ pub fn drafted(
             }
         });
     }
-    whole.context("nothing to draft")
+    let whole = whole.context("nothing to draft")?;
+    // (And sound, as the kernel's own checker sees it: what the slabs and
+    // the booleans make of a draft is not otherwise checked as a whole.)
+    let mut scratch = workpiece_core::world::topo::Topo::new();
+    let sound = workpiece_boolean::write(&mut scratch, &whole, "drafted")
+        .map_err(|e| format!("{e:?}"))
+        .and_then(|_| scratch.validate().map_err(|e| format!("{e:?}")));
+    if let Err(fault) = sound {
+        anyhow::bail!("the drafted body would not be sound ({fault}), so the draft is not made");
+    }
+    Ok(whole)
+}
+
+/// An error if face `face` of `solid`, moved off itself by what `by`
+/// says at each point of it (as a draft moves it), would close to a
+/// point or fold over itself short of one of its edges: past that it is
+/// no face any more, and the faces beside it there are left with
+/// nothing to meet. (Where the face itself comes to a point, its point
+/// may move along: that is a seam's, not an edge's.)
+fn shut_short_of_edges(
+    solid: &Solid,
+    face: usize,
+    by: &dyn Fn(Point3) -> f64,
+) -> anyhow::Result<()> {
+    let f = &solid.faces[face];
+    let ((u0, u1), (v0, v1)) = f.surface.domain();
+    let (hu, hv) = ((u1 - u0) * 1e-4, (v1 - v0) * 1e-4);
+    let moved = |uv: Point2| {
+        let uv = Point2::new(uv.x.clamp(u0, u1), uv.y.clamp(v0, v1));
+        let p = f.surface.point_at(uv.x, uv.y);
+        p + normal_out(f, uv) * by(p)
+    };
+    for step in f.loops.iter().flatten() {
+        let Walk::Edge { edge, .. } = step.walk else {
+            continue;
+        };
+        // (Its own seam: the face is on both sides of it.)
+        let seam = f
+            .loops
+            .iter()
+            .flatten()
+            .filter(|s| matches!(s.walk, Walk::Edge { edge: e, .. } if e == edge))
+            .count()
+            > 1;
+        if seam {
+            continue;
+        }
+        let (a, b) = solid.span(step);
+        for k in 0..9 {
+            let uv = step
+                .pcurve
+                .point_at(a + (b - a) * (f64::from(k) + 0.5) / 9.0);
+            let du = moved(uv + Point2::new(hu, 0.0)) - moved(uv - Point2::new(hu, 0.0));
+            let dv = moved(uv + Point2::new(0.0, hv)) - moved(uv - Point2::new(0.0, hv));
+            let (_, su, sv) = f.surface.derivatives_at(uv.x, uv.y);
+            ensure!(
+                du.cross(dv).dot(su.cross(sv)) > 0.0,
+                "the drafted face {} would close to a point (or fold over itself) short of its \
+                 edge {}: past that it is no face any more, so the draft is not made",
+                f.name.as_deref().unwrap_or("picked"),
+                solid.edges[edge].name.as_deref().unwrap_or("there"),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// How far apart the normals of two faces beside an edge may be for the
