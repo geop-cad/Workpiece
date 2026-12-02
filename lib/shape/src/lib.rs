@@ -42,7 +42,7 @@ pub mod ui;
 
 pub use blend::{
     By, Section, Shape as BlendShape, blend_chains, blend_each, blend_faces, blend_set_back,
-    blend_solid, chain, full_round,
+    blend_solid, blend_varying, chain, full_round,
 };
 pub use bodies::Combine;
 pub use split::{halves, halves_by, section};

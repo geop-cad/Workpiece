@@ -1888,3 +1888,30 @@ fn a_flat_ring_swung_partway_into_a_ring_sector_notches_it() -> anyhow::Result<(
     assert!((m.area / 181.759_218_941 - 1.0).abs() < 1e-6, "{}", m.area);
     Ok(())
 }
+
+#[test]
+fn a_round_given_sizes_along_its_edge_grows_evenly_between_them() -> anyhow::Result<()> {
+    use workpiece_boolean::{Op, combine};
+    // An L: a foot 20 by 10 by 4 with an upright 6 by 10 by 12 on its
+    // end, its inside edge the line from (6, 0, 4) to (6, 10, 4).
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let foot = block("foot", Point3::ZERO, axes, [20.0, 10.0, 4.0])?;
+    let upright = block("upright", Point3::ZERO, axes, [6.0, 10.0, 12.0])?;
+    let solid = combine(Op::Union, &foot, &upright)?.solid;
+    let edge = edge_at(&solid, Point3::new(6.0, 5.0, 4.0));
+    // 1 at both ends and 3 halfway, where the edge is cut in two and
+    // the round has a crease across it.
+    let at = |y: f64, size: f64| (Point3::new(6.0, y, 4.0), size);
+    let sizes = [at(0.0, 1.0), at(5.0, 3.0), at(10.0, 1.0)];
+    let made = crate::blend_varying(&solid, "fillet", &[edge], &round(1.0), &sizes)?;
+    assert_eq!(faults(&made), Vec::<String>::new());
+    // Each section square to the edge adds (1 − π/4) r², r = 1 + 0.4 t
+    // a distance t from the nearer end: twice ∫₀⁵ that, (1 − π/4) 130/3.
+    let added = measure(&made).volume - measure(&solid).volume;
+    let exact = (1.0 - std::f64::consts::FRAC_PI_4) * 130.0 / 3.0;
+    assert!((added - exact).abs() < 1e-6 * exact, "{added} {exact}");
+    // A size given off the edge is refused.
+    let off = [at(0.0, 1.0), (Point3::new(0.0, 5.0, 4.0), 3.0)];
+    assert!(crate::blend_varying(&solid, "fillet", &[edge], &round(1.0), &off).is_err());
+    Ok(())
+}

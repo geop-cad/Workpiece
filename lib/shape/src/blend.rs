@@ -495,7 +495,6 @@ fn past_face(
 /// `solid` with the edge that passes through `p` (within `within`, not
 /// at either of its ends) cut in two there: a vertex at `p`.
 fn split_at(solid: &mut Solid, p: Point3, within: f64) {
-    use workpiece_boolean::model::{Edge, Use, Vertex};
     let found = (0..solid.edges.len()).find_map(|e| {
         let edge = &solid.edges[e];
         if edge
@@ -511,6 +510,14 @@ fn split_at(solid: &mut Solid, p: Point3, within: f64) {
     let Some((e, t)) = found else {
         return;
     };
+    split_edge(solid, e, t);
+}
+
+/// `solid` with its edge `e` cut in two at its parameter `t`: the edge
+/// keeps the part before `t`, and a new edge (the last) is the part
+/// after it, both in the loops the edge was in.
+fn split_edge(solid: &mut Solid, e: usize, t: f64) {
+    use workpiece_boolean::model::{Edge, Use, Vertex};
     let v = solid.vertices.len();
     solid.vertices.push(Vertex {
         point: solid.edges[e].point(t),
@@ -1530,6 +1537,7 @@ pub fn blend_each(solid: &Solid, id: &str, blends: &[(usize, Shape)]) -> anyhow:
         let meeting = Meeting {
             setback: None,
             sizes: &sizes,
+            laws: &[],
         };
         if let Ok(made) = blend_back(solid, id, &all, &shape, true, true, &meeting) {
             return Ok(made);
@@ -1613,6 +1621,7 @@ pub fn blend_set_back(
         let meeting = Meeting {
             setback: Some((setback, near)),
             sizes: &[],
+            laws: &[],
         };
         match blend_back(solid, id, &all, shape, true, true, &meeting) {
             Ok(made) => return Ok(made),
@@ -1620,6 +1629,204 @@ pub fn blend_set_back(
         }
     }
     Err(why.unwrap_or_else(|| anyhow::anyhow!("the corner could not be set back")))
+}
+
+/// `solid` with the tangent chain of `edges` rounded to `shape`, its
+/// size not the same all along but given at places on the chain: at
+/// each of `sizes` (a point, and the size there) the size given, and
+/// between two of them growing or shrinking evenly from the one to the
+/// other by the length along the chain. A place is a vertex of the
+/// chain or a point along one of its edges, which is cut in two there:
+/// the round may change how it grows at a place, and has a crease
+/// across it there. Past the last place of a chain that does not close
+/// on itself, the size stays that place's. `shape`'s own size is
+/// passed over.
+pub fn blend_varying(
+    solid: &Solid,
+    id: &str,
+    edges: &[usize],
+    shape: &Shape,
+    sizes: &[(Point3, f64)],
+) -> anyhow::Result<Solid> {
+    let Shape::Fillet {
+        second: None,
+        until: None,
+        ..
+    } = *shape
+    else {
+        anyhow::bail!("only a round of one size across is given sizes along its edges");
+    };
+    ensure!(!sizes.is_empty(), "a round of varying size needs its sizes");
+    ensure!(
+        sizes.iter().all(|s| s.1 > 0.0 && s.1.is_finite()),
+        "a round needs a size at each place"
+    );
+    let within = {
+        let (lo, hi) = solid.extent();
+        (hi - lo).length() * 1e-7
+    };
+    let mut cut = solid.clone();
+    let mut all = chain(&cut, edges);
+    // Each place on the chain: a vertex of it, which is cut there if it
+    // lies along an edge.
+    let mut given: Vec<(usize, f64)> = Vec::new();
+    for &(p, size) in sizes {
+        let at_end = all.iter().find_map(|&e| {
+            cut.edges[e]
+                .ends
+                .into_iter()
+                .find(|&v| cut.vertices[v].point.distance(p) <= within)
+        });
+        let v = match at_end {
+            Some(v) => v,
+            None => {
+                let along = all.iter().find_map(|&e| {
+                    let edge = &cut.edges[e];
+                    let t = crate::roll::curve_foot(&edge.curve, edge.range, p);
+                    (edge.point(t).distance(p) <= within).then_some((e, t))
+                });
+                let Some((e, t)) = along else {
+                    anyhow::bail!(
+                        "({:.3}, {:.3}, {:.3}) is not on the edges to blend",
+                        p.x,
+                        p.y,
+                        p.z
+                    );
+                };
+                split_edge(&mut cut, e, t);
+                all.push(cut.edges.len() - 1);
+                cut.vertices.len() - 1
+            }
+        };
+        ensure!(
+            given.iter().all(|g| g.0 != v),
+            "a round is given two sizes at one place"
+        );
+        given.push((v, size));
+    }
+    // The chain in order, each edge with whether it runs along it.
+    let at = |v: usize| -> Vec<usize> {
+        all.iter()
+            .copied()
+            .filter(|&e| cut.edges[e].ends.contains(&v))
+            .collect()
+    };
+    let start = all
+        .iter()
+        .flat_map(|&e| cut.edges[e].ends)
+        .find(|&v| at(v).len() == 1);
+    let closed = start.is_none();
+    let first = start.unwrap_or(cut.edges[all[0]].ends[0]);
+    let mut run: Vec<(usize, bool)> = Vec::new();
+    let mut v = first;
+    while run.len() < all.len() {
+        let Some(e) = at(v).into_iter().find(|e| run.iter().all(|r| r.0 != *e)) else {
+            break;
+        };
+        let forward = cut.edges[e].ends[0] == v;
+        run.push((e, forward));
+        v = cut.edges[e].ends[usize::from(forward)];
+        if v == first {
+            break;
+        }
+    }
+    ensure!(
+        run.len() == all.len(),
+        "the edges to blend are not one chain, end to end"
+    );
+    // How far along the chain each of its vertices is.
+    let mut places = vec![(first, 0.0)];
+    for &(e, forward) in &run {
+        let edge = &cut.edges[e];
+        let far = places.last().map_or(0.0, |p| p.1) + length_of(edge);
+        places.push((edge.ends[usize::from(forward)], far));
+    }
+    let whole = places.last().map_or(0.0, |p| p.1);
+    // The size at each: from the given places on either side.
+    let known: Vec<(f64, f64)> = places
+        .iter()
+        .take(if closed { run.len() } else { run.len() + 1 })
+        .filter_map(|&(v, s)| given.iter().find(|g| g.0 == v).map(|g| (s, g.1)))
+        .collect();
+    let size_at = |s: f64| -> f64 {
+        let before = known.iter().rev().find(|k| k.0 <= s);
+        let after = known.iter().find(|k| k.0 >= s);
+        let (before, after) = if closed {
+            (
+                before
+                    .copied()
+                    .or_else(|| known.last().map(|k| (k.0 - whole, k.1))),
+                after
+                    .copied()
+                    .or_else(|| known.first().map(|k| (k.0 + whole, k.1))),
+            )
+        } else {
+            (before.or(after).copied(), after.or(before).copied())
+        };
+        match (before, after) {
+            (Some(a), Some(b)) if b.0 - a.0 > within => a.1 + (b.1 - a.1) * (s - a.0) / (b.0 - a.0),
+            (Some(a), _) | (_, Some(a)) => a.1,
+            _ => 0.0,
+        }
+    };
+    let laws: Vec<(usize, f64, f64)> = run
+        .iter()
+        .enumerate()
+        .map(|(k, &(e, forward))| {
+            let (a, b) = (size_at(places[k].1), size_at(places[k + 1].1));
+            if forward { (e, a, b) } else { (e, b, a) }
+        })
+        .collect();
+    let most = laws.iter().map(|l| l.1.max(l.2)).fold(0.0, f64::max);
+    let least = laws.iter().map(|l| l.1.min(l.2)).fold(most, f64::min);
+    let Shape::Fillet {
+        by, section, rho, ..
+    } = *shape
+    else {
+        unreachable!("a round, as checked")
+    };
+    // (Of the largest size, and not the same all along where it is not.)
+    let template = Shape::Fillet {
+        by,
+        size: most,
+        until: (least < most).then_some(least),
+        section,
+        rho,
+        second: None,
+    };
+    let meeting = Meeting {
+        setback: None,
+        sizes: &[],
+        laws: &laws,
+    };
+    let order: Vec<usize> = run.iter().map(|r| r.0).collect();
+    blend_back(&cut, id, &order, &template, true, true, &meeting)
+}
+
+/// How long an edge is: Gauss's rule over pieces of it.
+fn length_of(edge: &workpiece_boolean::model::Edge) -> f64 {
+    // The nodes and weights of the five-point rule on [−1, 1].
+    const NODES: [(f64, f64); 5] = [
+        (0.0, 0.568_888_888_888_888_9),
+        (0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+        (-0.538_469_310_105_683_1, 0.478_628_670_499_366_5),
+        (0.906_179_845_938_664, 0.236_926_885_056_189_1),
+        (-0.906_179_845_938_664, 0.236_926_885_056_189_1),
+    ];
+    const PIECES: usize = 32;
+    let (a, b) = edge.range;
+    let step = (b - a) / PIECES as f64;
+    (0..PIECES)
+        .map(|k| {
+            let mid = a + step * (k as f64 + 0.5);
+            NODES
+                .iter()
+                .map(|&(x, w)| w * edge.curve.derivative_at(mid + x * step / 2.0).1.length())
+                .sum::<f64>()
+                * step
+                / 2.0
+        })
+        .sum()
 }
 
 /// How rounds meet at the corners where three of them end.
@@ -1631,6 +1838,9 @@ struct Meeting<'a> {
     /// The edges that have a size of their own, each with it: at a
     /// corner they grow or shrink to the largest of the three.
     sizes: &'a [(usize, f64)],
+    /// The edges whose round grows or shrinks along them, each with its
+    /// size at its start and at its end ([`blend_varying`]).
+    laws: &'a [(usize, f64, f64)],
 }
 
 /// As [`blend_with`], with how the rounds meet at their corners.
@@ -1644,8 +1854,29 @@ fn blend_back(
     meeting: &Meeting<'_>,
 ) -> anyhow::Result<Solid> {
     let (setback, sizes) = (meeting.setback, meeting.sizes);
-    // Each edge's own shape: `shape`, at its own size where it has one.
+    // Each edge's own shape: `shape`, at its own size where it has one,
+    // or growing from one size to another where it has those.
     let own = |edge: usize| -> Shape {
+        if let (
+            Some(&(_, from, to)),
+            Shape::Fillet {
+                by,
+                section,
+                rho,
+                second,
+                ..
+            },
+        ) = (meeting.laws.iter().find(|l| l.0 == edge), *shape)
+        {
+            return Shape::Fillet {
+                by,
+                size: from,
+                until: (from != to).then_some(to),
+                section,
+                rho,
+                second,
+            };
+        }
         match (sizes.iter().find(|s| s.0 == edge), *shape) {
             (
                 Some(&(_, size)),
