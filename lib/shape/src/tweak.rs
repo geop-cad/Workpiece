@@ -2,9 +2,12 @@
 //! every vertex, edge and face stays what it is between the same
 //! neighbours, and only where they are changes — the corners to where
 //! the moved surfaces meet, the edges to the lines and circles between
-//! them. Nothing is combined. For the bodies this is so of: faces whose
-//! edges are straight or run around circles, none of them lost or
-//! turned around by the move, and none brought to where another is.
+//! them; a face that stays runs on along its own surface to meet one
+//! that moves (or is cut back), and an edge between two that stay runs
+//! on along its own curve. Nothing is combined. For the bodies this is
+//! so of: faces whose moved edges are straight or run around circles,
+//! none of them lost or turned around by the move, and none brought to
+//! where another is.
 //! What is made is checked for all of that; whatever is not so is left
 //! to the slabs and the booleans of [`crate::thick`].
 
@@ -214,17 +217,19 @@ fn cross(a: [Point2; 2], b: [Point2; 2]) -> bool {
 }
 
 /// The loops of `face` as lines from point to point in its (u, v), each
-/// step a few; and the area each loop goes around, with its sign.
+/// step a few (a loop of few steps, as many as it takes for a circle
+/// to be near its lines); and the area each loop goes around, with its
+/// sign.
 fn outline(solid: &Solid, face: &Face) -> (Vec<Vec<Point2>>, Vec<f64>) {
-    const PIECES: usize = 6;
     let mut loops = Vec::new();
     let mut areas = Vec::new();
     for lp in &face.loops {
+        let pieces = 6.max(48usize.div_ceil(lp.len().max(1)));
         let mut points = Vec::new();
         for step in lp {
             let (a, b) = solid.span(step);
-            for i in 0..PIECES {
-                points.push(step.pcurve.point_at(a + (b - a) * i as f64 / PIECES as f64));
+            for i in 0..pieces {
+                points.push(step.pcurve.point_at(a + (b - a) * i as f64 / pieces as f64));
             }
         }
         let n = points.len();
@@ -239,6 +244,13 @@ fn outline(solid: &Solid, face: &Face) -> (Vec<Vec<Point2>>, Vec<f64>) {
 
 /// Whether the outlines of a face cross themselves or each other.
 fn tangled(loops: &[Vec<Point2>]) -> bool {
+    !crossings(loops).is_empty()
+}
+
+/// Where the outlines of a face cross themselves or each other: the
+/// pairs of stretches that do, each as its loop and where in it.
+fn crossings(loops: &[Vec<Point2>]) -> Vec<[(usize, usize); 2]> {
+    let mut found = Vec::new();
     let mut all: Vec<([Point2; 2], usize, usize)> = Vec::new();
     for (l, points) in loops.iter().enumerate() {
         let n = points.len();
@@ -256,11 +268,11 @@ fn tangled(loops: &[Vec<Point2>]) -> bool {
                 }
             }
             if cross(*a, *b) {
-                return true;
+                found.push([(*la, *ia), (*lb, *ib)]);
             }
         }
     }
-    false
+    found
 }
 
 /// Whether `p` is within the outline `around`.
@@ -579,6 +591,187 @@ fn remapped(pcurve: &Curve2, maps: &[(f64, f64); 2]) -> Option<Arc<Curve2>> {
     .map(Arc::new)
 }
 
+/// The side of the (u, v) of `surface` that `step` (over `range`) runs
+/// along, if it runs along one, and the surface bends across it: which
+/// parameter is constant there (v, for `true`) and whether at its low
+/// end. `None` for a step within the surface, or along a side the
+/// surface goes straight across from (that is run on as it is).
+fn side_of(surface: &NurbsSurface, step: &Use, range: (f64, f64)) -> Option<(bool, bool)> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let (p, q) = surface.degrees();
+    let (nu, nv) = surface.counts();
+    let (a, b) = range;
+    let at = [0.0, 0.5, 1.0].map(|k| step.pcurve.point_at(a + (b - a) * k));
+    let near = |x: f64, to: f64, span: f64| (x - to).abs() <= span * 1e-9;
+    let sides = [
+        (true, true, at.iter().all(|uv| near(uv.y, v0, v1 - v0))),
+        (true, false, at.iter().all(|uv| near(uv.y, v1, v1 - v0))),
+        (false, true, at.iter().all(|uv| near(uv.x, u0, u1 - u0))),
+        (false, false, at.iter().all(|uv| near(uv.x, u1, u1 - u0))),
+    ];
+    let (v, low, _) = sides.into_iter().find(|x| x.2)?;
+    let straight = if v {
+        q == 1 && nv == 2
+    } else {
+        p == 1 && nu == 2
+    };
+    (!straight).then_some((v, low))
+}
+
+/// Past the low end of `knots` (or, without `low`, the high end) by as
+/// much again as the piece there spans: as far as a NURBS can be run on
+/// as it itself goes and keep its weights more than nothing (an arc's
+/// piece of less than a third of a turn can).
+fn past_end(knots: &[f64], low: bool) -> f64 {
+    let (first, last) = (knots[0], knots[knots.len() - 1]);
+    if low {
+        let next = knots.iter().find(|k| **k > first).copied().unwrap_or(last);
+        first - (next - first)
+    } else {
+        let before = knots
+            .iter()
+            .rev()
+            .find(|k| **k < last)
+            .copied()
+            .unwrap_or(first);
+        last + (last - before)
+    }
+}
+
+/// `curve` run on past the low end of its parameters (or, without
+/// `low`, the high end) to `to`, as it itself goes on: a circle around.
+fn run_on_curve(curve: &Curve3, low: bool, to: f64) -> Option<Curve3> {
+    let row: Vec<[f64; 4]> = curve
+        .control_points()
+        .iter()
+        .zip(curve.weights())
+        .map(|(p, w)| [p.x * w, p.y * w, p.z * w, *w])
+        .collect();
+    let (mut knots, mut row, to) = if low {
+        let knots = curve.knots().iter().rev().map(|k| -k).collect::<Vec<_>>();
+        (knots, row.into_iter().rev().collect::<Vec<_>>(), -to)
+    } else {
+        (curve.knots().to_vec(), row, to)
+    };
+    let (longer, out) = crate::thick::run_out(curve.degree(), &knots, &row, to);
+    (knots, row) = (longer, out);
+    if low {
+        knots = knots.iter().rev().map(|k| -k).collect();
+        row.reverse();
+    }
+    let (points, weights) = row
+        .iter()
+        .map(|h| (Point3::new(h[0], h[1], h[2]) / h[3], h[3]))
+        .unzip();
+    Curve3::new(curve.degree(), knots, points, Some(weights)).ok()
+}
+
+/// `curve`, an edge's over `range`, with its ends moved along it to
+/// `na` and `nb` (run on past its own ends as it goes, if they are out
+/// there): the curve and the edge's range on it. `None` if they are
+/// not both on it, or would come in the other order.
+fn slid(
+    curve: &Curve3,
+    range: (f64, f64),
+    na: Point3,
+    nb: Point3,
+    within: f64,
+) -> Option<(Curve3, (f64, f64))> {
+    let (d0, d1) = curve.domain();
+    let low = run_on_curve(curve, true, past_end(curve.knots(), true))?;
+    let wider = run_on_curve(&low, false, past_end(curve.knots(), false))?;
+    let nearest = |p: Point3, to: f64| {
+        let found = workpiece_boolean::geometry::on_curve(&wider, wider.domain(), p, within);
+        found
+            .into_iter()
+            .min_by(|x, y| (x - to).abs().total_cmp(&(y - to).abs()))
+    };
+    let (ta, tb) = (nearest(na, range.0)?, nearest(nb, range.1)?);
+    if ta >= tb {
+        return None;
+    }
+    let mut made = curve.clone();
+    if ta < d0 {
+        made = run_on_curve(&made, true, ta)?;
+    }
+    if tb > d1 {
+        made = run_on_curve(&made, false, tb)?;
+    }
+    Some((made, (ta, tb)))
+}
+
+/// What each face of `body` (on `surfaces`) is within, as points it is
+/// in the hull of: its edges' control points, and a face that bends both
+/// ways all of its surface's; with the corners it has and, if it is
+/// flat, the way it faces.
+#[allow(clippy::type_complexity)]
+fn hulls(
+    body: &Solid,
+    surfaces: &[Arc<NurbsSurface>],
+    tol: f64,
+) -> Option<(Vec<Vec<Point3>>, Vec<Vec<usize>>, Vec<Option<Point3>>)> {
+    let nf = body.faces.len();
+    let mut hulls: Vec<Vec<Point3>> = Vec::with_capacity(nf);
+    let mut corners: Vec<Vec<usize>> = Vec::with_capacity(nf);
+    let mut ways: Vec<Option<Point3>> = Vec::with_capacity(nf);
+    for (f, face) in body.faces.iter().enumerate() {
+        let mut hull = Vec::new();
+        let mut own = Vec::new();
+        for step in face.loops.iter().flatten() {
+            match step.walk {
+                Walk::Edge { edge, .. } => {
+                    // (Of its curve, the piece that is the edge.)
+                    let it = &body.edges[edge];
+                    let piece = it.curve.trimmed(it.range.0, it.range.1).ok()?;
+                    hull.extend(piece.control_points().iter().copied());
+                    own.extend(it.ends);
+                }
+                Walk::Pole { vertex, .. } => own.push(vertex),
+            }
+        }
+        // (A face that bends both ways reaches past its edges: as far
+        // as its whole surface, at most.)
+        let s = &surfaces[f];
+        let (p, q) = s.degrees();
+        let way = flat_way(s, tol);
+        if p > 1 && q > 1 && way.is_none() {
+            hull.extend(s.control_points().iter().copied());
+        }
+        own.sort_unstable();
+        own.dedup();
+        hulls.push(hull);
+        corners.push(own);
+        ways.push(way);
+    }
+    Some((hulls, corners, ways))
+}
+
+/// Whether faces `f` and `g`, within `hulls`, are apart along some way:
+/// one of the axes, straight off one of them that is flat (`ways`), or
+/// from the middle of one to the other's.
+fn apart(hulls: &[Vec<Point3>], ways: &[Option<Point3>], f: usize, g: usize, tol: f64) -> bool {
+    let reach = |hull: &[Point3], way: Point3| {
+        hull.iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p.dot(way)), hi.max(p.dot(way)))
+            })
+    };
+    let middle = |hull: &[Point3]| hull.iter().sum::<Point3>() / hull.len().max(1) as f64;
+    let between = (middle(&hulls[g]) - middle(&hulls[f])).try_normalize();
+    let along = [
+        Some(Point3::X),
+        Some(Point3::Y),
+        Some(Point3::Z),
+        ways[f],
+        ways[g],
+        between,
+    ];
+    along.into_iter().flatten().any(|way| {
+        let (a, b) = (reach(&hulls[f], way), reach(&hulls[g], way));
+        a.0 - b.1 > tol || b.0 - a.1 > tol
+    })
+}
+
 /// `solid` with every face `f` moved `off[f]` along its normal out of
 /// the body (into it, for less than nothing; not at all, for nothing)
 /// and made up as before: `None` if it is not a body this is so of.
@@ -631,6 +824,39 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
         let by = if face.outward { off[f] } else { -off[f] };
         surfaces.push(Arc::new(moved_off(&face.surface, by, tol)?));
     }
+    // A surface that stays, beside one that moves, along a side of its
+    // (u, v) it bends across (a ball's face along the flat it is cut
+    // by), is run on past that side as it itself goes on — around the
+    // ball — for the corners to be looked for on; how far is settled
+    // once they are found. (One that goes straight across is run on
+    // below, as far as they are.)
+    let kept = surfaces.clone();
+    let mut sides: Vec<Vec<(bool, bool)>> = vec![Vec::new(); nf];
+    for (f, face) in solid.faces.iter().enumerate() {
+        if changed(f) {
+            continue;
+        }
+        for step in face.loops.iter().flatten() {
+            let Walk::Edge { edge, .. } = step.walk else {
+                continue;
+            };
+            if !beside[edge].iter().any(|g| *g != f && changed(*g)) {
+                continue;
+            }
+            if let Some(side) = side_of(&surfaces[f], step, solid.edges[edge].range)
+                && !sides[f].contains(&side)
+            {
+                sides[f].push(side);
+            }
+        }
+        for &(v, low) in &sides[f] {
+            let s = &surfaces[f];
+            let (ku, kv) = s.knots();
+            let knots = if v { kv } else { ku };
+            let to = past_end(knots, low);
+            surfaces[f] = Arc::new(crate::thick::run_on_surface(s, v, low, to).ok()?);
+        }
+    }
     // The vertices: where the surfaces around each now meet — from
     // where it was, the least way that brings it onto them all. (A
     // surface is asked as far as it reaches; past a side it goes
@@ -674,6 +900,40 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
     let mut out = solid.clone();
     for (vertex, point) in out.vertices.iter_mut().zip(&points) {
         vertex.point = *point;
+    }
+    // (Each surface run on above only as far as its corners now are.)
+    for f in 0..nf {
+        if sides[f].is_empty() {
+            continue;
+        }
+        let ((u0, u1), (v0, v1)) = kept[f].domain();
+        let mut lo = Point2::new(u0, v0);
+        let mut hi = Point2::new(u1, v1);
+        for (v, faces) in around.iter().enumerate() {
+            if let Some((_, guess)) = faces.iter().find(|x| x.0 == f)
+                && moved[v]
+            {
+                let (uv, _) = workpiece_boolean::geometry::foot(&surfaces[f], points[v], *guess);
+                lo = lo.min(uv);
+                hi = hi.max(uv);
+            }
+        }
+        let mut s = kept[f].as_ref().clone();
+        for &(v, low) in &sides[f] {
+            let (a, b, past) = match (v, low) {
+                (false, true) => (u0, u1, lo.x),
+                (false, false) => (u0, u1, hi.x),
+                (true, true) => (v0, v1, lo.y),
+                (true, false) => (v0, v1, hi.y),
+            };
+            let margin = (b - a) * 1e-6;
+            if low && past < a - margin * 1e-3 {
+                s = crate::thick::run_on_surface(&s, v, true, past - margin).ok()?;
+            } else if !low && past > b + margin * 1e-3 {
+                s = crate::thick::run_on_surface(&s, v, false, past + margin).ok()?;
+            }
+        }
+        surfaces[f] = Arc::new(s);
     }
     // A surface its corners have left runs on to them, where it goes
     // straight on: its curves in (u, v) with it.
@@ -741,6 +1001,18 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
         let (a, b) = (edge.point(edge.range.0), edge.point(edge.range.1));
         let (na, nb) = (points[va], points[vb]);
         let d = b - a;
+        // Between two faces that stay, an edge stays on its curve, run
+        // on (or cut back) along it to where its ends are now.
+        let curved = edge.curve.degree() > 1 || edge.curve.is_rational();
+        if curved && va != vb && !beside[e].iter().any(|f| changed(*f)) {
+            let (curve, range) = slid(&edge.curve, edge.range, na, nb, tol)?;
+            if range.1 - range.0 <= (edge.range.1 - edge.range.0) * 1e-9 {
+                return None;
+            }
+            out.edges[e].curve = Arc::new(curve);
+            out.edges[e].range = range;
+            continue;
+        }
         let straight = va != vb
             && d.length() > tol
             && edge
@@ -798,16 +1070,24 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 touched[f] = true;
                 let it = &out.edges[edge];
                 let (t0, t1) = it.range;
+                if t1 <= t0 {
+                    return None;
+                }
+                let lies = |made: &Curve2| {
+                    (0..=8).all(|i| {
+                        let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
+                        let uv = made.point_at(t);
+                        let off = surface.point_at(uv.x, uv.y).distance(it.point(t));
+                        !off.is_nan() && off <= tol
+                    })
+                };
+                let old = &step.pcurve;
                 let made = match &flat {
-                    Some(flat) => flat.curve(&it.curve)?,
+                    Some(flat) => Some(flat.curve(&it.curve)?),
                     None => {
-                        let old = &step.pcurve;
                         let plain = old.degree() == 1
                             && old.control_points().len() == 2
                             && old.weights().iter().all(|w| *w == 1.0);
-                        if !plain || t1 <= t0 {
-                            return None;
-                        }
                         // (Where the surface comes to a point, the
                         // point is wherever the line was.)
                         let foot = |t: f64| {
@@ -828,24 +1108,45 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                                 },
                             )
                         };
-                        let (ua, ub) = (foot(t0), foot(t1));
-                        let slope = (ub - ua) / (t1 - t0);
-                        let (k0, k1) = old.domain();
-                        let line = |t: f64| ua + slope * (t - t0);
-                        Arc::new(
-                            Curve2::new(1, vec![k0, k0, k1, k1], vec![line(k0), line(k1)], None)
-                                .ok()?,
-                        )
+                        plain
+                            .then(|| {
+                                let (ua, ub) = (foot(t0), foot(t1));
+                                let slope = (ub - ua) / (t1 - t0);
+                                let (k0, k1) = old.domain();
+                                let (k0, k1) = (k0.min(t0), k1.max(t1));
+                                let line = |t: f64| ua + slope * (t - t0);
+                                let points = vec![line(k0), line(k1)];
+                                Curve2::new(1, vec![k0, k0, k1, k1], points, None).ok()
+                            })
+                            .flatten()
+                            .map(Arc::new)
                     }
                 };
-                for i in 0..=8 {
-                    let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
-                    let uv = made.point_at(t);
-                    let off = surface.point_at(uv.x, uv.y).distance(it.point(t));
-                    if off.is_nan() || off > tol {
-                        return None;
+                // Else what lies under the edge, fitted.
+                let made = match made {
+                    Some(made) if lies(&made) => made,
+                    _ => {
+                        let (was, _) = solid.edges[edge].range;
+                        let seed = workpiece_boolean::geometry::foot(
+                            surface,
+                            it.point(t0),
+                            old.point_at(was),
+                        )
+                        .0;
+                        let (fitted, _) = workpiece_boolean::geometry::pcurve(
+                            surface,
+                            &it.curve,
+                            (t0, t1),
+                            (t0, seed),
+                            tol * 0.1,
+                        )?;
+                        let fitted = Arc::new(fitted);
+                        if !lies(&fitted) {
+                            return None;
+                        }
+                        fitted
                     }
-                }
+                };
                 out.faces[f].loops[l][s].pcurve = made;
             }
         }
@@ -881,7 +1182,10 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 return None;
             }
         }
-        if tangled(&now) {
+        // (Outlines that touch, as a body's that touches itself does,
+        // may be seen to cross there already: nowhere else.)
+        let before = crossings(&was);
+        if crossings(&now).iter().any(|x| !before.contains(x)) {
             return None;
         }
         // (And each still within, or without, the others it was.)
@@ -895,65 +1199,17 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
     }
     // No face brought to where another is that it has no corner in
     // common with: there is a way along which the two are apart — one
-    // of the axes, or straight off one of them that is flat.
-    let mut hulls: Vec<Vec<Point3>> = Vec::with_capacity(nf);
-    let mut corners: Vec<Vec<usize>> = Vec::with_capacity(nf);
-    let mut ways: Vec<Option<Point3>> = Vec::with_capacity(nf);
-    for (f, face) in out.faces.iter().enumerate() {
-        let mut hull = Vec::new();
-        let mut own = Vec::new();
-        for step in face.loops.iter().flatten() {
-            match step.walk {
-                Walk::Edge { edge, .. } => {
-                    // (Of its curve, the piece that is the edge.)
-                    let it = &out.edges[edge];
-                    let piece = it.curve.trimmed(it.range.0, it.range.1).ok()?;
-                    hull.extend(piece.control_points().iter().copied());
-                    own.extend(it.ends);
-                }
-                Walk::Pole { vertex, .. } => own.push(vertex),
-            }
-        }
-        // (A face that bends both ways reaches past its edges: as far
-        // as its whole surface, at most.)
-        let s = &surfaces[f];
-        let (p, q) = s.degrees();
-        let way = flat_way(s, tol);
-        if p > 1 && q > 1 && way.is_none() {
-            hull.extend(s.control_points().iter().copied());
-        }
-        own.sort_unstable();
-        own.dedup();
-        hulls.push(hull);
-        corners.push(own);
-        ways.push(way);
-    }
-    let reach = |hull: &[Point3], way: Point3| {
-        hull.iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p.dot(way)), hi.max(p.dot(way)))
-            })
-    };
+    // of the axes, or straight off one of them that is flat. (Of two
+    // that could not be told apart so before, nothing is said.)
+    let was: Vec<Arc<NurbsSurface>> = solid.faces.iter().map(|f| f.surface.clone()).collect();
+    let (hulls_were, _, ways_were) = hulls(solid, &was, tol)?;
+    let (hulls, corners, ways) = hulls(&out, &surfaces, tol)?;
     for f in 0..nf {
         for g in f + 1..nf {
             if !(touched[f] || touched[g]) || corners[f].iter().any(|v| corners[g].contains(v)) {
                 continue;
             }
-            let middle = |hull: &[Point3]| hull.iter().sum::<Point3>() / hull.len().max(1) as f64;
-            let between = (middle(&hulls[g]) - middle(&hulls[f])).try_normalize();
-            let along = [
-                Some(Point3::X),
-                Some(Point3::Y),
-                Some(Point3::Z),
-                ways[f],
-                ways[g],
-                between,
-            ];
-            let apart = along.into_iter().flatten().any(|way| {
-                let (a, b) = (reach(&hulls[f], way), reach(&hulls[g], way));
-                a.0 - b.1 > tol || b.0 - a.1 > tol
-            });
-            if !apart {
+            if apart(&hulls_were, &ways_were, f, g, tol) && !apart(&hulls, &ways, f, g, tol) {
                 return None;
             }
         }

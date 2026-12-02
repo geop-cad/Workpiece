@@ -1916,6 +1916,189 @@ fn a_round_given_sizes_along_its_edge_grows_evenly_between_them() -> anyhow::Res
     Ok(())
 }
 
+/// The face of `solid` that `p` lies on.
+fn face_at(solid: &Solid, p: Point3) -> usize {
+    (0..solid.faces.len())
+        .find(|&f| workpiece_boolean::lies_on(solid, f, p, 1e-9))
+        .expect("a face there")
+}
+
+/// Whether `solid`, written out, passes the kernel's own checker.
+fn sound(solid: &Solid) -> bool {
+    let mut topo = workpiece_core::world::topo::Topo::new();
+    workpiece_boolean::write(&mut topo, solid, "made").is_ok() && topo.validate().is_ok()
+}
+
+#[test]
+fn a_frustums_top_offset_runs_its_side_on_along_the_cone() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    // A frustum from radius 25 at z = 0 to 10 at z = 50 (the stress
+    // corpus's S9211): its top moved 8 out, or 8 in, the side runs on
+    // along the cone to it (or is cut back along it), narrowing as it
+    // rises: no straight-sided slab on top.
+    let frustum = turned(
+        "frustum",
+        (0.0, 0.0),
+        &[
+            ((25.0, 0.0), None),
+            ((10.0, 50.0), None),
+            ((0.0, 50.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let top = face_at(&frustum, Point3::new(0.0, 0.0, 50.0));
+    let cone = |h: f64| {
+        let r = 25.0 - 15.0 * h / 50.0;
+        PI * h / 3.0 * (625.0 + 25.0 * r + r * r)
+    };
+    for d in [8.0, -8.0] {
+        let made = crate::thick::faces_offset(&frustum, &[top], d)?;
+        assert!(sound(&made));
+        assert_eq!(made.faces.len(), frustum.faces.len());
+        let volume = measure(&made).volume;
+        assert!(near(volume, cone(50.0 + d), 1e10), "{d}: {volume}");
+    }
+    assert!(near(cone(58.0), 53_009.223_8, 1e9));
+    // Upside down, wide at the top: its top moved in, the side is cut
+    // back along the cone, under the old top.
+    let flared = turned(
+        "flared",
+        (0.0, 0.0),
+        &[
+            ((10.0, 0.0), None),
+            ((25.0, 50.0), None),
+            ((0.0, 50.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let top = face_at(&flared, Point3::new(0.0, 0.0, 50.0));
+    let made = crate::thick::faces_offset(&flared, &[top], -8.0)?;
+    assert!(sound(&made));
+    let r = 10.0 + 15.0 * 42.0 / 50.0;
+    let volume = measure(&made).volume;
+    assert!(
+        near(volume, PI * 42.0 / 3.0 * (100.0 + 10.0 * r + r * r), 1e10),
+        "{volume}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_cut_balls_flat_offset_runs_the_ball_on_to_it() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    // A ball of radius 10 cut flat at z = 5: its flat moved 2 out, or 2
+    // in, the ball's face runs on around the ball to it (or is cut back).
+    let ball = turned(
+        "ball",
+        (0.0, -10.0),
+        &[
+            ((75f64.sqrt(), 5.0), Some((0.0, 0.0))),
+            ((0.0, 5.0), None),
+            ((0.0, -10.0), None),
+        ],
+    )?;
+    let top = face_at(&ball, Point3::new(0.0, 0.0, 5.0));
+    let below = |c: f64| {
+        let h = 10.0 + c;
+        PI * h * h * (30.0 - h) / 3.0
+    };
+    for d in [2.0, -2.0] {
+        let made = crate::thick::faces_offset(&ball, &[top], d)?;
+        assert!(sound(&made));
+        let volume = measure(&made).volume;
+        assert!(near(volume, below(5.0 + d), 1e9), "{d}: {volume}");
+    }
+    // Moved 6 out, past the top of the ball, the ball's face cannot run
+    // on to it: refused, not a straight-sided slab put on.
+    assert!(crate::thick::faces_offset(&ball, &[top], 6.0).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_halved_torus_flat_offset_runs_the_torus_on_to_it() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    // The upper half of a torus (radius 30 about the axis, 8 around):
+    // its flat moved 3.2 out (down) or in (up), the torus runs on around
+    // its tube to it (or is cut back). The section left is the tube's
+    // disk beyond the line 3.2 below (or above) its centre, the same
+    // way about the centre: by Pappus, its area and the length of its
+    // arc, carried around at radius 30.
+    let torus = turned(
+        "torus",
+        (22.0, 0.0),
+        &[((38.0, 0.0), None), ((22.0, 0.0), Some((30.0, 0.0)))],
+    )?;
+    let bottom = face_at(&torus, Point3::new(30.0, 0.0, 0.0));
+    let (r, h): (f64, f64) = (8.0, 3.2);
+    let half = (r * r - h * h).sqrt();
+    let beyond = r * r * libm::acos(h / r) - h * half;
+    let around = 2.0 * PI * 30.0;
+    // (The flat: the ring between 30 less and 30 more than half the chord.)
+    let flat = PI * ((30.0 + half).powi(2) - (30.0 - half).powi(2));
+    for d in [h, -h] {
+        let made = crate::thick::faces_offset(&torus, &[bottom], d)?;
+        assert!(sound(&made));
+        assert_eq!(made.faces.len(), torus.faces.len());
+        // (The arc's angle: it, too, is about the centre's 30 out.)
+        let ends = if d > 0.0 {
+            libm::asin(h / r)
+        } else {
+            -libm::asin(h / r)
+        };
+        let angle = PI + 2.0 * ends;
+        let section = if d > 0.0 { PI * r * r - beyond } else { beyond };
+        let m = measure(&made);
+        assert!(
+            near(m.area, r * angle * around + flat, 1e9),
+            "{d}: {}",
+            m.area
+        );
+        // (The volume, measured over the torus's longer last piece, is
+        // as near as a part in ten million.)
+        assert!(near(m.volume, section * around, 1e7), "{d}: {}", m.volume);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_cone_drafted_shut_within_its_side_is_refused() -> anyhow::Result<()> {
+    // A long frustum from radius 3 at z = 0 to a half at z = 1000 (the
+    // stress corpus's draft that closes): drafted 3° more about z = 0
+    // for a pull up its axis, its side would close to a point at about
+    // z = 54.6, short of its top. What is past that is no body's.
+    let long = turned(
+        "long",
+        (0.0, 0.0),
+        &[
+            ((3.0, 0.0), None),
+            ((0.5, 1000.0), None),
+            ((0.0, 1000.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let side = face_at(&long, Point3::new(1.75, 0.0, 500.0));
+    let lean = 3.0_f64.to_radians();
+    let made = crate::thick::drafted(&long, &[side], Point3::Z, Point3::ZERO, lean, false);
+    let err = made.expect_err("refused");
+    assert!(format!("{err:#}").contains("close"), "{err:#}");
+    // Short of that, as one 50 high, it leans and stays one body.
+    let short = turned(
+        "short",
+        (0.0, 0.0),
+        &[
+            ((3.0, 0.0), None),
+            ((2.875, 50.0), None),
+            ((0.0, 50.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?;
+    let side = face_at(&short, Point3::new(2.9375, 0.0, 25.0));
+    let made = crate::thick::drafted(&short, &[side], Point3::Z, Point3::ZERO, lean, false)?;
+    assert!(sound(&made));
+    assert!(measure(&made).volume < measure(&short).volume);
+    Ok(())
+}
+
 /// A cone (top radius `top`) or, with `top` its radius, a cylinder,
 /// made as an editor makes it: standing on `at`, `height` high along z.
 fn standing(id: &str, at: Point3, radius: f64, top: f64, height: f64) -> anyhow::Result<Solid> {
@@ -1944,12 +2127,13 @@ fn standing(id: &str, at: Point3, radius: f64, top: f64, height: f64) -> anyhow:
 }
 
 #[test]
-fn a_face_raised_beside_a_hole_a_millionth_from_its_rim_stays_sound() -> anyhow::Result<()> {
+fn a_slab_told_apart_more_coarsely_than_a_wall_is_thick_joins_it_soundly() -> anyhow::Result<()> {
     use std::f64::consts::PI;
     use workpiece_boolean::{Op, combine};
     // A cone 2000 high, radius 1000 at its foot and 400 at its top, and
-    // down into its top a hole of radius 48 and depth 400 whose side
-    // comes within a millionth of the top's rim.
+    // down into its top a hole of radius 48 whose side comes within a
+    // millionth of the top's rim: a wall that thin where they come
+    // closest.
     let cone = standing("cone", Point3::ZERO, 1000.0, 400.0, 2000.0)?;
     let rod = standing(
         "rod",
@@ -1960,25 +2144,19 @@ fn a_face_raised_beside_a_hole_a_millionth_from_its_rim_stays_sound() -> anyhow:
     )?;
     let solid = combine(Op::Cut, &cone, &rod)?.solid;
     assert_eq!(faults(&solid), Vec::<String>::new());
-    let top = (0..solid.faces.len())
-        .find(|&f| {
-            let mut steps = solid.faces[f].loops.iter().flatten();
-            steps.all(|step| {
-                let uv = solid.start(step);
-                (solid.faces[f].surface.point_at(uv.x, uv.y).z - 2000.0).abs() < 1e-9
-            })
-        })
-        .expect("a top");
-    // Raised by 320: the slab on it is told apart only to a few
-    // millionths, wider than the wall between hole and rim. What the
-    // two make has its rim and the hole's as one corner, not a sliver
-    // of an edge between corners closer than their tolerances.
-    let raised = crate::thick::faces_offset(&solid, &[top], 320.0)?;
-    assert_eq!(faults(&raised), Vec::<String>::new());
+    let top = face_at(&solid, Point3::new(0.0, 0.0, 2000.0));
+    // The top's own slab, 320 high: told apart to a billionth of the
+    // cone's size, a few millionths, more coarsely than the wall is
+    // thick. Joined to the cone, its rim and the hole's, which it meets
+    // a millionth apart, are one corner where they come closest — not
+    // the ends of an edge a millionth long whose tolerances overlap.
+    let slab = crate::thick::slab(&solid, top, 320.0, "slab")?;
+    let made = combine(Op::Union, &solid, &slab)?.solid;
+    assert_eq!(faults(&made), Vec::<String>::new());
     let frustum = PI * 2000.0 / 3.0 * (1000.0 * 1000.0 + 1000.0 * 400.0 + 400.0 * 400.0);
     let hole = PI * 48.0 * 48.0;
     let exact = frustum - hole * 400.0 + (PI * 400.0 * 400.0 - hole) * 320.0;
-    let volume = measure(&raised).volume;
+    let volume = measure(&made).volume;
     assert!((volume / exact - 1.0).abs() < 1e-9, "{volume} {exact}");
     Ok(())
 }
