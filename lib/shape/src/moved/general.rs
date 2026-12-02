@@ -64,11 +64,7 @@ use super::{Motion, Twist, flat, pinched, reach, sides_of, spans};
 pub(super) fn passed(start: &Solid, motion: &Motion, id: &str) -> anyhow::Result<Solid> {
     let size = reach(start, motion);
     if !start.faces.iter().all(|f| flat(&f.surface, size * 1e-9)) {
-        bail!(
-            "only a solid of flat faces is swept so far under a motion that moves its contour \
-             across it (a tumble, a roll): the contour across a curved face is not yet followed \
-             from instant to instant"
-        );
+        return super::envelope::passed(start, motion, size, id);
     }
     by_faces(start, motion, size, id)
 }

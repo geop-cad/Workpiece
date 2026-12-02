@@ -225,7 +225,6 @@ pub(super) fn trimmed_steady(
 /// `smooth` edges (along which it runs on, tangent, into another: the
 /// sheet into the ends along the contour, a patch into the next) spare
 /// the two the search for crossings no edge reaches.
-#[allow(dead_code)] // (Its callers sweep their sheets some other way.)
 pub(super) fn trimmed(
     start: &Solid,
     motion: &Motion,

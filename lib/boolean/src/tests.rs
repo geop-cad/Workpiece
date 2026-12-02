@@ -212,6 +212,34 @@ fn blocks_side_by_side_become_one_block() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_vertex_reaches_the_ends_of_its_edges() -> anyhow::Result<()> {
+    let mut b = Bench::new();
+    // The second cube's corners where it meets the first a little off
+    // the ends of their edges (as a fitted sheet's may be), within the
+    // edges' tolerance but not their own: still the first's corners.
+    let first = b.cube("a", [0.0; 3], [2.0; 3]);
+    let second = b.cube("b", [2.0, 0.0, 0.0], [2.0; 3]);
+    let topo = &b.0.world.topo;
+    let mut second = read(topo, second)?;
+    for v in &mut second.vertices {
+        if v.point.x.abs() < 3.0 {
+            v.point += Point3::new(0.0, 4e-7, 3e-7);
+            v.tolerance = 1e-8;
+        }
+    }
+    for e in &mut second.edges {
+        e.tolerance = e.tolerance.max(1e-6);
+    }
+    let block = combine(Op::Union, &read(topo, first)?, &second)?.solid;
+    close(crate::measure(&block).volume, 16.0, 1e-6);
+    assert_eq!(
+        (block.faces.len(), block.edges.len(), block.vertices.len()),
+        (6, 12, 8)
+    );
+    Ok(())
+}
+
+#[test]
 fn blocks_are_sound_and_cut_as_blocks_do() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
     let block = |at: f64| {
