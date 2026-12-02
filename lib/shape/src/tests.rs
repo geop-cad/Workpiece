@@ -1790,3 +1790,34 @@ fn a_rod_zigzagging_back_across_its_first_slide_passes_through_all_three() -> an
     let path: Vec<Path> = corners.windows(2).map(|w| Path::Line(w[0], w[1])).collect();
     rod_passes(&moves, &path, (-1.0, 5.0))
 }
+
+#[test]
+fn a_ring_slid_flat_past_its_hole_fills_it() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed_trimmed};
+    use std::f64::consts::PI;
+    // A ring about the z axis (its tube of radius 2 about the circle of
+    // radius 6) slid along x by 15, farther than its hole is wide: its
+    // top and bottom circles sweep flat faces, each half of which the
+    // other half sweeps again, and where the ring stops the line along
+    // the slide its rim is tangent to only touches its side.
+    let ring = turned("ring", (8.0, 0.0), &[((8.0, 0.0), Some((6.0, 0.0)))])?;
+    let made = passed_trimmed(
+        &ring,
+        &Motion::Slide {
+            by: Point3::X * 15.0,
+        },
+        "swept",
+    )?;
+    let m = measure(&made);
+    let (big, r, l) = (6.0, 2.0, 15.0);
+    let volume = 2.0 * PI * r * big * big
+        + PI * PI * big * r * r
+        + 4.0 * PI * r * r * r / 3.0
+        + 2.0 * l * (2.0 * r * big + PI * r * r / 2.0);
+    let area = 2.0 * (PI * big * big + 2.0 * big * l)
+        + 2.0 * PI * r * (PI * big + 2.0 * r)
+        + 2.0 * PI * r * l;
+    assert!((m.volume / volume - 1.0).abs() < 1e-6, "{}", m.volume);
+    assert!((m.area / area - 1.0).abs() < 1e-6, "{}", m.area);
+    Ok(())
+}

@@ -643,10 +643,14 @@ fn a_sheet_that_crosses_itself_cuts_through_an_edge_it_shares() -> anyhow::Resul
     let (other, _) = crate::stitched(&[unit.part(&[2]), wall.part(&[4])], 1e-9)?;
     for everywhere in [false, true] {
         let [pieces, _] = crate::cut_apart(&top, &other, everywhere)?;
-        assert_eq!(pieces.faces.len(), 2);
-        for f in 0..2 {
-            let area = crate::face_area(&pieces, f);
-            assert!((area - 0.5).abs() < 1e-9, "{area}");
+        // (Cut by the other alone, the top falls into the same pieces.)
+        let alone = crate::cut_by(&top, &other, everywhere)?;
+        for pieces in [pieces, alone] {
+            assert_eq!(pieces.faces.len(), 2);
+            for f in 0..2 {
+                let area = crate::face_area(&pieces, f);
+                assert!((area - 0.5).abs() < 1e-9, "{area}");
+            }
         }
     }
     Ok(())

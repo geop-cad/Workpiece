@@ -743,14 +743,18 @@ fn number(solid: &mut Solid) {
 /// The faces of each of the two, cut into the pieces where the other's
 /// faces meet them, all kept: each a sheet of those pieces, which share
 /// the edges they are cut along with each other (and the other sheet
-/// has the same curves). What is in or out is not asked.
-pub(crate) fn pieces(fuse: &Fuse<'_>) -> Result<[Solid; 2], Refusal> {
+/// has the same curves). What is in or out is not asked. Not `both`,
+/// only the first's faces are cut: the second sheet is left empty.
+pub(crate) fn pieces(fuse: &Fuse<'_>, both: bool) -> Result<[Solid; 2], Refusal> {
     let mut out = [Solid::default(), Solid::default()];
     let mut vertex: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     let mut edge: BTreeMap<(usize, usize), usize> = BTreeMap::new();
     for fid in 0..fuse.works.len() {
         let work = &fuse.works[fid];
         let s = work.solid;
+        if s == 1 && !both {
+            continue;
+        }
         let face = &fuse.solids[s].faces[work.face];
         for (k, cell) in cells_of(fuse, fid)?.into_iter().enumerate() {
             let solid = &mut out[s];

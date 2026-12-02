@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, ensure};
 use workpiece_boolean::model::Face;
-use workpiece_boolean::{Holder, Solid, cut_apart};
+use workpiece_boolean::{Holder, Solid, cut_by};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::Curve3;
 
@@ -310,7 +310,7 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
             continue;
         }
         let (others, _) = workpiece_boolean::stitched(&others, size * SEWN)?;
-        let [pieces, _] = cut_apart(patch, &others, everywhere).map_err(|why| {
+        let pieces = cut_by(patch, &others, everywhere).map_err(|why| {
             anyhow::anyhow!("where the swept sheet crosses itself is not found: {why}")
         })?;
         cut.push(pieces);

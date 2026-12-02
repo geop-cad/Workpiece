@@ -341,6 +341,22 @@ fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
 /// are the long searches. That is for a caller that tells for itself
 /// whether a piece was left uncut.
 pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], Refusal> {
+    cut_up(a, b, everywhere, true)
+}
+
+/// The faces of `a` (a solid or sheet, which may cross itself) cut
+/// into pieces where those of `b` meet them, as [`cut_apart`] cuts
+/// them; `b`'s own faces are not cut up. Where the faces of `b` lie
+/// partly on one another, or a curve hangs into one of them that parts
+/// nothing of it, `b` need not be a sheet that can be cut apart itself:
+/// only where it meets `a` is asked.
+pub fn cut_by(a: &Solid, b: &Solid, everywhere: bool) -> Result<Solid, Refusal> {
+    let [pieces, _] = cut_up(a, b, everywhere, false)?;
+    Ok(pieces)
+}
+
+/// [`cut_apart`], the faces of `b` cut up too only if `both`.
+fn cut_up(a: &Solid, b: &Solid, everywhere: bool, both: bool) -> Result<[Solid; 2], Refusal> {
     let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
     let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -373,7 +389,7 @@ pub fn cut_apart(a: &Solid, b: &Solid, everywhere: bool) -> Result<[Solid; 2], R
         } else {
             fuse.walk_boundaries()?;
         }
-        crate::cells::pieces(&fuse)
+        crate::cells::pieces(&fuse, both)
     };
     let back = |[x, y]: [Solid; 2]| -> [Solid; 2] {
         [
@@ -1353,25 +1369,23 @@ impl<'a> Fuse<'a> {
                             })
                             .flatten()
                             .or_else(|| {
-                                // (Or, found where the face's surface
-                                // ends, an end of the edge a little
+                                // (Or an end of the edge a little
                                 // farther off that is a corner of the
                                 // face too, the edge in the surface all
-                                // the way there: where it left the face
-                                // is known no better than anywhere
-                                // along that stretch.)
+                                // the way there: found where the face's
+                                // surface ends, or where the edge only
+                                // touches it, flat to a high order (a
+                                // line along a ring's top, tangent to
+                                // its rim there): where it left or met
+                                // the face
+                                // is known no better than anywhere along
+                                // that stretch.)
                                 let surface = &self.solids[other].faces[f].surface;
-                                let ((u0, u1), (v0, v1)) = surface.domain();
-                                let rim = |x: f64, lo: f64, hi: f64| {
-                                    (x - lo).min(hi - x) <= (hi - lo) * 1e-9
-                                };
-                                let at_rim = rim(uv.x, u0, u1) || rim(uv.y, v0, v1);
                                 let ends =
                                     [(part.ends[0], part.range.0), (part.ends[1], part.range.1)];
                                 ends.into_iter()
                                     .filter(|&(w, _)| {
                                         grazing
-                                            && at_rim
                                             && boundary.contains(&w)
                                             && at.distance(self.verts[w].point) <= self.scale * 1e-4
                                     })
