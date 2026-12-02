@@ -2466,6 +2466,55 @@ fn split(
             }
             pieces.push(walk);
         }
+        // A piece bounded by curves across alone, which meet only one
+        // another inside the face (the inner half of a ring between two
+        // of its meridians and its top and bottom circles), has no
+        // stretch of edge to start from. Each curve across bounds a
+        // piece either side, walked along it one way and the other: one
+        // walked so far only the other way, between two ends inside the
+        // face, starts such a piece.
+        let mut walked: Vec<(usize, bool)> = pieces
+            .iter()
+            .flatten()
+            .filter_map(|bit| match *bit {
+                Bit::Across { crossing, reversed } => Some((crossing, reversed)),
+                Bit::Step { .. } => None,
+            })
+            .collect();
+        for &c in &mine {
+            let [a, b] = contour.crossings[c].ends;
+            if !ends[a].inside || !ends[b].inside {
+                continue;
+            }
+            for reversed in [false, true] {
+                if walked.contains(&(c, reversed)) || !walked.contains(&(c, !reversed)) {
+                    continue;
+                }
+                let mut walk = Vec::new();
+                let (mut crossing, mut way) = (c, reversed);
+                loop {
+                    walk.push(Bit::Across {
+                        crossing,
+                        reversed: way,
+                    });
+                    walked.push((crossing, way));
+                    let other = contour.crossings[crossing].ends[usize::from(!way)];
+                    ensure!(
+                        ends[other].inside && walk.len() <= 4 * contour.crossings.len(),
+                        "the contour cuts a face into pieces that do not close"
+                    );
+                    (crossing, way) = turned(other, (crossing, way))?;
+                    if (crossing, way) == (c, reversed) {
+                        break;
+                    }
+                    ensure!(
+                        !walked.contains(&(crossing, way)),
+                        "the contour cuts a face into pieces that do not close"
+                    );
+                }
+                pieces.push(walk);
+            }
+        }
         let is_flat = flat(&face.surface, size * 1e-9);
         ensure!(
             whole_loops.is_empty() || pieces.len() == 1 || !is_flat,

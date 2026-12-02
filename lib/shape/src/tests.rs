@@ -1821,3 +1821,29 @@ fn a_ring_slid_flat_past_its_hole_fills_it() -> anyhow::Result<()> {
     assert!((m.area / area - 1.0).abs() < 1e-6, "{}", m.area);
     Ok(())
 }
+
+#[test]
+fn a_ring_slid_flat_less_than_its_hole_leaves_a_lens() -> anyhow::Result<()> {
+    use crate::moved::{Motion, passed_trimmed};
+    // The ring above slid by 6, less than its hole is wide: the inner
+    // half of the ring where it stops (a piece of its face bounded by
+    // curves of the contour alone) walls the lens left of the hole, and
+    // the halves of its top circle sweep sheets that lie on each other
+    // near y = ±6. (The values: next.BREP and cad-kernel, to 4e-9.)
+    let ring = turned("ring", (8.0, 0.0), &[((8.0, 0.0), Some((6.0, 0.0)))])?;
+    let made = passed_trimmed(
+        &ring,
+        &Motion::Slide {
+            by: Point3::X * 6.0,
+        },
+        "swept",
+    )?;
+    let m = measure(&made);
+    assert!(
+        (m.volume / 1_031.876_234_895 - 1.0).abs() < 1e-6,
+        "{}",
+        m.volume
+    );
+    assert!((m.area / 748.657_817_72 - 1.0).abs() < 1e-6, "{}", m.area);
+    Ok(())
+}

@@ -321,8 +321,9 @@ fn cut_all(patches: &[Solid], size: f64, everywhere: bool) -> anyhow::Result<Vec
 /// Of the pieces of `patches`, those one side of which the solid never
 /// passes (`passed` says whether it does a point), and which are on
 /// what the motion sweeps where a patch says (`told`), each a sheet of
-/// its own. Refused if a piece is not wholly one or the other: asked at
-/// several places, it answers both ways.
+/// its own; of pieces that lie on one another, one. Refused if a piece
+/// is not wholly one or the other: asked at several places, it answers
+/// both ways.
 fn bounding(
     patches: &[Solid],
     told: &[Option<Past<'_>>],
@@ -357,7 +358,18 @@ fn bounding(
                         "a piece of the swept sheet is not cut where it crosses itself (near {p})"
                     )
                 })?;
-            if bounds == Some(true) {
+            // (Where two pieces of the contour sweep one sheet over part
+            // of each, their patches lie on each other there, and each
+            // is cut where the other's edges lie in it: of two pieces
+            // that lie on each other, one is kept.)
+            let again = || {
+                kept.iter().any(|k| {
+                    points
+                        .iter()
+                        .all(|(p, _)| workpiece_boolean::lies_on(k, 0, *p, size * SEWN))
+                })
+            };
+            if bounds == Some(true) && !again() {
                 kept.push(crate::surface::faces_of(patch, &[f]));
             }
         }
