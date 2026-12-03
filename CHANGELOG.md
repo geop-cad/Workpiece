@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Deleting a flat from a ball left it short of closed.
 - An assembly's section stays on while one of its parts or subassemblies is edited.
 - STEP export of a sphere whose pole lies on an edge of its face (a ball bored so its rims pass through its poles, a cylinder tangent inside a ball): the file gave the sphere its own axis, and readers following the face's loops through the pole read the wrong region. The sphere is now written with an axis whose poles are off the face's edges.
+- Offsetting a face beside a slanted or curved one (a cone's top, a ball's flat) stacked a straight-sided slab on it; the faces beside it now run on, or are cut back, along their own surfaces. Offsets that would change how the body is made up (a hole breaking through, a round tangent to the face) are refused.
+- Drafting a cone so its side closes to a point short of its far edge returned a broken body; it is refused. A draft's result is checked to be sound before it is returned.
+- Booleans could keep an edge, or two corners, closer together than their tolerances tell apart, beside walls a millionth thick; such results are merged at wider tolerances or refused. An edge left a hair off a face taken as one plane far from the origin is no longer reported off it.
+- Shells far from the origin, of long thin parts with small holes at the far end, ran for minutes: surface derivatives far from the origin lost precision and the offset fit never closed. Booleans now pass over patches whose boxes do not meet, and a closed shell is not built twice.
 
 ## [0.1.0] - 2026-11-29
 
