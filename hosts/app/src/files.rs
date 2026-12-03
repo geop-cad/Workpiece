@@ -184,6 +184,13 @@ fn settings_from(text: Option<&str>, key: &str) -> workpiece_ui::model::Settings
     {
         settings.sketch_section = on;
     }
+    if let Some(on) = json
+        .as_ref()
+        .and_then(|j| j.get("turntable"))
+        .and_then(serde_json::Value::as_bool)
+    {
+        settings.turntable = on;
+    }
     if let Some(snaps) = json.as_ref().and_then(|j| j.get("snaps")) {
         use workpiece_core::handles::SnapKind;
         let on = |v: Option<&serde_json::Value>, or: bool| {
@@ -230,6 +237,7 @@ fn settings_into(
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
     json["sketch_section"] = settings.sketch_section.into();
+    json["turntable"] = settings.turntable.into();
     let mut snaps = serde_json::json!({ "on": settings.snaps.on });
     for kind in workpiece_core::handles::SnapKind::ALL {
         snaps[kind.label()] = settings.snaps.has(kind).into();
@@ -588,8 +596,12 @@ mod tests {
         here.snaps = here
             .snaps
             .with(workpiece_core::handles::SnapKind::Grid, false);
+        // (And how the view turns.)
+        assert!(!here.turntable);
+        here.turntable = true;
         let text = settings_into(None, "/a", &here)?;
         assert_eq!(settings_from(Some(&text), "/a").snaps, here.snaps);
+        assert!(settings_from(Some(&text), "/a").turntable);
         // Another workspace has its own; the first keeps its.
         let mut there = settings_from(Some(&text), "/b");
         assert!(there.recent.is_empty());

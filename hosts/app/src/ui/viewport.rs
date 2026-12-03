@@ -5,7 +5,9 @@
 //! * Moving the pointer hovers; a right or middle click (or Tab) cycles
 //!   the candidates under it; a left click confirms (with Ctrl or Shift,
 //!   adds to the selection); a left drag on a handle drags it.
-//! * A right or middle drag orbits, with Shift pans; the wheel zooms.
+//! * A right or middle drag orbits (like a trackball, or a turntable if
+//!   that is on: the toggle under the cube), with Shift pans; the wheel
+//!   zooms.
 //! * The right or middle button held still for a moment opens the menu
 //!   at the pointer; letting go over one of its items chooses it.
 
@@ -262,7 +264,8 @@ impl ViewportPanel {
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let dragging = response.dragged_by(egui::PointerButton::Primary);
         let over = pointer.is_some_and(|p| rect.contains(p))
-            && !cube_area(rect).contains(pointer.unwrap_or_default());
+            && !cube_area(rect).contains(pointer.unwrap_or_default())
+            && !view_buttons(rect, view).contains(pointer.unwrap_or_default());
         // While the view is being turned nothing is looked for under the
         // pointer: that is found again when the view rests.
         let turning = matches!(self.held, Some(Hold::Turning));
@@ -459,6 +462,18 @@ fn id_of(scene: &Scene, pick: Option<&Pick>) -> f32 {
         .map_or(-1.0, |id| id as f32)
 }
 
+/// Where the buttons under the orientation cube are: under its middle,
+/// but not past the view's edge.
+fn view_buttons(rect: egui::Rect, view: &Viewport) -> egui::Rect {
+    let area = cube_area(rect);
+    let width = if view.normal.is_some() { 136.0 } else { 102.0 };
+    let left = (area.center().x - width / 2.0).min(rect.right() - 6.0 - width);
+    egui::Rect::from_min_size(
+        egui::pos2(left, area.top() + CUBE_AREA + 2.0),
+        egui::vec2(width, 28.0),
+    )
+}
+
 fn cube_area(rect: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(
         egui::pos2(rect.right() - CUBE_AREA - 8.0, rect.top() + 8.0),
@@ -467,7 +482,7 @@ fn cube_area(rect: egui::Rect) -> egui::Rect {
 }
 
 /// The candidate label at the pointer, the error, the orientation cube
-/// and the projection toggle.
+/// and the view buttons under it.
 fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<Message>) {
     let painter = ui.painter_at(rect);
     if let (Some((i, n, text)), Some(pointer)) =
@@ -517,12 +532,9 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
         view,
         out,
     );
-    // Home and the projection, as icons under the cube.
-    let width = if view.normal.is_some() { 102.0 } else { 68.0 };
-    let buttons = egui::Rect::from_min_size(
-        egui::pos2(area.center().x - width / 2.0, area.top() + CUBE_AREA + 2.0),
-        egui::vec2(width, 28.0),
-    );
+    // Home, the projection and how the view turns, as icons under the
+    // cube.
+    let buttons = view_buttons(rect, view);
     ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
         ui.horizontal(|ui| {
             let button = |icon| {
@@ -560,6 +572,17 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
             let hint = tip(&view.projection.label, view.projection.hotkey, now);
             if ui.add(button(icon)).on_hover_text(hint).clicked() {
                 out.push(view.projection.click());
+            }
+            let (tint, hint) = if view.turntable {
+                (color::ACCENT, "Turntable: dragging turns the view about z, keeping it upright. Click to turn it freely, like a trackball")
+            } else {
+                (color::TEXT, "Trackball: dragging turns the view freely. Click to turn it like a turntable, about z, keeping it upright")
+            };
+            let toggle = egui::Button::image(icons::widget(icons::TURNTABLE, 18.0, tint))
+                .fill(color::PANEL)
+                .stroke(egui::Stroke::new(1.0, if view.turntable { color::ACCENT } else { color::BORDER }));
+            if ui.add(toggle).on_hover_text(hint).clicked() {
+                out.push(Message::SetTurntable(!view.turntable));
             }
         });
     });

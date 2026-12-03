@@ -225,6 +225,28 @@ impl Camera {
         self.rotation = (Quat::from_axis_angle(axis, -angle) * self.rotation).normalize();
     }
 
+    /// Orbits by a pointer movement of `delta` pixels like a turntable:
+    /// across turns about the world's up (z), up and down tilts towards
+    /// or away from it, no further than looking straight down or up. The
+    /// view stays upright (a roll it had is levelled out).
+    pub fn turntable(&mut self, delta: Vec2) {
+        const SPEED: f32 = 0.007;
+        use std::f32::consts::FRAC_PI_2;
+        let (back, up) = (self.back(), self.up());
+        let elevation = libm::asinf(back.dot(UP).clamp(-1.0, 1.0));
+        // Which way the eye lies seen from above: for an upright camera
+        // `back` cos e - `up` sin e, which holds looking straight down too.
+        let (sin, cos) = libm::sincosf(elevation);
+        let heading = back * cos - up * sin;
+        let heading = Vec3::new(heading.x, heading.y, 0.0).normalize_or(Vec3::X);
+        let heading = Quat::from_axis_angle(UP, -delta.x * SPEED) * heading;
+        let elevation = (elevation + delta.y * SPEED).clamp(-FRAC_PI_2, FRAC_PI_2);
+        let (sin, cos) = libm::sincosf(elevation);
+        let back = heading * cos + UP * sin;
+        let up = UP * cos - heading * sin;
+        self.rotation = Quat::from_mat3(&Mat3::from_cols(up.cross(back), up, back)).normalize();
+    }
+
     /// Moves the view with the pointer by `delta` pixels, in a viewport
     /// `height` pixels tall.
     pub fn pan(&mut self, delta: Vec2, height: f32) {
@@ -310,6 +332,52 @@ mod tests {
         transition.progress = 0.5;
         let back = transition.camera().back();
         assert!(back.dot(from.back()) > 0.5 && back.dot(to.back()) > 0.5);
+    }
+
+    #[test]
+    fn the_turntable_keeps_the_view_upright() {
+        let mut camera = Camera::default();
+        // (Rolled by the trackball first: the turntable levels it.)
+        camera.orbit(Vec2::new(40.0, -25.0));
+        for delta in [[120.0, 0.0], [0.0, 80.0], [-300.0, 45.0], [10.0, -500.0]] {
+            camera.turntable(Vec2::from(delta));
+            // Screen right is level, and up is never upside down.
+            assert!(camera.right().z.abs() < 1e-5, "{:?}", camera.right());
+            assert!(camera.up().z >= -1e-5, "{:?}", camera.up());
+            assert!((camera.rotation.length() - 1.0).abs() < 1e-5);
+        }
+        // Across turns about z only: the height of the eye stays.
+        let height = camera.back().z;
+        camera.turntable(Vec2::new(200.0, 0.0));
+        assert!((camera.back().z - height).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_turntable_stops_at_straight_down_and_turns_on_from_there() {
+        let mut camera = Camera::default();
+        camera.turntable(Vec2::new(0.0, 10_000.0));
+        assert!(camera.back().abs_diff_eq(UP, 1e-5), "{:?}", camera.back());
+        // From the top view, a turn across spins it, and a tilt back
+        // comes down on the side it was going to.
+        let up = camera.up();
+        camera.turntable(Vec2::new(0.0, 0.0));
+        assert!(
+            camera.up().abs_diff_eq(up, 1e-5),
+            "no jump: {:?}",
+            camera.up()
+        );
+        camera.turntable(Vec2::new(100.0, 0.0));
+        assert!(camera.back().abs_diff_eq(UP, 1e-5));
+        assert!(camera.up().dot(up) < 0.9);
+        camera.turntable(Vec2::new(0.0, -100.0));
+        assert!(camera.back().z < 0.9 && camera.right().z.abs() < 1e-5);
+        // From the top view looked at as the cube sends it (screen up
+        // along y), tilting down neither jumps nor rolls.
+        let mut top = Camera::default();
+        top.look_from(UP);
+        let up = top.up();
+        top.turntable(Vec2::new(0.0, -1.0));
+        assert!(top.up().dot(up) > 0.99, "{:?} from {up:?}", top.up());
     }
 
     #[test]
