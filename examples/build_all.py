@@ -70,7 +70,7 @@ def summary(report: dict) -> dict:
 
 def record(name: str) -> None:
     """Keeps in built.json what each `.wpc` file of the example builds to, by the command line."""
-    sys.path.insert(0, os.path.join(HERE, "..", "python"))
+    sys.path.insert(0, os.path.join(HERE, "..", "hosts", "python"))
     from workpiece._bin import command_line
     folder = os.path.join(HERE, name)
     files = {}

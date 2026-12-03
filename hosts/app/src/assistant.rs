@@ -1,7 +1,7 @@
 //! The assistant's panel, in a browser only: a conversation with a model
 //! that builds the open part by writing Python for the authoring layer.
 //! The conversation, the session with the server, Turnstile and the
-//! worker that runs the scripts are the page's (`website/app/assistant/`,
+//! worker that runs the scripts are the page's (`hosts/website/frontend/app/assistant/`,
 //! loaded the first time the panel opens); this draws what the page's
 //! `window.workpieceAssistant` says, hands it what the user types, and
 //! answers what it asks of the app: the open part (for the model to read

@@ -37,7 +37,7 @@ jobs:
       - name: The Python layer builds a part
         run: |
           cargo build --release --locked -p workpiece-cli
-          PYTHONPATH=python python3 agent/examples/flange.py /tmp/flange.wpc
+          PYTHONPATH=hosts/python python3 hosts/python/agent/examples/flange.py /tmp/flange.wpc
 
   build:
     name: Builds (${{ matrix.os }})

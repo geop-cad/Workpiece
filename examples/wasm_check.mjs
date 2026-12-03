@@ -1,12 +1,12 @@
 // Builds every example's part files again in the browser's build of the kernel (the
-// application's workpiece.js and workpiece_bg.wasm, as website/app/build.sh wrote them), and
+// application's workpiece.js and workpiece_bg.wasm, as hosts/website/frontend/app/build.sh wrote them), and
 // holds what they build to against what the command line built them to on the desktop, as
 // examples/build_all.py keeps it in examples/built.json: the same steps, none failed, the same
 // volumes, the same faces and edges, the same drawing problems. A part must build in the
 // browser as it does on the desktop, so a difference is an error (the site's CI runs this
 // before a deploy).
 //
-//   node examples/wasm_check.mjs [app dir, default website/app/dist] [example names...]
+//   node examples/wasm_check.mjs [app dir, default hosts/website/frontend/app/dist] [example names...]
 //
 // Needs Node 20 or later; nothing else.
 import { readFileSync, readdirSync } from "node:fs";
@@ -18,7 +18,7 @@ const [appDir = join(HERE, "..", "website", "app", "dist"), ...only] = process.a
 // (build.sh names the two by their contents: workpiece-<hash>.js, workpiece_bg-<hash>.wasm.)
 const named = (pattern) => {
   const found = readdirSync(appDir).filter((f) => pattern.test(f));
-  if (found.length !== 1) throw new Error(`${appDir} has ${found.length} files like ${pattern}: build it with website/app/build.sh`);
+  if (found.length !== 1) throw new Error(`${appDir} has ${found.length} files like ${pattern}: build it with hosts/website/frontend/app/build.sh`);
   return join(appDir, found[0]);
 };
 const kernel = await import(pathToFileURL(named(/^workpiece(-[0-9a-f]+)?\.js$/)).href);

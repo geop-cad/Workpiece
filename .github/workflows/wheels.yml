@@ -69,9 +69,9 @@ jobs:
           WORKPIECE_WHEEL_PLAT: manylinux_2_28_x86_64
         run: |
           python -m pip install build
-          python -m build --wheel --outdir dist python
+          python -m build --wheel --outdir dist hosts/python
       - name: Install the wheel and build a part with it
-        run: python scripts/smoke_wheel.py dist/*.whl
+        run: python hosts/python/scripts/smoke_wheel.py dist/*.whl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bin-linux-x86_64
@@ -111,10 +111,10 @@ jobs:
           WORKPIECE_WHEEL_PLAT: win_amd64
         run: |
           python -m pip install build
-          python -m build --wheel --outdir dist python
+          python -m build --wheel --outdir dist hosts/python
       - name: Install the wheel and build a part with it
         shell: bash
-        run: python scripts/smoke_wheel.py dist/*.whl
+        run: python hosts/python/scripts/smoke_wheel.py dist/*.whl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bin-windows-x86_64
@@ -164,9 +164,9 @@ jobs:
           WORKPIECE_WHEEL_PLAT: ${{ matrix.plat }}
         run: |
           python -m pip install build
-          python -m build --wheel --outdir dist python
+          python -m build --wheel --outdir dist hosts/python
       - name: Install the wheel and build a part with it
-        run: python scripts/smoke_wheel.py dist/*.whl
+        run: python hosts/python/scripts/smoke_wheel.py dist/*.whl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: bin-macos-${{ matrix.arch }}
@@ -193,7 +193,7 @@ jobs:
       - name: Build the sdist
         run: |
           python -m pip install build
-          python -m build --sdist --outdir dist python
+          python -m build --sdist --outdir dist hosts/python
           ls -l dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -212,4 +212,4 @@ jobs:
           mkdir /tmp/sdist-build /tmp/wheelhouse
           tar xzf dist/*.tar.gz -C /tmp/sdist-build
           python -m pip wheel --no-deps --wheel-dir /tmp/wheelhouse /tmp/sdist-build/*/
-          python scripts/smoke_wheel.py /tmp/wheelhouse/*.whl
+          python hosts/python/scripts/smoke_wheel.py /tmp/wheelhouse/*.whl

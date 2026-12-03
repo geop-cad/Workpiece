@@ -15,7 +15,7 @@
 //! - the build engine's threads are Web Workers ([`threads`]): each runs
 //!   this same program on the page's memory, so the engine, its pool and
 //!   what a build hands back are the desktop's. That needs a page that is
-//!   cross-origin isolated (`website/_headers`); where it is not, parts
+//!   cross-origin isolated (`hosts/website/frontend/_headers`); where it is not, parts
 //!   build on the page's one thread, as they are asked for.
 //!
 //! Work that finishes later (a fetch, reading a picked file) leaves an
@@ -348,7 +348,7 @@ fn crashed(said: &str) {
     }
 }
 
-/// The script a build thread runs (`website/app/thread.js`, beside the
+/// The script a build thread runs (`hosts/website/frontend/app/thread.js`, beside the
 /// page): it starts this program on the memory it is given and runs
 /// [`thread`].
 const THREAD_SCRIPT: &str = "thread.js";
@@ -727,7 +727,7 @@ pub fn seen(name: &str, at: egui::Pos2) {
 }
 
 /// What the last frame showed, as JSON, for tests that drive the page
-/// (`website/app/drag.mjs`): `{"building": bool, "notes": [{"name",
+/// (`hosts/website/frontend/app/drag.mjs`): `{"building": bool, "notes": [{"name",
 /// "x", "y"}]}`.
 #[wasm_bindgen(js_name = workpieceSeen)]
 pub fn state() -> String {

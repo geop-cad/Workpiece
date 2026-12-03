@@ -2,8 +2,8 @@
 
 The browser app (https://workpiece.dev/app/) has a free CAD assistant. It
 works as an agent works with Workpiece on a desktop: it writes a Python
-script with the authoring layer (`python/workpiece`, guide
-`agent/README.md`), runs it, reads the report, looks at the part, and fixes
+script with the authoring layer (`hosts/python/workpiece`, guide
+`hosts/python/agent/README.md`), runs it, reads the report, looks at the part, and fixes
 the script until the part is right. In the browser the script runs in
 Pyodide in a Web Worker, and the layer runs the WebAssembly kernel where on
 a desktop it runs the `workpiece` program; the part a script builds becomes
@@ -34,13 +34,13 @@ browser ──POST /api/agent/turn {messages}─────▶ Pages Function
 
 ## Where the code is
 
-- `cloud/` — the server: `functions/api/agent/{session,turn,status}.ts` (the
+- `hosts/website/cloud/` — the server: `functions/api/agent/{session,turn,status}.ts` (the
   endpoints), `functions/api/agent/_middleware.ts` (the host guard in front
   of all three), `functions/api/agent/tools.json` (the tools), `lib/agent/`
   (configuration, validation, message signatures, accounting, sessions,
   Turnstile, the system prompt), `budget-worker/` (the Durable Object), `test/` (unit tests),
   `dev-stub.mjs` (local development).
-- `website/app/assistant/` — the page's side, loaded the first time the
+- `hosts/website/frontend/app/assistant/` — the page's side, loaded the first time the
   user opens the assistant: `agent.js` (the loop, ported from geop),
   `assistant.js` (the conversation, Turnstile, the session, the tools, the
   bridge to the app), `worker.js` (Pyodide, the layer and the kernel, in a
@@ -54,7 +54,7 @@ browser ──POST /api/agent/turn {messages}─────▶ Pages Function
   `workpieceCommand(args, files)` runs the command line
   (`cad/cad-make`, crate `workpiece-make`, which the native `workpiece`
   program is a thin wrapper of) on files in memory; `workpiecePicture`.
-- `python/workpiece/_backend.py` — the layer's one way to the kernel:
+- `hosts/python/workpiece/_backend.py` — the layer's one way to the kernel:
   natively a subprocess of the `workpiece` program, in Pyodide the worker's
   `workpieceCommand`, with the files the command reads handed over and the
   files it wrote handed back.
@@ -65,10 +65,10 @@ browser ──POST /api/agent/turn {messages}─────▶ Pages Function
 |---|---|---|
 | `run_python` | `script` | runs it in Pyodide (as `python script.py` would, in the folder `/work`, which keeps what earlier scripts built); answers everything it printed (the layer's report: steps ok or failed, degrees of freedom, volumes, masses, drawing problems, lint; or a traceback), at most 20 000 characters. The part the script's last `build` wrote becomes the open part. |
 | `view` | `side` (`iso`, `front`, `back`, `left`, `right`, `top`, `bottom`) or `sheet` (a Drawing step's id) | a shaded picture of the open part (800 × 600, by the kernel in the worker), or the sheet (its SVG, drawn to a canvas), as PNG, or JPEG where a PNG would pass the 300 KB limit |
-| `read_guide` | `section` (optional) | a section of `agent/README.md` (the layer's `python -m workpiece.tools help <section>`); none: the list |
+| `read_guide` | `section` (optional) | a section of `hosts/python/agent/README.md` (the layer's `python -m workpiece.tools help <section>`); none: the list |
 | `get_part` | — | the open part's name, the script kept with it, and `workpiece report` of it as it is now |
 
-The system prompt (`cloud/lib/agent/prompt.ts`) is short: what Workpiece
+The system prompt (`hosts/website/cloud/lib/agent/prompt.ts`) is short: what Workpiece
 is, how to work (write a script, run it, read the report, look, fix), how
 the browser differs (no network, no pip, no PDF tools), and to refuse
 anything but modelling. The guide is read with `read_guide`, so the cached
@@ -110,7 +110,7 @@ below.) The Stop button ends the worker; the next run starts a new one
   `signature` is HMAC-SHA256 under a key derived from `SESSION_SECRET`
   (`HMAC(SESSION_SECRET, "workpiece assistant message signature v1")`)
   over the session id, a newline and the content as the server rebuilds it,
-  serialised with sorted keys (`cloud/lib/agent/signature.ts`); it is null
+  serialised with sorted keys (`hosts/website/cloud/lib/agent/signature.ts`); it is null
   only for content a turn could not carry back. A `stop_reason` of
   `"refusal"` is returned like any other; the browser shows it and runs
   none of that turn's tools.
@@ -163,7 +163,7 @@ the shape the API's preserved-thinking check allows).
 
 ## Limits
 
-All in `cloud/lib/agent/config.ts`:
+All in `hosts/website/cloud/lib/agent/config.ts`:
 
 | limit | value |
 |---|---|
@@ -203,7 +203,7 @@ Console workspace's spend limit still hold). Locking everyone out of new
 sessions takes 20 000 solved challenges from 6 667 addresses in a day.
 
 The money caps are vars of the budget worker
-(`cloud/budget-worker/wrangler.toml`): `AGENT_DAILY_BUDGET_USD = "20"` (per
+(`hosts/website/cloud/budget-worker/wrangler.toml`): `AGENT_DAILY_BUDGET_USD = "20"` (per
 UTC day) and `AGENT_TOTAL_BUDGET_USD = "100"` (lifetime). A missing or
 unreadable value counts as 0 and closes the endpoint.
 
@@ -258,8 +258,8 @@ endpoint its own Anthropic Console workspace and API key, and set that
 workspace's monthly spend limit** (e.g. $100).
 
 To recharge, raise `AGENT_TOTAL_BUDGET_USD` (or the daily cap) in
-`cloud/budget-worker/wrangler.toml` and push to `main`. To switch the
-assistant off, set `AGENT_DISABLED = "1"` in `cloud/wrangler.toml` and push.
+`hosts/website/cloud/budget-worker/wrangler.toml` and push to `main`. To switch the
+assistant off, set `AGENT_DISABLED = "1"` in `hosts/website/cloud/wrangler.toml` and push.
 
 `GET /ledger` on the budget worker, with `Authorization: Bearer
 <LEDGER_TOKEN>`, answers the lifetime spend, every day's record and the
@@ -273,13 +273,13 @@ never a message's content.
 Deployed by GitHub Actions (`.github/workflows/site.yml`) on a push to
 `main`; nobody deploys with Wrangler by hand:
 
-1. Build the site, the app included (`website/app/build.sh`, which also
-   packs the layer and vendors Pyodide with `website/app/vendor.sh`), and
-   `npm ci`, `npm run typecheck`, `npm test` in `cloud/`.
-2. `wrangler deploy` in `cloud/budget-worker/` (first: the Pages binding
+1. Build the site, the app included (`hosts/website/frontend/app/build.sh`, which also
+   packs the layer and vendors Pyodide with `hosts/website/frontend/app/vendor.sh`), and
+   `npm ci`, `npm run typecheck`, `npm test` in `hosts/website/cloud/`.
+2. `wrangler deploy` in `hosts/website/cloud/budget-worker/` (first: the Pages binding
    names it).
 3. `wrangler pages deploy <site> --project-name=workpiece --branch=main`
-   in `cloud/` (which reads `cloud/wrangler.toml`: the Durable Object
+   in `hosts/website/cloud/` (which reads `hosts/website/cloud/wrangler.toml`: the Durable Object
    binding `AGENT_BUDGET`, the vars `AGENT_MODEL`, `AGENT_EFFORT`,
    `AGENT_DISABLED`).
 
@@ -293,18 +293,18 @@ On the Pages project `workpiece` (set by the owner, never in a file):
 | `SESSION_SECRET` | random; changing it ends every session | `openssl rand -base64 32 \| npx wrangler pages secret put SESSION_SECRET --project-name=workpiece` |
 | `TURNSTILE_SECRET` | the Turnstile widget's secret key | `npx wrangler pages secret put TURNSTILE_SECRET --project-name=workpiece` |
 
-Optional, on the budget worker: `LEDGER_TOKEN` (`cd cloud/budget-worker &&
+Optional, on the budget worker: `LEDGER_TOKEN` (`cd hosts/website/cloud/budget-worker &&
 npx wrangler secret put LEDGER_TOKEN`), for `GET /ledger`.
 
 Never set `TURNSTILE_ALLOW_TEST_HOSTNAMES` or `ANTHROPIC_BASE_URL` in
 production: they are for local development.
 
 The Turnstile widget's public site key is `TURNSTILE_SITE_KEY` in
-`website/app/assistant/config.js`, the one place it is set; a page served
+`hosts/website/frontend/app/assistant/config.js`, the one place it is set; a page served
 from this computer uses Cloudflare's always-passing test key instead. The
 widget is for the hostname `workpiece.dev`, rendered with the action
 `agent_session`; another hostname must be added to the widget and to
-`TURNSTILE_HOSTNAMES` in `cloud/lib/agent/turnstile.ts`.
+`TURNSTILE_HOSTNAMES` in `hosts/website/cloud/lib/agent/turnstile.ts`.
 
 ### Headers
 
@@ -331,9 +331,9 @@ quotes the report; with "drawing" in the prompt it uses every tool), checks
 every request with the server's own validation, and serves the built app:
 
 ```sh
-website/app/build.sh
-node cloud/dev-stub.mjs              # http://127.0.0.1:8791/app/?assistant=1&turnstile=off
-node website/app/assistant/e2e.mjs   # the same, end to end in headless Chrome
+hosts/website/frontend/app/build.sh
+node hosts/website/cloud/dev-stub.mjs              # http://127.0.0.1:8791/app/?assistant=1&turnstile=off
+node hosts/website/frontend/app/assistant/e2e.mjs   # the same, end to end in headless Chrome
 ```
 
 `?turnstile=off` skips the human check, on a page served from this
@@ -343,9 +343,9 @@ With your own key, the real functions run with `wrangler pages dev` (the
 mock `scripts/mock-anthropic.mjs` stands in for the API without one):
 
 ```sh
-cd cloud
+cd hosts/website/cloud
 (cd budget-worker && npx wrangler dev --port 8790) &
-npx wrangler pages dev ../website/app/dist --port 8789 \
+npx wrangler pages dev ../frontend/app/dist --port 8789 \
   --binding ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" SESSION_SECRET=local \
     TURNSTILE_SECRET=1x0000000000000000000000000000000AA TURNSTILE_ALLOW_TEST_HOSTNAMES=1
 ```

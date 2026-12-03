@@ -10,7 +10,7 @@ Workpiece is a CAD kernel and a desktop application written in Rust. A part is a
 
 ## Screenshots
 
-The images are in [`docs/images/`](docs/images/). They show a flange built by `agent/examples/flange.py` and a bracket built by `agent/examples/bracket.py`.
+The images are in [`docs/images/`](docs/images/). They show a flange built by `hosts/python/agent/examples/flange.py` and a bracket built by `hosts/python/agent/examples/bracket.py`.
 
 | Modeling | Sketcher | Drawing |
 |---|---|---|
@@ -57,7 +57,7 @@ Grouped as the tabs of the app are (see [`Ribbon.md`](https://github.com/geop-ca
 
 **Python layer and command line**
 - `workpiece` (the command line) makes a part from a JSON recipe, builds it and reports what happened: which steps failed, the degrees of freedom of each sketch, the volumes after each step, the named faces and edges of the result.
-- `python/workpiece/` is a small Python library over it for writing parts as scripts (`pip install workpiece` brings it with both programs). See [`agent/README.md`](https://github.com/geop-cad/Workpiece/blob/main/agent/README.md) and the four scripts in [`agent/examples/`](https://github.com/geop-cad/Workpiece/tree/main/agent/examples).
+- `hosts/python/workpiece/` is a small Python library over it for writing parts as scripts (`pip install workpiece` brings it with both programs). See [`hosts/python/agent/README.md`](https://github.com/geop-cad/Workpiece/blob/main/hosts/python/agent/README.md) and the four scripts in [`hosts/python/agent/examples/`](https://github.com/geop-cad/Workpiece/tree/main/hosts/python/agent/examples).
 
 <!-- ANCHOR_END: features -->
 
@@ -93,7 +93,7 @@ target/release/workpiece report part.wpc         # build a part there is, and sa
 
 # A part from Python (builds the command line first; needs Python 3)
 cargo build --release -p workpiece-cli
-PYTHONPATH=python python3 agent/examples/flange.py   # or: pip install ./python, which also builds both programs
+PYTHONPATH=hosts/python python3 hosts/python/agent/examples/flange.py   # or: pip install ./hosts/python, which also builds both programs
 ```
 
 `WORKPIECE_DEMO=1 cargo run --release -p workpiece-app` opens a small assembly instead of an empty part (`WORKPIECE_DEMO` also takes `sketch`, `blends` and `joints`). The app keeps its settings and library of materials in a configuration folder, which `WORKPIECE_CONFIG_DIR` overrides.
@@ -108,11 +108,9 @@ PYTHONPATH=python python3 agent/examples/flange.py   # or: pip install ./python,
 | `lib/` | Geometry libraries without operations: `boolean` (booleans on NURBS B-reps), `shape` (sweeps, blends, offsets, shells), `solver` (the constraint solver), `render` (a small path tracer). |
 | `ops/` | One crate per family of operations (sketch, sweep, blend, faces, bodies, features, datum, drawing, annotate, mesh, sheet metal, surface, instances, standard parts, STEP/IGES/STL/3MF import and export, appearance, basic shapes); `ops/testing` holds what their tests share. |
 | `cad/` | Parts and the workspace that builds them (`cad-part`), the application state and view (`cad-ui`), and buffers for drawing and picking (`cad-rasterize`). |
-| `hosts/` | The programs: `app` (desktop application, egui with OpenGL) and `cli` (the `workpiece` command). |
-| `agent/` | The Python layer over the command line, and its examples. |
-| `bench/` | Benchmarks: `boolean` and `conformance`. |
+| `hosts/` | What runs the kernel: `app` (desktop application, egui with OpenGL), `cli` (the `workpiece` command), `python` (the Python layer over the command line, with its guide and examples in `python/agent/` and the release and wheel scripts in `python/scripts/`), and `website` (the site: `frontend/` its pages and the browser build, `cloud/` what runs on Cloudflare). |
+| `bench/` | Benchmarks: `boolean`, `conformance`, and `cad-vs-cad` (worked cases of the cad-vs-cad-bench data set: a drawing in, a mass out). |
 | `docs/` | Documentation: [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), screenshots, and the book sources (`docs/book/`). |
-| `website/` | The site at [workpiece.dev](https://workpiece.dev/): the pages, the statistics and how it is assembled; `website/app/` builds the application for the browser. `.github/workflows/site.yml` deploys it to Cloudflare Pages. |
 
 How the pieces fit together is described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

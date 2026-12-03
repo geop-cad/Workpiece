@@ -98,7 +98,7 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
-# The application for the browser (`website/app/build.sh`): optimized as a
+# The application for the browser (`hosts/website/frontend/app/build.sh`): optimized as a
 # release build, and linked as one unit, which makes the download smaller.
 [profile.web]
 inherits = "release"

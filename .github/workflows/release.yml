@@ -76,7 +76,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (a branch: the toolchain is named below)
         with:
           toolchain: stable
-      - run: python3 scripts/third_party.py THIRD-PARTY.txt
+      - run: python3 hosts/python/scripts/third_party.py THIRD-PARTY.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: third-party
@@ -98,7 +98,7 @@ jobs:
           v=${{ needs.version.outputs.version }}
           for p in linux-x86_64 windows-x86_64; do
             if [ -d in/bin-$p ]; then
-              python3 scripts/package_release.py $p --bin in/bin-$p --version "$v" --third-party in/third-party/THIRD-PARTY.txt --out archives
+              python3 hosts/python/scripts/package_release.py $p --bin in/bin-$p --version "$v" --third-party in/third-party/THIRD-PARTY.txt --out archives
             fi
           done
           ls -l archives
@@ -146,7 +146,7 @@ jobs:
         env:
           MACOS_SIGN_IDENTITY: ${{ steps.keychain.outputs.signing == 'true' && secrets.MACOS_SIGN_IDENTITY || '' }}
         run: |
-          python3 scripts/package_release.py macos-${{ matrix.arch }} --bin in/bin-macos-${{ matrix.arch }} \
+          python3 hosts/python/scripts/package_release.py macos-${{ matrix.arch }} --bin in/bin-macos-${{ matrix.arch }} \
             --version "${{ needs.version.outputs.version }}" --third-party in/third-party/THIRD-PARTY.txt --out archives
           ls -l archives
       - name: Notarise

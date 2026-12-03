@@ -201,8 +201,9 @@ struct Run {
     variant: Option<String>,
     /// The keys of whole parts worked out so far.
     keys: HashMap<(String, Option<String>), Key>,
-    /// The part this run was started to build, by the key of its last
-    /// step: the one it must not wait for.
+    /// The part this run was started to build, by its key as
+    /// [`Run::key_of`] has it (and the parts being built are marked
+    /// running by): the one it must not wait for.
     mine: Option<Key>,
     /// Of the part whose step keys were worked out last: what each of
     /// its steps is by itself (its arguments, what it starts solving
@@ -484,9 +485,13 @@ impl Run {
             .last()
             .map_or_else(|| hash(("empty", path, format!("{parameters:?}"))), |k| k.1);
         // Another thread may be building just this: help until it has.
-        if let Some(pool) = self.inner.pool.as_ref().filter(|_| self.mine != Some(last)) {
+        // (It is marked running by the key of the whole part, as
+        // `key_of` has it: its last step's, with where what it places
+        // is.)
+        let whole = hash((last, settled(&part, &part.cache)));
+        if let Some(pool) = self.inner.pool.as_ref().filter(|_| self.mine != Some(whole)) {
             let inner = &self.inner;
-            pool.help_until(&|| !lock(&inner.memo).running.contains(&last));
+            pool.help_until(&|| !lock(&inner.memo).running.contains(&whole));
         }
         if let Some(built) = self.kept(last) {
             return Ok(built);

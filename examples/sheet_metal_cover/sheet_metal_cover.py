@@ -9,7 +9,7 @@ import os, sys
 try:
     import workpiece
 except ImportError:  # a source checkout: the package's sources
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hosts", "python"))
 from workpiece import Part, axis, note, topo, view, projected
 
 # The named values the cover is built from (mm); NAME=value on the command line overrides one.

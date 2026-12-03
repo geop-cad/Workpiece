@@ -9,7 +9,7 @@ import math, os, sys
 try:
     import workpiece
 except ImportError:  # a source checkout: the package's sources
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hosts", "python"))
 from workpiece import Part, axis, datum, view, section_view, topo, note
 
 HERE = os.path.dirname(os.path.abspath(__file__))
