@@ -20,6 +20,7 @@ workpiece-shape.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+workpiece-notation.workspace = true
 serde_json.workspace = true
 workpiece-rasterize.workspace = true
 workpiece-ops-basic-shapes.workspace = true

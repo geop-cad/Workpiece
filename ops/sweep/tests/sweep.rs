@@ -943,8 +943,9 @@ fn curves_left_open_sweep_into_surfaces() -> anyhow::Result<()> {
 
 #[test]
 fn what_a_sweep_is_held_to_is_said_of_the_model_with_its_tolerance() -> anyhow::Result<()> {
-    use workpiece_core::world::{Measured, Note, Tolerance};
+    use workpiece_core::world::{Measured, Note};
     use workpiece_core::{Arguments, EditContext, Widget};
+    use workpiece_notation::Tolerance;
     let mut b = Standalone::new();
     sketch(&mut b, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
     // The distance is entered with its tolerance, in its field.

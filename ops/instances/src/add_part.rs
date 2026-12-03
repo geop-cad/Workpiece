@@ -76,7 +76,7 @@ impl AddPartArgs {
         only.looks.retain(|name, _| topo.lookup(name).is_some());
         only.threads.retain(|_, t| topo.lookup(&t.face).is_some());
         for mass in only.masses.values_mut() {
-            mass.bodies.retain(|b| !gone.contains(&b.body));
+            mass.bodies.retain(|body, _| !gone.contains(body));
         }
         only.masses.retain(|_, m| !m.bodies.is_empty());
         let reach = reach(topo);

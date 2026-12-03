@@ -14,7 +14,7 @@ mod texture;
 pub use datum::{DatumFeature, DatumFeatureArgs};
 pub use dimension::{Bend, Dimension, DimensionArgs, DimensionKind};
 pub use geometric::{GeometricTolerance, GeometricToleranceArgs, Of};
-pub use mass::{MassProperties, MassPropertiesArgs};
+pub use mass::{MassProperties, MassPropertiesArgs, Weighed, weighed};
 pub use texture::{Process, SurfaceTexture, SurfaceTextureArgs};
 
 /// The axis of the face `face` of `solid` where it is round (part of a

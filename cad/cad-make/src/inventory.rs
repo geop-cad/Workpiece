@@ -279,7 +279,7 @@ pub fn of_sheet(
                 None => format!("{sketch}/d{key}"),
             };
             let text = constraint_text(&c.kind, d.diameter, &named.0, &named.1);
-            let reference = d.tolerance == workpiece_core::world::Tolerance::Reference;
+            let reference = d.tolerance == workpiece_notation::Tolerance::Reference;
             said_by.insert(said, (sketch.clone(), text, reference));
         }
     }
@@ -337,8 +337,7 @@ pub fn of_sheet(
                                 ..
                             } => {
                                 (dim_kind, measures) = measured_text(measured);
-                                reference =
-                                    *tolerance == workpiece_core::world::Tolerance::Reference;
+                                reference = *tolerance == workpiece_notation::Tolerance::Reference;
                             }
                             Note::Hole { centre, radius, .. } => {
                                 dim_kind = "hole".into();

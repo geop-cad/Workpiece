@@ -6,11 +6,12 @@ use workpiece_core::math::Point3;
 use workpiece_core::math::angle_between;
 use workpiece_core::widgets::{Choice, NumericInput, TextInput};
 use workpiece_core::world::topo::{EdgeId, Topo};
-use workpiece_core::world::{Annotation, DatumAxis, DatumPlane, Measured, Note, Tolerance, World};
+use workpiece_core::world::{Annotation, DatumAxis, DatumPlane, Measured, Note, World};
 use workpiece_core::{
     Builder, EditContext, Operation, Pose, Position, Reference, ReferenceKind, Resolve, Source,
     Widget,
 };
+use workpiece_notation::Tolerance;
 
 /// What is measured.
 #[derive(

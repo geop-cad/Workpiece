@@ -190,7 +190,7 @@ impl Fields<'_> {
         ui: &mut egui::Ui,
         input: &workpiece_core::widgets::NumericInput<Message>,
     ) {
-        use workpiece_core::world::Tolerance;
+        use workpiece_notation::Tolerance;
         let Some(now) = &input.tolerance else {
             return;
         };

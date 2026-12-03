@@ -3266,7 +3266,7 @@ fn moving_things_on_a_sheet_builds_and_sees_nothing_again() -> anyhow::Result<()
 
 #[test]
 fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
-    use workpiece_core::world::Tolerance;
+    use workpiece_notation::Tolerance;
     use workpiece_ops_annotate::{
         DatumFeature, DatumFeatureArgs, Dimension, DimensionArgs, DimensionKind,
         GeometricTolerance, GeometricToleranceArgs, Of,
@@ -3352,6 +3352,23 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     let kept = m.workspace.parts["bolt"].note_places["height"];
     let kept = from + workpiece_core::math::Point3::from_array(kept);
     assert!(kept.distance(workpiece_core::math::Point3::from_array(to)) < 1e-9);
+    // Where the part is cut open is the part's: two Section steps,
+    // across it upright and level — what a sheet's section views show.
+    for (id, axis) in [("section1", Axis::Y), ("section2", Axis::Z)] {
+        add(
+            &mut m,
+            workpiece_ops_drawing::Section {
+                id: id.into(),
+                args: workpiece_ops_drawing::SectionArgs {
+                    along: workpiece_ops_drawing::Along::Plane,
+                    plane: Some(workpiece_core::Reference::frame_axis("origin", axis)),
+                    offset: workpiece_core::Measure::new(0.5),
+                    ..workpiece_ops_drawing::SectionArgs::default()
+                },
+            }
+            .into(),
+        )?;
+    }
     // A drawing is a step: an A3 with the model from the front, from
     // the left and from above, framed and titled; all that is said of
     // the model is missing on it.
@@ -3474,55 +3491,38 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     });
     m.update(shown.set(sheet))?;
     m.update(Message::EndEdit)?;
-    // A section through the front view, hatched where it cuts: its
-    // line is drawn in that view, and is the part's — a sketch of it
-    // on the plane the view looks onto, and a section along that,
-    // before the drawing.
-    m.update(Message::CutSection {
-        view: "front".into(),
-        line: vec![[0.0, -1.0], [0.0, 1.0]],
-        at: [330.0, 100.0],
-    })?;
-    // (And one whose cutting line steps aside half way: an offset
-    // section.)
-    m.update(Message::CutSection {
-        view: "front".into(),
-        line: vec![[-0.2, -1.0], [-0.2, 0.0], [0.2, 0.0], [0.2, 1.0]],
-        // (Clear of the title block, which a view may not stand on.)
-        at: [170.0, 40.0],
-    })?;
-    let steps: Vec<&str> = m.workspace.parts["bolt"]
-        .program
-        .iter()
-        .map(|op| op.id())
-        .collect();
-    let at = |id: &str| steps.iter().position(|s| *s == id).expect("the step");
-    assert!(at("cut1") < at("section1") && at("section2") < at("drawing1"));
-    let world = m.viewport.shown.world.clone();
-    assert_eq!(world.sections["section1"].path.len(), 2);
-    assert_eq!(world.sections["section2"].path.len(), 4);
+    // Sections through the front view, hatched where they cut: of the
+    // part's sections (the sheet draws none of its own), their cutting
+    // lines shown in that view.
     let shown = View::new(&m).sheet.expect("the sheet");
     assert_eq!(shown.sections, ["section1", "section2"]);
+    let mut sheet = shown.sheet.clone();
+    // (Clear of the title block, which a view may not stand on.)
+    for (section, at) in [("section1", [330.0, 100.0]), ("section2", [170.0, 40.0])] {
+        let id = sheet.fresh_view("section");
+        let letter = sheet.fresh_letter();
+        sheet.views.push(SheetView {
+            id,
+            kind: ViewKind::Section {
+                of: Some("front".into()),
+                section: section.into(),
+                letter,
+                turn: 0.0,
+            },
+            at,
+            scale: None,
+            style: Style::HiddenRemoved,
+            bodies: Vec::new(),
+            cut_only: false,
+            half: None,
+            section: None,
+            caption_at: None,
+        });
+    }
+    m.update(shown.set(sheet))?;
+    m.update(Message::EndEdit)?;
+    let shown = View::new(&m).sheet.expect("the sheet");
     assert_eq!(shown.laid.cuts.len(), 2);
-    // The line dragged on the sheet draws the part's sketch anew: the
-    // section follows.
-    assert!(shown.movable.contains(&"section1".to_owned()));
-    m.update(Message::MoveSectionLine {
-        view: "section1".into(),
-        line: vec![[0.1, -1.0], [0.1, 1.0]],
-        settled: true,
-    })?;
-    let moved = &m.viewport.shown.world.sections["section1"];
-    assert_ne!(*moved, world.sections["section1"]);
-    assert_eq!(moved.towards(), world.sections["section1"].towards());
-    // Turned round from the sheet: the part's section shows the other
-    // side, and the view with it.
-    let towards = moved.towards();
-    m.update(Message::FlipSection {
-        view: "section1".into(),
-    })?;
-    let flipped = &m.viewport.shown.world.sections["section1"];
-    assert!((flipped.towards() + towards).length() < 1e-9);
     // The model itself shows cut open so, if asked.
     let whole = View::new(&m).sheet.is_some();
     assert!(whole);
@@ -3551,13 +3551,14 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     // A view taken away takes what was made of it and stood in it.
     let without = shown.sheet.without_view("front");
     assert!(without.views.is_empty() && without.notes.is_empty());
-    // And it is the part's: undone, the section and the detail are
-    // gone; the model shows again when the sheet is closed.
-    for _ in 0..5 {
+    // And it is the part's: undone, the section views and the detail
+    // are gone — the part's sections stay; the model shows again when
+    // the sheet is closed.
+    for _ in 0..2 {
         m.update(Message::Undo)?;
     }
     assert_eq!(View::new(&m).sheet.expect("the sheet").laid.views.len(), 3);
-    assert!(m.workspace.parts["bolt"].operation("section1").is_none());
+    assert!(m.workspace.parts["bolt"].operation("section1").is_some());
     m.update(Message::FinishEdit)?;
     assert!(View::new(&m).sheet.is_none());
     let part = &m.workspace.parts["bolt"];

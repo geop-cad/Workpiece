@@ -403,8 +403,8 @@ fn masses(
         // (Where nothing says what they are made of, they are taken as
         // of one density: where their centre is and how they turn then
         // still holds; what they weigh is not known.)
-        let known = asked.bodies.iter().all(|b| density(&b.body).is_some());
-        let Some(w) = asked.weighed(|b| {
+        let known = asked.bodies.keys().all(|b| density(b).is_some());
+        let Some(w) = workpiece_ops_annotate::weighed(asked, |b| {
             if known {
                 density(b).unwrap_or(1.0)
             } else {

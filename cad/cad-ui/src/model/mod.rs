@@ -653,22 +653,6 @@ impl Model {
                 false
             }
             Message::NewDrawing(template) => return self.new_drawing(template.as_deref()),
-            Message::CutSection { view, line, at } => {
-                self.cut_section(&view, &line, at)?;
-                true
-            }
-            Message::FlipSection { view } => {
-                self.flip_section(&view)?;
-                true
-            }
-            Message::MoveSectionLine {
-                view,
-                line,
-                settled,
-            } => {
-                self.move_section_line(&view, &line, settled)?;
-                true
-            }
             Message::SetProperty { name, value } => {
                 let part = self.focused_part().context("no active part")?;
                 if let Some(property) = self.workspace.schema.get(&name) {

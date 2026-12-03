@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::world::Tolerance;
+use workpiece_notation::Tolerance;
 
 /// The values of a part's parameters, by name.
 pub type Parameters = BTreeMap<String, f64>;
@@ -35,71 +35,6 @@ pub struct Measure {
     /// Its tolerance. Nothing of the geometry follows from it: it is
     /// said of the model, for its drawing.
     pub tolerance: Tolerance,
-}
-
-/// A number as it is entered: with a point, no more decimals than it
-/// has.
-fn plain(x: f64) -> String {
-    format!("{x}")
-}
-
-/// A number of a tolerance as it was typed: with a point or a comma,
-/// its minus sign of either kind.
-fn typed(text: &str) -> Option<f64> {
-    let text = text.trim().replace(',', ".").replace('−', "-");
-    let text = text.strip_prefix('+').unwrap_or(&text);
-    text.parse::<f64>().ok().filter(|x| x.is_finite())
-}
-
-/// What is entered, apart: the number or formula, and the tolerance
-/// written after it.
-fn apart(text: &str) -> (&str, Tolerance) {
-    // `10 ±0.1`, `10 +-0.1`, `10 +/-0.1`.
-    for sign in ["±", "+/-", "+-"] {
-        if let Some((body, rest)) = text.rsplit_once(sign)
-            && let Some(by) = typed(rest)
-            && !body.trim().is_empty()
-        {
-            return (body.trim_end(), Tolerance::Symmetric(by.abs()));
-        }
-    }
-    // `10 +0.2/-0.1 limits`: deviations, written as limits of size.
-    let trimmed = text.trim_end();
-    for word in [" limits", " lim"] {
-        if let Some(rest) = trimmed.strip_suffix(word)
-            && let (body, Tolerance::Deviations { upper, lower }) = apart(rest)
-        {
-            return (body, Tolerance::Limits { upper, lower });
-        }
-    }
-    let Some((body, last)) = text.rsplit_once(char::is_whitespace) else {
-        return (text, Tolerance::General);
-    };
-    let said = body.trim().trim_start_matches('=').trim_end();
-    if said.is_empty() || said.ends_with(['+', '-', '*', '/', '^', '(', ',']) {
-        return (text, Tolerance::General);
-    }
-    // `10 +0.2/-0.1`: both deviations with their signs.
-    let signed = |t: &str| t.starts_with(['+', '-', '−']);
-    if let Some((upper, lower)) = last.split_once('/')
-        && signed(upper)
-        && signed(lower)
-        && let (Some(a), Some(b)) = (typed(upper), typed(lower))
-    {
-        let (upper, lower) = (a.max(b), a.min(b));
-        return (body.trim_end(), Tolerance::Deviations { upper, lower });
-    }
-    // `10 H7`: a tolerance class of ISO 286, a letter or two and its
-    // grade.
-    let letters = last.trim_end_matches(|c: char| c.is_ascii_digit());
-    let grade = last.len() - letters.len();
-    if (1..=2).contains(&letters.len())
-        && (1..=2).contains(&grade)
-        && letters.chars().all(|c| c.is_ascii_alphabetic())
-    {
-        return (body.trim_end(), Tolerance::Fit(last.to_owned()));
-    }
-    (text, Tolerance::General)
 }
 
 impl Measure {
@@ -141,7 +76,7 @@ impl Measure {
     /// or not a number, as a formula valued with `parameters`; with the
     /// tolerance written after it, if one is.
     pub fn parse(text: &str, parameters: &Parameters) -> Self {
-        let (body, tolerance) = apart(text.trim());
+        let (body, tolerance) = Tolerance::split(text.trim());
         let body = body.trim();
         let measure = match body.parse::<f64>() {
             Ok(value) if value.is_finite() => Self::new(value),
@@ -184,28 +119,7 @@ impl fmt::Display for Measure {
             Some(formula) => write!(f, "={formula}")?,
             None => write!(f, "{}", self.value)?,
         }
-        match &self.tolerance {
-            Tolerance::General | Tolerance::Reference | Tolerance::Exact => Ok(()),
-            Tolerance::Symmetric(by) => write!(f, " ±{}", plain(*by)),
-            Tolerance::Deviations { upper, lower } | Tolerance::Limits { upper, lower } => {
-                let signed = |x: f64| match x < 0.0 {
-                    true => plain(x),
-                    false => format!("+{}", plain(x)),
-                };
-                // (Nothing below is written `-0`: a deviation has its
-                // sign.)
-                let lower = match *lower == 0.0 {
-                    true => "-0".to_owned(),
-                    false => signed(*lower),
-                };
-                write!(f, " {}/{lower}", signed(*upper))?;
-                match self.tolerance {
-                    Tolerance::Limits { .. } => write!(f, " limits"),
-                    _ => Ok(()),
-                }
-            }
-            Tolerance::Fit(class) => write!(f, " {class}"),
-        }
+        f.write_str(&self.tolerance.entered())
     }
 }
 

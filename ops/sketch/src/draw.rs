@@ -65,22 +65,22 @@ pub(crate) fn dimension_text(constraint: &Constraint) -> (String, String, String
         _ => "",
     };
     // (Written as the sketch writes its numbers: with a point.)
-    let point = workpiece_core::world::Numbers {
+    let point = workpiece_notation::Numbers {
         point: true,
         ..Default::default()
     };
-    workpiece_core::world::annotation::written(point, || match &d.tolerance {
+    workpiece_notation::written(point, || match &d.tolerance {
         DimTolerance::General => {}
         DimTolerance::Reference => text = format!("({text})"),
         DimTolerance::Exact => text = format!("[{text}]"),
         DimTolerance::Deviations { upper: u, lower: l } => {
-            [upper, lower] = workpiece_core::world::annotation::deviations(*u, *l, unit);
+            [upper, lower] = workpiece_notation::deviations(*u, *l, unit);
         }
         // The limits of size, the upper over the lower, in place of
         // the value.
         DimTolerance::Limits { upper: u, lower: l } => {
             text = prefix.to_owned();
-            let [u, l] = workpiece_core::world::annotation::alike(d.value + u, d.value + l);
+            let [u, l] = workpiece_notation::alike(d.value + u, d.value + l);
             upper = format!("{u}{unit}");
             lower = format!("{l}{unit}");
         }

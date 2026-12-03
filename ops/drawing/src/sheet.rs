@@ -426,10 +426,14 @@ pub struct PlacedNote {
     /// no count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
-    /// Of a datum feature or a geometric tolerance, where its leader is
-    /// to end, in millimetres from the view's middle: the point of the
-    /// feature's outline as the view draws it nearest this. Nothing:
-    /// where it reads best, near its frame.
+    /// Where it points, apart from where its text stands, in
+    /// millimetres from the view's middle: of a radius or a diameter
+    /// seen as a circle, its arrow on the arc nearest the way to this;
+    /// of a hole's callout, its leader's end on the rim (or the wall)
+    /// nearest this; of a datum feature, a geometric tolerance or a
+    /// surface texture, its leader's end on the feature's outline as the
+    /// view draws it nearest this. Nothing: where its text has it (of a
+    /// datum or a tolerance, where it reads best, near its frame).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<[f64; 2]>,
 }
@@ -510,7 +514,7 @@ pub struct Sheet {
     /// (a comma, no more decimals than needed): inch drawings write
     /// `.750`.
     #[serde(default)]
-    pub numbers: workpiece_core::world::Numbers,
+    pub numbers: workpiece_notation::Numbers,
     /// What is said of the model, where it stands on the sheet.
     pub notes: Vec<PlacedNote>,
     /// The dimensions that are the sheet's own.
@@ -995,7 +999,7 @@ impl Sheet {
             // (Inch drawings write three decimals after a point, and no
             // zero before it.)
             numbers: match unit {
-                workpiece_core::Unit::Inch => workpiece_core::world::Numbers {
+                workpiece_core::Unit::Inch => workpiece_notation::Numbers {
                     decimals: Some(3),
                     bare: true,
                     point: true,

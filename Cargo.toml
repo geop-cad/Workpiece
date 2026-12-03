@@ -5,6 +5,7 @@ members = [
     "core",
     "core/derive",
     "lib/solver",
+    "lib/notation",
     "lib/boolean",
     "lib/render",
     "ops/sketch",
@@ -61,6 +62,7 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 workpiece-core = { path = "core" }
 workpiece-solver = { path = "lib/solver" }
+workpiece-notation = { path = "lib/notation" }
 workpiece-boolean = { path = "lib/boolean" }
 workpiece-render = { path = "lib/render" }
 workpiece-ops-sketch = { path = "ops/sketch" }

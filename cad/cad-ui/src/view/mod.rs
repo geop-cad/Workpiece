@@ -90,10 +90,6 @@ pub struct SheetShown {
     /// Whether what is missing on it shows as what it would be, and in
     /// which view (see [`Message::PreviewNotes`]).
     pub previews: Option<Option<String>>,
-    /// The section views whose cutting line can be dragged on the
-    /// sheet: those of a section along a sketch that only holds the
-    /// line.
-    pub movable: Vec<String>,
     /// The camera views the part has: what a view can be of.
     pub views: Vec<String>,
     /// The sections the part has: what a section view can be of.
@@ -140,22 +136,8 @@ impl SheetShown {
                 input: canvas.input.clone(),
             })
         });
-        let movable = sheet
-            .views
-            .iter()
-            .filter(|v| match &v.kind {
-                workpiece_ops_drawing::sheet::ViewKind::Section {
-                    of: Some(_),
-                    section,
-                    ..
-                } => model.cut_sketch(section).is_some(),
-                _ => false,
-            })
-            .map(|v| v.id.clone())
-            .collect();
         let world = &model.viewport.shown.world;
         Some(Self {
-            movable,
             views: world.views.keys().cloned().collect(),
             sections: world.sections.keys().cloned().collect(),
             schema: model.workspace.schema.properties.clone(),

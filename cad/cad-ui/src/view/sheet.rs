@@ -29,27 +29,17 @@ pub enum SheetPick {
         /// The extension line: 0 or 1.
         k: usize,
     },
-    /// The corner `index` of the cutting line of the section `view`.
-    Corner {
-        /// The section view.
-        view: String,
-        /// The corner.
-        index: usize,
-    },
-    /// An arrow of the cutting line of the section `view`, at the end of
-    /// the line that has the corner `index`: dragged, it moves that
-    /// corner (and the arrow with it).
-    Arrow {
-        /// The section view.
-        view: String,
-        /// The corner it moves.
-        index: usize,
-    },
-    /// Where the leader `k` of the sheet's words `index` ends.
+    /// Where the sheet's note `index` of the kind `kind` points: the
+    /// end of the leader `k` of words, a balloon's leader's end, the
+    /// arrow of a radius or a diameter, the end of a callout's, a
+    /// datum's or a tolerance's leader. Dragged, it points it elsewhere
+    /// — its text stays where it is.
     Tip {
-        /// The words.
+        /// Its place among the sheet's of its kind.
         index: usize,
-        /// The leader.
+        /// What it is.
+        kind: Placing,
+        /// The leader (of words; else 0).
         k: usize,
     },
     /// The end `k` of the sheet's (centre or datum) line `index`.
@@ -145,8 +135,7 @@ pub enum PickMode<'a> {
         /// Whether what is missing shows.
         missing: bool,
     },
-    /// The views (not the details): what a section's line or a detail
-    /// is drawn in.
+    /// The views (not the details): what a detail is drawn in.
     Views,
     /// What a dimension of the sheet's own is of: points, rounds and
     /// lines of the views (of the view `only`, if it is said).
@@ -162,8 +151,6 @@ pub struct Sheeted<'a> {
     pub sheet: &'a Sheet,
     /// It laid out.
     pub laid: &'a Laid,
-    /// The section views whose cutting line can be dragged.
-    pub movable: &'a [String],
 }
 
 /// How far `p` is from the line from `a` to `b`.
@@ -217,30 +204,16 @@ pub fn detail_handles(laid: &Laid, sheet: &Sheet, view: &str) -> Option<(Point2,
     Some((middle, rim, r))
 }
 
-/// Of the cutting line `cut`, the corner an arrow at `at` moves: the
-/// corner nearest it.
-fn arrow_corner(path: &[Point2], at: Point2) -> usize {
-    path.iter()
-        .enumerate()
-        .min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at)))
-        .map_or(0, |(k, _)| k)
-}
-
 /// Everything under the pointer at `p` (on the sheet) that `mode`
 /// picks, `reach` millimetres near, the one to pick first first: the
-/// handles that drag a part of something (a dimension's text and the
-/// ends of its extension lines, the corners and arrows of a cutting
-/// line, a leader's end, a balloon, a detail's middle and circle, a
-/// caption), then what stands in a view (dimensions, words, centre and
+/// handles that drag a part of something (a dimension's text, the ends
+/// of its extension lines and where it points, a leader's end, a
+/// balloon, a detail's middle and circle, a caption), then what stands in a view (dimensions, words, centre and
 /// datum lines), then what is missing (while that shows), the cutting
 /// lines and detail circles, the views, the title block. Of each kind,
 /// the nearest first.
 pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -> Vec<SheetPick> {
-    let Sheeted {
-        sheet,
-        laid,
-        movable,
-    } = *of;
+    let Sheeted { sheet, laid } = *of;
     // (Each with its class and how far off it is.)
     let mut found: Vec<(u8, f64, SheetPick)> = Vec::new();
     let in_view = |v: &LaidView| {
@@ -310,6 +283,17 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
                     .iter()
                     .map(|(a, b)| off_line(p, *a, *b))
                     .fold(f64::INFINITY, f64::min);
+                // (Where it points: a leader's end, an arrow.)
+                for (k, tip) in n.tips.iter().enumerate() {
+                    if tip.distance(p) <= reach {
+                        let pick = SheetPick::Tip {
+                            index,
+                            kind: kind.clone(),
+                            k,
+                        };
+                        found.push((GRIP, tip.distance(p), pick));
+                    }
+                }
                 match &n.kind {
                     Placing::Note | Placing::Own => {
                         let off = off_box(p, n.rect, 1.0);
@@ -340,11 +324,6 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
                         }
                     }
                     Placing::Words => {
-                        for (k, tip) in n.tips.iter().enumerate() {
-                            if tip.distance(p) <= reach {
-                                found.push((GRIP, tip.distance(p), SheetPick::Tip { index, k }));
-                            }
-                        }
                         let off = off_box(p, n.rect, 1.0);
                         if off == 0.0 {
                             found.push((THING, 0.0, SheetPick::Note { index, kind }));
@@ -396,23 +375,6 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
                         let Some(cut) = laid.cuts.iter().find(|c| c.view == view.id) else {
                             continue;
                         };
-                        let id = || view.id.clone();
-                        if movable.contains(&view.id) {
-                            for (index, at) in cut.path.iter().enumerate() {
-                                if at.distance(p) <= reach {
-                                    let pick = SheetPick::Corner { view: id(), index };
-                                    found.push((GRIP, at.distance(p), pick));
-                                }
-                            }
-                            for at in &cut.arrows {
-                                // (An arrow on its corner is the corner.)
-                                let index = arrow_corner(&cut.path, *at);
-                                if at.distance(p) <= reach && cut.path[index].distance(*at) > 1e-6 {
-                                    let pick = SheetPick::Arrow { view: id(), index };
-                                    found.push((GRIP, at.distance(p), pick));
-                                }
-                            }
-                        }
                         let off = cut
                             .drawn
                             .windows(2)
@@ -420,7 +382,10 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
                             .chain(cut.arrows.iter().map(|a| a.distance(p)))
                             .fold(f64::INFINITY, f64::min);
                         if off <= reach * 0.5 {
-                            found.push((MARK, off, SheetPick::CutLine { view: id() }));
+                            let pick = SheetPick::CutLine {
+                                view: view.id.clone(),
+                            };
+                            found.push((MARK, off, pick));
                         }
                     }
                     ViewKind::Detail { .. } => {
@@ -478,7 +443,7 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
 
 /// What `pick` is called next to the pointer.
 pub fn describe(of: &Sheeted<'_>, pick: &SheetPick) -> String {
-    let Sheeted { sheet, laid, .. } = *of;
+    let Sheeted { sheet, laid } = *of;
     let label = |view: &str| {
         laid.views
             .iter()
@@ -507,13 +472,10 @@ pub fn describe(of: &Sheeted<'_>, pick: &SheetPick) -> String {
         SheetPick::Start { index, k } => {
             format!("{}: extension line {}", note(*index, &Placing::Note), k + 1)
         }
-        SheetPick::Corner { view, index } => {
-            format!("Cutting line of {}: point {}", label(view), index + 1)
-        }
-        SheetPick::Arrow { view, .. } => format!("Cutting line of {}: arrow", label(view)),
-        SheetPick::Tip { index, k } => {
-            format!("{}: leader {}", note(*index, &Placing::Words), k + 1)
-        }
+        SheetPick::Tip { index, kind, k } => match kind {
+            Placing::Words => format!("{}: leader {}", note(*index, kind), k + 1),
+            _ => format!("{}: where it points", note(*index, kind)),
+        },
         SheetPick::End { index, k } => {
             let of = sheet
                 .lines
@@ -565,7 +527,7 @@ pub enum Mark {
 
 /// How `pick` is marked as the current candidate.
 pub fn marks(of: &Sheeted<'_>, pick: &SheetPick) -> Vec<Mark> {
-    let Sheeted { sheet, laid, .. } = *of;
+    let Sheeted { sheet, laid } = *of;
     let laid_note = |index: usize, kind: &Placing| {
         laid.notes
             .iter()
@@ -603,20 +565,7 @@ pub fn marks(of: &Sheeted<'_>, pick: &SheetPick) -> Vec<Mark> {
             .and_then(|n| start_of(sheet, n, *k))
             .map(|at| vec![Mark::Handle(at)])
             .unwrap_or_default(),
-        SheetPick::Corner { view, index } => cut(view)
-            .and_then(|c| c.path.get(*index))
-            .map(|at| vec![Mark::Handle(*at)])
-            .unwrap_or_default(),
-        SheetPick::Arrow { view, index } => cut(view)
-            .and_then(|c| {
-                let corner = c.path.get(*index)?;
-                c.arrows
-                    .iter()
-                    .min_by(|a, b| a.distance(*corner).total_cmp(&b.distance(*corner)))
-            })
-            .map(|at| vec![Mark::Handle(*at)])
-            .unwrap_or_default(),
-        SheetPick::Tip { index, k } => laid_note(*index, &Placing::Words)
+        SheetPick::Tip { index, kind, k } => laid_note(*index, kind)
             .and_then(|n| n.tips.get(*k))
             .map(|at| vec![Mark::Handle(*at)])
             .unwrap_or_default(),
@@ -755,9 +704,10 @@ mod tests {
     }
 
     /// A front view 40 × 40 about (100, 100) with a dimension 25 above
-    /// it, a section of it whose cutting line runs up through its
-    /// middle — its corners on the view, its arrows past it — with its
-    /// caption, and two dimensions missing near (100, 60).
+    /// it and a radius pointing at (115, 115), a section of it whose
+    /// cutting line runs up through its middle — its corners on the
+    /// view, its arrows past it — with its caption, and two dimensions
+    /// missing near (100, 60).
     fn sheet() -> (Sheet, Laid) {
         let sheet = Sheet {
             views: vec![
@@ -772,15 +722,26 @@ mod tests {
                     },
                 ),
             ],
-            notes: vec![PlacedNote {
-                note: "sketch1/d1".into(),
-                view: "front".into(),
-                at: [0.0, 30.0],
-                decimals: None,
-                starts: [None; 2],
-                count: None,
-                to: None,
-            }],
+            notes: vec![
+                PlacedNote {
+                    note: "sketch1/d1".into(),
+                    view: "front".into(),
+                    at: [0.0, 30.0],
+                    decimals: None,
+                    starts: [None; 2],
+                    count: None,
+                    to: None,
+                },
+                PlacedNote {
+                    note: "round1/r".into(),
+                    view: "front".into(),
+                    at: [40.0, 30.0],
+                    decimals: None,
+                    starts: [None; 2],
+                    count: None,
+                    to: Some([15.0, 15.0]),
+                },
+            ],
             ..Sheet::default()
         };
         let mut cut = laid_view("cut", p(200.0, 100.0), p(20.0, 20.0));
@@ -802,10 +763,14 @@ mod tests {
             line: [p(80.0, 130.0), p(120.0, 130.0)],
             room: 6.0,
         });
+        let mut radius = note(None, [p(140.0, 128.0), p(150.0, 132.0)]);
+        radius.index = 1;
+        radius.tips = vec![p(115.0, 115.0)];
         let laid = Laid {
             views: vec![laid_view("front", p(100.0, 100.0), p(20.0, 20.0)), cut],
             notes: vec![
                 placed,
+                radius,
                 note(Some("sketch1/d2"), [p(95.0, 58.0), p(105.0, 62.0)]),
                 note(Some("sketch1/d3"), [p(96.0, 59.0), p(106.0, 63.0)]),
             ],
@@ -826,39 +791,42 @@ mod tests {
     #[test]
     fn candidates_come_handles_first_then_things_missing_lines_and_views() {
         let (sheet, laid) = sheet();
-        let movable = vec!["cut".to_owned()];
         let of = Sheeted {
             sheet: &sheet,
             laid: &laid,
-            movable: &movable,
         };
         let select = PickMode::Select { missing: false };
-        // On a corner of the cutting line, over the view: the corner,
-        // then the line, then the view.
+        // On the cutting line, over the view: the line (it is the
+        // part's section: nothing of it is dragged here), then the view.
         assert_eq!(
             candidates(&of, select, p(100.2, 90.0), 2.0),
             vec![
-                SheetPick::Corner {
-                    view: "cut".into(),
-                    index: 0
-                },
                 SheetPick::CutLine { view: "cut".into() },
                 SheetPick::View {
                     view: "front".into()
                 },
             ]
         );
-        // On an arrow, off the view: the arrow (it moves the corner
-        // nearer it), then the line.
         assert_eq!(
             candidates(&of, select, p(100.0, 72.5), 2.0),
-            vec![
-                SheetPick::Arrow {
-                    view: "cut".into(),
-                    index: 0
-                },
-                SheetPick::CutLine { view: "cut".into() },
-            ]
+            vec![SheetPick::CutLine { view: "cut".into() }]
+        );
+        // Where the radius points, apart from its text: dragged, it
+        // points it elsewhere.
+        assert_eq!(
+            candidates(&of, select, p(115.5, 115.0), 2.0)[0],
+            SheetPick::Tip {
+                index: 1,
+                kind: Placing::Note,
+                k: 0
+            }
+        );
+        assert_eq!(
+            candidates(&of, select, p(145.0, 130.0), 2.0),
+            vec![SheetPick::Text {
+                index: 1,
+                kind: Placing::Note
+            }]
         );
         // A dimension's text; its line; its extension line's start.
         assert_eq!(
@@ -903,23 +871,12 @@ mod tests {
         assert_eq!(
             candidates(&of, missing, p(100.0, 60.0), 2.0),
             vec![
-                SheetPick::Missing { index: 1 },
                 SheetPick::Missing { index: 2 },
+                SheetPick::Missing { index: 3 },
             ]
         );
         assert_eq!(
             candidates(&of, missing, p(100.0, 80.0), 2.0),
-            vec![
-                SheetPick::CutLine { view: "cut".into() },
-                SheetPick::View {
-                    view: "front".into()
-                },
-            ]
-        );
-        // A line that cannot be dragged has neither corners nor arrows.
-        let fixed = Sheeted { movable: &[], ..of };
-        assert_eq!(
-            candidates(&fixed, select, p(100.0, 90.0), 2.0),
             vec![
                 SheetPick::CutLine { view: "cut".into() },
                 SheetPick::View {

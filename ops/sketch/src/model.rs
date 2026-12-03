@@ -380,7 +380,7 @@ impl Kind {
 }
 
 /// The tolerance of a dimension, for the drawing made from it later.
-pub use workpiece_core::world::Tolerance as DimTolerance;
+pub use workpiece_notation::Tolerance as DimTolerance;
 
 /// What a dimension measures is its constraint's kind; this is its
 /// value, whether it holds that value or only measures, whether it is

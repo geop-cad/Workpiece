@@ -748,9 +748,8 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
             }
             // Its tolerance (`tol=` in the recipe).
             if let Some(said) = how.get("tolerance") {
-                let tolerance: workpiece_core::world::Tolerance =
-                    serde_json::from_value(said.clone())
-                        .with_context(|| format!("constraint {n}: {said} is no tolerance"))?;
+                let tolerance: workpiece_notation::Tolerance = serde_json::from_value(said.clone())
+                    .with_context(|| format!("constraint {n}: {said} is no tolerance"))?;
                 anyhow::ensure!(
                     how["reference"].as_bool() != Some(true),
                     "constraint {n}: a reference dimension has no tolerance"

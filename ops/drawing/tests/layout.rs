@@ -7,7 +7,8 @@
 
 use workpiece_core::math::Point3;
 use workpiece_core::math::angle_to;
-use workpiece_core::world::{Annotation, Cutting, Measured, Note, Tolerance};
+use workpiece_core::world::{Annotation, Cutting, Measured, Note};
+use workpiece_notation::Tolerance;
 use workpiece_ops_drawing::Sheet;
 use workpiece_ops_drawing::lay::{Kept, Laid, Pen, Subject, Wanted, lay_out, place_all};
 use workpiece_ops_drawing::sheet::{
@@ -1997,5 +1998,54 @@ fn a_section_along_a_pin_leaves_it_whole_and_catalogue_parts_are_one_item() -> a
         .find(|i| i.placed.len() == 2)
         .expect("the pins");
     assert_eq!(pins.name, "Pin ISO 2338 4×12");
+    Ok(())
+}
+
+#[test]
+fn a_radius_points_where_it_is_dragged_to_whatever_its_text_stands() -> anyhow::Result<()> {
+    use workpiece_core::math::Point2;
+    // The post's rounded rim seen from the front at 10:1: a quarter arc
+    // at each top corner — the one on the right about (1.5, 1) from the
+    // view's middle. Its radius with its text put well below the post,
+    // where the arc does not reach round to, and pointed at the middle
+    // of the arc: its arrow there, its text where it was put, on a
+    // leader from the arrow.
+    let mut b = post()?;
+    let measured = Measured::Radius {
+        centre: Point3::new(0.0, 1.5, 2.5),
+        axis: Point3::X,
+        radius: 0.5,
+    };
+    say(&mut b, "fillet", measured, 0.5);
+    let mut big = front(Style::HiddenRemoved);
+    big.scale = Some([10, 1]);
+    let mut asked = sheet(vec![big], vec![note("fillet", "front", [0.0, -60.0])]);
+    let laid = lay(&b, &asked);
+    let v = &laid.views[0];
+    let (c, r) = (v.anchor + Point2::new(15.0, 10.0), 5.0);
+    // (Pointed as its text has it: on the arc all the same.)
+    let tip = laid.notes[0].tips[0];
+    assert!((tip.distance(c) - r).abs() < 1e-6, "{tip:?}");
+    let middle = Point2::new(1.0, 1.0).normalize();
+    asked.notes[0].to = Some((c + middle * 12.0 - v.anchor).to_array());
+    let laid = lay(&b, &asked);
+    let tip = laid.notes[0].tips[0];
+    assert!(tip.distance(c + middle * r) < 1e-6, "{tip:?}");
+    // (The text below the post, where it was put.)
+    let rect = laid.notes[0].rect;
+    assert!(rect[1].y < v.anchor.y - 50.0, "{rect:?}");
+    // (The leader from the arrow.)
+    assert!(
+        laid.strokes
+            .iter()
+            .any(|s| s.a.distance(tip) < 1e-6 || s.b.distance(tip) < 1e-6)
+    );
+    assert!(laid.problems.is_empty(), "{:?}", laid.problems);
+    // Pointed off the arc's reach — across the post: on the arc where
+    // it ends nearest that.
+    asked.notes[0].to = Some([-20.0, 0.0]);
+    let laid = lay(&b, &asked);
+    let tip = laid.notes[0].tips[0];
+    assert!((tip.distance(c) - r).abs() < 1e-6, "{tip:?}");
     Ok(())
 }

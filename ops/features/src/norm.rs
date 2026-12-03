@@ -2,7 +2,7 @@
 //! millimetres: ISO metric threads (ISO 261, ISO 262), the holes screws
 //! go through (ISO 273), counterbores for their heads (DIN 974),
 //! countersinks (DIN 74, ISO 15065), and the tolerance classes a bore
-//! is offered (their limits: `workpiece_core::world::fits`).
+//! is offered (their limits: `workpiece_notation::fits`).
 
 /// A thread size, and what goes with it.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -208,7 +208,8 @@ fn a_view_of_some_bodies_stands_on_them_and_a_section_turns() -> anyhow::Result<
 #[test]
 fn dimensions_stand_where_a_view_sees_them_and_nowhere_else() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
-    use workpiece_core::world::{Annotation, Measured, Note, Tolerance};
+    use workpiece_core::world::{Annotation, Measured, Note};
+    use workpiece_notation::Tolerance;
     let mut b = blocks()?;
     let say = |b: &mut Standalone, name: &str, measured: Measured, value: f64| {
         let note = Annotation {
@@ -758,7 +759,8 @@ fn a_pictorial_view_from_below_looks_up_with_the_model_s_up_upright() {
 #[test]
 fn a_length_between_the_middles_of_drawn_arcs_ends_on_what_the_view_draws() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
-    use workpiece_core::world::{Annotation, Measured, Note, Tolerance};
+    use workpiece_core::world::{Annotation, Measured, Note};
+    use workpiece_notation::Tolerance;
     // A block 4 × 4 × 2, its upright edges rounded 1: from the top four
     // quarter circles. A length from the middle of one to the middle of
     // the next along x ends on what the view draws (each end at an arc's
@@ -831,7 +833,8 @@ fn a_length_between_the_middles_of_drawn_arcs_ends_on_what_the_view_draws() -> a
 fn a_radius_of_a_round_off_the_text_s_side_is_one_straight_leader_through_its_centre()
 -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
-    use workpiece_core::world::{Annotation, Measured, Note, Tolerance};
+    use workpiece_core::world::{Annotation, Measured, Note};
+    use workpiece_notation::Tolerance;
     use workpiece_ops_drawing::lay::Pen;
     // A block 4 × 4 × 2, its upright edges rounded 1; the radius of one
     // corner, its text put on the far side of the round's middle (the
@@ -1104,7 +1107,7 @@ fn a_section_s_cutting_line_is_put_into_a_view_that_sees_it_edge_on() -> anyhow:
                     along: None,
                 },
                 value: 4.0,
-                tolerance: workpiece_core::world::Tolerance::General,
+                tolerance: workpiece_notation::Tolerance::General,
                 elsewhere: Vec::new(),
             },
             at: workpiece_core::math::Point3::ZERO,

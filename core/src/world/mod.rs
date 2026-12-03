@@ -4,7 +4,6 @@
 
 pub mod annotation;
 pub mod datum;
-pub mod fits;
 pub mod instance;
 pub mod joint;
 pub mod look;
@@ -18,14 +17,13 @@ pub mod visibility;
 use std::collections::BTreeMap;
 
 pub use annotation::{
-    Annotation, Callout, Characteristic, FeatureAxis, Measured, Note, Numbers, Opaque, Removal,
-    SketchOf, Tolerance,
+    Annotation, Callout, Characteristic, FeatureAxis, Measured, Note, Opaque, Removal, SketchOf,
 };
 pub use datum::{Datum, DatumAxis, DatumFrame, DatumPlane};
 pub use instance::Instance;
 pub use joint::{Connector, Coupling, CouplingKind, Joint, JointKind, Limits};
 pub use look::{Look, Shade, Shades};
-pub use mass::{MassProperties, Spread, Weighed};
+pub use mass::{MassProperties, Spread};
 pub use profile::{
     AreaAnchor, AreaError, AreaPick, Profile, ProfileEdge, ProfileRegion, ProfileVertex,
 };

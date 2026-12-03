@@ -329,7 +329,8 @@ pub fn solid_bodies(world: &World) -> usize {
 /// callout with none. An assembly's sheet with only balloons — or a
 /// sheet whose every size is toleranced — says no general tolerance.
 fn general_applies(sheet: &Sheet, world: &World) -> bool {
-    use workpiece_core::world::annotation::{Callout, Note, Tolerance};
+    use workpiece_core::world::annotation::{Callout, Note};
+    use workpiece_notation::Tolerance;
     !sheet.own.is_empty()
         || sheet
             .notes

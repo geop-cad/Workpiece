@@ -200,7 +200,7 @@ pub(crate) fn annotations(
             _ => dimension.value,
         };
         let tolerance = if dimension.driven {
-            workpiece_core::world::Tolerance::Reference
+            workpiece_notation::Tolerance::Reference
         } else {
             dimension.tolerance.clone()
         };

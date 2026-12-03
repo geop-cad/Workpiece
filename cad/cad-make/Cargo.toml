@@ -10,6 +10,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+workpiece-notation.workspace = true
 anyhow.workspace = true
 glam.workspace = true
 workpiece-core.workspace = true

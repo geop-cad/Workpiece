@@ -71,37 +71,6 @@ pub enum Message {
     /// Add a drawing to the focused part and open it: made from this
     /// sheet template, or (`None`) an empty sheet.
     NewDrawing(Option<String>),
-    /// Cut the model open along a line drawn in a view of the drawing
-    /// that is edited: the part gets a sketch of the line and a section
-    /// along it, and the sheet a view of that section.
-    CutSection {
-        /// The view the line is drawn in.
-        view: String,
-        /// The corners of the line, in that view's own coordinates.
-        line: Vec<[f64; 2]>,
-        /// Where the section view stands on the sheet.
-        at: [f64; 2],
-    },
-    /// The section the section view `view` of the drawing that is
-    /// edited is of shows the other side from now on: what it takes
-    /// away is kept, and what it kept taken away — in the part's
-    /// Section step, which the view follows.
-    FlipSection {
-        /// The section view.
-        view: String,
-    },
-    /// The line a section view of the drawing that is edited cuts
-    /// along is this from now on: the part's sketch of it is drawn
-    /// anew.
-    MoveSectionLine {
-        /// The section view.
-        view: String,
-        /// The corners of the line, in the own coordinates of the view
-        /// it shows in.
-        line: Vec<[f64; 2]>,
-        /// Whether that is it: a drag that goes on is one change.
-        settled: bool,
-    },
     /// The focused part says this of itself from now on (nothing: it
     /// says it no more).
     SetProperty {

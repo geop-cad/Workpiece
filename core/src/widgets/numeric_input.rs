@@ -1,6 +1,6 @@
 use super::{MapFn, WidgetHandler, map_handler};
 use crate::measure::{Measure, Parameters};
-use crate::world::Tolerance;
+use workpiece_notation::Tolerance;
 
 /// A number field. One made for a [`Measure`] also takes formulas over
 /// the part's parameters (entered as `=width / 2`) and a tolerance

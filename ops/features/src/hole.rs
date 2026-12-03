@@ -1223,7 +1223,7 @@ struct Sized {
     /// The diameter said of it: the bore's, or a thread's.
     nominal: f64,
     /// The tolerance the diameter is said with.
-    tolerance: workpiece_core::world::Tolerance,
+    tolerance: workpiece_notation::Tolerance,
     /// The head's diameter and depth, and its cone's angle in degrees.
     head: f64,
     head_depth: f64,
@@ -1253,7 +1253,7 @@ impl HoleArgs {
     }
 
     fn sized(&self, builder: &dyn Builder) -> anyhow::Result<Sized> {
-        use workpiece_core::world::Tolerance;
+        use workpiece_notation::Tolerance;
         let measure = |m: &Measure, what: &str| builder.measure(m, what);
         let Some(size) = self.standard()? else {
             let nominal = measure(&self.diameter, "the diameter")?;
@@ -1838,13 +1838,10 @@ impl Operation for Hole {
             (Some(size), HoleKind::Countersink) => format!("countersink for {}", size.name),
             (None, HoleKind::Tapped) => format!("thread ⌀{} × {}", a.diameter, a.pitch),
             (None, HoleKind::Simple) => match &a.class {
-                Some(class)
-                    if a.diameter.tolerance == workpiece_core::world::Tolerance::General =>
-                {
-                    let limits = workpiece_core::world::fits::limits(class, a.diameter.value)
+                Some(class) if a.diameter.tolerance == workpiece_notation::Tolerance::General => {
+                    let limits = workpiece_notation::fits::limits(class, a.diameter.value)
                         .map(|(upper, lower)| {
-                            let [u, l] =
-                                workpiece_core::world::annotation::deviations(upper, lower, "");
+                            let [u, l] = workpiece_notation::deviations(upper, lower, "");
                             format!(" ({u}/{l})")
                         })
                         .unwrap_or_default();

@@ -1,7 +1,8 @@
 //! What is said of the model on it.
 
 use workpiece_core::math::Point3;
-use workpiece_core::world::{Characteristic, Measured, Note, Tolerance};
+use workpiece_core::world::{Characteristic, Measured, Note};
+use workpiece_notation::Tolerance;
 use workpiece_ops_annotate::{
     DatumFeature, DatumFeatureArgs, Dimension, DimensionArgs, DimensionKind, GeometricTolerance,
     GeometricToleranceArgs,

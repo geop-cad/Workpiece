@@ -44,11 +44,6 @@ struct Picked {
 enum Tool {
     /// Selects, and drags what is pressed.
     Select,
-    /// A section: the corners of its cutting line clicked one after the
-    /// other in a view, as a chain of lines is drawn in a sketch; a
-    /// double click (or Enter) ends it. The view, and the corners so
-    /// far on the sheet.
-    Section(Option<String>, Vec<Point2>),
     /// A detail of the view clicked, about where it is clicked.
     Detail,
     /// A dimension of the sheet's own, as in a sketch: what it is of
@@ -74,23 +69,24 @@ enum Selected {
 enum Grip {
     /// A view or a note, as a whole.
     Whole(Selected),
-    /// A corner of the cutting line of the section `view`.
-    Corner { view: String, index: usize },
     /// The middle of what the detail `view` shows.
     Middle { view: String },
     /// How far around its middle the detail `view` shows.
     Rim { view: String },
     /// Where the extension line `k` of the sheet's note `index` starts.
     Start { index: usize, k: usize },
-    /// Where the leader `k` of the sheet's words `index` ends.
-    Tip { index: usize, k: usize },
+    /// Where the sheet's note `index` of the kind `kind` points: the
+    /// end of the leader `k` of words, a balloon's leader's end, a
+    /// dimension's arrow or a callout's leader's end.
+    Tip {
+        index: usize,
+        kind: Placing,
+        k: usize,
+    },
     /// The end `k` of the sheet's line `index`.
     End { index: usize, k: usize },
     /// The caption of `view`: where it stood from the view's middle.
     Caption { view: String, from: [f64; 2] },
-    /// The cutting line of the section `view` as a whole: its corners
-    /// as they were, on the sheet.
-    Line { view: String, path: Vec<Point2> },
 }
 
 /// What is being dragged: from where the pointer was on the sheet, and
@@ -132,8 +128,8 @@ pub struct SheetPanel {
     /// What is under the pointer, and which of it is current.
     hovering: Hovering,
     /// The points of the views the pointer snapped to last, latest
-    /// first, while a cutting line is drawn or a corner of one dragged:
-    /// what the next point snaps level with, as in the sketcher.
+    /// first, while a detail's middle is dragged: what the next point
+    /// snaps level with, as in the sketcher.
     remembered: Vec<Point2>,
 }
 
@@ -198,13 +194,11 @@ fn selected_by(pick: &SheetPick, sheet: &Sheet) -> Option<Selected> {
             note(*index, kind.clone())
         }
         SheetPick::Start { index, .. } => note(*index, Placing::Note),
-        SheetPick::Tip { index, .. } => note(*index, Placing::Words),
+        SheetPick::Tip { index, kind, .. } => note(*index, kind.clone()),
         SheetPick::End { index, .. } => {
             note(*index, Placing::Line(sheet.lines.get(*index)?.of.clone()))
         }
-        SheetPick::Corner { view, .. }
-        | SheetPick::Arrow { view, .. }
-        | SheetPick::CutLine { view }
+        SheetPick::CutLine { view }
         | SheetPick::Middle { view }
         | SheetPick::Rim { view }
         | SheetPick::Circle { view }
@@ -232,12 +226,9 @@ fn grip_of(pick: &SheetPick, shown: &SheetShown) -> Option<Grip> {
             index: *index,
             k: *k,
         },
-        SheetPick::Corner { view, index } | SheetPick::Arrow { view, index } => Grip::Corner {
-            view: view.clone(),
+        SheetPick::Tip { index, kind, k } => Grip::Tip {
             index: *index,
-        },
-        SheetPick::Tip { index, k } => Grip::Tip {
-            index: *index,
+            kind: kind.clone(),
             k: *k,
         },
         SheetPick::End { index, k } => Grip::End {
@@ -259,13 +250,6 @@ fn grip_of(pick: &SheetPick, shown: &SheetShown) -> Option<Grip> {
             Grip::Caption {
                 view: view.clone(),
                 from,
-            }
-        }
-        SheetPick::CutLine { view } if shown.movable.contains(view) => {
-            let cut = laid.cuts.iter().find(|c| c.view == *view)?;
-            Grip::Line {
-                view: view.clone(),
-                path: cut.path.clone(),
             }
         }
         SheetPick::View { view } => Grip::Whole(Selected::View(view.clone())),
@@ -430,32 +414,11 @@ fn snap_text(
 /// How many pixels near the sketcher snaps (its reach, as it has it).
 const SNAP_PX: f64 = 8.0;
 
-/// Where the cutting line of the section `view` of `sheet` runs on the
-/// sheet, in the view it is drawn in; or the middle and the reach of
-/// what a detail shows.
-fn anchors(shown: &SheetShown, laid: &Laid, view: &SheetView) -> Vec<(Grip, Point2)> {
+/// The middle and the reach of what the detail `view` shows, on the
+/// sheet, to be dragged. (Where a section cuts is the part's: its
+/// cutting line is not dragged on the sheet.)
+fn anchors(laid: &Laid, view: &SheetView) -> Vec<(Grip, Point2)> {
     match &view.kind {
-        ViewKind::Section { .. } => {
-            // (Only a line the part keeps as a sketch of nothing else
-            // is dragged here.)
-            if !shown.movable.contains(&view.id) {
-                return Vec::new();
-            }
-            let Some(cut) = laid.cuts.iter().find(|c| c.view == view.id) else {
-                return Vec::new();
-            };
-            cut.path
-                .iter()
-                .enumerate()
-                .map(|(index, p)| {
-                    let grip = Grip::Corner {
-                        view: view.id.clone(),
-                        index,
-                    };
-                    (grip, *p)
-                })
-                .collect()
-        }
         ViewKind::Detail {
             of, centre, radius, ..
         } => {
@@ -694,7 +657,6 @@ impl SheetPanel {
                     self.tool = if on { Tool::Select } else { this };
                 }
             };
-            pick(ui, Tool::Section(None, Vec::new()), "✂ Section", "Draw the cutting line in a view, corner by corner as a chain of lines in a sketch (it snaps as the sketcher does: to the view's ends, middles, crossings and centres, onto its lines, and level with the corner before); a double click, Enter or Escape ends it. One piece cuts straight through; several make an offset section. The cut is seen from the left of the line as it is drawn");
             pick(ui, Tool::Detail, "🔍 Detail", "Click in a view what to show larger");
             pick(ui, Tool::Dimension(None), "↔ Dimension", "A dimension of the sheet's own, as in a sketch: click what it is of — two points, a line, or a circle — then click beside it where it stands (beside two points: up and down; above or below: across; Shift: straight between them)");
             if tool(ui, false, "Draw", "Draw on the sheet by hand with the tools of a sketch: lines, circles, arcs, splines, lettering, with their constraints and dimensions; they snap to the views") {
@@ -814,9 +776,9 @@ impl SheetPanel {
                 if let Some(v) = laid_view(laid, id) {
                     outline(v.centre - v.half, v.centre + v.half, color::ACCENT);
                 }
-                // Where it cuts, or what it shows larger: to be dragged.
+                // What it shows larger: to be dragged.
                 if let Some(view) = shown.sheet.view(id) {
-                    grips = anchors(shown, laid, view);
+                    grips = anchors(laid, view);
                 }
             }
             Some(Selected::Note { index, kind }) => {
@@ -836,12 +798,15 @@ impl SheetPanel {
                             );
                         }
                     }
-                    // Where the leader of words ends; the ends of a
-                    // line: to be dragged.
-                    if n.kind == Placing::Words {
-                        for (k, tip) in n.tips.iter().enumerate() {
-                            grips.push((Grip::Tip { index: *index, k }, *tip));
-                        }
+                    // Where it points — a leader's end, an arrow on what
+                    // it is of — and the ends of a line: to be dragged.
+                    for (k, tip) in n.tips.iter().enumerate() {
+                        let grip = Grip::Tip {
+                            index: *index,
+                            kind: kind.clone(),
+                            k,
+                        };
+                        grips.push((grip, *tip));
                     }
                     if let (Placing::Line(_), [(a, b)]) = (&n.kind, &n.path[..]) {
                         grips.push((
@@ -911,7 +876,6 @@ impl SheetPanel {
         let of = Sheeted {
             sheet: &shown.sheet,
             laid,
-            movable: &shown.movable,
         };
         // (While the button is down, what was under it when it went
         // down stays: that is what a drag grabs.)
@@ -920,8 +884,7 @@ impl SheetPanel {
                 Tool::Select => Some(PickMode::Select {
                     missing: self.show_missing,
                 }),
-                Tool::Section(None, _) | Tool::Detail => Some(PickMode::Views),
-                Tool::Section(Some(_), _) => None,
+                Tool::Detail => Some(PickMode::Views),
                 Tool::Dimension(picked) => {
                     let ready = picked
                         .as_ref()
@@ -968,23 +931,9 @@ impl SheetPanel {
             );
             top.galley(at, galley, color::TEXT);
         }
-        // The view nearest to a point: what a cutting line that starts
-        // beside a view is of.
-        let near_view = |p: Point2| {
-            laid.views
-                .iter()
-                .filter(|v| !v.detail)
-                .map(|v| {
-                    let off = ((p - v.centre).abs() - v.half).max(Point2::ZERO).length();
-                    (off, v)
-                })
-                .filter(|(off, _)| *off <= 40.0)
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, v)| v)
-        };
-        // (Points are remembered only while a cutting line is drawn,
-        // or a corner of one or a detail's middle dragged.)
-        if self.drag.is_none() && !matches!(self.tool, Tool::Section(..)) {
+        // (Points are remembered only while a detail's middle is
+        // dragged.)
+        if self.drag.is_none() {
             self.remembered.clear();
         }
         match self.tool.clone() {
@@ -1029,81 +978,6 @@ impl SheetPanel {
                     (&painter, &to_screen),
                     out,
                 );
-            }
-            Tool::Section(view, mut points) => {
-                let only = view.as_deref();
-                // Snapped as the sketcher snaps: also level with the
-                // points hovered before, remembered as it goes.
-                let last = points.last().copied();
-                let snapped = pointer.map(|p| snap(laid, p, reach, only, last, &self.remembered));
-                // The line so far, and on to the pointer.
-                let ink = egui::Stroke::new(1.5, color::ACCENT);
-                let mut shown_points: Vec<egui::Pos2> =
-                    points.iter().map(|p| to_screen(*p)).collect();
-                if let Some(snapped) = &snapped {
-                    shown_points.push(to_screen(snapped.at));
-                    snapped.remember(&mut self.remembered);
-                    hand_shapes(&painter, &snapped.cues(&snap_view(reach)), &to_screen);
-                }
-                let snapped = snapped.map(|s| (s.at, s.on));
-                if shown_points.len() >= 2 {
-                    painter.add(egui::Shape::dashed_line(&shown_points, ink, 8.0, 3.0));
-                }
-                for p in &points {
-                    painter.circle_filled(to_screen(*p), 3.0, color::ACCENT);
-                }
-                // Enter, or Escape as in the sketcher, ends the chain
-                // with the corners it has (Escape with fewer than two
-                // drops it).
-                let ends = ui
-                    .input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
-                let mut done = ends;
-                if (response.clicked() || response.double_clicked())
-                    && let Some((at, _)) = snapped
-                {
-                    // (The view it is drawn in: the one picked under
-                    // the pointer, else the nearest.)
-                    let picked = match &current {
-                        Some(SheetPick::View { view }) => Some(view.clone()),
-                        _ => None,
-                    };
-                    let view = view
-                        .clone()
-                        .or(picked)
-                        .or_else(|| near_view(at).map(|v| v.id.clone()));
-                    if let Some(view) = view {
-                        if points.last().is_none_or(|last| last.distance(at) > 1e-6) {
-                            points.push(at);
-                        }
-                        done |= response.double_clicked();
-                        self.tool = Tool::Section(Some(view), points.clone());
-                    }
-                }
-                if done
-                    && points.len() >= 2
-                    && let Tool::Section(Some(id), _) = &self.tool
-                    && let Some(view) = laid_view(laid, id)
-                {
-                    let line: Vec<[f64; 2]> =
-                        points.iter().map(|p| own_of(view, *p).to_array()).collect();
-                    // Where it stands: on the side it is looked at
-                    // from — where the eye is, in first angle the view
-                    // stands opposite.
-                    let way = (points[1] - points[0]).normalize_or_zero();
-                    let first = shown.sheet.projection == Projection::FirstAngle;
-                    let side = way.perp() * if first { -1.0 } else { 1.0 };
-                    let reach = view.half.x.max(view.half.y) * 2.0 + 35.0;
-                    let step = side * reach;
-                    // The part gets the line as a sketch and a section
-                    // along it; the sheet, a view of that section.
-                    out.push(Message::CutSection {
-                        view: view.id.clone(),
-                        line,
-                        at: clear_of(laid, view.anchor + step, view.half, step).to_array(),
-                    });
-                    self.selected = None;
-                    self.tool = Tool::Select;
-                }
             }
             Tool::Detail => {
                 if let Some(p) = pointer.filter(|_| response.clicked())
@@ -1455,9 +1329,8 @@ impl SheetPanel {
         out: &mut Vec<Message>,
     ) {
         let laid = &shown.laid;
-        // (A corner of a cutting line, a detail's middle: dragged, they
-        // snap as the sketcher's points do, level with points hovered
-        // on the way, and show it so.)
+        // (A detail's middle: dragged, it snaps as the sketcher's points
+        // do, level with points hovered on the way, and shows it so.)
         let mut remembered = std::mem::take(&mut self.remembered);
         let mut snapped_at = |p: Point2, only: &str, other: Option<Point2>| {
             let snapped = snap(laid, p, reach, Some(only), other, &remembered);
@@ -1497,15 +1370,22 @@ impl SheetPanel {
                 at[0] += by[0];
                 at[1] += by[1];
             };
-            // (Where a corner or a middle is dragged to snaps as where
-            // it was first put did.)
-            let parent_of = |id: &str| {
-                let of = match &drag.sheet.view(id)?.kind {
-                    ViewKind::Section { of, .. } => of.as_ref()?,
-                    ViewKind::Detail { of, .. } => of,
-                    _ => return None,
-                };
-                laid_view(laid, of)
+            // (Where a detail's middle is dragged to snaps as where it
+            // was first put did.)
+            let parent_of = |id: &str| match &drag.sheet.view(id)?.kind {
+                ViewKind::Detail { of, .. } => laid_view(laid, of),
+                _ => None,
+            };
+            // (Where the note `index` of the kind `kind` points as it is
+            // drawn, from its view's middle: what dragging its text
+            // keeps it pointing at.)
+            let pointing = |index: usize, kind: &Placing| {
+                let n = laid
+                    .notes
+                    .iter()
+                    .find(|n| n.preview.is_none() && n.index == index && n.kind == *kind)?;
+                let tip = n.tips.first()?;
+                Some((*tip - laid_view(laid, &n.view)?.anchor).to_array())
             };
             match &drag.what {
                 Grip::Whole(Selected::View(id)) => {
@@ -1518,6 +1398,10 @@ impl SheetPanel {
                         if let Some(note) = new.notes.get_mut(*index) {
                             moved(&mut note.at);
                             snap_text(laid, *index, kind, &mut note.at, &drag.sheet, reach);
+                            // (Its text moves; what it points at stays.)
+                            if note.to.is_none() {
+                                note.to = pointing(*index, kind);
+                            }
                         }
                     }
                     Placing::Own => {
@@ -1538,6 +1422,9 @@ impl SheetPanel {
                     Placing::Balloon(part) => {
                         if let Some(balloon) = new.balloons.get_mut(*index) {
                             moved(&mut balloon.at);
+                            if balloon.to.is_none() {
+                                balloon.to = pointing(*index, kind);
+                            }
                         } else if let Some(laid_note) = laid.notes.iter().find(|n| {
                             n.preview.is_none() && n.kind == Placing::Balloon(part.clone())
                         }) && let Some(view) = laid_view(laid, &laid_note.view)
@@ -1546,25 +1433,69 @@ impl SheetPanel {
                                 part: part.clone(),
                                 view: view.id.clone(),
                                 at: (p - view.anchor).to_array(),
-                                to: None,
+                                to: laid_note
+                                    .tips
+                                    .first()
+                                    .map(|t| (*t - view.anchor).to_array()),
                             });
                         }
                     }
                 },
-                Grip::Tip { index, k } => {
+                Grip::Tip { index, kind, k } => match kind {
                     // The leader's end, snapped to the edges of the
                     // words' view: a point of that view.
-                    if let Some(words) = new.words.get_mut(*index)
-                        && let Some(view) = words.view.as_deref().and_then(|v| laid_view(laid, v))
-                    {
-                        let at = snap(laid, p, reach, Some(&view.id), None, &[]).at;
-                        if let Some(to) = words.to.get_mut(*k) {
-                            *to = workpiece_ops_drawing::sheet::Target::View(
-                                own_of(view, at).to_array(),
-                            );
+                    Placing::Words => {
+                        if let Some(words) = new.words.get_mut(*index)
+                            && let Some(view) =
+                                words.view.as_deref().and_then(|v| laid_view(laid, v))
+                        {
+                            let at = snap(laid, p, reach, Some(&view.id), None, &[]).at;
+                            if let Some(to) = words.to.get_mut(*k) {
+                                *to = workpiece_ops_drawing::sheet::Target::View(
+                                    own_of(view, at).to_array(),
+                                );
+                            }
                         }
                     }
-                }
+                    // A dimension's arrow, a callout's or a datum's
+                    // leader: where it points, from its view's middle
+                    // (the arrow stays on what it is of, nearest there).
+                    Placing::Note => {
+                        if let Some(note) = new.notes.get_mut(*index)
+                            && let Some(view) = laid_view(laid, &note.view)
+                        {
+                            note.to = Some((p - view.anchor).to_array());
+                        }
+                    }
+                    // A balloon's leader's end, snapped to the edges of
+                    // its view; one put by itself is put by hand from
+                    // now on.
+                    Placing::Balloon(part) => {
+                        let laid_note = laid
+                            .notes
+                            .iter()
+                            .find(|n| n.preview.is_none() && n.kind == *kind && n.index == *index);
+                        if let Some(laid_note) = laid_note
+                            && let Some(view) = laid_view(laid, &laid_note.view)
+                        {
+                            let at = snap(laid, p, reach, Some(&view.id), None, &[]).at;
+                            let to = Some((at - view.anchor).to_array());
+                            match new.balloons.get_mut(*index) {
+                                Some(balloon) => balloon.to = to,
+                                None => {
+                                    let middle = (laid_note.rect[0] + laid_note.rect[1]) / 2.0;
+                                    new.balloons.push(workpiece_ops_drawing::sheet::Balloon {
+                                        part: part.clone(),
+                                        view: view.id.clone(),
+                                        at: (middle - view.anchor).to_array(),
+                                        to,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    Placing::Own | Placing::Line(_) => {}
+                },
                 Grip::End { index, k } => {
                     // How much farther the end runs on: along the line.
                     let piece = laid
@@ -1604,51 +1535,6 @@ impl SheetPanel {
                 Grip::Caption { view, from } => {
                     if let Some(v) = new.views.iter_mut().find(|v| v.id == *view) {
                         v.caption_at = Some([from[0] + by[0], from[1] + by[1]]);
-                    }
-                }
-                Grip::Line { view, path } => {
-                    // The line is the part's: its sketch is drawn anew.
-                    if let Some(parent) = parent_of(view)
-                        && let Some(cut) = laid.cuts.iter().find(|c| c.view == *view)
-                    {
-                        let d = p - drag.from;
-                        let moved: Vec<Point2> = path.iter().map(|q| *q + d).collect();
-                        let done = response.drag_stopped();
-                        if moved != cut.path || done {
-                            out.push(Message::MoveSectionLine {
-                                view: view.clone(),
-                                line: moved
-                                    .iter()
-                                    .map(|q| own_of(parent, *q).to_array())
-                                    .collect(),
-                                settled: done,
-                            });
-                        }
-                    }
-                }
-                Grip::Corner { view, index } => {
-                    // The line is the part's: its sketch is drawn anew.
-                    if let Some(parent) = parent_of(view)
-                        && let Some(cut) = laid.cuts.iter().find(|c| c.view == *view)
-                    {
-                        let mut path = cut.path.clone();
-                        let other = match *index {
-                            0 => path.get(1),
-                            k => path.get(k - 1),
-                        }
-                        .copied();
-                        let at = snapped_at(p, &parent.id, other);
-                        if let Some(corner) = path.get_mut(*index) {
-                            *corner = at;
-                        }
-                        let done = response.drag_stopped();
-                        if path != cut.path || done {
-                            out.push(Message::MoveSectionLine {
-                                view: view.clone(),
-                                line: path.iter().map(|q| own_of(parent, *q).to_array()).collect(),
-                                settled: done,
-                            });
-                        }
                     }
                 }
                 Grip::Middle { view } => {
@@ -1795,7 +1681,7 @@ impl SheetPanel {
             });
             ui.separator();
             match self.selected.clone() {
-                Some(Selected::View(id)) => self.of_view(ui, shown, &mut new, &id, out),
+                Some(Selected::View(id)) => self.of_view(ui, shown, &mut new, &id),
                 Some(Selected::Block) => self.of_block(ui, shown, &mut new, out),
                 Some(Selected::Note { index, kind }) => {
                     Self::of_note(ui, shown, &mut new, index, &kind);
@@ -1970,9 +1856,34 @@ impl SheetPanel {
                         .notes
                         .iter()
                         .find(|n| n.kind == *kind && n.index == index);
+                    let tipped = laid.is_some_and(|n| !n.tips.is_empty());
                     if let Some(view) = laid.map(|n| n.view.clone()) {
                         ui.label("In");
                         ui.label(view);
+                        ui.end_row();
+                    }
+                    // Where it points: kept where it was dragged (or
+                    // where it was when its text was), or as its text
+                    // has it.
+                    if *kind == Placing::Note
+                        && tipped
+                        && let Some(note) = new.notes.get_mut(index)
+                    {
+                        ui.label("Points");
+                        match note.to {
+                            Some(_) => {
+                                if ui
+                                    .button("Where its text is")
+                                    .on_hover_text("Point it the way of its text again: dragging its text moves its arrow with it")
+                                    .clicked()
+                                {
+                                    note.to = None;
+                                }
+                            }
+                            None => {
+                                ui.label("where its text is");
+                            }
+                        }
                         ui.end_row();
                     }
                 }
@@ -1980,14 +1891,7 @@ impl SheetPanel {
     }
 
     /// A selected view: what it shows, how it is drawn, at what scale.
-    fn of_view(
-        &mut self,
-        ui: &mut egui::Ui,
-        shown: &SheetShown,
-        new: &mut Sheet,
-        id: &str,
-        out: &mut Vec<Message>,
-    ) {
+    fn of_view(&mut self, ui: &mut egui::Ui, shown: &SheetShown, new: &mut Sheet, id: &str) {
         let Some(view) = new.views.iter_mut().find(|v| v.id == id) else {
             return;
         };
@@ -2195,17 +2099,6 @@ impl SheetPanel {
                             .response
                             .on_hover_text("A half section: only one half of the view (from its middle line) cut, the other half seen as it is — or, \"only\", not drawn at all");
                         ui.end_row();
-                        // Which side it shows: the part's section takes
-                        // away the other side.
-                        ui.label("Side");
-                        if ui
-                            .button("↔ Show the other side")
-                            .on_hover_text("Turn the section round: the part's Section step takes away the other side, and its arrows point the other way")
-                            .clicked()
-                        {
-                            out.push(Message::FlipSection { view: id.clone() });
-                        }
-                        ui.end_row();
                     }
                     ViewKind::Auxiliary { angle, .. } => {
                         ui.label("Looks along");
@@ -2217,11 +2110,8 @@ impl SheetPanel {
             });
         let hint = match &view.kind {
             ViewKind::Detail { .. } => "Drag its middle or its circle in the view it is of",
-            ViewKind::Section { .. } if shown.movable.contains(id) => {
-                "Drag the corners of its cutting line in the view it is of; the part's sketch of the line follows"
-            }
             ViewKind::Section { .. } => {
-                "Where it cuts is the part's: edit the section step (or its sketch) to move it"
+                "Where it cuts, and which side it shows, are the part's: edit its Section step (or its sketch) to change them"
             }
             _ => "Drag it on the sheet; Delete takes it off",
         };

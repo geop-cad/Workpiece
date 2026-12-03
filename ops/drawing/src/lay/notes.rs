@@ -5,8 +5,9 @@
 use crate::Sheet;
 use workpiece_core::math::Point2;
 use workpiece_core::math::from_angle;
-use workpiece_core::world::annotation::number;
-use workpiece_core::world::{Annotation, Callout, Characteristic, Measured, Note, Tolerance};
+use workpiece_core::world::{Annotation, Callout, Characteristic, Measured, Note};
+use workpiece_notation::Tolerance;
+use workpiece_notation::number;
 
 use super::views::Placed;
 use super::{Laid, LaidNote, Pen, Subject, lettering};
@@ -373,6 +374,11 @@ pub(crate) struct Drawn {
     /// Of a radius or a diameter seen square on: its line, from the
     /// round to the text (what another note's text keeps off).
     pub(crate) leader: Option<(Point2, Point2)>,
+    /// Where its arrow (or its leader's end) is, on what it is of:
+    /// what is dragged to point it elsewhere ([`Attach::to`]), apart
+    /// from its text. Nothing: it points where its text has it (a
+    /// length, an angle).
+    pub(crate) tip: Option<Point2>,
     /// Whether an end of it is on an edge the view hides and does not
     /// draw: it points at nothing there.
     pub(crate) unseen: bool,
@@ -392,6 +398,7 @@ impl Drawn {
             body: text,
             linear: None,
             leader: None,
+            tip: None,
             unseen: false,
             loose: false,
             partial: false,
@@ -402,6 +409,14 @@ impl Drawn {
         Self {
             leader: Some(leader),
             ..Self::of(text)
+        }
+    }
+
+    /// Pointing at `tip`.
+    fn at_tip(self, tip: Point2) -> Self {
+        Self {
+            tip: Some(tip),
+            ..self
         }
     }
 }
@@ -1015,7 +1030,7 @@ fn text_along(laid: &mut Laid, at: Point2, along: Point2, text: &str, height: f6
 /// (ISO 129-1: as many decimals as each other, a zero bare; the unit of
 /// an angle after each).
 fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance) -> Said {
-    use workpiece_core::world::annotation::{alike, deviations};
+    use workpiece_notation::{alike, deviations};
     let base = format!("{prefix}{}{unit}", number(value));
     let plain = |text: String| Said {
         text,
@@ -1314,6 +1329,7 @@ fn linear(
             room: said.room(),
         }),
         leader: None,
+        tip: None,
         unseen: false,
         loose: false,
         partial: false,
@@ -1407,6 +1423,7 @@ fn half_linear(
             room,
         }),
         leader: None,
+        tip: None,
         unseen: false,
         loose: false,
         partial: true,
@@ -1424,6 +1441,9 @@ fn half_linear(
 /// centre out to the arc; a diameter of a whole circle across it, an
 /// arrow at each side. A round the view does not draw (a pitch circle)
 /// is drawn, as a centre line, so that what is said of it stands on it.
+/// With `toward` (where the sheet says it points), the arrow stands on
+/// the arc nearest the way to that instead, and the text where it is
+/// put, on a leader from the arrow.
 #[allow(clippy::too_many_arguments)]
 fn round_dimension(
     laid: &mut Laid,
@@ -1434,8 +1454,9 @@ fn round_dimension(
     said: &Said,
     diameter: bool,
     given: Option<Point2>,
+    toward: Option<Point2>,
 ) -> Drawn {
-    let wanted = (at - c)
+    let wanted = (toward.unwrap_or(at) - c)
         .try_normalize()
         .unwrap_or(Point2::new(1.0, 1.0).normalize());
     // (Where the arc is given — seen slantwise, an ellipse — the arrow
@@ -1453,6 +1474,7 @@ fn round_dimension(
             // through the centre out to it, one straight line.)
             Some(p)
                 if !diameter
+                    && toward.is_none()
                     && (p - c).normalize_or_zero().dot(wanted) < 0.87
                     && placed
                         .on_arc(c, r, -wanted)
@@ -1483,23 +1505,7 @@ fn round_dimension(
     if let (false, false, None, false) = (drawn, diameter, given, hidden)
         && let Some(tip) = placed.near_round(c, r, way)
     {
-        // (Its text on a leader to that point, level on a shoulder.)
-        let knee = if at.distance(tip) > 2.0 * ARROW {
-            at
-        } else {
-            tip + (tip - c).normalize_or(Point2::X) * (2.0 * ARROW)
-        };
-        laid.arrow(tip, tip - knee, ARROW);
-        laid.line(tip, knee, Pen::Narrow);
-        if ALIGNED.with(std::cell::Cell::get) {
-            let text = dimension_text(laid, knee, knee - tip, said);
-            return Drawn::led(text, (tip, knee));
-        }
-        let side = if knee.x >= tip.x { 1.0 } else { -1.0 };
-        let end = knee + Point2::new(side * said.room(), 0.0);
-        laid.line(knee, end, Pen::Narrow);
-        let text = dimension_text(laid, (knee + end) / 2.0, Point2::X, said);
-        return Drawn::led(text, (tip, knee));
+        return on_leader(laid, c, tip, at, said);
     }
     if !drawn {
         // (Of a radius, as much of the arc as the arrow needs: a centre
@@ -1515,6 +1521,11 @@ fn round_dimension(
                 laid.arc(c, r, libm::atan2(way.y, way.x) - half, 2.0 * half, pen);
             }
         }
+    }
+    // (Pointed where the sheet says: the text where it is put, on a
+    // leader from the arrow.)
+    if toward.is_some() {
+        return on_leader(laid, c, c + way * r, at, said);
     }
     // (Whether the round goes on round to the other side.)
     let across = !drawn
@@ -1562,7 +1573,7 @@ fn round_dimension(
             Point2::X,
             said,
         );
-        return Drawn::led(text, (tip, knee));
+        return Drawn::led(text, (tip, knee)).at_tip(tip);
     }
     // Past the centre (the arrow on the far side of it, a hollow
     // round): the leader from the arrow straight through the centre on
@@ -1575,7 +1586,7 @@ fn round_dimension(
         let end = knee + Point2::new(side * said.room(), 0.0);
         laid.line(knee, end, Pen::Narrow);
         let text = dimension_text(laid, (knee + end) / 2.0, Point2::X, said);
-        return Drawn::led(text, (tip, knee));
+        return Drawn::led(text, (tip, knee)).at_tip(tip);
     }
     let (from, to) = if s > r {
         // Outside: the leader from the arrow out under the text.
@@ -1604,7 +1615,30 @@ fn round_dimension(
     // the leader is straight, no second bend to the text).
     let foot = c + way * s;
     let text = dimension_text(laid, foot, way, said);
-    Drawn::led(text, (from, to))
+    Drawn::led(text, (from, to)).at_tip(tip)
+}
+
+/// A radius or a diameter of something round about `c` on a leader
+/// from its arrow at `tip` to its text at `at`, level on a shoulder
+/// there (ISO 129-1) — or along the leader, where the sheet writes it
+/// so.
+fn on_leader(laid: &mut Laid, c: Point2, tip: Point2, at: Point2, said: &Said) -> Drawn {
+    let knee = if at.distance(tip) > 2.0 * ARROW {
+        at
+    } else {
+        tip + (tip - c).normalize_or(Point2::X) * (2.0 * ARROW)
+    };
+    laid.arrow(tip, tip - knee, ARROW);
+    laid.line(tip, knee, Pen::Narrow);
+    if ALIGNED.with(std::cell::Cell::get) {
+        let text = dimension_text(laid, knee, knee - tip, said);
+        return Drawn::led(text, (tip, knee)).at_tip(tip);
+    }
+    let side = if knee.x >= tip.x { 1.0 } else { -1.0 };
+    let end = knee + Point2::new(side * said.room(), 0.0);
+    laid.line(knee, end, Pen::Narrow);
+    let text = dimension_text(laid, (knee + end) / 2.0, Point2::X, said);
+    Drawn::led(text, (tip, knee)).at_tip(tip)
 }
 
 thread_local! {
@@ -2003,6 +2037,7 @@ pub(crate) fn draw_note(
                 let body = texture_symbol(laid, tip, lettering(), text, *removal);
                 return Some(Drawn {
                     leader: Some((tip, tip)),
+                    tip: Some(tip),
                     ..Drawn::of(body)
                 });
             }
@@ -2037,7 +2072,7 @@ pub(crate) fn draw_note(
             }
             Some(Drawn {
                 body: [body[0].min(tip), body[1].max(tip)],
-                ..Drawn::led(body, (tip, from))
+                ..Drawn::led(body, (tip, from)).at_tip(tip)
             })
         }
         Note::Dimension {
@@ -2099,11 +2134,12 @@ pub(crate) fn draw_note(
                 if square_on(*axis, towards) {
                     // (A round the view hides and does not draw — a tube
                     // behind its flange: its arrows point at nothing.)
-                    let wanted = (at - c).normalize_or(Point2::X);
+                    let wanted = (attach.to.unwrap_or(at) - c).normalize_or(Point2::X);
                     let unseen = placed.on_arc(c, r, wanted).is_none()
                         && placed.on_arc(c, r, -wanted).is_none()
                         && placed.hidden_arc(c, r, wanted).is_some();
-                    let drawn = round_dimension(laid, placed, c, r, at, &text, true, None);
+                    let drawn =
+                        round_dimension(laid, placed, c, r, at, &text, true, None, attach.to);
                     Some(Drawn { unseen, ..drawn })
                 } else {
                     // From the side: across it, as a length (a half
@@ -2182,7 +2218,9 @@ pub(crate) fn draw_note(
                 } else {
                     let u = axis.any_orthonormal_vector();
                     let v = axis.cross(u);
-                    let wanted = (at - c).try_normalize().unwrap_or(Point2::X);
+                    let wanted = (attach.to.unwrap_or(at) - c)
+                        .try_normalize()
+                        .unwrap_or(Point2::X);
                     let tip = (0..720)
                         .map(|k| {
                             let a = f64::from(k) * std::f64::consts::TAU / 720.0;
@@ -2197,12 +2235,21 @@ pub(crate) fn draw_note(
                 let text = said(*value, prefix, "", tolerance);
                 // (A round the view hides and does not draw: it points at
                 // nothing there.)
-                let wanted = (at - c).normalize_or(Point2::X);
+                let wanted = (attach.to.unwrap_or(at) - c).normalize_or(Point2::X);
                 let unseen = given.is_none()
                     && placed.on_arc(c, radius * scale, wanted).is_none()
                     && placed.hidden_arc(c, radius * scale, wanted).is_some();
-                let drawn =
-                    round_dimension(laid, placed, c, radius * scale, at, &text, false, given);
+                let drawn = round_dimension(
+                    laid,
+                    placed,
+                    c,
+                    radius * scale,
+                    at,
+                    &text,
+                    false,
+                    given,
+                    attach.to,
+                );
                 Some(Drawn { unseen, ..drawn })
             }
             Measured::Angle {
@@ -2399,9 +2446,12 @@ pub(crate) fn draw_note(
                 .chain(std::iter::once(*radius))
                 .map(|r| r * scale)
                 .collect();
+            // (Where the sheet says it points, if it does; else the way
+            // of its text.)
+            let toward = attach.to.unwrap_or(at);
             let tip = if square_on(*axis, towards) {
                 // On the rim where it is seen as a circle.
-                let way = (at - c)
+                let way = (toward - c)
                     .try_normalize()
                     .unwrap_or(Point2::new(1.0, 1.0).normalize());
                 radii
@@ -2416,7 +2466,7 @@ pub(crate) fn draw_note(
                 // it.
                 let along = placed.way(*axis).try_normalize()?;
                 let across = along.perp();
-                let side = if (at - c).dot(across) < 0.0 {
+                let side = if (toward - c).dot(across) < 0.0 {
                     -1.0
                 } else {
                     1.0
@@ -2426,12 +2476,16 @@ pub(crate) fn draw_note(
                     .iter()
                     .find_map(|r| {
                         let (lo, hi) = placed.along(mouth(*r), along)?;
-                        let t = 0.0_f64.clamp(lo, hi);
+                        // (Pointed along the wall where the sheet says.)
+                        let t = attach
+                            .to
+                            .map_or(0.0, |to| (to - mouth(*r)).dot(along))
+                            .clamp(lo, hi);
                         Some(mouth(*r) + along * t)
                     })
                     .unwrap_or(mouth(radii[0]))
             };
-            Some(callout(laid, tip, at, lines))
+            Some(callout(laid, tip, at, lines).at_tip(tip))
         }
         Note::Datum {
             letter,
@@ -2449,7 +2503,7 @@ pub(crate) fn draw_note(
             laid.text(at, letter.clone(), lettering(), [0.5, 0.5]);
             let (tip, way) = feature_tip(placed, *on, *out, axis.as_ref(), rect, attach);
             let knee = leader(laid, rect, tip, way, true);
-            Some(Drawn::led(rect, (tip, knee)))
+            Some(Drawn::led(rect, (tip, knee)).at_tip(tip))
         }
         Note::Geometric {
             characteristic,
@@ -2491,7 +2545,7 @@ pub(crate) fn draw_note(
             // dimension line, in line with it.)
             let (tip, way) = feature_tip(placed, *on, *out, axis.as_ref(), rect, attach);
             let knee = leader(laid, rect, tip, way, false);
-            Some(Drawn::led(rect, (tip, knee)))
+            Some(Drawn::led(rect, (tip, knee)).at_tip(tip))
         }
     }
 }
@@ -2728,9 +2782,9 @@ pub(crate) fn draw(
         // (Where its arrowheads start.)
         let fills0 = laid.fills.len();
         // (With the decimals said of this one, if any are.)
-        let how = workpiece_core::world::annotation::numbers();
+        let how = workpiece_notation::numbers();
         // (Decimals said of this one are as many as it says.)
-        let how = workpiece_core::world::Numbers {
+        let how = workpiece_notation::Numbers {
             decimals: placed_note.decimals.or(how.decimals),
             trim: how.trim && placed_note.decimals.is_none(),
             ..how
@@ -2763,9 +2817,8 @@ pub(crate) fn draw(
                 .to
                 .map(|to| placed.centre + Point2::from_array(to)),
         };
-        let drawn = workpiece_core::world::annotation::written(how, || {
-            draw_note(laid, note, placed, at, starts, &attach)
-        });
+        let drawn =
+            workpiece_notation::written(how, || draw_note(laid, note, placed, at, starts, &attach));
         if let (
             Some(Drawn {
                 leader: Some((tip, _)),
@@ -2874,7 +2927,7 @@ pub(crate) fn draw(
                     preview: None,
                     linear: drawn.linear,
                     path: Vec::new(),
-                    tips: Vec::new(),
+                    tips: drawn.tip.into_iter().collect(),
                 });
                 // (A line that runs far from what it is of: the text
                 // stands too far off it.)
@@ -3908,7 +3961,8 @@ pub mod on_model {
     use super::{Frame, Laid, draw_note, width};
     use workpiece_core::math::{Point2, Point3, from_angle};
     use workpiece_core::world::annotation::rim;
-    use workpiece_core::world::{Annotation, Callout, Measured, Note, Tolerance, Topo};
+    use workpiece_core::world::{Annotation, Callout, Measured, Note, Topo};
+    use workpiece_notation::Tolerance;
 
     /// A line of lettering on the model.
     #[derive(Debug, Clone, PartialEq)]

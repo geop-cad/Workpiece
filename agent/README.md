@@ -421,7 +421,7 @@ One way everywhere: `tol=` on a sketch dimension (`s.distance`, `s.diameter`, `s
 | `reference=True` (instead of `tol=`) | `(60)` |
 | `"exact"` | `88` in a box: theoretically exact (ISO 1101), held only by the geometric tolerance that refers to it — a hole pattern's pitch circle or spacing under a `"Position"` |
 
-A fit's limits come from the ISO 286 tables (`workpiece_core::world::fits`): holes D E F G H J
+A fit's limits come from the ISO 286 tables (`workpiece_notation::fits`): holes D E F G H J
 (J6 to J8 only) JS K M N P R S, shafts d e f g h js k m n p r s (r and s by the finer size ranges
 above 50 mm: 50–65, 65–80, …), grades 5 to 14, sizes to 500 mm. A class or size not in them
 fails the step (no guess); so do `tol=` together with `reference=True` and an upper deviation

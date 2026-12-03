@@ -4,9 +4,8 @@
 //! where text stands on it.
 
 use workpiece_core::math::{Point2, Point3};
-use workpiece_core::world::{
-    Annotation, Callout, Characteristic, Cutting, Measured, Note, Numbers, Tolerance,
-};
+use workpiece_core::world::{Annotation, Callout, Characteristic, Cutting, Measured, Note};
+use workpiece_notation::{Numbers, Tolerance};
 use workpiece_ops_drawing::Sheet;
 use workpiece_ops_drawing::lay::{Kept, Laid, Pen, Subject, Wanted, lay_out, place_all};
 use workpiece_ops_drawing::sheet::{PlacedNote, SheetView, Side, Style, ViewKind};

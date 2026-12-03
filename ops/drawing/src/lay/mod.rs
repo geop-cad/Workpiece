@@ -713,7 +713,7 @@ pub fn lay_out(
     } else {
         3.5
     };
-    workpiece_core::world::annotation::written(sheet.numbers, || {
+    workpiece_notation::written(sheet.numbers, || {
         lettered(height, || laid_out(sheet, subject, kept, previews))
     })
 }
@@ -1200,7 +1200,7 @@ pub fn place_all(
     kept: &Kept,
     wanted: &[Wanted],
 ) -> Vec<Option<(String, [f64; 2], bool)>> {
-    workpiece_core::world::annotation::written(sheet.numbers, || {
+    workpiece_notation::written(sheet.numbers, || {
         let frames = views::frames(sheet, subject, kept, &mut Vec::new());
         notes::place_all(sheet, subject, &frames, wanted)
     })

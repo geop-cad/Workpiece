@@ -15,6 +15,7 @@ name = "workpiece_core"
 libm.workspace = true
 anyhow.workspace = true
 workpiece-derive = { path = "derive" }
+workpiece-notation.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
