@@ -10,7 +10,7 @@ use workpiece_ops_annotate::{
 use workpiece_ops_testing::*;
 
 fn face(name: &str) -> Source {
-    Source::Topology(format!("base/{name}"))
+    Source::Topology(block_face("base", name))
 }
 
 #[test]
@@ -183,18 +183,9 @@ fn datums_dimensions_and_tolerances_are_said_of_the_model() -> anyhow::Result<()
 fn one_thing_of_a_placed_part_is_measured_as_one_of_the_parts_own() -> anyhow::Result<()> {
     use workpiece_core::Pose;
     use workpiece_core::world::Instance;
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     // A pin of radius 5 and height 30, placed lying down and moved off.
     let mut pin = Standalone::new();
-    AddCylinder {
-        id: "pin".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(5.0),
-            height: Measure::new(30.0),
-        },
-    }
-    .apply(&mut pin)?;
+    cylinder(&mut pin, "pin", ORIGIN, 5.0, 30.0)?;
     let pose = Pose::from_axes(Point3::new(7.0, 8.0, 9.0), -Point3::Z, Point3::Y);
     let mut b = Standalone::new();
     b.world.instances.insert(
@@ -238,23 +229,23 @@ fn one_thing_of_a_placed_part_is_measured_as_one_of_the_parts_own() -> anyhow::R
     // Its round side and its rim, by their diameter and radius; picked
     // alone, a whole round by its diameter.
     close(
-        measure("side", DimensionKind::Diameter, "side", &mut b)?,
+        measure("side", DimensionKind::Diameter, "side/e8", &mut b)?,
         10.0,
         1e-9,
     );
     close(
-        measure("rim", DimensionKind::Radius, "top-rim", &mut b)?,
+        measure("rim", DimensionKind::Radius, "end/e8", &mut b)?,
         5.0,
         1e-9,
     );
     close(
-        measure("auto", DimensionKind::Auto, "side", &mut b)?,
+        measure("auto", DimensionKind::Auto, "side/e8", &mut b)?,
         10.0,
         1e-9,
     );
     // Its seam, a straight edge, by its length.
     close(
-        measure("seam", DimensionKind::Auto, "seam", &mut b)?,
+        measure("seam", DimensionKind::Auto, "along/e8/seam", &mut b)?,
         30.0,
         1e-9,
     );
@@ -263,27 +254,12 @@ fn one_thing_of_a_placed_part_is_measured_as_one_of_the_parts_own() -> anyhow::R
 
 #[test]
 fn bends_that_lean_are_measured_between_their_centres() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddTorus, AddTorusArgs};
     // Two rings around z, 10 apart along x: the tube's own circle, which
     // a face of one is round about, leans along x.
     let mut b = Standalone::new();
     for (id, x) in [("a", 0.0), ("b", 10.0)] {
-        let pose = workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0));
-        b.world.datums.insert(
-            format!("{id}-frame"),
-            workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
-                pose,
-            )?),
-        );
-        AddTorus {
-            id: id.into(),
-            args: AddTorusArgs {
-                frame: Some(Reference::datum(format!("{id}-frame"))),
-                radius: Measure::new(3.0),
-                tube: Measure::new(1.0),
-            },
-        }
-        .apply(&mut b)?;
+        let frame = frame_at(&mut b, &format!("{id}-frame"), [x, 0.0, 0.0]);
+        torus(&mut b, id, &frame, 3.0, 1.0)?;
     }
     // Two rods that lean 45°, 10 apart along x: the axis of each leans
     // along x, so they have no sides that way, only their middles.
@@ -299,15 +275,7 @@ fn bends_that_lean_are_measured_between_their_centres() -> anyhow::Result<()> {
                 pose,
             )?),
         );
-        workpiece_ops_basic_shapes::AddCylinder {
-            id: id.into(),
-            args: workpiece_ops_basic_shapes::AddCylinderArgs {
-                frame: Some(Reference::datum(format!("{id}-frame"))),
-                radius: Measure::new(1.0),
-                height: Measure::new(6.0),
-            },
-        }
-        .apply(&mut b)?;
+        cylinder(&mut b, id, &format!("{id}-frame"), 1.0, 6.0)?;
     }
     for (a, b_, centres, far, wanted) in [
         ("a", "b", true, false, 10.0),
@@ -320,11 +288,11 @@ fn bends_that_lean_are_measured_between_their_centres() -> anyhow::Result<()> {
             id: "gap".into(),
             args: DimensionArgs {
                 kind: DimensionKind::Distance,
+                // (A ring's one face and a rod's wall are both its side
+                // swept from the sketch's one curve.)
                 of: vec![
-                    Source::Topology(format!("{a}/{}", if a == "a" { "face" } else { "side" }))
-                        .into(),
-                    Source::Topology(format!("{b_}/{}", if a == "a" { "face" } else { "side" }))
-                        .into(),
+                    Source::Topology(format!("{a}/side/e8")).into(),
+                    Source::Topology(format!("{b_}/side/e8")).into(),
                 ],
                 centres,
                 far,
@@ -348,27 +316,19 @@ fn bends_that_lean_are_measured_between_their_centres() -> anyhow::Result<()> {
 
 #[test]
 fn a_cone_s_side_is_measured_against_its_base_at_its_slant() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCone, AddConeArgs};
     // A cone 1 across its base and 1 high: its side leans at
     // atan(1 / 0.5) ≈ 63.43° to its base.
     let mut b = Standalone::new();
-    AddCone {
-        id: "cone".into(),
-        args: AddConeArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(0.5),
-            top: Measure::new(0.0),
-            height: Measure::new(1.0),
-        },
-    }
-    .apply(&mut b)?;
+    cone(&mut b, "cone", ORIGIN, 0.5, 0.0, 1.0)?;
     Dimension {
         id: "slant".into(),
         args: DimensionArgs {
             kind: DimensionKind::Angle,
             of: vec![
-                Source::Topology("cone/bottom".into()).into(),
-                Source::Topology("cone/side".into()).into(),
+                // (Its base turned from the outline's foot, its side from
+                // the slant.)
+                Source::Topology("cone/side/e11".into()).into(),
+                Source::Topology("cone/side/e12".into()).into(),
             ],
             ..Default::default()
         },

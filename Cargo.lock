@@ -3736,7 +3736,6 @@ dependencies = [
  "workpiece-make",
  "workpiece-notation",
  "workpiece-ops-appearance",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
  "workpiece-ops-datum",
@@ -3744,6 +3743,8 @@ dependencies = [
  "workpiece-ops-instances",
  "workpiece-ops-sketch",
  "workpiece-ops-step",
+ "workpiece-ops-sweep",
+ "workpiece-ops-testing",
  "workpiece-part",
  "workpiece-rasterize",
  "workpiece-render",
@@ -3759,7 +3760,7 @@ dependencies = [
  "libm",
  "thiserror 2.0.21",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -3773,7 +3774,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
  "workpiece-ops-standard",
  "workpiece-ops-step",
@@ -3801,7 +3801,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-faces",
  "workpiece-ops-sketch",
  "workpiece-ops-step",
@@ -3869,7 +3868,6 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-testing",
  "workpiece-shape",
 ]
@@ -3881,17 +3879,7 @@ dependencies = [
  "anyhow",
  "serde",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-testing",
-]
-
-[[package]]
-name = "workpiece-ops-basic-shapes"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "workpiece-core",
 ]
 
 [[package]]
@@ -3903,7 +3891,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-bodies",
  "workpiece-ops-sketch",
  "workpiece-ops-testing",
@@ -3921,7 +3908,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
  "workpiece-ops-sweep",
  "workpiece-ops-testing",
@@ -3937,7 +3923,7 @@ dependencies = [
  "glam",
  "serde",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -3953,7 +3939,6 @@ dependencies = [
  "workpiece-notation",
  "workpiece-ops-annotate",
  "workpiece-ops-appearance",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-blend",
  "workpiece-ops-features",
  "workpiece-ops-sketch",
@@ -3973,7 +3958,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
  "workpiece-ops-surface",
  "workpiece-ops-sweep",
@@ -3993,7 +3977,6 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-datum",
  "workpiece-ops-sketch",
  "workpiece-ops-sweep",
@@ -4012,7 +3995,7 @@ dependencies = [
  "serde",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
  "workpiece-shape",
  "workpiece-solver",
 ]
@@ -4042,7 +4025,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
  "workpiece-ops-testing",
  "workpiece-rasterize",
@@ -4063,7 +4045,6 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
- "workpiece-ops-basic-shapes",
  "workpiece-solver",
 ]
 
@@ -4076,7 +4057,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-instances",
  "workpiece-ops-sketch",
  "workpiece-ops-testing",
@@ -4095,7 +4075,7 @@ dependencies = [
  "thiserror 2.0.21",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -4109,7 +4089,6 @@ dependencies = [
  "serde_json",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
  "workpiece-ops-sketch",
@@ -4130,7 +4109,6 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
  "workpiece-ops-testing",
  "workpiece-rasterize",
@@ -4144,9 +4122,10 @@ dependencies = [
  "anyhow",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-sketch",
+ "workpiece-ops-sweep",
  "workpiece-rasterize",
+ "workpiece-shape",
 ]
 
 [[package]]
@@ -4161,7 +4140,6 @@ dependencies = [
  "workpiece-core",
  "workpiece-ops-annotate",
  "workpiece-ops-appearance",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
  "workpiece-ops-datum",
@@ -4176,6 +4154,7 @@ dependencies = [
  "workpiece-ops-step",
  "workpiece-ops-surface",
  "workpiece-ops-sweep",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -4186,7 +4165,7 @@ dependencies = [
  "glam",
  "libm",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -4206,7 +4185,7 @@ dependencies = [
  "serde",
  "workpiece-boolean",
  "workpiece-core",
- "workpiece-ops-basic-shapes",
+ "workpiece-ops-testing",
 ]
 
 [[package]]
@@ -4229,7 +4208,6 @@ dependencies = [
  "workpiece-notation",
  "workpiece-ops-annotate",
  "workpiece-ops-appearance",
- "workpiece-ops-basic-shapes",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
  "workpiece-ops-datum",
@@ -4243,6 +4221,7 @@ dependencies = [
  "workpiece-ops-step",
  "workpiece-ops-surface",
  "workpiece-ops-sweep",
+ "workpiece-ops-testing",
  "workpiece-part",
  "workpiece-rasterize",
  "workpiece-render",

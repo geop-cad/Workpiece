@@ -2144,29 +2144,14 @@ fn a_cone_drafted_shut_within_its_side_is_refused() -> anyhow::Result<()> {
 }
 
 /// A cone (top radius `top`) or, with `top` its radius, a cylinder,
-/// made as an editor makes it: standing on `at`, `height` high along z.
+/// made as an editor makes it: its outline sketched and revolved,
+/// standing on `at`, `height` high along z.
 fn standing(id: &str, at: Point3, radius: f64, top: f64, height: f64) -> anyhow::Result<Solid> {
-    use workpiece_core::world::{Datum, DatumFrame};
-    use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
-    use workpiece_ops_basic_shapes::{AddCone, AddConeArgs};
+    use workpiece_ops_testing::{Standalone, body, cone, frame_at};
     let mut world = Standalone::new();
-    let frame = DatumFrame::from_pose(Pose::from_translation(at))?;
-    world
-        .world
-        .datums
-        .insert(format!("{id}-frame"), Datum::Frame(frame));
-    let args = AddConeArgs {
-        frame: Some(Reference::datum(format!("{id}-frame"))),
-        radius: Measure::new(radius),
-        top: Measure::new(top),
-        height: Measure::new(height),
-    };
-    AddCone {
-        id: id.into(),
-        args,
-    }
-    .apply(&mut world)?;
-    let body = world.world.topo.resolve(id).expect("its body");
+    let frame = frame_at(&mut world, &format!("{id}-frame"), at.to_array());
+    cone(&mut world, id, &frame, radius, top, height)?;
+    let body = body(&world, id);
     Ok(workpiece_boolean::read(&world.world.topo, body)?)
 }
 

@@ -6,7 +6,6 @@ use workpiece_shape::Combine;
 
 #[test]
 fn slabs_stand_on_faces_of_every_kind() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs};
     let face = |solid: &workpiece_boolean::Solid, name: &str| {
         let found = solid
             .faces
@@ -18,24 +17,16 @@ fn slabs_stand_on_faces_of_every_kind() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     let solid = workpiece_boolean::read(&b.world.topo, body(&b, "base"))?;
-    let top = face(&solid, "base/top")?;
+    let top = face(&solid, &block_face("base", "top"))?;
     for d in [0.5, -0.5] {
         let (volume, area) = sound(&workpiece_shape::thick::slab(&solid, top, d, "slab")?)?;
         close(volume, 8.0, 1e-9);
         close(area, 32.0 + 8.0, 1e-9);
     }
     // On a cylinder's side: a tube around it, or inside it.
-    AddCylinder {
-        id: "rod".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "rod", ORIGIN, 2.0, 3.0)?;
     let rod = workpiece_boolean::read(&b.world.topo, body(&b, "rod"))?;
-    let side = face(&rod, "rod/side")?;
+    let side = face(&rod, &cylinder_wall("rod"))?;
     for (d, wanted) in [
         (0.5, PI * (2.5 * 2.5 - 4.0) * 3.0),
         (-0.5, PI * (4.0 - 1.5 * 1.5) * 3.0),
@@ -44,22 +35,18 @@ fn slabs_stand_on_faces_of_every_kind() -> anyhow::Result<()> {
         close(volume, wanted, 1e-9);
     }
     // And on its flat end, which comes to a point in its middle.
-    let end = face(&rod, "rod/top")?;
+    let end = face(&rod, "rod/end")?;
     let (volume, _) = sound(&workpiece_shape::thick::slab(&rod, end, 0.5, "slab")?)?;
     close(volume, PI * 4.0 * 0.5, 1e-9);
     // On a ball: a skin around it.
-    AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-        },
-    }
-    .apply(&mut b)?;
+    sphere(&mut b, "ball", ORIGIN, 2.0)?;
     let ball = workpiece_boolean::read(&b.world.topo, body(&b, "ball"))?;
     let (volume, area) = sound(&workpiece_shape::thick::slab(&ball, 0, 0.5, "slab")?)?;
-    close(volume, 4.0 / 3.0 * PI * (2.5f64.powi(3) - 8.0), 1e-9);
-    close(area, 4.0 * PI * (6.25 + 4.0), 1e-9);
+    // (Its outside is fitted to the ball's offset to within a billionth
+    // of its size, a few billionths of its radius: as close as that
+    // takes the volume and area to be.)
+    close(volume, 4.0 / 3.0 * PI * (2.5f64.powi(3) - 8.0), 1e-6);
+    close(area, 4.0 * PI * (6.25 + 4.0), 1e-6);
     Ok(())
 }
 
@@ -78,7 +65,7 @@ fn bodies_grow_shrink_and_hollow() -> anyhow::Result<()> {
     let top = solid
         .faces
         .iter()
-        .position(|f| f.name.as_deref() == Some("base/top"));
+        .position(|f| f.name.as_deref() == Some(block_face("base", "top").as_str()));
     let (volume, _) = sound(&workpiece_shape::thick::thickened(
         &solid,
         -0.5,
@@ -119,7 +106,7 @@ fn bodies_are_shelled_open_at_picked_faces() -> anyhow::Result<()> {
     // A tray: the box open at its top.
     let mut b = Standalone::new();
     base(&mut b)?;
-    shell(&mut b, &["base/top"])?;
+    shell(&mut b, &[block_face("base", "top").as_str()])?;
     check(&b);
     close(
         volume(&b.world.topo, body(&b, "base")),
@@ -148,7 +135,7 @@ fn faces_are_drafted_about_a_plane() -> anyhow::Result<()> {
         Draft {
             id: "draft".into(),
             args: DraftArgs {
-                faces: vec![Source::Topology("base/right".into()).into()],
+                faces: vec![Source::Topology(block_face("base", "right")).into()],
                 neutral: Some(Reference::frame_axis(ORIGIN, Axis::Z)),
                 angle: Measure::new(10.0),
                 flip: false,
@@ -228,7 +215,6 @@ fn surfaces_are_thickened_into_solids() -> anyhow::Result<()> {
 
 #[test]
 fn areas_are_embossed_and_engraved_following_the_face() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     use workpiece_ops_faces::{Emboss, EmbossArgs};
     // A disk of radius 0.5 thrown along z onto the top of the 4 × 4 × 2
     // box: a flat pad, or a flat pocket.
@@ -240,7 +226,7 @@ fn areas_are_embossed_and_engraved_following_the_face() -> anyhow::Result<()> {
             id: "mark".into(),
             args: EmbossArgs {
                 sketch: Some(Source::Profile("disk".into()).into()),
-                faces: vec![Source::Topology("base/top".into()).into()],
+                faces: vec![Source::Topology(block_face("base", "top")).into()],
                 height: Measure::new(0.2),
                 engrave,
                 ..EmbossArgs::default()
@@ -254,15 +240,7 @@ fn areas_are_embossed_and_engraved_following_the_face() -> anyhow::Result<()> {
     // A square 0.6 wide thrown sideways onto a rod of radius 1: what is
     // raised follows the rod, and only on the side the sketch is.
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "rod".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(1.0),
-            height: Measure::new(2.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "rod", ORIGIN, 1.0, 2.0)?;
     let side: Reference<workpiece_core::world::DatumPlane> = Reference::frame_axis(ORIGIN, Axis::X);
     let plane = b.world.resolve(&side)?;
     let flat = |p: [f64; 3]| {
@@ -277,7 +255,7 @@ fn areas_are_embossed_and_engraved_following_the_face() -> anyhow::Result<()> {
         id: "mark".into(),
         args: EmbossArgs {
             sketch: Some(Source::Profile("square".into()).into()),
-            faces: vec![Source::Topology("rod/side".into()).into()],
+            faces: vec![Source::Topology(cylinder_wall("rod")).into()],
             height: Measure::new(0.1),
             ..EmbossArgs::default()
         },
@@ -305,22 +283,13 @@ fn areas_are_embossed_and_engraved_following_the_face() -> anyhow::Result<()> {
 
 #[test]
 fn an_area_is_raised_where_it_first_meets_a_ring_its_sides_as_asked() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     use workpiece_ops_faces::{Emboss, EmbossArgs, Outline};
     use workpiece_ops_surface::{CurveProjection, CurveProjectionArgs};
     // A square 0.6 wide on a plane 3 off a rod of radius 1, thrown
     // along x onto its side: it meets the rod twice, on both sides.
     let rod = || -> anyhow::Result<Standalone> {
         let mut b = Standalone::new();
-        AddCylinder {
-            id: "rod".into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                radius: Measure::new(1.0),
-                height: Measure::new(2.0),
-            },
-        }
-        .apply(&mut b)?;
+        cylinder(&mut b, "rod", ORIGIN, 1.0, 2.0)?;
         let plane = workpiece_core::world::DatumPlane::new(
             workpiece_core::math::Point3::new(3.0, 0.0, 0.0),
             workpiece_core::math::Point3::X,
@@ -347,7 +316,7 @@ fn an_area_is_raised_where_it_first_meets_a_ring_its_sides_as_asked() -> anyhow:
         Emboss {
             id: "mark".into(),
             args: EmbossArgs {
-                faces: vec![Source::Topology("rod/side".into()).into()],
+                faces: vec![Source::Topology(cylinder_wall("rod")).into()],
                 height: Measure::new(0.1),
                 ..args
             },
@@ -428,7 +397,7 @@ fn an_area_is_raised_where_it_first_meets_a_ring_its_sides_as_asked() -> anyhow:
     CurveProjection {
         id: "projected".into(),
         args: CurveProjectionArgs {
-            onto: vec![Source::Topology("rod/side".into()).into()],
+            onto: vec![Source::Topology(cylinder_wall("rod")).into()],
             curves: vec![Source::Profile("square".into()).into()],
             along: None,
         },
@@ -494,9 +463,13 @@ fn faces_are_pushed_and_pulled() -> anyhow::Result<()> {
     };
     let area = 16.0 - PI * 0.25;
     // The top lifted or sunk by 0.5: the hole runs on, or is cut back.
-    close(moved(vec!["base/top".into()], &|_| {})?, area * 2.5, 1e-9);
     close(
-        moved(vec!["base/top".into()], &|a| a.flip = true)?,
+        moved(vec![block_face("base", "top")], &|_| {})?,
+        area * 2.5,
+        1e-9,
+    );
+    close(
+        moved(vec![block_face("base", "top")], &|a| a.flip = true)?,
         area * 1.5,
         1e-9,
     );
@@ -514,7 +487,7 @@ fn faces_are_pushed_and_pulled() -> anyhow::Result<()> {
     );
     // A side moved along the x axis, the way it faces or back.
     let front = |flip: bool| {
-        moved(vec!["base/front".into()], &|a| {
+        moved(vec![block_face("base", "front")], &|a| {
             a.way = FaceWay::Along;
             a.axis = Some(Reference::frame_axis(ORIGIN, Axis::X));
             a.flip = flip;
@@ -538,7 +511,7 @@ fn faces_are_pushed_and_pulled() -> anyhow::Result<()> {
         MoveFace {
             id: "replace".into(),
             args: MoveFaceArgs {
-                faces: vec![Source::Topology("base/top".into()).into()],
+                faces: vec![Source::Topology(block_face("base", "top")).into()],
                 way: FaceWay::ToPlane,
                 plane: Some(Reference::frame_axis("level", Axis::Z)),
                 ..MoveFaceArgs::default()
@@ -622,7 +595,7 @@ fn a_moved_face_has_an_arrow_for_how_far() -> anyhow::Result<()> {
     let op = MoveFace {
         id: "moved".into(),
         args: MoveFaceArgs {
-            faces: vec![Source::Topology("base/top".into()).into()],
+            faces: vec![Source::Topology(block_face("base", "top")).into()],
             distance: Measure::new(0.5),
             ..MoveFaceArgs::default()
         },

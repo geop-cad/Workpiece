@@ -180,22 +180,8 @@ fn inside_corners_and_other_sections_close_too() -> anyhow::Result<()> {
     let notched = || -> anyhow::Result<Standalone> {
         let mut b = Standalone::new();
         base(&mut b)?;
-        b.world.datums.insert(
-            "at".into(),
-            workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::new(
-                workpiece_core::math::Point3::new(1.0, 1.0, 0.5),
-                workpiece_core::math::Point3::X,
-                workpiece_core::math::Point3::Y,
-            )?),
-        );
-        AddBox {
-            id: "notch".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum("at")),
-                size: [2.0, 2.0, 1.0].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        let at = frame_at(&mut b, "at", [1.0, 1.0, 0.5]);
+        block(&mut b, "notch", &at, [2.0, 2.0, 1.0])?;
         CombineBodies {
             id: "cut".into(),
             args: CombineArgs {
@@ -285,7 +271,11 @@ fn blends_say_their_sizes_where_they_are() -> anyhow::Result<()> {
     // measured by its width says that width, from rail to rail.
     let mut b = Standalone::new();
     base(&mut b)?;
-    fillet(&mut b, vec![Source::Topology("base/top".into())], |_| {})?;
+    fillet(
+        &mut b,
+        vec![Source::Topology(block_face("base", "top"))],
+        |_| {},
+    )?;
     assert_eq!(b.world.annotations["fillet/radius"].text(), "R0,5");
     let mut b = Standalone::new();
     base(&mut b)?;
@@ -317,19 +307,11 @@ fn blends_say_their_sizes_where_they_are() -> anyhow::Result<()> {
     // A round rim cut off: said at its middle, and also where it turns
     // across each axis — where a view from the side sees the cut true.
     let mut b = Standalone::new();
-    workpiece_ops_basic_shapes::AddCylinder {
-        id: "post".into(),
-        args: workpiece_ops_basic_shapes::AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "post", ORIGIN, 2.0, 3.0)?;
     workpiece_ops_blend::Chamfer {
         id: "chamfer".into(),
         args: workpiece_ops_blend::ChamferArgs {
-            edges: vec![Reference::topology("post/top-rim")],
+            edges: vec![Reference::topology("post/end/e8")],
             distance: Measure::new(0.3),
             ..Default::default()
         },

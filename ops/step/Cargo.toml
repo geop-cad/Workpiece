@@ -21,7 +21,7 @@ thiserror.workspace = true
 miniz_oxide = "0.8.9"
 
 [dev-dependencies]
-workpiece-ops-basic-shapes.workspace = true
+workpiece-ops-testing.workspace = true
 
 [lints]
 workspace = true

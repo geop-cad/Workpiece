@@ -139,25 +139,15 @@ impl Operation for MirrorPart {
 mod tests {
     use super::*;
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Axis, Measure, Standalone};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
+    use workpiece_core::{Axis, Standalone};
 
     #[test]
     fn placed_parts_are_mirrored_in_planes() -> anyhow::Result<()> {
         // A part with a box off to one side, placed 5 along x: its image
         // in the yz plane is 5 the other way, the box on the other side.
         let mut part = Standalone::new();
-        let pose = Pose::from_translation(Point3::new(1.0, 2.0, 3.0));
-        let frame = workpiece_core::world::DatumFrame::from_pose(pose)?;
-        part.world.datums.insert("off".into(), frame.into());
-        AddBox {
-            id: "box".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum("off")),
-                size: [1.0, 1.0, 1.0].map(Measure::new),
-            },
-        }
-        .apply(&mut part)?;
+        let off = workpiece_ops_testing::frame_at(&mut part, "off", [1.0, 2.0, 3.0]);
+        workpiece_ops_testing::block(&mut part, "box", &off, [1.0; 3])?;
         let mut b = Standalone::new();
         b.world.instances.insert(
             "one".into(),

@@ -3,15 +3,18 @@
 
 use std::collections::BTreeMap;
 
+use anyhow::Context;
+
 use workpiece_core::math::Point3;
+use workpiece_core::math::{Axis, Point2};
 use workpiece_core::world::ORIGIN;
-use workpiece_core::{Pose, Reference};
-use workpiece_ops_basic_shapes::{
-    AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs,
-};
+use workpiece_core::{Measure, Pose, Reference};
 use workpiece_ops_datum::AddFrame;
 use workpiece_ops_instances::{AddPart, AddPartArgs};
+use workpiece_ops_sketch::{Shape, Sketch};
+use workpiece_ops_sweep::{Extent, Extrude, Revolve};
 use workpiece_part::{AnyOperation, Part, Workspace};
+use workpiece_shape::Combine;
 use workpiece_ui::{Message, Model};
 
 /// The demo, with the assembly open and its left bracket expanded;
@@ -19,33 +22,13 @@ use workpiece_ui::{Message, Model};
 /// assembly.
 pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
     let bracket = Part {
-        program: vec![
-            AnyOperation::from(AddBox {
-                id: "plate".into(),
-                args: AddBoxArgs {
-                    frame: Some(Reference::datum(ORIGIN)),
-                    size: [2.0, 1.2, 0.3].map(workpiece_core::Measure::new),
-                },
-            }),
-            AddFrame::at("top", Pose::from_translation(Point3::new(0.5, 0.0, 0.15))).into(),
-            AddCylinder {
-                id: "pin".into(),
-                args: AddCylinderArgs {
-                    frame: Some(Reference::datum("top")),
-                    radius: 0.25.into(),
-                    height: 1.0.into(),
-                },
-            }
-            .into(),
-            AddSphere {
-                id: "ball".into(),
-                args: AddSphereArgs {
-                    frame: Some(Reference::datum(ORIGIN)),
-                    radius: 0.35.into(),
-                },
-            }
-            .into(),
-        ],
+        program: [
+            block("plate", ORIGIN, [2.0, 1.2, 0.3]).to_vec(),
+            vec![AddFrame::at("top", Pose::from_translation(Point3::new(0.5, 0.0, 0.15))).into()],
+            rod("pin", "top", 0.25, 1.0).to_vec(),
+            ball("ball", ORIGIN, 0.35).to_vec(),
+        ]
+        .concat(),
         ..Default::default()
     };
     let place = |id: &str| -> AnyOperation {
@@ -75,7 +58,7 @@ pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
         // A new plane in the right bracket, from its plate's top face.
         model.update(Message::Focus(vec!["right".into()]))?;
         let world = model.viewport.shown.world.clone();
-        let top = vec![workpiece_core::Source::Topology("plate/top".into())];
+        let top = vec![workpiece_core::Source::Topology("plate/end".into())];
         let op = workpiece_ops_datum::AddPlane::from_selection("plane1".into(), &world, &top);
         model.update(Message::AddOperation {
             part: "bracket.wpc".into(),
@@ -92,18 +75,9 @@ pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
 /// A plate with a sketch on its top, open for editing: a rounded outline
 /// offset from the plate's projected edges, a toleranced hole and a slot.
 pub fn sketch() -> anyhow::Result<Model> {
-    use workpiece_core::math::Point2;
-    use workpiece_ops_sketch::{DimTolerance, Kind, Shape, Sketch, SketchAxis};
+    use workpiece_ops_sketch::{DimTolerance, Kind, SketchAxis};
 
-    let plate = AddBox {
-        id: "plate".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [3.0, 2.0, 0.3].map(workpiece_core::Measure::new),
-        },
-    };
-    let mut part = Part::default();
-    part.program.push(plate.into());
+    let mut part = Part::new(block("plate", ORIGIN, [3.0, 2.0, 0.3]).to_vec());
     part.parameters.push(workpiece_part::Parameter {
         name: "hole".into(),
         value: workpiece_core::Measure::new(0.6),
@@ -115,11 +89,12 @@ pub fn sketch() -> anyhow::Result<Model> {
     let mut model = Model::new(Workspace::new(BTreeMap::from([("plate.wpc".into(), part)])));
     model.update(Message::Open("plate.wpc".into()))?;
     let world = model.viewport.shown.world.clone();
-    let top = workpiece_core::Source::Topology("plate/top".into());
+    let top = workpiece_core::Source::Topology("plate/end".into());
     let mut sketch = Sketch::from_selection("sketch1", &world, &[top]);
     let a = &mut sketch.args;
-    // The top face's plane starts at a corner: the plate spans 3 × 2.
-    let corners = [(0.4, 0.3), (2.6, 0.3), (2.6, 1.7), (0.4, 1.7)]
+    // The top face's plane is about the plate's middle: the plate
+    // spans 3 × 2, from (−1.5, −1) to (1.5, 1).
+    let corners = [(-1.1, -0.7), (1.1, -0.7), (1.1, 0.7), (-1.1, 0.7)]
         .map(|(x, y)| a.add_point(Point2::new(x, y)));
     let mut lines = Vec::new();
     for k in 0..4 {
@@ -135,29 +110,36 @@ pub fn sketch() -> anyhow::Result<Model> {
     a.dimension(
         Kind::Distance(corners[0], corners[1]),
         2.2,
-        Point2::new(1.5, -0.25),
+        Point2::new(0.0, -1.25),
     );
     let height = a.dimension(
         Kind::Distance(corners[1], corners[2]),
         1.4,
-        Point2::new(3.25, 1.0),
+        Point2::new(1.75, 0.0),
     );
+    // (From the plate's corner there, as projected.)
+    let corner = a
+        .points
+        .iter()
+        .find(|(_, p)| p.at.distance(Point2::new(-1.5, -1.0)) < 1e-9)
+        .map(|(id, _)| *id)
+        .context("the plate's corner is in the sketch")?;
     a.dimension(
         Kind::DistanceAlong {
-            a: 1,
+            a: corner,
             b: corners[0],
             axis: SketchAxis::U,
         },
         0.4,
-        Point2::new(0.2, -0.55),
+        Point2::new(-1.3, -1.55),
     );
-    let center = a.add_point(Point2::new(1.0, 1.0));
+    let center = a.add_point(Point2::new(-0.5, 0.0));
     let hole = a.add(Shape::Circle {
         center,
         radius: 0.3,
     });
-    let diameter = a.dimension_of(Kind::Size(hole), 0.6, Point2::new(1.45, 1.5), true);
-    let c2 = a.add_point(Point2::new(2.0, 1.0));
+    let diameter = a.dimension_of(Kind::Size(hole), 0.6, Point2::new(-0.05, 0.5), true);
+    let c2 = a.add_point(Point2::new(0.5, 0.0));
     let small = a.add(Shape::Circle {
         center: c2,
         radius: 0.2,
@@ -167,7 +149,7 @@ pub fn sketch() -> anyhow::Result<Model> {
         b: c2,
         axis: SketchAxis::U,
     });
-    a.dimension(Kind::Size(small), 0.2, Point2::new(2.35, 0.65));
+    a.dimension(Kind::Size(small), 0.2, Point2::new(0.85, -0.35));
     let fit = |a: &mut workpiece_ops_sketch::SketchArgs, id, tolerance| {
         if let Some(d) = a
             .constraints
@@ -205,26 +187,13 @@ pub fn sketch() -> anyhow::Result<Model> {
 /// rounded, a boss on it whose root runs into the block in a round and
 /// whose rim is cut off flat. The chamfer is open for editing.
 pub fn blends() -> anyhow::Result<Model> {
-    use workpiece_core::math::Point3;
-    use workpiece_core::{Measure, Source};
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
+    use workpiece_core::Source;
     use workpiece_ops_blend::{Chamfer, ChamferArgs, Fillet, FilletArgs};
     use workpiece_ops_bodies::{CombineArgs, CombineBodies};
-    use workpiece_shape::Combine;
 
     const PART: &str = "bracket.wpc";
     let body = |name: &str| Some(Source::Topology(name.into()));
-    let mut part = Part::default();
-    part.program.push(
-        AddBox {
-            id: "block".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [3.0, 2.0, 0.6].map(Measure::new),
-            },
-        }
-        .into(),
-    );
+    let part = Part::new(block("block", ORIGIN, [3.0, 2.0, 0.6]).to_vec());
     let mut model = Model::new(Workspace::new(BTreeMap::from([(PART.into(), part)])));
     model.update(Message::Open(PART.into()))?;
     let add = |model: &mut Model, op: workpiece_part::AnyOperation| {
@@ -257,16 +226,10 @@ pub fn blends() -> anyhow::Result<Model> {
     };
     add(&mut model, rounds.into())?;
     model.update(Message::FinishEdit)?;
-    let boss = AddCylinder {
-        id: "boss".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(0.5),
-            height: Measure::new(1.0),
-        },
-    };
-    add(&mut model, boss.into())?;
-    model.update(Message::FinishEdit)?;
+    for step in rod("boss", ORIGIN, 0.5, 1.0) {
+        add(&mut model, step)?;
+        model.update(Message::FinishEdit)?;
+    }
     let join = CombineBodies {
         id: "join".into(),
         args: CombineArgs {
@@ -315,13 +278,7 @@ pub fn joints() -> anyhow::Result<Model> {
     use workpiece_ops_instances::{Anchor, Hold, MateArgs, Mating, Mechanism, MechanismArgs};
 
     let block = |size: [f64; 3], frames: &[(&str, Pose)]| {
-        let mut program = vec![AnyOperation::from(AddBox {
-            id: "body".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: size.map(workpiece_core::Measure::new),
-            },
-        })];
+        let mut program = block("body", ORIGIN, size).to_vec();
         for (name, pose) in frames {
             program.push(AddFrame::at(*name, *pose).into());
         }
@@ -435,6 +392,71 @@ pub fn joints() -> anyhow::Result<Model> {
     Ok(model)
 }
 
+/// A sketch `{id}-sketch` on `plane`, holding what `draw` adds.
+fn sketched(
+    id: &str,
+    plane: Reference<workpiece_core::world::DatumPlane>,
+    draw: impl FnOnce(&mut workpiece_ops_sketch::SketchArgs),
+) -> Sketch {
+    let mut sketch = Sketch::new(format!("{id}-sketch"));
+    sketch.args.plane = Some(plane);
+    draw(&mut sketch.args);
+    sketch
+}
+
+/// A box `id` centred on `frame`, `size` along its axes: a rectangle
+/// sketched on its xy plane and extruded half each way, a body of its
+/// own. Its top is `{id}/end`.
+fn block(id: &str, frame: &str, size: [f64; 3]) -> [AnyOperation; 2] {
+    let [x, y, _] = size.map(|s| s / 2.0);
+    let sketch = sketched(id, Reference::frame_axis(frame, Axis::Z), |a| {
+        let corners =
+            [[-x, -y], [x, -y], [x, y], [-x, y]].map(|p| a.add_point(Point2::from_array(p)));
+        for k in 0..4 {
+            a.add_line(corners[k], corners[(k + 1) % 4]);
+        }
+    });
+    let mut extrude = Extrude::of(id, Some(sketch.id.clone()), false);
+    extrude.args.extent = Extent::Symmetric;
+    extrude.args.distance = Measure::new(size[2]);
+    extrude.args.combine = Combine::NewBody;
+    [sketch.into(), extrude.into()]
+}
+
+/// A cylinder `id` standing on `frame`, along its z: a circle sketched
+/// and extruded, a body of its own.
+fn rod(id: &str, frame: &str, radius: f64, height: f64) -> [AnyOperation; 2] {
+    let sketch = sketched(id, Reference::frame_axis(frame, Axis::Z), |a| {
+        let center = a.add_point(Point2::ZERO);
+        a.add(Shape::Circle { center, radius });
+    });
+    let mut extrude = Extrude::of(id, Some(sketch.id.clone()), false);
+    extrude.args.distance = Measure::new(height);
+    extrude.args.combine = Combine::NewBody;
+    [sketch.into(), extrude.into()]
+}
+
+/// A ball `id` centred on `frame`: a half disk sketched in its zx plane
+/// and turned about its z axis, a body of its own.
+fn ball(id: &str, frame: &str, radius: f64) -> [AnyOperation; 2] {
+    // (The plane square to y has z for its u and x for its v.)
+    let sketch = sketched(id, Reference::frame_axis(frame, Axis::Y), |a| {
+        let center = a.add_point(Point2::ZERO);
+        let north = a.add_point(Point2::new(radius, 0.0));
+        let south = a.add_point(Point2::new(-radius, 0.0));
+        a.add_line(south, north);
+        a.add(Shape::Arc {
+            center,
+            start: north,
+            end: south,
+        });
+    });
+    let mut revolve = Revolve::of(id, Some(sketch.id.clone()), false);
+    revolve.args.axis = Some(Reference::frame_axis(frame, Axis::Z));
+    revolve.args.combine = Combine::NewBody;
+    [sketch.into(), revolve.into()]
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -471,6 +493,26 @@ mod tests {
         let rail = arm.inverse() * slide;
         let off = rail.transform_point(workpiece_core::math::Point3::new(0.0, 0.0, -0.2));
         assert!((off.y).abs() < 1e-6 && (off.z - 0.15).abs() < 1e-6, "{off}");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sketched {
+    /// The sketch demo's outline is on the plate, inside its rim.
+    #[test]
+    fn the_sketch_demo_is_drawn_on_its_plate() -> anyhow::Result<()> {
+        let model = super::sketch()?;
+        assert_eq!(model.viewport.shown.error, None);
+        let profile = &model.viewport.shown.world.profiles["sketch1"];
+        for v in &profile.vertices {
+            let p = v.point;
+            assert!(
+                p.x.abs() <= 1.5 + 1e-9 && p.y.abs() <= 1.0 + 1e-9,
+                "{} at {p}",
+                v.name
+            );
+        }
         Ok(())
     }
 }

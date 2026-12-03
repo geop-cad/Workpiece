@@ -90,7 +90,7 @@ fn holes_are_placed_off_planes_and_around_axes() -> anyhow::Result<()> {
     let through = |place: HoleArgs| HoleArgs {
         diameter: Measure::new(1.0),
         extent: Extent::ThroughAll,
-        face: Some(Source::Topology("base/top".into()).into()),
+        face: Some(Source::Topology(block_face("base", "top")).into()),
         ..place
     };
     let hole_at = |b: &Standalone| {
@@ -120,9 +120,9 @@ fn holes_are_placed_off_planes_and_around_axes() -> anyhow::Result<()> {
         id: "hole".into(),
         args: through(HoleArgs {
             place: HolePlace::Offsets,
-            first: Some(Source::Topology("base/right".into()).into()),
+            first: Some(Source::Topology(block_face("base", "right")).into()),
             first_offset: Measure::new(0.5),
-            second: Some(Source::Topology("base/back".into()).into()),
+            second: Some(Source::Topology(block_face("base", "back")).into()),
             second_offset: Measure::new(1.5),
             ..Default::default()
         }),
@@ -177,7 +177,7 @@ fn holes_are_placed_off_planes_and_around_axes() -> anyhow::Result<()> {
     let top: workpiece_core::world::DatumPlane =
         b.world
             .resolve(&workpiece_core::Reference::new(Source::Topology(
-                "base/top".into(),
+                block_face("base", "top"),
             )))?;
     let at = hole_at(&b);
     let d = at - top.origin();
@@ -210,7 +210,7 @@ fn holes_are_placed_off_planes_and_around_axes() -> anyhow::Result<()> {
             place: HolePlace::Offsets,
             first: Some(Source::Topology(edge).into()),
             first_offset: Measure::new(0.8),
-            second: Some(Source::Topology("base/right".into()).into()),
+            second: Some(Source::Topology(block_face("base", "right")).into()),
             second_offset: Measure::new(1.0),
             ..Default::default()
         }),
@@ -225,7 +225,6 @@ fn holes_are_placed_off_planes_and_around_axes() -> anyhow::Result<()> {
 
 #[test]
 fn threads_are_cut_into_rods_and_holes() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     use workpiece_ops_features::{Thread, ThreadArgs};
     // What a V groove takes from a face of this radius in a turn: its
     // triangle (less the lip beyond the face), carried around.
@@ -244,19 +243,11 @@ fn threads_are_cut_into_rods_and_holes() -> anyhow::Result<()> {
     };
     for left in [false, true] {
         let mut b = Standalone::new();
-        AddCylinder {
-            id: "rod".into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                radius: Measure::new(0.5),
-                height: Measure::new(2.0),
-            },
-        }
-        .apply(&mut b)?;
+        cylinder(&mut b, "rod", ORIGIN, 0.5, 2.0)?;
         Thread {
             id: "thread".into(),
             args: ThreadArgs {
-                face: Some(Source::Topology("rod/side".into()).into()),
+                face: Some(Source::Topology(cylinder_wall("rod")).into()),
                 pitch: Measure::new(pitch),
                 depth: Measure::new(depth),
                 left,
@@ -395,23 +386,14 @@ fn dialogs_are_made_from_the_arguments() {
 
 #[test]
 fn a_cosmetic_thread_is_said_of_its_face_and_changes_nothing() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     use workpiece_ops_features::{Thread, ThreadArgs};
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "rod".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(3.0),
-            height: Measure::new(20.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "rod", ORIGIN, 3.0, 20.0)?;
     let before = volume(&b.world.topo, body(&b, "rod"));
     Thread {
         id: "thread".into(),
         args: ThreadArgs {
-            face: Some(Source::Topology("rod/side".into()).into()),
+            face: Some(Source::Topology(cylinder_wall("rod")).into()),
             ..ThreadArgs::default()
         },
     }
@@ -439,20 +421,12 @@ fn a_cosmetic_thread_is_said_of_its_face_and_changes_nothing() -> anyhow::Result
 
 #[test]
 fn holes_take_their_sizes_from_the_standards_and_are_chamfered() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
     use workpiece_ops_features::{Deburr, Hole, HoleArgs, HoleKind};
     // One point in the middle plane of a 40 × 40 × 40 block: the hole
     // goes down from there, through 20.
     let drilled = |set: &dyn Fn(&mut HoleArgs)| -> anyhow::Result<(f64, Standalone)> {
         let mut b = Standalone::new();
-        AddBox {
-            id: "block".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [40.0; 3].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        block(&mut b, "block", ORIGIN, [40.0; 3])?;
         let mut points = Sketch::new("points");
         points.args.plane = Some(xy());
         let p = points.args.add_point(Point2::new(0.0, 0.0));
@@ -587,7 +561,7 @@ fn holes_end_up_to_a_face_or_a_datum_plane() -> anyhow::Result<()> {
             id: "floor".into(),
             args: AddPlaneArgs {
                 mode: PlaneMode::Offset,
-                references: vec![Source::Topology("base/top".into()).into()],
+                references: vec![Source::Topology(block_face("base", "top")).into()],
                 distance: -1.5,
                 ..AddPlaneArgs::default()
             },
@@ -657,7 +631,7 @@ fn holes_end_up_to_a_face_or_a_datum_plane() -> anyhow::Result<()> {
     let (to_face, _) = drilled(&|a| {
         a.head_depth = Measure::new(0.25);
         a.extent = Extent::ToFace;
-        a.up_to = Some(Source::Topology("base/bottom".into()).into());
+        a.up_to = Some(Source::Topology(block_face("base", "bottom")).into());
         a.offset = Measure::new(-0.5);
     })?;
     close(to_face, blind, 1e-9);

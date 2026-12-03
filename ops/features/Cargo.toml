@@ -24,7 +24,6 @@ serde.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 workpiece-rasterize.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-datum.workspace = true
 workpiece-ops-sketch.workspace = true
 workpiece-ops-testing.workspace = true

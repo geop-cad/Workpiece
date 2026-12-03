@@ -477,20 +477,16 @@ mod tests {
         }
         let screw = path("arm/screws/screw.wpc");
         let id = m.workspace.part(&screw)?.fresh_id("box");
-        let op = workpiece_ops_basic_shapes::AddBox {
-            id,
-            args: workpiece_ops_basic_shapes::AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum(
-                    workpiece_core::world::ORIGIN,
-                )),
-                ..Default::default()
-            },
-        };
-        m.update(Message::AddOperation {
-            part: screw.clone(),
-            op: op.into(),
-        })?;
-        m.update(Message::FinishEdit)?;
+        let (sketch, extrude) =
+            workpiece_ops_testing::block_steps(&id, workpiece_core::world::ORIGIN, [1.0; 3]);
+        let steps: [workpiece_part::AnyOperation; 2] = [sketch.into(), extrude.into()];
+        for op in steps {
+            m.update(Message::AddOperation {
+                part: screw.clone(),
+                op,
+            })?;
+            m.update(Message::FinishEdit)?;
+        }
         assert_eq!(
             m.unsaved(&top),
             [screw.clone(), path("arm/gearbox.wpc"), top.clone()]

@@ -273,7 +273,13 @@ fn corner_on(solid: &Solid, edge: usize, share: f64) -> Option<Corner> {
                 t = (t - (on(t) - at).dot(slope) / size).clamp(lo, hi);
             }
             let uv = used.pcurve.point_at(t);
-            let run = used.pcurve.point_at(t + (to - from) * 1e-3) - uv;
+            // (Across the point, kept on the pcurve: at an end of it, as
+            // where a closed edge starts and ends, the step one way
+            // would be past it.)
+            let step = (to - from) * 1e-3;
+            let (lo, hi) = (from.min(to), from.max(to));
+            let run = used.pcurve.point_at((t + step).clamp(lo, hi))
+                - used.pcurve.point_at((t - step).clamp(lo, hi));
             let walked = if reversed { -run } else { run };
             let left = workpiece_core::math::Point2::new(-walked.y, walked.x).try_normalize()?;
             let (_, du, dv) = face.surface.derivatives_at(uv.x, uv.y);

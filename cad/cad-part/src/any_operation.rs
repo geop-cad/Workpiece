@@ -15,7 +15,6 @@ pub fn registry() -> &'static workpiece_core::Registry {
         workpiece_core::widgets::register_icons(&mut all);
         workpiece_ops_sketch::register(&mut all);
         workpiece_ops_datum::register(&mut all);
-        workpiece_ops_basic_shapes::register(&mut all);
         workpiece_ops_sweep::register(&mut all);
         workpiece_ops_features::register(&mut all);
         workpiece_ops_blend::register(&mut all);
@@ -68,8 +67,7 @@ mod tests {
             assert!(text.starts_with(&format!("{{\"{}\":", op.kind())), "{text}");
             assert_eq!(serde_json::from_str::<AnyOperation>(&text)?, op);
         }
-        // Every kind there is has a tool, but the import (a file opened)
-        // and the primitives, which older parts still read.
+        // Every kind there is has a tool, but the import (a file opened).
         let made: std::collections::BTreeSet<_> = all
             .tools()
             .iter()
@@ -80,18 +78,7 @@ mod tests {
             .map(|k| k.name)
             .filter(|k| !made.contains(k))
             .collect();
-        assert_eq!(
-            without,
-            [
-                "AddBox",
-                "AddCone",
-                "AddCylinder",
-                "AddSphere",
-                "AddTorus",
-                "ImportStep",
-                "Mate"
-            ]
-        );
+        assert_eq!(without, ["ImportStep", "Mate"]);
         assert!(serde_json::from_str::<AnyOperation>("{\"Nothing\":{}}").is_err());
         Ok(())
     }

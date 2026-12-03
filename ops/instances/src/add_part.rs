@@ -362,18 +362,11 @@ mod tests {
 
     #[test]
     fn what_is_said_of_the_bodies_left_out_stays_behind() -> anyhow::Result<()> {
-        use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
         let mut b = OneBolt(World::new(), Default::default());
         for (id, size) in [("a", 1.0), ("b", 2.0)] {
-            let args = AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum("origin")),
-                size: [size; 3].map(workpiece_core::Measure::new),
-            };
-            AddBox {
-                id: id.into(),
-                args,
-            }
-            .apply(&mut b)?;
+            let (sketch, extrude) = workpiece_ops_testing::block_steps(id, "origin", [size; 3]);
+            sketch.apply(&mut b)?;
+            extrude.apply(&mut b)?;
         }
         let look = workpiece_core::world::Look {
             colour: Some([255, 0, 0]),

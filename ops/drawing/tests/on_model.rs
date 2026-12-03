@@ -18,16 +18,9 @@ fn drilled(
     pocket: Option<[f64; 4]>,
 ) -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [40.0; 3].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    block(&mut b, "block", ORIGIN, [40.0; 3])?;
     let mut points = Sketch::new("points");
-    points.args.plane = Some(Reference::new(Source::Topology("block/top".into())));
+    points.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
     for (u, v) in at {
         let p = points.args.add_point(Point2::new(*u, *v));
         points.args.add(Shape::Point(p));
@@ -48,7 +41,7 @@ fn drilled(
     .apply(&mut b)?;
     if let Some([u0, v0, u1, v1]) = pocket {
         let mut outline = Sketch::new("pocket_outline");
-        outline.args.plane = Some(Reference::new(Source::Topology("block/top".into())));
+        outline.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
         let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
             .map(|(u, v)| outline.args.add_point(Point2::new(u, v)));
         for k in 0..4 {

@@ -21,7 +21,6 @@ workpiece-core.workspace = true
 workpiece-ops-drawing.workspace = true
 workpiece-ops-mesh.workspace = true
 workpiece-ops-appearance.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-datum.workspace = true
 workpiece-ops-instances.workspace = true
 workpiece-ops-sketch.workspace = true
@@ -35,6 +34,9 @@ workpiece-ops-features.workspace = true
 workpiece-ops-sweep.workspace = true
 workpiece-ops-blend.workspace = true
 workpiece-ops-step.workspace = true
+
+[dev-dependencies]
+workpiece-ops-testing.workspace = true
 
 [lints]
 workspace = true

@@ -221,25 +221,11 @@ fn bodies_are_moved_mirrored_scaled_and_repeated() -> anyhow::Result<()> {
     // A small block filling the top of a big one: a square grid 3 apart
     // from where the block is, a margin of 1 in from the top's edges.
     let mut b = Standalone::new();
-    AddBox {
-        id: "plate".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [20.0, 20.0, 2.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
-    AddBox {
-        id: "base".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [1.0, 1.0, 1.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    block(&mut b, "plate", ORIGIN, [20.0, 20.0, 2.0])?;
+    block(&mut b, "base", ORIGIN, [1.0, 1.0, 1.0])?;
     pattern(&mut b, &|a| {
         a.along = Along::Fill;
-        a.face = Some(Source::Topology("plate/top".into()).into());
+        a.face = Some(Source::Topology(block_face("plate", "top")).into());
         a.spacing = Measure::new(3.0);
         a.margin = Measure::new(1.0);
     })?;
@@ -355,16 +341,7 @@ fn a_body_is_split_by_a_surface_and_a_half_deleted() -> anyhow::Result<()> {
 fn bodies_are_repeated_along_paths_and_at_points() -> anyhow::Result<()> {
     use workpiece_ops_bodies::{Along, Pattern, PatternArgs, Repeat};
     // A small box at the origin; a path from there along x and then y.
-    let small = |b: &mut Standalone| {
-        AddBox {
-            id: "peg".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [0.4, 0.2, 0.2].map(Measure::new),
-            },
-        }
-        .apply(b)
-    };
+    let small = |b: &mut Standalone| block(b, "peg", ORIGIN, [0.4, 0.2, 0.2]);
     let centre = |b: &Standalone, name: &str| -> anyhow::Result<workpiece_core::math::Point3> {
         let solid = workpiece_boolean::read(&b.world.topo, body(b, name))?;
         let n = solid.vertices.len() as f64;

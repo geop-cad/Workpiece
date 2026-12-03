@@ -25,13 +25,13 @@ workpiece-ops-drawing.workspace = true
 workpiece-boolean.workspace = true
 workpiece-ops-step.workspace = true
 workpiece-part.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-datum.workspace = true
 workpiece-ops-blend.workspace = true
 workpiece-ops-bodies.workspace = true
 workpiece-shape.workspace = true
 workpiece-ops-instances.workspace = true
 workpiece-ops-sketch.workspace = true
+workpiece-ops-sweep.workspace = true
 workpiece-rasterize.workspace = true
 workpiece-ui.workspace = true
 workpiece-ops-appearance.workspace = true
@@ -59,6 +59,7 @@ eframe = { workspace = true, features = ["default_fonts"] }
 # (The tests read what the app saves as the command line does.)
 [dev-dependencies]
 workpiece-make.workspace = true
+workpiece-ops-testing.workspace = true
 
 # In the browser (see `src/web.rs`): the page, its files and its storage.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

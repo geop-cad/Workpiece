@@ -22,16 +22,12 @@ use glam::DMat3;
 use serde_json::{Value, json};
 use workpiece_boolean::geometry::{chords, on_curve};
 use workpiece_boolean::{
-    Op, Placer, Side, Solid, combine, combine_all, lies_on, measure, read, write,
+    Op, Placer, Side, Solid, block, combine, combine_all, lies_on, measure, read, write,
 };
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::world::topo::{Curve3, Topo};
 use workpiece_core::world::{Datum, DatumFrame};
 use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
-use workpiece_ops_basic_shapes::{
-    AddBox, AddBoxArgs, AddCone, AddConeArgs, AddCylinder, AddCylinderArgs, AddSphere,
-    AddSphereArgs, AddTorus, AddTorusArgs,
-};
 use workpiece_ops_sweep::{Extrude, Revolve, SweptLoft, SweptLoftArgs};
 use workpiece_shape::roll::Rolled;
 use workpiece_shape::swept::{area_along_path, through_sections};
@@ -254,10 +250,6 @@ fn world(origin: Point3, x: Point3, y: Point3) -> Answer<Standalone> {
         .map_err(|e| No::Failed(e.to_string()))?;
     b.world.datums.insert("frame".into(), Datum::Frame(frame));
     Ok(b)
-}
-
-fn frame_ref() -> Option<Reference<DatumFrame>> {
-    Some(Reference::datum("frame"))
 }
 
 /// The body `id` of the world, as a solid.
@@ -703,71 +695,93 @@ fn faults(solid: &Solid) -> Vec<String> {
     }
 }
 
+/// The suite's primitives: a box is the kernel's block; a cylinder is a
+/// circle sketched and extruded, and a sphere, a torus and a cone their
+/// outlines sketched beside the axis and turned about it.
 fn primitive(cmd: &str, v: &Value) -> Answer<Solid> {
+    use workpiece_core::math::Point2;
+    use workpiece_ops_sketch::{Shape, Sketch};
     let f = Frame::of(v)?;
-    let id = cmd.to_owned();
-    let m = |key: &str| number(v, key).map(Measure::new);
-    let frame = frame_ref();
-    let at = |origin: Point3| world(origin, f.axes[0], f.axes[1]);
-    let b = match cmd {
-        "box" => {
-            let size = v.get("size").and_then(Value::as_array);
-            let size = size
-                .filter(|s| s.len() == 3)
-                .ok_or_else(|| malformed("size"))?;
-            let side = |k: usize| size[k].as_f64().ok_or_else(|| malformed("size"));
-            let size = [side(0)?, side(1)?, side(2)?];
-            // The kernel's box is around its frame: the frame goes to
-            // the middle of the box asked for.
-            let mut b = at(f.place(size[0] / 2.0, size[1] / 2.0, size[2] / 2.0))?;
-            let args = AddBoxArgs {
-                frame,
-                size: size.map(Measure::new),
-            };
-            AddBox { id, args }.apply(&mut b)?;
-            b
+    let n = |key: &str| number(v, key);
+    if cmd == "box" {
+        let size = v.get("size").and_then(Value::as_array);
+        let size = size
+            .filter(|s| s.len() == 3)
+            .ok_or_else(|| malformed("size"))?;
+        let side = |k: usize| size[k].as_f64().ok_or_else(|| malformed("size"));
+        let size = [side(0)?, side(1)?, side(2)?];
+        return Ok(block(cmd, f.origin, f.axes, size)?);
+    }
+    let [x, y, z] = f.axes;
+    let mut sketch = Sketch::new("sketch");
+    sketch.args.plane = Some(Reference::frame_axis("frame", Axis::Z));
+    let a = &mut sketch.args;
+    if cmd == "cylinder" {
+        let mut b = world(f.origin, x, y)?;
+        let center = a.add_point(Point2::ZERO);
+        a.add(Shape::Circle {
+            center,
+            radius: n("radius")?,
+        });
+        sketch.apply(&mut b)?;
+        let mut op = Extrude::of(cmd, Some("sketch".into()), false);
+        op.args.distance = Measure::new(n("height")?);
+        op.args.combine = Combine::NewBody;
+        op.apply(&mut b)?;
+        return take(&b, cmd);
+    }
+    // Drawn beside the axis: across (u) is out from it, up (v) along it.
+    let mut b = world(f.origin, x, z)?;
+    let line = |a: &mut workpiece_ops_sketch::SketchArgs, points: &[[f64; 2]]| {
+        let ids: Vec<_> = points
+            .iter()
+            .map(|p| a.add_point(Point2::from_array(*p)))
+            .collect();
+        for k in 1..ids.len() {
+            a.add_line(ids[k - 1], ids[k]);
         }
-        "cylinder" => {
-            let mut b = at(f.origin)?;
-            let args = AddCylinderArgs {
-                frame,
-                radius: m("radius")?,
-                height: m("height")?,
-            };
-            AddCylinder { id, args }.apply(&mut b)?;
-            b
-        }
+        ids
+    };
+    match cmd {
         "sphere" => {
-            let mut b = at(f.origin)?;
-            let args = AddSphereArgs {
-                frame,
-                radius: m("radius")?,
-            };
-            AddSphere { id, args }.apply(&mut b)?;
-            b
+            let r = n("radius")?;
+            let ends = line(a, &[[0.0, -r], [0.0, r]]);
+            let center = a.add_point(Point2::ZERO);
+            a.add(Shape::Arc {
+                center,
+                start: ends[0],
+                end: ends[1],
+            });
         }
         "torus" => {
-            let mut b = at(f.origin)?;
-            let args = AddTorusArgs {
-                frame,
-                radius: m("major")?,
-                tube: m("minor")?,
-            };
-            AddTorus { id, args }.apply(&mut b)?;
-            b
+            let center = a.add_point(Point2::new(n("major")?, 0.0));
+            a.add(Shape::Circle {
+                center,
+                radius: n("minor")?,
+            });
         }
         _ => {
-            let mut b = at(f.origin)?;
-            let args = AddConeArgs {
-                frame,
-                radius: m("bottom")?,
-                top: m("top")?,
-                height: m("height")?,
-            };
-            AddCone { id, args }.apply(&mut b)?;
-            b
+            let (bottom, top, height) = (n("bottom")?, n("top")?, n("height")?);
+            // (A radius of nothing is a point on the axis: no edge there.)
+            let mut outline = vec![[0.0, 0.0]];
+            if bottom != 0.0 {
+                outline.push([bottom, 0.0]);
+            }
+            if top != 0.0 {
+                outline.push([top, height]);
+            }
+            outline.extend([[0.0, height], [0.0, 0.0]]);
+            line(a, &outline);
         }
-    };
+    }
+    // (Turned about the plane's v axis: drawn in it as its rotation axis.)
+    let origin = a.add_point(Point2::ZERO);
+    let v_axis = a.add_rotation_axis(origin, Point2::Y);
+    sketch.apply(&mut b)?;
+    let mut op = Revolve::of(cmd, Some("sketch".into()), false);
+    op.args.axis = Some(workpiece_core::Source::Datum(format!("sketch/e{v_axis}")).into());
+    op.args.combine = Combine::NewBody;
+    op.apply(&mut b)?;
     take(&b, cmd)
 }
 

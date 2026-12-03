@@ -18,7 +18,7 @@ workpiece-core.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-workpiece-ops-basic-shapes.workspace = true
+workpiece-ops-testing.workspace = true
 
 [lints]
 workspace = true

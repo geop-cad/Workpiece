@@ -292,8 +292,58 @@ mod variant_tests {
     use workpiece_core::math::Point3;
     use workpiece_core::world::ORIGIN;
     use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
     use workpiece_ops_instances::{AddPart, AddPartArgs};
+
+    /// A box `body` around the origin, as wide (along x) as the
+    /// parameter `width` says, as deep as `depth` and 1 high: a rectangle
+    /// sketched square to the axes and centred on them, its sides
+    /// dimensioned by those formulas, and extruded half each way.
+    fn block_steps() -> Vec<AnyOperation> {
+        use workpiece_core::math::{Axis, Point2};
+        use workpiece_ops_sketch::{Kind, Sketch, SketchAxis};
+        use workpiece_ops_sweep::{Extent, Extrude};
+        let mut sketch = Sketch::new("body-sketch");
+        sketch.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
+        let a = &mut sketch.args;
+        let [u, v] =
+            [SketchAxis::U, SketchAxis::V].map(|axis| a.plane_axis(axis).expect("an axis"));
+        let c = [[-1.0, -2.0], [1.0, -2.0], [1.0, 2.0], [-1.0, 2.0]]
+            .map(|p| a.add_point(Point2::from_array(p)));
+        for k in 0..4 {
+            a.add_line(c[k], c[(k + 1) % 4]);
+        }
+        a.constrain(Kind::Symmetric {
+            a: c[0],
+            b: c[1],
+            line: v,
+        });
+        a.constrain(Kind::Symmetric {
+            a: c[1],
+            b: c[2],
+            line: u,
+        });
+        let along = |a, b, axis| Kind::Along { a, b, axis };
+        a.constrain(along(c[2], c[3], SketchAxis::U));
+        a.constrain(along(c[3], c[0], SketchAxis::V));
+        let sides = [
+            (c[0], c[1], SketchAxis::U, 2.0, "width"),
+            (c[1], c[2], SketchAxis::V, 4.0, "depth"),
+        ];
+        for (from, to, axis, value, formula) in sides {
+            let kind = Kind::DistanceAlong {
+                a: from,
+                b: to,
+                axis,
+            };
+            let d = a.dimension(kind, value, Point2::ZERO);
+            a.dimension_mut(d).expect("a dimension").formula = Some(formula.into());
+        }
+        let mut extrude = Extrude::of("body", Some("body-sketch".into()), false);
+        extrude.args.extent = Extent::Symmetric;
+        extrude.args.distance = Measure::new(1.0);
+        extrude.args.combine = workpiece_ops_testing::Combine::NewBody;
+        vec![sketch.into(), extrude.into()]
+    }
 
     /// A block as wide as its `width`, twice as deep, in sizes S and L;
     /// and a part placing it as it is, and as L.
@@ -301,16 +351,7 @@ mod variant_tests {
         let no = BTreeMap::new();
         let formula = |text: &str| Measure::parse(text, &no);
         let block = Part {
-            program: vec![
-                AddBox {
-                    id: "body".into(),
-                    args: AddBoxArgs {
-                        frame: Some(Reference::datum(ORIGIN)),
-                        size: [formula("=width"), formula("=depth"), Measure::new(1.0)],
-                    },
-                }
-                .into(),
-            ],
+            program: block_steps(),
             parameters: vec![
                 Parameter {
                     name: "width".into(),

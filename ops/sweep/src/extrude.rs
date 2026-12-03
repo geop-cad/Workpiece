@@ -276,7 +276,14 @@ impl Operation for Extrude {
         let turned = turning && !ahead && behind;
         let flipped = args.flip != turned;
         let direction = frame.normal() * if flipped { -1.0 } else { 1.0 };
-        let targets = if args.surface {
+        // The bodies it is combined with, or ends at: none for a surface,
+        // nor for a new body swept a distance — which then reads no
+        // other body, and is made again only when what it is made of
+        // changes.
+        let alone = args.surface
+            || (args.combine == Combine::NewBody
+                && !matches!(args.extent, Extent::ToNext | Extent::ToFace));
+        let targets = if alone {
             Vec::new()
         } else {
             bodies::targets(topo, &self.id, &args.target)?

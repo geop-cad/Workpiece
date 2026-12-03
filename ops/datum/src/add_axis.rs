@@ -238,19 +238,11 @@ mod tests {
 
     #[test]
     fn a_round_face_has_an_axis_whatever_mode_the_step_is_in() -> anyhow::Result<()> {
-        use workpiece_core::{Measure, Reference, Standalone};
-        use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
+        use workpiece_core::{Reference, Standalone};
+        use workpiece_ops_testing::{cylinder, cylinder_wall};
         let mut b = Standalone::new();
-        AddCylinder {
-            id: "rod".into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                radius: Measure::new(5.0),
-                height: Measure::new(20.0),
-            },
-        }
-        .apply(&mut b)?;
-        let wall = Source::Topology("rod/side".into());
+        cylinder(&mut b, "rod", ORIGIN, 5.0, 20.0)?;
+        let wall = Source::Topology(cylinder_wall("rod"));
         // Picked, the wall makes an axis along it: the rod's.
         let op = AddAxis::from_selection("a".into(), &b.world, std::slice::from_ref(&wall));
         assert_eq!(op.args.mode, AxisMode::Along);

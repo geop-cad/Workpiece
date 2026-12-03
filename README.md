@@ -106,7 +106,7 @@ PYTHONPATH=hosts/python python3 hosts/python/agent/examples/flange.py   # or: pi
 |---|---|
 | `core/` | The modelling core: the world (topology, datums, profiles), references, the operation trait, the builder, the registry. `core/derive` has its derive macros. |
 | `lib/` | Geometry libraries without operations: `boolean` (booleans on NURBS B-reps), `shape` (sweeps, blends, offsets, shells), `solver` (the constraint solver), `render` (a small path tracer). |
-| `ops/` | One crate per family of operations (sketch, sweep, blend, faces, bodies, features, datum, drawing, annotate, mesh, sheet metal, surface, instances, standard parts, STEP/IGES/STL/3MF import and export, appearance, basic shapes); `ops/testing` holds what their tests share. |
+| `ops/` | One crate per family of operations (sketch, sweep, blend, faces, bodies, features, datum, drawing, annotate, mesh, sheet metal, surface, instances, standard parts, STEP/IGES/STL/3MF import and export, appearance); `ops/testing` holds what their tests share. |
 | `cad/` | Parts and the workspace that builds them (`cad-part`), the application state and view (`cad-ui`), and buffers for drawing and picking (`cad-rasterize`). |
 | `hosts/` | What runs the kernel: `app` (desktop application, egui with OpenGL), `cli` (the `workpiece` command), `python` (the Python layer over the command line, with its guide and examples in `python/agent/` and the release and wheel scripts in `python/scripts/`), and `website` (the site: `frontend/` its pages and the browser build, `cloud/` what runs on Cloudflare). |
 | `bench/` | Benchmarks: `boolean`, `conformance`, and `cad-vs-cad` (worked cases of the cad-vs-cad-bench data set: a drawing in, a mass out). |

@@ -110,7 +110,7 @@ fn gauss_close<const N: usize>(
         .map(|(x, w)| w * f(mid + half * x).0[1])
         .sum();
     // (What eight points miss is about the square of what four do.)
-    if (rough - sum[1]).abs() <= 1e-4 * size {
+    if (rough - sum[1]).abs() <= 1e-6 * size {
         return sum.map(|s| s * half);
     }
     let mut both = gauss_close(a, mid, f, depth - 1);

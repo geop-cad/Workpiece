@@ -7,11 +7,8 @@ use workpiece_core::math::{Axis, Point2, Point3};
 use workpiece_core::world::topo::Topo;
 use workpiece_core::world::{Datum, DatumFrame};
 use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
-use workpiece_ops_basic_shapes::{
-    AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs,
-};
 use workpiece_ops_sketch::{Shape, Sketch};
-use workpiece_ops_sweep::Revolve;
+use workpiece_ops_sweep::{Extrude, Revolve};
 
 use crate::Grade;
 
@@ -40,7 +37,8 @@ impl Scene {
         }
     }
 
-    fn name(&mut self, kind: &str) -> String {
+    /// A name for a solid of `kind` that no other of the scene has.
+    pub fn name(&mut self, kind: &str) -> String {
         self.made += 1;
         format!("{kind}{}", self.made)
     }
@@ -65,23 +63,30 @@ impl Scene {
         Ok(read(&self.b.world.topo, body)?)
     }
 
-    /// A box of `size` centred at `at`, turned by `turn`.
+    /// A box of `size` centred at `at`, turned by `turn`: a rectangle
+    /// sketched and extruded half each way.
     pub fn cube(&mut self, at: [f64; 3], size: [f64; 3], turn: DQuat) -> anyhow::Result<Solid> {
         let id = self.name("box");
         let frame = self.frame(&id, Pose::from_rotation_translation(turn, at.into()))?;
-        AddBox {
-            id: id.clone(),
-            args: AddBoxArgs {
-                frame: Some(frame),
-                size: size.map(Measure::new),
-            },
+        let mut sketch = Sketch::new(format!("{id}-sketch"));
+        sketch.args.plane = Some(Reference::frame_axis(frame.name(), Axis::Z));
+        let [x, y] = [size[0] / 2.0, size[1] / 2.0];
+        let corners = [[-x, -y], [x, -y], [x, y], [-x, y]]
+            .map(|p| sketch.args.add_point(Point2::from_array(p)));
+        for k in 0..4 {
+            sketch.args.add_line(corners[k], corners[(k + 1) % 4]);
         }
-        .apply(&mut self.b)?;
+        sketch.apply(&mut self.b)?;
+        let mut extrude = Extrude::of(id.clone(), Some(format!("{id}-sketch")), false);
+        extrude.args.extent = workpiece_ops_sweep::Extent::Symmetric;
+        extrude.args.distance = Measure::new(size[2]);
+        extrude.args.combine = workpiece_shape::Combine::NewBody;
+        extrude.apply(&mut self.b)?;
         self.take(&id)
     }
 
     /// A cylinder of `radius` standing on `base`, `height` along the z
-    /// of `turn`.
+    /// of `turn`: a circle sketched and extruded.
     pub fn cylinder(
         &mut self,
         base: [f64; 3],
@@ -91,30 +96,41 @@ impl Scene {
     ) -> anyhow::Result<Solid> {
         let id = self.name("cylinder");
         let frame = self.frame(&id, Pose::from_rotation_translation(turn, base.into()))?;
-        AddCylinder {
-            id: id.clone(),
-            args: AddCylinderArgs {
-                frame: Some(frame),
-                radius: Measure::new(radius),
-                height: Measure::new(height),
-            },
-        }
-        .apply(&mut self.b)?;
+        let mut sketch = Sketch::new(format!("{id}-sketch"));
+        sketch.args.plane = Some(Reference::frame_axis(frame.name(), Axis::Z));
+        let center = sketch.args.add_point(Point2::ZERO);
+        sketch.args.add(Shape::Circle { center, radius });
+        sketch.apply(&mut self.b)?;
+        let mut extrude = Extrude::of(id.clone(), Some(format!("{id}-sketch")), false);
+        extrude.args.distance = Measure::new(height);
+        extrude.args.combine = workpiece_shape::Combine::NewBody;
+        extrude.apply(&mut self.b)?;
         self.take(&id)
     }
 
-    /// A ball of `radius` around `at`.
+    /// A ball of `radius` around `at`, its poles on the z of `turn`: a
+    /// half disk turned about it.
     pub fn ball(&mut self, at: [f64; 3], radius: f64, turn: DQuat) -> anyhow::Result<Solid> {
         let id = self.name("ball");
         let frame = self.frame(&id, Pose::from_rotation_translation(turn, at.into()))?;
-        AddSphere {
-            id: id.clone(),
-            args: AddSphereArgs {
-                frame: Some(frame),
-                radius: Measure::new(radius),
-            },
-        }
-        .apply(&mut self.b)?;
+        // (Drawn in the plane square to y, whose u is z and v is x.)
+        let mut sketch = Sketch::new(format!("{id}-sketch"));
+        sketch.args.plane = Some(Reference::frame_axis(frame.name(), Axis::Y));
+        let a = &mut sketch.args;
+        let center = a.add_point(Point2::ZERO);
+        let north = a.add_point(Point2::new(radius, 0.0));
+        let south = a.add_point(Point2::new(-radius, 0.0));
+        a.add_line(south, north);
+        a.add(Shape::Arc {
+            center,
+            start: north,
+            end: south,
+        });
+        sketch.apply(&mut self.b)?;
+        let mut revolve = Revolve::of(id.clone(), Some(format!("{id}-sketch")), false);
+        revolve.args.axis = Some(Reference::frame_axis(frame.name(), Axis::Z));
+        revolve.args.combine = workpiece_shape::Combine::NewBody;
+        revolve.apply(&mut self.b)?;
         self.take(&id)
     }
 

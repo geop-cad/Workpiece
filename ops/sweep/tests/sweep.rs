@@ -62,7 +62,7 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
         base(b)?;
         // A circle on the top of the box (a face's sketch starts where
         // the world's origin falls on its plane, the world's x its x).
-        let top = Reference::topology("base/top");
+        let top = Reference::topology(block_face("base", "top"));
         sketch(b, "s", top, None, &[([0.5, 0.0], 0.5)])?;
         let mut op = Extrude::of(id, Some("s".into()), false);
         op.args.distance = workpiece_core::Measure::new(1.0);
@@ -115,22 +115,8 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
     // box. And from a sketch in the middle of the box, through all goes
     // the way it is said (up: half the box), not both ways.
     let tower = |b: &mut Standalone| {
-        let there = workpiece_core::world::DatumFrame::new(
-            workpiece_core::math::Point3::new(-1.5, 0.0, 4.0),
-            workpiece_core::math::Point3::X,
-            workpiece_core::math::Point3::Y,
-        )?;
-        b.world
-            .datums
-            .insert("there".into(), workpiece_core::world::Datum::Frame(there));
-        workpiece_ops_basic_shapes::AddBox {
-            id: "tower".into(),
-            args: workpiece_ops_basic_shapes::AddBoxArgs {
-                frame: Some(Reference::datum("there")),
-                size: [1.0, 4.0, 6.0].map(Measure::new),
-            },
-        }
-        .apply(b)
+        let there = frame_at(b, "there", [-1.5, 0.0, 4.0]);
+        block(b, "tower", &there, [1.0, 4.0, 6.0])
     };
     let mut b = Standalone::new();
     tower(&mut b)?;
@@ -154,7 +140,7 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
     sketch(
         &mut b,
         "s",
-        Reference::topology("base/top"),
+        Reference::topology(block_face("base", "top")),
         None,
         &[([-1.5, -2.0], 0.5)],
     )?;
@@ -178,29 +164,18 @@ fn posts_reach_up_to_the_next_body() -> anyhow::Result<()> {
         let mut b = Standalone::new();
         base(&mut b)?;
         // A floor well below the box, and a post from it up to the box.
-        let low =
-            workpiece_core::world::DatumFrame::from_pose(workpiece_core::Pose::from_translation(
-                workpiece_core::math::Point3::new(0.0, 0.0, -4.0),
-            ))?;
-        b.world.datums.insert("low".into(), low.into());
-        AddBox {
-            id: "floor".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum("low")),
-                size: [4.0, 4.0, 1.0].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        let low = frame_at(&mut b, "low", [0.0, 0.0, -4.0]);
+        block(&mut b, "floor", &low, [4.0, 4.0, 1.0])?;
         sketch(
             &mut b,
             "s",
-            Reference::topology("floor/top"),
+            Reference::topology(block_face("floor", "top")),
             None,
             &[([0.5, 0.0], 0.5)],
         )?;
         let mut post = Extrude::of("post", Some("s".into()), false);
         post.args.extent = extent;
-        post.args.up_to = Some(Reference::topology("base/bottom"));
+        post.args.up_to = Some(Reference::topology(block_face("base", "bottom")));
         post.args.combine = Combine::Join;
         post.apply(&mut b)?;
         check(&b);
@@ -247,14 +222,7 @@ fn sketches_revolve_into_rings_and_combine() -> anyhow::Result<()> {
     }
     // A groove turned into a block: planes and cylinders, so it cuts.
     let mut b = Standalone::new();
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [6.0, 1.0, 6.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    block(&mut b, "block", ORIGIN, [6.0, 1.0, 6.0])?;
     sketch(&mut b, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
     let mut groove = Revolve::of("groove", Some("s".into()), false);
     groove.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
@@ -454,23 +422,8 @@ fn ribs_fill_in_to_the_body() -> anyhow::Result<()> {
         ("floor", [0.0, 0.0, -0.5], [4.0, 2.0, 1.0]),
         ("wall", [-1.5, 0.0, 1.0], [1.0, 2.0, 2.0]),
     ] {
-        let pose =
-            workpiece_core::Pose::from_translation(workpiece_core::math::Point3::from_array(at));
-        let frame = format!("{id}-frame");
-        b.world.datums.insert(
-            frame.clone(),
-            workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
-                pose,
-            )?),
-        );
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(frame)),
-                size: size.map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        let frame = frame_at(&mut b, &format!("{id}-frame"), at);
+        block(&mut b, id, &frame, size)?;
     }
     // In the plane y = 0, from the wall's face (x = -1) at z = 1.5 to
     // the floor's top (z = 0) at x = 0.5.
@@ -535,24 +488,8 @@ fn a_sketch_of_several_runs_makes_a_rib_to_each() -> anyhow::Result<()> {
             ("left", [-1.5, 0.0, 1.0], [1.0, 2.0, 2.0]),
             ("right", [1.5, 0.0, 1.0], [1.0, 2.0, 2.0]),
         ] {
-            let pose = workpiece_core::Pose::from_translation(
-                workpiece_core::math::Point3::from_array(at),
-            );
-            let frame = format!("{id}-frame");
-            b.world.datums.insert(
-                frame.clone(),
-                workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
-                    pose,
-                )?),
-            );
-            AddBox {
-                id: id.into(),
-                args: AddBoxArgs {
-                    frame: Some(Reference::datum(frame)),
-                    size: size.map(Measure::new),
-                },
-            }
-            .apply(&mut b)?;
+            let frame = frame_at(&mut b, &format!("{id}-frame"), at);
+            block(&mut b, id, &frame, size)?;
         }
         let plane =
             b.world
@@ -618,20 +555,8 @@ fn a_bent_rib_fills_in_from_all_of_its_curves() -> anyhow::Result<()> {
     // 2 wide and 3 high, though the peak stands farther from the floor
     // than the lines' ends do.
     let mut b = Standalone::new();
-    let pose =
-        workpiece_core::Pose::from_translation(workpiece_core::math::Point3::new(0.0, 0.0, -0.5));
-    b.world.datums.insert(
-        "floor-frame".into(),
-        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(pose)?),
-    );
-    AddBox {
-        id: "floor".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum("floor-frame")),
-            size: [4.0, 2.0, 1.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    let frame = frame_at(&mut b, "floor-frame", [0.0, 0.0, -0.5]);
+    block(&mut b, "floor", &frame, [4.0, 2.0, 1.0])?;
     let plane = b
         .world
         .resolve(&Reference::<workpiece_core::world::DatumPlane>::frame_axis(
@@ -810,20 +735,10 @@ fn surfaces_are_lofted_through_sketches_left_open() -> anyhow::Result<()> {
 
 #[test]
 fn solids_are_measured_with_their_centre_of_gravity() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCone, AddConeArgs};
     // A cone on the origin: a third of its base times its height, and
     // balanced a quarter of the way up its axis.
     let mut b = Standalone::new();
-    AddCone {
-        id: "cone".into(),
-        args: AddConeArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(1.5),
-            top: Measure::new(0.0),
-            height: Measure::new(4.0),
-        },
-    }
-    .apply(&mut b)?;
+    cone(&mut b, "cone", ORIGIN, 1.5, 0.0, 4.0)?;
     let m = workpiece_boolean::measure(&workpiece_boolean::read(&b.world.topo, body(&b, "cone"))?);
     close(m.volume, PI * 2.25 * 4.0 / 3.0, 1e-9);
     close(m.centre.x, 0.0, 1e-9);
@@ -1058,7 +973,7 @@ fn cuts_to_the_next_face_take_all_of_the_wall_and_to_a_face_end_at_its_plane() -
     hole.apply(&mut b)?;
     let ring = 32.0 - 8.0;
     close(volume(&b.world.topo, body(&b, "base")), ring, 1e-9);
-    let top = Reference::topology("base/top");
+    let top = Reference::topology(block_face("base", "top"));
     sketch(&mut b, "s", top, Some(([-3.0, -0.25], [3.0, 0.25])), &[])?;
     let mut slot = Extrude::of("slot", Some("s".into()), false);
     slot.args.combine = Combine::Cut;
@@ -1076,13 +991,13 @@ fn cuts_to_the_next_face_take_all_of_the_wall_and_to_a_face_end_at_its_plane() -
     for flip in [false, true] {
         let mut b = Standalone::new();
         base(&mut b)?;
-        let under = Reference::topology("base/bottom");
+        let under = Reference::topology(block_face("base", "bottom"));
         sketch(&mut b, "s", under, None, &[([0.0, 0.0], 0.5)])?;
         let mut post = Extrude::of("post", Some("s".into()), false);
         post.args.combine = Combine::NewBody;
         post.args.extent = Extent::ToFace;
         post.args.flip = flip;
-        post.args.up_to = Some(Reference::topology("base/top"));
+        post.args.up_to = Some(Reference::topology(block_face("base", "top")));
         post.apply(&mut b)?;
         check(&b);
         close(

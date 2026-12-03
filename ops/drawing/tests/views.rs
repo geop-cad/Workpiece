@@ -2,7 +2,6 @@
 //! names; of a section, all behind the cut, or only what the cut meets.
 
 use workpiece_core::world::Cutting;
-use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
 use workpiece_ops_drawing::Sheet;
 use workpiece_ops_drawing::lay::{Kept, Laid, Subject, lay_out};
 use workpiece_ops_drawing::sheet::{PlacedNote, SheetView, Side, Style, ViewKind};
@@ -12,26 +11,9 @@ use workpiece_ops_testing::*;
 fn a_view_shows_the_bodies_it_names_and_a_section_only_its_cut() -> anyhow::Result<()> {
     // Two blocks: 4 × 4 × 4 at the origin, and 2 × 2 × 2 at a frame 10 on.
     let mut b = Standalone::new();
-    let block = |b: &mut Standalone, id: &str, frame: &str, size: f64| {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(frame)),
-                size: [size; 3].map(Measure::new),
-            },
-        }
-        .apply(b)
-    };
-    block(&mut b, "large", ORIGIN, 4.0)?;
-    let there = workpiece_core::world::DatumFrame::new(
-        workpiece_core::math::Point3::new(10.0, 0.0, 0.0),
-        workpiece_core::math::Point3::X,
-        workpiece_core::math::Point3::Y,
-    )?;
-    b.world
-        .datums
-        .insert("there".into(), workpiece_core::world::Datum::Frame(there));
-    block(&mut b, "small", "there", 2.0)?;
+    block(&mut b, "large", ORIGIN, [4.0; 3])?;
+    let there = frame_at(&mut b, "there", [10.0, 0.0, 0.0]);
+    block(&mut b, "small", &there, [2.0; 3])?;
     let cut = Cutting::plane(
         workpiece_core::math::Point3::ZERO,
         workpiece_core::math::Point3::Y,
@@ -94,26 +76,9 @@ fn a_view_shows_the_bodies_it_names_and_a_section_only_its_cut() -> anyhow::Resu
 /// along x; cut by the plane y = 1.
 fn blocks() -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
-    let block = |b: &mut Standalone, id: &str, frame: &str, size: f64| {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(frame)),
-                size: [size; 3].map(Measure::new),
-            },
-        }
-        .apply(b)
-    };
-    block(&mut b, "large", ORIGIN, 4.0)?;
-    let there = workpiece_core::world::DatumFrame::new(
-        workpiece_core::math::Point3::new(10.0, 0.0, 0.0),
-        workpiece_core::math::Point3::X,
-        workpiece_core::math::Point3::Y,
-    )?;
-    b.world
-        .datums
-        .insert("there".into(), workpiece_core::world::Datum::Frame(there));
-    block(&mut b, "small", "there", 2.0)?;
+    block(&mut b, "large", ORIGIN, [4.0; 3])?;
+    let there = frame_at(&mut b, "there", [10.0, 0.0, 0.0]);
+    block(&mut b, "small", &there, [2.0; 3])?;
     let cut = Cutting::plane(
         workpiece_core::math::Point3::new(0.0, 1.0, 0.0),
         workpiece_core::math::Point3::Y,
@@ -287,7 +252,9 @@ fn dimensions_stand_where_a_view_sees_them_and_nowhere_else() -> anyhow::Result<
     assert_eq!(laid.notes.len(), 2, "{:?}", laid.problems);
     assert_eq!(laid.problems.len(), 1, "{:?}", laid.problems);
     assert!(laid.problems[0].contains("far"));
-    assert_eq!(laid.missing, Vec::<String>::new());
+    // Missing: only what the extrusions of the blocks say of their
+    // depths, which no view is given.
+    assert_eq!(laid.missing, ["large/distance", "small/distance"]);
     Ok(())
 }
 
@@ -341,21 +308,12 @@ fn a_section_shows_its_line_stands_upright_and_hatches_each_body_its_own_way() -
 
 #[test]
 fn walls_seen_edge_on_are_their_edges_drawn_once() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     // A post standing on the origin, seen from above: its rim, a circle,
     // and nothing of its wall, which is seen edge on all round — no
     // outline of it zigzagging between its sides, no second circle of
     // its foot over the rim.
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "post".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "post", ORIGIN, 2.0, 3.0)?;
     // From the front: its two outlines, the full height, beside its
     // rim and its foot.
     let front = sheet_view(
@@ -397,7 +355,6 @@ fn walls_seen_edge_on_are_their_edges_drawn_once() -> anyhow::Result<()> {
 
 #[test]
 fn a_seam_on_the_outline_of_a_disc_leaves_both_its_sides_drawn() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     // A disc 270 across and 30 thick, its seam turned a quarter at a
     // time: twice on an outline seen from the front, twice square to
     // it. However its seam lies, both its sides are drawn, each once,
@@ -413,15 +370,7 @@ fn a_seam_on_the_outline_of_a_disc_leaves_both_its_sides_drawn() -> anyhow::Resu
         b.world
             .datums
             .insert("turned".into(), workpiece_core::world::Datum::Frame(turned));
-        AddCylinder {
-            id: "disc".into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum("turned")),
-                radius: Measure::new(135.0),
-                height: Measure::new(30.0),
-            },
-        }
-        .apply(&mut b)?;
+        cylinder(&mut b, "disc", "turned", 135.0, 30.0)?;
         let front = sheet_view(
             "front",
             ViewKind::Base { side: Side::Front },
@@ -451,22 +400,15 @@ fn a_seam_on_the_outline_of_a_disc_leaves_both_its_sides_drawn() -> anyhow::Resu
 
 #[test]
 fn the_round_of_a_post_s_rim_is_outlined_from_the_side() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     // A post 2 in radius and 3 high, the rim of its top rounded 1/2:
     // from the front its outline goes up past where the round starts,
     // to the top, round over the corners — not a box that stops where
     // the wall does.
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "post".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
-    let rim = vec![Source::Topology("post/top-rim".into())];
+    cylinder(&mut b, "post", ORIGIN, 2.0, 3.0)?;
+    // (The rim round the top: the edge whose ends are both 3 up.)
+    let rim = edges_where(&b, "post", |a, c| a.z > 3.0 - 1e-9 && c.z > 3.0 - 1e-9);
+    assert_eq!(rim.len(), 1, "{rim:?}");
     workpiece_ops_blend::Fillet {
         id: "round".into(),
         args: workpiece_ops_blend::FilletArgs {
@@ -531,16 +473,8 @@ fn seen_from(b: &Standalone, side: Side) -> (Vec<(Point2, Point2)>, f64) {
 
 #[test]
 fn a_ball_seen_from_anywhere_is_its_outline_once() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddSphere, AddSphereArgs};
     let mut b = Standalone::new();
-    AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
+    sphere(&mut b, "ball", ORIGIN, 3.0)?;
     for side in [
         Side::Front,
         Side::Top,
@@ -575,17 +509,8 @@ fn a_ball_seen_from_anywhere_is_its_outline_once() -> anyhow::Result<()> {
 
 #[test]
 fn a_post_seen_isometric_has_both_its_outlines_the_full_height() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "post".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(5.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "post", ORIGIN, 2.0, 5.0)?;
     let (lines, s) = seen_from(&b, Side::Isometric);
     // Its axis is upright on the sheet, foreshortened as an isometric
     // view has it: √(2/3).
@@ -632,7 +557,7 @@ fn the_quarter_rounds_of_a_rounded_block_s_top_are_outlined() -> anyhow::Result<
     fillet(
         &mut b,
         "top",
-        vec![Source::Topology("base/top".into())],
+        vec![Source::Topology(block_face("base", "top"))],
         0.5,
     )?;
     let (lines, s) = seen_from(&b, Side::Front);
@@ -674,22 +599,8 @@ fn a_section_of_only_its_cut_is_framed_by_the_cut() -> anyhow::Result<()> {
     // its cut, it is the large block's 4 × 4 square: its frame, its
     // name over it and its lines all about that.
     let mut b = blocks()?;
-    let high = workpiece_core::world::DatumFrame::new(
-        workpiece_core::math::Point3::new(-10.0, 0.0, 10.0),
-        workpiece_core::math::Point3::X,
-        workpiece_core::math::Point3::Y,
-    )?;
-    b.world
-        .datums
-        .insert("high".into(), workpiece_core::world::Datum::Frame(high));
-    AddBox {
-        id: "high".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum("high")),
-            size: [2.0; 3].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    let high = frame_at(&mut b, "high", [-10.0, 0.0, 10.0]);
+    block(&mut b, "high", &high, [2.0; 3])?;
     let large = workpiece_boolean::read(&b.world.topo, body(&b, "large"))?;
     let (lo, hi) = large.extent();
     let middle = (lo + hi) / 2.0;

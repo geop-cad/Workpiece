@@ -2,17 +2,14 @@
 //! closed forms, near misses, random pairs, public STEP parts — are the
 //! benchmark suite's (`bench/boolean`), run when this crate changes.
 
+use workpiece_core::Standalone;
 use workpiece_core::math::Point3;
 use workpiece_core::world::topo::{BodyId, Topo};
-use workpiece_core::world::{Datum, DatumFrame};
-use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
-use workpiece_ops_basic_shapes::{
-    AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs,
-};
 
 use crate::{Op, Refusal, combine, read, write};
 
-/// A world to put shapes in, each on a frame of its own.
+/// A world to put shapes in: boxes made here, and cylinders and balls
+/// sketched and extruded or revolved, each on a frame of its own.
 struct Bench(Standalone);
 
 impl Bench {
@@ -20,45 +17,33 @@ impl Bench {
         Self(Standalone::new())
     }
 
-    fn frame(&mut self, id: &str, at: Point3) -> Reference<DatumFrame> {
-        let name = format!("{id}-frame");
-        let frame = DatumFrame::from_pose(Pose::from_translation(at)).expect("a frame");
-        self.0
-            .world
-            .datums
-            .insert(name.clone(), Datum::Frame(frame));
-        Reference::datum(name)
+    /// The body `id`, which is there.
+    fn body(&self, id: &str) -> BodyId {
+        self.0.world.topo.resolve(id).expect("its body")
     }
 
-    /// A box centred at `at`.
+    /// A box centred at `at`, its faces `{id}/f0` (−z) … `{id}/f5` (see
+    /// [`crate::block`]): `{id}/f1` is its top.
     fn cube(&mut self, id: &str, at: [f64; 3], size: [f64; 3]) -> BodyId {
-        let frame = Some(self.frame(id, Point3::from_array(at)));
-        let args = AddBoxArgs {
-            frame,
-            size: size.map(Measure::new),
-        };
-        let op = AddBox {
-            id: id.into(),
-            args,
-        };
-        op.apply(&mut self.0).expect("a box");
-        self.0.world.topo.resolve(id).expect("its body")
+        let corner = Point3::from_array(at) - Point3::from_array(size) * 0.5;
+        let axes = [Point3::X, Point3::Y, Point3::Z];
+        let solid = crate::block(id, corner, axes, size).expect("a box");
+        write(&mut self.0.world.topo, &solid, id).expect("its body")
     }
 
     /// A cylinder standing on `at`.
     fn cylinder(&mut self, id: &str, at: [f64; 3], radius: f64, height: f64) -> BodyId {
-        let frame = Some(self.frame(id, Point3::from_array(at)));
-        let args = AddCylinderArgs {
-            frame,
-            radius: Measure::new(radius),
-            height: Measure::new(height),
-        };
-        let op = AddCylinder {
-            id: id.into(),
-            args,
-        };
-        op.apply(&mut self.0).expect("a cylinder");
-        self.0.world.topo.resolve(id).expect("its body")
+        let frame = workpiece_ops_testing::frame_at(&mut self.0, &format!("{id}-frame"), at);
+        workpiece_ops_testing::cylinder(&mut self.0, id, &frame, radius, height)
+            .expect("a cylinder");
+        self.body(id)
+    }
+
+    /// A ball of `radius` around the origin.
+    fn ball(&mut self, id: &str, radius: f64) -> BodyId {
+        let frame = workpiece_ops_testing::frame_at(&mut self.0, &format!("{id}-frame"), [0.0; 3]);
+        workpiece_ops_testing::sphere(&mut self.0, id, &frame, radius).expect("a sphere");
+        self.body(id)
     }
 
     /// The volume of `a` and `b` combined, written out and checked.
@@ -160,16 +145,7 @@ fn bodies_apart_and_inside_each_other() -> anyhow::Result<()> {
 fn balls_are_cut_like_anything_else() -> anyhow::Result<()> {
     let mut b = Bench::new();
     let plate = b.cube("plate", [0.0; 3], [4.0, 4.0, 2.0]);
-    let frame = Some(b.frame("ball", Point3::ZERO));
-    let ball = AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame,
-            radius: Measure::new(1.5),
-        },
-    };
-    ball.apply(&mut b.0).expect("a sphere");
-    let ball = b.0.world.topo.resolve("ball").expect("its body");
+    let ball = b.ball("ball", 1.5);
     // A ball of radius 1.5 through a plate 2 thick: a cap of height 0.5
     // sticks out on each side.
     let cap = PI * 0.25 * (3.0 * 1.5 - 0.5) / 3.0;
@@ -187,16 +163,7 @@ fn pads_a_hair_apart_in_height_on_a_cut_ball_are_one_top() -> anyhow::Result<()>
     // far side — an edge that has to be as wide as that, measured to
     // the rounding of coordinates a thousand long.
     let mut b = Bench::new();
-    let frame = Some(b.frame("ball", Point3::ZERO));
-    let ball = AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame,
-            radius: Measure::new(1200.0),
-        },
-    };
-    ball.apply(&mut b.0).expect("a sphere");
-    let ball = b.0.world.topo.resolve("ball").expect("its body");
+    let ball = b.ball("ball", 1200.0);
     let lid = b.cube("lid", [0.0, 0.0, 1320.0], [2402.0, 2402.0, 1200.0]);
     let first = b.cube("first", [768.0, 0.0, 835.0], [230.0; 3]);
     let second = b.cube(
@@ -245,8 +212,8 @@ fn blocks_side_by_side_become_one_block() -> anyhow::Result<()> {
     let mut out = Topo::new();
     write(&mut out, &step, "result")?;
     assert_eq!(out.validate(), Ok(()));
-    assert!(out.referred("b/top").is_some() && out.lookup("b/top").is_none());
-    assert_eq!(out.referred("b/top"), out.referred("a/top"));
+    assert!(out.referred("b/f1").is_some() && out.lookup("b/f1").is_none());
+    assert_eq!(out.referred("b/f1"), out.referred("a/f1"));
     Ok(())
 }
 
@@ -436,7 +403,9 @@ fn a_cylinder_is_met_shown_and_drawn() -> anyhow::Result<()> {
     }
     assert!(sides.values().all(|&n| n == 0));
     close(volume, std::f64::consts::TAU, 0.05);
-    assert_eq!((shown.edges.len(), shown.seams.len()), (2, 3));
+    // Two rims between the wall and its flat ends, and the wall's one
+    // seam, where it meets itself.
+    assert_eq!((shown.edges.len(), shown.seams.len()), (2, 1));
     for turn in shown.edge_turns.iter().flatten() {
         close(turn[0], std::f64::consts::FRAC_PI_2, 1e-9);
     }
@@ -521,16 +490,7 @@ fn faces_are_told_for_what_they_are() -> anyhow::Result<()> {
     let mut b = Bench::new();
     let cube = b.cube("cube", [0.0; 3], [2.0, 2.0, 2.0]);
     let cylinder = b.cylinder("c", [0.0, 0.0, 0.0], 1.0, 2.0);
-    let frame = Some(b.frame("ball", Point3::ZERO));
-    let ball = AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame,
-            radius: Measure::new(1.5),
-        },
-    };
-    ball.apply(&mut b.0).expect("a sphere");
-    let ball = b.0.world.topo.resolve("ball").expect("its body");
+    let ball = b.ball("ball", 1.5);
     let topo = &b.0.world.topo;
     let of = |body: BodyId| -> anyhow::Result<Vec<Option<Known>>> {
         let data = crate::query::SolidData::new(&read(topo, body)?);
@@ -614,16 +574,7 @@ fn a_plane_cuts_outlines_out_of_solids_without_a_boolean() -> anyhow::Result<()>
     // A sphere of radius 2, cut 1 off its middle: a circle of radius
     // √3, wherever on the sphere that is.
     let mut b = Bench::new();
-    let frame = Some(b.frame("ball", Point3::ZERO));
-    let ball = AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame,
-            radius: Measure::new(2.0),
-        },
-    };
-    ball.apply(&mut b.0).expect("a sphere");
-    let ball = b.0.world.topo.resolve("ball").expect("its body");
+    let ball = b.ball("ball", 2.0);
     let ball = read(&b.0.world.topo, ball)?;
     for normal in [Point3::Z, Point3::X, Point3::new(1.0, 2.0, -0.5)] {
         let normal = normal.normalize();

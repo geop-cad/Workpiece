@@ -20,23 +20,9 @@ use workpiece_ops_testing::*;
 /// (`at`, 0, 0).
 fn blocks(at: f64) -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
-    let block = |b: &mut Standalone, id: &str, frame: &str, size: f64| {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(frame)),
-                size: [size; 3].map(Measure::new),
-            },
-        }
-        .apply(b)
-    };
-    block(&mut b, "large", ORIGIN, 4.0)?;
-    let there =
-        workpiece_core::world::DatumFrame::new(Point3::new(at, 0.0, 0.0), Point3::X, Point3::Y)?;
-    b.world
-        .datums
-        .insert("there".into(), workpiece_core::world::Datum::Frame(there));
-    block(&mut b, "small", "there", 2.0)?;
+    block(&mut b, "large", ORIGIN, [4.0; 3])?;
+    let there = frame_at(&mut b, "there", [at, 0.0, 0.0]);
+    block(&mut b, "small", &there, [2.0; 3])?;
     Ok(b)
 }
 
@@ -587,21 +573,15 @@ fn a_note_put_by_itself_keeps_clear_of_another_view() -> anyhow::Result<()> {
 
 /// A post 4 across and 3 high with its top rim rounded 0.5.
 fn post() -> anyhow::Result<Standalone> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     let mut b = Standalone::new();
-    AddCylinder {
-        id: "post".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(3.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "post", ORIGIN, 2.0, 3.0)?;
+    // (The rim round the top: the edge whose ends are both 3 up.)
+    let rim = edges_where(&b, "post", |a, c| a.z > 3.0 - 1e-9 && c.z > 3.0 - 1e-9);
+    assert_eq!(rim.len(), 1, "{rim:?}");
     workpiece_ops_blend::Fillet {
         id: "round".into(),
         args: workpiece_ops_blend::FilletArgs {
-            edges: Reference::each(vec![Source::Topology("post/top-rim".into())]),
+            edges: Reference::each(rim),
             size: Measure::new(0.5),
             ..Default::default()
         },
@@ -911,25 +891,12 @@ fn a_pictorial_view_cut_by_a_section_is_hatched_where_it_cuts() -> anyhow::Resul
 
 #[test]
 fn a_half_section_divides_at_the_axis_of_what_it_cuts_through() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     // The blocks, and a post 1 in radius standing on (20, 0, 0): cut
     // through the post's axis, the halves divide there, not at the
     // view's middle nor at the section's origin.
     let mut b = blocks(10.0)?;
-    let far =
-        workpiece_core::world::DatumFrame::new(Point3::new(20.0, 0.0, 0.0), Point3::X, Point3::Y)?;
-    b.world
-        .datums
-        .insert("far".into(), workpiece_core::world::Datum::Frame(far));
-    AddCylinder {
-        id: "post".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum("far")),
-            radius: Measure::new(1.0),
-            height: Measure::new(4.0),
-        },
-    }
-    .apply(&mut b)?;
+    let far = frame_at(&mut b, "far", [20.0, 0.0, 0.0]);
+    cylinder(&mut b, "post", &far, 1.0, 4.0)?;
     b.world.sections.insert(
         "mid".into(),
         Cutting::plane(Point3::new(0.0, 0.0, 0.0), Point3::Y),

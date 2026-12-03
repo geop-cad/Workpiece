@@ -600,8 +600,8 @@ pub fn handles<M: 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use workpiece_core::{Operation, Projection, Standalone};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
+    use workpiece_core::{Projection, Standalone};
+    use workpiece_ops_testing::{block, block_face};
 
     fn reference(source: Source) -> Candidate {
         Candidate::Reference {
@@ -614,16 +614,15 @@ mod tests {
         reference(Source::Topology(name.into()))
     }
 
+    /// The face `which` (`top`, `bottom`, …) of the box.
+    fn face(which: &str) -> Candidate {
+        topology(&block_face("box", which))
+    }
+
+    /// A box of 1 around the origin.
     fn boxed() -> anyhow::Result<World> {
         let mut b = Standalone::new();
-        AddBox {
-            id: "box".into(),
-            args: AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum("origin")),
-                ..AddBoxArgs::default()
-            },
-        }
-        .apply(&mut b)?;
+        block(&mut b, "box", "origin", [1.0; 3])?;
         Ok(b.world)
     }
 
@@ -653,15 +652,13 @@ mod tests {
         ));
         let faces: Vec<_> = hits
             .iter()
-            .filter(|c| **c == topology("box/top") || **c == topology("box/bottom"))
+            .filter(|c| **c == face("top") || **c == face("bottom"))
             .collect();
-        assert_eq!(faces, [&topology("box/top"), &topology("box/bottom")]);
+        assert_eq!(faces, [&face("top"), &face("bottom")]);
         // On the top's edge at x = 0.5 (and off the frame): the edge
         // before the face.
         let hits = references(&world, Pose::IDENTITY, &all, None, &down(0.5, -0.3), &[]);
-        assert!(
-            matches!(&hits[0], Candidate::Reference { source: Source::Topology(n), .. } if n.starts_with("box/edge"))
-        );
+        assert!(is(&world, &hits[0], true), "{hits:?}");
         Ok(())
     }
 
@@ -689,7 +686,7 @@ mod tests {
                 axis: Axis::Z
             })
         );
-        assert!(planes.contains(&topology("box/top")));
+        assert!(planes.contains(&face("top")));
         assert!(planes.iter().all(|c| !matches!(
             c,
             Candidate::Reference {
@@ -741,7 +738,7 @@ mod tests {
         let top = edge - along * ((hi.z - lo.z) * 5.0f64.sqrt() / 2.0);
         let ray = Ray::new(top - along * 10.0, along, ortho).expect("ray");
         let hits = references(&world, Pose::IDENTITY, &bare, None, &ray, &[]);
-        assert_eq!(hits[0], topology("box/top"), "{hits:?}");
+        assert_eq!(hits[0], face("top"), "{hits:?}");
         let hidden = hits.iter().position(|c| is(&world, c, true));
         assert!(hidden.is_some_and(|k| k > 0), "{hits:?}");
         // Straight down, just inside the top's edge (within the pick
@@ -755,7 +752,7 @@ mod tests {
             &[],
         );
         assert!(is(&world, &hits[0], true), "{hits:?}");
-        assert_eq!(hits[1], topology("box/top"));
+        assert_eq!(hits[1], face("top"));
         // At a corner of the top: the vertex, then its two edges.
         let corner = down(hi.x - 0.01, hi.y - 0.01);
         let hits = references(&world, Pose::IDENTITY, &bare, None, &corner, &[]);
@@ -776,7 +773,7 @@ mod tests {
             &down(0.0, 0.0),
             &[],
         );
-        assert_eq!(hits, [topology("box/bottom")]);
+        assert_eq!(hits, [face("bottom")]);
         Ok(())
     }
 }

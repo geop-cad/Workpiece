@@ -25,7 +25,6 @@ serde.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 
 [lints]
 workspace = true

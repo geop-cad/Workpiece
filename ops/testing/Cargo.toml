@@ -17,8 +17,9 @@ anyhow.workspace = true
 workpiece-boolean.workspace = true
 workpiece-rasterize.workspace = true
 workpiece-core.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-sketch.workspace = true
+workpiece-ops-sweep.workspace = true
+workpiece-shape.workspace = true
 
 [lints]
 workspace = true

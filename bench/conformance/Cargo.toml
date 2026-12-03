@@ -19,7 +19,6 @@ libm.workspace = true
 workpiece-core.workspace = true
 workpiece-boolean.workspace = true
 workpiece-shape.workspace = true
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-sketch.workspace = true
 workpiece-ops-sweep.workspace = true
 workpiece-ops-faces.workspace = true

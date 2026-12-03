@@ -852,18 +852,19 @@ mod tests {
     use std::collections::BTreeMap;
     use workpiece_core::world::ORIGIN;
     use workpiece_core::{Measure, Pose, Reference};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
     use workpiece_ops_instances::{AddPart, AddPartArgs};
 
-    fn block(id: &str, size: f64) -> AnyOperation {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [size; 3].map(Measure::new),
-            },
-        }
-        .into()
+    /// A cube `id` of `size` around the origin: its sketch and the
+    /// extrusion of it.
+    fn block(id: &str, size: f64) -> Vec<AnyOperation> {
+        let (sketch, extrude) = workpiece_ops_testing::block_steps(id, ORIGIN, [size; 3]);
+        vec![sketch.into(), extrude.into()]
+    }
+
+    /// The name of the face `which` (`top`, `right`, …) of the block
+    /// `body`.
+    fn side(which: &str) -> String {
+        workpiece_ops_testing::block_face("body", which)
     }
 
     fn place(id: &str, part: &str) -> AnyOperation {
@@ -885,7 +886,7 @@ mod tests {
         let mut program = Vec::new();
         for k in 0..n {
             let path = format!("block{k}");
-            parts.insert(path.clone(), Part::new(vec![block("body", 1.0 + k as f64)]));
+            parts.insert(path.clone(), Part::new(block("body", 1.0 + k as f64)));
             program.push(place(&format!("a{k}"), &path));
             program.push(place(&format!("b{k}"), &path));
         }
@@ -909,10 +910,10 @@ mod tests {
             id: "hole".into(),
             args: HoleArgs {
                 place: HolePlace::Offsets,
-                face: Some(Source::Topology("body/top".into()).into()),
-                first: Some(Source::Topology("body/right".into()).into()),
+                face: Some(Source::Topology(side("top")).into()),
+                first: Some(Source::Topology(side("right")).into()),
                 first_offset: Measure::new(1.0),
-                second: Some(Source::Topology("body/back".into()).into()),
+                second: Some(Source::Topology(side("back")).into()),
                 second_offset: Measure::new(1.0),
                 diameter: Measure::new(0.5),
                 extent: workpiece_ops_sweep::Extent::ThroughAll,
@@ -922,7 +923,7 @@ mod tests {
         let engine = Engine::inline();
         let mut ws = Workspace::new(BTreeMap::from([(
             "plate".to_owned(),
-            Part::new(vec![block("body", 4.0), hole.into()]),
+            Part::new([block("body", 4.0), vec![hole.into()]].concat()),
         )]));
         let volume = |built: &Built| -> anyhow::Result<f64> {
             let topo = &built.world.topo;
@@ -976,17 +977,17 @@ mod tests {
             id: "hole".into(),
             args: HoleArgs {
                 place: HolePlace::Offsets,
-                face: Some(Source::Topology("body/top".into()).into()),
-                first: Some(Source::Topology("body/right".into()).into()),
+                face: Some(Source::Topology(side("top")).into()),
+                first: Some(Source::Topology(side("right")).into()),
                 first_offset: Measure::new(1.0),
-                second: Some(Source::Topology("body/back".into()).into()),
+                second: Some(Source::Topology(side("back")).into()),
                 second_offset: Measure::new(1.0),
                 diameter: Measure::new(0.5),
                 extent: workpiece_ops_sweep::Extent::ThroughAll,
                 ..Default::default()
             },
         };
-        let program = vec![block("body", 4.0), hole.into()];
+        let program = [block("body", 4.0), vec![hole.into()]].concat();
         let ws = Workspace::new(BTreeMap::from([(
             "plate".to_owned(),
             Part::new(program.clone()),
@@ -1078,7 +1079,7 @@ mod tests {
                 args: PatternArgs {
                     features: vec![Source::Topology(wall).into()],
                     along: Along::Fill,
-                    face: Some(Source::Topology("body/top".into()).into()),
+                    face: Some(Source::Topology(side("top")).into()),
                     grid: Grid::Square,
                     spacing: Measure::new(1.0),
                     margin: Measure::new(0.25),
@@ -1131,7 +1132,7 @@ mod tests {
         let engine = Engine::inline();
         let mut ws = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![block("body", 4.0), sketch.into(), slot.into()]),
+            Part::new([block("body", 4.0), vec![sketch.into(), slot.into()]].concat()),
         )]));
         let volume = |built: &Built| -> anyhow::Result<f64> {
             let topo = &built.world.topo;
@@ -1273,15 +1274,20 @@ mod tests {
     #[test]
     fn a_pocket_and_its_fillet_mirrored_are_two_pockets_by_hand() -> anyhow::Result<()> {
         use workpiece_core::math::Axis;
-        let top = || Reference::<workpiece_core::world::DatumPlane>::topology("body/top");
+        let top = || Reference::<workpiece_core::world::DatumPlane>::topology(side("top"));
         let engine = Engine::inline();
         let mut by_hand = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![
-                block("body", 4.0),
-                rectangle("s1", top(), [0.5, 0.5, 1.5, 1.5]),
-                extruded("pocket", "s1", 1.0, true),
-            ]),
+            Part::new(
+                [
+                    block("body", 4.0),
+                    vec![
+                        rectangle("s1", top(), [0.5, 0.5, 1.5, 1.5]),
+                        extruded("pocket", "s1", 1.0, true),
+                    ],
+                ]
+                .concat(),
+            ),
         )]));
         let one = build(&engine, &by_hand, "part")?;
         assert!((body_volume(&one) - 63.0).abs() < 1e-9);
@@ -1302,12 +1308,17 @@ mod tests {
         // The same with the features told once and mirrored.
         let once = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![
-                block("body", 4.0),
-                rectangle("s1", top(), [0.5, 0.5, 1.5, 1.5]),
-                extruded("pocket", "s1", 1.0, true),
-                rounded("round", &floor, 0.2),
-            ]),
+            Part::new(
+                [
+                    block("body", 4.0),
+                    vec![
+                        rectangle("s1", top(), [0.5, 0.5, 1.5, 1.5]),
+                        extruded("pocket", "s1", 1.0, true),
+                        rounded("round", &floor, 0.2),
+                    ],
+                ]
+                .concat(),
+            ),
         )]));
         let mut mirror = once.clone();
         let round = face_of(&build(&engine, &once, "part")?, "round");
@@ -1331,15 +1342,15 @@ mod tests {
         use workpiece_core::math::Axis;
         use workpiece_core::{Source, world::topo::FaceId};
         use workpiece_ops_features::{Hole, HoleArgs, HoleKind, HolePlace};
-        let hole = |id: &str, side: &str| -> AnyOperation {
+        let hole = |id: &str, first: &str| -> AnyOperation {
             Hole {
                 id: id.into(),
                 args: HoleArgs {
                     place: HolePlace::Offsets,
-                    face: Some(Source::Topology("body/top".into()).into()),
-                    first: Some(Source::Topology(format!("body/{side}")).into()),
+                    face: Some(Source::Topology(side("top")).into()),
+                    first: Some(Source::Topology(side(first)).into()),
                     first_offset: Measure::new(1.0),
-                    second: Some(Source::Topology("body/back".into()).into()),
+                    second: Some(Source::Topology(side("back")).into()),
                     second_offset: Measure::new(1.0),
                     diameter: Measure::new(0.5),
                     kind: HoleKind::Counterbore,
@@ -1356,20 +1367,22 @@ mod tests {
             |program| Workspace::new(BTreeMap::from([("part".to_owned(), Part::new(program))]));
         let once = build(
             &engine,
-            &part(vec![block("body", 4.0), hole("hole", "right")]),
+            &part([block("body", 4.0), vec![hole("hole", "right")]].concat()),
             "part",
         )?;
         let both = build(
             &engine,
-            &part(vec![
-                block("body", 4.0),
-                hole("hole", "right"),
-                hole("other", "left"),
-            ]),
+            &part(
+                [
+                    block("body", 4.0),
+                    vec![hole("hole", "right"), hole("other", "left")],
+                ]
+                .concat(),
+            ),
             "part",
         )?;
         let face = face_of(&once, "hole");
-        let mut ws = part(vec![block("body", 4.0), hole("hole", "right")]);
+        let mut ws = part([block("body", 4.0), vec![hole("hole", "right")]].concat());
         ws.part_mut("part")?.program.push(mirrored(
             "mirror",
             &[&face],
@@ -1387,16 +1400,19 @@ mod tests {
         // A boss on the top face reaching 0.5 past the right face and
         // so out over it, mirrored in that face (a plane 2 from the
         // middle): a second boss from 1.5 to 3.5, which joins the first.
-        let top = || Reference::<workpiece_core::world::DatumPlane>::topology("body/top");
+        let top = || Reference::<workpiece_core::world::DatumPlane>::topology(side("top"));
         let engine = Engine::inline();
         let part =
             |program| Workspace::new(BTreeMap::from([("part".to_owned(), Part::new(program))]));
         let first = |id: &str| -> Vec<AnyOperation> {
-            vec![
+            [
                 block("body", 4.0),
-                rectangle("s1", top(), [-1.0, 0.5, 1.0, 2.5]),
-                extruded(id, "s1", 1.0, false),
+                vec![
+                    rectangle("s1", top(), [-1.0, 0.5, 1.0, 2.5]),
+                    extruded(id, "s1", 1.0, false),
+                ],
             ]
+            .concat()
         };
         let one = build(&engine, &part(first("boss")), "part")?;
         assert!((body_volume(&one) - (64.0 + 4.0)).abs() < 1e-9);
@@ -1409,7 +1425,7 @@ mod tests {
         ws.part_mut("part")?.program.push(mirrored(
             "mirror",
             &[&face],
-            Reference::topology("body/right"),
+            Reference::topology(side("right")),
         ));
         let mirror = build(&engine, &ws, "part")?;
         assert!(body_volume(&mirror) > body_volume(&one) + 1.0);
@@ -1427,7 +1443,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first.world, &again.world));
         // One block changed: the others' worlds are the ones kept.
         ws.parts
-            .insert("block1".into(), Part::new(vec![block("body", 9.0)]));
+            .insert("block1".into(), Part::new(block("body", 9.0)));
         let changed = build(&engine, &ws, "all")?;
         let world = |b: &Built, name: &str| b.world.instances[name].world.clone();
         assert!(Arc::ptr_eq(&world(&first, "a0"), &world(&changed, "a0")));
@@ -1443,17 +1459,18 @@ mod tests {
         let engine = Engine::inline();
         let mut ws = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![block("one", 1.0), block("two", 2.0)]),
+            Part::new([block("one", 1.0), block("two", 2.0)].concat()),
         )]));
         let two = build(&engine, &ws, "part")?;
         let kept = engine.kept();
-        ws.part_mut("part")?.program.push(block("three", 3.0));
+        ws.part_mut("part")?.program.extend(block("three", 3.0));
         let three = build(&engine, &ws, "part")?;
         assert!(three.world.topo.lookup("three").is_some());
         assert!(three.world.topo.lookup("one").is_some());
-        // Only the new end was added to what is kept (under the key it
-        // was asked by, and the key of what it worked out).
-        assert!(engine.kept() <= kept + 2, "{} then {}", kept, engine.kept());
+        // Only the new steps were added to what is kept: the world after
+        // the sketch, and the new end (under the key it was asked by, and
+        // the key of what it worked out).
+        assert!(engine.kept() <= kept + 3, "{} then {}", kept, engine.kept());
         // What is drawn of a world is told apart by its stamp.
         assert_ne!(two.world.stamp, three.world.stamp);
         assert_ne!(three.world.stamp, 0);
@@ -1479,7 +1496,7 @@ mod tests {
         let engine = Engine::inline();
         let block_alone = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![block("one", 1.0)]),
+            Part::new(block("one", 1.0)),
         )]));
         let alone = build(&engine, &block_alone, "part")?;
         let names = alone.world.topo.names();
@@ -1487,7 +1504,7 @@ mod tests {
         let edge = edge.map(|(name, _)| name.to_owned()).expect("an edge");
         let mut ws = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![block("one", 1.0), round(&edge)]),
+            Part::new([block("one", 1.0), vec![round(&edge)]].concat()),
         )]));
         let first = build(&engine, &ws, "part")?;
         let kept = first.cache.get(&format!("round@refs/{edge}"));
@@ -1511,7 +1528,7 @@ mod tests {
         // upstream that makes it another way): it is found where it
         // was, and rounded as before.
         let part = ws.part_mut("part")?;
-        part.program[1] = round("one/gone");
+        part.program[2] = round("one/gone");
         part.cache = first.cache.clone();
         part.cache
             .replace("round@refs", [("one/gone".to_owned(), kept)]);
@@ -1544,20 +1561,21 @@ mod tests {
         }
         .into();
         // A part where the tool is, and one far from it.
-        let assembly = Part::new(vec![
-            block("tool", 0.5),
-            place("near", "near"),
-            place("far", "far"),
-            cut,
-        ])
+        let assembly = Part::new(
+            [
+                block("tool", 0.5),
+                vec![place("near", "near"), place("far", "far"), cut],
+            ]
+            .concat(),
+        )
         .placing(
             "far",
             &Pose::from_translation(workpiece_core::math::Point3::X * 10.0),
         );
         let engine = Engine::inline();
         let mut ws = Workspace::new(BTreeMap::from([
-            ("near".to_owned(), Part::new(vec![block("a", 1.0)])),
-            ("far".to_owned(), Part::new(vec![block("a", 1.0)])),
+            ("near".to_owned(), Part::new(block("a", 1.0))),
+            ("far".to_owned(), Part::new(block("a", 1.0))),
             ("all".to_owned(), assembly),
         ]));
         build(&engine, &ws, "all")?;
@@ -1565,11 +1583,11 @@ mod tests {
         // Something more inside the far part, which reaches no further
         // for it: the far part is built and placed again, but nothing is
         // cut again.
-        ws.part_mut("far")?.program.push(block("b", 0.5));
+        ws.part_mut("far")?.program.extend(block("b", 0.5));
         build(&engine, &ws, "all")?;
         let far = engine.applied() - first;
         // The same inside the near part: it is cut again too.
-        ws.part_mut("near")?.program.push(block("b", 0.4));
+        ws.part_mut("near")?.program.extend(block("b", 0.4));
         build(&engine, &ws, "all")?;
         let near = engine.applied() - first - far;
         assert_eq!(near, far + 1, "{far} then {near}");
@@ -1593,16 +1611,16 @@ mod tests {
         let engine = Engine::inline();
         let mut ws = Workspace::new(BTreeMap::from([(
             "part".to_owned(),
-            Part::new(vec![block("one", 1.0), block("two", 2.0), round("two")]),
+            Part::new([block("one", 1.0), block("two", 2.0), vec![round("two")]].concat()),
         )]));
         let first = build(&engine, &ws, "part")?;
-        assert_eq!(engine.applied(), 3);
+        assert_eq!(engine.applied(), 5);
         // The first block changes: the second is made of nothing of it,
         // and its rounds are of the second alone. Neither is applied
         // again, and the world is as if they had been.
-        ws.part_mut("part")?.program[0] = block("one", 1.5);
+        ws.part_mut("part")?.program.splice(0..2, block("one", 1.5));
         let second = build(&engine, &ws, "part")?;
-        assert_eq!(engine.applied(), 4, "only the changed block");
+        assert_eq!(engine.applied(), 7, "only the changed block");
         let faces = |built: &Built, body: &str| {
             let topo = &built.world.topo;
             let id = topo.resolve::<workpiece_core::world::topo::BodyId>(body);
@@ -1611,16 +1629,17 @@ mod tests {
         assert_eq!(faces(&second, "two"), faces(&first, "two"));
         assert_eq!(faces(&second, "one"), Some(6));
         assert_eq!(second.world.topo.validate(), Ok(()));
-        // A step moved to another place among the others, with the same
-        // to read there, is not applied again either.
-        ws.part_mut("part")?.program.swap(0, 1);
+        // A step moved to another place among the others (here the
+        // blocks, each a sketch and its extrusion), with the same to
+        // read there, is not applied again either.
+        ws.part_mut("part")?.program[..4].rotate_left(2);
         let third = build(&engine, &ws, "part")?;
-        assert_eq!(engine.applied(), 4);
+        assert_eq!(engine.applied(), 7);
         assert_eq!(faces(&third, "two"), faces(&first, "two"));
         // The rounds are made again when their body changes.
-        ws.part_mut("part")?.program[0] = block("two", 2.5);
+        ws.part_mut("part")?.program.splice(0..2, block("two", 2.5));
         build(&engine, &ws, "part")?;
-        assert_eq!(engine.applied(), 6, "the block and its rounds");
+        assert_eq!(engine.applied(), 10, "the block and its rounds");
         Ok(())
     }
 
@@ -1652,7 +1671,7 @@ mod tests {
         use workpiece_core::world::Datum;
         use workpiece_ops_datum::{AddPlane, AddPlaneArgs, PlaneMode};
         // A plane a little above the top of a block placed in the part.
-        let top = Source::placed(&["a".to_owned()], Source::Topology("body/top".into()));
+        let top = Source::placed(&["a".to_owned()], Source::Topology(side("top")));
         let plane = AddPlane {
             id: "above".into(),
             args: AddPlaneArgs {
@@ -1663,7 +1682,7 @@ mod tests {
             },
         };
         let mut ws = Workspace::new(BTreeMap::from([
-            ("block".to_owned(), Part::new(vec![block("body", 1.0)])),
+            ("block".to_owned(), Part::new(block("body", 1.0))),
             (
                 "on".to_owned(),
                 Part::new(vec![place("a", "block"), plane.into()]),
@@ -1703,7 +1722,7 @@ mod tests {
         // its top.
         let face = |instance: &[&str], name: &str| Anchor {
             instance: instance.iter().map(|s| (*s).to_owned()).collect(),
-            source: Source::Topology(format!("body/{name}")),
+            source: Source::Topology(side(name)),
             snap: Snap::FaceCentre,
         };
         let assembly = |offset: [f64; 3]| -> AnyOperation {
@@ -1724,7 +1743,7 @@ mod tests {
             }
             .into()
         };
-        let top = Source::placed(&["pin".to_owned()], Source::Topology("body/top".into()));
+        let top = Source::placed(&["pin".to_owned()], Source::Topology(side("top")));
         let plane: AnyOperation = AddPlane {
             id: "on".into(),
             args: AddPlaneArgs {
@@ -1747,8 +1766,8 @@ mod tests {
         let engine = Engine::inline();
         for offset in [[0.0; 3], [3.2, -1.0, 0.5]] {
             let ws = Workspace::new(BTreeMap::from([
-                ("plate".to_owned(), Part::new(vec![block("body", 2.0)])),
-                ("pin".to_owned(), Part::new(vec![block("body", 1.0)])),
+                ("plate".to_owned(), Part::new(block("body", 2.0))),
+                ("pin".to_owned(), Part::new(block("body", 1.0))),
                 (
                     "all".to_owned(),
                     Part::new(vec![fixed.clone(), assembly(offset), plane.clone()]),

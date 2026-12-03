@@ -655,23 +655,20 @@ pub fn readings(world: &Arc<World>, selection: &[Candidate], density: Option<f64
 #[cfg(test)]
 mod tests {
     use super::*;
+    use workpiece_core::Standalone;
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Operation, Reference, Standalone};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
+    use workpiece_ops_testing::{block, block_face, cylinder, cylinder_wall};
 
     #[test]
     fn what_is_selected_is_measured() -> anyhow::Result<()> {
         // A box 4 × 3 × 2 around the origin.
         let mut b = Standalone::new();
-        AddBox {
-            id: "box".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [4.0, 3.0, 2.0].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        block(&mut b, "box", ORIGIN, [4.0, 3.0, 2.0])?;
         let world = Arc::new(b.world);
+        // Its faces, by what a box's are called.
+        let [top, bottom, front, left] =
+            ["top", "bottom", "front", "left"].map(|f| block_face("box", f));
+        let [top, bottom, front, left] = [&*top, &*bottom, &*front, &*left];
         let pick = |name: &str| Candidate::Reference {
             instance: Vec::new(),
             source: Source::Topology(name.to_owned()),
@@ -692,14 +689,7 @@ mod tests {
             world: (*world).clone(),
             ..Standalone::new()
         };
-        AddBox {
-            id: "other".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                size: [2.0, 2.0, 2.0].map(Measure::new),
-            },
-        }
-        .apply(&mut both)?;
+        block(&mut both, "other", ORIGIN, [2.0; 3])?;
         let both = Arc::new(both.world);
         let clash = readings(&both, &[pick("box"), pick("other")], None);
         // With a density, a body has a mass.
@@ -714,45 +704,30 @@ mod tests {
             says(&["box"], "Centre of gravity").as_deref(),
             Some("0, 0, 0")
         );
-        assert_eq!(says(&["box/top"], "Area").as_deref(), Some("12"));
-        assert_eq!(says(&["box/top"], "Draft from z").as_deref(), Some("90°"));
-        assert_eq!(says(&["box/top"], "Tightest bend").as_deref(), Some("flat"));
-        assert_eq!(says(&["box/front"], "Draft from z").as_deref(), Some("0°"));
-        // Corner 0 is at (−x, −y, −z), corner 7 at (+x, +y, +z).
+        assert_eq!(says(&[top], "Area").as_deref(), Some("12"));
+        assert_eq!(says(&[top], "Draft from z").as_deref(), Some("90°"));
+        assert_eq!(says(&[top], "Tightest bend").as_deref(), Some("flat"));
+        assert_eq!(says(&[front], "Draft from z").as_deref(), Some("0°"));
+        // The rectangle's first corner, at the bottom, is at (−x, −y, −z);
+        // its third, at the top, at (+x, +y, +z).
         assert_eq!(
-            says(&["box/vertex0"], "Position").as_deref(),
+            says(&["box/start/p7"], "Position").as_deref(),
             Some("-2, -1.5, -1")
         );
-        let across = says(&["box/vertex0", "box/vertex7"], "Distance");
+        let across = says(&["box/start/p7", "box/end/p9"], "Distance");
         assert_eq!(across.as_deref(), Some("5.385165"));
         // Two flat faces: how far apart, or at what angle.
+        assert_eq!(says(&[top, bottom], "Distance").as_deref(), Some("2"));
+        assert_eq!(says(&[top, bottom], "Angle").as_deref(), Some("0°"));
+        assert_eq!(says(&[top, front], "Angle").as_deref(), Some("90°"));
         assert_eq!(
-            says(&["box/top", "box/bottom"], "Distance").as_deref(),
-            Some("2")
-        );
-        assert_eq!(
-            says(&["box/top", "box/bottom"], "Angle").as_deref(),
-            Some("0°")
-        );
-        assert_eq!(
-            says(&["box/top", "box/front"], "Angle").as_deref(),
-            Some("90°")
-        );
-        assert_eq!(
-            says(&["box/top", "box/front", "box/left"], "Area in all").as_deref(),
+            says(&[top, front, left], "Area in all").as_deref(),
             Some("26")
         );
         // A cylinder's rim is round: its radius is read too.
         let mut round = Standalone::new();
-        workpiece_ops_basic_shapes::AddCylinder {
-            id: "rod".into(),
-            args: workpiece_ops_basic_shapes::AddCylinderArgs {
-                frame: Some(Reference::datum(ORIGIN)),
-                radius: Measure::new(1.5),
-                height: Measure::new(2.0),
-            },
-        }
-        .apply(&mut round)?;
+        cylinder(&mut round, "rod", ORIGIN, 1.5, 2.0)?;
+        let wall = cylinder_wall("rod");
         // Its side alone, as a surface, is open at both rims.
         let rod = workpiece_boolean::read(
             &round.world.topo,
@@ -761,7 +736,7 @@ mod tests {
         let side = rod
             .faces
             .iter()
-            .position(|f| f.name.as_deref() == Some("rod/side"));
+            .position(|f| f.name.as_deref() == Some(wall.as_str()));
         let skin = workpiece_shape::faces_of(&rod, &[side.expect("the side")]);
         let mut open = World::new();
         workpiece_boolean::write_sheet(&mut open.topo, &skin, "skin")?;
@@ -774,17 +749,17 @@ mod tests {
             "{said}"
         );
         // Its side bends with its radius.
-        let side = readings(&Arc::new(round.world.clone()), &[pick("rod/side")], None);
+        let side = readings(&Arc::new(round.world.clone()), &[pick(&wall)], None);
         let bend = side.iter().find(|r| r.label == "Tightest bend");
         assert_eq!(bend.map(|r| r.value.as_str()), Some("R 1.5"));
-        let rim = readings(&Arc::new(round.world), &[pick("rod/bottom-rim")], None);
+        let rim = readings(&Arc::new(round.world), &[pick("rod/start/e8")], None);
         let radius = rim
             .iter()
             .find(|r| r.label == "Radius")
             .map(|r| r.value.clone());
         assert_eq!(radius.as_deref(), Some("1.5"));
         // An edge is as long as the side it runs along.
-        let long = says(&["box/edge0"], "Length").and_then(|l| l.parse::<f64>().ok());
+        let long = says(&["box/start/e11"], "Length").and_then(|l| l.parse::<f64>().ok());
         assert!(
             long.is_some_and(|l| [2.0, 3.0, 4.0].contains(&l)),
             "{long:?}"

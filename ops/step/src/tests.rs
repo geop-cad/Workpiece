@@ -130,35 +130,13 @@ fn a_part_of_an_assembly_is_at_every_place_it_is_used() -> anyhow::Result<()> {
 fn what_is_written_reads_back_as_it_was() -> anyhow::Result<()> {
     use workpiece_boolean::{Op, combine, read};
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs, AddSphere};
+    use workpiece_ops_testing as shapes;
     // A block with a hole through it and a hollow ball inside; and a
     // rod beside it.
     let mut b = Standalone::new();
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [6.0, 4.0, 3.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
-    AddCylinder {
-        id: "rod".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(0.5),
-            height: Measure::new(4.0),
-        },
-    }
-    .apply(&mut b)?;
-    let mut ball = AddSphere {
-        id: "ball".into(),
-        args: Default::default(),
-    };
-    ball.args.frame = Some(Reference::datum(ORIGIN));
-    ball.args.radius = Measure::new(0.4);
-    ball.apply(&mut b)?;
+    shapes::block(&mut b, "block", ORIGIN, [6.0, 4.0, 3.0])?;
+    shapes::cylinder(&mut b, "rod", ORIGIN, 0.5, 4.0)?;
+    shapes::sphere(&mut b, "ball", ORIGIN, 0.4)?;
     let topo = &b.world.topo;
     let solid = |name: &str| read(topo, topo.resolve(name).expect("a body"));
     let (block, rod, ball) = (solid("block")?, solid("rod")?, solid("ball")?);
@@ -311,36 +289,14 @@ fn bodies_written_as_iges_read_back_as_they_were() -> anyhow::Result<()> {
     use workpiece_boolean::{Op, combine, read};
     use workpiece_core::math::Point3;
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs, AddSphere};
+    use workpiece_ops_testing as shapes;
     // A block with a hole drilled through it, and a ball (whose face
     // comes to a point at each pole): written as trimmed surfaces and
     // read back, sewn into solids of the same size.
     let mut b = Standalone::new();
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [4.0, 3.0, 2.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
-    AddCylinder {
-        id: "rod".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(0.5),
-            height: Measure::new(4.0),
-        },
-    }
-    .apply(&mut b)?;
-    let mut ball = AddSphere {
-        id: "ball".into(),
-        args: Default::default(),
-    };
-    ball.args.frame = Some(Reference::datum(ORIGIN));
-    ball.args.radius = Measure::new(1.5);
-    ball.apply(&mut b)?;
+    shapes::block(&mut b, "block", ORIGIN, [4.0, 3.0, 2.0])?;
+    shapes::cylinder(&mut b, "rod", ORIGIN, 0.5, 4.0)?;
+    shapes::sphere(&mut b, "ball", ORIGIN, 1.5)?;
     let topo = &b.world.topo;
     let solid = |name: &str| read(topo, topo.resolve(name).expect("a body"));
     let rod = solid("rod")?.moved(&|p| p - Point3::Z)?;
@@ -409,26 +365,10 @@ fn an_iges_file_by_hand() -> anyhow::Result<()> {
 fn a_ring_closed_both_ways_reads_back_as_it_was() -> anyhow::Result<()> {
     use workpiece_boolean::{Op, combine, read};
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs, AddTorus, AddTorusArgs};
+    use workpiece_ops_testing as shapes;
     let mut b = Standalone::new();
-    AddTorus {
-        id: "ring".into(),
-        args: AddTorusArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(10.0),
-            tube: Measure::new(2.0),
-        },
-    }
-    .apply(&mut b)?;
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [30.0, 30.0, 30.0].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    shapes::torus(&mut b, "ring", ORIGIN, 10.0, 2.0)?;
+    shapes::block(&mut b, "block", ORIGIN, [30.0, 30.0, 30.0])?;
     let topo = &b.world.topo;
     let solid = |name: &str| read(topo, topo.resolve(name).expect("a body"));
     let (ring, block) = (solid("ring")?, solid("block")?);
@@ -518,16 +458,9 @@ fn a_spline_surface_with_poles_and_a_seam_reads_back_as_it_was() -> anyhow::Resu
     use workpiece_boolean::read;
     use workpiece_core::math::Point3;
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::AddSphere;
+    use workpiece_ops_testing as shapes;
     let mut b = Standalone::new();
-    let mut ball = AddSphere {
-        id: "ball".into(),
-        args: Default::default(),
-    };
-    ball.args.frame = Some(Reference::datum(ORIGIN));
-    ball.args.radius = Measure::new(2.0);
-    ball.apply(&mut b)?;
+    shapes::sphere(&mut b, "ball", ORIGIN, 2.0)?;
     let topo = &b.world.topo;
     let ball = read(topo, topo.resolve("ball").expect("a body"))?;
     for stretch in [Point3::new(1.0, 1.0, 1.5), Point3::new(1.5, 1.0, 0.5)] {
@@ -557,16 +490,9 @@ fn a_ball_with_its_poles_along_the_first_parameter_reads_back() -> anyhow::Resul
     use workpiece_core::math::{Point2, Point3};
     use workpiece_core::world::ORIGIN;
     use workpiece_core::world::topo::Curve2;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::AddSphere;
+    use workpiece_ops_testing as shapes;
     let mut b = Standalone::new();
-    let mut ball = AddSphere {
-        id: "ball".into(),
-        args: Default::default(),
-    };
-    ball.args.frame = Some(Reference::datum(ORIGIN));
-    ball.args.radius = Measure::new(2.0);
-    ball.apply(&mut b)?;
+    shapes::sphere(&mut b, "ball", ORIGIN, 2.0)?;
     let topo = &b.world.topo;
     let ball = read(topo, topo.resolve("ball").expect("a body"))?;
     // Turned, so that its poles are on no axis of the world; and its
@@ -627,8 +553,7 @@ fn a_ball_with_its_poles_along_the_first_parameter_reads_back() -> anyhow::Resul
 fn a_cone_that_hardly_opens_is_read_and_written_as_a_cylinder() -> anyhow::Result<()> {
     use workpiece_boolean::read;
     use workpiece_core::world::ORIGIN;
-    use workpiece_core::{Measure, Reference};
-    use workpiece_ops_basic_shapes::{AddCone, AddConeArgs};
+    use workpiece_ops_testing as shapes;
     let text = ROD.replace(
         "#7=CYLINDRICAL_SURFACE('',#4,1.);",
         "#7=CONICAL_SURFACE('',#4,1.,1.E-11);",
@@ -681,16 +606,7 @@ END-ISO-10303-21;
     let volume = measure(&found.bodies[0].solid).volume;
     assert!((volume / (2.0 * PI / 3.0) - 1.0).abs() < 1e-9, "{volume}");
     let mut b = Standalone::new();
-    AddCone {
-        id: "rod".into(),
-        args: AddConeArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(1.0),
-            top: Measure::new(1.0 + 2e-10),
-            height: Measure::new(2.0),
-        },
-    }
-    .apply(&mut b)?;
+    shapes::cone(&mut b, "rod", ORIGIN, 1.0, 1.0 + 2e-10, 2.0)?;
     let topo = &b.world.topo;
     let rod = read(topo, topo.resolve("rod").expect("a body"))?;
     let text = crate::export(
@@ -818,16 +734,16 @@ fn a_step_file_by_hand() -> anyhow::Result<()> {
 #[test]
 fn a_sphere_is_written_with_its_poles_off_its_edges() -> anyhow::Result<()> {
     use workpiece_boolean::{Op, combine, read};
+    use workpiece_core::Pose;
     use workpiece_core::math::{Point3, rotation_y};
     use workpiece_core::world::{Datum, DatumFrame};
-    use workpiece_core::{Measure, Pose, Reference};
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs, AddSphere, AddSphereArgs};
+    use workpiece_ops_testing as shapes;
     let mut b = Standalone::new();
     let mut frame = |name: &str, pose: Pose| -> anyhow::Result<_> {
         b.world
             .datums
             .insert(name.to_owned(), Datum::Frame(DatumFrame::from_pose(pose)?));
-        Ok(Reference::datum(name))
+        Ok(name.to_owned())
     };
     // (Turned about y so that z goes to (0.6, 0, 0.8).)
     let turn = rotation_y(libm::atan2(0.6, 0.8));
@@ -839,23 +755,8 @@ fn a_sphere_is_written_with_its_poles_off_its_edges() -> anyhow::Result<()> {
         "bore-frame",
         Pose::from_rotation_translation(rotation_y(0.0), Point3::new(0.0, 0.0, -6.0)),
     )?;
-    AddSphere {
-        id: "ball".into(),
-        args: AddSphereArgs {
-            frame: Some(ball_at),
-            radius: Measure::new(5.0),
-        },
-    }
-    .apply(&mut b)?;
-    AddCylinder {
-        id: "bore".into(),
-        args: AddCylinderArgs {
-            frame: Some(bore_at),
-            radius: Measure::new(3.0),
-            height: Measure::new(12.0),
-        },
-    }
-    .apply(&mut b)?;
+    shapes::sphere(&mut b, "ball", &ball_at, 5.0)?;
+    shapes::cylinder(&mut b, "bore", &bore_at, 3.0, 12.0)?;
     let topo = &b.world.topo;
     let solid = |name: &str| read(topo, topo.resolve(name).expect("a body"));
     let ring = combine(Op::Cut, &solid("ball")?, &solid("bore")?)?.solid;

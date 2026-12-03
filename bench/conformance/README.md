@@ -22,7 +22,7 @@ What the adapter calls:
 
 | Function | Workpiece's call |
 |---|---|
-| `box`, `cylinder`, `sphere`, `torus`, `cone`, `slab` | The operations `AddBox`, `AddCylinder`, `AddSphere`, `AddTorus`, `AddCone`; `slab` is built in `src/main.rs` |
+| `box`, `cylinder`, `sphere`, `torus`, `cone`, `slab` | `box` is `workpiece_boolean::block`; `cylinder` a circle sketched and extruded (`Extrude`), `sphere`, `torus` and `cone` their outlines sketched and turned (`Revolve`); `slab` is built in `src/main.rs` |
 | `extrude`, `revolve` | A `Sketch` of the profile, then `Extrude` or `Revolve` |
 | `screw` | A `Sketch`, then `SweptLoft` as a coil |
 | `loft`, `loft_through`, `sweep`, `sweep_path` | `workpiece_shape::swept::through_sections`, `along_path` |

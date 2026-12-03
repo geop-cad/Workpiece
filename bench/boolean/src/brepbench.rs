@@ -33,11 +33,13 @@ fn setup<T>(made: anyhow::Result<T>) -> Result<T, Grade> {
     made.map_err(|e| Grade::Crashed(format!("setup: {e:#}")))
 }
 
-/// The block between two corners.
+/// The block between two corners: the kernel's own, as brep-bench's
+/// box is the suite's primitive, named apart from the scene's others.
 fn block(s: &mut Scene, lo: [f64; 3], hi: [f64; 3]) -> Built {
-    let at = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
     let size = std::array::from_fn(|k| hi[k] - lo[k]);
-    setup(s.cube(at, size, ID))
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let made = workpiece_boolean::block(&s.name("box"), Point3::from_array(lo), axes, size);
+    setup(made.map_err(anyhow::Error::from))
 }
 
 /// A cylinder along z, x or y (`axis` 2, 0, 1) from `from` to `to` on

@@ -14,14 +14,7 @@ use workpiece_ops_testing::*;
 /// A block 4 × 4 × 4 about the origin.
 fn block() -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
-    AddBox {
-        id: "block".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [4.0; 3].map(Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    workpiece_ops_testing::block(&mut b, "block", ORIGIN, [4.0; 3])?;
     Ok(b)
 }
 

@@ -28,7 +28,7 @@ Dependencies point downwards in this list.
 | host | `hosts/cli` | The `workpiece` command: `make`, `report`, `kinds`, `materials`. |
 | bench | `bench/boolean`, `bench/conformance` | Benchmarks, outside `cargo test`. |
 
-The operation crates (`ops/`): `basic-shapes`, `sketch`, `sweep`, `features` (holes, threads), `blend`, `faces`, `bodies`, `datum`, `surface`, `sheet-metal`, `annotate`, `drawing`, `appearance`, `mesh`, `step` (STEP, IGES, STL and 3MF in, STEP, IGES, STL and 3MF out), `instances` (placing parts, joints), `standard` (screws, nuts, washers, bearings). `ops/testing` is only for their tests.
+The operation crates (`ops/`): `sketch`, `sweep`, `features` (holes, threads), `blend`, `faces`, `bodies`, `datum`, `surface`, `sheet-metal`, `annotate`, `drawing`, `appearance`, `mesh`, `step` (STEP, IGES, STL and 3MF in, STEP, IGES, STL and 3MF out), `instances` (placing parts, joints), `standard` (screws, nuts, washers, bearings). `ops/testing` is only for their tests.
 
 ## The world
 
@@ -84,7 +84,7 @@ In the app, each frame `cad-ui` derives a `View` from the `Model`; `hosts/app` d
 
 | To | Read |
 |---|---|
-| add a modelling operation | `ops/basic-shapes` (small), `core/src/operation.rs`, then register it in the crate's `lib.rs` |
+| add a modelling operation | `ops/appearance` (small), `core/src/operation.rs`, then register it in the crate's `lib.rs` |
 | change the geometry | `lib/shape`, `lib/boolean` (`lib.rs` explains the method) |
 | understand a sketch | `ops/sketch`, `lib/solver` |
 | change what the app shows | `cad/cad-ui` (state and view), `hosts/app/src/ui` (drawing) |

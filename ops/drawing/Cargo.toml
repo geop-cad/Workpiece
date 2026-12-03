@@ -25,7 +25,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-workpiece-ops-basic-shapes.workspace = true
 workpiece-ops-blend.workspace = true
 workpiece-ops-annotate.workspace = true
 workpiece-ops-testing.workspace = true

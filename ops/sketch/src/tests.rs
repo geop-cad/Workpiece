@@ -5,7 +5,6 @@ use workpiece_core::handles::{CanvasEvent, CanvasEventKind, CanvasView, Handle};
 use workpiece_core::math::{Axis, Point2};
 use workpiece_core::world::ORIGIN;
 use workpiece_core::{Placement, Standalone, Widget};
-use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
 
 use super::*;
 use crate::draw::dimension_text;
@@ -553,17 +552,20 @@ fn mirrors_and_offsets_stay_tied() {
     );
 }
 
-fn boxed() -> anyhow::Result<Standalone> {
+/// A world with a box `box` of `size` centred on the origin, its top
+/// face `box/f1` (see [`workpiece_boolean::block`]).
+fn box_of(size: [f64; 3]) -> anyhow::Result<Standalone> {
+    use workpiece_core::math::Point3;
     let mut b = Standalone::new();
-    AddBox {
-        id: "box".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [2.0, 4.0, 6.0].map(workpiece_core::Measure::new),
-        },
-    }
-    .apply(&mut b)?;
+    let corner = Point3::from_array(size) * -0.5;
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let solid = workpiece_boolean::block("box", corner, axes, size)?;
+    workpiece_boolean::write(&mut b.world.topo, &solid, "box")?;
     Ok(b)
+}
+
+fn boxed() -> anyhow::Result<Standalone> {
+    box_of([2.0, 4.0, 6.0])
 }
 
 #[test]
@@ -611,7 +613,7 @@ fn sketches_leave_profiles_with_tolerances_and_cache_their_solution() -> anyhow:
 fn projections_are_what_the_edges_are_and_follow_the_model() -> anyhow::Result<()> {
     let builder = boxed()?;
     let world = Arc::new(builder.world.clone());
-    let mut sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/top".into())]);
+    let mut sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
     assert!(sketch.args.plane.is_some());
     // Project the top face through the ribbon's box: its four edges, as
     // lines.
@@ -626,7 +628,7 @@ fn projections_are_what_the_edges_are_and_follow_the_model() -> anyhow::Result<(
         }
     });
     let list = list.expect("the projection box");
-    let top = Source::Topology("box/top".into());
+    let top = Source::Topology("box/f1".into());
     assert!(list.accepts(&world, &top));
     sketch.args = list.toggle(top).args.expect("new arguments");
     let projected: Vec<Id> = sketch
@@ -690,15 +692,7 @@ fn projections_are_what_the_edges_are_and_follow_the_model() -> anyhow::Result<(
 
     // The box grows: the projection moves, the circle follows, and the
     // stored arguments stay as they are; the cache has the new solution.
-    let mut bigger = Standalone::new();
-    AddBox {
-        id: "box".into(),
-        args: AddBoxArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            size: [6.0, 8.0, 6.0].map(workpiece_core::Measure::new),
-        },
-    }
-    .apply(&mut bigger)?;
+    let mut bigger = box_of([6.0, 8.0, 6.0])?;
     sketch.apply(&mut bigger)?;
     let shown = sketch.shown(&bigger.cache);
     assert_ne!(shown, sketch.args);
@@ -1359,7 +1353,7 @@ fn sketches_start_with_what_lies_in_their_plane() -> anyhow::Result<()> {
     let world = Arc::new(builder.world.clone());
     // On the top face: its four edges come along, as fixed lines (their
     // ends with them), and nothing else of the box.
-    let sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/top".into())]);
+    let sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
     let auto: Vec<Id> = sketch
         .args
         .entities

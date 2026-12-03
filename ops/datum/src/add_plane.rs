@@ -529,20 +529,18 @@ mod tests {
 
     #[test]
     fn planes_made_from_a_face_are_laid_out_as_the_face_is() -> anyhow::Result<()> {
-        use workpiece_core::{Measure, Operation, Reference, Standalone};
-        use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
+        use workpiece_core::Standalone;
+        use workpiece_ops_testing::{block, block_face};
         let mut b = Standalone::new();
-        AddBox {
-            id: "box".into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(workpiece_core::world::ORIGIN)),
-                size: [2.0, 3.0, 4.0].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
+        block(
+            &mut b,
+            "box",
+            workpiece_core::world::ORIGIN,
+            [2.0, 3.0, 4.0],
+        )?;
         let (mut sides, mut tops) = (0, 0);
         for side in ["top", "bottom", "left", "right", "front", "back"] {
-            let face = Source::Topology(format!("box/{side}"));
+            let face = Source::Topology(block_face("box", side));
             let on: DatumPlane = workpiece_core::Resolve::resolve(&b.world, &face)?;
             // Offset: the face's normal, u and v, moved along the normal.
             let offset = build(
@@ -600,25 +598,17 @@ mod tests {
 
     #[test]
     fn planes_touch_faces_where_a_point_is_nearest() -> anyhow::Result<()> {
-        use workpiece_core::{Measure, Operation, Reference, Standalone};
-        use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
+        use workpiece_core::Standalone;
+        use workpiece_ops_testing::{cylinder, cylinder_wall};
         // A rod of radius 0.5 on the origin, and a frame out along x,
         // half way up: the plane touches the rod there, facing x.
         let mut b = Standalone::new();
-        AddCylinder {
-            id: "rod".into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum(workpiece_core::world::ORIGIN)),
-                radius: Measure::new(0.5),
-                height: Measure::new(2.0),
-            },
-        }
-        .apply(&mut b)?;
+        cylinder(&mut b, "rod", workpiece_core::world::ORIGIN, 0.5, 2.0)?;
         let pose = workpiece_core::Pose::from_translation(Point3::new(3.0, 0.0, 1.0));
         let frame = workpiece_core::world::DatumFrame::from_pose(pose)?;
         b.world.datums.insert("out".into(), frame.into());
         let picked = [
-            Source::Topology("rod/side".into()),
+            Source::Topology(cylinder_wall("rod")),
             Source::Datum("out".into()),
         ];
         let plane = build(PlaneMode::Tangent, &b.world, &picked, |_| {})?;

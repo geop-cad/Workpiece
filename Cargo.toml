@@ -24,7 +24,6 @@ members = [
     "ops/sweep",
     "lib/shape",
     "ops/datum",
-    "ops/basic-shapes",
     "ops/instances",
     "ops/step",
     "cad/cad-part",
@@ -80,7 +79,6 @@ workpiece-ops-faces = { path = "ops/faces" }
 workpiece-ops-blend = { path = "ops/blend" }
 workpiece-ops-sweep = { path = "ops/sweep" }
 workpiece-shape = { path = "lib/shape" }
-workpiece-ops-basic-shapes = { path = "ops/basic-shapes" }
 workpiece-ops-datum = { path = "ops/datum" }
 workpiece-ops-instances = { path = "ops/instances" }
 workpiece-ops-step = { path = "ops/step" }

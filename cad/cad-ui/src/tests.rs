@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use glam::Vec3;
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::{Pose, Source, Widget};
-use workpiece_ops_basic_shapes::AddBox;
 use workpiece_ops_datum::AddFrame;
 use workpiece_ops_instances::{AddPart, AddPartArgs};
 use workpiece_part::{AnyOperation, Part, Workspace};
@@ -19,6 +18,19 @@ const SIZE: [f32; 2] = [800.0, 600.0];
 
 fn frame(id: &str, x: f64) -> AnyOperation {
     AddFrame::at(id, Pose::from_translation(Point3::new(x, 0.0, 0.0))).into()
+}
+
+/// A box `id` of `size` centred on `frame`: a rectangle sketched on its
+/// xy plane (`{id}-sketch`) and extruded half each way, two steps.
+fn block(id: &str, frame: &str, size: [f64; 3]) -> Vec<AnyOperation> {
+    let (sketch, extrude) = workpiece_ops_testing::block_steps(id, frame, size);
+    vec![sketch.into(), extrude.into()]
+}
+
+/// The name of the face `which` (`top`, `right`, …) of the box `id` (see
+/// [`block`]).
+fn side(id: &str, which: &str) -> String {
+    workpiece_ops_testing::block_face(id, which)
 }
 
 fn place(id: &str, part: &str) -> AnyOperation {
@@ -74,21 +86,34 @@ fn assembly() -> anyhow::Result<Model> {
     Ok(m)
 }
 
-/// Clicks the ribbon's tool `label`, on whichever tab it is. (A box,
-/// which has no tool, is added as its tool would.)
+/// Adds a box of 1 on `frame` to the part in focus, as it is drawn: a
+/// square sketched on the frame's xy plane (`box1-sketch`), done, then
+/// its extrusion half each way (`box1`), its dialog left open. (The view,
+/// sent off to face the sketch as it opened, stays where it is: the
+/// tests look from where they put it.)
+fn add_box_on(m: &mut Model, frame: &str) -> anyhow::Result<()> {
+    let part = m.focused_part().expect("a part");
+    let id = m.workspace.part(&part)?.fresh_id("box");
+    let (sketch, extrude) = workpiece_ops_testing::block_steps(&id, frame, [1.0; 3]);
+    m.update(Message::AddOperation {
+        part: part.clone(),
+        op: sketch.into(),
+    })?;
+    m.update(Message::FinishEdit)?;
+    m.viewport.transition = None;
+    m.update(Message::AddOperation {
+        part,
+        op: extrude.into(),
+    })
+}
+
+/// [`add_box_on`] the origin.
+fn add_box(m: &mut Model) -> anyhow::Result<()> {
+    add_box_on(m, "origin")
+}
+
+/// Clicks the ribbon's tool `label`, on whichever tab it is.
 fn click(m: &mut Model, label: &str) -> anyhow::Result<()> {
-    if label == "Box" {
-        let part = m.focused_part().expect("a part");
-        let id = m.workspace.part(&part)?.fresh_id("box");
-        let op = workpiece_ops_basic_shapes::AddBox {
-            id,
-            args: Default::default(),
-        };
-        return m.update(Message::AddOperation {
-            part,
-            op: op.into(),
-        });
-    }
     for tab in crate::Tab::ALL {
         let view = View::new(m);
         if let Some(tool) = view.ribbon.tools.iter().find(|t| t.button.label == label) {
@@ -144,14 +169,6 @@ fn screen(m: &Model, p: Vec3) -> [f32; 2] {
     ]
 }
 
-/// Picks the frame field's reference by clicking the origin frame's center,
-/// as a user would; picking starts by itself when a step opens.
-fn pick_origin(m: &mut Model) -> anyhow::Result<()> {
-    assert!(m.picking.is_some(), "picking the frame");
-    hover(m, Vec3::ZERO)?;
-    m.update(Message::Pointer(Pointer::Click { add: false }))
-}
-
 fn hover(m: &mut Model, p: Vec3) -> anyhow::Result<()> {
     let position = screen(m, p);
     m.update(Message::Pointer(Pointer::Moved {
@@ -164,7 +181,7 @@ fn hover(m: &mut Model, p: Vec3) -> anyhow::Result<()> {
 fn adding_opens_the_dialog_and_cancelling_removes_the_step() -> anyhow::Result<()> {
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
-    click(&mut m, "Box")?;
+    add_box(&mut m)?;
     assert_eq!(m.editing, ["box1"]);
     let dialog = View::new(&m)
         .edit_dialog
@@ -172,14 +189,15 @@ fn adding_opens_the_dialog_and_cancelling_removes_the_step() -> anyhow::Result<(
     assert_eq!(dialog.title, "box1");
     m.update(Message::CancelEdit)?;
     assert!(m.editing.is_empty());
-    assert!(program(&m, "bolt").is_empty());
+    // (The sketch, done before, stays.)
+    assert_eq!(program(&m, "bolt"), ["box1-sketch"]);
     assert!(!m.can_redo(), "a cancelled edit cannot be redone");
 
     click(&mut m, "Frame")?;
     m.update(Message::FinishEdit)?;
-    assert_eq!(program(&m, "bolt"), ["frame1"]);
+    assert_eq!(program(&m, "bolt"), ["box1-sketch", "frame1"]);
     m.update(Message::Undo)?;
-    assert!(program(&m, "bolt").is_empty());
+    assert_eq!(program(&m, "bolt"), ["box1-sketch"]);
     Ok(())
 }
 
@@ -332,24 +350,17 @@ fn placing_a_part_opens_its_file_field() -> anyhow::Result<()> {
 #[test]
 fn a_placed_part_brings_the_bodies_ticked() -> anyhow::Result<()> {
     use anyhow::Context;
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
-    let cube = |id: &str, frame: &str, size: f64| -> AnyOperation {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum(frame)),
-                size: [size; 3].map(workpiece_core::Measure::new),
-            },
-        }
-        .into()
-    };
+    let cube = |id: &str, frame: &str, size: f64| block(id, frame, [size; 3]);
     // `pair` has two bodies, a cube of 1 and one of 2 beside it;
     // `bolt` places it.
-    let pair = Part::new(vec![
-        frame("there", 3.0),
-        cube("a", "origin", 1.0),
-        cube("b", "there", 2.0),
-    ]);
+    let pair = Part::new(
+        [
+            vec![frame("there", 3.0)],
+            cube("a", "origin", 1.0),
+            cube("b", "there", 2.0),
+        ]
+        .concat(),
+    );
     let mut m = small(Model::new(Workspace::new(BTreeMap::from([
         ("pair".into(), pair),
         ("bolt".into(), Part::new(vec![place("p", "pair")])),
@@ -433,14 +444,22 @@ fn a_placed_part_brings_the_bodies_ticked() -> anyhow::Result<()> {
     assert_ne!(m.viewport.shown.world.instances["p"].world.stamp, whole);
     // The part it is of still builds it: changed there, it is changed
     // here.
-    m.update(Message::ReplaceOperation {
-        part: "pair".into(),
-        op: cube("a", "origin", 1.5),
-    })?;
+    for op in cube("a", "origin", 1.5) {
+        m.update(Message::ReplaceOperation {
+            part: "pair".into(),
+            op,
+        })?;
+    }
     m.update(Message::FinishEdit)?;
     let placed = m.viewport.shown.world.instances["p"].world.clone();
-    let (_, hi) = placed.extent().context("a body")?;
-    assert!((hi.x - 0.75).abs() < 1e-9, "{hi:?}");
+    let a = placed.topo.resolve("a").context("the body a")?;
+    let solid = workpiece_boolean::read(&placed.topo, a)?;
+    let hi = solid
+        .vertices
+        .iter()
+        .map(|v| v.point.x)
+        .fold(f64::MIN, f64::max);
+    assert!((hi - 0.75).abs() < 1e-9, "{hi}");
     Ok(())
 }
 
@@ -461,18 +480,7 @@ fn used_datums_hide_until_shown() -> anyhow::Result<()> {
     assert_eq!(datum(&m, "frame1"), Some((true, false)));
     // A box standing on the frame hides it; the origin, used or not,
     // always shows.
-    click(&mut m, "Box")?;
-    let frame1 = AnyOperation::from(workpiece_ops_basic_shapes::AddBox {
-        id: "box1".into(),
-        args: workpiece_ops_basic_shapes::AddBoxArgs {
-            frame: Some(workpiece_core::Reference::datum("frame1")),
-            ..Default::default()
-        },
-    });
-    m.update(Message::ReplaceOperation {
-        part: "bolt".into(),
-        op: frame1,
-    })?;
+    add_box_on(&mut m, "frame1")?;
     m.update(Message::FinishEdit)?;
     assert_eq!(datum(&m, "frame1"), Some((false, true)));
     assert!(m.viewport.shown.visibility.datums.contains("frame1"));
@@ -703,8 +711,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     m.update(Message::Open("bolt".into()))?;
     m.update(Message::Camera(CameraMove::LookFrom([0.3, -0.2, 1.0])))?;
     m.update(Message::Tick(1.0))?;
-    click(&mut m, "Box")?;
-    pick_origin(&mut m)?;
+    add_box(&mut m)?;
     assert_eq!(m.picking, None, "nothing more to pick");
     m.update(Message::FinishEdit)?;
 
@@ -713,7 +720,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     let top = Candidate::Reference {
         instance: Vec::new(),
-        source: Source::Topology("box1/top".into()),
+        source: Source::Topology(side("box1", "top")),
     };
     assert_eq!(m.viewport.hovered(), Some(&top));
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
@@ -735,12 +742,15 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     assert_eq!(m.picking, Some(vec![0]), "the reference box");
     hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     assert_eq!(m.viewport.hovered(), Some(&top));
+    let topo = &m.viewport.shown.world.topo;
     assert!(
         m.viewport.candidates.iter().all(|p| match p {
             Candidate::Reference {
                 source: Source::Topology(n),
                 ..
-            } => !n.contains("edge"),
+            } => topo
+                .resolve::<workpiece_core::world::topo::EdgeId>(n)
+                .is_none(),
             _ => true,
         }),
         "edges are no planes"
@@ -748,11 +758,11 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
     assert_eq!(m.picking, Some(vec![0]), "the box keeps picking");
     let Some(op) =
-        m.workspace.parts["bolt"].program[1].downcast_ref::<workpiece_ops_datum::AddPlane>()
+        m.workspace.parts["bolt"].program[2].downcast_ref::<workpiece_ops_datum::AddPlane>()
     else {
         anyhow::bail!("expected the plane");
     };
-    assert_eq!(op.args.references, [Source::Topology("box1/top".into())]);
+    assert_eq!(op.args.references, [Source::Topology(side("box1", "top"))]);
     assert_eq!(op.args.mode, workpiece_ops_datum::PlaneMode::Offset);
     // A frame, though it can stand at a pose alone, starts picking its
     // references as well.
@@ -763,7 +773,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
     let Some(op) =
-        m.workspace.parts["bolt"].program[2].downcast_ref::<workpiece_ops_datum::AddFrame>()
+        m.workspace.parts["bolt"].program[3].downcast_ref::<workpiece_ops_datum::AddFrame>()
     else {
         anyhow::bail!("expected the frame");
     };
@@ -779,28 +789,30 @@ fn dragging_a_handle_edits_the_step() -> anyhow::Result<()> {
     m.update(Message::Open("bolt".into()))?;
     m.update(Message::Camera(CameraMove::LookFrom([0.0, -1.0, 0.0])))?;
     m.update(Message::Tick(1.0))?;
-    click(&mut m, "Box")?;
-    pick_origin(&mut m)?;
-    // The z arrow's knob at the top's centre.
+    add_box(&mut m)?;
+    // The distance arrow's knob at the top's centre (half the distance
+    // up, the box being extruded half each way).
     hover(&mut m, Vec3::new(0.0, 0.0, 0.5))?;
-    let z = Candidate::Handle {
-        name: "z".into(),
+    let distance = Candidate::Handle {
+        name: "distance".into(),
         part: None,
     };
-    assert_eq!(m.viewport.hovered(), Some(&z));
+    assert_eq!(m.viewport.hovered(), Some(&distance));
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
     hover(&mut m, Vec3::new(0.0, 0.0, 1.0))?;
     m.update(Message::Pointer(Pointer::DragEnd))?;
-    let Some(AddBox { args, .. }) = m.workspace.parts["bolt"].program[0].downcast_ref::<AddBox>()
+    let Some(extrude) =
+        m.workspace.parts["bolt"].program[1].downcast_ref::<workpiece_ops_sweep::Extrude>()
     else {
-        anyhow::bail!("expected the box");
+        anyhow::bail!("expected the extrusion");
     };
-    assert!((args.size[2].value - 2.0).abs() < 1e-3, "{}", args.size[2]);
-    assert_eq!(args.size[Axis::X.index()].value, 1.0);
-    // One undo step for the drag, one for adding the box.
+    let distance = &extrude.args.distance;
+    assert!((distance.value - 2.0).abs() < 1e-3, "{distance}");
+    assert_eq!(extrude.args.extent, workpiece_ops_sweep::Extent::Symmetric);
+    // One undo step for the drag, one for adding the extrusion.
     m.update(Message::Undo)?;
-    assert_eq!(program(&m, "bolt"), ["box1"]);
+    assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1"]);
     Ok(())
 }
 
@@ -838,25 +850,24 @@ fn editing_in_context_ghosts_what_comes_after() -> anyhow::Result<()> {
 fn without_the_preview_edits_do_not_rebuild() -> anyhow::Result<()> {
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
-    click(&mut m, "Box")?;
+    add_box(&mut m)?;
     m.update(Message::SetPreview(false))?;
     let scene = m.viewport.shown.scene.clone();
-    // The width field: its value, and what setting it to 3 sends.
+    // The distance field: its value, and what setting it to 3 sends.
     let field = |m: &Model| -> anyhow::Result<_> {
         let dialog = View::new(m)
             .edit_dialog
             .ok_or_else(|| anyhow::anyhow!("no dialog"))?;
         assert!(!dialog.preview);
-        let Widget::VBox(fields) = dialog.fields() else {
-            anyhow::bail!("expected fields");
-        };
-        let Some(Widget::HBox(sizes)) = fields.children.get(1) else {
-            anyhow::bail!("expected the sizes");
-        };
-        let Some(Widget::NumericInput(width)) = sizes.children.first() else {
-            anyhow::bail!("expected the width");
-        };
-        Ok((width.value, width.set(3.0)))
+        let mut found = None;
+        dialog.fields().visit(&mut |w| {
+            if let Widget::NumericInput(input) = w
+                && input.label == "Distance"
+            {
+                found = Some((input.value, input.set(3.0)));
+            }
+        });
+        found.ok_or_else(|| anyhow::anyhow!("expected the distance"))
     };
     let message = field(&m)?.1.ok_or_else(|| anyhow::anyhow!("no edit"))?;
     m.update(message)?;
@@ -911,8 +922,7 @@ fn with_box() -> anyhow::Result<Model> {
     m.update(Message::Open("bolt".into()))?;
     m.update(Message::Camera(CameraMove::LookFrom([0.3, -0.2, 1.0])))?;
     m.update(Message::Tick(1.0))?;
-    click(&mut m, "Box")?;
-    pick_origin(&mut m)?;
+    add_box(&mut m)?;
     m.update(Message::FinishEdit)?;
     Ok(m)
 }
@@ -933,7 +943,7 @@ fn the_selection_becomes_the_references_and_picks_the_mode() -> anyhow::Result<(
     click(&mut m, "Plane")?;
     assert!(m.selection.is_empty(), "the selection went into the step");
     let Some(op) =
-        m.workspace.parts["bolt"].program[1].downcast_ref::<workpiece_ops_datum::AddPlane>()
+        m.workspace.parts["bolt"].program[2].downcast_ref::<workpiece_ops_datum::AddPlane>()
     else {
         anyhow::bail!("expected the plane");
     };
@@ -975,7 +985,7 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
     use workpiece_ops_features::{Hole, HolePlace};
     let mut m = with_box()?;
     let hole = |m: &Model| -> Hole {
-        m.workspace.parts["bolt"].program[1]
+        m.workspace.parts["bolt"].program[2]
             .downcast_ref::<Hole>()
             .expect("the hole")
             .clone()
@@ -987,15 +997,18 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
     let at = Vec3::new(0.2, 0.15, 0.5);
     select(&mut m, at, false)?;
     let args = hole(&m).args;
-    assert_eq!(args.face, Some(Source::Topology("box1/top".into()).into()));
+    assert_eq!(
+        args.face,
+        Some(Source::Topology(side("box1", "top")).into())
+    );
     assert_eq!(args.place, HolePlace::Point);
     let on: workpiece_core::world::DatumPlane =
         m.viewport
             .shown
             .world
-            .resolve(&workpiece_core::Reference::new(Source::Topology(
-                "box1/top".into(),
-            )))?;
+            .resolve(&workpiece_core::Reference::new(Source::Topology(side(
+                "box1", "top",
+            ))))?;
     let clicked = on.origin() + on.x_dir() * args.at[0].value + on.y_dir() * args.at[1].value;
     assert!(
         (clicked - Point3::new(0.2, 0.15, 0.5)).length() < 0.02,
@@ -1068,7 +1081,7 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
         }
     };
     assert!((centre(&mut m)? - clicked).length() < 1e-9);
-    for (k, side) in [(0, "box1/right"), (1, "box1/back")] {
+    for (k, which) in [(0, "right"), (1, "back")] {
         let dialog = View::new(&m)
             .edit_dialog
             .ok_or_else(|| anyhow::anyhow!("no dialog"))?;
@@ -1084,7 +1097,7 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
         let Some(Widget::ReferenceInput(input)) = row.children.first() else {
             anyhow::bail!("expected the plane");
         };
-        m.update(input.set(Source::Topology(side.into())))?;
+        m.update(input.set(Source::Topology(side("box1", which))))?;
     }
     let args = hole(&m).args;
     assert!(args.first.is_some() && args.second.is_some());
@@ -1191,7 +1204,7 @@ fn handles_drag_while_picking() -> anyhow::Result<()> {
     hover(&mut m, Vec3::new(-0.5, -0.5, 2.5))?;
     m.update(Message::Pointer(Pointer::DragEnd))?;
     let Some(op) =
-        m.workspace.parts["bolt"].program[1].downcast_ref::<workpiece_ops_datum::AddPlane>()
+        m.workspace.parts["bolt"].program[2].downcast_ref::<workpiece_ops_datum::AddPlane>()
     else {
         anyhow::bail!("expected the plane");
     };
@@ -1491,8 +1504,7 @@ fn parameters_drive_steps_and_variants_show_and_place() -> anyhow::Result<()> {
 
     let mut m = model();
     m.update(Message::Open("nut".into()))?;
-    click(&mut m, "Box")?;
-    pick_origin(&mut m)?;
+    add_box(&mut m)?;
     // A parameter, and a variant that makes it bigger.
     let mut table = View::new(&m).table.expect("the table");
     table.parameters.push(Parameter {
@@ -1508,18 +1520,19 @@ fn parameters_drive_steps_and_variants_show_and_place() -> anyhow::Result<()> {
         View::new(&m).table.expect("the table").values,
         Ok(BTreeMap::from([("p1".to_owned(), 2.0)]))
     );
-    // The box's width becomes a formula, entered in its field.
+    // The box's height (how far it is extruded, half each way) becomes
+    // a formula, entered in its field.
     let view = View::new(&m);
     let dialog = view.edit_dialog.as_ref().expect("the dialog");
-    let mut width = None;
+    let mut distance = None;
     dialog.fields().visit(&mut |w| {
         if let Widget::NumericInput(input) = w
-            && input.label == "Width"
+            && input.label == "Distance"
         {
-            width = input.enter("= p1 * 2");
+            distance = input.enter("= p1 * 2");
         }
     });
-    m.update(width.expect("the width takes formulas"))?;
+    m.update(distance.expect("the distance takes formulas"))?;
     m.update(Message::FinishEdit)?;
     let reach = |m: &Model| {
         let vertices = m
@@ -1529,17 +1542,18 @@ fn parameters_drive_steps_and_variants_show_and_place() -> anyhow::Result<()> {
             .topo
             .vertices()
             .iter()
-            .map(|(_, v)| v.point.x);
+            .map(|(_, v)| v.point.z);
         vertices.fold(0.0, f64::max)
     };
     assert!((reach(&m) - 2.0).abs() < 1e-12);
-    let step = &View::new(&m).timeline.steps[0];
+    let step = &View::new(&m).timeline.steps[1];
     assert!(
-        step.description.starts_with("=p1 * 2 × 1 × 1"),
+        step.description
+            .starts_with("box1-sketch, =p1 * 2 both ways"),
         "{}",
         step.description
     );
-    // Shown as the variant, it is three times as wide; the file is not.
+    // Shown as the variant, it is three times as tall; the file is not.
     m.update(Message::ShowVariant(Some("L".into())))?;
     assert!((reach(&m) - 6.0).abs() < 1e-12);
     assert!(m.update(Message::ShowVariant(Some("XL".into()))).is_err());
@@ -1562,13 +1576,13 @@ fn parameters_drive_steps_and_variants_show_and_place() -> anyhow::Result<()> {
     assert_eq!(variants.options, ["Default", "L"]);
     m.update(variants.set(1).expect("L can be chosen"))?;
     let placed = &m.viewport.shown.world.instances["part1"].world;
-    let wide = placed
+    let tall = placed
         .topo
         .vertices()
         .iter()
-        .map(|(_, v)| v.point.x)
+        .map(|(_, v)| v.point.z)
         .fold(0.0, f64::max);
-    assert!((wide - 6.0).abs() < 1e-12);
+    assert!((tall - 6.0).abs() < 1e-12);
     let step = &View::new(&m).timeline.steps[0];
     assert_eq!(step.description, "places nut [L]");
     // Taking the table back is one undo step in the part it is of.
@@ -1598,52 +1612,51 @@ fn steps_move_rename_and_go_unless_that_breaks_what_uses_them() -> anyhow::Resul
         })?;
         m.update(Message::FinishEdit)?;
     }
-    // A box on the frame `f`.
-    let on_f = AddBox {
-        id: "box1".into(),
-        args: workpiece_ops_basic_shapes::AddBoxArgs {
-            frame: Some(workpiece_core::Reference::datum("f")),
-            ..Default::default()
-        },
-    };
-    m.update(Message::AddOperation {
-        part: "bolt".into(),
-        op: on_f.into(),
-    })?;
-    m.update(Message::FinishEdit)?;
-    assert_eq!(program(&m, "bolt"), ["f", "g", "box1"]);
+    // A box on the frame `f`: its sketch on the frame's xy plane, and
+    // the extrusion of that.
+    for op in block("box1", "f", [1.0; 3]) {
+        m.update(Message::AddOperation {
+            part: "bolt".into(),
+            op,
+        })?;
+        m.update(Message::FinishEdit)?;
+    }
+    assert_eq!(program(&m, "bolt"), ["f", "g", "box1-sketch", "box1"]);
     let path = |id: &str| vec![id.to_owned()];
 
     // Steps move within the program, but not before what they use.
     m.update(Message::MoveOperation {
         path: path("g"),
-        to: 2,
+        to: 3,
     })?;
-    assert_eq!(program(&m, "bolt"), ["f", "box1", "g"]);
+    assert_eq!(program(&m, "bolt"), ["f", "box1-sketch", "box1", "g"]);
     let refused = m
         .update(Message::MoveOperation {
-            path: path("box1"),
+            path: path("box1-sketch"),
             to: 0,
         })
         .expect_err("before its frame");
     assert!(
-        format!("{refused:#}").contains("box1 uses f"),
+        format!("{refused:#}").contains("box1-sketch uses f"),
         "{refused:#}"
     );
-    assert_eq!(program(&m, "bolt"), ["f", "box1", "g"]);
+    assert_eq!(program(&m, "bolt"), ["f", "box1-sketch", "box1", "g"]);
     m.update(Message::Undo)?;
-    assert_eq!(program(&m, "bolt"), ["f", "g", "box1"]);
+    assert_eq!(program(&m, "bolt"), ["f", "g", "box1-sketch", "box1"]);
 
     // A rename takes the steps that use it along.
     m.update(Message::RenameOperation {
         path: path("f"),
         name: "base".into(),
     })?;
-    assert_eq!(program(&m, "bolt"), ["base", "g", "box1"]);
+    assert_eq!(program(&m, "bolt"), ["base", "g", "box1-sketch", "box1"]);
     let part = m.workspace.part("bolt")?;
     assert_eq!(
-        part.operation("box1").map(AnyOperation::references),
-        Some(vec![Source::Datum("base".into())])
+        part.operation("box1-sketch").map(AnyOperation::references),
+        Some(vec![Source::FrameAxis {
+            frame: "base".into(),
+            axis: Axis::Z
+        }])
     );
     assert!(m.error().is_none(), "{:?}", m.error());
     for name in ["g", "", "a/b"] {
@@ -1661,14 +1674,15 @@ fn steps_move_rename_and_go_unless_that_breaks_what_uses_them() -> anyhow::Resul
     let delete = workpiece_core::Hotkey::named(workpiece_core::Key::Delete);
     let refused = press_key(&mut m, delete).expect_err("in use");
     assert!(
-        format!("{refused:#}").contains("base is used by box1"),
+        format!("{refused:#}").contains("base is used by box1-sketch"),
         "{refused:#}"
     );
     m.update(Message::SelectStep(Some(path("g"))))?;
     press_key(&mut m, delete)?;
-    assert_eq!(program(&m, "bolt"), ["base", "box1"]);
+    assert_eq!(program(&m, "bolt"), ["base", "box1-sketch", "box1"]);
     assert_eq!(m.step, None);
     m.update(Message::RemoveOperation(path("box1")))?;
+    m.update(Message::RemoveOperation(path("box1-sketch")))?;
     m.update(Message::RemoveOperation(path("base")))?;
     assert!(program(&m, "bolt").is_empty());
     Ok(())
@@ -2040,23 +2054,9 @@ fn a_revolve_takes_the_last_sketch_and_its_rotation_axis() -> anyhow::Result<()>
 /// it around the z axis at the origin.
 fn hinged() -> anyhow::Result<Model> {
     use workpiece_core::world::JointKind;
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
     use workpiece_ops_instances::connector::Snap;
     use workpiece_ops_instances::{Anchor, Mate};
-    let block = |size: [f64; 3]| {
-        Part::new(vec![
-            AddBox {
-                id: "body".into(),
-                args: AddBoxArgs {
-                    frame: Some(workpiece_core::Reference::datum(
-                        workpiece_core::world::ORIGIN,
-                    )),
-                    size: size.map(workpiece_core::Measure::new),
-                },
-            }
-            .into(),
-        ])
-    };
+    let block = |size: [f64; 3]| Part::new(block("body", workpiece_core::world::ORIGIN, size));
     let place = |id: &str, part: &str, fixed: bool| -> AnyOperation {
         AddPart {
             id: id.into(),
@@ -2995,13 +2995,15 @@ fn a_reference_that_lost_its_name_is_found_again_and_said() -> anyhow::Result<()
     let mut m = with_box()?;
     m.update(Message::AddOperation {
         part: "bolt".into(),
-        op: round("box1/edge0"),
+        op: round("box1/start/e11"),
     })?;
     m.update(Message::FinishEdit)?;
     assert_eq!(m.error(), None);
     assert_eq!(m.notice(), None);
     // Where the edge is was kept with the part.
-    let kept = m.workspace.parts["bolt"].cache.get("round@refs/box1/edge0");
+    let kept = m.workspace.parts["bolt"]
+        .cache
+        .get("round@refs/box1/start/e11");
     let kept = kept.expect("where the edge is").to_vec();
     // The edge under a name that is no more, as after a change upstream.
     let part = m.workspace.part_mut("bolt")?;
@@ -3019,10 +3021,10 @@ fn a_reference_that_lost_its_name_is_found_again_and_said() -> anyhow::Result<()
     let Some(fillet) = m.workspace.parts["bolt"].program[last].downcast_ref::<Fillet>() else {
         anyhow::bail!("expected the fillet");
     };
-    assert_eq!(fillet.args.edges[0].name(), "box1/edge0");
+    assert_eq!(fillet.args.edges[0].name(), "box1/start/e11");
     let notice = m.notice().expect("a notice");
     assert!(
-        notice.contains("box1/gone") && notice.contains("box1/edge0"),
+        notice.contains("box1/gone") && notice.contains("box1/start/e11"),
         "{notice}"
     );
     Ok(())
@@ -3079,7 +3081,10 @@ fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
     // extrusion, and it is drawn first.
     face_under(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    assert_eq!(program(&m, "bolt"), ["box1", "sketch1", "extrude1"]);
+    assert_eq!(
+        program(&m, "bolt"),
+        ["box1-sketch", "box1", "sketch1", "extrude1"]
+    );
     assert_eq!(m.editing, ["sketch1"]);
     let sketch_of = |m: &Model| {
         m.workspace.parts["bolt"]
@@ -3094,7 +3099,7 @@ fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
     // Cancelling it now takes only it away: the sketch stays.
     m.update(Message::CancelEdit)?;
     assert!(m.editing.is_empty());
-    assert_eq!(program(&m, "bolt"), ["box1", "sketch1"]);
+    assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1", "sketch1"]);
     // Cancelling the sketch instead goes back to the extrusion as it
     // was, still asking.
     click(&mut m, "Extrude")?;
@@ -3103,7 +3108,10 @@ fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
     assert_eq!(m.editing, ["sketch2"]);
     m.update(Message::CancelEdit)?;
     assert_eq!(m.editing, ["extrude1"]);
-    assert_eq!(program(&m, "bolt"), ["box1", "sketch1", "extrude1"]);
+    assert_eq!(
+        program(&m, "bolt"),
+        ["box1-sketch", "box1", "sketch1", "extrude1"]
+    );
     Ok(())
 }
 
@@ -3131,7 +3139,10 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
         let face = world.topo.resolve::<FaceId>(face).expect("the face");
         world.face_look(face, Some("box1"))
     };
-    assert_eq!(look(&m, "box1/top").material.as_deref(), Some("Oak"));
+    assert_eq!(
+        look(&m, &side("box1", "top")).material.as_deref(),
+        Some("Oak")
+    );
     // A step gives the top another material and a colour: it stands
     // among the part's steps, and the other faces stay as they are.
     let part = m.focused_part().expect("a part");
@@ -3140,7 +3151,7 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
         op: Appearance {
             id: "appearance1".into(),
             args: AppearanceArgs {
-                of: vec![workpiece_core::Reference::topology("box1/top")],
+                of: vec![workpiece_core::Reference::topology(side("box1", "top"))],
                 material: Some("Brass".into()),
                 colour: Some([200, 0, 0]),
             },
@@ -3160,8 +3171,11 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
     });
     m.update(choose.expect("copper is offered"))?;
     m.update(Message::FinishEdit)?;
-    assert_eq!(program(&m, "bolt"), ["box1", "appearance1"]);
-    assert_eq!(look(&m, "box1/top").material.as_deref(), Some("Copper"));
+    assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1", "appearance1"]);
+    assert_eq!(
+        look(&m, &side("box1", "top")).material.as_deref(),
+        Some("Copper")
+    );
     // (And back to brass, by the step's arguments.)
     let part = m.focused_part().expect("a part");
     m.update(Message::ReplaceOperation {
@@ -3169,7 +3183,7 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
         op: Appearance {
             id: "appearance1".into(),
             args: AppearanceArgs {
-                of: vec![workpiece_core::Reference::topology("box1/top")],
+                of: vec![workpiece_core::Reference::topology(side("box1", "top"))],
                 material: Some("Brass".into()),
                 colour: Some([200, 0, 0]),
             },
@@ -3180,9 +3194,12 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
         material: Some("Brass".into()),
         colour: Some([200, 0, 0]),
     };
-    assert_eq!(look(&m, "box1/top"), painted);
-    assert_eq!(look(&m, "box1/bottom").material.as_deref(), Some("Oak"));
-    assert_eq!(look(&m, "box1/bottom").colour, None);
+    assert_eq!(look(&m, &side("box1", "top")), painted);
+    assert_eq!(
+        look(&m, &side("box1", "bottom")).material.as_deref(),
+        Some("Oak")
+    );
+    assert_eq!(look(&m, &side("box1", "bottom")).colour, None);
     // A material changed in the library is changed for the part; and
     // that can be undone.
     let mut library = m.workspace.library.materials.clone();
@@ -3273,7 +3290,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     };
     use workpiece_ops_drawing::sheet::{Beside, SheetView, Style, ViewKind};
     let mut m = with_box()?;
-    let face = |name: &str| Source::Topology(format!("box1/{name}"));
+    let face = |name: &str| Source::Topology(side("box1", name));
     let add = |m: &mut Model, op: AnyOperation| -> anyhow::Result<()> {
         m.update(Message::AddOperation {
             part: "bolt".into(),
@@ -3329,8 +3346,10 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     m.update(Message::SetTab(crate::Tab::Modeling))?;
     assert!(View::new(&m).viewport.notes.is_empty());
     m.update(Message::SetTab(crate::Tab::Annotate))?;
+    // (With what the extrusion says of how far it goes.)
     let notes = View::new(&m).viewport.notes;
-    assert_eq!(notes.len(), 3);
+    let names: Vec<&str> = notes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["box1/distance", "datum1", "flat", "height"]);
     let height = notes.iter().find(|n| n.name == "height").expect("it");
     assert_eq!(height.text, "1 ±0,1");
     // (As a drawing has it: two extension lines and the dimension
@@ -3389,7 +3408,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
         laid.texts.iter().any(|t| t.text == what)
     };
     assert!(said(&shown.laid, "Legal owner") && said(&shown.laid, "bolt"));
-    assert_eq!(shown.laid.missing.len(), 3);
+    assert_eq!(shown.laid.missing.len(), 4);
     assert!(shown.laid.notes.is_empty());
     // Asked for, what is missing shows as what it would be, in every
     // view that sees it true: the view from above sees the height end
@@ -3421,7 +3440,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     );
     // Each put on the sheet, where it fits by itself: nothing is
     // missing, and they are drawn as a drawing says them.
-    for note in ["height", "datum1", "flat"] {
+    for note in ["height", "datum1", "flat", "box1/distance"] {
         m.update(Message::PlaceNote {
             note: note.into(),
             view: None,
@@ -3430,7 +3449,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     }
     let shown = View::new(&m).sheet.expect("the sheet");
     assert!(shown.laid.missing.is_empty());
-    assert_eq!(shown.laid.notes.len(), 3);
+    assert_eq!(shown.laid.notes.len(), 4);
     // (No line runs through the value of the dimension.)
     for note in shown.laid.notes.iter().filter(|n| n.index == 0) {
         let middle = (note.rect[0] + note.rect[1]) / 2.0;
@@ -3566,7 +3585,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     assert_eq!(step.summary(), "A3, 50:1, 3 views");
     // Edited again, it shows again, with what stands on it.
     m.update(Message::Edit(vec!["drawing1".into()]))?;
-    assert_eq!(View::new(&m).sheet.expect("the sheet").laid.notes.len(), 3);
+    assert_eq!(View::new(&m).sheet.expect("the sheet").laid.notes.len(), 4);
     Ok(())
 }
 
@@ -3944,8 +3963,7 @@ fn a_part_is_pictured_as_it_is_and_is_no_other_part_for_it() -> anyhow::Result<(
         Some(&taken.of)
     );
     // Another part, once a step is added: its preview is of what it was.
-    click(&mut m, "Box")?;
-    pick_origin(&mut m)?;
+    add_box(&mut m)?;
     m.update(Message::FinishEdit)?;
     assert!(m.workspace.part(&path)?.fresh_preview().is_none());
     m.take_preview(&path)?;
@@ -4422,7 +4440,7 @@ fn a_mode_that_brings_up_a_picker_picks_into_it_at_once() -> anyhow::Result<()> 
     // Picked, the focus goes on as it does (back to nothing left to
     // pick, here: the points' box does not have to be filled first).
     select(&mut m, Vec3::new(0.5, 0.0, 0.5), false)?;
-    let curve = m.workspace.parts["bolt"].program[1]
+    let curve = m.workspace.parts["bolt"].program[2]
         .downcast_ref::<workpiece_ops_surface::CurveThrough>()
         .expect("the curve")
         .clone();
@@ -4750,18 +4768,8 @@ fn a_part_its_mates_hold_drags_its_assembly_and_a_fixed_one_says_so() -> anyhow:
 /// plane, seen from the part's own frame.
 #[test]
 fn an_assemblys_section_cuts_the_part_edited_in_it() -> anyhow::Result<()> {
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs};
     use workpiece_ops_drawing::{Along, Section, SectionArgs};
-    let cube = |id: &str, long: f64| -> AnyOperation {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum("origin")),
-                size: [long, 2.0, 2.0].map(workpiece_core::Measure::new),
-            },
-        }
-        .into()
-    };
+    let cube = |id: &str, long: f64| block(id, "origin", [long, 2.0, 2.0]);
     // A long bar, a plate placed 5 along x, and a section of the
     // assembly across x at 5.5: through both.
     let section: AnyOperation = Section {
@@ -4777,13 +4785,13 @@ fn an_assemblys_section_cuts_the_part_edited_in_it() -> anyhow::Result<()> {
     let mut m = small(Model::new(Workspace::new(BTreeMap::from([
         (
             "asm".into(),
-            Part::new(vec![cube("bar", 20.0), place("plate1", "plate"), section])
+            Part::new([cube("bar", 20.0), vec![place("plate1", "plate"), section]].concat())
                 .placing("plate1", &along(5.0)),
         ),
         (
             "plate".into(),
             Part {
-                program: vec![cube("slab", 2.0)],
+                program: cube("slab", 2.0),
                 ..Default::default()
             },
         ),

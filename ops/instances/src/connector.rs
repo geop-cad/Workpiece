@@ -613,34 +613,16 @@ pub fn infer(world: &World, source: &Source, at: Point3, near: f64) -> Option<Sn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use workpiece_core::{Axis, Measure, Operation, Standalone};
-    use workpiece_ops_basic_shapes::{AddBox, AddBoxArgs, AddCylinder, AddCylinderArgs};
+    use workpiece_core::world::ORIGIN;
+    use workpiece_core::{Axis, Standalone};
+    use workpiece_ops_testing::{block, cylinder};
 
     /// A box 2 × 4 × 6 around the origin and a cylinder of radius 1 and
     /// height 3 standing on it.
     fn world() -> anyhow::Result<World> {
         let mut b = Standalone::new();
-        AddBox {
-            id: "box".into(),
-            args: AddBoxArgs {
-                frame: Some(workpiece_core::Reference::datum(
-                    workpiece_core::world::ORIGIN,
-                )),
-                size: [2.0, 4.0, 6.0].map(Measure::new),
-            },
-        }
-        .apply(&mut b)?;
-        AddCylinder {
-            id: "rod".into(),
-            args: AddCylinderArgs {
-                frame: Some(workpiece_core::Reference::datum(
-                    workpiece_core::world::ORIGIN,
-                )),
-                radius: Measure::new(1.0),
-                height: Measure::new(3.0),
-            },
-        }
-        .apply(&mut b)?;
+        block(&mut b, "box", ORIGIN, [2.0, 4.0, 6.0])?;
+        cylinder(&mut b, "rod", ORIGIN, 1.0, 3.0)?;
         Ok(b.world)
     }
 

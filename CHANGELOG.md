@@ -18,7 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rounds of two distances (the Fillet tool's "Distances: Two"): an elliptic section across the edge.
 - Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
 
+### Removed
+- The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
+
 ### Fixed
+- A chamfer's or round's size was said at every corner of a closed edge but the one where the edge starts and ends, where its curve on the face was walked past its end.
+- An extrusion that makes a body of its own, a distance long, read every other body: it was made again whenever any of them changed.
+- Volumes and areas of faces parametrised with their poles along u (a ball revolved from a half circle) were measured only to a part in a billion or so; now to about a part in 10¹⁴.
 - A union of two cylinders crossing a hair deep kept only one of them; a union now never loses what is inside either solid.
 - Rounds ending at a sharp inside edge ran on into each other instead of turning about its end.
 - STEP export wrote a surface as a torus (or other simple surface) where it is one only over part of its span.

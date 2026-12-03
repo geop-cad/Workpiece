@@ -32,7 +32,10 @@ fn faces_are_copied_by_an_offset_of_nothing() -> anyhow::Result<()> {
         &mut b,
         "skin",
         SurfaceWay::Offset,
-        &["base/top", "base/front"],
+        &[
+            block_face("base", "top").as_str(),
+            &block_face("base", "front"),
+        ],
         0.0,
     )?;
     check(&b);
@@ -142,7 +145,7 @@ fn a_face_is_split_by_a_sketch_and_by_curves_on_it() -> anyhow::Result<()> {
             id: "skin".into(),
             args: SurfaceArgs {
                 way: SurfaceWay::Offset,
-                picked: vec![Source::Topology("base/top".into()).into()],
+                picked: vec![Source::Topology(block_face("base", "top")).into()],
                 distance: Measure::new(0.0),
                 ..SurfaceArgs::default()
             },
@@ -246,7 +249,7 @@ fn surfaces_run_on_and_go_back_to_what_they_were() -> anyhow::Result<()> {
     // around, it is 6 × 6.
     let mut b = Standalone::new();
     base(&mut b)?;
-    act(&mut b, "skin", SurfaceWay::Offset, "base/top", 0.0)?;
+    act(&mut b, "skin", SurfaceWay::Offset, "base/end", 0.0)?;
     act(&mut b, "wider", SurfaceWay::Extend, "skin", 1.0)?;
     check(&b);
     close(area(&b, "skin")?, 36.0, 1e-6);
@@ -259,7 +262,7 @@ fn surfaces_run_on_and_go_back_to_what_they_were() -> anyhow::Result<()> {
     hole.args.distance = Measure::new(4.0);
     hole.args.combine = Combine::Cut;
     hole.apply(&mut b)?;
-    act(&mut b, "skin", SurfaceWay::Offset, "base/top", 0.0)?;
+    act(&mut b, "skin", SurfaceWay::Offset, "base/end", 0.0)?;
     close(area(&b, "skin")?, 16.0 - PI * 0.25, 1e-9);
     Surface {
         id: "all".into(),
@@ -272,7 +275,23 @@ fn surfaces_run_on_and_go_back_to_what_they_were() -> anyhow::Result<()> {
     }
     .apply(&mut b)?;
     check(&b);
-    close(area(&b, "skin")?, 16.0, 1e-9);
+    // (The plane an extruded top lies on runs a little past its
+    // outline all round: the whole of it is that rectangle.)
+    let solid = workpiece_boolean::read(&b.world.topo, body(&b, "base"))?;
+    let top = block_face("base", "top");
+    let plane = &solid
+        .faces
+        .iter()
+        .find(|f| f.name.as_deref() == Some(top.as_str()))
+        .expect("the top")
+        .surface;
+    let ((u0, u1), (v0, v1)) = plane.domain();
+    let corner = plane.point_at(u0, v0);
+    let whole = (plane.point_at(u1, v0) - corner)
+        .cross(plane.point_at(u0, v1) - corner)
+        .length();
+    assert!(whole > 16.0, "{whole}");
+    close(area(&b, "skin")?, whole, 1e-9);
     Ok(())
 }
 
@@ -352,7 +371,7 @@ fn surfaces_are_split_by_planes_and_trimmed_by_a_delete() -> anyhow::Result<()> 
     // plane x = 0, half of it is left; split, both halves are.
     let mut b = Standalone::new();
     base(&mut b)?;
-    act(&mut b, "skin", SurfaceWay::Offset, "base/top", false)?;
+    act(&mut b, "skin", SurfaceWay::Offset, "base/end", false)?;
     let whole = area(&b, "skin")?;
     act(&mut b, "cut", SurfaceWay::Split, "skin", true)?;
     check(&b);
@@ -401,7 +420,10 @@ fn edges_inside_surfaces_are_rounded() -> anyhow::Result<()> {
             .position(|f| f.name.as_deref() == Some(name));
         found.expect("the face")
     };
-    let (top, front) = (face("base/top"), face("base/front"));
+    let (top, front) = (
+        face(&block_face("base", "top")),
+        face(&block_face("base", "front")),
+    );
     let sheet = faces_of(&solid, &[top, front]);
     let inner = (0..sheet.edges.len())
         .find(|&e| {
@@ -560,8 +582,8 @@ fn curves_in_space_are_bodies_of_their_own() -> anyhow::Result<()> {
     CurveIntersection {
         id: "edge".into(),
         args: CurveIntersectionArgs {
-            first: Some(Source::Topology("base/top".into()).into()),
-            second: Some(Source::Topology("base/front".into()).into()),
+            first: Some(Source::Topology(block_face("base", "top")).into()),
+            second: Some(Source::Topology(block_face("base", "front")).into()),
         },
     }
     .apply(&mut b)?;
@@ -583,7 +605,7 @@ fn curves_in_space_are_bodies_of_their_own() -> anyhow::Result<()> {
     CurveProjection {
         id: "shadow".into(),
         args: CurveProjectionArgs {
-            onto: vec![Source::Topology("base/top".into()).into()],
+            onto: vec![Source::Topology(block_face("base", "top")).into()],
             curves: vec![Source::Topology("over".into()).into()],
             along: Some(Reference::frame_axis(ORIGIN, Axis::Z)),
         },
@@ -654,9 +676,9 @@ fn curves_in_space_are_bodies_of_their_own() -> anyhow::Result<()> {
         id: "cable".into(),
         args: CurveThroughArgs {
             points: vec![
-                Source::Topology("base/top".into()).into(),
-                Source::Topology("base/top".into()).into(),
-                Source::Topology("base/top".into()).into(),
+                Source::Topology(block_face("base", "top")).into(),
+                Source::Topology(block_face("base", "top")).into(),
+                Source::Topology(block_face("base", "top")).into(),
             ],
             // (Pointed at a little off the face: it is the face's
             // nearest point that counts.)
@@ -702,15 +724,7 @@ fn a_whole_sketch_is_thrown_onto_a_cylinder() -> anyhow::Result<()> {
     // on the plane square to y, thrown along that plane's normal: onto
     // the drum's side in front and behind, every piece on the side.
     let mut b = Standalone::new();
-    workpiece_ops_basic_shapes::AddCylinder {
-        id: "drum".into(),
-        args: workpiece_ops_basic_shapes::AddCylinderArgs {
-            frame: Some(Reference::datum(ORIGIN)),
-            radius: Measure::new(2.0),
-            height: Measure::new(4.0),
-        },
-    }
-    .apply(&mut b)?;
+    cylinder(&mut b, "drum", ORIGIN, 2.0, 4.0)?;
     sketch(
         &mut b,
         "logo",
@@ -721,7 +735,7 @@ fn a_whole_sketch_is_thrown_onto_a_cylinder() -> anyhow::Result<()> {
     CurveProjection {
         id: "wrapped".into(),
         args: CurveProjectionArgs {
-            onto: vec![Source::Topology("drum/side".into()).into()],
+            onto: vec![Source::Topology(cylinder_wall("drum")).into()],
             curves: vec![Source::Profile("logo".into()).into()],
             along: None,
         },
@@ -756,7 +770,6 @@ fn a_whole_sketch_is_thrown_onto_a_cylinder() -> anyhow::Result<()> {
 fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
     use workpiece_core::world::{Datum, DatumFrame};
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs, AddTorus, AddTorusArgs};
     use workpiece_ops_surface::{CurveIntersection, CurveIntersectionArgs};
     let frame = |b: &mut Standalone, name: &str, origin: Point3, x: Point3, y: Point3| {
         let frame = DatumFrame::new(origin, x, y).expect("a frame");
@@ -783,27 +796,6 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         }
         Ok(long)
     };
-    let box_at = |b: &mut Standalone, id: &str, frame: &str, size: [f64; 3]| {
-        AddBox {
-            id: id.into(),
-            args: AddBoxArgs {
-                frame: Some(Reference::datum(frame)),
-                size: size.map(Measure::new),
-            },
-        }
-        .apply(b)
-    };
-    let cylinder = |b: &mut Standalone, id: &str, frame: &str, radius: f64, height: f64| {
-        AddCylinder {
-            id: id.into(),
-            args: AddCylinderArgs {
-                frame: Some(Reference::datum(frame)),
-                radius: Measure::new(radius),
-                height: Measure::new(height),
-            },
-        }
-        .apply(b)
-    };
     let mut b = Standalone::new();
     // A cylinder of radius 1 up z, and a plate tilted across it: an
     // ellipse of half-axes 1 / cos and 1.
@@ -815,11 +807,16 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::new(1.0, 0.0, 0.3),
         Point3::Y,
     );
-    box_at(&mut b, "plate", "tilt", [5.0, 5.0, 0.5])?;
+    block(&mut b, "plate", "tilt", [5.0, 5.0, 0.5])?;
     let a = (1.0_f64 + 0.09).sqrt();
     let ellipse = PI * (3.0 * (a + 1.0) - ((3.0 * a + 1.0) * (a + 3.0)).sqrt());
     close(
-        cross(&mut b, "c1", "drum/side", "plate/top")?,
+        cross(
+            &mut b,
+            "c1",
+            &cylinder_wall("drum"),
+            &block_face("plate", "top"),
+        )?,
         ellipse,
         1e-3,
     );
@@ -832,11 +829,11 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::Z,
     );
     cylinder(&mut b, "pipe", "across", 0.6, 6.0)?;
-    let long = cross(&mut b, "c2", "drum/side", "pipe/side")?;
+    let long = cross(&mut b, "c2", &cylinder_wall("drum"), &cylinder_wall("pipe"))?;
     assert!(long > 2.0 * 2.0 * PI * 0.6, "{long}");
     // The side and the top of the cylinder meet along its rim.
     close(
-        cross(&mut b, "c3", "drum/side", "drum/top")?,
+        cross(&mut b, "c3", &cylinder_wall("drum"), "drum/end")?,
         2.0 * PI,
         1e-3,
     );
@@ -848,15 +845,7 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::X,
         Point3::Y,
     );
-    AddTorus {
-        id: "torus".into(),
-        args: AddTorusArgs {
-            frame: Some(Reference::datum("ring")),
-            radius: Measure::new(2.0),
-            tube: Measure::new(0.5),
-        },
-    }
-    .apply(&mut b)?;
+    torus(&mut b, "torus", "ring", 2.0, 0.5)?;
     frame(
         &mut b,
         "cut",
@@ -864,9 +853,9 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::new(1.0, 0.0, 0.05),
         Point3::Y,
     );
-    box_at(&mut b, "slab", "cut", [8.0, 8.0, 0.2])?;
+    block(&mut b, "slab", "cut", [8.0, 8.0, 0.2])?;
     close(
-        cross(&mut b, "c4", "torus/face", "slab/top")?,
+        cross(&mut b, "c4", "torus/side/e8", &block_face("slab", "top"))?,
         8.0 * PI,
         0.05,
     );
@@ -880,7 +869,7 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::Y,
     );
     cylinder(&mut b, "rod", "pin", 0.4, 4.0)?;
-    let long = cross(&mut b, "c5", "torus/face", "rod/side")?;
+    let long = cross(&mut b, "c5", "torus/side/e8", &cylinder_wall("rod"))?;
     assert!(long > 2.0 * 2.0 * PI * 0.4, "{long}");
     // A revolved ring and a plane square to its axis: its inner and
     // outer sides cross it in circles of radius 1 and 2, its flat ends
@@ -897,7 +886,7 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         Point3::Z,
         Point3::X,
     );
-    box_at(&mut r, "level", "level", [8.0, 8.0, 0.2])?;
+    block(&mut r, "level", "level", [8.0, 8.0, 0.2])?;
     let faces: Vec<String> = r
         .world
         .topo
@@ -908,7 +897,7 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
         .collect();
     let mut found = Vec::new();
     for (k, face) in faces.iter().enumerate() {
-        if let Ok(long) = cross(&mut r, &format!("x{k}"), face, "level/top") {
+        if let Ok(long) = cross(&mut r, &format!("x{k}"), face, &block_face("level", "top")) {
             found.push(long);
         }
     }
@@ -933,9 +922,14 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
     }
     .apply(&mut f)?;
     frame(&mut f, "upright", Point3::ZERO, Point3::X, Point3::Z);
-    box_at(&mut f, "wall", "upright", [8.0, 8.0, 0.2])?;
+    block(&mut f, "wall", "upright", [8.0, 8.0, 0.2])?;
     close(
-        cross(&mut f, "arc", "fillet/e0/side/e0", "wall/top")?,
+        cross(
+            &mut f,
+            "arc",
+            "fillet/e0/side/e0",
+            &block_face("wall", "top"),
+        )?,
         PI / 4.0,
         1e-3,
     );
@@ -971,7 +965,7 @@ fn deleted_faces_are_closed_over() -> anyhow::Result<()> {
         sketch(
             &mut b,
             "circle",
-            Reference::topology("base/top"),
+            Reference::topology(block_face("base", "top")),
             None,
             &[([0.3, 0.2], 0.5)],
         )?;
@@ -1003,29 +997,13 @@ fn deleted_faces_are_closed_over() -> anyhow::Result<()> {
 #[test]
 fn a_curve_through_points_is_held_at_its_ends() -> anyhow::Result<()> {
     use workpiece_core::math::Point3;
-    use workpiece_ops_basic_shapes::{AddCylinder, AddCylinderArgs};
     use workpiece_ops_surface::{CurveEnd, CurveThrough, CurveThroughArgs, EndWay};
     // The box, and a drum of radius 1 beside it: a curve from a corner
     // of the box's top to the drum's top rim, through a point between.
     let mut b = Standalone::new();
     base(&mut b)?;
-    b.world.datums.insert(
-        "beside".into(),
-        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::new(
-            Point3::new(6.0, 0.0, -1.0),
-            Point3::X,
-            Point3::Y,
-        )?),
-    );
-    AddCylinder {
-        id: "drum".into(),
-        args: AddCylinderArgs {
-            frame: Some(Reference::datum("beside")),
-            radius: Measure::new(1.0),
-            height: Measure::new(2.0),
-        },
-    }
-    .apply(&mut b)?;
+    let beside = frame_at(&mut b, "beside", [6.0, 0.0, -1.0]);
+    cylinder(&mut b, "drum", &beside, 1.0, 2.0)?;
     // Its ends: leaving the corner along the box's top front edge
     // (G1), arriving on the rim bending as it does (G2).
     let edge = edges_where(&b, "base", |p, q| {
@@ -1073,7 +1051,7 @@ fn a_curve_through_points_is_held_at_its_ends() -> anyhow::Result<()> {
             },
             end: CurveEnd {
                 way: EndWay::Curvature,
-                to: Some(Source::Topology("drum/top-rim".into()).into()),
+                to: Some(Source::Topology("drum/end/e8".into()).into()),
                 ..Default::default()
             },
             ..Default::default()
@@ -1100,12 +1078,12 @@ fn a_curve_through_points_is_held_at_its_ends() -> anyhow::Result<()> {
             ],
             start: CurveEnd {
                 way: EndWay::Normal,
-                to: Some(Source::Topology("base/top".into()).into()),
+                to: Some(Source::Topology(block_face("base", "top")).into()),
                 ..Default::default()
             },
             end: CurveEnd {
                 way: EndWay::InFace,
-                to: Some(Source::Topology("base/top".into()).into()),
+                to: Some(Source::Topology(block_face("base", "top")).into()),
                 ..Default::default()
             },
             ..Default::default()
@@ -1299,8 +1277,8 @@ fn a_fillet_rounds_an_edge_of_a_surface() -> anyhow::Result<()> {
             way: SurfaceWay::Offset,
             distance: Measure::new(0.0),
             picked: vec![
-                Source::Topology("base/top".into()).into(),
-                Source::Topology("base/front".into()).into(),
+                Source::Topology(block_face("base", "top")).into(),
+                Source::Topology(block_face("base", "front")).into(),
             ],
             ..Default::default()
         },
