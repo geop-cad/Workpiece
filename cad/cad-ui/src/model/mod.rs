@@ -70,6 +70,9 @@ pub struct Settings {
     pub recent: Vec<String>,
     /// What a point moved or placed in the scene snaps to.
     pub snaps: workpiece_core::handles::SnapKinds,
+    /// Whether dragging the view turns it like a turntable (about the
+    /// world's up, staying upright) rather than freely like a trackball.
+    pub turntable: bool,
 }
 
 /// How many part files [`Settings::recent`] remembers.
@@ -81,6 +84,7 @@ impl Default for Settings {
             sketch_section: true,
             recent: Vec::new(),
             snaps: workpiece_core::handles::SnapKinds::default(),
+            turntable: false,
         }
     }
 }
@@ -923,6 +927,10 @@ impl Model {
             }
             Message::SetSketchSection(on) => {
                 self.settings.sketch_section = on;
+                false
+            }
+            Message::SetTurntable(on) => {
+                self.settings.turntable = on;
                 false
             }
             Message::SetSnaps(snaps) => {
@@ -2597,6 +2605,9 @@ impl Model {
                 }
                 let camera = &mut self.viewport.camera;
                 match movement {
+                    CameraMove::Orbit([x, y]) if self.settings.turntable => {
+                        camera.turntable(Vec2::new(x, y));
+                    }
                     CameraMove::Orbit([x, y]) => camera.orbit(Vec2::new(x, y)),
                     CameraMove::Pan([x, y]) => camera.pan(Vec2::new(x, y), self.viewport.size[1]),
                     CameraMove::Zoom(delta) => camera.zoom(delta),

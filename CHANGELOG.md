@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rounds whose radius is given at places along the edge (`workpiece_shape::blend_varying`), growing evenly between them.
 - Rounds of two distances (the Fillet tool's "Distances: Two"): an elliptic section across the edge.
 - Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
+- Turntable orbit, a setting (the button under the orientation cube): dragging the view turns it about z and tilts it no further than straight down or up, keeping it upright, instead of turning it freely like a trackball.
 
 ### Fixed
 - A union of two cylinders crossing a hair deep kept only one of them; a union now never loses what is inside either solid.
