@@ -41,6 +41,9 @@ pub const ORTHOGRAPHIC: egui::ImageSource<'static> =
 /// Perspective projection.
 pub const PERSPECTIVE: egui::ImageSource<'static> =
     egui::include_image!("../assets/icons/perspective.svg");
+/// Dragging the view turns it like a turntable.
+pub const TURNTABLE: egui::ImageSource<'static> =
+    egui::include_image!("../assets/icons/turntable.svg");
 /// Shown.
 pub const EYE: egui::ImageSource<'static> = egui::include_image!("../assets/icons/eye.svg");
 /// Hidden.

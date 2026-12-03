@@ -60,6 +60,8 @@ pub struct Viewport {
     pub sections: Vec<String>,
     /// Whether a sketch on a plane cuts the model open there (a setting).
     pub sketch_section: bool,
+    /// Whether dragging the view turns it like a turntable (a setting).
+    pub turntable: bool,
     /// The camera views it has, by name: what the camera can be sent
     /// to.
     pub views: Vec<String>,
@@ -142,6 +144,7 @@ impl Viewport {
             measured: model.display.measure.then(|| measured(model)),
             sections: v.shown.world.sections.keys().cloned().collect(),
             sketch_section: model.settings.sketch_section,
+            turntable: model.settings.turntable,
             views: v.shown.world.views.keys().cloned().collect(),
             takes_view: model.takes_view(),
             notes: {
