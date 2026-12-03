@@ -1877,6 +1877,25 @@ fn sketch_dimensions_lie_in_their_plane_and_are_drawn_once_while_edited() -> any
 }
 
 #[test]
+fn dragging_the_view_turns_it_as_set() -> anyhow::Result<()> {
+    let mut m = Model::default();
+    // A trackball by default: the drag rolls the view.
+    m.update(Message::Camera(CameraMove::Orbit([120.0, 60.0])))?;
+    assert!(m.viewport.camera.right().z.abs() > 1e-3);
+    // As a turntable, the view comes upright and stays so.
+    m.update(Message::SetTurntable(true))?;
+    assert!(View::new(&m).viewport.turntable);
+    for turn in [[120.0, 60.0], [-40.0, 200.0]] {
+        m.update(Message::Camera(CameraMove::Orbit(turn)))?;
+        let right = m.viewport.camera.right();
+        assert!(right.z.abs() < 1e-5, "{right:?}");
+    }
+    m.update(Message::SetTurntable(false))?;
+    assert!(!m.settings.turntable);
+    Ok(())
+}
+
+#[test]
 fn the_normal_view_faces_the_sketch_again() -> anyhow::Result<()> {
     let mut m = sketching()?;
     m.update(Message::Tick(10.0))?;

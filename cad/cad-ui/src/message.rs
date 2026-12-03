@@ -214,6 +214,9 @@ pub enum Message {
     /// Whether the model shows cut at the plane of a sketch that is
     /// drawn on a plane (a setting).
     SetSketchSection(bool),
+    /// Whether dragging the view turns it like a turntable, about the
+    /// world's up, rather than like a trackball (a setting).
+    SetTurntable(bool),
     /// What a point moved or placed in the scene snaps to (a setting).
     SetSnaps(workpiece_core::handles::SnapKinds),
     /// Whether snapping is held off for now (while a key is held).
@@ -353,7 +356,8 @@ pub enum Pointer {
 /// A camera movement.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CameraMove {
-    /// Turn like a trackball by a pointer movement in pixels.
+    /// Turn by a pointer movement in pixels: like a trackball, or like a
+    /// turntable if that is set ([`Message::SetTurntable`]).
     Orbit([f32; 2]),
     /// Move the view with the pointer by a movement in pixels.
     Pan([f32; 2]),

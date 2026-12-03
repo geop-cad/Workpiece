@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Python layer's `material()` takes how a material looks — `metallic`, `roughness`, `texture`, or `like=` a material of the library — not only its colour.
 - Warnings: what goes wrong without failing a step is kept in the world by the step (`Made::warnings`, `World::warnings`), marked ⚠ on the step's row of the timeline (and on the row placing a part that has some), said on hover, and written by the command line (`warning <step>: …`, `warnings` in the report) and the Python layer.
 - What an operation works out while it is edited and takes long can be kept on disk as well, beside what is built (`workpiece_core::kept`, by a key naming what it is made from). A drawing's views keep what they see of the model there: a drawing opened again after the program was closed is laid out from it (the harmonic drive actuator's assembly sheet: 15 s, then 2 s).
+- Turntable orbit, a setting (the button under the orientation cube): dragging the view turns it about z and tilts it no further than straight down or up, keeping it upright, instead of turning it freely like a trackball.
 
 ### Changed
 - A body's vertices show only while they are hovered or selected.
