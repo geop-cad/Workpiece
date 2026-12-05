@@ -53,8 +53,7 @@ pub fn show(ui: &mut egui::Ui, overview: &Overview, out: &mut Vec<Message>) {
                                 }
                             }
                         });
-                    let slider = ui
-                        .add(egui::Slider::new(&mut along, 0.0..=1.0).show_value(false))
+                    let slider = super::slider(ui, egui::Slider::new(&mut along, 0.0..=1.0).show_value(false))
                         .on_hover_text("Run the joint from one limit to the other: the parts are drawn where that leaves them (right-click: as they are)");
                     if slider.changed() {
                         on = true;
@@ -68,7 +67,7 @@ pub fn show(ui: &mut egui::Ui, overview: &Overview, out: &mut Vec<Message>) {
             if overview.assembly {
                 ui.horizontal(|ui| {
                     ui.label("Explode");
-                    ui.add(egui::Slider::new(&mut display.explode, 0.0..=2.0).show_value(false))
+                    super::slider(ui, egui::Slider::new(&mut display.explode, 0.0..=2.0).show_value(false))
                         .on_hover_text("Draw the placed parts apart, away from their middle");
                 });
             }
@@ -87,21 +86,6 @@ pub fn show(ui: &mut egui::Ui, overview: &Overview, out: &mut Vec<Message>) {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(format!("{count} ×")).monospace());
                         ui.label(part);
-                    });
-                }
-            }
-            // The assembly as a whole, measured.
-            if !overview.whole.is_empty() {
-                ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new(format!("Assembly (in {})", overview.unit.label()))
-                        .size(11.5)
-                        .color(color::TEXT_WEAK),
-                );
-                for reading in &overview.whole {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&reading.label).color(color::TEXT_WEAK));
-                        ui.label(egui::RichText::new(&reading.value).monospace());
                     });
                 }
             }

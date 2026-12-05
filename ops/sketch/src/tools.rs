@@ -57,6 +57,10 @@ pub enum Tool {
     Spline,
     /// A point.
     Point,
+    /// A curve from formulas of `t`: one click puts its origin (see
+    /// [`crate::Equation`]); its formulas are changed where it is
+    /// selected.
+    Equation,
     /// Text in a box: a turned rectangle by three clicks, as
     /// [`Tool::RotatedRectangle`] draws one, the letters inside it.
     Text,
@@ -901,6 +905,13 @@ fn build(args: &mut SketchArgs, state: &SketchState) -> Option<Vec<Item>> {
             let p = point_at(args, &clicks[0]);
             vec![args.add(Shape::Point(p))]
         }
+        (Tool::Equation, 1) => {
+            let equation = crate::Equation {
+                at: clicks[0].at,
+                ..Default::default()
+            };
+            vec![args.add_equation(equation).ok()?]
+        }
         (Tool::Rectangle, 2) if apart(0, 1) => {
             let d = clicks[1].at - clicks[0].at;
             if d.x == 0.0 || d.y == 0.0 {
@@ -1104,7 +1115,7 @@ pub fn ellipse(
 /// number, or none.
 fn clicks_needed(tool: Tool) -> Option<usize> {
     match tool {
-        Tool::Point => Some(1),
+        Tool::Point | Tool::Equation => Some(1),
         Tool::Rectangle
         | Tool::CenterRectangle
         | Tool::Circle
@@ -1138,7 +1149,8 @@ pub(crate) fn attaches(tool: Tool, index: usize) -> bool {
         | Tool::CenterArc
         | Tool::Slot
         | Tool::Polygon => index < 2,
-        Tool::Select | Tool::Dimension | Tool::Trim => false,
+        // (A curve from formulas is fixed where it is put.)
+        Tool::Select | Tool::Dimension | Tool::Trim | Tool::Equation => false,
     }
 }
 

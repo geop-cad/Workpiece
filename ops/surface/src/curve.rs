@@ -1004,6 +1004,134 @@ impl Operation for HelixArgs {
     }
 }
 
+/// A curve given by equations: its x, y and z as formulas of `t`, as
+/// `t` runs from one number to another, in a frame.
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
+)]
+pub struct EquationCurveArgs {
+    /// The frame its coordinates are in; the origin's, if none.
+    #[serde(default)]
+    pub frame: Option<Reference<workpiece_core::world::DatumFrame>>,
+    /// x as a formula of `t` (and of the part's parameters): `+ - * / ^`,
+    /// `sqrt`, `abs`, `sin`, `cos`, `tan` (of degrees), `min`, `max`, `pi`.
+    #[arg(label = "x(t)")]
+    pub x: String,
+    /// y as a formula of `t`.
+    #[arg(label = "y(t)")]
+    pub y: String,
+    /// z as a formula of `t`.
+    #[arg(label = "z(t)")]
+    pub z: String,
+    /// Where `t` starts.
+    #[arg(label = "t from")]
+    pub from: Measure,
+    /// Where `t` ends.
+    #[arg(label = "t to", row)]
+    pub to: Measure,
+    /// How many points along it the curve is fitted through: more follow
+    /// a curve that turns quickly more closely.
+    #[arg(label = "Points")]
+    pub points: usize,
+}
+
+impl Default for EquationCurveArgs {
+    fn default() -> Self {
+        // A helix of two turns: t in degrees, as the formulas' sine and
+        // cosine take it.
+        Self {
+            frame: None,
+            x: "20 * cos(t)".into(),
+            y: "20 * sin(t)".into(),
+            z: "t / 36".into(),
+            from: Measure::new(0.0),
+            to: Measure::new(720.0),
+            points: 96,
+        }
+    }
+}
+
+/// Adds the curve that formulas of `t` give its x, y and z by (in a
+/// frame) as a wire body named after the operation's id (its edge
+/// `{id}/e0`): a smooth curve through as many of its points as asked,
+/// closed if it ends where it starts.
+pub type EquationCurve = workpiece_core::Step<EquationCurveArgs>;
+
+impl EquationCurveArgs {
+    /// The points of the curve, `count` of them evenly along `t` from
+    /// `from` to `to`, in the frame's coordinates; with `parameters` for
+    /// what else the formulas name.
+    pub fn points_of(
+        &self,
+        parameters: &workpiece_core::Parameters,
+        from: f64,
+        to: f64,
+        count: usize,
+    ) -> anyhow::Result<Vec<Point3>> {
+        let mut with_t = parameters.clone();
+        let mut out = Vec::with_capacity(count);
+        for k in 0..count {
+            let t = from + (to - from) * k as f64 / (count - 1) as f64;
+            with_t.insert("t".into(), t);
+            let of = |formula: &str, which: &str| {
+                workpiece_core::measure::evaluate(formula, &with_t)
+                    .with_context(|| format!("{which} at t = {t}"))
+            };
+            out.push(Point3::new(
+                of(&self.x, "x")?,
+                of(&self.y, "y")?,
+                of(&self.z, "z")?,
+            ));
+        }
+        Ok(out)
+    }
+}
+
+impl Operation for EquationCurveArgs {
+    const KIND: &'static str = "EquationCurve";
+    type EditState = ();
+
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let from = (*builder).measure(&self.from, "where t starts")?;
+        let to = (*builder).measure(&self.to, "where t ends")?;
+        ensure!(from != to, "t runs from one number to another");
+        ensure!(
+            (4..=5000).contains(&self.points),
+            "fit it through 4 to 5000 points"
+        );
+        let pose = match &self.frame {
+            Some(frame) => builder.tracked().resolve(frame)?.pose(),
+            None => workpiece_core::Pose::IDENTITY,
+        };
+        let mut points: Vec<Point3> = self
+            .points_of(builder.parameters(), from, to, self.points)?
+            .into_iter()
+            .map(|p| pose.transform_point(p))
+            .collect();
+        // (Where the formulas stand still, one point stands for them.)
+        points.dedup_by(|a, b| a.distance(*b) <= 1e-9 * (1.0 + b.length()));
+        let reach = points
+            .iter()
+            .fold(0.0_f64, |m, p| m.max(p.length()))
+            .max(1.0);
+        let closed =
+            points.len() > 3 && points[0].distance(points[points.len() - 1]) <= 1e-7 * reach;
+        if closed {
+            points.pop();
+        }
+        let curve = through(&points, closed, [EndHeld::default(); 2])?;
+        Ok(wire(id, whole(curve)))
+    }
+
+    fn summary(&self) -> String {
+        format!("({}, {}, {})", self.x, self.y, self.z)
+    }
+}
+
 /// The two faces a crossing is of.
 #[derive(
     Debug,

@@ -24,10 +24,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Seals in the catalogue: O-rings (ISO 3601-1, metric 10 × 1.5 to 120 × 3, with the groove for a face seal, `o_ring_groove`) and radial shaft seals with a dust lip (DIN 3760 form AS, 20 × 32 × 7 to 100 × 120 × 12, and the 84 × 94 × 5 Harmonic Drive asks for on an SHD-25): the rubber with its lips, and in full detail the garter spring. M2.5 socket head cap screws (6 to 25 long).
 - `cargo run --release -p workpiece-part --example interference -- folder assembly.wpc` says which placed parts of an assembly overlap, by how much, and which only touch.
 
+- Curves from equations: in space (Curve → Curve from equations: x, y and z as formulas of t, in a frame) and in the sketcher (Curve from formulas: x and y of t, placed by a click, its formulas changed where it is selected; a spline through its points, closed where it ends where it starts).
+- While a part builds, the corner says what it is at: the part, its step, how many of its steps are done (a bar), and how many parts build beside it (`Cancel::report`, `Model::build_activity`).
+- The file dialog shows a folder: its folders first, then its part files; the folder's path above (each folder of it a step back up, Backspace goes up) and the system's places at the side (the working folder, home, desktop, documents, downloads, the drives or the root and mounted disks). A part opened in another folder makes that the working directory, as if the program had been started there (its materials and templates with it); a file named on the command line does too.
+- What is selected in the view is marked in the timeline: the step that made it, or — collapsed — the step that places its part, scrolled to. The step under the pointer in the timeline shows what it made (or the part it places) highlighted in the view.
+
+### Changed
+- A body's vertices show only while they are hovered or selected.
+- The explode and motion sliders look like sliders. What an assembly measures as a whole moved from the contents panel to the Mass properties button's tip (worked out only while the Properties tab shows). The part's name above the timeline is gone; the focus inside an assembly is in the top bar, beside the file's name.
+- A drawing's sheet is moved and zoomed without being laid out and tessellated again: its lines are one mesh, made again once the zoom rests; the pointer moving over it no longer lays out the whole sheet again.
+
 ### Removed
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
 
 ### Fixed
+- A thread was drawn whole in a section shown in the view, on the side the section takes away too (`World::cut_away`).
 - A chamfer's or round's size was said at every corner of a closed edge but the one where the edge starts and ends, where its curve on the face was walked past its end.
 - An extrusion that makes a body of its own, a distance long, read every other body: it was made again whenever any of them changed.
 - Volumes and areas of faces parametrised with their poles along u (a ball revolved from a half circle) were measured only to a part in a billion or so; now to about a part in 10¹⁴.

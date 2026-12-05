@@ -37,6 +37,124 @@ pub struct BoardPanel {
     /// The kind of file the sheet was asked to be written as, by its
     /// extension: the application asks where to.
     pub export: Option<&'static str>,
+    /// The sheet's fills and strokes as one mesh, made at one zoom (see
+    /// [`Lines`]); and when the zoom last changed.
+    lines: Option<Lines>,
+    zoomed_at: f64,
+}
+
+/// What is on a sheet but its text, made into triangles once: a sheet
+/// of thousands of lines is drawn each frame by moving them, not by
+/// laying them out again. Made at `zoom` (pixels to a unit of the
+/// sheet), its sheet's origin at (0, 0) — up is down on the screen.
+struct Lines {
+    /// The ink it was made of (as long as that is the same, so is it).
+    of: std::rc::Rc<Vec<Ink>>,
+    zoom: f32,
+    mesh: egui::Mesh,
+}
+
+impl Lines {
+    /// Makes the triangles of `ink` at `zoom`.
+    fn of(ink: &std::rc::Rc<Vec<Ink>>, zoom: f32) -> Self {
+        let mut mesh = egui::Mesh::default();
+        let at = |p: &Point2| egui::pos2(p.x as f32 * zoom, -(p.y as f32) * zoom);
+        let black = egui::Color32::from_rgb(12, 14, 18);
+        for item in ink.iter() {
+            match item {
+                Ink::Fill { corners, colour } => {
+                    let [r, g, b] = *colour;
+                    let colour = egui::Color32::from_rgb(r, g, b);
+                    let first = mesh.vertices.len() as u32;
+                    for corner in corners {
+                        mesh.colored_vertex(at(corner), colour);
+                    }
+                    mesh.add_triangle(first, first + 1, first + 2);
+                }
+                Ink::Stroke {
+                    points,
+                    width,
+                    dashes,
+                    preview,
+                } => {
+                    let colour = if *preview { PREVIEW } else { black };
+                    let pen = (*width as f32 * zoom).max(0.7);
+                    let path: Vec<egui::Pos2> = points.iter().map(at).collect();
+                    if dashes.is_empty() {
+                        for pair in path.windows(2) {
+                            segment(&mut mesh, pair[0], pair[1], pen, colour);
+                        }
+                        continue;
+                    }
+                    // Dash by dash along it.
+                    let (mut left, mut d) = ((dashes[0] as f32 * zoom).max(0.5), 0);
+                    for pair in path.windows(2) {
+                        let (a, b) = (pair[0], pair[1]);
+                        let length = a.distance(b);
+                        if length <= 0.0 {
+                            continue;
+                        }
+                        let way = (b - a) / length;
+                        let mut along = 0.0_f32;
+                        while along < length {
+                            let step = left.min(length - along);
+                            if d % 2 == 0 {
+                                segment(
+                                    &mut mesh,
+                                    a + way * along,
+                                    a + way * (along + step),
+                                    pen,
+                                    colour,
+                                );
+                            }
+                            along += step;
+                            left -= step;
+                            if left <= 1e-6 {
+                                d += 1;
+                                left = (dashes[d % dashes.len()] as f32 * zoom).max(0.5);
+                            }
+                        }
+                    }
+                }
+                Ink::Text { .. } => {}
+            }
+        }
+        Self {
+            of: ink.clone(),
+            zoom,
+            mesh,
+        }
+    }
+
+    /// The mesh drawn at `zoom`, the sheet's origin at `origin` on the
+    /// screen.
+    fn placed(&self, zoom: f32, origin: egui::Pos2) -> egui::Mesh {
+        let scale = zoom / self.zoom;
+        let mut mesh = self.mesh.clone();
+        for v in &mut mesh.vertices {
+            v.pos = origin + v.pos.to_vec2() * scale;
+        }
+        mesh
+    }
+}
+
+/// A piece of a line from `a` to `b`, `width` pixels wide, as two
+/// triangles (squared off half its width past each end, so that the
+/// pieces of a path meet at its corners).
+fn segment(mesh: &mut egui::Mesh, a: egui::Pos2, b: egui::Pos2, width: f32, colour: egui::Color32) {
+    let length = a.distance(b);
+    if length <= 1e-4 {
+        return;
+    }
+    let way = (b - a) / length * (width / 2.0);
+    let across = way.rot90();
+    let (a, b) = (a - way, b + way);
+    let first = mesh.vertices.len() as u32;
+    for corner in [a - across, a + across, b + across, b - across] {
+        mesh.colored_vertex(corner, colour);
+    }
+    mesh.add_triangle(first, first + 1, first + 2);
+    mesh.add_triangle(first, first + 2, first + 3);
 }
 
 /// The colour of a tone of what a sketch draws, on paper.
@@ -148,13 +266,15 @@ fn overlay(
     }
 }
 
-/// Paints the sheet: the paper, then what is on it.
+/// Paints the sheet: the paper, then what is on it (its fills and
+/// strokes from `lines`, made at about this zoom).
 fn paint(
     painter: &egui::Painter,
     rect: egui::Rect,
     board: &Board<Message>,
     to_screen: &dyn Fn(Point2) -> egui::Pos2,
     zoom: f32,
+    lines: &Lines,
 ) {
     painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(214, 217, 222));
     let paper = egui::Rect::from_two_pos(
@@ -168,76 +288,10 @@ fn paint(
     );
     painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
     let black = egui::Color32::from_rgb(12, 14, 18);
-    // (The filled triangles as they are, not feathered: the feathering
-    // of a sliver juts out of it in spikes.)
-    let mut filled = egui::Mesh::default();
-    for ink in board.ink.iter() {
-        if let Ink::Fill { corners, colour } = ink {
-            let [r, g, b] = *colour;
-            let colour = egui::Color32::from_rgb(r, g, b);
-            let at = filled.vertices.len() as u32;
-            for corner in corners {
-                filled.colored_vertex(to_screen(*corner), colour);
-            }
-            filled.add_triangle(at, at + 1, at + 2);
-        }
-    }
-    painter.add(filled);
+    painter.add(lines.placed(zoom, to_screen(Point2::ZERO)));
     for ink in board.ink.iter() {
         match ink {
-            Ink::Fill { .. } => {}
-            Ink::Stroke {
-                points,
-                width,
-                dashes,
-                preview,
-            } => {
-                // (Not a point a hair from the one before — a piece of
-                // a hatch line cut by many triangles: its way is lost
-                // in rounding, and the path's corner there would be
-                // drawn as a spike across the sheet.)
-                let mut path: Vec<egui::Pos2> = Vec::with_capacity(points.len());
-                for (k, p) in points.iter().enumerate() {
-                    let to = to_screen(*p);
-                    if k < 2 || path.last().is_none_or(|q| q.distance(to) > 0.05) {
-                        path.push(to);
-                    }
-                }
-                // (Nor a line a hair long by itself: drawn, it is a
-                // dot.)
-                if path.len() == 2 && path[0].distance(path[1]) <= 0.05 {
-                    continue;
-                }
-                let colour = if *preview { PREVIEW } else { black };
-                let pen = egui::Stroke::new((*width as f32 * zoom).max(0.7), colour);
-                if dashes.is_empty() {
-                    painter.add(egui::Shape::line(path, pen));
-                    continue;
-                }
-                // Dash by dash along it.
-                let (mut left, mut d) = ((dashes[0] as f32 * zoom).max(0.5), 0);
-                for pair in path.windows(2) {
-                    let (a, b) = (pair[0], pair[1]);
-                    let length = a.distance(b);
-                    if length <= 0.0 {
-                        continue;
-                    }
-                    let way = (b - a) / length;
-                    let mut at = 0.0_f32;
-                    while at < length {
-                        let step = left.min(length - at);
-                        if d % 2 == 0 {
-                            painter.line_segment([a + way * at, a + way * (at + step)], pen);
-                        }
-                        at += step;
-                        left -= step;
-                        if left <= 1e-6 {
-                            d += 1;
-                            left = (dashes[d % dashes.len()] as f32 * zoom).max(0.5);
-                        }
-                    }
-                }
-            }
+            Ink::Fill { .. } | Ink::Stroke { .. } => {}
             Ink::Text {
                 at,
                 text,
@@ -310,8 +364,6 @@ impl BoardPanel {
             zoom
         });
         let pan = self.pan;
-        let to_screen =
-            move |p: Point2| rect.min + pan + egui::vec2(p.x as f32 * zoom, -(p.y as f32) * zoom);
         let to_sheet = move |p: egui::Pos2| {
             let d = p - rect.min - pan;
             Point2::new(f64::from(d.x / zoom), f64::from(-d.y / zoom))
@@ -334,7 +386,29 @@ impl BoardPanel {
             self.pan += response.drag_delta();
         }
         let painter = ui.painter_at(rect);
-        paint(&painter, rect, board, &to_screen, zoom);
+        // The lines as made: again for other ink, or once the zoom has
+        // rested at another (while it changes, those made are scaled).
+        let now = ui.input(|i| i.time);
+        if self.zoom != Some(zoom) {
+            self.zoomed_at = now;
+        }
+        let zoom = self.zoom.unwrap_or(zoom);
+        let stale = self.lines.as_ref().is_none_or(|l| {
+            !std::rc::Rc::ptr_eq(&l.of, &board.ink)
+                || (l.zoom != zoom && now - self.zoomed_at > 0.15)
+        });
+        if stale {
+            self.lines = Some(Lines::of(&board.ink, zoom));
+        } else if self.lines.as_ref().is_some_and(|l| l.zoom != zoom) {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(160));
+        }
+        let to_screen = {
+            let pan = self.pan;
+            move |p: Point2| rect.min + pan + egui::vec2(p.x as f32 * zoom, -(p.y as f32) * zoom)
+        };
+        let lines = self.lines.as_ref().expect("made above");
+        paint(&painter, rect, board, &to_screen, zoom, lines);
         let view = CanvasView {
             pixel: f64::from(1.0 / zoom),
             right: Point2::X,

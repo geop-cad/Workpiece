@@ -1,6 +1,10 @@
-//! A file dialog for part files in the working directory: choose one from
-//! the cards, each with a preview of its part, or (to save) type a new
-//! name.
+//! A file dialog for part files: a folder's folders and part files, each
+//! file a card with a preview of its part; the system's places at the
+//! side, the folder's path above (each folder of it a step back up).
+//! Choose a file, or (to save) type a new name. (In a browser, the files
+//! in the page's memory, in one list.)
+
+use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
@@ -34,47 +38,169 @@ pub struct FileDialog {
     /// What it is for.
     pub purpose: Purpose,
     name: String,
+    /// The folder shown (whole); none in a browser, where the files are
+    /// those in the page's memory.
+    dir: Option<PathBuf>,
+    /// Its folders, by name.
+    folders: Vec<String>,
+    /// Its files, by the paths the program reads them by.
     files: Vec<String>,
+    /// The system's places, offered at the side.
+    places: Vec<(String, PathBuf)>,
     /// Whether it has not been drawn yet: its name field then takes the
     /// keyboard, the name selected.
     fresh: bool,
+    /// Whether the files shown changed: their previews are looked at
+    /// again.
+    fresh_cards: bool,
 }
 
 impl FileDialog {
     /// A dialog for `purpose`, starting at `name`.
     pub fn new(purpose: Purpose, name: &str) -> Self {
-        Self {
+        let placing = matches!(purpose, Purpose::Field(_));
+        let mut made = Self {
             name: name.to_owned(),
-            files: files::list(matches!(purpose, Purpose::Field(_))),
+            dir: None,
+            folders: Vec::new(),
+            files: Vec::new(),
+            places: Vec::new(),
             fresh: true,
+            fresh_cards: true,
             purpose,
+        };
+        if workpiece_core::files::IN_MEMORY {
+            made.files = files::list(placing);
+        } else {
+            made.places = files::places();
+            made.enter(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         }
+        made
+    }
+
+    /// Shows the folder `dir`.
+    fn enter(&mut self, dir: PathBuf) {
+        let dir = dir.canonicalize().unwrap_or(dir);
+        let placing = matches!(self.purpose, Purpose::Field(_));
+        (self.folders, self.files) = files::folder(&dir, placing);
+        self.dir = Some(dir);
+        self.fresh_cards = true;
     }
 
     /// The file the name stands for: a part file — or, exporting, a
     /// STEP file unless it is named as an STL one.
     fn chosen(&self) -> String {
-        if self.purpose != Purpose::Export {
-            return files::with_extension(&self.name);
-        }
-        let name = self.name.trim();
-        let lower = name.to_lowercase();
-        if [
-            ".step", ".stp", ".igs", ".iges", ".stl", ".3mf", ".dxf", ".pdf", ".nc", ".tap", ".png",
-        ]
-        .iter()
-        .any(|e| lower.ends_with(e))
-        {
-            name.to_owned()
+        let name = if self.purpose != Purpose::Export {
+            files::with_extension(&self.name)
         } else {
-            format!("{name}.step")
+            let name = self.name.trim();
+            let lower = name.to_lowercase();
+            if [
+                ".step", ".stp", ".igs", ".iges", ".stl", ".3mf", ".dxf", ".pdf", ".nc", ".tap",
+                ".png",
+            ]
+            .iter()
+            .any(|e| lower.ends_with(e))
+            {
+                name.to_owned()
+            } else {
+                format!("{name}.step")
+            }
+        };
+        // In the folder shown, by the path the program reads it by (a
+        // file clicked is named so already).
+        match &self.dir {
+            Some(_) if self.files.contains(&name) => name,
+            Some(dir) if !Path::new(&name).is_absolute() => files::path_for(&dir.join(&name)),
+            _ => name,
         }
+    }
+
+    /// The folders, places and path bar: where the folder shown goes to
+    /// next, if one of them is clicked.
+    fn browse(&self, ui: &mut egui::Ui) -> Option<PathBuf> {
+        let dir = self.dir.as_ref()?;
+        let mut go = None;
+        // The path: up, then each folder of it back to the root.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            if ui
+                .add_enabled(dir.parent().is_some(), egui::Button::new("⬆").small())
+                .on_hover_text("Up to the folder this one is in (Backspace)")
+                .clicked()
+            {
+                go = dir.parent().map(Path::to_path_buf);
+            }
+            ui.add_space(4.0);
+            let mut so_far = PathBuf::new();
+            let parts: Vec<_> = dir.components().collect();
+            for (k, part) in parts.iter().enumerate() {
+                so_far.push(part);
+                let label = match part {
+                    std::path::Component::RootDir => "/".to_owned(),
+                    other => other
+                        .as_os_str()
+                        .to_string_lossy()
+                        .trim_end_matches('\\')
+                        .to_owned(),
+                };
+                if label.is_empty() {
+                    continue;
+                }
+                let last = k + 1 == parts.len();
+                let text = egui::RichText::new(label);
+                let text = if last {
+                    text.color(color::ACCENT).strong()
+                } else {
+                    text
+                };
+                if ui.add(egui::Button::new(text).frame(false)).clicked() && !last {
+                    go = Some(so_far.clone());
+                }
+                if !last
+                    && !matches!(
+                        part,
+                        std::path::Component::RootDir | std::path::Component::Prefix(_)
+                    )
+                {
+                    ui.weak("/");
+                }
+            }
+        });
+        go
+    }
+
+    /// The system's places, at the side: where the folder shown goes to,
+    /// if one is clicked.
+    fn sidebar(&self, ui: &mut egui::Ui) -> Option<PathBuf> {
+        let mut go = None;
+        ui.vertical(|ui| {
+            ui.set_width(150.0);
+            ui.label(
+                egui::RichText::new("Places")
+                    .size(11.5)
+                    .color(color::TEXT_WEAK),
+            );
+            for (label, path) in &self.places {
+                let here = self
+                    .dir
+                    .as_ref()
+                    .is_some_and(|d| d == &path.canonicalize().unwrap_or(path.clone()));
+                let row = ui
+                    .add(egui::Button::selectable(here, label.as_str()))
+                    .on_hover_text(path.display().to_string());
+                if row.clicked() {
+                    go = Some(path.clone());
+                }
+            }
+        });
+        go
     }
 
     /// Draws the dialog. `Some(Some(path))` when a file is chosen,
     /// `Some(None)` when cancelled.
     pub fn show(&mut self, ctx: &egui::Context, previews: &mut Previews) -> Option<Option<String>> {
-        if self.fresh {
+        if std::mem::take(&mut self.fresh_cards) {
             previews.look_again(&self.files);
         }
         previews.work();
@@ -92,39 +218,54 @@ impl FileDialog {
             }
         };
         let mut result = None;
+        let mut go: Option<PathBuf> = None;
         egui::Modal::new(egui::Id::new("file-dialog")).show(ctx, |ui| {
-            ui.set_width(4.0 * (CARD.x + 6.0) + 10.0);
+            let side = if self.dir.is_some() { 150.0 + 12.0 } else { 0.0 };
+            ui.set_width(4.0 * (CARD.x + 6.0) + 10.0 + side);
             ui.heading(title);
-            ui.weak(if workpiece_core::files::IN_MEMORY {
-                "The files in this page's memory: those opened, and examples. Saving downloads the file."
-                    .to_owned()
-            } else {
-                std::env::current_dir()
-                    .map(|d| d.display().to_string())
-                    .unwrap_or_default()
-            });
+            if self.dir.is_none() {
+                ui.weak("The files in this page's memory: those opened, and examples. Saving downloads the file.");
+            }
+            go = go.take().or(self.browse(ui));
             ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height(3.0 * (CARD.y + 6.0))
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    if self.files.is_empty() {
-                        ui.weak("No part files here yet.");
-                    }
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-                    ui.horizontal_wrapped(|ui| {
-                        for file in &self.files {
-                            let selected = self.chosen() == *file;
-                            let response = card(ui, previews, file, selected);
-                            if response.clicked() {
-                                self.name = file.clone();
-                            }
-                            if response.double_clicked() {
-                                result = Some(Some(file.clone()));
-                            }
+            ui.horizontal_top(|ui| {
+                if self.dir.is_some() {
+                    go = go.take().or(self.sidebar(ui));
+                    ui.separator();
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(3.0 * (CARD.y + 6.0))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        if self.files.is_empty() && self.folders.is_empty() {
+                            ui.weak("No folders or part files here.");
                         }
+                        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for folder in &self.folders {
+                                let response = folder_card(ui, folder);
+                                if response.double_clicked() || response.clicked() {
+                                    go = self.dir.as_ref().map(|d| d.join(folder));
+                                }
+                            }
+                            let chosen = self.chosen();
+                            for file in &self.files {
+                                let response = card(ui, previews, file, chosen == *file);
+                                if response.clicked() {
+                                    self.name = file.rsplit('/').next().unwrap_or(file).to_owned();
+                                }
+                                if response.double_clicked() {
+                                    result = Some(Some(file.clone()));
+                                }
+                            }
+                        });
                     });
-                });
+            });
+            // Backspace (while no field takes the keyboard) goes up.
+            let typing = ui.ctx().memory(|m| m.focused().is_some());
+            if !typing && ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
+                go = go.take().or_else(|| self.dir.as_ref()?.parent().map(Path::to_path_buf));
+            }
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label("Name");
@@ -194,8 +335,45 @@ impl FileDialog {
                 }
             });
         });
+        if let Some(dir) = go {
+            self.enter(dir);
+        }
         result
     }
+}
+
+/// A folder's card: a folder over its name; a click opens it.
+fn folder_card(ui: &mut egui::Ui, name: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(CARD, egui::Sense::click());
+    let response = response.on_hover_text(format!("{name}: click to open"));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let fill = if response.hovered() {
+        color::HOVER
+    } else {
+        color::PANEL
+    };
+    ui.painter().rect(
+        rect,
+        8.0,
+        fill,
+        egui::Stroke::new(1.0, color::BORDER),
+        egui::StrokeKind::Inside,
+    );
+    let thumb = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), THUMB);
+    let icon = egui::Rect::from_center_size(thumb.center(), egui::vec2(44.0, 44.0));
+    icons::widget(icons::FOLDER, 44.0, color::ACCENT.gamma_multiply(0.8)).paint_at(ui, icon);
+    let font = egui::FontId::proportional(12.5);
+    let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), font, color::TEXT);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(CARD.x - 12.0);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let at = egui::pos2(
+        rect.center().x - galley.size().x / 2.0,
+        thumb.bottom() + 6.0,
+    );
+    ui.painter().galley(at, galley, color::TEXT);
+    response
 }
 
 /// A file's card: the preview of its part over its name.

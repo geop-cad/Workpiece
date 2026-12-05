@@ -231,6 +231,62 @@ pub fn laid(sheet: &Sheet, subject: &Subjected, state: &DrawingState) -> Laid {
     crate::lay::lay_out(sheet, &subject.subject(), &crate::lay::kept(), previews)
 }
 
+/// What a sheet was laid out from last, and the layout and its ink.
+struct KeptLayout {
+    sheet: Sheet,
+    /// (Held, so that another world is never taken for it.)
+    world: Arc<World>,
+    facts: Facts,
+    at: [usize; 2],
+    missing: bool,
+    selected: Option<Selected>,
+    laid: Laid,
+    ink: Rc<Vec<workpiece_core::handles::Ink>>,
+}
+
+thread_local! {
+    /// The layout made last on this thread: the pointer moving over the
+    /// sheet changes what is under it, not the sheet, and the sheet is
+    /// not laid out and inked again for that.
+    static KEPT_LAYOUT: std::cell::RefCell<Option<KeptLayout>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The sheet laid out as [`laid`] does, and its ink: as they were made
+/// last, where they are made from the same (the sheet, the model, what
+/// the part says of itself, and what of the state the layout reads).
+fn laid_and_ink(
+    sheet: &Sheet,
+    subject: &Subjected,
+    state: &DrawingState,
+) -> (Laid, Rc<Vec<workpiece_core::handles::Ink>>) {
+    let found = KEPT_LAYOUT.with_borrow(|kept| {
+        let kept = kept.as_ref()?;
+        (Arc::ptr_eq(&kept.world, &subject.world)
+            && kept.missing == state.show_missing
+            && kept.selected == state.selected
+            && kept.at == subject.sheet
+            && kept.sheet == *sheet
+            && kept.facts == subject.facts)
+            .then(|| (kept.laid.clone(), kept.ink.clone()))
+    });
+    if let Some(found) = found {
+        return found;
+    }
+    let laid = laid(sheet, subject, state);
+    let ink = Rc::new(paint::ink(&laid));
+    KEPT_LAYOUT.set(Some(KeptLayout {
+        sheet: sheet.clone(),
+        world: subject.world.clone(),
+        facts: subject.facts.clone(),
+        at: subject.sheet,
+        missing: state.show_missing,
+        selected: state.selected.clone(),
+        laid: laid.clone(),
+        ink: ink.clone(),
+    }));
+    (laid, ink)
+}
+
 /// Everything the workbench is made from, shared by what it shows and
 /// what answers its events.
 pub(crate) struct Bench {
@@ -295,7 +351,7 @@ pub(crate) fn visualize(
     let facts = context.parts.facts();
     let templates = templates(&facts);
     let subject = Subjected::of(context.world, facts, context.step);
-    let laid = laid(sheet, &subject, state);
+    let (laid, ink) = laid_and_ink(sheet, &subject, state);
     let bench = Rc::new(Bench {
         sheet: sheet.clone(),
         laid,
@@ -308,7 +364,6 @@ pub(crate) fn visualize(
         return templates::visualize(&bench, context, templates);
     }
     let laid = Rc::new(bench.laid.clone());
-    let ink = Rc::new(paint::ink(&bench.laid));
     let mut board = if state.by_hand {
         return by_hand(&bench, context, ink, &laid);
     } else {

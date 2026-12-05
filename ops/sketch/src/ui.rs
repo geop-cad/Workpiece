@@ -127,6 +127,12 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
             Hotkey::key('N'),
             "Click where the point goes",
         ),
+        Tool::Equation => (
+            "sketch-equation",
+            "Curve from formulas",
+            Hotkey::shift('Y'),
+            "A curve that formulas give its x and y by, as t runs from one number to another: click where its origin goes, then select it to change its formulas, the range of t and how many points it goes through",
+        ),
         Tool::Text => (
             "sketch-text",
             "Text",
@@ -316,7 +322,7 @@ fn action_info(action: Action) -> (&'static str, &'static str, Hotkey, &'static 
     }
 }
 
-const DRAW: [Tool; 16] = [
+const DRAW: [Tool; 17] = [
     Tool::Line,
     Tool::RotationAxis,
     Tool::Rectangle,
@@ -331,6 +337,7 @@ const DRAW: [Tool; 16] = [
     Tool::Slot,
     Tool::Polygon,
     Tool::Spline,
+    Tool::Equation,
     Tool::Point,
     Tool::Text,
 ];
@@ -776,11 +783,63 @@ impl Session {
         ])
     }
 
+    /// The panel of the one curve from formulas selected: its formulas,
+    /// the range of `t`, how many points it goes through, where its
+    /// origin is.
+    fn equation_panel(&self, id: Id) -> Option<Vec<Widget<SketchEdit>>> {
+        let equation = self.args.entities.get(&id)?.equation.clone()?;
+        // Each field makes the curve again; what makes no curve is not
+        // taken.
+        let change = |f: fn(&mut crate::Equation, &str, f64)| {
+            let args = self.args.clone();
+            let now = equation.clone();
+            move |said: &str, number: f64| {
+                let mut new = (*args).clone();
+                let mut next = now.clone();
+                f(&mut next, said, number);
+                if new.set_equation(id, next).is_err() {
+                    return Edit::args((*args).clone());
+                }
+                Edit::args(new)
+            }
+        };
+        let x = change(|e, said, _| said.clone_into(&mut e.x));
+        let y = change(|e, said, _| said.clone_into(&mut e.y));
+        let from = change(|e, _, n| e.from = n);
+        let to = change(|e, _, n| e.to = n);
+        let points = change(|e, _, n| e.points = n.round().clamp(4.0, 2000.0) as usize);
+        let at_u = change(|e, _, n| e.at.x = n);
+        let at_v = change(|e, _, n| e.at.y = n);
+        let said = match equation.sampled() {
+            Ok(_) => "x and y as formulas of t: + - * / ^, sqrt, abs, sin, cos, tan (of degrees), min, max, pi".to_owned(),
+            Err(e) => format!("{e:#}"),
+        };
+        Some(vec![
+            Label::new("", "Curve from formulas", Mood::Plain).into(),
+            TextInput::new("x(t)", equation.x.clone(), move |s: String| x(&s, 0.0)).into(),
+            TextInput::new("y(t)", equation.y.clone(), move |s: String| y(&s, 0.0)).into(),
+            NumericInput::new("t from", equation.from, move |n: f64| from("", n)).into(),
+            NumericInput::new("t to", equation.to, move |n: f64| to("", n)).into(),
+            NumericInput::new("Points", equation.points as f64, move |n: f64| {
+                points("", n)
+            })
+            .into(),
+            NumericInput::new("Origin u", equation.at.x, move |n: f64| at_u("", n)).into(),
+            NumericInput::new("Origin v", equation.at.y, move |n: f64| at_v("", n)).into(),
+            Label::new("", said, Mood::Plain).into(),
+        ])
+    }
+
     /// The panel at the side: the properties of what is selected; `None`
     /// while nothing is.
     pub(crate) fn inspector(&self) -> Option<Widget<SketchEdit>> {
         let fields = match self.state.selection[..] {
             [Item::Constraint(id)] => self.dimension_panel(id)?,
+            [Item::Entity(id)] if self.equation_panel(id).is_some() => {
+                let mut fields = self.equation_panel(id)?;
+                fields.extend(self.selection_panel()?.into_iter().skip(1));
+                fields
+            }
             [Item::Entity(id)] if self.text_panel(id).is_some() => {
                 let mut fields = self.text_panel(id)?;
                 fields.extend(self.selection_panel()?.into_iter().skip(1));

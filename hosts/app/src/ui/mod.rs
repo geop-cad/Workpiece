@@ -50,3 +50,25 @@ pub fn pressed(input: &mut egui::InputState, hotkey: Hotkey) -> bool {
     }
     key.is_some_and(|key| input.consume_key(modifiers, key))
 }
+
+/// A slider that looks like one on the light panels: a grey rail, the
+/// part up to the handle in the accent, a handle ringed in it. (The
+/// theme's buttons are white on white; egui draws a slider's rail in a
+/// button's colour.)
+pub fn slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
+    use crate::theme::color;
+    ui.scope(|ui| {
+        let v = ui.visuals_mut();
+        v.selection.bg_fill = color::ACCENT;
+        let w = &mut v.widgets;
+        w.inactive.bg_fill = color::BORDER;
+        w.inactive.fg_stroke = egui::Stroke::new(1.5, color::ACCENT);
+        for state in [&mut w.hovered, &mut w.active] {
+            state.bg_fill = color::PANEL;
+            state.fg_stroke = egui::Stroke::new(2.0, color::ACCENT);
+        }
+        ui.spacing_mut().slider_rail_height = 4.0;
+        ui.add(slider.trailing_fill(true))
+    })
+    .inner
+}

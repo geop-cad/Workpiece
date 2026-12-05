@@ -24,6 +24,10 @@ pub struct Tool {
     /// The tools it offers, if it is a menu of them: clicked, it opens
     /// the menu; its own message is then the first tool's.
     pub menu: Vec<Tool>,
+    /// What it shows of the model where it is pointed at, below its
+    /// hint: of Mass properties, what the assembly measures as a whole
+    /// and which of its parts run into each other.
+    pub readings: Vec<super::inspect::Reading>,
 }
 
 /// The tools with their groups, those of a group together: what is
@@ -74,6 +78,9 @@ pub struct Ribbon {
     pub tabs: Vec<TabButton>,
     /// Undo and redo, then the tools of the tab that shows, in order.
     pub tools: Vec<Tool>,
+    /// The unit the focused part's lengths are in (what tools'
+    /// readings are in).
+    pub unit: workpiece_core::Unit,
 }
 
 impl Ribbon {
@@ -88,6 +95,7 @@ impl Ribbon {
             group: "",
             small: false,
             menu: Vec::new(),
+            readings: Vec::new(),
         };
         let mut tools = vec![
             tool(
@@ -118,10 +126,18 @@ impl Ribbon {
             })
             .collect();
         let Some(path) = model.focused_part() else {
-            return Self { tabs, tools };
+            return Self {
+                tabs,
+                tools,
+                unit: model.unit(),
+            };
         };
         let Ok(part) = model.workspace.part(&path) else {
-            return Self { tabs, tools };
+            return Self {
+                tabs,
+                tools,
+                unit: model.unit(),
+            };
         };
         // The tools of the tab that shows: those the crates of
         // operations told of for it, each making its operation from what
@@ -261,10 +277,25 @@ impl Ribbon {
                 group: menu.group,
                 small: menu.small,
                 menu: offered,
+                readings: Vec::new(),
             };
             of_tab.insert(place.min(of_tab.len()), head);
         }
+        // What the assembly measures as a whole, on Mass properties: only
+        // while its tab shows (it looks for parts that run into each
+        // other).
+        if model.tab == Tab::Properties
+            && let Some(mass) = of_tab
+                .iter_mut()
+                .find(|t| t.button.label == "Mass properties")
+        {
+            mass.readings = super::inspect::of_assembly(&model.viewport.shown.world);
+        }
         tools.extend(grouped(of_tab));
-        Self { tabs, tools }
+        Self {
+            tabs,
+            tools,
+            unit: model.unit(),
+        }
     }
 }

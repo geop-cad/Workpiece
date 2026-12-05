@@ -1470,3 +1470,76 @@ fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
     assert!(sheet_area(&b, "turned")? > 0.0);
     Ok(())
 }
+
+#[test]
+fn a_curve_follows_its_equations_and_closes_where_it_ends_where_it_starts() -> anyhow::Result<()> {
+    use workpiece_core::Pose;
+    use workpiece_core::math::Point3;
+    use workpiece_ops_surface::{EquationCurve, EquationCurveArgs};
+    let curve_of = |b: &Standalone, id: &str| {
+        let topo = &b.world.topo;
+        let it = topo.body(body(b, id)).expect("the curve");
+        let edges: Vec<_> = it.free_edges.iter().filter_map(|&e| topo.edge(e)).collect();
+        assert_eq!(edges.len(), 1);
+        let curve = topo.curve(edges[0].curve).expect("its curve").clone();
+        (curve, edges[0].t0, edges[0].t1)
+    };
+    // The default: x = 20 cos t, y = 20 sin t, z = t / 36 for t from 0
+    // to 720 (degrees): two turns of radius 20, rising 20.
+    let mut b = Standalone::new();
+    EquationCurve {
+        id: "coil".into(),
+        args: EquationCurveArgs::default(),
+    }
+    .apply(&mut b)?;
+    let (curve, t0, t1) = curve_of(&b, "coil");
+    let (start, end) = (curve.point_at(t0), curve.point_at(t1));
+    assert!(
+        start.distance(Point3::new(20.0, 0.0, 0.0)) < 1e-9,
+        "{start:?}"
+    );
+    assert!(end.distance(Point3::new(20.0, 0.0, 20.0)) < 1e-9, "{end:?}");
+    // Through its points: every point of it lies on the cylinder of 20,
+    // as high as it has turned.
+    for k in 0..=200 {
+        let p = curve.point_at(t0 + (t1 - t0) * f64::from(k) / 200.0);
+        let r = p.truncate().length();
+        assert!((r - 20.0).abs() < 2e-3, "radius {r} at {p:?}");
+    }
+    // A circle, in a frame 5 up: it ends where it starts, so it closes.
+    let mut b = Standalone::new();
+    b.world.datums.insert(
+        "up".into(),
+        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
+            Pose::from_translation(Point3::new(0.0, 0.0, 5.0)),
+        )?),
+    );
+    EquationCurve {
+        id: "ring".into(),
+        args: EquationCurveArgs {
+            frame: Some(Reference::new(Source::Datum("up".into()))),
+            x: "10 * cos(t)".into(),
+            y: "10 * sin(t)".into(),
+            z: "0".into(),
+            from: Measure::new(0.0),
+            to: Measure::new(360.0),
+            points: 48,
+        },
+    }
+    .apply(&mut b)?;
+    let (curve, t0, t1) = curve_of(&b, "ring");
+    assert!(curve.point_at(t0).distance(curve.point_at(t1)) < 1e-9);
+    assert!((curve.point_at((t0 + t1) / 2.0).z - 5.0).abs() < 1e-9);
+    // Formulas that name what there is not: told.
+    let mut b = Standalone::new();
+    let failed = EquationCurve {
+        id: "bad".into(),
+        args: EquationCurveArgs {
+            x: "radius * t".into(),
+            ..Default::default()
+        },
+    }
+    .apply(&mut b);
+    assert!(failed.is_err());
+    Ok(())
+}

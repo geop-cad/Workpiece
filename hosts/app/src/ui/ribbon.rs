@@ -158,7 +158,7 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
                     }
                     group = Some(tool.group);
                     if !tool.small {
-                        let hint = tip(&tool.button.label, tool.button.hotkey, tool.hint);
+                        let hint = hint_of(tool, ribbon.unit);
                         let response = tool_button(ui, tool).on_hover_text(hint);
                         clicked(tool, &response, out);
                         k += 1;
@@ -177,7 +177,7 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for tool in column {
-                            let hint = tip(&tool.button.label, tool.button.hotkey, tool.hint);
+                            let hint = hint_of(tool, ribbon.unit);
                             let response = small_button(ui, tool).on_hover_text(hint);
                             clicked(tool, &response, out);
                         }
@@ -185,6 +185,20 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
                 }
             });
         });
+}
+
+/// What `tool` says where it is pointed at: its name and key, its hint,
+/// and what it reads of the model (Mass properties: the assembly as a
+/// whole).
+fn hint_of(tool: &Tool, unit: workpiece_core::Unit) -> String {
+    let mut hint = tip(&tool.button.label, tool.button.hotkey, tool.hint);
+    if !tool.readings.is_empty() {
+        hint.push_str(&format!("\n\nThe assembly (in {}):", unit.label()));
+        for reading in &tool.readings {
+            hint.push_str(&format!("\n{}: {}", reading.label, reading.value));
+        }
+    }
+    hint
 }
 
 /// What a click on `tool`'s button does: adds its step; of a menu, opens

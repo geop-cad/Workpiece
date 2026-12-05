@@ -10,8 +10,8 @@
 
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// The work stopped because it was no longer wanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -30,9 +30,30 @@ pub enum Stopped {
 }
 
 /// What stops work: shared between who asked for it and the threads
-/// doing it.
+/// doing it. The threads also tell it how far they are
+/// ([`report`](Cancel::report)), for whoever waits to show.
 #[derive(Debug, Clone, Default)]
-pub struct Cancel(Arc<AtomicBool>);
+pub struct Cancel(Arc<Shared>);
+
+#[derive(Debug, Default)]
+struct Shared {
+    cancelled: AtomicBool,
+    /// What each part being built is at, the latest last.
+    activity: Mutex<Vec<Activity>>,
+}
+
+/// How far the build of one part is: the step it is applying.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activity {
+    /// The part's path.
+    pub part: String,
+    /// The step being applied.
+    pub step: String,
+    /// How many of the steps to apply are done.
+    pub done: usize,
+    /// How many there are to apply (those found kept are not counted).
+    pub of: usize,
+}
 
 thread_local! {
     /// What the work this thread is doing is run under.
@@ -47,12 +68,41 @@ impl Cancel {
 
     /// Stops the work that holds this.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.cancelled.store(true, Ordering::Release);
     }
 
     /// Whether it was cancelled.
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.cancelled.load(Ordering::Acquire)
+    }
+
+    /// Tells that the build of `part` is applying `step`, the `done`th
+    /// of the `of` it applies.
+    pub fn report(&self, part: &str, step: &str, done: usize, of: usize) {
+        let mut all = self.0.activity.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|a| a.part != part);
+        all.push(Activity {
+            part: part.to_owned(),
+            step: step.to_owned(),
+            done,
+            of,
+        });
+    }
+
+    /// Tells that the build of `part` is done (or stopped).
+    pub fn finished(&self, part: &str) {
+        let mut all = self.0.activity.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|a| a.part != part);
+    }
+
+    /// What the parts being built under this are at, the one that told
+    /// last, last.
+    pub fn activity(&self) -> Vec<Activity> {
+        self.0
+            .activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Does `work` on this thread, its [`checkpoint`]s looking at this:
@@ -110,6 +160,18 @@ mod tests {
             }
         });
         assert_eq!(stopped, Err::<(), _>(Stopped::Cancelled));
+        // How far builds are is told to whoever holds it.
+        cancel.report("a.wpc", "pad", 1, 3);
+        cancel.report("b.wpc", "hole", 0, 2);
+        cancel.report("a.wpc", "fillet", 2, 3);
+        let at: Vec<_> = cancel
+            .activity()
+            .into_iter()
+            .map(|a| (a.part, a.done))
+            .collect();
+        assert_eq!(at, [("b.wpc".to_owned(), 0), ("a.wpc".to_owned(), 2)]);
+        cancel.finished("b.wpc");
+        assert_eq!(cancel.activity().len(), 1);
         // (Outside of it, nothing is stopped.)
         checkpoint();
         let hook = std::panic::take_hook();

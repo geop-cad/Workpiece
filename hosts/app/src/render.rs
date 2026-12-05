@@ -382,15 +382,24 @@ in float a_pick;
 out vec4 v_color;
 out vec3 v_side;
 void main() {
-    float reach = a_size * 0.5 + 1.0;
+    v_color = highlight(a_color, a_pick);
+    // A marker of negative size shows only while it is highlighted:
+    // otherwise its quad is pushed off the screen.
+    float size = abs(a_size);
+    bool lit = v_color != a_color;
+    if (a_size < 0.0 && !lit) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        v_side = vec3(0.0, 0.0, 0.0);
+        return;
+    }
+    float reach = size * 0.5 + 1.0;
     vec2 offset = a_corner * reach;
     vec4 clip = u_view_proj * (u_model * vec4(a_center, 1.0));
     // In front of the lines and faces the vertex lies on.
     clip.z -= 2.0 * u_bias * clip.w;
     clip.xy += offset / (u_viewport * 0.5) * clip.w;
     gl_Position = clip;
-    v_color = highlight(a_color, a_pick);
-    v_side = vec3(offset, a_size * 0.5);
+    v_side = vec3(offset, size * 0.5);
 }
 ";
 

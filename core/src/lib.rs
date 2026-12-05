@@ -35,7 +35,7 @@ pub mod world;
 
 pub use arguments::{Arguments, Choices};
 pub use builder::{Builder, Cache, Read, Standalone, Trace};
-pub use cancel::{Cancel, Cancelled, Stopped};
+pub use cancel::{Activity, Cancel, Cancelled, Stopped};
 pub use hotkey::{Hotkey, Key};
 pub use math::Axis;
 pub use measure::{Measure, Parameters};

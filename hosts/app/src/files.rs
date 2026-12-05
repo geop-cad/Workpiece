@@ -416,8 +416,181 @@ pub fn export(path: &str, bytes: impl AsRef<[u8]>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What a folder holds that the file dialog shows: its folders, and its
+/// part files (with `placing`, its STEP files too) as paths the rest of
+/// the program reads them by (see [`path_for`]); each sorted, hidden
+/// ones left out.
+pub fn folder(dir: &Path, placing: bool) -> (Vec<String>, Vec<String>) {
+    let (mut folders, mut parts) = (Vec::new(), Vec::new());
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return (folders, parts);
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            folders.push(name);
+        } else if path.extension().is_some_and(|e| e == PART_EXTENSION)
+            || (placing && workpiece_part::is_step(&name))
+        {
+            parts.push(path_for(&path));
+        }
+    }
+    folders.sort_by_key(|f| f.to_lowercase());
+    parts.sort_by_key(|p| p.to_lowercase());
+    (folders, parts)
+}
+
+/// The path the program reads the file at `path` by: relative to the
+/// working directory where it lies in it (as every path of a workspace
+/// is), else with `..` up to it, else (another drive) whole.
+pub fn path_for(path: &Path) -> String {
+    let slashes = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let Ok(here) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
+        return slashes(path);
+    };
+    let whole = path
+        .parent()
+        .and_then(|p| p.canonicalize().ok())
+        .map(|p| p.join(path.file_name().unwrap_or_default()))
+        .unwrap_or_else(|| path.to_path_buf());
+    if let Ok(inside) = whole.strip_prefix(&here) {
+        return slashes(inside);
+    }
+    // Up from the working directory as far as the two share, then down.
+    let (a, b): (Vec<_>, Vec<_>) = (here.components().collect(), whole.components().collect());
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    if shared == 0 {
+        return slashes(&whole);
+    }
+    let mut out = std::path::PathBuf::new();
+    for _ in shared..a.len() {
+        out.push("..");
+    }
+    for part in &b[shared..] {
+        out.push(part);
+    }
+    slashes(&out)
+}
+
+/// Makes the folder of the file at `path` the working directory, if it
+/// lies elsewhere — as if the program had been started there: its parts
+/// are read relative to it, its library and templates are its own.
+/// What the file is called from there.
+pub fn enter_folder_of(path: &str) -> anyhow::Result<String> {
+    let path = Path::new(path);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(path.to_string_lossy().into_owned());
+    };
+    if files::IN_MEMORY || dir.as_os_str().is_empty() {
+        return Ok(path.to_string_lossy().into_owned());
+    }
+    std::env::set_current_dir(dir)
+        .map_err(|e| anyhow::anyhow!("opening {}: {e}", dir.display()))?;
+    Ok(name.to_string_lossy().into_owned())
+}
+
+/// The places the file dialog offers beside the folder it shows: the
+/// working directory, the user's home and its usual folders, and the
+/// file system's roots and drives, as the system has them.
+pub fn places() -> Vec<(String, std::path::PathBuf)> {
+    use std::path::PathBuf;
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    if let Ok(here) = std::env::current_dir() {
+        out.push(("Working folder".into(), here));
+    }
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let home = if cfg!(target_os = "windows") {
+        var("USERPROFILE")
+    } else {
+        var("HOME")
+    };
+    if let Some(home) = &home {
+        out.push(("Home".into(), home.clone()));
+        // The usual folders, where the system says they are (Linux:
+        // `user-dirs.dirs`, which names them in the user's language).
+        let named =
+            std::fs::read_to_string(home.join(".config/user-dirs.dirs")).unwrap_or_default();
+        let xdg = |key: &str| {
+            named.lines().find_map(|l| {
+                let value = l.strip_prefix(key)?.strip_prefix('=')?.trim_matches('"');
+                Some(PathBuf::from(
+                    value.replace("$HOME", &home.to_string_lossy()),
+                ))
+            })
+        };
+        for (label, key, plain) in [
+            ("Desktop", "XDG_DESKTOP_DIR", "Desktop"),
+            ("Documents", "XDG_DOCUMENTS_DIR", "Documents"),
+            ("Downloads", "XDG_DOWNLOAD_DIR", "Downloads"),
+        ] {
+            let dir = xdg(key).unwrap_or_else(|| home.join(plain));
+            if dir.is_dir() && dir != *home {
+                out.push((label.into(), dir));
+            }
+        }
+    }
+    if cfg!(target_os = "windows") {
+        for letter in b'A'..=b'Z' {
+            let drive = PathBuf::from(format!("{}:\\", letter as char));
+            if drive.is_dir() {
+                out.push((format!("Drive {}:", letter as char), drive));
+            }
+        }
+    } else {
+        out.push(("Computer".into(), PathBuf::from("/")));
+        // Disks mounted where the system puts them.
+        let user = var("USER")
+            .map(|u| u.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mounts = if cfg!(target_os = "macos") {
+            vec![PathBuf::from("/Volumes")]
+        } else {
+            vec![
+                PathBuf::from("/media").join(&user),
+                PathBuf::from("/run/media").join(&user),
+                PathBuf::from("/mnt"),
+            ]
+        };
+        for at in mounts {
+            let Ok(entries) = std::fs::read_dir(&at) else {
+                continue;
+            };
+            let mut disks: Vec<_> = entries.flatten().filter(|e| e.path().is_dir()).collect();
+            disks.sort_by_key(std::fs::DirEntry::file_name);
+            for disk in disks {
+                out.push((disk.file_name().to_string_lossy().into_owned(), disk.path()));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_is_read_by_its_path_from_the_working_directory() {
+        let here = std::env::current_dir()
+            .and_then(|d| d.canonicalize())
+            .expect("here");
+        assert_eq!(super::path_for(&here.join("Cargo.toml")), "Cargo.toml");
+        assert_eq!(super::path_for(&here.join("src/main.rs")), "src/main.rs");
+        let up = here.parent().expect("a folder above");
+        let name = here.file_name().expect("a name").to_string_lossy();
+        assert_eq!(
+            super::path_for(&up.join(&*name).join("Cargo.toml")),
+            "Cargo.toml"
+        );
+        assert_eq!(super::path_for(&up.join("other.wpc")), "../other.wpc");
+    }
+
     use super::*;
     use workpiece_ops_instances::{AddPart, AddPartArgs};
     use workpiece_part::AnyOperation;

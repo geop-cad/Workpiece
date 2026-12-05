@@ -4045,6 +4045,7 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
+ "workpiece-shape",
  "workpiece-solver",
 ]
 

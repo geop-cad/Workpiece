@@ -310,7 +310,8 @@ impl Painter<'_> {
         for &id in &shown.vertices {
             if let Some(v) = topo.vertex(id) {
                 let pick = self.named(topo, id);
-                self.vertex(v.point, VERTEX_SIZE, POINT, pick);
+                // (Shown only while hovered or selected.)
+                self.vertex(v.point, -VERTEX_SIZE, POINT, pick);
             }
         }
         // A thread that is said of a face, not cut into it: a helix on
@@ -336,8 +337,13 @@ impl Painter<'_> {
                     + thread.axis * (thread.length * along)
                     + (e1 * libm::cos(angle) + e2 * libm::sin(angle)) * radius
             };
+            // (Not where a section shown in the view took the part away.)
+            let away = |p: Point3| world.cut_away.iter().any(|c| c.takes_away(p));
             for k in 0..pieces {
-                self.line(at(k), at(k + 1), [1.0; 2], crate::palette::THREAD, None);
+                let (a, b) = (at(k), at(k + 1));
+                if !away((a + b) / 2.0) {
+                    self.line(a, b, [1.0; 2], crate::palette::THREAD, None);
+                }
             }
         }
     }

@@ -80,7 +80,9 @@ pub struct Line {
 pub struct Vertex {
     /// The center.
     pub position: Vec3,
-    /// The diameter in pixels.
+    /// The diameter in pixels; negative for a marker that shows only
+    /// while it is hovered or selected (a body's vertices, which would
+    /// crowd the model otherwise).
     pub size: f32,
     /// The color.
     pub color: Color,

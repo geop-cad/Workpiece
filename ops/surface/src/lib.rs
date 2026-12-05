@@ -7,8 +7,8 @@ mod surface;
 pub use boundary::{Boundary, BoundaryArgs, BoundarySide, Continuity};
 pub use curve::{
     CurveEnd, CurveIntersection, CurveIntersectionArgs, CurveProjection, CurveProjectionArgs,
-    CurveThrough, CurveThroughArgs, EndHeld, EndWay, Helix, HelixArgs, crossing, through,
-    write_wire,
+    CurveThrough, CurveThroughArgs, EndHeld, EndWay, EquationCurve, EquationCurveArgs, Helix,
+    HelixArgs, crossing, through, write_wire,
 };
 pub use surface::{SplitBy, Surface, SurfaceArgs, SurfaceWay};
 
@@ -84,6 +84,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
     });
     r.kind::<CurveThrough>("curve-through");
     r.kind::<Helix>("helix");
+    r.kind::<EquationCurve>("curve-equation");
     r.kind::<CurveIntersection>("curve-crossing");
     r.kind::<CurveProjection>("curve-projection");
     // The curves: each way its own step, offered in one menu.
@@ -104,6 +105,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
     });
     r.icon("curve-through", include_str!("../icons/curve-through.svg"));
     r.icon("helix", include_str!("../icons/helix.svg"));
+    r.icon(
+        "curve-equation",
+        include_str!("../icons/curve-equation.svg"),
+    );
     r.icon(
         "curve-crossing",
         include_str!("../icons/curve-crossing.svg"),
@@ -160,6 +165,7 @@ const THROUGH: &str = "Curve through points";
 fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
     use workpiece_core::Tool;
     const HELIX: &str = "Helix or spiral";
+    const EQUATION: &str = "Curve from equations";
     const CROSSING: &str = "Where faces cross";
     const PROJECTION: &str = "Curve onto faces";
     r.tool(Tool {
@@ -181,6 +187,16 @@ fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
         hint: "A helix about an axis, or a spiral that grows as it turns: its radius, height, turns and start dragged in the view",
         small: true,
         make: |cx| Helix { id: (cx.fresh_id)("helix"), args: Default::default() }.into(),
+    });
+    r.tool(Tool {
+        tab,
+        group: "Construct",
+        label: EQUATION,
+        icon: "curve-equation",
+        key: 'g',
+        hint: "A curve given by equations: x, y and z as formulas of t (and of the part's parameters) as t runs from one number to another, in a frame",
+        small: true,
+        make: |cx| EquationCurve { id: (cx.fresh_id)("equation"), args: Default::default() }.into(),
     });
     r.tool(Tool {
         tab,
@@ -213,8 +229,8 @@ fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
         group: "Construct",
         label: "Curve",
         icon: "curve",
-        hint: "A curve in space as a body of its own, to sweep along or build on: through points, a helix, where faces cross, or thrown onto faces",
+        hint: "A curve in space as a body of its own, to sweep along or build on: through points, a helix, from equations, where faces cross, or thrown onto faces",
         small: true,
-        tools: &[THROUGH, HELIX, CROSSING, PROJECTION],
+        tools: &[THROUGH, HELIX, EQUATION, CROSSING, PROJECTION],
     });
 }

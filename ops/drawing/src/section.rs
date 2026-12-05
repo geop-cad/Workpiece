@@ -138,6 +138,7 @@ pub fn opened(world: &workpiece_core::World, cut: &Cutting, far: f64) -> workpie
             let _ = workpiece_boolean::write(&mut out.topo, &solid, &name);
         }
     }
+    out.cut_away.push(cut.clone());
     for instance in out.instances.values_mut() {
         let back = instance.pose.inverse();
         let inner = Cutting {

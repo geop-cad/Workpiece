@@ -68,6 +68,10 @@ pub struct World {
     pub views: BTreeMap<String, Viewpoint>,
     /// Where the model is cut open to show its inside, by name.
     pub sections: BTreeMap<String, Cutting>,
+    /// The cuts this world was opened by (a section shown in the view):
+    /// its solids are cut already; what is drawn of it that is not a
+    /// solid — a thread's helix — leaves out what they take away.
+    pub cut_away: Vec<Cutting>,
     /// The mass properties steps ask for, by name.
     pub masses: BTreeMap<String, MassProperties>,
     /// What the part is made of, where nothing else is said: a
@@ -97,6 +101,7 @@ impl Default for World {
             annotations: BTreeMap::new(),
             looks: BTreeMap::new(),
             threads: BTreeMap::new(),
+            cut_away: Vec::new(),
             views: BTreeMap::new(),
             sections: BTreeMap::new(),
             masses: BTreeMap::new(),

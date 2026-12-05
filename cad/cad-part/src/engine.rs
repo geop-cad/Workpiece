@@ -564,11 +564,14 @@ impl Run {
         // Whether what is placed may lie elsewhere than its joints
         // leave it.
         let mut unsettled = !self.world.instances.is_empty();
-        for &i in &ahead {
+        for (n, &i) in ahead.iter().enumerate() {
             if self.cancel.is_cancelled() {
                 result = Err(Cancelled.into());
                 break;
             }
+            // How far it is, for whoever waits for the build.
+            self.cancel
+                .report(path, part.program[i].id(), n, ahead.len());
             // What it refers to and no longer finds by name, found by
             // where it was (see [`naming`]).
             let pointed = naming::settle(
@@ -684,6 +687,7 @@ impl Run {
                 self.keep(*key, &step);
             }
         }
+        self.cancel.finished(path);
         self.stack.pop();
         self.variant = outer_variant;
         let mut world = std::mem::replace(&mut self.world, outer.0);

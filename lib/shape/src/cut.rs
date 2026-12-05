@@ -125,6 +125,13 @@ pub fn cut_left_of(
             let _ = workpiece_boolean::write(&mut out.topo, &kept.solid, &name);
         }
     }
+    out.cut_away.push(workpiece_core::world::Cutting {
+        origin,
+        x,
+        y,
+        path: path.to_vec(),
+        bounded: false,
+    });
     for instance in out.instances.values_mut() {
         let back = instance.pose.inverse();
         let inner = workpiece_core::world::Cutting {

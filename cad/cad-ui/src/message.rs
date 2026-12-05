@@ -235,6 +235,10 @@ pub enum Message {
     /// Show this in the view, highlighted over everything (what a row of
     /// the edit dialog's table under the pointer stands for), or nothing.
     Point(Option<workpiece_core::widgets::Pointed>),
+    /// The step of the timeline under the pointer (its step path from the
+    /// active part), or none: what it made — or the part it places —
+    /// shows highlighted in the view.
+    HoverStep(Option<Vec<String>>),
     /// Something happened to the pointer over the viewport.
     Pointer(Pointer),
     /// Move the camera.

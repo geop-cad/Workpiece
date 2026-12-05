@@ -17,6 +17,7 @@ libm.workspace = true
 anyhow.workspace = true
 workpiece-core.workspace = true
 workpiece-boolean.workspace = true
+workpiece-shape.workspace = true
 workpiece-solver.workspace = true
 ttf-parser = "0.25.1"
 epaint_default_fonts = "0.36.2"

@@ -50,9 +50,6 @@ pub struct Overview {
     pub assembly: bool,
     /// Its joints that have limits: what can be run along its travel.
     pub joints: Vec<String>,
-    /// What all that is placed in it measures together, and which
-    /// placed parts run into each other.
-    pub whole: Vec<Reading>,
     /// The parts placed in it, each (with its variant, if it is placed
     /// as one) with how many times: its bill of materials.
     pub placed: Vec<(String, usize)>,
@@ -75,7 +72,6 @@ impl Overview {
                 display: model.display.clone(),
                 assembly: false,
                 joints: Vec::new(),
-                whole: Vec::new(),
                 placed: Vec::new(),
             };
         };
@@ -146,7 +142,6 @@ impl Overview {
             display: model.display.clone(),
             assembly: !world.instances.is_empty(),
             joints: crate::model::display::drivable(world),
-            whole: super::inspect::of_assembly(world),
             measured: super::inspect::readings(
                 &model.viewport.shown.world,
                 &model.selection,

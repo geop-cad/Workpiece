@@ -163,6 +163,65 @@ pub struct TextBox {
     pub wrap: bool,
 }
 
+/// A curve that formulas give: its x and y as formulas of `t` (in the
+/// sketch's coordinates, from where its origin is), as `t` runs from
+/// one number to another. It is drawn as the spline through as many of
+/// its points as asked, its control points fixed; changing the formulas
+/// makes the spline again (see [`SketchArgs::set_equation`]).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Equation {
+    /// x as a formula of `t`: `+ - * / ^`, `sqrt`, `abs`, `sin`, `cos`,
+    /// `tan` (of degrees), `min`, `max`, `pi`.
+    pub x: String,
+    /// y as a formula of `t`.
+    pub y: String,
+    /// Where `t` starts.
+    pub from: f64,
+    /// Where `t` ends.
+    pub to: f64,
+    /// How many of its points the spline goes through.
+    pub points: usize,
+    /// Where its origin (x = y = 0) is in the sketch.
+    pub at: Point2,
+}
+
+impl Default for Equation {
+    /// An ellipse 20 by 10, t in degrees as sine and cosine take it.
+    fn default() -> Self {
+        Self {
+            x: "20 * cos(t)".into(),
+            y: "10 * sin(t)".into(),
+            from: 0.0,
+            to: 360.0,
+            points: 64,
+            at: Point2::ZERO,
+        }
+    }
+}
+
+impl Equation {
+    /// Its points, in the sketch: `points` of them, evenly along `t`.
+    pub fn sampled(&self) -> anyhow::Result<Vec<Point2>> {
+        anyhow::ensure!(self.from != self.to, "t runs from one number to another");
+        anyhow::ensure!(
+            (4..=2000).contains(&self.points),
+            "a curve from formulas goes through 4 to 2000 points"
+        );
+        let mut with_t = workpiece_core::Parameters::new();
+        (0..self.points)
+            .map(|k| {
+                let t = self.from + (self.to - self.from) * k as f64 / (self.points - 1) as f64;
+                with_t.insert("t".into(), t);
+                let of = |formula: &str| {
+                    workpiece_core::measure::evaluate(formula, &with_t)
+                        .map_err(|e| anyhow::anyhow!("at t = {t}: {e}"))
+                };
+                Ok(self.at + Point2::new(of(&self.x)?, of(&self.y)?))
+            })
+            .collect()
+    }
+}
+
 /// Something drawn in a sketch.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Entity {
@@ -195,6 +254,10 @@ pub struct Entity {
     /// where it is and cannot be removed.
     #[serde(default)]
     pub axis: Option<SketchAxis>,
+    /// The formulas it follows, if it is a curve from formulas (a
+    /// spline, see [`Equation`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equation: Option<Equation>,
 }
 
 /// What a constraint says. Points are named by point ids, lines, circles
@@ -495,9 +558,92 @@ impl SketchArgs {
             auto: false,
             section: false,
             axis: None,
+            equation: None,
         };
         self.entities.insert(id, entity);
         id
+    }
+
+    /// Adds the curve `equation` gives: a cubic spline through its points,
+    /// its control points fixed (and the curve closed, where it ends
+    /// where it starts).
+    pub fn add_equation(&mut self, equation: Equation) -> anyhow::Result<Id> {
+        let shape = self.equation_shape(&equation)?;
+        let id = self.add(shape);
+        if let Some(entity) = self.entities.get_mut(&id) {
+            entity.equation = Some(equation);
+        }
+        Ok(id)
+    }
+
+    /// Makes the curve from formulas `id` follow `equation`: its spline
+    /// made again, its old control points gone (but those something else
+    /// goes through).
+    pub fn set_equation(&mut self, id: Id, equation: Equation) -> anyhow::Result<()> {
+        anyhow::ensure!(self.entities.contains_key(&id), "there is no such curve");
+        let shape = self.equation_shape(&equation)?;
+        let old = self.points_of(id);
+        if let Some(entity) = self.entities.get_mut(&id) {
+            entity.shape = shape;
+            entity.equation = Some(equation);
+        }
+        for p in old {
+            if self.entities_at(p).is_empty() {
+                self.points.remove(&p);
+            }
+        }
+        let (points, entities) = (&self.points, &self.entities);
+        self.constraints.retain(|_, c| {
+            let (p, e) = c.kind.operands();
+            p.iter().all(|p| points.contains_key(p)) && e.iter().all(|e| entities.contains_key(e))
+        });
+        Ok(())
+    }
+
+    /// The spline through the points of `equation`, its control points
+    /// added to the sketch, fixed.
+    fn equation_shape(&mut self, equation: &Equation) -> anyhow::Result<Shape> {
+        let mut at = equation.sampled()?;
+        let reach = at.iter().fold(1.0_f64, |m, p| m.max(p.length()));
+        at.dedup_by(|a, b| a.distance(*b) <= 1e-9 * reach);
+        anyhow::ensure!(at.len() >= 2, "the formulas stand still: no curve");
+        let closed = at.len() > 3 && at[0].distance(at[at.len() - 1]) <= 1e-7 * reach;
+        // Through the points, spaced along it as they are apart.
+        let mut along = vec![0.0];
+        for pair in at.windows(2) {
+            along.push(along[along.len() - 1] + pair[0].distance(pair[1]));
+        }
+        let total = along[along.len() - 1];
+        let params: Vec<f64> = along.iter().map(|a| a / total).collect();
+        let rows = at.iter().map(|p| vec![[p.x, p.y, 0.0, 1.0]]).collect();
+        let free = workpiece_shape::interpolate::Held {
+            first: None,
+            second: None,
+        };
+        let (degree, knots, rows) =
+            workpiece_shape::interpolate::interpolate(&params, rows, [&free, &free])?;
+        let mut control: Vec<Id> = rows
+            .iter()
+            .map(|row| {
+                let id = self.add_point(Point2::new(row[0][0], row[0][1]));
+                if let Some(p) = self.points.get_mut(&id) {
+                    p.fixed = true;
+                }
+                id
+            })
+            .collect();
+        // Closed: it ends on the point it starts on.
+        if closed && control.len() > 2 {
+            let last = control.len() - 1;
+            self.points.remove(&control[last]);
+            control[last] = control[0];
+        }
+        Ok(Shape::Spline {
+            control,
+            degree,
+            knots,
+            weights: Vec::new(),
+        })
     }
 
     /// Adds a line from `a` to `b`.

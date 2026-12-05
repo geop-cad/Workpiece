@@ -37,8 +37,8 @@ mod trim;
 mod ui;
 
 pub use model::{
-    Align, Constraint, DimTolerance, Dimension, Entity, Id, Item, Kind, Point, Shape, SketchArgs,
-    SketchAxis, TextBox,
+    Align, Constraint, DimTolerance, Dimension, Entity, Equation, Id, Item, Kind, Point, Shape,
+    SketchArgs, SketchAxis, TextBox,
 };
 pub use modify::Action;
 pub use solve::{Diagnosis, Var};
@@ -531,6 +531,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("sketch-text", include_str!("../icons/sketch-text.svg"));
     r.icon("slot", include_str!("../icons/slot.svg"));
     r.icon("spline", include_str!("../icons/spline.svg"));
+    r.icon(
+        "sketch-equation",
+        include_str!("../icons/sketch-equation.svg"),
+    );
     r.icon(
         "spline-through",
         include_str!("../icons/spline-through.svg"),

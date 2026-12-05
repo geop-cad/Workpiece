@@ -517,6 +517,7 @@ pub(crate) fn place(args: &mut SketchArgs, found: Found) -> Id {
         auto: found.auto,
         section: false,
         axis: None,
+        equation: None,
     };
     args.entities.insert(id, entity);
     id

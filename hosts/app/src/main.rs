@@ -258,6 +258,8 @@ impl App {
             // A file named on the command line is opened.
             None => match std::env::args().nth(1) {
                 Some(path) => {
+                    // (Worked on in its folder, as if started there.)
+                    let path = files::enter_folder_of(&path)?;
                     let parts = files::load(&path, &workpiece_part::Workspace::default())?;
                     let mut model = Model::default();
                     // (Built beside the interface from the start: a part
@@ -545,12 +547,32 @@ impl App {
         Ok(())
     }
 
+    /// Makes the folder of `path` the working directory (if it is
+    /// another), with what is kept there: its materials, its sheet
+    /// templates and properties, the files opened there last. What the
+    /// file is called from there.
+    fn enter_folder_of(&mut self, path: &str) -> anyhow::Result<String> {
+        let before = std::env::current_dir().ok();
+        let path = files::enter_folder_of(path)?;
+        if std::env::current_dir().ok() != before {
+            self.model.workspace.library = files::library()?;
+            let kept = (files::shared()?, files::schema()?);
+            self.model.workspace.shared = kept.0;
+            self.model.workspace.schema = kept.1;
+            self.model.settings.recent = files::settings().recent;
+            self.settings = self.model.settings.clone();
+        }
+        Ok(path)
+    }
+
     /// Does `then`, whatever is not saved.
     fn close(&mut self, then: Then) -> anyhow::Result<()> {
         match then {
             Then::Close => self.model.update(Message::Close)?,
             Then::Open(path) => {
                 self.model.update(Message::Close)?;
+                // A file elsewhere: its folder is worked in from now on.
+                let path = self.enter_folder_of(&path)?;
                 let parts = files::load(&path, &self.model.workspace)?;
                 self.model.update(Message::Load {
                     parts,
@@ -685,14 +707,14 @@ impl eframe::App for App {
                 .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-14.0, -12.0))
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(egui::RichText::new("Building…").color(theme::color::TEXT_WEAK));
-                        stop = ui
-                            .small_button("Stop")
-                            .on_hover_text("Stop this build; the part stays as it was shown")
-                            .clicked();
-                    });
+                    egui::Frame::new()
+                        .fill(theme::color::PANEL)
+                        .stroke(egui::Stroke::new(1.0, theme::color::BORDER))
+                        .corner_radius(theme::RADIUS)
+                        .inner_margin(egui::Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            building_status(ui, &self.model.build_activity(), &mut stop);
+                        });
                 });
         }
         let view = View::new(&self.model);
@@ -792,6 +814,7 @@ impl eframe::App for App {
                         } else {
                             path.clone()
                         });
+                        focus_crumbs(ui, &view.timeline.focus, &mut out);
                     }
                 });
                 // A step that is a workbench of its own (a sketch) shows
@@ -1170,6 +1193,80 @@ fn context_menu(
         out.extend(chosen);
         out.push(Message::ContextMenu(None));
     }
+}
+
+/// Where in the open part the work is, after its name in the top bar:
+/// each placed part focused into, the innermost in the accent; a click
+/// leads back out to it (the first `›`, to the part itself).
+fn focus_crumbs(ui: &mut egui::Ui, focus: &[String], out: &mut Vec<Message>) {
+    if focus.is_empty() {
+        return;
+    }
+    let back = ui
+        .add(egui::Button::new(egui::RichText::new("›").weak()).frame(false))
+        .on_hover_text("Back to the whole part");
+    if back.clicked() {
+        out.push(Message::Focus(Vec::new()));
+    }
+    for n in 1..=focus.len() {
+        if n > 1 {
+            ui.weak("›");
+        }
+        let current = n == focus.len();
+        let text = egui::RichText::new(&focus[n - 1]);
+        let text = if current {
+            text.color(theme::color::ACCENT)
+        } else {
+            text
+        };
+        if ui.add(egui::Button::new(text).frame(false)).clicked() && !current {
+            out.push(Message::Focus(focus[..n].to_vec()));
+        }
+    }
+}
+
+/// What a build is at, with a bar for how far: the part (the one that
+/// told last of those building side by side), its step, and a Stop.
+fn building_status(ui: &mut egui::Ui, activity: &[workpiece_core::Activity], stop: &mut bool) {
+    let weak = |text: String| egui::RichText::new(text).color(theme::color::TEXT_WEAK);
+    ui.horizontal(|ui| {
+        ui.spinner();
+        match activity.last() {
+            None => {
+                ui.label(weak("Building…".to_owned()));
+            }
+            Some(at) => {
+                let part = std::path::Path::new(&at.part)
+                    .file_name()
+                    .map_or_else(|| at.part.clone(), |n| n.to_string_lossy().into_owned());
+                ui.vertical(|ui| {
+                    let others = activity.len() - 1;
+                    let besides = match others {
+                        0 => String::new(),
+                        1 => " (and 1 more part)".to_owned(),
+                        n => format!(" (and {n} more parts)"),
+                    };
+                    ui.label(weak(format!(
+                        "Building {part}: {} ({} of {}){besides}",
+                        at.step,
+                        at.done + 1,
+                        at.of
+                    )));
+                    let share = (at.done as f32 / at.of.max(1) as f32).clamp(0.0, 1.0);
+                    ui.add(
+                        egui::ProgressBar::new(share)
+                            .desired_width(260.0)
+                            .desired_height(6.0)
+                            .fill(theme::color::ACCENT),
+                    );
+                });
+            }
+        }
+        *stop = ui
+            .small_button("Stop")
+            .on_hover_text("Stop this build; the part stays as it was shown")
+            .clicked();
+    });
 }
 
 /// The messages and file actions of key presses.

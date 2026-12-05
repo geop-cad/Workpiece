@@ -120,6 +120,9 @@ pub struct Model {
     /// What the user selected while not editing: a set, in the order
     /// selected.
     pub selection: Vec<Candidate>,
+    /// The step of the timeline under the pointer, by its step path from
+    /// the active part: what it made shows highlighted in the view.
+    pub hover_step: Option<Vec<String>>,
     /// Where the context menu is open, in viewport pixels.
     pub context_menu: Option<[f32; 2]>,
     /// How the model is displayed: cut open, its parts apart.
@@ -981,6 +984,10 @@ impl Model {
                 }
                 false
             }
+            Message::HoverStep(path) => {
+                self.hover_step = path;
+                false
+            }
             Message::Pointer(pointer) => return self.pointer(pointer),
             Message::Camera(movement) => {
                 self.camera(movement);
@@ -1770,6 +1777,17 @@ impl Model {
         self.pending.is_some()
     }
 
+    /// What the running build is at: each part being built, the step it
+    /// is applying and how many of its steps are done, the part that told
+    /// last, last. Empty while nothing builds (or a build has not got to
+    /// a step yet).
+    pub fn build_activity(&self) -> Vec<workpiece_core::Activity> {
+        self.pending
+            .as_ref()
+            .map(|p| p.cancel.activity())
+            .unwrap_or_default()
+    }
+
     /// Shows what a background build made, if one is done; says whether
     /// one is still running (so that whoever draws the model looks
     /// again).
@@ -2239,6 +2257,105 @@ impl Model {
         if let Some(pointed) = self.edit.as_ref().and_then(|e| e.pointed.as_ref()) {
             self.overlay(scene, &pointed.instance, &pointed.source, palette::HOVER);
         }
+        for (instance, source) in self.made_by_hovered_step() {
+            self.overlay(scene, &instance, &source, palette::HOVER);
+        }
+    }
+
+    /// What the step of the timeline under the pointer stands for in the
+    /// view, as references (instance path from the focused part, and
+    /// source): the part it places, all of its bodies (each copy, of a
+    /// pattern); else its sketch, or the bodies it made, or else the
+    /// faces it made. Nothing for a step outside the focused part.
+    pub(crate) fn made_by_hovered_step(&self) -> Vec<(Vec<String>, Source)> {
+        use workpiece_core::world::topo::EntityId;
+        const MOST: usize = 400;
+        let Some(path) = &self.hover_step else {
+            return Vec::new();
+        };
+        let Some(rel) = path.strip_prefix(self.focus.as_slice()) else {
+            return Vec::new();
+        };
+        let Some((step, through)) = rel.split_last() else {
+            return Vec::new();
+        };
+        // A placed part is called after the step that places it; the
+        // copies of a pattern, after it with "/k".
+        let named = |id: &str, name: &str| {
+            name == id || name.strip_prefix(id).is_some_and(|r| r.starts_with('/'))
+        };
+        // The worlds of the instances `through` leads to, with their
+        // instance paths.
+        let mut worlds: Vec<(Vec<String>, std::sync::Arc<World>)> =
+            vec![(Vec::new(), self.viewport.shown.world.clone())];
+        for id in through {
+            worlds = worlds
+                .into_iter()
+                .flat_map(|(at, world)| {
+                    world
+                        .instances
+                        .iter()
+                        .filter(|(name, _)| named(id, name))
+                        .map(|(name, placed)| {
+                            let mut at = at.clone();
+                            at.push(name.clone());
+                            (at, placed.world.clone())
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+        }
+        let mut out = Vec::new();
+        for (at, world) in worlds {
+            // The part it places: its bodies.
+            let placed: Vec<_> = world
+                .instances
+                .iter()
+                .filter(|(name, _)| named(step, name))
+                .collect();
+            for (name, instance) in placed {
+                let mut inner = at.clone();
+                inner.push(name.clone());
+                let bodies = instance
+                    .world
+                    .topo
+                    .names()
+                    .iter()
+                    .filter(|(_, id)| matches!(id, EntityId::Body(_)))
+                    .map(|(n, _)| n.to_owned());
+                out.extend(
+                    bodies
+                        .take(MOST)
+                        .map(|n| (inner.clone(), Source::Topology(n))),
+                );
+            }
+            if world.profiles.contains_key(step) {
+                out.push((at.clone(), Source::Profile(step.clone())));
+            }
+            let names = world.topo.names();
+            let of_kind = |body: bool| {
+                let exact = names.id_of(step).map(|id| (step.as_str(), id));
+                let prefix = format!("{step}/");
+                exact
+                    .into_iter()
+                    .chain(names.with_prefix(&prefix).collect::<Vec<_>>())
+                    .filter(|(_, id)| match body {
+                        true => matches!(id, EntityId::Body(_)),
+                        false => matches!(id, EntityId::Face(_)),
+                    })
+                    .map(|(n, _)| n.to_owned())
+                    .take(MOST)
+                    .collect::<Vec<_>>()
+            };
+            let bodies = of_kind(true);
+            let made = if bodies.is_empty() {
+                of_kind(false)
+            } else {
+                bodies
+            };
+            out.extend(made.into_iter().map(|n| (at.clone(), Source::Topology(n))));
+        }
+        out
     }
 
     /// Draws `source` of the instance at `instance` (names from the

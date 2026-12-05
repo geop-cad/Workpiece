@@ -27,14 +27,23 @@ struct State {
     /// A selected step that was clicked again, and when: renamed if no
     /// second click makes a double click of it.
     clicked: Option<(Vec<String>, f64)>,
+    /// The step under the pointer, as the model was told last; and as
+    /// this frame finds it.
+    hovered: Option<Vec<String>>,
+    hovered_now: Option<Vec<String>>,
+    /// The step marked as what the view's selection comes from, that the
+    /// list was scrolled to last.
+    scrolled_to: Option<Vec<String>>,
 }
 
 /// Draws the timeline.
 pub fn show(ui: &mut egui::Ui, timeline: &Timeline, out: &mut Vec<Message>) {
-    let Some(part) = &timeline.part else {
+    // (The part's name and the focus within it show in the window's top
+    // bar.)
+    if timeline.part.is_none() {
         ui.weak("No part open");
         return;
-    };
+    }
     let memory = ui.id().with("timeline state");
     let mut state: State = ui.data(|d| d.get_temp(memory)).unwrap_or_default();
     if let Some((path, at)) = &state.clicked {
@@ -48,43 +57,25 @@ pub fn show(ui: &mut egui::Ui, timeline: &Timeline, out: &mut Vec<Message>) {
             ui.ctx().request_repaint();
         }
     }
-    // The focus as breadcrumbs: each leads back out.
-    ui.horizontal_wrapped(|ui| {
-        let mut crumb = |ui: &mut egui::Ui, label: &str, path: Vec<String>, current: bool| {
-            let text = egui::RichText::new(label).strong();
-            let text = if current {
-                text.color(color::ACCENT)
-            } else {
-                text
-            };
-            if ui.add(egui::Button::new(text).frame(false)).clicked() && !current {
-                out.push(Message::Focus(path));
-            }
-        };
-        crumb(ui, part, Vec::new(), timeline.focus.is_empty());
-        for n in 1..=timeline.focus.len() {
-            ui.weak("›");
-            let current = n == timeline.focus.len();
-            crumb(
-                ui,
-                &timeline.focus[n - 1],
-                timeline.focus[..n].to_vec(),
-                current,
-            );
-        }
-    });
-    ui.separator();
-
     let mut focus_rows: Vec<egui::Rect> = Vec::new();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
+            state.hovered_now = None;
             rows(ui, &timeline.steps, 0, out, &mut focus_rows, &mut state);
             if let Some(scrubber) = timeline.scrubber {
                 scrub_bar(ui, scrubber.at, scrubber.of, &focus_rows, out);
             }
         });
+    // The step under the pointer shows what it made in the view.
+    if state.hovered_now != state.hovered {
+        state.hovered = state.hovered_now.clone();
+        out.push(Message::HoverStep(state.hovered.clone()));
+        // (What the view highlights changes with it: draw it now, not at
+        // the next event.)
+        ui.ctx().request_repaint();
+    }
     ui.data_mut(|d| d.insert_temp(memory, state));
 }
 
@@ -185,6 +176,24 @@ fn row(
         );
     } else if over {
         painter.rect_filled(rect, 5.0, color::HOVER);
+    } else if step.lit {
+        painter.rect_filled(rect, 5.0, color::ACCENT.gamma_multiply(0.08));
+    }
+    // What the view's selection comes from: a bar at its left, and the
+    // list scrolled to it when that changes.
+    if step.lit {
+        let bar = egui::Rect::from_min_size(
+            rect.left_top() + egui::vec2(0.0, 4.0),
+            egui::vec2(3.0, rect.height() - 8.0),
+        );
+        painter.rect_filled(bar, 1.5, color::ACCENT);
+        if state.scrolled_to.as_ref() != Some(&step.path) {
+            state.scrolled_to = Some(step.path.clone());
+            response.scroll_to_me(None);
+        }
+    }
+    if over {
+        state.hovered_now = Some(step.path.clone());
     }
     let dim = |c: egui::Color32| {
         if step.rolled_back {

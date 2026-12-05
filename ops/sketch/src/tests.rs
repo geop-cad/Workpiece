@@ -2839,3 +2839,67 @@ fn what_is_selected_is_drawn_wider_on_a_band() {
         .expect("the hovered line");
     assert!(hovered.2 > other_width && hovered.2 < line_width);
 }
+
+#[test]
+fn a_curve_from_formulas_is_placed_by_a_click_and_made_again_as_they_change() {
+    // The default: an ellipse 20 by 10 about where it is clicked, closed
+    // on one point, one area of π·20·10.
+    let mut b = Bench::new();
+    b.tool(Tool::Equation);
+    b.click(5.0, 3.0);
+    let (&id, entity) = b
+        .args
+        .entities
+        .iter()
+        .find(|(_, e)| e.equation.is_some())
+        .expect("the curve");
+    let Shape::Spline { control, .. } = &entity.shape else {
+        panic!("a spline");
+    };
+    assert_eq!(control.first(), control.last(), "closed on one point");
+    assert!(control.iter().all(|p| b.args.points[p].fixed));
+    let profile = crate::profile::profile(&b.args, workpiece_core::world::DatumPlane::xy());
+    assert_eq!(profile.regions.len(), 1);
+    let ellipse = 200.0 * std::f64::consts::PI;
+    assert!(
+        (profile.regions[0].area - ellipse).abs() < 0.5,
+        "{}",
+        profile.regions[0].area
+    );
+    let edge = &profile.edges[0];
+    for k in 0..40 {
+        let on = edge
+            .curve
+            .point_at(edge.t0 + (edge.t1 - edge.t0) * f64::from(k) / 40.0)
+            - Point2::new(5.0, 3.0);
+        let off = (on.x / 20.0).powi(2) + (on.y / 10.0).powi(2) - 1.0;
+        assert!(off.abs() < 1e-3, "{on} is {off} off");
+    }
+    // Made a parabola, open: the old control points go, the new ones
+    // are as many as it takes.
+    let before = b.args.points.len();
+    let open = crate::Equation {
+        x: "t".into(),
+        y: "t ^ 2 / 10".into(),
+        from: -10.0,
+        to: 10.0,
+        points: 21,
+        at: Point2::ZERO,
+    };
+    b.args.set_equation(id, open).expect("a parabola");
+    let Shape::Spline { control, .. } = &b.args.entities[&id].shape else {
+        panic!("a spline");
+    };
+    assert_ne!(control.first(), control.last());
+    assert!(b.args.points.len() < before);
+    let start = b.args.points[&control[0]].at;
+    assert!(start.abs_diff_eq(Point2::new(-10.0, 10.0), 1e-9), "{start}");
+    // What makes no curve is refused, and leaves it as it was.
+    let kept = b.args.clone();
+    let broken = crate::Equation {
+        x: "radius".into(),
+        ..Default::default()
+    };
+    assert!(b.args.set_equation(id, broken).is_err());
+    assert_eq!(b.args, kept);
+}

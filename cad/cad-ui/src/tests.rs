@@ -5156,3 +5156,71 @@ fn an_assemblys_section_cuts_the_part_edited_in_it() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn the_timeline_marks_what_the_selection_comes_from_and_its_hovered_step_shows()
+-> anyhow::Result<()> {
+    // `bolt` places `nut`, which is a box.
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([
+        (
+            "bolt".into(),
+            Part::new(vec![frame("f", 0.0), place("nut1", "nut")]).placing("nut1", &along(5.0)),
+        ),
+        (
+            "nut".into(),
+            Part {
+                program: block("box", "origin", [1.0; 3]),
+                ..Default::default()
+            },
+        ),
+    ]))));
+    m.update(Message::Open("bolt".into()))?;
+    m.selection = vec![Candidate::Reference {
+        instance: vec!["nut1".into()],
+        source: Source::Topology(side("box", "top")),
+    }];
+    // Collapsed: the step that places the nut.
+    let lit = |m: &Model| {
+        fn walk(steps: &[ProgramStep], out: &mut Vec<Vec<String>>) {
+            for s in steps {
+                if s.lit {
+                    out.push(s.path.clone());
+                }
+                walk(s.children.as_deref().unwrap_or_default(), out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&View::new(m).timeline.steps, &mut out);
+        out
+    };
+    assert_eq!(lit(&m), [vec!["nut1".to_owned()]]);
+    // Expanded: the nut's step that made the face.
+    m.update(Message::Toggle(vec!["nut1".into()]))?;
+    assert_eq!(lit(&m), [vec!["nut1".to_owned(), "box".to_owned()]]);
+
+    // Pointing at the step that places the nut shows its body; at the
+    // frame, nothing of the parts; at the nut's own box (focused in it),
+    // the box.
+    m.update(Message::HoverStep(Some(vec!["nut1".into()])))?;
+    let shown = m.made_by_hovered_step();
+    assert!(!shown.is_empty());
+    assert!(
+        shown
+            .iter()
+            .all(|(instance, _)| instance == &["nut1".to_owned()])
+    );
+    m.update(Message::HoverStep(Some(vec!["f".into()])))?;
+    assert!(m.made_by_hovered_step().is_empty());
+    m.update(Message::Focus(vec!["nut1".into()]))?;
+    m.update(Message::HoverStep(Some(vec!["nut1".into(), "box".into()])))?;
+    let shown = m.made_by_hovered_step();
+    assert!(!shown.is_empty());
+    assert!(
+        shown
+            .iter()
+            .all(|(instance, s)| instance.is_empty() && s.made_by("box"))
+    );
+    m.update(Message::HoverStep(None))?;
+    assert!(m.made_by_hovered_step().is_empty());
+    Ok(())
+}

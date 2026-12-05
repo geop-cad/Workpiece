@@ -35,6 +35,10 @@ pub struct ProgramStep {
     pub editing: bool,
     /// Whether it is the step selected.
     pub selected: bool,
+    /// Whether what is selected in the view comes from it: it made it,
+    /// or — collapsed — it places the part that has it. (Expanded, the
+    /// step inside that made it is marked instead.)
+    pub lit: bool,
     /// Whether it is in the focused part's program (where the scrubber
     /// runs).
     pub in_focus: bool,
@@ -89,7 +93,50 @@ struct Tree<'a> {
     cut: usize,
 }
 
+/// Whether `name` is what the step `id` names: the step's own id, or
+/// one of what it made (`id/…`) — a placed part's instance, a copy of a
+/// pattern, a face.
+fn named_by(id: &str, name: &str) -> bool {
+    name.strip_prefix(id)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 impl Tree<'_> {
+    /// Whether what is selected in the view comes from `op`, the step
+    /// after `prefix` (see [`ProgramStep::lit`]).
+    fn lit(&self, op: &AnyOperation, prefix: &[String], expanded: bool) -> bool {
+        self.model.selection.iter().any(|candidate| {
+            let crate::Candidate::Reference { instance, source } = candidate else {
+                return false;
+            };
+            // From the active part: the focus, then the instances down
+            // to the world that has it (each named after the step that
+            // places it).
+            let chain: Vec<&str> = self
+                .model
+                .focus
+                .iter()
+                .map(String::as_str)
+                .chain(instance.iter().map(String::as_str))
+                .collect();
+            let depth = prefix.len();
+            if depth > chain.len()
+                || !prefix
+                    .iter()
+                    .zip(&chain)
+                    .all(|(step, name)| named_by(step, name))
+            {
+                return false;
+            }
+            match chain.get(depth) {
+                // It places the part that has it: marked while collapsed.
+                Some(name) => !expanded && named_by(op.id(), name),
+                // It is in this program: the step that made it.
+                None => named_by(op.id(), source.name()),
+            }
+        })
+    }
+
     fn steps(&self, part: &Part, prefix: &[String]) -> Vec<ProgramStep> {
         let in_focus = prefix == self.model.focus.as_slice();
         part.program
@@ -123,6 +170,7 @@ impl Tree<'_> {
                     expanded,
                     editing: self.model.editing() == path,
                     selected: self.model.step.as_ref() == Some(&path),
+                    lit: self.lit(op, prefix, expanded),
                     in_focus,
                     focused: !self.model.focus.is_empty() && self.model.focus == path,
                     rolled_back: in_focus && index >= self.cut,
