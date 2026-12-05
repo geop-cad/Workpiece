@@ -2803,7 +2803,7 @@ fn blended_as(
                     chord(&mut work, c, sections[end], pcurve, &|work, steps| {
                         let new = |step: &&Use| matches!(step.walk, Walk::Edge { edge, .. } if grown.contains(&edge));
                         Some(
-                            !steps.iter().any(|step| new(step))
+                            !steps.iter().any(new)
                                 && steps.iter().any(|step| {
                                     let (a, b) = work.ends(step);
                                     a == v || b == v
