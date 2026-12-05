@@ -380,6 +380,40 @@ fn part(work: &mut Solid, e: usize, at: f64, vertex: usize) -> usize {
     made
 }
 
+/// Brings the vertex `vertex` onto the border of `face`, where it lies
+/// on it (to within `held`): the edge it lies on is parted there — or,
+/// where that is at a vertex of the border, that vertex is the one,
+/// and is handed back instead. `None` if it is not on the border, or
+/// on more of it than one place.
+fn lands(work: &mut Solid, face: usize, vertex: usize, held: f64) -> Option<usize> {
+    let point = work.vertices[vertex].point;
+    let mut hits: Vec<(usize, f64)> = Vec::new();
+    for step in work.faces[face].loops.iter().flatten() {
+        let Walk::Edge { edge: e, .. } = step.walk else {
+            return None;
+        };
+        let it = &work.edges[e];
+        if it.ends.contains(&vertex) {
+            return Some(vertex);
+        }
+        let at = workpiece_boolean::geometry::on_curve(&it.curve, it.range, point, held);
+        hits.extend(at.into_iter().map(|at| (e, at)));
+    }
+    let near = |v: usize| work.vertices[v].point.distance(point) <= held;
+    let at_vertex = hits
+        .iter()
+        .flat_map(|(e, _)| work.edges[*e].ends)
+        .find(|v| near(*v));
+    match (at_vertex, &hits[..]) {
+        (Some(there), _) => Some(there),
+        (None, &[(e, at)]) => {
+            part(work, e, at, vertex);
+            Some(vertex)
+        }
+        _ => None,
+    }
+}
+
 /// Lays the edge `chord` (with its line `pcurve` in the face's (u, v))
 /// into the border of `face`, between the two vertices it ends at: of
 /// the two stretches of the border between them, the one the blend
@@ -1045,7 +1079,16 @@ fn blended_as(
                     && !cornered[end]
                     && !mitred[end]
                     && ending(rolled.vertices[end]).len() == 1;
-                if !stays && !plain && on != rolled.faces[j] {
+                // (Or where another blend runs on from this one, on
+                // one of that one's faces.)
+                let joins = match &ending(rolled.vertices[end])[..] {
+                    &[a, b] if !closed && !cornered[end] && !mitred[end] => {
+                        let other = if a == k { b } else { a };
+                        found[other].1.faces.contains(&on)
+                    }
+                    _ => false,
+                };
+                if !stays && !plain && !joins && on != rolled.faces[j] {
                     return None;
                 }
             }
@@ -1684,6 +1727,7 @@ fn blended_as(
                     continue;
                 }
                 if joined[end] {
+                    parted[end] = true;
                     // (Made by the blend it runs on into: the same
                     // section, if it is.)
                     let (_, made, at) = &joints[&v];
@@ -1707,31 +1751,37 @@ fn blended_as(
                         other
                     };
                     let theirs = found[other].1.faces;
-                    let mut used = Vec::new();
+                    let on = station.faces(rolled);
+                    // (The faces the other one's rails are on, where
+                    // it starts from here.)
+                    let it = &found[other].1;
+                    let their_end = if it.vertices[0] == v {
+                        it.range.0
+                    } else {
+                        it.range.1
+                    };
+                    let theirs_on = it.station(their_end, None).ok()?.faces(it);
                     for (j, &own) in rolled.faces.iter().enumerate() {
-                        let between: Vec<usize> = others
-                            .iter()
-                            .copied()
-                            .filter(|&e| {
-                                let faces = beside(&work, e);
-                                faces.len() == 2
-                                    && faces.contains(&own)
-                                    && faces.iter().all(|f| *f == own || theirs.contains(f))
-                                    && (faces[0] != faces[1] || theirs.contains(&own))
-                            })
-                            .collect();
-                        match between[..] {
-                            [] if theirs.contains(&own) => {}
-                            [e] if !used.contains(&e) => {
-                                shorten(&mut work, e, v, corners[end][j], (station.rails[j], tol))?;
-                                used.push(e);
-                            }
-                            _ => return None,
+                        // (A rail that is on a face of the other's — or
+                        // the other's rail on the face it is on — has
+                        // nothing between to end on: the two go on into
+                        // each other within a face.)
+                        if theirs.contains(&own)
+                            || theirs.contains(&on[j])
+                            || theirs_on.contains(&on[j])
+                        {
+                            continue;
+                        }
+                        // (Wherever on that face's border the rail
+                        // ends: the edge between the two faces, or one
+                        // past it.)
+                        let there = lands(&mut work, own, corners[end][j], tol * 16.0)?;
+                        if there != corners[end][j] {
+                            dead_vertices.push(corners[end][j]);
+                            corners[end][j] = there;
                         }
                     }
-                    if used.len() != others.len() {
-                        return None;
-                    }
+                    parted[end] = true;
                     let section = section_at(station)?;
                     let middle = section.point_at(0.5);
                     work.edges.push(Edge {
@@ -1807,32 +1857,10 @@ fn blended_as(
                     };
                     let held = tol.max(strays * 4.0) * 16.0;
                     for corner in &mut corners[end] {
-                        let point = work.vertices[*corner].point;
-                        let mut hits: Vec<(usize, f64)> = Vec::new();
-                        for step in work.faces[c].loops.iter().flatten() {
-                            let Walk::Edge { edge: e, .. } = step.walk else {
-                                return None;
-                            };
-                            let it = &work.edges[e];
-                            let at = workpiece_boolean::geometry::on_curve(
-                                &it.curve, it.range, point, held,
-                            );
-                            hits.extend(at.into_iter().map(|at| (e, at)));
-                        }
-                        let near = |v: usize| work.vertices[v].point.distance(point) <= held;
-                        let at_vertex = hits
-                            .iter()
-                            .flat_map(|(e, _)| work.edges[*e].ends)
-                            .find(|v| near(*v));
-                        match (at_vertex, &hits[..]) {
-                            (Some(there), _) => {
-                                dead_vertices.push(*corner);
-                                *corner = there;
-                            }
-                            (None, &[(e, at)]) => {
-                                part(&mut work, e, at, *corner);
-                            }
-                            _ => return None,
+                        let there = lands(&mut work, c, *corner, held)?;
+                        if there != *corner {
+                            dead_vertices.push(*corner);
+                            *corner = there;
                         }
                     }
                     work.edges.push(Edge {
@@ -2056,12 +2084,27 @@ fn blended_as(
             }
             // The faces the rail is on, along it.
             const PLACES: usize = 32;
-            let place = |i: usize| a + (b - a) * (i as f64 + 0.5) / PLACES as f64;
+            // (Evenly along it, and hard by its two ends: it may be on
+            // another face for a short way there only.)
+            let place = |i: usize| match i {
+                0 => a + (b - a) * 1e-6,
+                i if i > PLACES => b - (b - a) * 1e-6,
+                i => a + (b - a) * (i as f64 - 0.5) / PLACES as f64,
+            };
             let on_at = |t: f64| rolled.station(t, None).ok().map(|s| s.faces(rolled)[j]);
             let on: Vec<Option<usize>> = if whole_faces[j].is_some() {
                 Vec::new()
             } else {
-                (0..PLACES).map(|i| on_at(place(i))).collect()
+                let mut on: Vec<Option<usize>> = (0..PLACES + 2).map(|i| on_at(place(i))).collect();
+                // (No blend to be had that close to an end, where a
+                // round fades out: as beside it.)
+                if on[0].is_none() {
+                    on[0] = on[1];
+                }
+                if on[PLACES + 1].is_none() {
+                    on[PLACES + 1] = on[PLACES];
+                }
+                on
             };
             if on.iter().any(|at| *at != Some(f))
                 || ((parted != [false; 2] || walked.is_none()) && !on.is_empty())
@@ -2094,6 +2137,46 @@ fn blended_as(
                     (from, now) = (over, next);
                 }
                 pieces.push((now, from, b));
+                // (Where the ball goes from one face to the next is told
+                // only roughly: the rail goes over where it comes
+                // nearest the edge between the two, close by.)
+                let wide = (b - a) / PLACES as f64;
+                for i in 0..pieces.len() - 1 {
+                    let (one, next, over) = (pieces[i].0, pieces[i + 1].0, pieces[i].2);
+                    let far = |t: f64| -> f64 {
+                        let p = whole.point_at(t);
+                        let mut least = f64::INFINITY;
+                        for e in 0..work.edges.len() {
+                            let faces = beside(&work, e);
+                            if !(faces.contains(&one) && faces.contains(&next)) {
+                                continue;
+                            }
+                            let it = &work.edges[e];
+                            let hits = workpiece_boolean::geometry::on_curve(
+                                &it.curve,
+                                it.range,
+                                p,
+                                size * 1e-2,
+                            );
+                            for hit in hits {
+                                least = least.min(it.point(hit).distance(p));
+                            }
+                        }
+                        least
+                    };
+                    let (mut lo, mut hi) = ((over - wide).max(a), (over + wide).min(b));
+                    for _ in 0..80 {
+                        let (x, y) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                        if far(x) <= far(y) {
+                            hi = y;
+                        } else {
+                            lo = x;
+                        }
+                    }
+                    let over = (lo + hi) / 2.0;
+                    pieces[i].2 = over;
+                    pieces[i + 1].1 = over;
+                }
                 let mut at = vec![corners[0][j]];
                 for pair in pieces.windows(2) {
                     let point = whole.point_at(pair[0].2);
@@ -2145,8 +2228,12 @@ fn blended_as(
                         (station.faces(rolled)[j] == face).then(|| (t, station.uv()[j]))
                     };
                     let seeds = [seed(0.25)?, seed(0.5)?, seed(0.75)?];
-                    let (pcurve, strays) =
-                        in_face(&work.faces[face], &curve, (from, to), seeds, tol)?;
+                    // (As closely as the face holds it — or as the blend's
+                    // tool is made, which is as closely as the rail is
+                    // known where the ball has rolled over an edge.)
+                    let laid =
+                        |within: f64| in_face(&work.faces[face], &curve, (from, to), seeds, within);
+                    let (pcurve, strays) = laid(tol).or_else(|| laid(size * 1e-7 / 16.0))?;
                     work.edges.push(Edge {
                         curve,
                         range: (from, to),
