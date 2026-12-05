@@ -2304,51 +2304,6 @@ pub fn full_round(
     blend_solid(solid, id, &all, &round(radius), true)
 }
 
-/// `body` and a blend's `tool` combined by `op`.
-///
-/// A blend's tool touches the faces it rounds along its rails, and its
-/// sides and ends meet them there at whatever angle its sections leave
-/// them: where two solids touch like that, they are told apart only as
-/// closely as the tool was made to follow the body — which it does not
-/// say of itself (its tolerances are what its sections were fitted to,
-/// not how far its sides stray from the faces they start on). So where
-/// they cannot be combined as they are written, they are taken a few
-/// times coarser: the one place that is done. A boolean itself takes
-/// solids as they are written, and refuses what it cannot tell.
-///
-/// This goes when a blend's face is put into the body in place (the
-/// faces beside it trimmed at its rails) instead of being cut out of it
-/// or added to it by a tool.
-fn combine_tool(op: Op, body: &Solid, tool: &Solid) -> anyhow::Result<Solid> {
-    let refused = match combine(op, body, tool) {
-        Ok(made) => return Ok(made.solid),
-        Err(why) => why,
-    };
-    let widened = |solid: &Solid, by: f64| {
-        let mut solid = solid.clone();
-        for v in &mut solid.vertices {
-            v.tolerance *= by;
-        }
-        for e in &mut solid.edges {
-            e.tolerance *= by;
-        }
-        for f in &mut solid.faces {
-            f.tolerance *= by;
-        }
-        solid
-    };
-    for by in [4.0, 16.0, 64.0] {
-        if let Ok(made) = combine(op, &widened(body, by), &widened(tool, by)) {
-            let mut solid = widened(&made.solid, 1.0 / by);
-            solid.settle();
-            if solid.crowded().is_none() {
-                return Ok(solid);
-            }
-        }
-    }
-    Err(refused.into())
-}
-
 /// As [`blend_with`], of blends already found: each with the edge it
 /// runs along and the blend halfway along it.
 #[allow(clippy::too_many_arguments)]
@@ -2889,7 +2844,10 @@ fn blend_found(
                     }
                 }
                 let op = if convex { Op::Cut } else { Op::Union };
-                let made = combine_tool(op, &body, &tool)
+                // (As they are written: a boolean takes solids at their
+                // tolerances, and refuses what it cannot tell.)
+                let made = combine(op, &body, &tool)
+                    .map(|made| made.solid)
                     .with_context(|| format!("blending {}", called(edge)))?;
                 // Only the tool's round shows (and its ends): where a side
                 // of it does, it stands out of the body — its rail runs off
