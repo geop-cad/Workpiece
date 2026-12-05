@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rounds whose radius is given at places along the edge (`workpiece_shape::blend_varying`), growing evenly between them.
 - Rounds of two distances (the Fillet tool's "Distances: Two"): an elliptic section across the edge.
 - Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
+- Recipes and the Python layer draw ellipses: a sketch's `ellipses` (`s.ellipse(centre, major, minor, along=)`), placed by their numbers, as the app's ellipse tool draws them (a wave generator's cam).
+- The bearing catalogue has the thin-section 618 series, 61804 to 61810 (ISO 15).
+- `cargo run --release -p workpiece-part --example interference -- folder assembly.wpc` says which placed parts of an assembly overlap, by how much, and which only touch.
 
 ### Removed
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).

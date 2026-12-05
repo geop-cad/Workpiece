@@ -486,7 +486,7 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     }
     // Ellipses: about a centre, `major` along the direction `along` (u
     // unless said) and `minor` across it; a closed rational spline, as the
-    // app's ellipse tool draws one.
+    // app's ellipse tool draws one, at the centre's place as given.
     for (name, e) in object("ellipses") {
         let center = point(&points, &e["center"])?;
         let c = args.at(center);
@@ -501,7 +501,12 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         let (hull, weights, knots) =
             workpiece_ops_sketch::ellipse(c, c + along * major, c + along.perp() * minor)
                 .with_context(|| format!("ellipse {name:?} has no size"))?;
+        // Placed by its numbers: its control points are fixed (the solver
+        // has no constraint that keeps an ellipse an ellipse).
         let mut control: Vec<u32> = hull[..8].iter().map(|at| args.add_point(*at)).collect();
+        for id in &control {
+            args.points.get_mut(id).expect("just added").fixed = true;
+        }
         control.push(control[0]);
         let made = args.add(Shape::Spline {
             control,

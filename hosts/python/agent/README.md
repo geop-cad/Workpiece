@@ -30,7 +30,7 @@ p.expect(original(views=[("front","Front"), ("iso","Pictorial")], numbers=[92, "
 **Sketch** (`s = p.sketch("XY"|"YZ"|"ZX"|datum(id)|topo(face), id=, show_in=, on_drawing=)`;
 u,v = x,y on XY; y,z on YZ; z,x on ZX; coordinates are only a starting guess)
 - geometry: `s.point(u,v,name)`, `s.line(a,b,name)`, `s.arc(centre,start,end,name,cw=)`,
-  `s.circle(centre,r,name)`, `s.rect(prefix,u,v,w,h)`, `s.slot(...)`, `s.polygon(...)`,
+  `s.circle(centre,r,name)`, `s.ellipse(centre,major,minor,name,along=(1,0))` (fixed by its numbers), `s.rect(prefix,u,v,w,h)`, `s.slot(...)`, `s.polygon(...)`,
   `s.dot(u,v)` (a hole's place), `s.construction(*curves)`, `s.project(name, edge)`,
   `s.rotation_axis(point, towards)` (a centre line without end); `s.origin`, `"u"`, `"v"`
 - constraints: `coincident point_on horizontal vertical parallel perpendicular collinear tangent equal

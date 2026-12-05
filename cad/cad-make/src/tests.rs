@@ -135,3 +135,44 @@ fn make_and_report_say_the_same_of_one_part() {
     assert!(command(&["frobnicate".to_owned()], &|_| ()).is_err());
     std::fs::remove_dir_all(&folder).ok();
 }
+
+#[test]
+fn a_sketch_says_an_ellipse_by_its_centre_and_semi_axes() {
+    // An ellipse turned 30° from u, extruded: a cylinder of area pi a b.
+    let folder =
+        std::env::temp_dir().join(format!("workpiece_make_ellipse_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let at = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let turned = [0.75f64.sqrt(), 0.5]; // 30° from u
+    let recipe = json!({ "steps": [
+        { "sketch": { "id": "s", "plane": "XY", "points": { "c": [5.0, 2.0] }, "fixed": ["c"],
+            "ellipses": { "e": { "center": "c", "major": 12.0, "minor": 7.0, "along": turned } } } },
+        { "op": "Extrude", "id": "cam", "args": { "sketch": { "Profile": "s" }, "distance": 4.0, "combine": "NewBody" } },
+    ] });
+    files::write(&at("recipe.json"), recipe.to_string()).unwrap();
+    let args: Vec<String> = [
+        "make",
+        &at("recipe.json"),
+        "-o",
+        &at("cam.wpc"),
+        "--report",
+        &at("r.json"),
+    ]
+    .iter()
+    .map(|a| a.to_string())
+    .collect();
+    command(&args, &|_| ()).unwrap();
+    let report: Value =
+        serde_json::from_str(&files::read_to_string(&at("r.json")).unwrap()).unwrap();
+    assert_eq!(report["failed_steps"], 0);
+    let volume = report["bodies"][0]["volume"].as_f64().unwrap();
+    let exact = std::f64::consts::PI * 12.0 * 7.0 * 4.0;
+    assert!(
+        (volume - exact).abs() < 1e-6 * exact,
+        "{volume} against {exact}"
+    );
+    // Placed by its numbers: nothing of it is left free.
+    let sketch = &report["steps"][0]["sketch"];
+    assert_eq!(sketch["degrees_of_freedom"], 0, "{sketch}");
+    std::fs::remove_dir_all(&folder).ok();
+}

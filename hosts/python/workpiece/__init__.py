@@ -519,8 +519,8 @@ class Sketch:
     def ellipse(self, center: str, major: float, minor: float, name: str | None = None,
                 along=(1.0, 0.0)) -> str:
         """A closed ellipse about the point `center`: semi-axis `major` along the direction
-        `along` (u unless said), `minor` across it. Its control points are placed, not
-        constrained: constrain or fix `center` to hold it."""
+        `along` (u unless said), `minor` across it. It is placed by these numbers where `center`
+        is given (its control points are fixed): put it about a fixed point or the origin."""
         name = self._name(name, "e")
         self._ellipses[name] = {"center": center, "major": float(major), "minor": float(minor),
                                 "along": [float(along[0]), float(along[1])]}
