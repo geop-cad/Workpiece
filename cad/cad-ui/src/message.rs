@@ -213,8 +213,14 @@ pub enum Message {
     Undo,
     /// Redo the last undone change.
     Redo,
-    /// The user finished one edit (a drag, a field): the next edit of the
-    /// same operation is its own undo step.
+    /// A change that continues the one before it, if that was of the
+    /// same thing: a value while it is typed or dragged in a field. Such
+    /// changes are one step to undo, until [`Message::EndEdit`]. Every
+    /// change not sent so is an undo step of its own.
+    Continuing(Box<Message>),
+    /// The user finished a continuous change (a value dragged or typed
+    /// in a field, see [`Message::Continuing`]): the next one is its
+    /// own undo step.
     EndEdit,
     /// Open the step at this step path for editing, focusing the part it
     /// is in.

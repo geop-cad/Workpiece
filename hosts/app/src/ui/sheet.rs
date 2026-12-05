@@ -259,8 +259,8 @@ fn grip_of(pick: &SheetPick, shown: &SheetShown) -> Option<Grip> {
 
 /// The message that makes `sheet` the shown sheet.
 fn set(shown: &SheetShown, sheet: Sheet, settled: bool) -> Message {
-    let set = shown.set(sheet);
-    // (A drag that goes on is one change.)
+    // (A drag that goes on is one change, ended where it settles.)
+    let set = Message::Continuing(Box::new(shown.set(sheet)));
     match settled {
         true => Message::Batch(vec![set, Message::EndEdit]),
         false => set,
@@ -1228,9 +1228,13 @@ impl SheetPanel {
                 view,
             };
             if let Some(message) = (hand.on_event)(event) {
-                out.push(message);
-                if !matches!(kind, CanvasEventKind::Hover | CanvasEventKind::Drag) {
-                    out.push(Message::EndEdit);
+                // (A drag is one change, ended where the button goes up.)
+                match kind {
+                    CanvasEventKind::Drag => out.push(Message::Continuing(Box::new(message))),
+                    CanvasEventKind::Release => {
+                        out.extend([Message::Continuing(Box::new(message)), Message::EndEdit]);
+                    }
+                    _ => out.push(message),
                 }
             }
         };
@@ -1310,7 +1314,7 @@ impl SheetPanel {
             });
         if entered {
             match input.enter(text) {
-                Ok(message) => out.extend([message, Message::EndEdit]),
+                Ok(message) => out.push(message),
                 Err(why) => *error = Some(why),
             }
         }

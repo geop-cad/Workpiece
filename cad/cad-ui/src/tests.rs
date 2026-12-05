@@ -183,13 +183,13 @@ fn adding_opens_the_dialog_and_cancelling_removes_the_step() -> anyhow::Result<(
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
     add_box(&mut m)?;
-    assert_eq!(m.editing, ["box1"]);
+    assert_eq!(m.editing(), ["box1"]);
     let dialog = View::new(&m)
         .edit_dialog
         .ok_or_else(|| anyhow::anyhow!("no dialog"))?;
     assert_eq!(dialog.title, "box1");
     m.update(Message::CancelEdit)?;
-    assert!(m.editing.is_empty());
+    assert!(m.editing().is_empty());
     // (The sketch, done before, stays.)
     assert_eq!(program(&m, "bolt"), ["box1-sketch"]);
     assert!(!m.can_redo(), "a cancelled edit cannot be redone");
@@ -231,7 +231,7 @@ fn a_part_made_by_a_script_replaces_the_open_one_as_one_undo_step() -> anyhow::R
 }
 
 #[test]
-fn edits_of_one_step_are_one_undo_step_until_ended() -> anyhow::Result<()> {
+fn edits_that_continue_are_one_undo_step_and_others_each_their_own() -> anyhow::Result<()> {
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
     click(&mut m, "Frame")?;
@@ -254,16 +254,28 @@ fn edits_of_one_step_are_one_undo_step_until_ended() -> anyhow::Result<()> {
         pose.set_position(Axis::X, v)
             .ok_or_else(|| anyhow::anyhow!("no edit"))
     };
+    // A value dragged or typed is many edits that continue one another:
+    // one undo step, until the drag ends.
     for v in 1..=3 {
         let message = set_x(&m, f64::from(v))?;
-        m.update(message)?;
+        m.update(Message::Continuing(Box::new(message)))?;
     }
     m.update(Message::EndEdit)?;
     let message = set_x(&m, 9.0)?;
-    m.update(message)?;
+    m.update(Message::Continuing(Box::new(message)))?;
     assert_eq!(x(&m), 9.0);
     m.update(Message::Undo)?;
     assert_eq!(x(&m), 3.0);
+    m.update(Message::Undo)?;
+    assert_eq!(x(&m), 0.0);
+    // Edits that do not say they continue are each a step of their own,
+    // though they are of the same step and nothing ended them.
+    for v in [4.0, 5.0] {
+        let message = set_x(&m, v)?;
+        m.update(message)?;
+    }
+    m.update(Message::Undo)?;
+    assert_eq!(x(&m), 4.0);
     m.update(Message::Undo)?;
     assert_eq!(x(&m), 0.0);
     Ok(())
@@ -713,7 +725,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     m.update(Message::Camera(CameraMove::LookFrom([0.3, -0.2, 1.0])))?;
     m.update(Message::Tick(1.0))?;
     add_box(&mut m)?;
-    assert_eq!(m.picking, None, "nothing more to pick");
+    assert_eq!(m.picking().cloned(), None, "nothing more to pick");
     m.update(Message::FinishEdit)?;
 
     // Over the middle of the top: the top face (the origin frame's z
@@ -740,7 +752,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     // preselected.
     m.update(Message::ClearSelection)?;
     click(&mut m, "Plane")?;
-    assert_eq!(m.picking, Some(vec![0]), "the reference box");
+    assert_eq!(m.picking().cloned(), Some(vec![0]), "the reference box");
     hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     assert_eq!(m.viewport.hovered(), Some(&top));
     let topo = &m.viewport.shown.world.topo;
@@ -757,7 +769,7 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
         "edges are no planes"
     );
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    assert_eq!(m.picking, Some(vec![0]), "the box keeps picking");
+    assert_eq!(m.picking().cloned(), Some(vec![0]), "the box keeps picking");
     let Some(op) =
         m.workspace.parts["bolt"].program[2].downcast_ref::<workpiece_ops_datum::AddPlane>()
     else {
@@ -770,7 +782,11 @@ fn hovering_finds_candidates_and_clicking_selects_or_picks() -> anyhow::Result<(
     m.update(Message::FinishEdit)?;
     m.update(Message::ClearSelection)?;
     click(&mut m, "Frame")?;
-    assert_eq!(m.picking, Some(vec![0]), "the frame's reference box");
+    assert_eq!(
+        m.picking().cloned(),
+        Some(vec![0]),
+        "the frame's reference box"
+    );
     hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
     let Some(op) =
@@ -904,7 +920,7 @@ fn a_drag_grabs_what_was_pressed() -> anyhow::Result<()> {
     // arrow), but grabs the center, and moves from where it was pressed.
     hover(&mut m, Vec3::new(0.3, 0.0, 0.0))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
-    assert_eq!(m.viewport.dragging, Some(free));
+    assert_eq!(m.viewport.dragging().cloned(), Some(free));
     hover(&mut m, Vec3::new(0.3, 0.0, 0.5))?;
     m.update(Message::Pointer(Pointer::DragEnd))?;
     let Some(f) =
@@ -993,7 +1009,7 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
     };
     // The dialog opens picking the face, the first field of "Where".
     click(&mut m, "Hole")?;
-    assert_eq!(m.picking, Some(vec![0, 0]), "picking the face");
+    assert_eq!(m.picking().cloned(), Some(vec![0, 0]), "picking the face");
     // The top clicked: the hole is there at once, where it was clicked.
     let at = Vec3::new(0.2, 0.15, 0.5);
     select(&mut m, at, false)?;
@@ -1188,7 +1204,7 @@ fn handles_drag_while_picking() -> anyhow::Result<()> {
     m.update(Message::Tick(1.0))?;
     // The offset fits, so nothing more is needed; pick on anyway.
     m.update(Message::Pick(Some(vec![0])))?;
-    assert!(m.picking.is_some());
+    assert!(m.picking().cloned().is_some());
     // The distance arrow's knob, one up from the top's plane (anchored
     // where the world's origin falls on it): a handle, first.
     hover(&mut m, Vec3::new(0.0, 0.0, 1.5))?;
@@ -1296,8 +1312,8 @@ fn sketch(m: &Model) -> &workpiece_ops_sketch::SketchArgs {
 #[test]
 fn sketches_open_in_the_ribbon_and_the_view_flies_to_face_them() -> anyhow::Result<()> {
     let mut m = sketching()?;
-    assert_eq!(m.editing, ["sketch1"]);
-    assert_eq!(m.picking, None, "the selected plane was taken");
+    assert_eq!(m.editing(), ["sketch1"]);
+    assert_eq!(m.picking().cloned(), None, "the selected plane was taken");
     // The view is on its way to facing the plane, and gets there in time.
     let view = View::new(&m);
     assert!(view.viewport.animating);
@@ -1446,7 +1462,7 @@ fn the_canvas_takes_the_pointer_and_hotkeys_choose_tools() -> anyhow::Result<()>
         &mut m,
         workpiece_core::Hotkey::named(workpiece_core::Key::Enter),
     )?;
-    assert!(m.editing.is_empty());
+    assert!(m.editing().is_empty());
     assert!(!m.viewport.shown.visibility.profiles.contains("sketch1"));
     assert_eq!(View::new(&m).overview.sketches.len(), 1);
     Ok(())
@@ -1483,7 +1499,7 @@ fn every_tool_has_a_hotkey_of_its_own() -> anyhow::Result<()> {
     assert_eq!(keys.len(), count, "no key twice");
     // E adds an extrusion, whose dialog's buttons have keys too.
     press_key(&mut m, workpiece_core::Hotkey::key('E'))?;
-    assert_eq!(m.editing, ["extrude1"]);
+    assert_eq!(m.editing(), ["extrude1"]);
     let view = View::new(&m);
     let dialog = view.edit_dialog.as_ref().expect("the dialog");
     assert_eq!(
@@ -1494,7 +1510,7 @@ fn every_tool_has_a_hotkey_of_its_own() -> anyhow::Result<()> {
         &mut m,
         workpiece_core::Hotkey::named(workpiece_core::Key::Escape),
     )?;
-    assert!(m.editing.is_empty() && program(&m, "bolt").is_empty());
+    assert!(m.editing().is_empty() && program(&m, "bolt").is_empty());
     Ok(())
 }
 
@@ -1868,10 +1884,10 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
     // it (off the arrow in its middle) takes it for good, and it makes a
     // body of it.
     press_key(&mut m, workpiece_core::Hotkey::key('E'))?;
-    assert_eq!(m.editing, ["extrude1"]);
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.editing(), ["extrude1"]);
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     click_at(&mut m, 0.7, 0.6)?;
-    assert_eq!(m.picking, None);
+    assert_eq!(m.picking().cloned(), None);
     assert!(m.error().is_none(), "{:?}", m.error());
     m.update(Message::FinishEdit)?;
     let world = &m.viewport.shown.world;
@@ -1880,10 +1896,10 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
     // As a surface, it is a sheet: drawn in the surfaces' color.
     press_key(&mut m, workpiece_core::Hotkey::ctrl('2'))?;
     press_key(&mut m, workpiece_core::Hotkey::key('E'))?;
-    assert_eq!(m.editing, ["surface1"]);
+    assert_eq!(m.editing(), ["surface1"]);
     // The first sketch is used by now, and shows again to be picked.
     click_at(&mut m, 0.5, 0.75)?;
-    assert_eq!(m.picking, None);
+    assert_eq!(m.picking().cloned(), None);
     m.update(Message::FinishEdit)?;
     let world = &m.viewport.shown.world;
     let sheet = world.topo.resolve("surface1").expect("the sheet");
@@ -1925,7 +1941,7 @@ fn sweeps_pick_sketches_and_bodies_and_drag_their_distance() -> anyhow::Result<(
         extrude(&m).sketch,
         Some(Source::Profile("sketch1".into()).into())
     );
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     assert!(m.error().is_none(), "{:?}", m.error());
     hover(&mut m, Vec3::new(1.0, 0.75, 0.0))?;
     let sketch = Candidate::Reference {
@@ -1934,7 +1950,7 @@ fn sweeps_pick_sketches_and_bodies_and_drag_their_distance() -> anyhow::Result<(
     };
     assert_eq!(m.viewport.hovered(), Some(&sketch));
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    assert_eq!(m.picking, None);
+    assert_eq!(m.picking().cloned(), None);
     assert_eq!(
         extrude(&m).sketch,
         Some(Source::Profile("sketch1".into()).into())
@@ -1973,7 +1989,7 @@ fn sweeps_pick_sketches_and_bodies_and_drag_their_distance() -> anyhow::Result<(
 
     // Combining asks for a body, picked by any of its faces.
     press_key(&mut m, workpiece_core::Hotkey::key('J'))?;
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     hover(&mut m, Vec3::new(1.0, 0.75, 0.5))?;
     let body = Candidate::Reference {
         instance: Vec::new(),
@@ -1995,7 +2011,7 @@ fn sweeps_pick_sketches_and_bodies_and_drag_their_distance() -> anyhow::Result<(
         Some(Source::Topology("extrude1".into()).into())
     );
     // Next, the body to combine it with.
-    assert_eq!(m.picking, Some(vec![2]));
+    assert_eq!(m.picking().cloned(), Some(vec![2]));
     Ok(())
 }
 
@@ -2027,7 +2043,11 @@ fn a_revolve_takes_the_last_sketch_and_its_rotation_axis() -> anyhow::Result<()>
     let axes = workpiece_ops_sweep::drawn_axes(&m.viewport.shown.world, "sketch1");
     assert_eq!(axes.len(), 1);
     assert_eq!(args.axis, Some(Source::Datum(axes[0].clone()).into()));
-    assert_eq!(m.picking, Some(vec![0]), "still picking the sketch");
+    assert_eq!(
+        m.picking().cloned(),
+        Some(vec![0]),
+        "still picking the sketch"
+    );
     assert!(m.error().is_none(), "{:?}", m.error());
     // Another axis may be picked in its place: the field takes axes,
     // datum axes and straight edges, in the view.
@@ -2047,7 +2067,7 @@ fn a_revolve_takes_the_last_sketch_and_its_rotation_axis() -> anyhow::Result<()>
     // for one.
     click(&mut m, "Revolve")?;
     assert_eq!(revolve(&m).sketch, None);
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     Ok(())
 }
 
@@ -2122,13 +2142,13 @@ fn parts_are_dragged_as_far_as_their_joints_let_them() -> anyhow::Result<()> {
     assert_eq!(instance, &["arm".to_owned()]);
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
-    assert!(m.viewport.moving.is_some());
+    assert!(m.viewport.moving().cloned().is_some());
     for step in 1..=20 {
         let at = grab.lerp(to, f64::from(step) / 20.0);
         hover(&mut m, at.as_vec3())?;
     }
     m.update(Message::Pointer(Pointer::DragEnd))?;
-    assert!(m.viewport.moving.is_none());
+    assert!(m.viewport.moving().cloned().is_none());
 
     // The hinge held: the arm turned, about where it was pulled to.
     let pose = arm(&m);
@@ -2209,7 +2229,7 @@ fn a_joint_is_made_by_pointing_at_the_two_parts() -> anyhow::Result<()> {
     let picking = |m: &Model| {
         let view = View::new(m);
         let dialog = view.edit_dialog.as_ref()?;
-        let field = dialog.fields().at(m.picking.as_ref()?)?;
+        let field = dialog.fields().at(m.picking().cloned().as_ref()?)?;
         match field {
             Widget::ConnectorInput(input) => Some(input.label.clone()),
             _ => None,
@@ -2226,7 +2246,7 @@ fn a_joint_is_made_by_pointing_at_the_two_parts() -> anyhow::Result<()> {
     // The top of the arm, where it lies now.
     hover(&mut m, Vec3::new(1.5, 4.1, 2.3))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    assert_eq!(m.picking, None);
+    assert_eq!(m.picking().cloned(), None);
     m.update(Message::FinishEdit)?;
     assert_eq!(m.error(), None);
 
@@ -2272,7 +2292,12 @@ fn a_drag_moves_the_first_part_up_that_is_not_fixed() -> anyhow::Result<()> {
     };
     // The arm is free in its own assembly: that is where it moves.
     start(&mut m)?;
-    let moving = m.viewport.moving.clone().expect("the arm is grabbed");
+    let moving = m
+        .viewport
+        .moving()
+        .cloned()
+        .clone()
+        .expect("the arm is grabbed");
     assert_eq!(moving.part, "hinged.wpc");
     assert_eq!(moving.within, ["sub"]);
     assert_eq!(moving.instance, "arm");
@@ -2298,7 +2323,12 @@ fn a_drag_moves_the_first_part_up_that_is_not_fixed() -> anyhow::Result<()> {
     }
     m.update(Message::Open("top.wpc".into()))?;
     start(&mut m)?;
-    let moving = m.viewport.moving.clone().expect("the pair is grabbed");
+    let moving = m
+        .viewport
+        .moving()
+        .cloned()
+        .clone()
+        .expect("the pair is grabbed");
     assert_eq!(moving.part, "top.wpc");
     assert!(moving.within.is_empty());
     assert_eq!(moving.instance, "sub");
@@ -2336,7 +2366,7 @@ fn a_part_is_added_with_its_joint_and_previewed_where_it_goes() -> anyhow::Resul
             .edit_dialog
             .as_ref()?
             .fields()
-            .at(m.picking.as_ref()?)?;
+            .at(m.picking().cloned().as_ref()?)?;
         match field {
             Widget::ConnectorInput(input) => Some(input.label.clone()),
             _ => None,
@@ -2432,7 +2462,7 @@ fn a_mechanism_ties_two_joints_pointed_at_in_the_view() -> anyhow::Result<()> {
             .edit_dialog
             .as_ref()?
             .fields()
-            .at(m.picking.as_ref()?)?;
+            .at(m.picking().cloned().as_ref()?)?;
         match field {
             Widget::JointInput(input) => Some(input.label.clone()),
             _ => None,
@@ -2498,7 +2528,7 @@ fn parts_are_dragged_while_they_are_placed_and_fixed_ones_stay() -> anyhow::Resu
             0.0, 3.0, 0.0,
         ))),
     })?;
-    assert!(m.picking.is_some());
+    assert!(m.picking().cloned().is_some());
     assert!(
         m.session()
             .is_some_and(|s| s.visualization.handles.is_empty())
@@ -2524,7 +2554,7 @@ fn parts_are_dragged_while_they_are_placed_and_fixed_ones_stay() -> anyhow::Resu
     let moved = pose(&m, "arm2").translation();
     assert!(moved.distance(Point3::new(0.0, 3.0, 0.0)) > 0.8, "{moved}");
     assert!(moved.y > 3.8, "{moved}");
-    assert_eq!(m.editing, ["arm2"]);
+    assert_eq!(m.editing(), ["arm2"]);
     // The base is fixed: pulled, it stays where it is.
     drag(
         &mut m,
@@ -2540,8 +2570,8 @@ fn edges_are_picked_into_a_fillet_and_rounded() -> anyhow::Result<()> {
     let mut m = with_box()?;
     click(&mut m, "Fillet")?;
     // The dialog opens asking for edges, and takes them one by one.
-    assert_eq!(m.editing, ["fillet1"]);
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.editing(), ["fillet1"]);
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     let fillet = |m: &Model| match m.workspace.parts["bolt"]
         .program
         .last()
@@ -2578,7 +2608,7 @@ fn edges_are_picked_into_a_fillet_and_rounded() -> anyhow::Result<()> {
             .count()
     };
     assert_eq!(rounded(&m), 1);
-    assert_eq!(m.picking, Some(vec![0]));
+    assert_eq!(m.picking().cloned(), Some(vec![0]));
     // The edge it rounds is gone from what shows, and can still be
     // pointed at (to take it out again); the edges beside it, shorter
     // now, are what they were.
@@ -2976,7 +3006,7 @@ fn sheet_metal_has_a_tab_of_its_own() -> anyhow::Result<()> {
     // arguments give.
     click(&mut m, "Flange")?;
     assert_eq!(program(&m, "bolt"), ["flange1"]);
-    assert_eq!(m.editing.last().map(String::as_str), Some("flange1"));
+    assert_eq!(m.editing().last().map(String::as_str), Some("flange1"));
     Ok(())
 }
 
@@ -3047,7 +3077,7 @@ fn face_under(m: &mut Model, at: Vec3) -> anyhow::Result<()> {
             anyhow::anyhow!(
                 "no face under the pointer: {:?} picking {:?}",
                 m.viewport.candidates,
-                m.picking
+                m.picking().cloned()
             )
         })?;
     for _ in 0..face {
@@ -3076,8 +3106,8 @@ fn tools_take_what_is_selected() -> anyhow::Result<()> {
 fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
     let mut m = with_box()?;
     click(&mut m, "Extrude")?;
-    assert_eq!(m.editing, ["extrude1"]);
-    assert!(m.picking.is_some(), "picking the sketch");
+    assert_eq!(m.editing(), ["extrude1"]);
+    assert!(m.picking().cloned().is_some(), "picking the sketch");
     // A face where the sketch is asked for: a sketch on it, before the
     // extrusion, and it is drawn first.
     face_under(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
@@ -3086,7 +3116,7 @@ fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
         program(&m, "bolt"),
         ["box1-sketch", "box1", "sketch1", "extrude1"]
     );
-    assert_eq!(m.editing, ["sketch1"]);
+    assert_eq!(m.editing(), ["sketch1"]);
     let sketch_of = |m: &Model| {
         m.workspace.parts["bolt"]
             .operation("extrude1")
@@ -3096,23 +3126,48 @@ fn a_plane_picked_for_a_sketch_gets_one_drawn_first() -> anyhow::Result<()> {
     assert_eq!(sketch_of(&m).as_deref(), Some("sketch1"));
     // Done drawing: on with the extrusion.
     m.update(Message::FinishEdit)?;
-    assert_eq!(m.editing, ["extrude1"]);
+    assert_eq!(m.editing(), ["extrude1"]);
     // Cancelling it now takes only it away: the sketch stays.
     m.update(Message::CancelEdit)?;
-    assert!(m.editing.is_empty());
+    assert!(m.editing().is_empty());
     assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1", "sketch1"]);
     // Cancelling the sketch instead goes back to the extrusion as it
     // was, still asking.
     click(&mut m, "Extrude")?;
     face_under(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    assert_eq!(m.editing, ["sketch2"]);
+    assert_eq!(m.editing(), ["sketch2"]);
     m.update(Message::CancelEdit)?;
-    assert_eq!(m.editing, ["extrude1"]);
+    assert_eq!(m.editing(), ["extrude1"]);
     assert_eq!(
         program(&m, "bolt"),
         ["box1-sketch", "box1", "sketch1", "extrude1"]
     );
+    Ok(())
+}
+
+#[test]
+fn a_sketch_drawn_for_a_step_stays_though_a_second_one_is_cancelled() -> anyhow::Result<()> {
+    let mut m = with_box()?;
+    click(&mut m, "Extrude")?;
+    let field = m.picking().cloned().expect("picking the sketch");
+    face_under(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(m.editing(), ["sketch1"]);
+    m.update(Message::FinishEdit)?;
+    assert_eq!(m.editing(), ["extrude1"]);
+    // Another sketch for the same field, begun and given up: the
+    // extrusion's edit is as it was before that, the first sketch its.
+    m.update(Message::Pick(Some(field)))?;
+    face_under(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(m.editing(), ["sketch2"]);
+    m.update(Message::CancelEdit)?;
+    assert_eq!(m.editing(), ["extrude1"]);
+    // Cancelling the extrusion still takes only it away.
+    m.update(Message::CancelEdit)?;
+    assert!(m.editing().is_empty());
+    assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1", "sketch1"]);
     Ok(())
 }
 
@@ -3643,8 +3698,9 @@ fn mesh(m: &Model) -> (workpiece_ops_mesh::MeshArgs, workpiece_ops_mesh::MeshSta
         .and_then(|op| op.downcast_ref::<workpiece_ops_mesh::Mesh>())
         .expect("a mesh");
     let state = m
-        .edit_state
+        .edit
         .as_ref()
+        .and_then(|e| e.state.as_ref())
         .and_then(|s| s.downcast_ref::<workpiece_ops_mesh::MeshState>())
         .cloned()
         .unwrap_or_default();
@@ -3658,7 +3714,7 @@ fn meshes_are_edited_by_their_faces_edges_and_points() -> anyhow::Result<()> {
     m.update(Message::Open("bolt".into()))?;
     click(&mut m, "SubD")?;
     assert_eq!(m.tab, crate::Tab::Modeling);
-    assert_eq!(m.editing, ["subd1"]);
+    assert_eq!(m.editing(), ["subd1"]);
     // A box to start from, which makes something round.
     let (args, state) = mesh(&m);
     assert_eq!((args.mesh.faces.len(), args.smooth), (6, true));
@@ -4232,8 +4288,9 @@ fn what_is_selected_in_a_sketch_shows_in_its_panel_and_its_keys_win() -> anyhow:
     click_at(&mut m, 1.5, 1.0)?;
     // What is drawn is not selected: still no panel.
     let selection = |m: &Model| {
-        m.edit_state
+        m.edit
             .as_ref()
+            .and_then(|e| e.state.as_ref())
             .and_then(|s| s.downcast_ref::<workpiece_ops_sketch::SketchState>())
             .map(|s| s.selection.clone())
             .unwrap_or_default()
@@ -4408,7 +4465,7 @@ fn a_mode_that_brings_up_a_picker_picks_into_it_at_once() -> anyhow::Result<()> 
     let mut m = with_box()?;
     // A curve through points opens picking its points.
     click(&mut m, "Curve through points")?;
-    let points = m.picking.clone().expect("picking the points");
+    let points = m.picking().cloned().clone().expect("picking the points");
     let field = |m: &Model, path: &[usize]| -> Option<String> {
         let view = View::new(m);
         match view.edit_dialog.as_ref()?.fields().at(path)? {
@@ -4435,7 +4492,7 @@ fn a_mode_that_brings_up_a_picker_picks_into_it_at_once() -> anyhow::Result<()> 
     };
     // Its start made tangent: picking goes to what it is tangent to.
     choose(&mut m, "Start", 1)?;
-    let picking = m.picking.clone().expect("picking");
+    let picking = m.picking().cloned().clone().expect("picking");
     assert_ne!(picking, points);
     assert_eq!(field(&m, &picking).as_deref(), Some("Edge or axis"));
     // Picked, the focus goes on as it does (back to nothing left to
@@ -4449,7 +4506,7 @@ fn a_mode_that_brings_up_a_picker_picks_into_it_at_once() -> anyhow::Result<()> 
     // The end made tangent too, with the start's picker filled: the
     // end's picker is the one picked into.
     choose(&mut m, "End", 1)?;
-    let picking = m.picking.clone().expect("picking");
+    let picking = m.picking().cloned().clone().expect("picking");
     assert_eq!(field(&m, &picking).as_deref(), Some("Edge or axis"));
     let start = View::new(&m);
     let mut inputs = Vec::new();
@@ -4587,7 +4644,7 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
     m.update(Message::Pointer(at(ring * 1.5)))?;
-    let factor = m.viewport.gizmo_drag.map(|d| d.factor);
+    let factor = m.viewport.gizmo_drag().map(|d| d.factor);
     m.update(Message::Pointer(Pointer::DragEnd))?;
     assert!(factor.is_some_and(|f| (f - 1.5).abs() < 0.01), "{factor:?}");
     let (scaled, state) = mesh(&m);
@@ -4717,12 +4774,12 @@ fn a_part_held_by_its_mate_in_a_sub_assembly_turns_where_it_is_dragged() -> anyh
     assert!(arm(&m).axis(Axis::X).abs_diff_eq(turned, 1e-6));
     // While another step is edited, it drags as well.
     m.update(Message::Edit(vec!["f".into()]))?;
-    assert_eq!(m.editing, ["f"]);
+    assert_eq!(m.editing(), ["f"]);
     let from = turned * 2.7 + Point3::new(0.0, 0.0, 0.3);
     drag(&mut m, from, Point3::new(-2.7, 0.0, 0.3))?;
     let again = arm(&m).axis(Axis::X);
     assert!(again.dot(turned) < 0.99, "the arm did not turn on: {again}");
-    assert_eq!(m.editing, ["f"]);
+    assert_eq!(m.editing(), ["f"]);
     // It turns about itself (its middle stays): the user is told that
     // Shift moves what it is in, and with Shift that moves.
     let said = View::new(&m).viewport.notice.unwrap_or_default();

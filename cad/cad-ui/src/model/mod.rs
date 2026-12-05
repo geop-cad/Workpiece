@@ -10,11 +10,15 @@ pub mod camera;
 pub mod display;
 pub mod focus;
 mod history;
+mod session;
 pub mod viewport;
 mod views;
 
 pub use camera::{Camera, Transition};
-pub use viewport::Viewport;
+pub use session::EditSession;
+pub use viewport::{Gesture, Viewport};
+
+use session::Origin;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +31,7 @@ use workpiece_core::handles::{
 use workpiece_core::math::Point3;
 use workpiece_core::world::{DatumPlane, ORIGIN, Visibility};
 use workpiece_core::{Pose, Ray, Source, Widget, World};
-use workpiece_part::{AnyEditState, Part, Workspace};
+use workpiece_part::{Part, Workspace};
 use workpiece_rasterize::{Scene, handles};
 
 use crate::Message;
@@ -45,17 +49,6 @@ struct Pending {
     cancel: workpiece_part::Cancel,
     /// Where what it made arrives.
     done: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<viewport::Shown>>>,
-}
-
-/// An edit that waits while a sketch is drawn for it.
-#[derive(Debug, Clone)]
-struct Returning {
-    /// The step it is of.
-    editing: Vec<String>,
-    /// The undo depth when its dialog opened.
-    checkpoint: Option<usize>,
-    /// Whether the step was added by it.
-    added: bool,
 }
 
 /// What the user prefers: kept by the host from one session to the next.
@@ -101,9 +94,13 @@ pub struct Model {
     pub workspace: Workspace,
     /// The path of the part being worked on; `None` when none is.
     pub active_part: Option<String>,
-    /// The step being edited, as a step path from the active part; empty
-    /// when none is. Everything but its last id is the focus.
-    pub editing: Vec<String>,
+    /// The step being edited and what lives while it is; `None` when no
+    /// step is.
+    pub edit: Option<EditSession>,
+    /// The edits that wait while another is made for them, the one to go
+    /// back to first last: that of a step a sketch is drawn for, on a
+    /// plane picked where it asked for a sketch.
+    waiting: Vec<EditSession>,
     /// The placed part in focus, as a step path of `AddPart` steps from
     /// the active part; empty for the active part itself.
     pub focus: Vec<String>,
@@ -120,14 +117,6 @@ pub struct Model {
     /// The variant the active part is shown as; `None` for the part as it
     /// is by default.
     pub variant: Option<String>,
-    /// The state of the edit session, if the edited step has one: its
-    /// tool in use, what is selected inside it. Neither saved nor undone.
-    pub edit_state: Option<AnyEditState>,
-    /// The edit dialog's reference field being picked, by widget path.
-    pub picking: Option<Vec<usize>>,
-    /// What a row of the edit dialog under the pointer stands for: shown
-    /// in the view, over everything.
-    pub pointed: Option<workpiece_core::widgets::Pointed>,
     /// What the user selected while not editing: a set, in the order
     /// selected.
     pub selection: Vec<Candidate>,
@@ -173,25 +162,10 @@ pub struct Model {
     pub viewport: Viewport,
     /// Undo and redo for the workspace.
     history: History,
-    /// The undo depth when the edit dialog opened, for cancelling.
-    edit_checkpoint: Option<usize>,
-    /// Whether the edited step was just added and not yet changed (no
-    /// reference picked, no value entered): its errors wait till it is.
-    edit_untouched: bool,
-    /// Whether the edited step was started by its tool going on after
-    /// the step before it was placed (a dimension after a dimension):
-    /// left untouched, it goes when anything else is turned to.
-    edit_again: bool,
-    /// Whether something was made for the edited step on the way that
-    /// stays if the edit is cancelled (a sketch drawn for it).
-    edit_keeps: bool,
-    /// Whether the edited step was added by this edit: cancelling takes
-    /// it away again.
-    edit_added: bool,
-    /// The edit to go back to when this one ends: that of the step a
-    /// sketch was made for, on a plane picked where it asked for a
-    /// sketch.
-    returning: Option<Returning>,
+    /// Whether the message being applied continues the change before it
+    /// (see [`Message::Continuing`]): a value typed or dragged in a
+    /// field, which is one change to undo.
+    continuing: bool,
     /// What the views of sheets show, kept from one drawing of them to
     /// the next.
     pub sheets_kept: workpiece_ops_drawing::lay::Kept,
@@ -270,8 +244,10 @@ impl Model {
     pub fn update(&mut self, message: Message) -> anyhow::Result<()> {
         // A step its tool went on to by itself, with nothing done to
         // it: turning to anything else puts the tool down.
-        if self.edit_again
-            && self.edit_untouched
+        if self
+            .edit
+            .as_ref()
+            .is_some_and(|e| e.origin == Origin::Again && e.untouched)
             && matches!(
                 message,
                 Message::AddOperation { .. }
@@ -280,7 +256,6 @@ impl Model {
                     | Message::SetTab(_)
             )
         {
-            self.edit_again = false;
             self.update(Message::CancelEdit)?;
             if message == Message::FinishEdit {
                 return Ok(());
@@ -329,7 +304,6 @@ impl Model {
                 {
                     self.settings.remember(&path);
                 }
-                self.history.seal();
                 true
             }
             Message::Load { parts, open } => {
@@ -354,7 +328,7 @@ impl Model {
             }
             Message::ReplacePart { part, placed } => {
                 let path = self.active_part.clone().context("no active part")?;
-                if !self.editing.is_empty() {
+                if !self.editing().is_empty() {
                     self.update(Message::CancelEdit)?;
                 }
                 self.change(None, |ws| {
@@ -365,7 +339,6 @@ impl Model {
                     *ws.part_mut(&path)? = *part;
                     Ok(())
                 })?;
-                self.history.seal();
                 true
             }
             Message::Close => {
@@ -486,7 +459,6 @@ impl Model {
                     part,
                     op: op.into(),
                 })?;
-                self.history.seal();
                 false
             }
             Message::PlaceLine { view, of } => {
@@ -518,7 +490,6 @@ impl Model {
                     part,
                     op: op.into(),
                 })?;
-                self.history.seal();
                 false
             }
             Message::PreviewNotes(previews) => {
@@ -589,7 +560,6 @@ impl Model {
                         dimension.label = label;
                         Ok(())
                     })?;
-                    self.history.seal();
                     // (The sketch is built again, its dimension there;
                     // till that shows, it is shown where it was dropped.)
                     true
@@ -602,11 +572,15 @@ impl Model {
                         .annotations
                         .get(&name)
                         .map_or(workpiece_core::math::Point3::ZERO, |note| note.origin());
-                    self.change(Some(key), |ws| {
+                    // (Moved step by step while it is dragged: one change.)
+                    let was = std::mem::replace(&mut self.continuing, true);
+                    let moved = self.change(Some(key), |ws| {
                         let places = &mut ws.part_mut(&part)?.note_places;
                         places.insert(name, (at - from).to_array());
                         Ok(())
-                    })?;
+                    });
+                    self.continuing = was;
+                    moved?;
                     if settled {
                         self.history.seal();
                     }
@@ -751,10 +725,8 @@ impl Model {
                 })?;
                 if focused {
                     self.scrub = at.map(|k| k + 1);
-                    self.editing = self.focus.iter().cloned().chain([id.clone()]).collect();
-                    self.edit_checkpoint = Some(depth);
-                    self.edit_untouched = true;
-                    self.edit_added = true;
+                    let path = self.focus.iter().cloned().chain([id.clone()]).collect();
+                    self.edit = Some(EditSession::added(path, depth));
                     // The selection went into the step.
                     self.selection.clear();
                     self.pick_next();
@@ -763,10 +735,10 @@ impl Model {
                 true
             }
             Message::ReplaceOperation { part, op } => {
-                self.edit_untouched = false;
+                self.touched();
                 let key = (part.clone(), op.id().to_owned());
                 // The reference fields of the dialog before the change.
-                let before = (self.editing.last() == Some(&key.1))
+                let before = (self.editing().last() == Some(&key.1))
                     .then(|| self.session())
                     .flatten()
                     .map(|s| edit::reference_fields(&s.visualization.dialog));
@@ -785,12 +757,12 @@ impl Model {
                 {
                     let after = edit::reference_fields(&session.visualization.dialog);
                     if let Some(field) = edit::brought_reference(&before, &after) {
-                        self.picking = Some(field);
+                        self.set_picking(Some(field));
                         self.viewport.candidates.clear();
                     }
                 }
                 // Without the preview, the shown world does not change.
-                !self.preview_disabled || self.editing.is_empty()
+                !self.preview_disabled || self.editing().is_empty()
             }
             // (Without a path it is the host's: it asks for one.)
             Message::NewPartHere(None) => false,
@@ -827,7 +799,6 @@ impl Model {
                     );
                     Ok(())
                 })?;
-                self.history.seal();
                 // On to the new part, where it is in the assembly.
                 let mut focus = self.focus.clone();
                 focus.push(id);
@@ -836,7 +807,7 @@ impl Model {
                 true
             }
             Message::Keep { part, id, kept } => {
-                self.edit_untouched = false;
+                self.touched();
                 let key = (part.clone(), format!("{id}/kept"));
                 self.change(Some(key), |ws| {
                     ws.part_mut(&part)?.cache.replace(&id, kept);
@@ -848,14 +819,12 @@ impl Model {
                 let (part, id) = self.step_at(&path)?;
                 self.finish_edit();
                 self.change(None, |ws| ws.part_mut(&part)?.move_operation(&id, to))?;
-                self.history.seal();
                 true
             }
             Message::RemoveOperation(path) => {
                 let (part, id) = self.step_at(&path)?;
                 self.finish_edit();
                 self.change(None, |ws| ws.part_mut(&part)?.remove_operation(&id))?;
-                self.history.seal();
                 // What was selected may be gone with it.
                 self.step = None;
                 self.selection.clear();
@@ -866,7 +835,6 @@ impl Model {
                 let name = name.trim().to_owned();
                 self.finish_edit();
                 self.change(None, |ws| ws.part_mut(&part)?.rename_operation(&id, &name))?;
-                self.history.seal();
                 // Whatever went by the old name goes by the new one.
                 let renamed = |p: &mut Vec<String>| {
                     if p.starts_with(&path) {
@@ -961,7 +929,9 @@ impl Model {
                 true
             }
             Message::EditState(state) => {
-                self.edit_state = Some(state);
+                if let Some(edit) = &mut self.edit {
+                    edit.state = Some(state);
+                }
                 false
             }
             Message::Batch(messages) => {
@@ -986,6 +956,12 @@ impl Model {
                 self.history.seal();
                 false
             }
+            Message::Continuing(message) => {
+                let was = std::mem::replace(&mut self.continuing, true);
+                let done = self.update(*message);
+                self.continuing = was;
+                return done;
+            }
             Message::Edit(path) => {
                 let (id, focus) = path.split_last().context("no step to edit")?;
                 let active = self.active_part.as_deref().context("no active part")?;
@@ -1000,34 +976,23 @@ impl Model {
                 let scrub = (self.focus == focus).then_some(self.scrub).flatten();
                 self.set_focus(focus.to_vec());
                 self.scrub = scrub;
-                self.editing = path;
-                self.edit_checkpoint = Some(self.history.depth());
-                self.edit_untouched = false;
+                self.edit = Some(EditSession::of(path, self.history.depth()));
                 self.pick_next();
                 true
             }
             Message::FinishEdit => {
-                let back = self.returning.take();
-                self.finish_edit();
                 // The sketch drawn for a step: on with that step, which
                 // now only goes with the sketch if it is cancelled.
-                if let Some(back) = back {
-                    self.editing = back.editing;
-                    self.edit_checkpoint = back.checkpoint;
-                    self.edit_added = back.added;
-                    self.edit_keeps = true;
-                    self.pick_next();
-                }
+                self.end_edit(true);
                 true
             }
             Message::CancelEdit => {
-                let back = self.returning.take();
                 // Where the step that goes was: the scrubber after it
                 // comes back by one.
                 let added_at = self
-                    .editing
+                    .editing()
                     .last()
-                    .filter(|_| self.edit_added)
+                    .filter(|_| self.edit.as_ref().is_some_and(EditSession::is_added))
                     .zip(self.focused_part())
                     .and_then(|(id, part)| {
                         let program = &self.workspace.part(&part).ok()?.program;
@@ -1038,10 +1003,9 @@ impl Model {
                 {
                     self.scrub = Some(s - 1);
                 }
-                match (
-                    self.edit_keeps && self.edit_added,
-                    self.editing.split_last(),
-                ) {
+                let session = self.edit.clone();
+                let keeps = session.as_ref().is_some_and(|e| e.keeps && e.is_added());
+                match (keeps, self.editing().split_last()) {
                     // What was made for the step on the way stays: only
                     // the step goes.
                     (true, Some((id, _))) => {
@@ -1054,20 +1018,15 @@ impl Model {
                         }
                     }
                     _ => {
-                        if let Some(depth) = self.edit_checkpoint {
-                            self.history.undo_to(depth, &mut self.workspace);
+                        if let Some(session) = &session {
+                            self.history
+                                .undo_to(session.checkpoint, &mut self.workspace);
                         }
                     }
                 }
-                self.finish_edit();
                 // No sketch after all: back to the step that asked for
                 // one, as it was.
-                if let Some(back) = back {
-                    self.editing = back.editing;
-                    self.edit_checkpoint = back.checkpoint;
-                    self.edit_added = back.added;
-                    self.pick_next();
-                }
+                self.end_edit(false);
                 true
             }
             Message::Toggle(path) => {
@@ -1088,13 +1047,15 @@ impl Model {
                 true
             }
             Message::Pick(field) => {
-                self.picking = field;
+                self.set_picking(field);
                 self.viewport.candidates.clear();
                 // Picking shows the datums hidden for being used.
                 true
             }
             Message::Point(pointed) => {
-                self.pointed = pointed;
+                if let Some(edit) = &mut self.edit {
+                    edit.pointed = pointed;
+                }
                 false
             }
             Message::Pointer(pointer) => return self.pointer(pointer),
@@ -1145,7 +1106,7 @@ impl Model {
     /// be said: not for a step just added that the user has not changed
     /// yet (it is bound to lack references).
     pub fn error(&self) -> Option<String> {
-        if self.edit_untouched {
+        if self.edit.as_ref().is_some_and(|e| e.untouched) {
             return None;
         }
         self.viewport.shown.error.clone()
@@ -1264,7 +1225,7 @@ impl Model {
         };
         let len = part.program.len();
         let edited = self
-            .editing
+            .editing()
             .last()
             .and_then(|id| part.program.iter().position(|op| op.id() == id));
         edited.map_or_else(|| self.scrub.unwrap_or(len).min(len), |i| i + 1)
@@ -1310,7 +1271,7 @@ impl Model {
     /// What of `world`, the world of the part at `part`, is hidden. While
     /// a reference is picked, datums hidden for being used show.
     fn visibility(&self, part: &str, world: &World) -> Visibility {
-        let used = if self.picking.is_some() {
+        let used = if self.picking().is_some() {
             BTreeSet::new()
         } else {
             self.used_datums(part)
@@ -1323,7 +1284,7 @@ impl Model {
             .filter_map(|b| world.topo.name_of(b));
         // A sketch being edited shows through its canvas instead.
         let edited = self
-            .editing
+            .editing()
             .last()
             .filter(|_| self.focused_part().as_deref() == Some(part));
         let profiles = world
@@ -1358,7 +1319,7 @@ impl Model {
     /// The kinds of reference the field being picked into takes, if one
     /// is.
     fn wanted_kinds(&self) -> Vec<ReferenceKind> {
-        let Some(path) = &self.picking else {
+        let Some(path) = &self.picking() else {
             return Vec::new();
         };
         let Some(session) = self.session() else {
@@ -1440,13 +1401,13 @@ impl Model {
             scene.labels.push(label(at, snap.kind.badge().to_owned()));
         }
         let scaling = matches!(
-            self.viewport.dragging,
+            self.viewport.dragging(),
             Some(Candidate::Handle {
                 part: Some(GizmoPart::Scale),
                 ..
             })
         );
-        if let (true, Some(drag)) = (scaling, self.viewport.gizmo_drag) {
+        if let (true, Some(drag)) = (scaling, self.viewport.gizmo_drag()) {
             let at = pose.transform_point(drag.pose.translation());
             scene.labels.push(label(at, format!("×{:.3}", drag.factor)));
         }
@@ -1467,7 +1428,7 @@ impl Model {
             return Vec::new();
         };
         let field = self
-            .picking
+            .picking()
             .as_ref()
             .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
         let Some(Widget::JointInput(input)) = field else {
@@ -1600,7 +1561,7 @@ impl Model {
     /// the part it is of, and the step.
     pub fn drawing(&self) -> Option<(String, workpiece_ops_drawing::Drawing)> {
         let part = self.focused_part()?;
-        let step = self.editing.last()?;
+        let step = self.editing().last()?;
         let op = self.workspace.part(&part).ok()?.operation(step)?;
         let drawing = op.downcast_ref::<workpiece_ops_drawing::Drawing>()?;
         Some((part, drawing.clone()))
@@ -1610,7 +1571,7 @@ impl Model {
     /// the part it is of, and the step.
     pub fn render(&self) -> Option<(String, workpiece_ops_appearance::Render)> {
         let part = self.focused_part()?;
-        let step = self.editing.last()?;
+        let step = self.editing().last()?;
         let op = self.workspace.part(&part).ok()?.operation(step)?;
         let render = op.downcast_ref::<workpiece_ops_appearance::Render>()?;
         Some((part, render.clone()))
@@ -1676,7 +1637,7 @@ impl Model {
             })
             .map(|op| op.id())
             .collect();
-        let edited = self.editing.last().map(String::as_str);
+        let edited = self.editing().last().map(String::as_str);
         let at = drawings
             .iter()
             .position(|id| Some(*id) == edited)
@@ -1740,10 +1701,12 @@ impl Model {
         };
         self.update(message)?;
         // (Taken, not chosen: the step is as new.)
-        self.edit_untouched = true;
+        if let Some(edit) = &mut self.edit {
+            edit.untouched = true;
+        }
         self.pick_next();
-        if self.picking.is_none() {
-            self.picking = Some(field);
+        if let Some(edit) = self.edit.as_mut().filter(|e| e.picking.is_none()) {
+            edit.picking = Some(field);
         }
         Ok(())
     }
@@ -1751,24 +1714,63 @@ impl Model {
     /// Starts picking the edited step's first reference with nothing
     /// picked, if any: the focus goes where the user has to pick.
     fn pick_next(&mut self) {
-        self.picking = self
+        let next = self
             .session()
             .and_then(|s| edit::first_empty_reference(&s.visualization.dialog));
+        self.set_picking(next);
     }
 
+    /// The step being edited, as a step path from the active part; empty
+    /// when none is.
+    pub fn editing(&self) -> &[String] {
+        self.edit.as_ref().map_or(&[], |e| &e.path)
+    }
+
+    /// The edit dialog's reference field being picked, by widget path.
+    pub fn picking(&self) -> Option<&Vec<usize>> {
+        self.edit.as_ref()?.picking.as_ref()
+    }
+
+    /// Picks the field `field` of the edit dialog, or none; nothing
+    /// while no step is edited.
+    fn set_picking(&mut self, field: Option<Vec<usize>>) {
+        if let Some(edit) = &mut self.edit {
+            edit.picking = field;
+        }
+    }
+
+    /// Notes that the edited step was changed by the user: its errors
+    /// are said from now on.
+    fn touched(&mut self) {
+        if let Some(edit) = &mut self.edit {
+            edit.untouched = false;
+        }
+    }
+
+    /// Leaves every edit: the one open, and those that wait for it.
     fn finish_edit(&mut self) {
-        self.editing.clear();
-        self.picking = None;
-        self.pointed = None;
-        self.edit_checkpoint = None;
-        self.edit_untouched = false;
-        self.edit_again = false;
-        self.edit_added = false;
-        self.edit_keeps = false;
-        self.returning = None;
-        self.edit_state = None;
-        self.viewport.dragging = None;
+        self.edit = None;
+        self.waiting.clear();
+        self.viewport.gesture = Gesture::Idle;
+        self.viewport.snapped = None;
         self.history.seal();
+    }
+
+    /// Ends the open edit and goes back to the one that waits for it, if
+    /// one does: as it was, but that — where what was made on the way
+    /// stays (`made`) — it now keeps that if it is cancelled.
+    fn end_edit(&mut self, made: bool) {
+        let rest = std::mem::take(&mut self.waiting);
+        self.finish_edit();
+        self.waiting = rest;
+        if let Some(mut back) = self.waiting.pop() {
+            back.keeps |= made;
+            back.untouched = false;
+            back.picking = None;
+            back.pointed = None;
+            self.edit = Some(back);
+            self.pick_next();
+        }
     }
 
     /// Focuses `path`, expanding the tree down to it and showing all of it.
@@ -1794,7 +1796,8 @@ impl Model {
             return Err(e);
         }
         if self.workspace != before {
-            self.history.record(before, key);
+            let continues = self.continuing || self.viewport.gesture.continues();
+            self.history.record(before, key, continues);
         }
         Ok(())
     }
@@ -1832,7 +1835,7 @@ impl Model {
             self.focus.clear();
             self.finish_edit();
         }
-        if !self.editing.is_empty() && self.session().is_none() {
+        if !self.editing().is_empty() && self.session().is_none() {
             self.finish_edit();
         }
         // What the build is of: the model as it is now, without what it
@@ -1840,11 +1843,16 @@ impl Model {
         let of = Model {
             workspace: self.workspace.clone(),
             active_part: self.active_part.clone(),
-            editing: self.editing.clone(),
+            // (Its step and what is picked in it, not the session's
+            // state: that is not built from.)
+            edit: self.edit.as_ref().map(|edit| EditSession {
+                state: None,
+                pointed: None,
+                ..edit.clone()
+            }),
             focus: self.focus.clone(),
             scrub: self.scrub,
             variant: self.variant.clone(),
-            picking: self.picking.clone(),
             user_hidden: self.user_hidden.clone(),
             user_shown: self.user_shown.clone(),
             display: self.display.clone(),
@@ -1868,7 +1876,7 @@ impl Model {
                     &workspace,
                     &active,
                     &of.focus,
-                    of.editing.last().map(String::as_str),
+                    of.editing().last().map(String::as_str),
                     of.scrub,
                     !of.preview_disabled,
                     of.variant.as_deref(),
@@ -2118,7 +2126,7 @@ impl Model {
         at: PointerAt,
         add: bool,
     ) -> anyhow::Result<bool> {
-        if self.picking.is_some() {
+        if self.picking().is_some() {
             return Ok(false);
         }
         let Some(session) = self.session() else {
@@ -2192,7 +2200,7 @@ impl Model {
 
     /// The name of the edited step's canvas, while it takes the pointer.
     fn canvas_name(&self) -> Option<String> {
-        if self.picking.is_some() {
+        if self.picking().is_some() {
             return None;
         }
         let session = self.session()?;
@@ -2248,7 +2256,7 @@ impl Model {
     /// which pair of the step's connectors it is one of.
     fn connector_field(&self) -> Option<(workpiece_core::widgets::Scope, usize)> {
         let session = self.session()?;
-        match edit::widget_at(&session.visualization.dialog, self.picking.as_ref()?)? {
+        match edit::widget_at(&session.visualization.dialog, self.picking().as_ref()?)? {
             Widget::ConnectorInput(input) => Some((input.scope.clone(), input.pair)),
             _ => None,
         }
@@ -2353,12 +2361,12 @@ impl Model {
     /// pointer stands for (a body of the part being placed).
     fn outline_hovered(&self, scene: &mut Scene) {
         use workpiece_rasterize::palette;
-        if self.viewport.dragging.is_none()
+        if self.viewport.dragging().is_none()
             && let Some(Candidate::Reference { instance, source }) = self.viewport.hovered()
         {
             self.overlay(scene, instance, source, palette::HANDLE_HOVER);
         }
-        if let Some(pointed) = &self.pointed {
+        if let Some(pointed) = self.edit.as_ref().and_then(|e| e.pointed.as_ref()) {
             self.overlay(scene, &pointed.instance, &pointed.source, palette::HOVER);
         }
     }
@@ -2373,7 +2381,7 @@ impl Model {
     fn overlay(&self, scene: &mut Scene, instance: &[String], source: &Source, color: [f32; 4]) {
         use workpiece_core::world::topo::{BodyId, EdgeId, FaceId, VertexId};
         let shown = &self.viewport.shown;
-        let worlds = match self.picking.is_some() {
+        let worlds = match self.picking().is_some() {
             true => [&shown.before, &shown.world],
             false => [&shown.world, &shown.before],
         };
@@ -2528,7 +2536,7 @@ impl Model {
                 .collect()
         });
         self.draw_outline(scene, implied, workpiece_rasterize::palette::IMPLIED);
-        let Some(field) = &self.picking else {
+        let Some(field) = &self.picking() else {
             return;
         };
         let Some(Widget::ReferenceList(list)) =
@@ -2598,14 +2606,15 @@ impl Model {
                 self.viewport.size = size;
                 let at = PointerAt { position, size };
                 let from = self.viewport.pointer.replace(at);
-                if self.viewport.dragging.is_some() {
-                    if let Some(from) = from {
-                        return self.drag(from, at);
+                match self.viewport.gesture {
+                    Gesture::Handle { .. } => {
+                        if let Some(from) = from {
+                            return self.drag(from, at);
+                        }
+                        return Ok(());
                     }
-                    return Ok(());
-                }
-                if self.viewport.moving.is_some() {
-                    return self.move_part(at);
+                    Gesture::Part(_) => return self.move_part(at),
+                    Gesture::Idle | Gesture::Pressed { .. } => {}
                 }
                 // A canvas takes the pointer whole, but for the step's
                 // other handles on it: those are grabbed first.
@@ -2638,8 +2647,6 @@ impl Model {
                     && !self.on_grip()
                     && self.canvas_event(CanvasEventKind::Click, at, add)?
                 {
-                    // Each click is its own undo step.
-                    self.history.seal();
                     return Ok(());
                 }
                 return self.confirm(add);
@@ -2647,7 +2654,6 @@ impl Model {
             Pointer::DoubleClick => {
                 if let Some(at) = self.viewport.pointer {
                     self.canvas_event(CanvasEventKind::DoubleClick, at, false)?;
-                    self.history.seal();
                 }
             }
             Pointer::Press => {
@@ -2656,7 +2662,7 @@ impl Model {
                 {
                     self.canvas_event(CanvasEventKind::Press, at, false)?;
                     let canvas = Candidate::Handle { name, part: None };
-                    self.viewport.pressed = Some((canvas, at));
+                    self.viewport.gesture = Gesture::Pressed { on: canvas, at };
                     return Ok(());
                 }
                 let hovered = self.viewport.hovered().cloned();
@@ -2677,28 +2683,35 @@ impl Model {
                     }
                     other => self.placed_under_pointer().or(other),
                 };
-                self.viewport.pressed = hovered.zip(self.viewport.pointer);
+                self.viewport.gesture = match hovered.zip(self.viewport.pointer) {
+                    Some((on, at)) => Gesture::Pressed { on, at },
+                    None => Gesture::Idle,
+                };
             }
             Pointer::DragStart { outer } => {
                 // What was pressed, not what is under the pointer now: by
                 // the time a drag starts the pointer has moved, and hovering
                 // there starts again at the first candidate.
-                match self.viewport.pressed.take() {
-                    Some((pick @ Candidate::Handle { .. }, at)) => {
-                        if let Candidate::Handle { name, .. } = &pick {
-                            let pose = self.session().and_then(|session| {
+                match std::mem::take(&mut self.viewport.gesture) {
+                    Gesture::Pressed {
+                        on: handle @ Candidate::Handle { .. },
+                        at,
+                    } => {
+                        let pose = match &handle {
+                            Candidate::Handle { name, .. } => self.session().and_then(|session| {
                                 match session.visualization.handles.get(name) {
                                     Some(Handle::Gizmo(g)) => Some(g.pose),
                                     _ => None,
                                 }
-                            });
-                            self.viewport.gizmo_drag = pose.map(|pose| viewport::GizmoDrag {
-                                pose,
-                                at,
-                                factor: 1.0,
-                            });
-                        }
-                        self.viewport.dragging = Some(pick);
+                            }),
+                            _ => None,
+                        };
+                        let gizmo = pose.map(|pose| viewport::GizmoDrag {
+                            pose,
+                            at,
+                            factor: 1.0,
+                        });
+                        self.viewport.gesture = Gesture::Handle { handle, gizmo };
                         // Drag from where the button went down.
                         if let Some(now) = self.viewport.pointer {
                             return self.drag(at, now);
@@ -2707,12 +2720,13 @@ impl Model {
                     // A placed part: it moves with the pointer, as far as
                     // its mates and joints let it — while a step is edited
                     // too (a part being placed is dragged where it goes).
-                    Some((Candidate::Reference { instance, source }, at))
-                        if !instance.is_empty() =>
-                    {
+                    Gesture::Pressed {
+                        on: Candidate::Reference { instance, source },
+                        at,
+                    } if !instance.is_empty() => {
                         match self.grab_part(&instance, &source, at, outer) {
                             Ok((moving, note)) => {
-                                self.viewport.moving = Some(moving);
+                                self.viewport.gesture = Gesture::Part(moving);
                                 self.unmoved = note;
                                 if let Some(now) = self.viewport.pointer {
                                     return self.move_part(now);
@@ -2725,16 +2739,17 @@ impl Model {
                     _ => {}
                 }
             }
-            Pointer::DragEnd if self.viewport.moving.take().is_some() => {
-                self.history.seal();
-            }
             Pointer::DragEnd => {
-                self.viewport.gizmo_drag = None;
                 self.viewport.snapped = None;
-                if self.viewport.dragging.take().is_some() {
-                    if let Some(at) = self.viewport.pointer {
-                        self.canvas_event(CanvasEventKind::Release, at, false)?;
-                    }
+                let was = std::mem::take(&mut self.viewport.gesture);
+                if let (Gesture::Handle { .. }, Some(at)) = (&was, self.viewport.pointer) {
+                    // (Still part of the drag's change.)
+                    self.viewport.gesture = was.clone();
+                    let released = self.canvas_event(CanvasEventKind::Release, at, false);
+                    self.viewport.gesture = Gesture::Idle;
+                    released?;
+                }
+                if was.continues() {
                     self.history.seal();
                 }
             }
@@ -2926,7 +2941,7 @@ impl Model {
     /// built again but that: the steps and what is drawn of every part
     /// are kept.
     fn move_part(&mut self, at: PointerAt) -> anyhow::Result<()> {
-        let Some(moving) = self.viewport.moving.clone() else {
+        let Some(moving) = self.viewport.moving().cloned() else {
             return Ok(());
         };
         // While a part is still building there is nothing to move yet.
@@ -2987,7 +3002,7 @@ impl Model {
             return;
         };
         let shown = &self.viewport.shown;
-        let candidates = match (self.session(), &self.picking) {
+        let candidates = match (self.session(), &self.picking()) {
             (Some(session), Some(field)) => {
                 // The handles stay draggable while picking: they come
                 // first.
@@ -3105,7 +3120,6 @@ impl Model {
                 let kind = session.op.kind();
                 self.update(message)?;
                 self.update(Message::FinishEdit)?;
-                self.history.seal();
                 let next = crate::view::Ribbon::new(self)
                     .tools
                     .into_iter()
@@ -3113,12 +3127,14 @@ impl Model {
                     .find(|m| matches!(m, Message::AddOperation { op, .. } if op.kind() == kind));
                 if let Some(next) = next {
                     self.update(next)?;
-                    self.edit_again = true;
+                    if let Some(edit) = &mut self.edit {
+                        edit.origin = Origin::Again;
+                    }
                 }
             }
             return Ok(());
         }
-        if let (Some(field), Some(session)) = (self.picking.clone(), self.session()) {
+        if let (Some(field), Some(session)) = (self.picking().cloned(), self.session()) {
             let picked = self.picked();
             // A joint pointed at, for a field that picks one.
             if let Some(Candidate::Joint { name, .. }) = &hovered {
@@ -3128,10 +3144,9 @@ impl Model {
                     return Ok(());
                 };
                 let message = input.set(name.clone());
-                self.picking = None;
+                self.set_picking(None);
                 self.viewport.candidates.clear();
                 self.update(message)?;
-                self.history.seal();
                 self.pick_next();
                 return Ok(());
             }
@@ -3174,24 +3189,22 @@ impl Model {
                     self.update(message)?;
                     // (Whatever the reference brought, the box goes on
                     // picking.)
-                    self.picking = Some(field);
-                    self.history.seal();
+                    self.set_picking(Some(field));
                     return Ok(());
                 }
                 _ => return Ok(()),
             };
-            self.picking = None;
+            self.set_picking(None);
             self.viewport.candidates.clear();
             self.update(message)?;
-            self.history.seal();
             // On to the next reference to pick, if any.
             self.pick_next();
-            if self.picking.is_some() {
+            if self.picking().is_some() {
                 self.rebuild();
             }
             return Ok(());
         }
-        if self.editing.is_empty() {
+        if self.editing().is_empty() {
             let hovered = hovered.filter(|p| matches!(p, Candidate::Reference { .. }));
             match (hovered, add) {
                 (Some(c), true) => {
@@ -3213,7 +3226,8 @@ impl Model {
     /// it into the step's field `field` that asked for a sketch, and
     /// goes on to draw it: when it is done, the step's edit goes on.
     fn sketch_first(&mut self, field: &[usize], plane: Source) -> anyhow::Result<()> {
-        let (Some((step, _)), Some(part)) = (self.editing.split_last(), self.focused_part()) else {
+        let (Some((step, _)), Some(part)) = (self.editing().split_last(), self.focused_part())
+        else {
             return Ok(());
         };
         let step = step.clone();
@@ -3224,11 +3238,6 @@ impl Model {
             &[plane],
         );
         let depth = self.history.depth();
-        let back = Returning {
-            editing: self.editing.clone(),
-            checkpoint: self.edit_checkpoint,
-            added: self.edit_added,
-        };
         let at = self
             .workspace
             .part(&part)?
@@ -3257,25 +3266,21 @@ impl Model {
             self.update(message)?;
         }
         // On to the sketch.
-        self.picking = None;
         self.viewport.candidates.clear();
-        self.edit_state = None;
-        let mut editing = self.focus.clone();
-        editing.push(id);
-        self.editing = editing;
-        self.edit_checkpoint = Some(depth);
-        self.edit_untouched = true;
-        self.edit_added = true;
-        self.edit_keeps = false;
-        self.returning = Some(back);
-        self.history.seal();
+        let mut path = self.focus.clone();
+        path.push(id);
+        // (The step's edit waits, whole, till the sketch is done.)
+        if let Some(mut back) = self.edit.replace(EditSession::added(path, depth)) {
+            back.picking = None;
+            self.waiting.push(back);
+        }
         self.rebuild();
         Ok(())
     }
 
     /// Drags the grabbed handle by the pointer's move from `from` to `to`.
     fn drag(&mut self, from: PointerAt, to: PointerAt) -> anyhow::Result<()> {
-        let Some(Candidate::Handle { name, part }) = self.viewport.dragging.clone() else {
+        let Some(Candidate::Handle { name, part }) = self.viewport.dragging().cloned() else {
             return Ok(());
         };
         let Some(session) = self.session() else {
@@ -3310,12 +3315,18 @@ impl Model {
             (Some(Handle::Planar(h)), _) => h.drag(&from, &to),
             (Some(Handle::Gizmo(g)), Some(GizmoPart::Scale)) => {
                 let by = Gizmo::<Message>::factor(g.origin(), &from, &to);
-                if let (Some(drag), Some(by)) = (&mut self.viewport.gizmo_drag, by) {
+                if let (
+                    Gesture::Handle {
+                        gizmo: Some(drag), ..
+                    },
+                    Some(by),
+                ) = (&mut self.viewport.gesture, by)
+                {
                     drag.factor *= by;
                 }
                 g.drag(GizmoPart::Scale, &from, &to)
             }
-            (Some(Handle::Gizmo(g)), Some(part)) => match self.viewport.gizmo_drag {
+            (Some(Handle::Gizmo(g)), Some(part)) => match self.viewport.gizmo_drag() {
                 // From where the drag started, onto what it snaps to.
                 Some(start) => {
                     let begun = self.ray(start.at).and_then(|r| place(&r));

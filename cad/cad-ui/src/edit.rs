@@ -44,9 +44,9 @@ impl Inputs {
         Self {
             workspace: model.workspace.clone(),
             active: model.active_part.clone(),
-            editing: model.editing.clone(),
+            editing: model.editing().to_vec(),
             variant: model.variant.clone(),
-            state: model.edit_state.clone(),
+            state: model.edit.as_ref().and_then(|e| e.state.clone()),
             before: model.viewport.shown.before.clone(),
             placed: model.viewport.shown.placed.clone(),
             snaps: model.settings.snaps,
@@ -56,10 +56,10 @@ impl Inputs {
     /// Whether `model` is what these were taken from.
     fn are_of(&self, model: &Model) -> bool {
         std::sync::Arc::ptr_eq(&self.before, &model.viewport.shown.before)
-            && self.editing == model.editing
+            && self.editing == model.editing()
             && self.active == model.active_part
             && self.variant == model.variant
-            && self.state == model.edit_state
+            && self.state.as_ref() == model.edit.as_ref().and_then(|e| e.state.as_ref())
             && self.placed == model.viewport.shown.placed
             && self.snaps == model.settings.snaps
             && self.workspace == model.workspace
@@ -78,7 +78,7 @@ thread_local! {
 
 /// The step `model` is editing, if any.
 pub(crate) fn session(model: &Model) -> Option<Rc<Session>> {
-    if model.editing.is_empty() {
+    if model.editing().is_empty() {
         // (What the last edit was made from is let go.)
         LAST.set(None);
         return None;
@@ -97,7 +97,7 @@ pub(crate) fn session(model: &Model) -> Option<Rc<Session>> {
 }
 
 fn make_session(model: &Model) -> Option<Session> {
-    let (id, focus) = model.editing.split_last()?;
+    let (id, focus) = model.editing().split_last()?;
     let active = model.active_part.as_deref()?;
     let located = locate(&model.workspace, active, focus).ok()?;
     let path = located.part;
@@ -115,7 +115,7 @@ fn make_session(model: &Model) -> Option<Session> {
     };
     let step = id.clone();
     let visualization = op
-        .visualize_edit(&context, model.edit_state.as_ref())
+        .visualize_edit(&context, model.edit.as_ref().and_then(|e| e.state.as_ref()))
         .map(move |edit| {
             let replace = edit.op.map(|op| Message::ReplaceOperation {
                 part: path.clone(),
@@ -217,7 +217,7 @@ fn with_snaps(
 /// The plane the step `model` is editing is edited in, if it has one, in
 /// the focused part's coordinates.
 pub(crate) fn edit_plane(model: &Model) -> Option<DatumPlane> {
-    let (id, focus) = model.editing.split_last()?;
+    let (id, focus) = model.editing().split_last()?;
     let active = model.active_part.as_deref()?;
     let path = locate(&model.workspace, active, focus).ok()?.part;
     let part = model.workspace.part(&path).ok()?;

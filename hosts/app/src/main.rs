@@ -1175,7 +1175,7 @@ fn context_menu(
         ctx.request_repaint();
     } else {
         // Let go: over an item, that is the choice.
-        out.extend(chosen.into_iter().flat_map(|m| [m, Message::EndEdit]));
+        out.extend(chosen);
         out.push(Message::ContextMenu(None));
     }
 }
@@ -1253,9 +1253,7 @@ fn shortcuts(
             if (typing && !hotkey.ctrl) || (sheet_keys && tools_key) || !ui::pressed(i, *hotkey) {
                 continue;
             }
-            // Each press is its own undo step.
             out.extend(view.press(press));
-            out.push(Message::EndEdit);
         }
         out
     });

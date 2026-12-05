@@ -130,9 +130,9 @@ impl Viewport {
             handles: model.handle_scene(),
             entry: model.entry(),
             camera: v.camera,
-            hovered: pick(v.dragging.as_ref().or(hovered)),
-            candidate: candidate.filter(|_| v.dragging.is_none()),
-            dragging: pick(v.dragging.as_ref()),
+            hovered: pick(v.dragging().or(hovered)),
+            candidate: candidate.filter(|_| v.dragging().is_none()),
+            dragging: pick(v.dragging()),
             selected: model.selection.iter().map(Pick::from).collect(),
             analysis: model.display.analysis,
             display: model.display.clone(),
@@ -157,7 +157,7 @@ impl Viewport {
                 // While a sketch is edited its dimensions are drawn by the
                 // sketcher, which edits them: nothing is drawn over them,
                 // nor of any other sketch or step.
-                let sketching = model.editing.last().is_some_and(|e| {
+                let sketching = model.editing().last().is_some_and(|e| {
                     model.focused_part().is_some_and(|p| {
                         model.workspace.part(&p).is_ok_and(|p| {
                             p.operation(e).is_some_and(|op| {
@@ -379,7 +379,7 @@ fn masses(
     let place = |p: Point3| pose.transform_point(p).as_vec3();
     let on_tab = model.tab == crate::message::Tab::Properties;
     let asked_for = |name: &String| {
-        model.editing.last() == Some(name)
+        model.editing().last() == Some(name)
             || model.step.as_ref().and_then(|s| s.last()) == Some(name)
     };
     // What a unit of volume of each body weighs, in kilograms: by what

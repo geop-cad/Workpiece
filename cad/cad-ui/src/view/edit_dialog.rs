@@ -57,8 +57,8 @@ impl EditDialog {
             icon: Icon::of(&session.op),
             title: session.op.id().to_owned(),
             placement: session.visualization.placement,
-            picking: model.picking.clone(),
-            pointed: model.pointed.clone(),
+            picking: model.picking().cloned(),
+            pointed: model.edit.as_ref().and_then(|e| e.pointed.clone()),
             error: model.error(),
             finish: Button::new("Done", || Message::FinishEdit)
                 .with_hotkey(Hotkey::named(Key::Enter)),

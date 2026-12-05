@@ -245,7 +245,7 @@ impl ViewportPanel {
             });
         if entered {
             match (entry.enter)(text) {
-                Ok(message) => out.extend([message, Message::EndEdit]),
+                Ok(message) => out.push(message),
                 Err(why) => *error = Some(why),
             }
         }

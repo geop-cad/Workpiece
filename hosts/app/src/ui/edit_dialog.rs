@@ -227,7 +227,6 @@ impl Fields<'_> {
                 if ui.selectable_label(same(now, kind), *label).clicked() {
                     if !same(now, kind) {
                         self.out.extend(input.tolerate(&now.as_kind(kind)));
-                        self.out.push(Message::EndEdit);
                     }
                     ui.close();
                 }
@@ -299,7 +298,6 @@ impl Fields<'_> {
                             ui.data_mut(|d| d.remove::<String>(id));
                             if response.lost_focus() && text != shown {
                                 self.out.extend(input.enter(&text));
-                                self.out.push(Message::EndEdit);
                             }
                         }
                         self.tolerance(ui, input);
@@ -336,7 +334,8 @@ impl Fields<'_> {
                     } else if response.changed()
                         && let Some(message) = input.set(value)
                     {
-                        self.out.push(message);
+                        // (A value dragged or typed: one change.)
+                        self.out.push(Message::Continuing(Box::new(message)));
                     }
                     if response.drag_stopped() || response.lost_focus() {
                         self.out.push(Message::EndEdit);
@@ -428,7 +427,6 @@ impl Fields<'_> {
                                         .on_disabled_hover_text(why);
                                     if response.clicked() && !chosen {
                                         self.out.extend(choice.set(i));
-                                        self.out.push(Message::EndEdit);
                                     }
                                 }
                             });
@@ -527,7 +525,8 @@ impl Fields<'_> {
                                     } else {
                                         input.set_angle(axis, v)
                                     };
-                                    self.out.extend(message);
+                                    self.out
+                                        .extend(message.map(|m| Message::Continuing(Box::new(m))));
                                 }
                                 if response.drag_stopped() || response.lost_focus() {
                                     self.out.push(Message::EndEdit);
@@ -603,7 +602,7 @@ impl Fields<'_> {
                             egui::Button::new(egui::RichText::new("×").color(color::TEXT_WEAK))
                                 .frame(false);
                         if ui.add(cross).on_hover_text("Clear").clicked() {
-                            self.out.extend([clear, Message::EndEdit]);
+                            self.out.push(clear);
                         }
                     }
                 });
@@ -716,7 +715,6 @@ impl Fields<'_> {
                     .on_disabled_hover_text(tool.disabled.as_deref().unwrap_or_default());
                 if response.clicked() {
                     self.out.extend(tool.click());
-                    self.out.push(Message::EndEdit);
                 }
             }
             Widget::Group(group) => {
@@ -762,7 +760,8 @@ impl Fields<'_> {
                     };
                     let response = ui.add(edit);
                     if response.changed() {
-                        self.out.push(input.set(text));
+                        self.out
+                            .push(Message::Continuing(Box::new(input.set(text))));
                     }
                     if response.lost_focus() {
                         self.out.push(Message::EndEdit);
@@ -795,7 +794,6 @@ impl Fields<'_> {
                         .on_hover_text(&check.label);
                     if response.changed() {
                         self.out.extend(check.toggle());
-                        self.out.push(Message::EndEdit);
                     }
                 });
             }
@@ -823,7 +821,6 @@ impl Fields<'_> {
                     .on_disabled_hover_text(check.disabled.clone().unwrap_or_default());
                 if response.changed() {
                     self.out.extend(check.toggle());
-                    self.out.push(Message::EndEdit);
                 }
             }
             Widget::ColourInput(input) => {
@@ -883,7 +880,6 @@ impl Fields<'_> {
                 .on_disabled_hover_text(choice.reason(i).unwrap_or_default());
             if response.clicked() && !chosen {
                 self.out.extend(choice.set(i));
-                self.out.push(Message::EndEdit);
             }
         }
     }
@@ -993,7 +989,6 @@ impl Fields<'_> {
                         };
                         if response.clicked() && !chosen && enabled {
                             self.out.extend(choice.set(i));
-                            self.out.push(Message::EndEdit);
                         }
                     }
                 });
@@ -1074,7 +1069,6 @@ impl Fields<'_> {
             });
         if let Some(i) = chosen.filter(|i| *i != choice.selected) {
             self.out.extend(choice.set(i));
-            self.out.push(Message::EndEdit);
         }
     }
 
@@ -1313,7 +1307,6 @@ impl Fields<'_> {
             .on_disabled_hover_text(tool.disabled.as_deref().unwrap_or_default());
         if response.clicked() {
             self.out.extend(tool.click());
-            self.out.push(Message::EndEdit);
         }
     }
 
@@ -1578,7 +1571,6 @@ impl Fields<'_> {
         };
         if response.clicked() {
             self.out.extend(tool.click());
-            self.out.push(Message::EndEdit);
         }
     }
 
@@ -1666,7 +1658,6 @@ impl Fields<'_> {
             match widget {
                 Widget::ToolButton(tool) => {
                     self.out.extend(tool.click());
-                    self.out.push(Message::EndEdit);
                 }
                 Widget::ReferenceList(_) => {
                     let active = self.picking == Some(path);
@@ -1733,7 +1724,6 @@ impl Fields<'_> {
                         let response = response.on_hover_text(tip(option, key, &hint));
                         if response.clicked() && !chosen {
                             self.out.extend(choice.set(i));
-                            self.out.push(Message::EndEdit);
                         }
                     }
                 });

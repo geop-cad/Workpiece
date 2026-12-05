@@ -121,7 +121,7 @@ impl Tree<'_> {
                     description: describe(op),
                     children,
                     expanded,
-                    editing: self.model.editing == path,
+                    editing: self.model.editing() == path,
                     selected: self.model.step.as_ref() == Some(&path),
                     in_focus,
                     focused: !self.model.focus.is_empty() && self.model.focus == path,
@@ -144,7 +144,7 @@ impl Timeline {
             .and_then(|p| model.workspace.part(&p).ok());
         let of = focused.map_or(0, |p| p.program.len());
         let edited = model
-            .editing
+            .editing()
             .last()
             .and_then(|id| focused?.program.iter().position(|op| op.id() == id));
         let at = edited.map_or_else(|| model.scrub.unwrap_or(of).min(of), |i| i + 1);
@@ -158,7 +158,7 @@ impl Timeline {
             focus: model.focus.clone(),
             steps: tree.steps(part, &[]),
             scrubber: focused.map(|_| Scrubber { at, of }),
-            remove: model.step.clone().filter(|_| model.editing.is_empty()),
+            remove: model.step.clone().filter(|_| model.editing().is_empty()),
         }
     }
 }

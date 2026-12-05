@@ -79,6 +79,42 @@ pub struct Moving {
     pub grabbed: workpiece_core::math::Point3,
 }
 
+/// What the pointer is doing with its left button down: one of these,
+/// never two.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Gesture {
+    /// Nothing: the button is up, or went down on nothing.
+    #[default]
+    Idle,
+    /// The button went down and the pointer has not moved yet: what was
+    /// under it then, and where — what a drag grabs, and where it
+    /// starts.
+    Pressed {
+        /// What was under the pointer.
+        on: Candidate,
+        /// Where the pointer was.
+        at: PointerAt,
+    },
+    /// A handle is dragged.
+    Handle {
+        /// The handle.
+        handle: Candidate,
+        /// For a gizmo: where it was and where the pointer was when the
+        /// drag started, and how much it has scaled since.
+        gizmo: Option<GizmoDrag>,
+    },
+    /// A placed part is moved.
+    Part(Moving),
+}
+
+impl Gesture {
+    /// Whether it changes the model step by step as the pointer moves:
+    /// those steps are one change to undo.
+    pub fn continues(&self) -> bool {
+        matches!(self, Gesture::Handle { .. } | Gesture::Part(_))
+    }
+}
+
 /// The viewport's state.
 #[derive(Debug, Clone, Default)]
 pub struct Viewport {
@@ -96,16 +132,8 @@ pub struct Viewport {
     pub candidates: Vec<Candidate>,
     /// The current candidate, cycled with the right mouse button.
     pub candidate: usize,
-    /// The handle being dragged.
-    pub dragging: Option<Candidate>,
-    /// What was under the pointer when the left button went down, and
-    /// where: what a drag grabs, and where it starts.
-    pub pressed: Option<(Candidate, PointerAt)>,
-    /// The placed part the pointer is moving.
-    pub moving: Option<Moving>,
-    /// The gizmo being dragged: where it was and where the pointer was
-    /// when the drag started, and how much it has scaled since.
-    pub gizmo_drag: Option<GizmoDrag>,
+    /// What the pointer is doing with its button down.
+    pub gesture: Gesture,
     /// What the point moved or placed snapped to last, while it shows.
     pub snapped: Option<workpiece_core::handles::Snap>,
 }
@@ -123,6 +151,30 @@ pub struct GizmoDrag {
 }
 
 impl Viewport {
+    /// The handle being dragged.
+    pub fn dragging(&self) -> Option<&Candidate> {
+        match &self.gesture {
+            Gesture::Handle { handle, .. } => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// The placed part the pointer is moving.
+    pub fn moving(&self) -> Option<&Moving> {
+        match &self.gesture {
+            Gesture::Part(moving) => Some(moving),
+            _ => None,
+        }
+    }
+
+    /// The gizmo being dragged, as it was when the drag started.
+    pub fn gizmo_drag(&self) -> Option<GizmoDrag> {
+        match &self.gesture {
+            Gesture::Handle { gizmo, .. } => *gizmo,
+            _ => None,
+        }
+    }
+
     /// The current candidate under the pointer.
     pub fn hovered(&self) -> Option<&Candidate> {
         self.candidates.get(self.candidate)

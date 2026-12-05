@@ -10,8 +10,9 @@ pub(crate) struct History {
     undo: Vec<Workspace>,
     /// The workspace after each undone change, most recently undone last.
     redo: Vec<Workspace>,
-    /// What the last change edited, while further edits of the same thing
-    /// continue it (a drag is many edits but one undo step).
+    /// What the last change edited, if it was one of a continuous
+    /// gesture (a drag, a value typed): a change that continues it joins
+    /// its undo step. Every other change is a step of its own.
     last_edit: Option<EditKey>,
 }
 
@@ -19,9 +20,11 @@ pub(crate) struct History {
 pub(crate) type EditKey = (String, String);
 
 impl History {
-    /// Records a change from `before`. A change that continues the last
-    /// edit of the same `key` joins its undo step. Clears the redo stack.
-    pub(crate) fn record(&mut self, before: Workspace, key: Option<EditKey>) {
+    /// Records a change from `before`: an undo step of its own, unless
+    /// it `continues` the change before it and is of the same `key` — a
+    /// drag is many changes but one undo step. Clears the redo stack.
+    pub(crate) fn record(&mut self, before: Workspace, key: Option<EditKey>, continues: bool) {
+        let key = key.filter(|_| continues);
         if key.is_none() || key != self.last_edit {
             self.undo.push(before);
         }
@@ -29,7 +32,8 @@ impl History {
         self.last_edit = key;
     }
 
-    /// Ends the current edit, so the next one starts a new undo step.
+    /// Ends the continuous gesture, so the next change starts a new undo
+    /// step.
     pub(crate) fn seal(&mut self) {
         self.last_edit = None;
     }

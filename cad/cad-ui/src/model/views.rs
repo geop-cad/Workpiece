@@ -13,7 +13,7 @@ impl Model {
     /// one: the part it is of, and the step.
     pub fn camera_view(&self) -> Option<(String, CameraView)> {
         let part = self.focused_part()?;
-        let step = self.editing.last()?;
+        let step = self.editing().last()?;
         let op = self.workspace.part(&part).ok()?.operation(step)?;
         Some((part, op.downcast_ref::<CameraView>()?.clone()))
     }
