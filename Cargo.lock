@@ -4203,6 +4203,7 @@ dependencies = [
  "glam",
  "libm",
  "png 0.18.1",
+ "serde_json",
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
