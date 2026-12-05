@@ -361,6 +361,9 @@ enum Corner {
     /// The blends themselves, each ending where it meets the two beside
     /// it: corners are not to be closed.
     Mitre,
+    /// Not three but two, that meet at an angle: each ends where it
+    /// meets the other, halfway between them.
+    Kink,
 }
 
 /// Where along the curve in which a blend meets one surface (`meets`),
@@ -582,7 +585,13 @@ fn blended_as(
         }
         for v in a.vertices {
             let n = ending(v).len();
-            if n > 3 || (n >= 2 && a.closed) {
+            if n >= 2 && a.closed {
+                return None;
+            }
+            // (Where more than two of them end together, every edge
+            // there is one of them: the corner is theirs alone.)
+            let all = solid.edges.iter().filter(|e| e.ends.contains(&v)).count();
+            if n >= 3 && n != all {
                 return None;
             }
         }
@@ -609,7 +618,24 @@ fn blended_as(
     let mut kinds: std::collections::BTreeMap<usize, Corner> = std::collections::BTreeMap::new();
     for (_, a) in found {
         for v in a.vertices {
-            if ending(v).len() != 3 || kinds.contains_key(&v) {
+            if kinds.contains_key(&v) {
+                continue;
+            }
+            if let &[i, j] = &ending(v)[..] {
+                // Two of them, around a corner of the one face they
+                // share, with one more edge there: a kink, unless the
+                // one runs on smoothly into the other.
+                let (a, b) = (&found[i].1, &found[j].1);
+                let shared = a.faces.iter().filter(|f| b.faces.contains(f)).count();
+                let all = solid.edges.iter().filter(|e| e.ends.contains(&v)).count();
+                let end = |r: &Rolled| usize::from(r.vertices[0] != v);
+                let turns = a.away(end(a)).dot(b.away(end(b))) > -1.0 + 1e-6;
+                if shared == 1 && all == 3 && turns && !a.closed && !b.closed {
+                    kinds.insert(v, Corner::Kink);
+                }
+                continue;
+            }
+            if ending(v).len() < 3 {
                 continue;
             }
             let kind = match crate::blend::patched(solid, v, found, shape, size) {
@@ -655,7 +681,7 @@ fn blended_as(
                 && match kind(rolled.vertices[end]) {
                     Corner::None => ending(rolled.vertices[end]).len() == 1,
                     Corner::Patch(_) => false,
-                    Corner::Flat | Corner::Mitre => true,
+                    Corner::Flat | Corner::Mitre | Corner::Kink => true,
                 }
         };
         // (And as much farther as the faces there lean away from the
@@ -740,8 +766,8 @@ fn blended_as(
             let v = rolled.vertices[end];
             match kind(v) {
                 Corner::None => {}
-                Corner::Flat | Corner::Mitre if on_past => mitred[end] = true,
-                Corner::Flat | Corner::Mitre => return None,
+                Corner::Flat | Corner::Mitre | Corner::Kink if on_past => mitred[end] = true,
+                Corner::Flat | Corner::Mitre | Corner::Kink => return None,
                 Corner::Patch(_) => {
                     if let std::collections::btree_map::Entry::Vacant(entry) = patches.entry(v) {
                         entry.insert(patch_at(solid, &mut work, id, v, found, shape, size, tol)?);
@@ -780,10 +806,34 @@ fn blended_as(
         // its line in that face's (u, v).
         let rail = |j: usize| -> Option<(Arc<Curve3>, &Use, (f64, f64))> {
             let called = format!("{name}/along/v{j}");
-            let e = tool
+            let Some(e) = tool
                 .edges
                 .iter()
-                .position(|e| e.name.as_deref() == Some(called.as_str()))?;
+                .position(|e| e.name.as_deref() == Some(called.as_str()))
+            else {
+                // No edge there: a rail that is one point all along —
+                // the blend takes the face on that side down to it, and
+                // its own face comes to a point there.
+                let mut poles = blend
+                    .loops
+                    .iter()
+                    .flatten()
+                    .filter_map(|step| match step.walk {
+                        Walk::Pole { vertex, range } => Some((step, vertex, range)),
+                        Walk::Edge { .. } => None,
+                    });
+                let (Some((step, vertex, range)), None) = (poles.next(), poles.next()) else {
+                    return None;
+                };
+                let at = tool.vertices[vertex].point;
+                let stays = Curve3::new(
+                    1,
+                    vec![range.0, range.0, range.1, range.1],
+                    vec![at, at],
+                    None,
+                );
+                return Some((Arc::new(stays.ok()?), step, range));
+            };
             let step = blend
                 .loops
                 .iter()
@@ -1007,6 +1057,99 @@ fn blended_as(
                         return None;
                     }
                     let corner = solid.vertices[v].point;
+                    if kind(v) == Corner::Kink {
+                        // The blend ends where it meets the other one:
+                        // from where their rails meet in the face they
+                        // share to the edge between their other faces,
+                        // which ends there.
+                        let n = (0..found.len())
+                            .find(|&n| n != k && found[n].1.vertices.contains(&v))?;
+                        let other = &found[n].1;
+                        let shared = (0..2).find(|&j| other.faces.contains(&rolled.faces[j]))?;
+                        let tool = tool_of(n)?;
+                        let side = format!("{id}/e{n}/side/e0");
+                        let third = tool
+                            .0
+                            .faces
+                            .iter()
+                            .find(|f| f.name.as_deref() == Some(side.as_str()))?
+                            .surface
+                            .clone();
+                        let uv = |j: usize, t: f64| rails[j].1.pcurve.point_at(t);
+                        let span = (
+                            rails[0].2.0.max(rails[1].2.0),
+                            rails[0].2.1.min(rails[1].2.1),
+                        );
+                        let end_at = if end == 0 { t0 } else { t1 };
+                        let within = tol * 4.0;
+                        let held = within * 16.0;
+                        let meets =
+                            Meets::new(&blend.surface, &uv, span, &third, (end_at, corner), within);
+                        let (first, last) = (meets.at(0.0)?, meets.at(1.0)?);
+                        ts[end] = [first.0, last.0];
+                        let between = (0..solid.edges.len())
+                            .find(|&e| !blended.contains(&e) && work.edges[e].ends.contains(&v));
+                        for (j, point) in [(0, first.2), (1, last.2)] {
+                            let known = if j == shared {
+                                mitre_feet.get(&(v, rolled.faces[j])).copied()
+                            } else {
+                                mitre_tips.get(&v).copied()
+                            };
+                            let at = match known {
+                                Some(at) => at,
+                                None => {
+                                    work.vertices.push(Vertex {
+                                        point,
+                                        tolerance: held,
+                                        name: None,
+                                    });
+                                    let at = work.vertices.len() - 1;
+                                    if j == shared {
+                                        mitre_feet.insert((v, rolled.faces[j]), at);
+                                    } else {
+                                        shorten(&mut work, between?, v, at, (point, held))?;
+                                        mitre_tips.insert(v, at);
+                                    }
+                                    at
+                                }
+                            };
+                            corners[end][j] = at;
+                        }
+                        let key = (v, k.min(n), k.max(n));
+                        let (edge, pcurve) = match mitres.get(&key) {
+                            Some((edge, pcurve)) => (*edge, pcurve.clone()),
+                            None => {
+                                let found_curve = meets.curve((0.0, 1.0))?;
+                                // (In the plane halfway between the two,
+                                // where the tools are cut back to: else
+                                // they do not end in each other.)
+                                let their_end = usize::from(other.vertices[0] != v);
+                                let across =
+                                    (other.away(their_end) - rolled.away(end)).try_normalize()?;
+                                for i in 0..=8 {
+                                    let p = found_curve.curve.point_at(f64::from(i) / 8.0);
+                                    if (p - corner).dot(across).abs() > held {
+                                        return None;
+                                    }
+                                }
+                                work.edges.push(Edge {
+                                    curve: Arc::new(found_curve.curve),
+                                    range: (0.0, 1.0),
+                                    ends: corners[end],
+                                    tolerance: held.max(found_curve.off * 1.5),
+                                    name: None,
+                                    also: Vec::new(),
+                                });
+                                let edge = work.edges.len() - 1;
+                                mitres.insert(key, (edge, Arc::new(found_curve.in_face)));
+                                (edge, Arc::new(found_curve.in_blend))
+                            }
+                        };
+                        sections[end] = edge;
+                        blend_ends[end] = Some(pcurve);
+                        flipped[end] = work.edges[edge].ends[0] != corners[end][0];
+                        continue;
+                    }
                     let beside_it = |j: usize| {
                         (0..found.len()).find(|&n| {
                             n != k
@@ -1068,7 +1211,16 @@ fn blended_as(
                         // its second rail.
                         let tip = crosses(&meets[0], &theirs[1], 0.0)?;
                         let at = match mitre_tips.get(&v) {
-                            Some(at) => *at,
+                            // (Of more than three, all have to end in
+                            // the one point: else they meet in more
+                            // edges than these.)
+                            Some(at) => {
+                                let here = meets[0].at(tip)?.2;
+                                if work.vertices[*at].point.distance(here) > held {
+                                    return None;
+                                }
+                                *at
+                            }
                             None => {
                                 work.vertices.push(Vertex {
                                     point: meets[0].at(tip)?.2,
@@ -1594,6 +1746,16 @@ fn blended_as(
             if b - a <= (t1 - t0) * 1e-6 {
                 return None;
             }
+            if matches!(rails[j].1.walk, Walk::Pole { .. }) {
+                // The face is gone, all of it within the edge: the
+                // blend's face comes to a point where its rail would be.
+                let steps: usize = work.faces[f].loops.iter().map(Vec::len).sum();
+                if steps != 1 || !closed {
+                    return None;
+                }
+                dead_faces.push(f);
+                continue;
+            }
             if let Some(seam) = whole_faces[j] {
                 // The face is gone: the border it had besides is the
                 // rail, and the blend's face comes up to it.
@@ -1777,17 +1939,48 @@ fn blended_as(
                 .map(|(edge, pcurve, against)| step(*edge, *against == forward, pcurve))
                 .collect()
         };
+        // A rail, walked the edge's way or against it — or, where
+        // the rail is one point, the blend's face staying at it.
+        let rail_step = |j: usize, forward: bool| -> Option<Use> {
+            let (pcurve, back) = if j == 0 { (p0, back0) } else { (p1, back1) };
+            let Walk::Pole { range, .. } = rails[j].1.walk else {
+                return Some(step(along[j], *back == forward, pcurve));
+            };
+            // (A point is stayed at with its line in (u, v) walked
+            // upwards: turned around, to be walked the other way.)
+            let pcurve = if forward {
+                pcurve.clone()
+            } else {
+                let knots = pcurve.knots().iter().rev();
+                let points = pcurve.control_points().iter().rev().copied().collect();
+                let weights = pcurve
+                    .is_rational()
+                    .then(|| pcurve.weights().iter().rev().copied().collect());
+                let turned = Curve2::new(
+                    pcurve.degree(),
+                    knots.map(|k| range.0 + range.1 - k).collect(),
+                    points,
+                    weights,
+                );
+                Arc::new(turned.ok()?)
+            };
+            let walk = Walk::Pole {
+                vertex: corners[0][j],
+                range,
+            };
+            Some(Use { walk, pcurve })
+        };
         let mut walk = Vec::new();
         if turn > 0.0 {
-            walk.push(step(along[0], *back0, p0));
+            walk.push(rail_step(0, true)?);
             walk.extend(across_end(1, true));
-            walk.push(step(along[1], !*back1, p1));
+            walk.push(rail_step(1, false)?);
             walk.extend(across_end(0, false));
         } else {
             walk.extend(across_end(0, true));
-            walk.push(step(along[1], *back1, p1));
+            walk.push(rail_step(1, true)?);
             walk.extend(across_end(1, false));
-            walk.push(step(along[0], !*back0, p0));
+            walk.push(rail_step(0, false)?);
         }
         // Its outside is where the body's is at the rails.
         let at = (uv(0, (t0 + t1) / 2.0) + uv(1, (t0 + t1) / 2.0)) / 2.0;
@@ -1812,48 +2005,72 @@ fn blended_as(
     // The flat faces that close corners: each through the three lines
     // the blends there end in.
     for (v, sides) in &flat_sides {
-        let &[a, b, c] = &sides[..] else {
+        if sides.len() < 3 {
             return None;
-        };
-        let [pa, pb] = work.edges[a].ends;
-        let pc = *work.edges[b].ends.iter().find(|p| **p != pa && **p != pb)?;
+        }
+        // Around it, each side going on from the one before.
+        let mut around: Vec<(usize, usize, usize)> = Vec::new();
+        let [mut from, mut to] = work.edges[sides[0]].ends;
+        let mut edge = sides[0];
+        loop {
+            around.push((edge, from, to));
+            if around.len() == sides.len() {
+                break;
+            }
+            let next = sides
+                .iter()
+                .copied()
+                .find(|e| !around.iter().any(|a| a.0 == *e) && work.edges[*e].ends.contains(&to))?;
+            let ends = work.edges[next].ends;
+            (edge, from, to) = (next, to, if ends[0] == to { ends[1] } else { ends[0] });
+        }
+        if to != around[0].1 {
+            return None;
+        }
         let at = |p: usize| work.vertices[p].point;
-        let (origin, u, w) = (at(pa), at(pb) - at(pa), at(pc) - at(pa));
+        let origin = at(around[0].1);
+        let (u, w) = (at(around[1].1) - origin, at(around[2].1) - origin);
         let normal = u.cross(w);
         if normal.length() <= tol * tol {
             return None;
         }
+        // (Flat: every corner of it in the plane of the first three.)
+        let (uu, uw, ww) = (u.dot(u), u.dot(w), w.dot(w));
+        let uv = |p: usize| -> Option<Point2> {
+            let d = at(p) - origin;
+            let (du, dw) = (d.dot(u), d.dot(w));
+            let det = uu * ww - uw * uw;
+            let uv = Point2::new((du * ww - dw * uw) / det, (dw * uu - du * uw) / det);
+            ((origin + u * uv.x + w * uv.y).distance(at(p)) <= tol * 16.0).then_some(uv)
+        };
+        let mut reach = (Point2::ZERO, Point2::ONE);
+        for (_, from, _) in &around {
+            let uv = uv(*from)?;
+            reach = (reach.0.min(uv), reach.1.max(uv));
+        }
+        let (lo, hi) = reach;
+        let place = |a: f64, b: f64| origin + u * a + w * b;
         let surface = NurbsSurface::new(
             1,
             1,
-            vec![0.0, 0.0, 1.0, 1.0],
-            vec![0.0, 0.0, 1.0, 1.0],
+            vec![lo.x, lo.x, hi.x, hi.x],
+            vec![lo.y, lo.y, hi.y, hi.y],
             2,
             2,
-            vec![origin, origin + w, origin + u, origin + u + w],
+            vec![
+                place(lo.x, lo.y),
+                place(lo.x, hi.y),
+                place(hi.x, lo.y),
+                place(hi.x, hi.y),
+            ],
             None,
         )
         .ok()?;
-        let uv = |p: usize| {
-            if p == pa {
-                Some(Point2::new(0.0, 0.0))
-            } else if p == pb {
-                Some(Point2::new(1.0, 0.0))
-            } else if p == pc {
-                Some(Point2::new(0.0, 1.0))
-            } else {
-                None
-            }
-        };
         // Around it from the first to the second to the third: with the
         // surface's normal up, the face on the left.
         let mut walk = Vec::new();
-        for (from, to) in [(pa, pb), (pb, pc), (pc, pa)] {
-            let edge = [a, b, c].into_iter().find(|e| {
-                let ends = work.edges[*e].ends;
-                ends == [from, to] || ends == [to, from]
-            })?;
-            let ends = work.edges[edge].ends;
+        for (edge, from, _) in &around {
+            let ends = work.edges[*edge].ends;
             let line = Curve2::new(
                 1,
                 vec![0.0, 0.0, 1.0, 1.0],
@@ -1862,8 +2079,8 @@ fn blended_as(
             );
             walk.push(Use {
                 walk: Walk::Edge {
-                    edge,
-                    reversed: ends[0] != from,
+                    edge: *edge,
+                    reversed: ends[0] != *from,
                 },
                 pcurve: Arc::new(line.ok()?),
             });
