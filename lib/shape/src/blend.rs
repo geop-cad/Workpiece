@@ -2396,7 +2396,9 @@ fn blend_found(
     // Blends that touch nothing but the two faces beside their edge
     // and the faces it ends on are made where they are: nothing is
     // combined.
-    if let Some(made) = crate::local::blended(solid, id, &found, shape, margin, size) {
+    if let Some(made) =
+        crate::local::blended(solid, id, &found, shape, corners && !grows, (margin, size))
+    {
         return Ok(made);
     }
     // The corners a patch closes: the rounds end there at the patch's

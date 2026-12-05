@@ -137,8 +137,15 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
         second: None,
     };
     let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
-    let made = crate::local::blended(&solid, "round", &found, &shape, 0.05, 29.0_f64.sqrt())
-        .expect("made where it is");
+    let made = crate::local::blended(
+        &solid,
+        "round",
+        &found,
+        &shape,
+        true,
+        (0.05, 29.0_f64.sqrt()),
+    )
+    .expect("made where it is");
     assert_eq!(made.faces.len(), 7);
     let lost = 0.25 * (1.0 - std::f64::consts::FRAC_PI_4) * 4.0;
     assert!((measure(&made).volume - (24.0 - lost)).abs() < 1e-9);
@@ -156,7 +163,8 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
     .map(|e| Rolled::of(&solid, e, &shape).map(|r| (e, r)))
     .collect::<anyhow::Result<_>>()?;
     let size = 29.0_f64.sqrt();
-    let made = crate::local::blended(&solid, "round", &more, &shape, 0.05, size).expect("made");
+    let made =
+        crate::local::blended(&solid, "round", &more, &shape, true, (0.05, size)).expect("made");
     assert_eq!(made.faces.len(), 10);
     let lost = 0.25 * (1.0 - std::f64::consts::FRAC_PI_4) * (3.5 + 2.5 + 1.5)
         + 0.125 * (1.0 - std::f64::consts::FRAC_PI_6);
@@ -2224,7 +2232,7 @@ fn a_round_ends_over_the_faces_at_an_apex_where_it_is() -> anyhow::Result<()> {
     };
     let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
     let size = 300.0_f64.sqrt();
-    let made = crate::local::blended(&solid, "round", &found, &shape, 0.05, size)
+    let made = crate::local::blended(&solid, "round", &found, &shape, true, (0.05, size))
         .expect("made where it is");
     let mut topo = workpiece_core::world::topo::Topo::new();
     workpiece_boolean::write(&mut topo, &made, "it")?;
@@ -2233,5 +2241,55 @@ fn a_round_ends_over_the_faces_at_an_apex_where_it_is() -> anyhow::Result<()> {
     // (What a tool cut from it leaves, to a hundred-millionth.)
     let volume = measure(&made).volume;
     assert!((volume - 266.387_249_44).abs() < 1e-6, "{volume}");
+    Ok(())
+}
+
+#[test]
+fn three_chamfers_close_their_corner_where_they_are() -> anyhow::Result<()> {
+    use crate::roll::Rolled;
+    // A 4 × 4 × 2 block, the three edges at one corner cut off by half:
+    // with corners closed, a flat face through the ends of the three
+    // cuts takes all of the corner's cube but a tetrahedron; without,
+    // the three cuts end in the point their planes share, and a quarter
+    // of the cube is left.
+    let solid = block(
+        "box",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [4.0, 4.0, 2.0],
+    )?;
+    let d: f64 = 0.5;
+    let shape = Shape::Chamfer {
+        first: d,
+        second: d,
+        angle: None,
+        until: None,
+    };
+    let found: Vec<_> = [
+        Point3::new(4.0, 4.0, 1.0),
+        Point3::new(4.0, 2.0, 2.0),
+        Point3::new(2.0, 4.0, 2.0),
+    ]
+    .into_iter()
+    .map(|p| edge_at(&solid, p))
+    .map(|e| Rolled::of(&solid, e, &shape).map(|r| (e, r)))
+    .collect::<anyhow::Result<_>>()?;
+    let edges = d * d / 2.0 * (2.0 * (4.0 - d) + (2.0 - d));
+    for (corners, corner, faces) in [
+        (true, d * d * d * 5.0 / 6.0, 10),
+        (false, d * d * d * 0.75, 9),
+    ] {
+        let made = crate::local::blended(&solid, "chamfer", &found, &shape, corners, (0.05, 6.0))
+            .expect("made where it is");
+        let mut topo = workpiece_core::world::topo::Topo::new();
+        workpiece_boolean::write(&mut topo, &made, "it")?;
+        assert_eq!(topo.validate(), Ok(()));
+        assert_eq!(made.faces.len(), faces);
+        let volume = measure(&made).volume;
+        assert!(
+            (volume - (32.0 - edges - corner)).abs() < 1e-9,
+            "{corners}: {volume}"
+        );
+    }
     Ok(())
 }
