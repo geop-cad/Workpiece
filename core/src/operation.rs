@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::builder::{Builder, Cache};
-use crate::handles::Handle;
+use crate::handles::{Board, Handle};
 use crate::measure::Parameters;
 use crate::reference::Source;
 use crate::widgets::{MapFn, ToolButton, Widget};
@@ -20,6 +20,10 @@ pub enum Placement {
     /// In the ribbon at the top, in place of the tools: an operation that
     /// is a workbench of its own, like a sketch.
     Ribbon,
+    /// In the ribbon, and the operation's [`Board`] in place of the
+    /// model: an operation edited on a sheet of its own, like a
+    /// drawing.
+    Workbench,
 }
 
 /// What an operation is edited against: the world it will be applied to,
@@ -41,8 +45,41 @@ pub struct EditContext<'a> {
     pub step: &'a str,
 }
 
+/// What the part an operation is edited in says of itself, and what the
+/// workspace says that the operation may want to know: what a sheet's
+/// title block writes, what a parts list names.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Facts {
+    /// The part's name: what its file is called.
+    pub name: String,
+    /// The unit its lengths are in.
+    pub unit: crate::Unit,
+    /// What it is made of, where nothing else is said.
+    pub material: Option<String>,
+    /// What it says of itself, by property: its own values, and what
+    /// the properties are by default.
+    pub properties: BTreeMap<String, String>,
+    /// The properties that are one of a few, with what they may be.
+    pub choices: BTreeMap<String, Vec<String>>,
+    /// What the parts placed in it are called, by the names they are
+    /// placed under.
+    pub placed: BTreeMap<String, String>,
+    /// How dense the materials are, by name, in kilograms a cubic metre.
+    pub densities: BTreeMap<String, f64>,
+    /// Its steps, in order: the kind and the id of each.
+    pub steps: Vec<(&'static str, String)>,
+    /// What the steps of a kind share across the workspace, by kind (see
+    /// [`Edit::shared`]): the templates of drawings.
+    pub shared: BTreeMap<String, serde_json::Value>,
+}
+
 /// What an operation can know about the other parts while it is edited.
 pub trait Parts {
+    /// What the part being edited says of itself (see [`Facts`]).
+    fn facts(&self) -> Facts {
+        Facts::default()
+    }
+
     /// The names of the variants of the part at `path`.
     fn variants(&self, path: &str) -> Vec<String>;
 
@@ -101,6 +138,13 @@ pub struct Edit<A, S> {
     /// set by hand (where a placed part is). Recorded for undo, and
     /// saved, like the arguments.
     pub kept: Option<Kept>,
+    /// What the part says of itself from now on, by property, where the
+    /// step's dialog has a field for that (a cell of a sheet's title
+    /// block that says a property of the part).
+    pub properties: Vec<(String, String)>,
+    /// What the steps of this kind share across the workspace from now
+    /// on, if that changes (see [`Facts::shared`]).
+    pub shared: Option<serde_json::Value>,
 }
 
 impl<A, S> Edit<A, S> {
@@ -110,6 +154,8 @@ impl<A, S> Edit<A, S> {
             args: Some(args),
             state: None,
             kept: None,
+            properties: Vec::new(),
+            shared: None,
         }
     }
 
@@ -119,6 +165,8 @@ impl<A, S> Edit<A, S> {
             args: None,
             state: Some(state),
             kept: None,
+            properties: Vec::new(),
+            shared: None,
         }
     }
 
@@ -128,6 +176,31 @@ impl<A, S> Edit<A, S> {
             args: None,
             state: None,
             kept: Some(kept),
+            properties: Vec::new(),
+            shared: None,
+        }
+    }
+
+    /// What the part says of itself as the property `name` from now on.
+    pub fn says(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            args: None,
+            state: None,
+            kept: None,
+            properties: vec![(name.into(), value.into())],
+            shared: None,
+        }
+    }
+
+    /// What the steps of this kind share across the workspace from now
+    /// on.
+    pub fn shared(shared: serde_json::Value) -> Self {
+        Self {
+            args: None,
+            state: None,
+            kept: None,
+            properties: Vec::new(),
+            shared: Some(shared),
         }
     }
 
@@ -137,6 +210,8 @@ impl<A, S> Edit<A, S> {
             args: Some(args),
             state: Some(state),
             kept: None,
+            properties: Vec::new(),
+            shared: None,
         }
     }
 }
@@ -164,6 +239,9 @@ pub struct EditVisualization<M> {
     /// stands where it is clicked): the step is done with that, and the
     /// next of its kind starts — as a sketch's dimension tool goes on.
     pub place: Option<Placer<M>>,
+    /// The sheet the step is edited on in place of the model, for a
+    /// step that is a [workbench](Placement::Workbench).
+    pub board: Option<Board<M>>,
     /// What the step is of beyond what is picked in its dialog, by
     /// name in the world it is applied to: the edges a blend takes
     /// along with those picked (their tangent chain). Outlined with
@@ -186,8 +264,18 @@ impl<M: 'static> EditVisualization<M> {
             menu: Vec::new(),
             handles,
             place: None,
+            board: None,
             implied: Vec::new(),
         }
+    }
+
+    /// The same visualization, of a step edited on the sheet `board` in
+    /// place of the model, its dialog in the ribbon.
+    #[must_use]
+    pub fn on_board(mut self, board: Board<M>) -> Self {
+        self.placement = Placement::Workbench;
+        self.board = Some(board);
+        self
     }
 
     /// The same visualization, saying that the step is of `implied`
@@ -245,6 +333,7 @@ impl<M: 'static> EditVisualization<M> {
                 let f = f.clone();
                 Rc::new(move |ray: &crate::ray::Ray| place(ray).map(|m| f(m))) as Placer<N>
             }),
+            board: self.board.map(|board| board.map_rc(&f)),
             implied: self.implied,
         }
     }

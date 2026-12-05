@@ -9,7 +9,6 @@ mod overview;
 mod picture;
 mod properties;
 mod ribbon;
-mod sheet;
 mod spread;
 mod table;
 mod timeline;
@@ -21,12 +20,8 @@ pub use inspect::Reading;
 pub use menu::{ContextMenu, DatumOperation, MenuItem, datum_operations};
 pub use overview::{Item, Overview};
 pub use picture::{Picture, camera, camera_of, lighting, scene};
-pub use properties::{Materials, NewDrawing, PartProperties, SheetTemplates};
+pub use properties::{Materials, PartProperties};
 pub use ribbon::{Ribbon, TabButton, Tool};
-pub use sheet::{
-    Hovering, Mark, PickMode, SheetPick, Sheeted, candidates as sheet_candidates,
-    describe as describe_sheet_pick, detail_handles, marks as sheet_marks, start_of,
-};
 pub use table::Table;
 pub use timeline::{ProgramStep, REMOVE as REMOVE_STEP, Scrubber, Timeline, describe_source};
 pub use viewport::{
@@ -63,105 +58,11 @@ pub struct View {
     pub materials: Option<Materials>,
     /// What the part says of itself, while that panel shows.
     pub properties: Option<PartProperties>,
-    /// The sheet templates, while their panel shows.
-    pub templates: Option<SheetTemplates>,
-    /// What a new drawing can start from, while that is asked.
-    pub new_drawing: Option<NewDrawing>,
     /// The picture that shows in place of the model: the step that is
     /// edited, if it is one.
     pub picture: Option<Picture>,
-    /// The drawing that shows in place of the model: the step that is
-    /// edited, if it is one.
-    pub sheet: Option<SheetShown>,
     /// The 3D view.
     pub viewport: Viewport,
-}
-
-/// The drawing that is edited, as it shows.
-pub struct SheetShown {
-    /// The part the drawing is a step of.
-    pub part: String,
-    /// The step: what the drawing is called.
-    pub id: String,
-    /// The sheet.
-    pub sheet: workpiece_ops_drawing::Sheet,
-    /// Everything drawn of it.
-    pub laid: std::sync::Arc<workpiece_ops_drawing::lay::Laid>,
-    /// Whether what is missing on it shows as what it would be, and in
-    /// which view (see [`Message::PreviewNotes`]).
-    pub previews: Option<Option<String>>,
-    /// The camera views the part has: what a view can be of.
-    pub views: Vec<String>,
-    /// The sections the part has: what a section view can be of.
-    pub sections: Vec<String>,
-    /// The properties parts have: what the cells of the title block
-    /// that say one are of.
-    pub schema: Vec<workpiece_part::Property>,
-    /// The sheet templates: what the sheet can be made like.
-    pub templates: Vec<workpiece_ops_drawing::Template>,
-    /// What draws on it by hand: the canvas of a sketch lying on the
-    /// sheet, in millimetres from its lower left corner. (Its tools are
-    /// the edit dialog's.)
-    pub hand: Option<Hand>,
-}
-
-/// The canvas that draws on a sheet by hand.
-pub struct Hand {
-    /// What it draws, for how the sheet is seen.
-    pub draw: workpiece_core::handles::CanvasDraw,
-    /// The message for an event of the pointer on the sheet.
-    pub on_event: workpiece_core::handles::CanvasHandler<Message>,
-    /// The text field it has open, if one is: a dimension's value.
-    pub input: Option<workpiece_core::handles::CanvasInput<Message>>,
-}
-
-impl SheetShown {
-    fn new(model: &Model) -> Option<Self> {
-        let (part, drawing) = model.drawing()?;
-        let sheet = drawing.args;
-        let previews = model.previews.clone();
-        let laid = model.with_subject(|subject| {
-            workpiece_ops_drawing::lay::lay_out(
-                &sheet,
-                subject,
-                &model.sheets_kept,
-                previews.as_ref().map(|view| view.as_deref()),
-            )
-        })?;
-        let hand = model.session().and_then(|session| {
-            let (_, canvas) = session.canvas()?;
-            Some(Hand {
-                draw: canvas.draw.clone(),
-                on_event: canvas.on_event.clone(),
-                input: canvas.input.clone(),
-            })
-        });
-        let world = &model.viewport.shown.world;
-        Some(Self {
-            views: world.views.keys().cloned().collect(),
-            sections: world.sections.keys().cloned().collect(),
-            schema: model.workspace.schema.properties.clone(),
-            templates: model.workspace.sheets.templates.clone(),
-            part,
-            id: drawing.id,
-            sheet,
-            laid: std::sync::Arc::new(laid),
-            previews,
-            hand,
-        })
-    }
-
-    /// The message that makes the drawing's sheet `sheet`.
-    pub fn set(&self, sheet: workpiece_ops_drawing::Sheet) -> Message {
-        let op = workpiece_ops_drawing::Drawing {
-            id: self.id.clone(),
-            args: sheet,
-        };
-        Message::ReplaceOperation {
-            part: self.part.clone(),
-            op: op.into(),
-        }
-    }
 }
 
 /// What a hotkey presses.
@@ -199,10 +100,7 @@ impl View {
             table_shows: model.panel == Some(crate::Panel::Parameters),
             materials: Materials::new(model),
             properties: PartProperties::new(model),
-            templates: SheetTemplates::new(model),
-            new_drawing: NewDrawing::new(model),
             picture: Picture::new(model),
-            sheet: SheetShown::new(model),
             viewport: Viewport::new(model),
         }
     }

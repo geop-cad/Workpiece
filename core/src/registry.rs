@@ -164,6 +164,8 @@ where
                     .map(|args| AnyOperation::new(Step::with(id.clone(), args))),
                 state: edit.state.map(AnyEditState::new),
                 kept: edit.kept,
+                properties: edit.properties,
+                shared: edit.shared.map(|shared| (A::KIND, shared)),
             })
     }
 }
@@ -403,6 +405,11 @@ pub struct AnyEdit {
     /// What the step keeps in its part's cache from now on, if that
     /// changes.
     pub kept: Option<Kept>,
+    /// What the part says of itself from now on, by property.
+    pub properties: Vec<(String, String)>,
+    /// What the steps of a kind share across the workspace from now on:
+    /// the kind, and what they share.
+    pub shared: Option<(&'static str, serde_json::Value)>,
 }
 
 /// A kind of operation, as it was registered.
@@ -434,6 +441,9 @@ pub struct ToolContext<'a> {
     pub unit: crate::Unit,
     /// What is selected.
     pub selection: &'a [Source],
+    /// What the steps of each kind share across the workspace, by kind
+    /// (see [`Facts::shared`](crate::operation::Facts::shared)).
+    pub shared: &'a BTreeMap<String, serde_json::Value>,
 }
 
 /// A tool of the ribbon: a button that adds an operation.

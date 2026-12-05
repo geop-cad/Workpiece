@@ -68,9 +68,6 @@ pub enum Message {
     TakeView,
     /// Send the camera to a named camera view of the part that shows.
     LookFrom(String),
-    /// Add a drawing to the focused part and open it: made from this
-    /// sheet template, or (`None`) an empty sheet.
-    NewDrawing(Option<String>),
     /// The focused part says this of itself from now on (nothing: it
     /// says it no more).
     SetProperty {
@@ -84,34 +81,18 @@ pub enum Message {
         /// The properties.
         properties: Vec<workpiece_part::Property>,
     },
-    /// Replace the sheet templates of the workspace.
-    SetTemplates {
-        /// The templates.
-        templates: Vec<workpiece_ops_drawing::Template>,
+    /// The steps of the kind `kind` share this across the workspace from
+    /// now on (see [`workpiece_core::Edit::shared`]): the sheet
+    /// templates of drawings.
+    SetShared {
+        /// The kind of operation.
+        kind: String,
+        /// What its steps share.
+        shared: serde_json::Value,
     },
-    /// Put something said of the model on the drawing that is edited.
-    PlaceNote {
-        /// The annotation's name in the model.
-        note: String,
-        /// The view it goes in; `None`: the first that sees it true.
-        view: Option<String>,
-        /// Where its text stands, in millimetres from the view; `None`:
-        /// by itself, off what it is about.
-        at: Option<[f64; 2]>,
-    },
-    /// Put a centre line or the trace of a datum on the drawing that
-    /// is edited, in the view `view`.
-    PlaceLine {
-        /// The view.
-        view: String,
-        /// What it is of.
-        of: workpiece_ops_drawing::sheet::LineOf,
-    },
-    /// Show, on the drawing that is edited, what is said of the model
-    /// and is not on the sheet yet as what it would be (`Some`): in
-    /// the view named, or in every view that sees it true. `None`
-    /// shows the sheet as it is.
-    PreviewNotes(Option<Option<String>>),
+    /// The pointer did this on the sheet the edited step shows in place
+    /// of the model (see [`workpiece_core::handles::Board`]).
+    Board(workpiece_core::handles::CanvasEvent),
     /// Stand the text of something said of the model elsewhere on it.
     MoveNote {
         /// The annotation's name in the model.
@@ -277,10 +258,6 @@ pub enum Panel {
     Parameters,
     /// What the part says of itself, and the properties parts have.
     Properties,
-    /// The sheet templates drawings start from.
-    Templates,
-    /// What a new drawing starts from: asked before it is made.
-    NewDrawing,
 }
 
 /// A tab of the ribbon: the tools of one kind of work.

@@ -1,0 +1,487 @@
+//! The board: the sheet a step is edited on in place of the model (see
+//! [`workpiece_core::handles::Board`]), looked at closer with the wheel
+//! and moved with the right or middle button. What is on it is the
+//! step's, true to size; what the pointer does on it is sent to the
+//! step, which says what that changes. Nothing here knows what kind of
+//! step it is.
+
+use eframe::egui;
+use workpiece_core::handles::{
+    Board, CanvasEvent, CanvasEventKind, CanvasShape, CanvasView, Ink, Tone,
+};
+use workpiece_core::math::Point2;
+use workpiece_ui::Message;
+
+use crate::theme::color;
+
+/// The colour of what is not on the sheet yet, shown as what it would
+/// be.
+const PREVIEW: egui::Color32 = egui::Color32::from_rgb(0, 110, 220);
+
+/// The board's panel, and what it keeps between frames: how the sheet
+/// is looked at, and the text typed into the field open on it.
+#[derive(Default)]
+pub struct BoardPanel {
+    /// The step whose sheet was shown last: another is fitted to the
+    /// panel anew.
+    of: String,
+    /// Pixels to a unit of the sheet; nothing until the sheet was
+    /// fitted to the panel once.
+    zoom: Option<f32>,
+    /// Where the sheet's lower left corner is, in pixels from the
+    /// panel's upper left.
+    pan: egui::Vec2,
+    /// The text field open on the sheet: what it is for, its text, and
+    /// why that was not taken.
+    entry: Option<(String, String, Option<String>)>,
+    /// The kind of file the sheet was asked to be written as, by its
+    /// extension: the application asks where to.
+    pub export: Option<&'static str>,
+}
+
+/// The colour of a tone of what a sketch draws, on paper.
+fn tone_colour(tone: Tone) -> egui::Color32 {
+    match tone {
+        Tone::Free => egui::Color32::from_rgb(20, 90, 200),
+        Tone::Constrained => egui::Color32::from_rgb(12, 14, 18),
+        Tone::Construction => egui::Color32::from_rgb(130, 136, 146),
+        Tone::Projected => egui::Color32::from_rgb(140, 70, 170),
+        Tone::Hover => egui::Color32::from_rgb(240, 140, 0),
+        Tone::Selected => egui::Color32::from_rgb(225, 95, 0),
+        Tone::Conflict => egui::Color32::from_rgb(210, 30, 30),
+        Tone::Dimension => egui::Color32::from_rgb(40, 60, 90),
+        Tone::Preview => egui::Color32::from_rgb(60, 130, 230),
+        Tone::Badge => egui::Color32::from_rgb(40, 130, 90),
+        Tone::Glow => egui::Color32::from_rgb(255, 214, 170),
+    }
+}
+
+/// Paints what a step draws over its sheet, sized in pixels.
+fn overlay(
+    painter: &egui::Painter,
+    shapes: &[CanvasShape],
+    to_screen: &dyn Fn(Point2) -> egui::Pos2,
+) {
+    for shape in shapes {
+        match shape {
+            CanvasShape::Polyline {
+                points,
+                tone,
+                width,
+                dashed,
+            } => {
+                let points: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
+                let pen = egui::Stroke::new(*width, tone_colour(*tone));
+                if *dashed {
+                    painter.add(egui::Shape::dashed_line(&points, pen, 6.0, 4.0));
+                } else {
+                    painter.add(egui::Shape::line(points, pen));
+                }
+            }
+            CanvasShape::Dot { at, tone, size } => {
+                painter.circle_filled(to_screen(*at), size / 2.0, tone_colour(*tone));
+            }
+            CanvasShape::Arrowhead {
+                tip,
+                direction,
+                tone,
+            } => {
+                let tip = to_screen(*tip);
+                let way = egui::vec2(direction.x as f32, -(direction.y as f32)).normalized();
+                let across = way.rot90() * (11.0 * libm::tanf(7.5_f32.to_radians()));
+                let back = tip - way * 11.0;
+                painter.add(egui::Shape::convex_polygon(
+                    vec![tip, back + across, back - across],
+                    tone_colour(*tone),
+                    egui::Stroke::NONE,
+                ));
+            }
+            CanvasShape::Text {
+                at,
+                along,
+                text,
+                upper,
+                lower,
+                tone,
+                badge,
+            } => {
+                let ink = tone_colour(*tone);
+                let angle = -(libm::atan2(along.y, along.x) as f32);
+                let (sin, cos) = libm::sincosf(angle);
+                let turned =
+                    |v: egui::Vec2| egui::vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+                let size = if *badge { 10.0 } else { 12.5 };
+                let main =
+                    painter.layout_no_wrap(text.clone(), egui::FontId::proportional(size), ink);
+                let small = |t: &String| {
+                    painter.layout_no_wrap(t.clone(), egui::FontId::proportional(9.0), ink)
+                };
+                let (up, low) = (small(upper), small(lower));
+                let wide = main.size().x + up.size().x.max(low.size().x);
+                let centre = to_screen(*at);
+                let start = centre - turned(egui::vec2(wide / 2.0, main.size().y / 2.0));
+                if *badge {
+                    let bg = egui::Rect::from_center_size(centre, main.size()).expand(2.0);
+                    painter.rect_filled(bg, 2.0, egui::Color32::from_white_alpha(230));
+                    painter.rect_stroke(
+                        bg,
+                        2.0,
+                        egui::Stroke::new(0.7, ink),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let after = main.size().x + 1.0;
+                let high = main.size().y;
+                painter.add(egui::epaint::TextShape::new(start, main, ink).with_angle(angle));
+                for (galley, down) in [(up, -2.0), (low, high - 10.0)] {
+                    painter.add(
+                        egui::epaint::TextShape::new(
+                            start + turned(egui::vec2(after, down)),
+                            galley,
+                            ink,
+                        )
+                        .with_angle(angle),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Paints the sheet: the paper, then what is on it.
+fn paint(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    board: &Board<Message>,
+    to_screen: &dyn Fn(Point2) -> egui::Pos2,
+    zoom: f32,
+) {
+    painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(214, 217, 222));
+    let paper = egui::Rect::from_two_pos(
+        to_screen(Point2::ZERO),
+        to_screen(Point2::from_array(board.size)),
+    );
+    painter.rect_filled(
+        paper.translate(egui::vec2(3.0, 3.0)),
+        0.0,
+        egui::Color32::from_black_alpha(40),
+    );
+    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
+    let black = egui::Color32::from_rgb(12, 14, 18);
+    // (The filled triangles as they are, not feathered: the feathering
+    // of a sliver juts out of it in spikes.)
+    let mut filled = egui::Mesh::default();
+    for ink in board.ink.iter() {
+        if let Ink::Fill { corners, colour } = ink {
+            let [r, g, b] = *colour;
+            let colour = egui::Color32::from_rgb(r, g, b);
+            let at = filled.vertices.len() as u32;
+            for corner in corners {
+                filled.colored_vertex(to_screen(*corner), colour);
+            }
+            filled.add_triangle(at, at + 1, at + 2);
+        }
+    }
+    painter.add(filled);
+    for ink in board.ink.iter() {
+        match ink {
+            Ink::Fill { .. } => {}
+            Ink::Stroke {
+                points,
+                width,
+                dashes,
+                preview,
+            } => {
+                // (Not a point a hair from the one before — a piece of
+                // a hatch line cut by many triangles: its way is lost
+                // in rounding, and the path's corner there would be
+                // drawn as a spike across the sheet.)
+                let mut path: Vec<egui::Pos2> = Vec::with_capacity(points.len());
+                for (k, p) in points.iter().enumerate() {
+                    let to = to_screen(*p);
+                    if k < 2 || path.last().is_none_or(|q| q.distance(to) > 0.05) {
+                        path.push(to);
+                    }
+                }
+                // (Nor a line a hair long by itself: drawn, it is a
+                // dot.)
+                if path.len() == 2 && path[0].distance(path[1]) <= 0.05 {
+                    continue;
+                }
+                let colour = if *preview { PREVIEW } else { black };
+                let pen = egui::Stroke::new((*width as f32 * zoom).max(0.7), colour);
+                if dashes.is_empty() {
+                    painter.add(egui::Shape::line(path, pen));
+                    continue;
+                }
+                // Dash by dash along it.
+                let (mut left, mut d) = ((dashes[0] as f32 * zoom).max(0.5), 0);
+                for pair in path.windows(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    let length = a.distance(b);
+                    if length <= 0.0 {
+                        continue;
+                    }
+                    let way = (b - a) / length;
+                    let mut at = 0.0_f32;
+                    while at < length {
+                        let step = left.min(length - at);
+                        if d % 2 == 0 {
+                            painter.line_segment([a + way * at, a + way * (at + step)], pen);
+                        }
+                        at += step;
+                        left -= step;
+                        if left <= 1e-6 {
+                            d += 1;
+                            left = (dashes[d % dashes.len()] as f32 * zoom).max(0.5);
+                        }
+                    }
+                }
+            }
+            Ink::Text {
+                at,
+                text,
+                height,
+                anchor,
+                angle,
+                room,
+                preview,
+            } => {
+                // (The capitals of the interface's letters are about
+                // 0.7 of their size high.)
+                let cap = *height as f32 * zoom;
+                let size = cap / 0.7;
+                if size < 2.0 {
+                    continue;
+                }
+                let colour = if *preview { PREVIEW } else { black };
+                let font = egui::FontId::proportional(size);
+                let mut galley = painter.layout_no_wrap(text.clone(), font, colour);
+                // (No wider than the sheet lays it out, so that what
+                // follows it on its line is not written over it.)
+                let room = *room as f32 * zoom;
+                if galley.size().x > room * 1.01 && room > 0.0 {
+                    let smaller = size * room / galley.size().x;
+                    let font = egui::FontId::proportional(smaller);
+                    galley = painter.layout_no_wrap(text.clone(), font, colour);
+                }
+                // Where its upper left corner is, turned about the
+                // point it is set by: on the screen up is down, and a
+                // turn the other way.
+                let angle = -(*angle as f32);
+                let (sin, cos) = libm::sincosf(angle);
+                let baseline = galley.size().y * 0.80;
+                let dx = -(anchor[0] as f32) * galley.size().x;
+                let dy = -(baseline - anchor[1] as f32 * cap);
+                let corner = to_screen(*at) + egui::vec2(dx * cos - dy * sin, dx * sin + dy * cos);
+                painter.add(egui::epaint::TextShape::new(corner, galley, colour).with_angle(angle));
+            }
+        }
+    }
+}
+
+impl BoardPanel {
+    /// Shows the sheet `board` of the step `of`, and sends what the
+    /// pointer does on it.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        of: &str,
+        board: &Board<Message>,
+        out: &mut Vec<Message>,
+    ) {
+        let rect = ui.max_rect();
+        let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        let [w, h] = board.size.map(|s| s as f32);
+        if self.of != of {
+            self.of = of.to_owned();
+            self.zoom = None;
+            self.entry = None;
+        }
+        // Fitted to the panel the first time.
+        let zoom = *self.zoom.get_or_insert_with(|| {
+            let zoom = ((rect.width() - 40.0) / w)
+                .min((rect.height() - 40.0) / h)
+                .max(0.1);
+            self.pan = egui::vec2(
+                (rect.width() - w * zoom) / 2.0,
+                (rect.height() + h * zoom) / 2.0,
+            );
+            zoom
+        });
+        let pan = self.pan;
+        let to_screen =
+            move |p: Point2| rect.min + pan + egui::vec2(p.x as f32 * zoom, -(p.y as f32) * zoom);
+        let to_sheet = move |p: egui::Pos2| {
+            let d = p - rect.min - pan;
+            Point2::new(f64::from(d.x / zoom), f64::from(-d.y / zoom))
+        };
+        // The wheel looks closer where the pointer is; the right or the
+        // middle button moves the sheet.
+        if let Some(pointer) = response.hover_pos() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                let factor = libm::expf(scroll * 0.004);
+                let new = (zoom * factor).clamp(0.2, 60.0);
+                let at = pointer - rect.min;
+                self.pan = at - (at - self.pan) * (new / zoom);
+                self.zoom = Some(new);
+            }
+        }
+        if response.dragged_by(egui::PointerButton::Secondary)
+            || response.dragged_by(egui::PointerButton::Middle)
+        {
+            self.pan += response.drag_delta();
+        }
+        let painter = ui.painter_at(rect);
+        paint(&painter, rect, board, &to_screen, zoom);
+        let view = CanvasView {
+            pixel: f64::from(1.0 / zoom),
+            right: Point2::X,
+            up: Point2::Y,
+            middle: to_sheet(rect.center()),
+        };
+        overlay(&painter, &(board.draw)(&view), &to_screen);
+        // (Where what can be dragged is, for the browser's tests.)
+        #[cfg(target_arch = "wasm32")]
+        for (name, at) in &board.named {
+            crate::web::seen(name, to_screen(*at));
+        }
+
+        // What the pointer does on the sheet is the step's.
+        let pointer = response.hover_pos().map(to_sheet);
+        let add = ui.input(|i| i.modifiers.ctrl || i.modifiers.shift);
+        let mut send = |kind: CanvasEventKind, at: Point2| {
+            out.push(Message::Board(CanvasEvent {
+                kind,
+                at,
+                add,
+                view,
+            }));
+        };
+        let primary = egui::PointerButton::Primary;
+        let origin = ui.input(|i| i.pointer.press_origin()).map(to_sheet);
+        if let Some(p) = pointer {
+            if response.drag_started_by(primary) {
+                send(CanvasEventKind::Press, origin.unwrap_or(p));
+            }
+            if response.dragged_by(primary) {
+                send(CanvasEventKind::Drag, p);
+            } else if response.drag_stopped_by(primary) {
+                send(CanvasEventKind::Release, p);
+            } else if response.double_clicked() {
+                send(CanvasEventKind::DoubleClick, p);
+            } else if response.clicked() {
+                send(CanvasEventKind::Click, p);
+            } else if response.clicked_by(egui::PointerButton::Secondary) {
+                send(CanvasEventKind::Next, p);
+            } else if !response.dragged() {
+                send(CanvasEventKind::Hover, p);
+            }
+        }
+        // What is under the pointer, said beside it (over the dialogs,
+        // as a tooltip is).
+        if let (Some(tip), Some(at)) = (&board.tip, response.hover_pos()) {
+            let top = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                egui::Id::new("board tip"),
+            ));
+            let galley =
+                top.layout_no_wrap(tip.clone(), egui::FontId::proportional(12.0), color::TEXT);
+            let at = at + egui::vec2(14.0, 14.0);
+            let bg = egui::Rect::from_min_size(at, galley.size()).expand2(egui::vec2(6.0, 3.0));
+            top.rect_filled(bg, 4.0, color::PANEL.gamma_multiply(0.92));
+            top.rect_stroke(
+                bg,
+                4.0,
+                egui::Stroke::new(1.0, color::BORDER),
+                egui::StrokeKind::Inside,
+            );
+            top.galley(at, galley, color::TEXT);
+        }
+        // What cannot be drawn is said at the bottom.
+        if let Some(problem) = &board.problem {
+            painter.text(
+                rect.left_bottom() + egui::vec2(12.0, -12.0),
+                egui::Align2::LEFT_BOTTOM,
+                problem,
+                egui::FontId::proportional(13.0),
+                color::ERROR,
+            );
+        }
+        // The files it can be written as, at its upper right corner.
+        if !board.exports.is_empty() {
+            egui::Area::new(egui::Id::new("board export"))
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::RIGHT_TOP)
+                .fixed_pos(rect.right_top() + egui::vec2(-12.0, 10.0))
+                .show(ui.ctx(), |ui| {
+                    ui.menu_button(egui::RichText::new("⎙ Export").size(12.0), |ui| {
+                        for export in &board.exports {
+                            if ui.button(format!("{}…", export.label)).clicked() {
+                                self.export = Some(export.extension);
+                                ui.close();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text("Write the sheet as a file, true to size");
+                });
+        }
+        // The field a value is typed in, where it stands on the sheet.
+        let Some(input) = &board.input else {
+            self.entry = None;
+            return;
+        };
+        let fresh = self.entry.as_ref().map(|e| &e.0) != Some(&input.key);
+        if fresh {
+            self.entry = Some((input.key.clone(), input.text.clone(), None));
+        }
+        let Some((_, text, error)) = &mut self.entry else {
+            return;
+        };
+        let mut entered = false;
+        egui::Area::new(egui::Id::new("board entry"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .fixed_pos(to_screen(input.at))
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::same(3))
+                    .show(ui, |ui| {
+                        let edit = egui::TextEdit::singleline(text)
+                            .desired_width(96.0)
+                            .horizontal_align(egui::Align::Center);
+                        let mut output = edit.show(ui);
+                        if fresh {
+                            output.response.request_focus();
+                            let all = egui::text::CCursorRange::two(
+                                egui::text::CCursor::new(0),
+                                egui::text::CCursor::new(text.chars().count()),
+                            );
+                            output.state.cursor.set_char_range(Some(all));
+                            output.state.store(ui.ctx(), output.response.id);
+                        }
+                        if output.response.changed() {
+                            *error = None;
+                        }
+                        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let away = ui.input(|i| i.pointer.any_pressed());
+                        entered = output.response.lost_focus() && (enter || away);
+                        if entered && enter {
+                            output.response.request_focus();
+                        }
+                        if let Some(error) = error {
+                            ui.colored_label(color::ERROR, error.as_str());
+                        }
+                    });
+            });
+        if entered {
+            match input.enter(text) {
+                Ok(message) => out.push(message),
+                Err(why) => *error = Some(why),
+            }
+        }
+    }
+}

@@ -166,13 +166,6 @@ pub struct Model {
     /// (see [`Message::Continuing`]): a value typed or dragged in a
     /// field, which is one change to undo.
     continuing: bool,
-    /// What the views of sheets show, kept from one drawing of them to
-    /// the next.
-    pub sheets_kept: workpiece_ops_drawing::lay::Kept,
-    /// Whether the drawing that is edited shows what is missing on it
-    /// as what it would be, and in which view (see
-    /// [`Message::PreviewNotes`]).
-    pub previews: Option<Option<String>>,
     /// The picture that is edited, as the view last turned to where
     /// it was taken from.
     edit_shot: Option<String>,
@@ -423,79 +416,6 @@ impl Model {
                 }
                 true
             }
-            Message::PlaceNote { note, view, at } => {
-                let (part, drawing) = self.drawing().context("no drawing is open")?;
-                let mut sheet = drawing.args.clone();
-                anyhow::ensure!(
-                    !sheet.notes.iter().any(|n| n.note == note),
-                    "{note} is on the sheet already"
-                );
-                let placed = self.with_subject(|subject| {
-                    workpiece_ops_drawing::lay::place(
-                        &sheet,
-                        subject,
-                        &self.sheets_kept,
-                        &note,
-                        view.as_deref(),
-                    )
-                });
-                let (view, by_itself) = placed
-                    .flatten()
-                    .with_context(|| format!("no view of the sheet sees {note} true"))?;
-                sheet.notes.push(workpiece_ops_drawing::sheet::PlacedNote {
-                    note,
-                    view,
-                    at: at.unwrap_or(by_itself),
-                    decimals: None,
-                    starts: [None; 2],
-                    count: None,
-                    to: None,
-                });
-                let op = workpiece_ops_drawing::Drawing {
-                    id: drawing.id,
-                    args: sheet,
-                };
-                self.update(Message::ReplaceOperation {
-                    part,
-                    op: op.into(),
-                })?;
-                false
-            }
-            Message::PlaceLine { view, of } => {
-                let (part, drawing) = self.drawing().context("no drawing is open")?;
-                let mut sheet = drawing.args.clone();
-                anyhow::ensure!(
-                    !sheet
-                        .lines
-                        .iter()
-                        .any(|l| l.of == of && l.view.as_ref().is_none_or(|v| *v == view)),
-                    "the line of {} is on the view {view} already",
-                    of.label()
-                );
-                sheet.lines.push(workpiece_ops_drawing::sheet::SheetLine {
-                    view: Some(view),
-                    of,
-                    ends: [0.0; 2],
-                    hidden: false,
-                    gaps: Vec::new(),
-                    symmetry: false,
-                    label: None,
-                    label_at: None,
-                });
-                let op = workpiece_ops_drawing::Drawing {
-                    id: drawing.id,
-                    args: sheet,
-                };
-                self.update(Message::ReplaceOperation {
-                    part,
-                    op: op.into(),
-                })?;
-                false
-            }
-            Message::PreviewNotes(previews) => {
-                self.previews = previews;
-                false
-            }
             Message::MoveNote { name, at, settled } => {
                 let part = self.focused_part().context("no active part")?;
                 // (Kept where it is in the part itself, wherever the
@@ -626,7 +546,6 @@ impl Model {
                 self.look_from(&name)?;
                 false
             }
-            Message::NewDrawing(template) => return self.new_drawing(template.as_deref()),
             Message::SetProperty { name, value } => {
                 let part = self.focused_part().context("no active part")?;
                 if let Some(property) = self.workspace.schema.get(&name) {
@@ -653,13 +572,17 @@ impl Model {
                 })?;
                 false
             }
-            Message::SetTemplates { templates } => {
-                self.change(None, |ws| {
-                    ws.sheets.templates = templates;
+            Message::SetShared { kind, shared } => {
+                // (What a kind's steps share is typed or dragged as
+                // their arguments are.)
+                let key = ("shared".to_owned(), kind.clone());
+                self.change(Some(key), |ws| {
+                    ws.shared.insert(kind, shared);
                     Ok(())
                 })?;
-                false
+                true
             }
+            Message::Board(event) => return self.board(event),
             Message::SetUnit(unit) => {
                 let part = self.focused_part().context("no active part")?;
                 self.change(None, |ws| {
@@ -1557,16 +1480,6 @@ impl Model {
         })
     }
 
-    /// The drawing that is edited, if the step that is edited is one:
-    /// the part it is of, and the step.
-    pub fn drawing(&self) -> Option<(String, workpiece_ops_drawing::Drawing)> {
-        let part = self.focused_part()?;
-        let step = self.editing().last()?;
-        let op = self.workspace.part(&part).ok()?.operation(step)?;
-        let drawing = op.downcast_ref::<workpiece_ops_drawing::Drawing>()?;
-        Some((part, drawing.clone()))
-    }
-
     /// The picture that is edited, if the step that is edited is one:
     /// the part it is of, and the step.
     pub fn render(&self) -> Option<(String, workpiece_ops_appearance::Render)> {
@@ -1591,68 +1504,6 @@ impl Model {
         }
         let values = part.resolve(self.variant.as_deref()).ok()?;
         values.get("density").copied()
-    }
-
-    /// The world a sheet of the focused part is drawn from. A drawing
-    /// that is edited is of the world its step is applied to: what the
-    /// steps before it make, the same however its sheet changes — so
-    /// what its views see (and what the part weighs) is kept while it
-    /// is edited, not worked out again for every move on the sheet.
-    pub fn drawn(&self) -> &std::sync::Arc<World> {
-        match self.drawing() {
-            Some(_) => &self.viewport.shown.before,
-            None => &self.viewport.shown.world,
-        }
-    }
-
-    /// What `with` makes of what a sheet of the focused part is drawn
-    /// from: the model as it shows, and what the part says of itself.
-    pub fn with_subject<T>(
-        &self,
-        with: impl FnOnce(&workpiece_ops_drawing::lay::Subject<'_>) -> T,
-    ) -> Option<T> {
-        let path = self.focused_part()?;
-        let part = self.workspace.part(&path).ok()?;
-        let material = part.material.clone();
-        let name = std::path::Path::new(&path)
-            .file_stem()
-            .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-        let properties = self.properties();
-        let parts = self.workspace.placed_names(&path);
-        let densities: std::collections::BTreeMap<String, f64> = self
-            .workspace
-            .library
-            .materials
-            .iter()
-            .map(|m| (m.name.clone(), m.density))
-            .collect();
-        // (Which of the part's sheets: its drawing steps, in order — the
-        // one edited, else the first.)
-        let drawings: Vec<&str> = part
-            .program
-            .iter()
-            .filter(|op| {
-                op.downcast_ref::<workpiece_ops_drawing::Drawing>()
-                    .is_some()
-            })
-            .map(|op| op.id())
-            .collect();
-        let edited = self.editing().last().map(String::as_str);
-        let at = drawings
-            .iter()
-            .position(|id| Some(*id) == edited)
-            .unwrap_or(0);
-        let subject = workpiece_ops_drawing::lay::Subject {
-            world: self.drawn(),
-            unit: part.unit,
-            material,
-            name: &name,
-            properties: &properties,
-            parts: &parts,
-            densities: &densities,
-            sheet: [at + 1, drawings.len().max(1)],
-        };
-        Some(with(&subject))
     }
 
     /// An extrusion or a revolution just added without a sketch takes the
@@ -2115,6 +1966,25 @@ impl Model {
             to,
             progress: 0.0,
         });
+    }
+
+    /// What the pointer did on the sheet the edited step shows in place
+    /// of the model: the step says what that changes. A drag is one
+    /// change, ended where the button goes up.
+    fn board(&mut self, event: workpiece_core::handles::CanvasEvent) -> anyhow::Result<()> {
+        let message = self
+            .session()
+            .and_then(|session| session.visualization.board.as_ref()?.event(event));
+        let dragging = matches!(event.kind, CanvasEventKind::Drag | CanvasEventKind::Release);
+        let done = match message {
+            Some(message) if dragging => self.update(Message::Continuing(Box::new(message))),
+            Some(message) => self.update(message),
+            None => Ok(()),
+        };
+        if event.kind == CanvasEventKind::Release {
+            self.history.seal();
+        }
+        done
     }
 
     /// Sends `kind` at `at` to the edited step's canvas, if it has one

@@ -118,6 +118,7 @@ fn defaults() -> BTreeMap<String, Value> {
             world: &world,
             unit: workpiece_core::Unit::default(),
             selection: &[],
+            shared: &std::collections::BTreeMap::new(),
         };
         let made: AnyOperation = (tool.make)(&context);
         if let Ok(Value::Object(map)) = serde_json::to_value(&made) {
@@ -997,37 +998,11 @@ fn said(
             continue;
         };
         let mut sheet = drawing.args.clone();
-        let name = std::path::Path::new(path)
-            .file_stem()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let properties = part.properties.clone();
-        let parts = workspace.placed_names(path);
-        let densities: BTreeMap<String, f64> = workspace
-            .library
-            .materials
-            .iter()
-            .map(|m| (m.name.clone(), m.density))
-            .collect();
-        // (Which of the part's sheets: its drawing steps, in order.)
-        let sheets = |steps: &[workpiece_part::AnyOperation]| {
-            steps
-                .iter()
-                .filter(|op| {
-                    op.downcast_ref::<workpiece_ops_drawing::Drawing>()
-                        .is_some()
-                })
-                .count()
-        };
-        let subject = workpiece_ops_drawing::lay::Subject {
-            world: &world,
-            unit: part.unit,
-            material: part.material.clone(),
-            name: &name,
-            properties: &properties,
-            parts: &parts,
-            densities: &densities,
-            sheet: [sheets(&part.program[..=n]), sheets(&part.program)],
-        };
+        // (What the part says of itself, as its sheets in the
+        // application say it.)
+        let subjected =
+            workpiece_ops_drawing::bench::Subjected::of(&world, workspace.facts(path), &ids[n]);
+        let subject = subjected.subject();
         let kept = workpiece_ops_drawing::lay::Kept::default();
         // What the recipe keeps off the sheet, by name.
         let mut kept_off: std::collections::BTreeSet<String> = Default::default();
@@ -1270,8 +1245,15 @@ fn said(
                 "{off} dimension(s) stand off the sheet's frame: move their view inwards or show them in another view"
             ));
         }
-        let sheet_text =
-            inventory::of_sheet(&sheet, &laid, &world, names, &sketches, &step_args, &parts);
+        let sheet_text = inventory::of_sheet(
+            &sheet,
+            &laid,
+            &world,
+            names,
+            &sketches,
+            &step_args,
+            &subjected.facts.placed,
+        );
         let mut one = json!({
             "inventory": sheet_text,
             "id": ids[n],

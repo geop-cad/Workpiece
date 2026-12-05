@@ -28,8 +28,11 @@ pub struct Workspace {
     pub parts: BTreeMap<String, Part>,
     /// The materials the parts are made of.
     pub library: crate::Library,
-    /// What new drawings start from: the sheet templates.
-    pub sheets: workpiece_ops_drawing::Templates,
+    /// What the steps of a kind share across the parts, by kind: the
+    /// sheet templates of drawings. A kind of operation reads and
+    /// writes its own (see [`workpiece_core::operation::Facts::shared`]);
+    /// nothing else knows what it is.
+    pub shared: BTreeMap<String, serde_json::Value>,
     /// The properties the parts have, and what each is.
     pub schema: crate::Schema,
 }
@@ -40,8 +43,59 @@ impl Workspace {
         Self {
             parts,
             library: crate::Library::default(),
-            sheets: workpiece_ops_drawing::Templates::default(),
+            shared: BTreeMap::new(),
             schema: crate::Schema::default(),
+        }
+    }
+
+    /// What the part at `path` says of itself, and what the workspace
+    /// says that a step of it may want to know (see
+    /// [`workpiece_core::operation::Facts`]): what a sheet's title block
+    /// writes, what a parts list names.
+    pub fn facts(&self, path: &str) -> workpiece_core::operation::Facts {
+        let Ok(part) = self.part(path) else {
+            return workpiece_core::operation::Facts::default();
+        };
+        let name = std::path::Path::new(path)
+            .file_stem()
+            .map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned());
+        let mut properties = self.schema.values(&part.properties);
+        let said = properties.entry("Name".to_owned()).or_default();
+        if said.trim().is_empty() {
+            said.clone_from(&name);
+        }
+        properties.insert(
+            "Material".to_owned(),
+            part.material.clone().unwrap_or_default(),
+        );
+        let choices = self
+            .schema
+            .properties
+            .iter()
+            .filter_map(|p| match &p.kind {
+                crate::Kind::Choice(of) => Some((p.name.clone(), of.clone())),
+                _ => None,
+            })
+            .collect();
+        workpiece_core::operation::Facts {
+            name,
+            unit: part.unit,
+            material: part.material.clone(),
+            properties,
+            choices,
+            placed: self.placed_names(path),
+            densities: self
+                .library
+                .materials
+                .iter()
+                .map(|m| (m.name.clone(), m.density))
+                .collect(),
+            steps: part
+                .program
+                .iter()
+                .map(|op| (op.kind(), op.id().to_owned()))
+                .collect(),
+            shared: self.shared.clone(),
         }
     }
 

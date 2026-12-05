@@ -6,10 +6,10 @@
 //! right button goes on to the next; a left click confirms it (a press
 //! drags it).
 
+use crate::Sheet;
+use crate::lay::{Laid, LaidNote, LaidView, Placing};
+use crate::sheet::ViewKind;
 use workpiece_core::math::Point2;
-use workpiece_ops_drawing::Sheet;
-use workpiece_ops_drawing::lay::{Laid, LaidNote, LaidView, Placing};
-use workpiece_ops_drawing::sheet::ViewKind;
 
 /// Something on a sheet the pointer can pick.
 #[derive(Debug, Clone, PartialEq)]
@@ -622,7 +622,7 @@ pub fn marks(of: &Sheeted<'_>, pick: &SheetPick) -> Vec<Mark> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hovering {
     /// Where the pointer was when they were found.
-    at: Option<Point2>,
+    pub(crate) at: Option<Point2>,
     /// The candidates, the first to pick first.
     pub list: Vec<SheetPick>,
     /// The current one.
@@ -663,8 +663,8 @@ impl Hovering {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use workpiece_ops_drawing::lay::{LaidCut, LaidLinear};
-    use workpiece_ops_drawing::sheet::{PlacedNote, SheetView, Side, Style};
+    use crate::lay::{LaidCut, LaidLinear};
+    use crate::sheet::{PlacedNote, SheetView, Side, Style};
 
     fn p(x: f64, y: f64) -> Point2 {
         Point2::new(x, y)

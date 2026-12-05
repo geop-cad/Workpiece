@@ -74,22 +74,28 @@ pub fn save_library(library: &workpiece_part::Library) -> anyhow::Result<()> {
     files::write(path, library.to_text()?).map_err(|e| anyhow::anyhow!("writing {path}: {e}"))
 }
 
-/// The sheet templates the working directory has in their file, or
-/// those a workspace starts with, if it has none.
-pub fn templates() -> anyhow::Result<workpiece_ops_drawing::Templates> {
-    let path = workpiece_ops_drawing::template::TEMPLATES_FILE;
+/// The file a workspace keeps what the steps of each kind share in
+/// (the sheet templates of drawings), in its directory.
+pub const SHARED_FILE: &str = "shared.json";
+
+/// What the steps of each kind share across the working directory's
+/// parts, as its file says; nothing, if it has none.
+pub fn shared() -> anyhow::Result<std::collections::BTreeMap<String, serde_json::Value>> {
+    let path = SHARED_FILE;
     if !files::exists(path) {
-        return Ok(workpiece_ops_drawing::Templates::default());
+        return Ok(Default::default());
     }
     let text = files::read_to_string(path).map_err(|e| anyhow::anyhow!("reading {path}: {e}"))?;
-    workpiece_ops_drawing::Templates::from_text(&text)
-        .map_err(|e| e.context(format!("reading {path}")))
+    serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("reading {path}: {e}"))
 }
 
-/// Writes `templates` to the working directory's file of them.
-pub fn save_templates(templates: &workpiece_ops_drawing::Templates) -> anyhow::Result<()> {
-    let path = workpiece_ops_drawing::template::TEMPLATES_FILE;
-    files::write(path, templates.to_text()?).map_err(|e| anyhow::anyhow!("writing {path}: {e}"))
+/// Writes `shared` to the working directory's file of it.
+pub fn save_shared(
+    shared: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> anyhow::Result<()> {
+    let path = SHARED_FILE;
+    let text = serde_json::to_string_pretty(shared)?;
+    files::write(path, text).map_err(|e| anyhow::anyhow!("writing {path}: {e}"))
 }
 
 /// The properties parts have, as the working directory's file says, or

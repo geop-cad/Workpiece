@@ -704,10 +704,13 @@ fn open_drawing(model: &mut workpiece_ui::Model) -> anyhow::Result<()> {
     let Some(part) = model.active_part.clone() else {
         return Ok(());
     };
-    let drawing = model.workspace.part(&part)?.program.iter().find_map(|op| {
-        op.downcast_ref::<workpiece_ops_drawing::Drawing>()
-            .map(|_| op.id().to_owned())
-    });
+    let drawing = model
+        .workspace
+        .part(&part)?
+        .program
+        .iter()
+        .find(|op| op.kind() == "Drawing")
+        .map(|op| op.id().to_owned());
     match drawing {
         Some(id) => model.update(Message::Edit(vec![id])),
         None => anyhow::bail!("{part} has no drawing"),

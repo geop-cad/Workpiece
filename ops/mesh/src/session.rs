@@ -529,6 +529,7 @@ fn select(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshE
     let under = || pick(poly, ray, state.mode);
     let mut next = state.clone();
     match event.kind {
+        CanvasEventKind::Next => None,
         CanvasEventKind::Hover => {
             // (The button may be down: a drag starts with a move.)
             next.hover = under().map(|(item, _)| item);

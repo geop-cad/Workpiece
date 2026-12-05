@@ -107,7 +107,7 @@ impl ContextMenu {
                     ))
                 })
                 .collect();
-            let ribbon = session.visualization.placement == Placement::Ribbon;
+            let ribbon = session.visualization.placement != Placement::Popup;
             let cancel = if ribbon {
                 Hotkey::shift_named(Key::Escape)
             } else {
@@ -169,6 +169,7 @@ fn offered(model: &Model, item: &dyn Fn(Icon, &str, Hotkey, Message) -> MenuItem
         world,
         unit: part.unit,
         selection: &selection,
+        shared: &model.workspace.shared,
     };
     let datums = datum_operations(model);
     let registry = workpiece_part::registry();

@@ -27,7 +27,7 @@ impl workpiece_core::Arguments for Sheet {
 
 impl Operation for Sheet {
     const KIND: &'static str = "Drawing";
-    type EditState = workpiece_ops_sketch::SketchState;
+    type EditState = crate::bench::DrawingState;
 
     fn make<'a>(
         &'a self,
@@ -69,39 +69,12 @@ impl Operation for Sheet {
     }
 
     /// The sheet is its own workbench: it shows in place of the model,
-    /// and is edited there. What it gives here is what draws on the
-    /// sheet by hand: the tools of a sketch, and the sketch's canvas
-    /// lying on the sheet.
+    /// and is edited there (see [`crate::bench`]).
     fn visualize_edit(
         &self,
         context: &EditContext<'_>,
-        state: &workpiece_ops_sketch::SketchState,
-    ) -> EditVisualization<Edit<Sheet, workpiece_ops_sketch::SketchState>> {
-        let sketch = self.hand();
-        let sheet = self.clone();
-        // (Nothing of the part's cache is the sheet's.)
-        let none = workpiece_core::Cache::default();
-        let context = EditContext {
-            world: context.world,
-            cache: &none,
-            parameters: context.parameters,
-            parts: context.parts,
-            step: "",
-        };
-        sketch
-            .args
-            .edit_on(
-                &context,
-                state,
-                Some(workpiece_core::world::DatumPlane::xy()),
-            )
-            .map(move |edit| Edit {
-                args: edit.args.map(|drawn| Sheet {
-                    drawn: Some(drawn),
-                    ..sheet.clone()
-                }),
-                state: edit.state,
-                kept: None,
-            })
+        state: &crate::bench::DrawingState,
+    ) -> EditVisualization<Edit<Sheet, crate::bench::DrawingState>> {
+        crate::bench::visualize(self, context, state)
     }
 }

@@ -50,6 +50,13 @@ impl EditDialog {
         self.session.visualization.inspector.as_ref()
     }
 
+    /// The sheet the step is edited on in place of the model, if it is
+    /// edited on one (see [`workpiece_core::handles::Board`]): what the
+    /// pointer does on it is sent as [`Message::Board`].
+    pub fn board(&self) -> Option<&workpiece_core::handles::Board<Message>> {
+        self.session.visualization.board.as_ref()
+    }
+
     /// The dialog for the step `model` edits, if any.
     pub fn new(model: &Model) -> Option<Self> {
         let session = model.session()?;
@@ -67,7 +74,7 @@ impl EditDialog {
             cancel: Button::new("Cancel", || Message::CancelEdit).with_hotkey(
                 match session.visualization.placement {
                     Placement::Popup => Hotkey::named(Key::Escape),
-                    Placement::Ribbon => Hotkey::shift_named(Key::Escape),
+                    Placement::Ribbon | Placement::Workbench => Hotkey::shift_named(Key::Escape),
                 },
             ),
             session,

@@ -149,6 +149,7 @@ impl Ribbon {
             world,
             unit: part.unit,
             selection: &selection,
+            shared: &model.workspace.shared,
         };
         let mut of_tab = Vec::new();
         for told in workpiece_part::registry().tools() {
@@ -157,13 +158,9 @@ impl Ribbon {
             }
             let (op, _) =
                 crate::edit::with_selection(model, &path, (told.make)(&context), &selection);
-            // (What a drawing starts from is asked first.)
-            let message = match told.label {
-                "Drawing" => Message::ShowPanel(Some(crate::Panel::NewDrawing)),
-                _ => Message::AddOperation {
-                    part: path.clone(),
-                    op,
-                },
+            let message = Message::AddOperation {
+                part: path.clone(),
+                op,
             };
             // (A small letter stands for the key with shift.)
             let hotkey = if told.key.is_ascii_lowercase() {
@@ -234,19 +231,6 @@ impl Ribbon {
                 Message::ShowPanel(Some(crate::Panel::Properties)),
             );
             made.group = "Part";
-            of_tab.push(made);
-        }
-        if model.tab == Tab::Annotate {
-            let mut made = tool(
-                Icon::Named("templates"),
-                true,
-                "Templates",
-                Hotkey::shift('T'),
-                "The sheet templates new drawings start from: the sheet's size, its views, and how its title block looks",
-                Message::ShowPanel(Some(crate::Panel::Templates)),
-            );
-            made.group = "Drawing";
-            made.small = true;
             of_tab.push(made);
         }
         // The tools a menu offers, in its place: where the first of them

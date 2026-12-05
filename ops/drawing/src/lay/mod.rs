@@ -632,6 +632,16 @@ pub struct Subject<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct Kept(Arc<Mutex<BTreeMap<String, Arc<Seen>>>>);
 
+/// What the views of the sheets that are edited show, kept on this
+/// thread from one layout to the next: a sheet is laid out again for
+/// every move on it, and what its views see of a world stays the same.
+pub fn kept() -> Kept {
+    thread_local! {
+        static KEPT: Kept = Kept::default();
+    }
+    KEPT.with(Clone::clone)
+}
+
 impl Kept {
     /// The number kept as `key`, or what `make` makes, kept from now
     /// on: for what is worked out of a world and takes long.

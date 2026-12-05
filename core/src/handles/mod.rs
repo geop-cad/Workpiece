@@ -14,6 +14,7 @@
 //! between the two.
 
 mod angular;
+pub mod board;
 pub mod canvas;
 mod gizmo;
 mod linear;
@@ -25,6 +26,7 @@ pub mod space;
 use std::rc::Rc;
 
 pub use angular::AngularHandle;
+pub use board::{Board, Export, Ink};
 pub use canvas::{
     Canvas, CanvasDraw, CanvasEnter, CanvasEvent, CanvasEventKind, CanvasHandler, CanvasInput,
     CanvasShape, CanvasView, HEAD_LENGTH, HEAD_WIDTH, Tone,

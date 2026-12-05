@@ -129,6 +129,114 @@ fn click(m: &mut Model, label: &str) -> anyhow::Result<()> {
     m.update(scaled(tool.button.click()))
 }
 
+/// The drawing that is edited, as its own workbench has it: the part
+/// it is a step of, the step, its sheet, and the sheet laid out.
+struct Sheeted {
+    part: String,
+    id: String,
+    sheet: workpiece_ops_drawing::Sheet,
+    state: workpiece_ops_drawing::bench::DrawingState,
+    subject: workpiece_ops_drawing::bench::Subjected,
+    laid: workpiece_ops_drawing::lay::Laid,
+}
+
+impl Sheeted {
+    /// The message that makes the drawing's sheet `sheet`.
+    fn set(&self, sheet: workpiece_ops_drawing::Sheet) -> Message {
+        Message::ReplaceOperation {
+            part: self.part.clone(),
+            op: workpiece_ops_drawing::Drawing {
+                id: self.id.clone(),
+                args: sheet,
+            }
+            .into(),
+        }
+    }
+
+    /// The message that puts the state of its workbench as `change`
+    /// leaves it.
+    fn state(
+        &self,
+        change: impl FnOnce(&mut workpiece_ops_drawing::bench::DrawingState),
+    ) -> Message {
+        let mut state = self.state.clone();
+        change(&mut state);
+        Message::EditState(workpiece_part::AnyEditState::new(state))
+    }
+}
+
+/// The drawing `m` edits, if the step it edits is one (see [`Sheeted`]).
+fn sheet_shown(m: &Model) -> Option<Sheeted> {
+    use workpiece_ops_drawing::bench;
+    let part = m.focused_part()?;
+    let id = m.editing().last()?.clone();
+    let op = m.workspace.part(&part).ok()?.operation(&id)?;
+    let sheet = op
+        .downcast_ref::<workpiece_ops_drawing::Drawing>()?
+        .args
+        .clone();
+    let state = m
+        .edit
+        .as_ref()
+        .and_then(|e| e.state.as_ref())
+        .and_then(|s| s.downcast_ref::<bench::DrawingState>())
+        .cloned()
+        .unwrap_or_default();
+    let subject = bench::Subjected::of(&m.viewport.shown.before, m.workspace.facts(&part), &id);
+    let laid = bench::laid(&sheet, &subject, &state);
+    Some(Sheeted {
+        part,
+        id,
+        sheet,
+        state,
+        subject,
+        laid,
+    })
+}
+
+/// Puts the note `note` of the model on the drawing `m` edits, as a
+/// click on it where it shows as missing does.
+fn place_note(m: &mut Model, note: &str, view: Option<&str>) -> anyhow::Result<()> {
+    let shown = sheet_shown(m).ok_or_else(|| anyhow::anyhow!("no drawing is open"))?;
+    let sheet =
+        workpiece_ops_drawing::bench::with_note(&shown.sheet, &shown.subject, note, view, None)?;
+    m.update(shown.set(sheet))
+}
+
+/// The choice called `label` in the panel at the side of the step `m`
+/// edits, chosen as its option `option`.
+fn choose(m: &mut Model, label: &str, option: &str) -> anyhow::Result<()> {
+    let view = View::new(m);
+    let dialog = view
+        .edit_dialog
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("no dialog"))?;
+    let Some(Widget::VBox(fields)) = dialog.inspector() else {
+        anyhow::bail!("no panel at the side");
+    };
+    for field in &fields.children {
+        if let Widget::Choice(choice) = field
+            && choice.label == label
+        {
+            let k = choice
+                .options
+                .iter()
+                .position(|o| o == option)
+                .ok_or_else(|| anyhow::anyhow!("no option {option:?} of {label:?}"))?;
+            let message = (choice.on_change)(k);
+            return m.update(message);
+        }
+    }
+    anyhow::bail!("no choice {label:?}")
+}
+
+/// Adds a drawing to the part `m` shows and lays it out as the sheet
+/// template `template`.
+fn new_drawing(m: &mut Model, template: &str) -> anyhow::Result<()> {
+    click(m, "Drawing")?;
+    choose(m, "Template", template)
+}
+
 /// `message`, a tool's click, with the step it adds brought down to the
 /// size of the tests' parts, which are a few units across: tools start
 /// at sizes for parts ten times that.
@@ -3312,18 +3420,17 @@ fn a_picture_is_a_step_taken_from_where_the_view_is() -> anyhow::Result<()> {
 #[test]
 fn moving_things_on_a_sheet_builds_and_sees_nothing_again() -> anyhow::Result<()> {
     let mut m = with_box()?;
-    click(&mut m, "Drawing")?;
-    let asked = View::new(&m).new_drawing.expect("asked");
-    m.update(Message::NewDrawing(Some(asked.templates[0].clone())))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
-    let (applied, kept) = (m.engine.applied(), m.sheets_kept.len());
+    new_drawing(&mut m, "ISO A3, three views")?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    let kept_now = || workpiece_ops_drawing::lay::kept().len();
+    let (applied, kept) = (m.engine.applied(), kept_now());
     // A view dragged across the sheet, step by step.
     for k in 1..=5 {
-        let shown = View::new(&m).sheet.expect("the sheet");
+        let shown = sheet_shown(&m).expect("the sheet");
         let mut sheet = shown.sheet.clone();
         sheet.views[0].at[0] += 2.0 * f64::from(k);
         m.update(shown.set(sheet))?;
-        assert!(View::new(&m).sheet.is_some());
+        assert!(sheet_shown(&m).is_some());
     }
     // Only the drawing's own step was applied again, never one before
     // it; and what its views see was kept, not worked out anew.
@@ -3332,8 +3439,153 @@ fn moving_things_on_a_sheet_builds_and_sees_nothing_again() -> anyhow::Result<()
         "{}",
         m.engine.applied() - applied
     );
-    assert_eq!(m.sheets_kept.len(), kept);
+    assert_eq!(kept_now(), kept);
     drop(shown);
+    Ok(())
+}
+
+#[test]
+fn what_the_pointer_does_on_a_sheet_is_its_step_s_and_a_drag_is_one_change() -> anyhow::Result<()> {
+    use workpiece_core::handles::{CanvasEvent, CanvasEventKind, CanvasView};
+    use workpiece_ops_drawing::bench::Selected;
+    let mut m = with_box()?;
+    new_drawing(&mut m, "ISO A3, three views")?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    let front = shown
+        .laid
+        .views
+        .iter()
+        .find(|v| v.id == "front")
+        .expect("it");
+    let (from, was) = (front.centre, shown.sheet.view("front").expect("it").at);
+    let event = |kind, at| {
+        Message::Board(CanvasEvent {
+            kind,
+            at,
+            add: false,
+            view: CanvasView {
+                pixel: 0.5,
+                ..CanvasView::default()
+            },
+        })
+    };
+    // Hovering finds the view under the pointer; nothing of the part
+    // changes.
+    let depth = m.can_undo();
+    m.update(event(CanvasEventKind::Hover, from))?;
+    let board = View::new(&m).edit_dialog.expect("the dialog");
+    let tip = board
+        .board()
+        .and_then(|b| b.tip.clone())
+        .unwrap_or_default();
+    assert!(!tip.is_empty(), "what is under the pointer is said");
+    assert_eq!(m.can_undo(), depth);
+    // Pressed and dragged, the view is selected and goes along, step
+    // by step; let go, it stays.
+    let by = workpiece_core::math::Point2::new(20.0, 10.0);
+    m.update(event(CanvasEventKind::Press, from))?;
+    for k in 1..=4 {
+        m.update(event(
+            CanvasEventKind::Drag,
+            from + by * (f64::from(k) / 4.0),
+        ))?;
+    }
+    m.update(event(CanvasEventKind::Release, from + by))?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    assert_eq!(shown.state.selected, Some(Selected::View("front".into())));
+    let now = shown.sheet.view("front").expect("it").at;
+    assert!((now[0] - was[0] - 20.0).abs() < 1e-9 && (now[1] - was[1] - 10.0).abs() < 1e-9);
+    // All of the drag is one change to undo.
+    m.update(Message::Undo)?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    assert_eq!(shown.sheet.view("front").expect("it").at, was);
+    // What is missing shows where it would stand; a click on it puts
+    // it on the sheet.
+    let before = shown.sheet.lines.len() + shown.sheet.notes.len();
+    m.update(shown.state(|state| state.show_missing = true))?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    let missing = shown.laid.notes.iter().find(|n| n.preview.is_some());
+    if let Some(note) = missing {
+        let at = (note.rect[0] + note.rect[1]) / 2.0;
+        m.update(event(CanvasEventKind::Click, at))?;
+        let shown = sheet_shown(&m).expect("the sheet");
+        assert_eq!(
+            shown.sheet.lines.len() + shown.sheet.notes.len(),
+            before + 1
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn sheet_templates_are_worked_on_where_a_drawing_is_and_are_the_workspace_s() -> anyhow::Result<()>
+{
+    use workpiece_core::handles::{CanvasEvent, CanvasEventKind, CanvasView};
+    use workpiece_ops_drawing::bench::templates::{Picked, TemplatesState};
+    use workpiece_ops_drawing::bench::templates_of;
+    let mut m = with_box()?;
+    click(&mut m, "Drawing")?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    // The templates show in place of the sheet, on the same board.
+    m.update(shown.state(|state| state.templates = Some(TemplatesState::default())))?;
+    let dialog = View::new(&m).edit_dialog.expect("the dialog");
+    let board = dialog.board().expect("the template's picture");
+    assert_eq!(board.size, [420.0, 297.0]);
+    let event = |kind, at: [f64; 2]| {
+        Message::Board(CanvasEvent {
+            kind,
+            at: workpiece_core::math::Point2::from_array(at),
+            add: false,
+            view: CanvasView {
+                pixel: 0.25,
+                ..CanvasView::default()
+            },
+        })
+    };
+    // A view of the template dragged: the template is the workspace's,
+    // kept by the kind of step that shares it, and the drag is one
+    // change to undo.
+    let was = templates_of(&m.workspace.shared).templates[0].views[0].at;
+    m.update(event(CanvasEventKind::Press, was))?;
+    for k in 1..=3 {
+        let at = [was[0] + 10.0 * f64::from(k), was[1]];
+        m.update(event(CanvasEventKind::Drag, at))?;
+    }
+    m.update(event(CanvasEventKind::Release, [was[0] + 30.0, was[1]]))?;
+    let now = templates_of(&m.workspace.shared).templates[0].views[0].at;
+    assert!((now[0] - was[0] - 30.0).abs() < 1e-9, "{now:?}");
+    let picked = sheet_shown(&m)
+        .and_then(|s| s.state.templates)
+        .map(|t| t.picked);
+    assert_eq!(picked, Some(Picked::View(0)));
+    m.update(Message::Undo)?;
+    assert_eq!(
+        templates_of(&m.workspace.shared).templates[0].views[0].at,
+        was
+    );
+    // A template added in the ribbon is one more, and shows.
+    let before = templates_of(&m.workspace.shared).templates.len();
+    let dialog = View::new(&m).edit_dialog.expect("the dialog");
+    let mut tools = Vec::new();
+    fn buttons<'a>(
+        w: &'a Widget<Message>,
+        out: &mut Vec<&'a workpiece_core::widgets::ToolButton<Message>>,
+    ) {
+        match w {
+            Widget::ToolButton(t) => out.push(t),
+            Widget::HBox(b) => b.children.iter().for_each(|c| buttons(c, out)),
+            Widget::VBox(b) => b.children.iter().for_each(|c| buttons(c, out)),
+            Widget::Group(g) => g.children.iter().for_each(|c| buttons(c, out)),
+            _ => {}
+        }
+    }
+    buttons(dialog.fields(), &mut tools);
+    let new = tools.iter().find(|t| t.label == "New").expect("the tool");
+    m.update(new.click().expect("its message"))?;
+    assert_eq!(
+        templates_of(&m.workspace.shared).templates.len(),
+        before + 1
+    );
     Ok(())
 }
 
@@ -3447,15 +3699,17 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     // A drawing is a step: an A3 with the model from the front, from
     // the left and from above, framed and titled; all that is said of
     // the model is missing on it.
-    assert!(View::new(&m).sheet.is_none());
-    // (What it starts from is asked first: nothing, or the views of a
-    // sheet template.)
+    assert!(sheet_shown(&m).is_none());
+    // (It starts as an empty sheet, shown in place of the model on the
+    // board of its own workbench; a sheet template chosen on it lays
+    // it out, with its views.)
     click(&mut m, "Drawing")?;
-    let asked = View::new(&m).new_drawing.expect("asked");
-    assert_eq!(asked.templates[0], "ISO A3, three views");
-    m.update(Message::NewDrawing(Some(asked.templates[0].clone())))?;
-    assert!(View::new(&m).new_drawing.is_none());
-    let shown = View::new(&m).sheet.expect("the sheet");
+    let dialog = View::new(&m).edit_dialog.expect("its dialog");
+    assert_eq!(dialog.placement, workpiece_core::Placement::Workbench);
+    assert!(dialog.board().is_some());
+    assert!(sheet_shown(&m).expect("the sheet").sheet.views.is_empty());
+    choose(&mut m, "Template", "ISO A3, three views")?;
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(shown.id, "drawing1");
     assert_eq!(shown.laid.size, [420.0, 297.0]);
     assert_eq!(shown.laid.views.len(), 3);
@@ -3469,8 +3723,8 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     // Asked for, what is missing shows as what it would be, in every
     // view that sees it true: the view from above sees the height end
     // on, the front view sees it true.
-    m.update(Message::PreviewNotes(Some(None)))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    m.update(shown.state(|state| state.show_missing = true))?;
+    let shown = sheet_shown(&m).expect("the sheet");
     let previews = |laid: &workpiece_ops_drawing::lay::Laid, name: &str| -> Vec<String> {
         let of = laid
             .notes
@@ -3482,28 +3736,23 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     assert!(height.contains(&"front".to_owned()) && !height.contains(&"top".to_owned()));
     assert!(shown.laid.strokes.iter().any(|s| s.preview));
     // (In one view only, if one is asked for.)
-    m.update(Message::PreviewNotes(Some(Some("left".into()))))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    m.update(shown.state(|state| {
+        state.show_missing = true;
+        state.selected = Some(workpiece_ops_drawing::bench::Selected::View("left".into()));
+    }))?;
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(previews(&shown.laid, "height"), ["left"]);
-    m.update(Message::PreviewNotes(None))?;
-    assert!(
-        m.update(Message::PlaceNote {
-            note: "height".into(),
-            view: Some("top".into()),
-            at: None,
-        })
-        .is_err()
-    );
+    m.update(shown.state(|state| {
+        state.show_missing = false;
+        state.selected = None;
+    }))?;
+    assert!(place_note(&mut m, "height", Some("top")).is_err());
     // Each put on the sheet, where it fits by itself: nothing is
     // missing, and they are drawn as a drawing says them.
     for note in ["height", "datum1", "flat", "box1/distance"] {
-        m.update(Message::PlaceNote {
-            note: note.into(),
-            view: None,
-            at: None,
-        })?;
+        place_note(&mut m, note, None)?;
     }
-    let shown = View::new(&m).sheet.expect("the sheet");
+    let shown = sheet_shown(&m).expect("the sheet");
     assert!(shown.laid.missing.is_empty());
     assert_eq!(shown.laid.notes.len(), 4);
     // (No line runs through the value of the dimension.)
@@ -3569,8 +3818,9 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     // Sections through the front view, hatched where they cut: of the
     // part's sections (the sheet draws none of its own), their cutting
     // lines shown in that view.
-    let shown = View::new(&m).sheet.expect("the sheet");
-    assert_eq!(shown.sections, ["section1", "section2"]);
+    let shown = sheet_shown(&m).expect("the sheet");
+    let sections: Vec<&String> = m.viewport.shown.before.sections.keys().collect();
+    assert_eq!(sections, ["section1", "section2"]);
     let mut sheet = shown.sheet.clone();
     // (Clear of the title block, which a view may not stand on.)
     for (section, at) in [("section1", [330.0, 100.0]), ("section2", [170.0, 40.0])] {
@@ -3596,12 +3846,10 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     }
     m.update(shown.set(sheet))?;
     m.update(Message::EndEdit)?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(shown.laid.cuts.len(), 2);
     // The model itself shows cut open so, if asked.
-    let whole = View::new(&m).sheet.is_some();
-    assert!(whole);
-    let shown = View::new(&m).sheet.expect("the sheet");
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(shown.laid.views.len(), 7);
     assert!(shown.laid.problems.is_empty(), "{:?}", shown.laid.problems);
     assert!(shown.laid.strokes.len() > lines);
@@ -3613,8 +3861,12 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
             && s.b.distance(workpiece_core::math::Point2::new(60.0, 250.0)) < 1e-9
     });
     assert!(drawn, "what is drawn by hand is on the sheet");
-    // (The sketch that draws on it lies on the sheet, with its tools.)
-    assert!(shown.hand.is_some());
+    // (The sketch that draws on it lies on the sheet, with its tools:
+    // drawn on by hand, the board is the sketch's.)
+    m.update(shown.state(|state| state.by_hand = true))?;
+    let dialog = View::new(&m).edit_dialog.expect("its dialog");
+    assert!(dialog.board().is_some());
+    m.update(shown.state(|state| state.by_hand = false))?;
     // As other files: line for line.
     assert!(shown.laid.dxf().contains("\nLINE\n8\nVISIBLE\n"));
     assert!(shown.laid.svg().starts_with("<svg") && shown.laid.svg().contains("A–A"));
@@ -3632,16 +3884,16 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     for _ in 0..2 {
         m.update(Message::Undo)?;
     }
-    assert_eq!(View::new(&m).sheet.expect("the sheet").laid.views.len(), 3);
+    assert_eq!(sheet_shown(&m).expect("the sheet").laid.views.len(), 3);
     assert!(m.workspace.parts["bolt"].operation("section1").is_some());
     m.update(Message::FinishEdit)?;
-    assert!(View::new(&m).sheet.is_none());
+    assert!(sheet_shown(&m).is_none());
     let part = &m.workspace.parts["bolt"];
     let step = part.operation("drawing1").expect("the step");
     assert_eq!(step.summary(), "A3, 50:1, 3 views");
     // Edited again, it shows again, with what stands on it.
     m.update(Message::Edit(vec!["drawing1".into()]))?;
-    assert_eq!(View::new(&m).sheet.expect("the sheet").laid.notes.len(), 4);
+    assert_eq!(sheet_shown(&m).expect("the sheet").laid.notes.len(), 4);
     Ok(())
 }
 
@@ -3656,8 +3908,8 @@ fn a_sheet_is_timed() -> anyhow::Result<()> {
     let mut m = Model::new(Workspace::new(BTreeMap::from([("it".to_owned(), part)])));
     m.update(Message::Open("it".into()))?;
     let started = std::time::Instant::now();
-    m.update(Message::NewDrawing(Some("ISO A3, three views".into())))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    new_drawing(&mut m, "ISO A3, three views")?;
+    let shown = sheet_shown(&m).expect("the sheet");
     eprintln!(
         "{:?}: {} lines, {} missing, problems {:?}",
         started.elapsed(),
@@ -3667,8 +3919,8 @@ fn a_sheet_is_timed() -> anyhow::Result<()> {
     );
     if let Ok(out) = std::env::var("WORKPIECE_SHEET_PDF") {
         // Everything that is missing, put where it fits by itself.
-        m.update(Message::PreviewNotes(Some(None)))?;
-        let shown = View::new(&m).sheet.expect("the sheet");
+        m.update(shown.state(|state| state.show_missing = true))?;
+        let shown = sheet_shown(&m).expect("the sheet");
         let mut names: Vec<String> = shown
             .laid
             .notes
@@ -3677,14 +3929,11 @@ fn a_sheet_is_timed() -> anyhow::Result<()> {
             .collect();
         names.dedup();
         for note in names {
-            let _ = m.update(Message::PlaceNote {
-                note,
-                view: None,
-                at: None,
-            });
+            let _ = place_note(&mut m, &note, None);
         }
-        m.update(Message::PreviewNotes(None))?;
-        let shown = View::new(&m).sheet.expect("the sheet");
+        let shown = sheet_shown(&m).expect("the sheet");
+        m.update(shown.state(|state| state.show_missing = false))?;
+        let shown = sheet_shown(&m).expect("the sheet");
         std::fs::write(out, shown.laid.pdf())?;
     }
     Ok(())
@@ -3940,8 +4189,8 @@ fn parts_say_properties_and_title_blocks_read_them() -> anyhow::Result<()> {
     assert!(shown.problems.is_empty());
     // A drawing's title block says them, and what is by default; an
     // empty sheet has no views.
-    m.update(Message::NewDrawing(None))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    click(&mut m, "Drawing")?;
+    let shown = sheet_shown(&m).expect("the sheet");
     assert!(shown.laid.views.is_empty());
     let cell = |laid: &workpiece_ops_drawing::lay::Laid, label: &str| {
         let cell = laid.cells.iter().find(|c| c.label == label).expect("it");
@@ -3956,14 +4205,19 @@ fn parts_say_properties_and_title_blocks_read_them() -> anyhow::Result<()> {
     let mut properties = m.workspace.schema.properties.clone();
     properties.retain(|p| p.name != "Revision");
     m.update(Message::SetSchema { properties })?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(cell(&shown.laid, "Rev."), "");
-    let mut templates = m.workspace.sheets.templates.clone();
-    templates[0].block.truncate(1);
-    m.update(Message::SetTemplates { templates })?;
+    // (What drawings share across the workspace is theirs to read and
+    // to write: the workspace keeps it by their kind.)
+    let mut templates = workpiece_ops_drawing::bench::templates_of(&m.workspace.shared);
+    templates.templates[0].block.truncate(1);
+    m.update(Message::SetShared {
+        kind: "Drawing".into(),
+        shared: serde_json::to_value(&templates)?,
+    })?;
     m.update(Message::FinishEdit)?;
-    m.update(Message::NewDrawing(Some("ISO A3, three views".into())))?;
-    let shown = View::new(&m).sheet.expect("the sheet");
+    new_drawing(&mut m, "ISO A3, three views")?;
+    let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!((shown.laid.cells.len(), shown.laid.views.len()), (1, 3));
     Ok(())
 }

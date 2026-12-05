@@ -6,6 +6,7 @@
 //! PDF file; [`quick::ThreeViews`] draws a model in three views with
 //! nothing asked.
 
+pub mod bench;
 mod camera;
 mod drawing;
 pub mod lay;
@@ -35,13 +36,16 @@ pub fn register(r: &mut workpiece_core::Registry) {
         small: false,
         make: |cx| {
             let id = (cx.fresh_id)("drawing");
+            // An empty sheet like the first template's: a template
+            // chosen on it lays it out with its views.
+            let mut like = bench::templates_of(cx.shared)
+                .templates
+                .first()
+                .cloned()
+                .unwrap_or_else(|| Template::three_views("ISO A3", sheet::Format::A3, false));
+            like.views.clear();
             Drawing {
-                args: Sheet::of(
-                    cx.world,
-                    cx.unit,
-                    &id,
-                    &Template::three_views("ISO A3", sheet::Format::A3, false),
-                ),
+                args: Sheet::of(cx.world, cx.unit, &id, &like),
                 id,
             }
             .into()
@@ -86,6 +90,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("section", include_str!("../icons/section.svg"));
     // (Of the panels that stand beside these tools.)
     r.icon("templates", include_str!("../icons/templates.svg"));
+    // (Of the tools of a sheet's own workbench.)
+    r.icon("sheet-detail", include_str!("../icons/sheet-detail.svg"));
+    r.icon("sheet-missing", include_str!("../icons/sheet-missing.svg"));
+    r.icon("sheet-back", include_str!("../icons/sheet-back.svg"));
     r.icon("properties", include_str!("../icons/properties.svg"));
     for (name, svg) in OPTION_ICONS {
         r.icon(name, svg);

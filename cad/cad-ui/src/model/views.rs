@@ -3,10 +3,9 @@
 //! themselves.
 
 use anyhow::Context;
-use workpiece_ops_drawing::{CameraView, Drawing, Looking, Sheet};
+use workpiece_ops_drawing::{CameraView, Looking};
 
 use super::Model;
-use crate::Message;
 
 impl Model {
     /// The camera view that is edited, if the step that is edited is
@@ -76,39 +75,6 @@ impl Model {
         Ok(())
     }
 
-    /// Adds a drawing to the focused part and opens it: made from the
-    /// sheet template `template`, or (`None`) an empty sheet like the
-    /// first template's.
-    pub(crate) fn new_drawing(&mut self, template: Option<&str>) -> anyhow::Result<()> {
-        let part = self.focused_part().context("no active part")?;
-        let sheets = &self.workspace.sheets;
-        let from = match template {
-            Some(name) => sheets
-                .get(name)
-                .with_context(|| format!("there is no sheet template {name}"))?
-                .clone(),
-            None => {
-                let mut first = sheets.templates.first().cloned().unwrap_or_else(|| {
-                    workpiece_ops_drawing::Template::three_views(
-                        "ISO A3",
-                        workpiece_ops_drawing::sheet::Format::A3,
-                        false,
-                    )
-                });
-                first.views.clear();
-                first
-            }
-        };
-        let program = self.workspace.part(&part)?;
-        let id = program.fresh_id("drawing");
-        let sheet = Sheet::of(&self.viewport.shown.world, program.unit, &id, &from);
-        self.panel = None;
-        self.update(Message::AddOperation {
-            part,
-            op: Drawing { id, args: sheet }.into(),
-        })
-    }
-
     /// What the focused part says of itself, by property: its own
     /// values, what the properties are by default, and its name, its
     /// material and its mass.
@@ -116,54 +82,53 @@ impl Model {
         let Some(path) = self.focused_part() else {
             return Default::default();
         };
-        let Ok(part) = self.workspace.part(&path) else {
-            return Default::default();
-        };
-        let mut all = self.workspace.schema.values(&part.properties);
-        let name = all.entry("Name".to_owned()).or_default();
-        if name.trim().is_empty() {
-            *name = std::path::Path::new(&path)
-                .file_stem()
-                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-        }
-        all.insert(
-            "Material".to_owned(),
-            part.material.clone().unwrap_or_default(),
-        );
+        let facts = self.workspace.facts(&path);
+        let mut all = facts.properties;
         // What it weighs, with what is placed in it, as every sheet
         // says it (kept by the world: measuring it takes long).
-        let world = self.drawn();
-        let densities: std::collections::BTreeMap<String, f64> = self
-            .workspace
-            .library
-            .materials
-            .iter()
-            .map(|m| (m.name.clone(), m.density))
-            .collect();
-        use workpiece_ops_drawing::lay::{mass_text, solid_bodies, weight};
-        let weighed = || weight(world, part.unit, &densities);
-        let (kg, unweighed) = match world.stamp {
-            0 => {
-                let w = weighed();
-                (w.kg, w.unweighed.len())
-            }
-            stamp => {
-                let mut found = None;
-                let kg = self.sheets_kept.number(format!("{stamp}/kg"), || {
-                    let w = weighed();
-                    found = Some(w.unweighed.len());
-                    w.kg
-                });
-                let unweighed = self.sheets_kept.number(format!("{stamp}/unweighed"), || {
-                    found.unwrap_or_else(|| weighed().unweighed.len()) as f64
-                });
-                (kg, unweighed as usize)
-            }
-        };
+        use workpiece_shape::weigh::{mass_text, solid_bodies, weight};
+        let world = &self.viewport.shown.world;
+        let (kg, unweighed) = weighed(world.stamp, facts.unit, &facts.densities, || {
+            let w = weight(world, facts.unit, &facts.densities);
+            (w.kg, w.unweighed.len())
+        });
         all.insert(
             "Mass".to_owned(),
-            mass_text(kg, unweighed, solid_bodies(world), part.unit),
+            mass_text(kg, unweighed, solid_bodies(world), facts.unit),
         );
         all
+    }
+}
+
+/// What the world stamped `stamp` weighs (in kilograms, and how many of
+/// its bodies are not weighed), in `unit` and by `densities`: kept from
+/// the last time for the same of them, else what `weigh` finds. (A
+/// world not built by an engine has no stamp, and is weighed again.)
+fn weighed(
+    stamp: u64,
+    unit: workpiece_core::Unit,
+    densities: &std::collections::BTreeMap<String, f64>,
+    weigh: impl FnOnce() -> (f64, usize),
+) -> (f64, usize) {
+    use std::hash::{Hash, Hasher};
+    /// The world's stamp, what it was weighed by, and what it weighs.
+    type Weighed = (u64, u64, (f64, usize));
+    static KEPT: std::sync::Mutex<Option<Weighed>> = std::sync::Mutex::new(None);
+    if stamp == 0 {
+        return weigh();
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    format!("{unit:?}{densities:?}").hash(&mut hasher);
+    let by = hasher.finish();
+    let mut kept = KEPT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match *kept {
+        Some((s, b, found)) if s == stamp && b == by => found,
+        _ => {
+            let found = weigh();
+            *kept = Some((stamp, by, found));
+            found
+        }
     }
 }

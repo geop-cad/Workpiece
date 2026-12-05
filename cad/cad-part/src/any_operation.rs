@@ -49,6 +49,7 @@ mod tests {
             world: &world,
             unit: workpiece_core::Unit::default(),
             selection: &[],
+            shared: &std::collections::BTreeMap::new(),
         };
         let mut keys = std::collections::BTreeSet::new();
         for tool in all.tools() {

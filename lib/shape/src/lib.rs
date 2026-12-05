@@ -39,6 +39,7 @@ pub mod thick;
 pub mod thread;
 mod tweak;
 pub mod ui;
+pub mod weigh;
 
 pub use blend::{
     By, Section, Shape as BlendShape, blend_chains, blend_each, blend_faces, blend_set_back,

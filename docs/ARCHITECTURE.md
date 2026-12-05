@@ -20,7 +20,7 @@ Dependencies point downwards in this list.
 | lib | `lib/shape` | Geometry that several operations share: sweeps and lofts, blends (fillet, chamfer), thickening, shelling, drafting, healing, surfaces, splitting, threads. |
 | lib | `lib/solver` | The geometric constraint solver of sketches: Newton iteration with exact derivatives, least-motion solutions, diagnosis of degrees of freedom, redundant and conflicting constraints. |
 | lib | `lib/render` | A small path tracer for the Render step. |
-| ops | `ops/*` | One crate per family of operations. Each has a `register` function that tells the registry its operations. See below. |
+| ops | `ops/*` | One crate per family of operations. Each has a `register` function that tells the registry its operations. An operation that is a workbench of its own (a drawing) has its whole editor here. See below. |
 | cad | `cad/cad-part` | `Part`, `Workspace` (parts by path), `Engine` (builds parts, with caching), the thread pool, naming fallback, material library, properties. |
 | cad | `cad/cad-ui` | The application as data: `Model` (all state), `View` (derived from the model each frame), `Message` (what the view asks for). No window. |
 | cad | `cad/cad-rasterize` | Turns built worlds and edit handles into triangle, line and point buffers for drawing and picking. |
@@ -45,6 +45,10 @@ A step of a part's program is a `Step<Args>` (`core/src/operation.rs`): an id, a
 - `KIND`: what a part's file calls steps of this kind (`"Extrude"`); it stays when the type is renamed.
 - `make(&self, id, builder) -> Made`: what a step with these arguments makes. `Made` lists it: bodies (by name), datums, profiles, annotations, looks, instances, joints, what to keep in the cache, and which bodies are removed. The builder puts it into the world (`Made::put`). **An operation changes nothing itself**: `make` is a function of the arguments and of what it reads through the builder.
 - optionally `summary`, `visualize_edit` with an `EditState` (the tool in use while editing, not saved), and what the step depends on outside its part (`placed`, `files`).
+
+What a step shows while it is edited is an `EditVisualization`: a dialog of widgets, handles in the 3D view, and where the dialog stands (`Placement`): in a popup, in the ribbon (a sketch), or — a **workbench** — in the ribbon with a `Board` in place of the model: a flat sheet the step draws true to size and takes every pointer event of (`core/src/handles/board.rs`). A drawing is edited on one, and all of its editor is in `ops/drawing/src/bench`: the sheet's tools, what the pointer picks and drags, the panel of what is selected, the sheet templates. The interface and the host know none of it; they show boards and send what the pointer does on them.
+
+A step's edit can also say what the part says of itself (`Edit::properties`: a cell of a title block) and what all steps of its kind share across the workspace (`Edit::shared`, read back as `Facts::shared`: the sheet templates). The workspace keeps the latter by kind, without knowing what it is.
 
 The `Builder` trait is what an operation sees: the world, the cache, the part's parameters, the other parts (`build(path)`), and the earlier steps — all to read. Reads go through the builder, which can note them in a `Trace` (what the step read). Its one way of changing the world is `put`, which takes what a step made. Two implementations: the engine's (in `cad-part`), and `Standalone`, which applies operations to a lone world for tests.
 

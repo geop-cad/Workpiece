@@ -14,6 +14,7 @@ name = "workpiece_ui"
 [dependencies]
 libm.workspace = true
 anyhow.workspace = true
+serde_json.workspace = true
 glam.workspace = true
 workpiece-core.workspace = true
 workpiece-ops-drawing.workspace = true

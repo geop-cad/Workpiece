@@ -127,7 +127,19 @@ fn make_session(model: &Model) -> Option<Session> {
                 kept,
             });
             let state = edit.state.map(Message::EditState);
-            let mut all: Vec<Message> = [replace, keep, state].into_iter().flatten().collect();
+            let shared = edit.shared.map(|(kind, shared)| Message::SetShared {
+                kind: kind.to_owned(),
+                shared,
+            });
+            let says = edit
+                .properties
+                .into_iter()
+                .map(|(name, value)| Message::SetProperty { name, value });
+            let mut all: Vec<Message> = [replace, keep, state, shared]
+                .into_iter()
+                .flatten()
+                .chain(says)
+                .collect();
             if all.len() == 1 {
                 all.remove(0)
             } else {
@@ -155,7 +167,7 @@ fn with_snaps(
         .handles
         .values()
         .any(|h| matches!(h, Handle::Space(_)));
-    if !in_scene || visualization.placement != workpiece_core::Placement::Ribbon {
+    if !in_scene || visualization.placement == workpiece_core::Placement::Popup {
         return visualization;
     }
     let all = ToolButton::new(
@@ -476,5 +488,11 @@ impl workpiece_core::Parts for Placeable<'_> {
         let key = (path.to_owned(), variant.map(str::to_owned));
         let placed = &self.0.viewport.shown.placed;
         placed.get(&key).cloned().unwrap_or_default()
+    }
+    fn facts(&self) -> workpiece_core::operation::Facts {
+        match self.0.focused_part() {
+            Some(path) => self.0.workspace.facts(&path),
+            None => workpiece_core::operation::Facts::default(),
+        }
     }
 }

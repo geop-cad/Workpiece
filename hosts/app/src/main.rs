@@ -181,7 +181,7 @@ struct App {
     model: Model,
     viewport: ViewportPanel,
     /// The drawing workbench.
-    sheet: ui::sheet::SheetPanel,
+    board: ui::board::BoardPanel,
     /// The picture workbench.
     picture: ui::picture::PicturePanel,
     /// The materials panel.
@@ -191,10 +191,12 @@ struct App {
     /// The properties panel.
     properties: ui::properties::PropertiesPanel,
     /// The sheet templates panel.
-    templates: ui::templates::TemplatesPanel,
     /// The sheet templates and the properties parts have, as their
     /// files have them.
-    kept: (workpiece_ops_drawing::Templates, workpiece_part::Schema),
+    kept: (
+        std::collections::BTreeMap<String, serde_json::Value>,
+        workpiece_part::Schema,
+    ),
     /// The settings as their file has them.
     settings: workpiece_ui::model::Settings,
     /// The view a camera view that is edited would be taken from, and
@@ -306,12 +308,21 @@ impl App {
         if !model.background {
             threaded(&mut model);
         }
+        // `--edit step` after the file: the step that is edited to begin
+        // with (a drawing opens on its sheet).
+        if let Some(step) = std::env::args().skip_while(|a| a != "--edit").nth(1) {
+            // (What it is applied to is built first.)
+            while model.poll() {
+                std::thread::yield_now();
+            }
+            model.update(Message::Edit(vec![step]))?;
+        }
         // The materials are those of the working directory's library.
         let library = files::library()?;
         model.workspace.library = library.clone();
         // And its sheet templates, and the properties its parts have.
-        let kept = (files::templates()?, files::schema()?);
-        model.workspace.sheets = kept.0.clone();
+        let kept = (files::shared()?, files::schema()?);
+        model.workspace.shared = kept.0.clone();
         model.workspace.schema = kept.1.clone();
         let settings = files::settings();
         model.settings = settings.clone();
@@ -326,12 +337,11 @@ impl App {
             model,
             settings,
             viewport: ViewportPanel::new(gl),
-            sheet: ui::sheet::SheetPanel::default(),
+            board: ui::board::BoardPanel::default(),
             picture: ui::picture::PicturePanel::default(),
             materials: ui::materials::MaterialsPanel::default(),
             library,
             properties: ui::properties::PropertiesPanel::default(),
-            templates: ui::templates::TemplatesPanel::default(),
             kept,
             rested: None,
             fit,
@@ -450,17 +460,10 @@ impl App {
                 } else if path.to_lowercase().ends_with(".nc") {
                     // (At a feed to start from: a machine's own is set there.)
                     files::export(&path, workpiece_ui::cam::cut_path(&world, unit, 1000.0)?)?;
-                } else if let Some(shown) = workpiece_ui::view::View::new(&self.model).sheet
-                    && [".dxf", ".svg"]
-                        .iter()
-                        .any(|e| path.to_lowercase().ends_with(e))
-                {
-                    // The drawing sheet that shows, line for line.
-                    let file = match path.to_lowercase().ends_with(".dxf") {
-                        true => shown.laid.dxf(),
-                        false => shown.laid.svg(),
-                    };
-                    files::export(&path, file)?;
+                } else if let Some(file) = board_export(&self.model, &path) {
+                    // The sheet that shows in place of the model, as
+                    // its step writes it.
+                    files::export(&path, file?)?;
                 } else if path.to_lowercase().ends_with(".dxf") {
                     let mut drawing = workpiece_ops_drawing::quick::ThreeViews::of(
                         &world,
@@ -469,11 +472,6 @@ impl App {
                     )?;
                     drawing.dimensions = sketch_dimensions(&self.model);
                     files::export(&path, drawing.dxf(unit))?;
-                } else if path.to_lowercase().ends_with(".pdf")
-                    && let Some(shown) = workpiece_ui::view::View::new(&self.model).sheet
-                {
-                    // The drawing sheet that shows, true to size.
-                    files::export(&path, shown.laid.pdf())?;
                 } else if path.to_lowercase().ends_with(".pdf") {
                     let mut drawing = workpiece_ops_drawing::quick::ThreeViews::of(
                         &world,
@@ -699,7 +697,7 @@ impl eframe::App for App {
         }
         let view = View::new(&self.model);
         let mut actions = Vec::new();
-        let mut out = shortcuts(ui, &view, &mut actions, self.sheet.holds_keys());
+        let mut out = shortcuts(ui, &view, &mut actions);
         if stop {
             out.push(Message::StopBuild);
         }
@@ -798,19 +796,8 @@ impl eframe::App for App {
                 });
                 // A step that is a workbench of its own (a sketch) shows
                 // its tools in place of the ribbon's.
-                match (&view.sheet, &view.edit_dialog) {
-                    // (A drawing sheet is a workbench too.)
-                    (Some(shown), dialog) => {
-                        self.sheet
-                            .tools(ui, shown, dialog.as_ref(), &mut out, &mut choose);
-                        if let Some(kind) = self.sheet.export.take() {
-                            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
-                            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
-                            let name = format!("{stem}.{kind}");
-                            self.file_dialog = Some(FileDialog::new(Purpose::Export, &name));
-                        }
-                    }
-                    (None, Some(dialog)) if dialog.placement == Placement::Ribbon => {
+                match &view.edit_dialog {
+                    Some(dialog) if dialog.placement != Placement::Popup => {
                         ui::edit_dialog::show_ribbon(ui, dialog, &mut out, &mut choose);
                     }
                     _ => ui::ribbon::show(ui, &view.ribbon, &mut out),
@@ -857,8 +844,22 @@ impl eframe::App for App {
                     });
                     return ui.max_rect();
                 }
-                match (&view.sheet, &view.picture) {
-                    (Some(shown), _) => self.sheet.show(ui, shown, &mut out),
+                // (A step edited on a sheet of its own shows that in
+                // place of the model.)
+                let board = view
+                    .edit_dialog
+                    .as_ref()
+                    .and_then(|dialog| Some((dialog, dialog.board()?)));
+                match (board, &view.picture) {
+                    (Some((dialog, board)), _) => {
+                        self.board.show(ui, &dialog.title, board, &mut out);
+                        if let Some(kind) = self.board.export.take() {
+                            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+                            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                            let name = format!("{stem}.{kind}");
+                            self.file_dialog = Some(FileDialog::new(Purpose::Export, &name));
+                        }
+                    }
                     (None, Some(picture)) => {
                         let navigate = &mut self.viewport;
                         self.picture
@@ -873,10 +874,7 @@ impl eframe::App for App {
         // window makes the view wider too, past its right edge — the
         // dialogs stand inside the window all the same.)
         let area = area.intersect(ui.ctx().content_rect());
-        if let Some(shown) = &view.sheet {
-            // (A drawing's dialog says what is selected on its sheet.)
-            self.sheet.inspector(ui.ctx(), area, shown, &mut out);
-        } else if let Some(dialog) = &view.edit_dialog
+        if let Some(dialog) = &view.edit_dialog
             && dialog.placement == Placement::Popup
         {
             ui::edit_dialog::show(ui.ctx(), area, dialog, &mut out, &mut choose);
@@ -884,7 +882,7 @@ impl eframe::App for App {
         // What is selected in a step whose tools are the ribbon (a
         // sketch, also one drawn on a sheet): its panel at the side.
         if let Some(dialog) = &view.edit_dialog
-            && dialog.placement == Placement::Ribbon
+            && dialog.placement != Placement::Popup
         {
             ui::edit_dialog::inspector(ui.ctx(), area, dialog, &mut out, &mut choose);
         }
@@ -894,12 +892,6 @@ impl eframe::App for App {
         }
         if let Some(properties) = &view.properties {
             self.properties.show(ui.ctx(), properties, &mut out);
-        }
-        if let Some(templates) = &view.templates {
-            self.templates.show(ui.ctx(), templates, &mut out);
-        }
-        if let Some(asked) = &view.new_drawing {
-            new_drawing(ui.ctx(), asked, &mut out);
         }
         // A camera view that is edited is as the view is, once it
         // rests.
@@ -1017,9 +1009,9 @@ impl eframe::App for App {
             }
         }
         // So are the sheet templates and the properties parts have.
-        if self.model.workspace.sheets != self.kept.0 {
-            self.kept.0 = self.model.workspace.sheets.clone();
-            if let Err(e) = files::save_templates(&self.kept.0) {
+        if self.model.workspace.shared != self.kept.0 {
+            self.kept.0 = self.model.workspace.shared.clone();
+            if let Err(e) = files::save_shared(&self.kept.0) {
                 self.error = Some(format!("{e:#}"));
             }
         }
@@ -1181,14 +1173,7 @@ fn context_menu(
 }
 
 /// The messages and file actions of key presses.
-/// With `sheet_keys`, a tool of the drawing workbench is in hand: Escape
-/// and Enter are its own (they end a cutting line, put the tool down).
-fn shortcuts(
-    ui: &mut egui::Ui,
-    view: &View,
-    actions: &mut Vec<FileAction>,
-    sheet_keys: bool,
-) -> Vec<Message> {
+fn shortcuts(ui: &mut egui::Ui, view: &View, actions: &mut Vec<FileAction>) -> Vec<Message> {
     use egui::{Key, Modifiers};
     let mut browse = false;
     let mut save_as = false;
@@ -1207,11 +1192,7 @@ fn shortcuts(
             .edit_dialog
             .as_ref()
             .is_some_and(|d| d.picking.is_some());
-        // (On a sheet, Escape is the workbench's: it ends a cutting
-        // line, puts the tool down.)
-        let selected = view.edit_dialog.is_none()
-            && view.sheet.is_none()
-            && !view.viewport.selected.is_empty();
+        let selected = view.edit_dialog.is_none() && !view.viewport.selected.is_empty();
         if view.context_menu.is_some() && i.consume_key(Modifiers::NONE, Key::Escape) {
             out.push(Message::ContextMenu(None));
         } else if let Some(entry) = &view.viewport.entry
@@ -1219,7 +1200,7 @@ fn shortcuts(
         {
             // A value being typed in the scene is dropped.
             out.push(entry.cancel.clone());
-        } else if picking && !sheet_keys && i.consume_key(Modifiers::NONE, Key::Escape) {
+        } else if picking && i.consume_key(Modifiers::NONE, Key::Escape) {
             out.push(Message::Pick(None));
         } else if selected && !typing && i.consume_key(Modifiers::NONE, Key::Escape) {
             out.push(Message::ClearSelection);
@@ -1246,11 +1227,7 @@ fn shortcuts(
             }
         }
         for (hotkey, press) in &hotkeys {
-            let tools_key = matches!(
-                hotkey.key,
-                workpiece_core::Key::Escape | workpiece_core::Key::Enter
-            );
-            if (typing && !hotkey.ctrl) || (sheet_keys && tools_key) || !ui::pressed(i, *hotkey) {
+            if (typing && !hotkey.ctrl) || !ui::pressed(i, *hotkey) {
                 continue;
             }
             out.extend(view.press(press));
@@ -1291,47 +1268,15 @@ fn stem_of(path: &str) -> String {
         .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned())
 }
 
-/// Asks what a new drawing starts from: an empty sheet, or the views
-/// of a sheet template.
-fn new_drawing(
-    ctx: &egui::Context,
-    asked: &workpiece_ui::view::NewDrawing,
-    out: &mut Vec<Message>,
-) {
-    let modal = egui::Modal::new(egui::Id::new("new-drawing")).show(ctx, |ui| {
-        ui.set_width(300.0);
-        ui.heading("New drawing");
-        ui.weak("What should the sheet start with?");
-        ui.add_space(6.0);
-        let wide = |ui: &mut egui::Ui, label: &str, hint: &str| {
-            ui.add_sized([300.0, 26.0], egui::Button::new(label))
-                .on_hover_text(hint)
-                .clicked()
-        };
-        if wide(
-            ui,
-            "Empty sheet",
-            "Only the frame and the title block: add the views yourself",
-        ) {
-            out.push(Message::NewDrawing(None));
-        }
-        ui.add_space(4.0);
-        ui.weak("With the views of a template");
-        for (k, name) in asked.templates.iter().enumerate() {
-            let hint = match k {
-                0 => "The usual start",
-                _ => "The sheet, the views and the title block of this template",
-            };
-            if wide(ui, name, hint) {
-                out.push(Message::NewDrawing(Some(name.clone())));
-            }
-        }
-        ui.add_space(6.0);
-        if ui.button("Cancel").clicked() {
-            out.push(Message::ShowPanel(None));
-        }
-    });
-    if modal.should_close() {
-        out.push(Message::ShowPanel(None));
-    }
+/// The sheet the edited step shows in place of the model, written as
+/// the file `path` is by its extension, if the step writes such files.
+fn board_export(model: &Model, path: &str) -> Option<anyhow::Result<Vec<u8>>> {
+    let view = workpiece_ui::view::View::new(model);
+    let board = view.edit_dialog.as_ref()?.board()?;
+    let lower = path.to_lowercase();
+    let export = board
+        .exports
+        .iter()
+        .find(|e| lower.ends_with(&format!(".{}", e.extension)))?;
+    Some((export.write)())
 }

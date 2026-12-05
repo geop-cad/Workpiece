@@ -104,6 +104,9 @@ pub enum CanvasEventKind {
     Click,
     /// A second click right after one.
     DoubleClick,
+    /// The right button was clicked: on to the next of what is under
+    /// the pointer.
+    Next,
 }
 
 /// A pointer event on the plane.
@@ -256,7 +259,7 @@ impl<M: 'static> CanvasInput<M> {
         (self.on_enter)(text)
     }
 
-    fn map_rc<N: 'static>(self, f: &MapFn<M, N>) -> CanvasInput<N> {
+    pub(crate) fn map_rc<N: 'static>(self, f: &MapFn<M, N>) -> CanvasInput<N> {
         let (on_enter, g) = (self.on_enter, f.clone());
         CanvasInput {
             key: self.key,

@@ -1,6 +1,7 @@
 //! The window's areas, each drawing its part of the view and collecting
 //! the messages the user's input produces.
 
+pub mod board;
 pub mod edit_dialog;
 pub mod file_dialog;
 pub mod materials;
@@ -9,9 +10,7 @@ pub mod picture;
 pub mod previews;
 pub mod properties;
 pub mod ribbon;
-pub mod sheet;
 pub mod table;
-pub mod templates;
 pub mod timeline;
 pub mod viewport;
 
