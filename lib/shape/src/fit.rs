@@ -325,6 +325,12 @@ pub(crate) struct Surfaced {
 /// in all), weighted by `weight`. As [`sections`], what is made is
 /// handed back whether or not it came within `within`, with how close
 /// it came and why it was left at that.
+///
+/// It is [`sections`] twice: along u, of the surface's lines at the
+/// places the v splines are put through and looked at, which finds the
+/// u knots; then along v, of its points at the places the u splines are
+/// put through, which finds the v knots — and again, a little closer,
+/// while what the two make is still off between those lines.
 pub(crate) fn surface(
     (p, q): (usize, usize),
     (mut ku, mut kv): (Vec<f64>, Vec<f64>),
@@ -334,34 +340,59 @@ pub(crate) fn surface(
     most: usize,
 ) -> anyhow::Result<Surfaced> {
     use anyhow::Context;
-    let mut pass = 0;
-    loop {
-        let (su, sv) = (sites(p, &ku), sites(q, &kv));
-        // Along v at every u site, then along u.
-        let wanted: Vec<Vec<[f64; 4]>> = sv
+    let at = |u: f64, v: f64| -> H {
+        let (x, w) = (moved(u, v), weight(u, v));
+        [x.x * w, x.y * w, x.z * w, w]
+    };
+    let apart = |_: f64, truth: &[H], fitted: &[H]| {
+        truth
             .iter()
-            .map(|&v| {
-                su.iter()
-                    .map(|&u| {
-                        let (x, w) = (moved(u, v), weight(u, v));
-                        [x.x * w, x.y * w, x.z * w, w]
-                    })
-                    .collect()
-            })
+            .zip(fitted)
+            .map(|(a, b)| point(a).distance(point(b)))
+            .fold(0.0, f64::max)
+    };
+    let how = |degree: usize, knots: &[f64], within: f64, most: usize| How {
+        degree,
+        range: (knots[0], knots[knots.len() - 1]),
+        looked: &[0.29, 0.71],
+        apart: &apart,
+        within,
+        passes: 12,
+        most,
+        kinks: false,
+        settles: false,
+    };
+    const ROUNDS: usize = 6;
+    let mut close = within;
+    for round in 1..=ROUNDS {
+        // Along u: the lines at every v the fit is put through or
+        // looked at.
+        let lines: Vec<f64> = sites(q, &kv)
+            .into_iter()
+            .chain(checks(q, &kv).into_iter().flat_map(|c| c.2))
             .collect();
-        let rows = through(at_sites(q, &kv), wanted).context("a surface could not be moved")?;
-        // (Now a row a v control point, a column a u site.)
-        let columns: Vec<Vec<[f64; 4]>> = (0..su.len())
-            .map(|i| rows.iter().map(|row| row[i]).collect())
+        let mut along_u = |u: f64| Ok(lines.iter().map(|&v| at(u, v)).collect());
+        let room = most.saturating_sub(kv.len());
+        ku = sections(&how(p, &ku, close, room), ku.clone(), &mut along_u)
+            .context("a surface could not be moved")?
+            .knots;
+        // Along v: the points at every u the fit is put through.
+        let su = sites(p, &ku);
+        let mut along_v = |v: f64| Ok(su.iter().map(|&u| at(u, v)).collect());
+        let room = most.saturating_sub(ku.len());
+        let made = sections(&how(q, &kv, close, room), kv.clone(), &mut along_v)
+            .context("a surface could not be moved")?;
+        kv = made.knots;
+        // (A row of what was made is a v control point at every u
+        // site: through those, the u control points.)
+        let columns: Vec<Vec<H>> = (0..su.len())
+            .map(|i| made.control.iter().map(|row| row[i]).collect())
             .collect();
         let solved = through(at_sites(p, &ku), columns).context("a surface could not be moved")?;
-        // solved[i][j]: u control point i, v control point j.
         let (mut points, mut weights) = (Vec::new(), Vec::new());
-        for column in &solved {
-            for h in column {
-                points.push(Point3::new(h[0], h[1], h[2]) / h[3]);
-                weights.push(h[3]);
-            }
+        for h in solved.iter().flatten() {
+            points.push(point(h));
+            weights.push(h[3]);
         }
         let fitted = NurbsSurface::new(
             p,
@@ -369,45 +400,23 @@ pub(crate) fn surface(
             ku.clone(),
             kv.clone(),
             su.len(),
-            sv.len(),
+            made.control.len(),
             points,
             Some(weights),
         )?;
-        // Is it the moved surface between those places too?
+        // Is it the surface between all those lines too?
         let (cu, cv) = (checks(p, &ku), checks(q, &kv));
-        // How far it is off in each box of a u span and a v span.
-        let strays: Vec<Vec<f64>> = cu
+        let off = cu
             .iter()
-            .map(|(_, _, us)| {
-                cv.iter()
-                    .map(|(_, _, vs)| {
-                        us.iter()
-                            .flat_map(|&u| vs.iter().map(move |&v| (u, v)))
-                            .map(|(u, v)| fitted.point_at(u, v).distance(moved(u, v)))
-                            .fold(0.0, f64::max)
-                    })
-                    .collect()
-            })
-            .collect();
-        let off = strays.iter().flatten().copied().fold(0.0, f64::max);
-        let more_u: Vec<f64> = cu
-            .iter()
-            .zip(&strays)
-            .filter(|(_, row)| row.iter().any(|d| *d > within))
-            .map(|((a, b, _), _)| (a + b) / 2.0)
-            .collect();
-        let more_v: Vec<f64> = cv
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| strays.iter().any(|row| row[*j] > within))
-            .map(|(_, (a, b, _))| (a + b) / 2.0)
-            .collect();
-        pass += 1;
+            .flat_map(|(_, _, us)| us)
+            .flat_map(|&u| cv.iter().flat_map(|c| c.2).map(move |v| (u, v)))
+            .map(|(u, v)| fitted.point_at(u, v).distance(moved(u, v)))
+            .fold(0.0, f64::max);
         let stopped = if off <= within {
             Some(Stopped::Within)
         } else if ku.len() + kv.len() > most {
             Some(Stopped::Most)
-        } else if pass >= 12 {
+        } else if round == ROUNDS {
             Some(Stopped::Passes)
         } else {
             None
@@ -419,9 +428,7 @@ pub(crate) fn surface(
                 stopped,
             });
         }
-        ku.extend(more_u);
-        ku.sort_by(f64::total_cmp);
-        kv.extend(more_v);
-        kv.sort_by(f64::total_cmp);
+        close /= 2.0;
     }
+    unreachable!("the last round hands back what it made")
 }
