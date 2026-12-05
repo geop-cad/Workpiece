@@ -477,11 +477,9 @@ fn turned(pcurve: &Curve2, range: (f64, f64)) -> Option<Curve2> {
 }
 
 /// `surface` — flat, laid out as a parallelogram over its (u, v) —
-/// laid out `by` farther on every side, every point of it at the (u, v)
-/// it was at: what a face's surface has to be for the face to come to
-/// lie where it did not reach, beside where it is. `None` if it is not
-/// laid out so.
-fn widened(surface: &NurbsSurface, by: f64) -> Option<NurbsSurface> {
+/// laid out from `lo` to `hi` of its (u, v) instead, every point of it
+/// at the (u, v) it was at. `None` if it is not laid out so.
+fn laid_out(surface: &NurbsSurface, lo: Point2, hi: Point2) -> Option<NurbsSurface> {
     if surface.degrees() != (1, 1) || surface.counts() != (2, 2) {
         return None;
     }
@@ -499,14 +497,9 @@ fn widened(surface: &NurbsSurface, by: f64) -> Option<NurbsSurface> {
     if place(u1, v1).distance(surface.point_at(u1, v1)) > size * 1e-12 {
         return None;
     }
-    let (more_u, more_v) = (by / along.length(), by / across.length());
-    if !more_u.is_finite() || !more_v.is_finite() {
+    if !(hi.x > lo.x && hi.y > lo.y) {
         return None;
     }
-    let (lo, hi) = (
-        Point2::new(u0 - more_u, v0 - more_v),
-        Point2::new(u1 + more_u, v1 + more_v),
-    );
     NurbsSurface::new(
         1,
         1,
@@ -523,6 +516,26 @@ fn widened(surface: &NurbsSurface, by: f64) -> Option<NurbsSurface> {
         None,
     )
     .ok()
+}
+
+/// [`laid_out`] `by` farther on every side than it is: what a face's
+/// surface has to be for the face to come to lie where it did not
+/// reach, beside where it is.
+fn widened(surface: &NurbsSurface, by: f64) -> Option<NurbsSurface> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let far = |u: f64, v: f64| surface.point_at(u, v);
+    let more = Point2::new(
+        by / far(u1, v0).distance(far(u0, v0)) * (u1 - u0),
+        by / far(u0, v1).distance(far(u0, v0)) * (v1 - v0),
+    );
+    if !more.is_finite() {
+        return None;
+    }
+    laid_out(
+        surface,
+        Point2::new(u0, v0) - more,
+        Point2::new(u1, v1) + more,
+    )
 }
 
 /// `surface`, laid out `by` farther each way along the parameter it is
@@ -1681,6 +1694,9 @@ fn blended_as(
     // (Vertices a blend's edge ended at that stay: a face laid there
     // comes to them.)
     let mut stay: Vec<usize> = Vec::new();
+    // (Flat faces whose surfaces were laid out wider, for a blend to
+    // end beside them.)
+    let mut wide: Vec<usize> = Vec::new();
     let mut dead_edges = Vec::new();
     let mut dead_faces: Vec<usize> = Vec::new();
     let mut dead_vertices = Vec::new();
@@ -2967,6 +2983,7 @@ fn blended_as(
                                     let wider = widened(&work.faces[c].surface, reach * 4.0)?;
                                     let found = meet(&wider)?;
                                     work.faces[c].surface = Arc::new(wider);
+                                    wide.push(c);
                                     found
                                 }
                                 None => return None,
@@ -4180,6 +4197,21 @@ fn blended_as(
                 }
             }
         }
+    }
+    // A surface laid out wider is laid out as far as its face's border
+    // reaches, no farther: how far a face's surface goes says how far
+    // the face may be rolled on.
+    wide.sort_unstable();
+    wide.dedup();
+    for &f in &wide {
+        let mut reach: Option<(Point2, Point2)> = None;
+        for step in work.faces[f].loops.iter().flatten() {
+            for uv in step.pcurve.control_points() {
+                reach = Some(reach.map_or((*uv, *uv), |(lo, hi)| (lo.min(*uv), hi.max(*uv))));
+            }
+        }
+        let (lo, hi) = reach?;
+        work.faces[f].surface = Arc::new(laid_out(&work.faces[f].surface, lo, hi)?);
     }
     // A face none of whose edges another face walks any more is gone:
     // the blends took it whole.
