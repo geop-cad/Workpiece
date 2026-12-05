@@ -981,6 +981,12 @@ fn blended_as(
         }
         let name = format!("{id}/e{k}");
         let closed = rolled.closed;
+        // (The faces beside the edge that are not the blend's own: one
+        // between its two that it takes whole.)
+        let between: Vec<usize> = beside(solid, edge)
+            .into_iter()
+            .filter(|f| !rolled.faces.contains(f))
+            .collect();
         // At a corner of three it ends at the corner's patch, short of
         // the edge's end.
         let mut cornered = [false; 2];
@@ -1753,6 +1759,7 @@ fn blended_as(
                     .filter(|f| {
                         !rolled.faces.contains(f)
                             && !on.contains(f)
+                            && !between.contains(f)
                             && work.faces[*f].loops.iter().flatten().any(|step| {
                                 let (a, b) = work.ends(step);
                                 a == v || b == v
@@ -2031,7 +2038,7 @@ fn blended_as(
         ];
         for j in 0..2 {
             let f = rolled.faces[j];
-            let (l, s) = step_of(&work, f, edge)?;
+            let walked = step_of(&work, f, edge);
             let whole = rails[j].0.clone();
             let (a, b) = (ts[0][j], ts[1][j]);
             if b - a <= (t1 - t0) * 1e-6 {
@@ -2056,7 +2063,9 @@ fn blended_as(
             } else {
                 (0..PLACES).map(|i| on_at(place(i))).collect()
             };
-            if on.iter().any(|at| *at != Some(f)) || (parted != [false; 2] && !on.is_empty()) {
+            if on.iter().any(|at| *at != Some(f))
+                || ((parted != [false; 2] || walked.is_none()) && !on.is_empty())
+            {
                 // It rolls over onto faces that run on from its own
                 // smoothly: a piece of it in each, from where it comes
                 // over the edge between that and the one before to
@@ -2150,8 +2159,23 @@ fn blended_as(
                     // (In the edge's own face, where the edge is; in
                     // another, where its border is nearer the edge than
                     // the rail is.)
-                    if face == f && pieces.iter().position(|p| p.0 == f) == Some(i) {
+                    if face == f
+                        && walked.is_some()
+                        && pieces.iter().position(|p| p.0 == f) == Some(i)
+                    {
                         give_way(&mut work, face, edge, piece, pcurve)?;
+                    } else if face == f && !between.is_empty() {
+                        // (Not beside the edge, but beside a face
+                        // between that the blend takes whole: where it
+                        // borders that.)
+                        chord(&mut work, face, piece, pcurve, &|work, steps| {
+                            Some(steps.iter().any(|step| match step.walk {
+                                Walk::Edge { edge: e, .. } => {
+                                    beside(work, e).iter().any(|f| between.contains(f))
+                                }
+                                Walk::Pole { .. } => false,
+                            }))
+                        })?;
                     } else {
                         chord(&mut work, face, piece, pcurve, &|work, steps| {
                             let mut all = None;
@@ -2294,6 +2318,7 @@ fn blended_as(
                 also: Vec::new(),
             });
             along[j] = work.edges.len() - 1;
+            let (l, s) = walked?;
             let step = &mut work.faces[f].loops[l][s];
             let Walk::Edge { reversed, .. } = step.walk else {
                 return None;
@@ -2560,6 +2585,36 @@ fn blended_as(
                     return None;
                 }
             }
+        }
+    }
+    // A face none of whose edges another face walks any more is gone:
+    // the blends took it whole.
+    loop {
+        let mut times = vec![0usize; work.edges.len()];
+        for (f, face) in work.faces.iter().enumerate() {
+            if dead_faces.contains(&f) {
+                continue;
+            }
+            for step in face.loops.iter().flatten() {
+                if let Walk::Edge { edge, .. } = step.walk {
+                    times[edge] += 1;
+                }
+            }
+        }
+        let alone = (0..work.faces.len()).find(|f| {
+            !dead_faces.contains(f)
+                && work.faces[*f]
+                    .loops
+                    .iter()
+                    .flatten()
+                    .all(|step| match step.walk {
+                        Walk::Edge { edge, .. } => times[edge] == 1,
+                        Walk::Pole { .. } => false,
+                    })
+        });
+        match alone {
+            Some(f) => dead_faces.push(f),
+            None => break,
         }
     }
     // What no face walks any more is gone: an edge the blends took
