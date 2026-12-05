@@ -74,7 +74,7 @@ fn worst_seam(solid: &Solid, which: &dyn Fn(&str) -> bool) -> f64 {
                         let uv = step
                             .pcurve
                             .point_at(a + (b - a) * (f64::from(k) + 0.5) / 9.0);
-                        let n = thick::normal(&f.surface, uv);
+                        let n = f.surface.normal_at(uv);
                         if f.outward { n } else { -n }
                     });
                     normals.push(ns.collect());
