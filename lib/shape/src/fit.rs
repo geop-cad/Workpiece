@@ -310,10 +310,21 @@ pub fn point(h: &H) -> Point3 {
     Point3::new(h[0], h[1], h[2]) / h[3]
 }
 
-/// The surface that is at `moved(u, v)`, fitted in the splines of `degrees` over `knots` (and more where
-/// it takes them), weighted by `weight`; `None` where it does not come
-/// close enough before it has more than `most` knots — or, for 600 or
-/// more, that closest one.
+/// What [`surface`] made.
+pub(crate) struct Surfaced {
+    /// The surface.
+    pub surface: NurbsSurface,
+    /// How far it still strays, at most, where it was looked at.
+    pub off: f64,
+    /// Why it was left at that.
+    pub stopped: Stopped,
+}
+
+/// The surface that is at `moved(u, v)`, fitted in the splines of
+/// `degrees` over `knots` (and more where it takes them, up to `most`
+/// in all), weighted by `weight`. As [`sections`], what is made is
+/// handed back whether or not it came within `within`, with how close
+/// it came and why it was left at that.
 pub(crate) fn surface(
     (p, q): (usize, usize),
     (mut ku, mut kv): (Vec<f64>, Vec<f64>),
@@ -321,9 +332,10 @@ pub(crate) fn surface(
     moved: &dyn Fn(f64, f64) -> Point3,
     within: f64,
     most: usize,
-) -> anyhow::Result<Option<NurbsSurface>> {
+) -> anyhow::Result<Surfaced> {
     use anyhow::Context;
-    for _ in 0..12 {
+    let mut pass = 0;
+    loop {
         let (su, sv) = (sites(p, &ku), sites(q, &kv));
         // Along v at every u site, then along u.
         let wanted: Vec<Vec<[f64; 4]>> = sv
@@ -363,39 +375,53 @@ pub(crate) fn surface(
         )?;
         // Is it the moved surface between those places too?
         let (cu, cv) = (checks(p, &ku), checks(q, &kv));
-        let (mut more_u, mut more_v) = (Vec::new(), Vec::new());
-        for (a, b, us) in &cu {
-            let off_here = cv.iter().any(|(_, _, vs)| {
-                us.iter().any(|&u| {
-                    vs.iter()
-                        .any(|&v| fitted.point_at(u, v).distance(moved(u, v)) > within)
-                })
+        // How far it is off in each box of a u span and a v span.
+        let strays: Vec<Vec<f64>> = cu
+            .iter()
+            .map(|(_, _, us)| {
+                cv.iter()
+                    .map(|(_, _, vs)| {
+                        us.iter()
+                            .flat_map(|&u| vs.iter().map(move |&v| (u, v)))
+                            .map(|(u, v)| fitted.point_at(u, v).distance(moved(u, v)))
+                            .fold(0.0, f64::max)
+                    })
+                    .collect()
+            })
+            .collect();
+        let off = strays.iter().flatten().copied().fold(0.0, f64::max);
+        let more_u: Vec<f64> = cu
+            .iter()
+            .zip(&strays)
+            .filter(|(_, row)| row.iter().any(|d| *d > within))
+            .map(|((a, b, _), _)| (a + b) / 2.0)
+            .collect();
+        let more_v: Vec<f64> = cv
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| strays.iter().any(|row| row[*j] > within))
+            .map(|(_, (a, b, _))| (a + b) / 2.0)
+            .collect();
+        pass += 1;
+        let stopped = if off <= within {
+            Some(Stopped::Within)
+        } else if ku.len() + kv.len() > most {
+            Some(Stopped::Most)
+        } else if pass >= 12 {
+            Some(Stopped::Passes)
+        } else {
+            None
+        };
+        if let Some(stopped) = stopped {
+            return Ok(Surfaced {
+                surface: fitted,
+                off,
+                stopped,
             });
-            if off_here {
-                more_u.push((a + b) / 2.0);
-            }
-        }
-        for (a, b, vs) in &cv {
-            let off_here = cu.iter().any(|(_, _, us)| {
-                us.iter().any(|&u| {
-                    vs.iter()
-                        .any(|&v| fitted.point_at(u, v).distance(moved(u, v)) > within)
-                })
-            });
-            if off_here {
-                more_v.push((a + b) / 2.0);
-            }
-        }
-        if more_u.is_empty() && more_v.is_empty() {
-            return Ok(Some(fitted));
-        }
-        if ku.len() + kv.len() > most {
-            return Ok((most >= 600).then_some(fitted));
         }
         ku.extend(more_u);
         ku.sort_by(f64::total_cmp);
         kv.extend(more_v);
         kv.sort_by(f64::total_cmp);
     }
-    Ok(None)
 }

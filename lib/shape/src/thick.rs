@@ -45,15 +45,16 @@ pub fn offset_surface(
     let (ku, kv) = surface.knots();
     let weight = weight_of(surface)?;
     let few = 2 * (ku.len() + kv.len()) + 64;
-    if let Some(fitted) = crate::fit::surface(
+    let plain = crate::fit::surface(
         (p, q),
         (ku.to_vec(), kv.to_vec()),
         &weight,
         &moved,
         within,
         few,
-    )? {
-        return Ok(fitted);
+    )?;
+    if plain.stopped == crate::fit::Stopped::Within {
+        return Ok(plain.surface);
     }
     // (Each knot inside as many times more as the degree is raised: the
     // surface's own splines are among these, as smooth as they were.)
@@ -71,10 +72,10 @@ pub fn offset_surface(
     };
     let degrees = (p.max(HIGHER), q.max(HIGHER));
     let knots = (raised(p, ku), raised(q, kv));
-    match crate::fit::surface(degrees, knots, &weight, &moved, within, 600)? {
-        Some(fitted) => Ok(fitted),
-        None => anyhow::bail!("a surface could not be moved off itself closely enough"),
-    }
+    close_enough(
+        crate::fit::surface(degrees, knots, &weight, &moved, within, 600)?,
+        within,
+    )
 }
 
 /// `surface`'s own weight as a function of (u, v): what its weighted
@@ -111,8 +112,28 @@ pub fn refit(
     let (ku, kv) = surface.knots();
     let weight = weight_of(surface)?;
     let knots = (ku.to_vec(), kv.to_vec());
-    crate::fit::surface(surface.degrees(), knots, &weight, moved, within, 600)?
-        .context("a surface could not be moved off itself closely enough")
+    let fitted = crate::fit::surface(surface.degrees(), knots, &weight, moved, within, 600)?;
+    close_enough(fitted, within)
+}
+
+/// The surface of `fitted`, if it is what was asked for: within
+/// `within`, or with as many knots as it may have and no farther off
+/// than sixteen times that (as a curve fitted to what is itself known
+/// only so closely is taken, see [`crate::fit::How::settles`]).
+fn close_enough(fitted: crate::fit::Surfaced, within: f64) -> anyhow::Result<NurbsSurface> {
+    use crate::fit::Stopped;
+    let near = match fitted.stopped {
+        Stopped::Within => true,
+        Stopped::Most => fitted.off <= within * 16.0,
+        Stopped::Settled | Stopped::Passes => false,
+    };
+    ensure!(
+        near,
+        "a surface could not be moved off itself closely enough (it is {:.3e} off, {:.3e} asked)",
+        fitted.off,
+        within
+    );
+    Ok(fitted.surface)
 }
 
 /// The edge's own curve from `range.0` to `range.1` and the curve
