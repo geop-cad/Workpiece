@@ -674,9 +674,6 @@ fn patch_at(
     tol: f64,
 ) -> Option<Patch> {
     let patch = crate::blend::patched(solid, v, found, shape, size).ok()??;
-    if !patch.convex {
-        return None;
-    }
     let mut scratch = Topo::new();
     let called = format!("{id}/v{v}/corner");
     let kept = crate::sweep::corner(
@@ -747,7 +744,9 @@ fn patch_at(
     if sides.len() != 3 || vertex_at.len() != 3 {
         return None;
     }
-    // Its outside is away from the ball's centre.
+    // Its outside is away from the ball's centre — of an outside
+    // corner; of an inside one the ball lies outside the body, and the
+    // body's outside is towards its centre.
     let ((u0, u1), (v0, v1)) = face.surface.domain();
     let (p, du, dv) = face
         .surface
@@ -758,7 +757,7 @@ fn patch_at(
     }
     work.faces.push(Face {
         surface: face.surface.clone(),
-        outward: out > 0.0,
+        outward: (out > 0.0) == patch.convex,
         loops: vec![walk],
         tolerance: face.tolerance,
         name: face.name.clone(),
