@@ -942,7 +942,7 @@ fn inverse(knots: &[f64], at: &[f64]) -> anyhow::Result<Vec<Vec<f64>>> {
     let n = at.len();
     let mut m: Vec<Vec<f64>> = vec![vec![0.0; 2 * n]; n];
     for (j, row) in m.iter_mut().enumerate() {
-        let (first, values) = crate::sweep::basis(DEGREE, knots, at[j]);
+        let (first, values) = crate::fit::basis(DEGREE, knots, at[j]);
         row[first..first + values.len()].copy_from_slice(&values);
         row[n + j] = 1.0;
     }

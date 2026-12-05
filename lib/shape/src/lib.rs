@@ -21,6 +21,7 @@ pub mod blend;
 pub mod bodies;
 pub mod cut;
 pub mod fill;
+pub mod fit;
 pub mod gn;
 pub mod heal;
 pub mod interpolate;

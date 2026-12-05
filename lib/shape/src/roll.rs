@@ -1104,14 +1104,15 @@ fn threaded(places: &[Point3]) -> anyhow::Result<(Curve3, Vec<f64>)> {
     let matrix: Vec<Vec<f64>> = at
         .iter()
         .map(|&t| {
-            let (first, values) = sweep::basis(degree, &knots, t);
+            let (first, values) = crate::fit::basis(degree, &knots, t);
             let mut row = vec![0.0; n];
             row[first..first + values.len()].copy_from_slice(&values);
             row
         })
         .collect();
     let wanted = places.iter().map(|p| vec![[p.x, p.y, p.z, 1.0]]).collect();
-    let controls = sweep::through(matrix, wanted).context("no curve runs through the places")?;
+    let controls =
+        crate::fit::through(matrix, wanted).context("no curve runs through the places")?;
     let points = controls
         .iter()
         .map(|c| Point3::new(c[0][0], c[0][1], c[0][2]))

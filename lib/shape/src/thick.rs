@@ -24,44 +24,6 @@ use workpiece_boolean::model::{Edge, Face, Use, Vertex, Walk};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
-use crate::sweep::{basis, through};
-
-/// Where the control points of a spline of `degree` over `knots` weigh
-/// most: as many places as it has control points.
-fn sites(degree: usize, knots: &[f64]) -> Vec<f64> {
-    let n = knots.len() - degree - 1;
-    (0..n)
-        .map(|j| knots[j + 1..=j + degree].iter().sum::<f64>() / degree as f64)
-        .collect()
-}
-
-/// The matrix of a spline's basis functions at its [`sites`].
-fn at_sites(degree: usize, knots: &[f64]) -> Vec<Vec<f64>> {
-    let n = knots.len() - degree - 1;
-    sites(degree, knots)
-        .into_iter()
-        .map(|t| {
-            let mut row = vec![0.0; n];
-            let (first, values) = basis(degree, knots, t);
-            row[first..first + values.len()].copy_from_slice(&values);
-            row
-        })
-        .collect()
-}
-
-/// The spans of `knots` that are not empty, each with the places in it
-/// a fit is checked at.
-fn checks(degree: usize, knots: &[f64]) -> Vec<(f64, f64, [f64; 2])> {
-    let n = knots.len() - degree - 1;
-    (degree..n)
-        .filter(|&k| knots[k + 1] > knots[k])
-        .map(|k| {
-            let (a, b) = (knots[k], knots[k + 1]);
-            (a, b, [a + (b - a) * 0.29, a + (b - a) * 0.71])
-        })
-        .collect()
-}
-
 /// The surface that is `surface` moved `off` along its normal ∂u × ∂v
 /// everywhere, to within `within`.
 ///
@@ -83,7 +45,7 @@ pub fn offset_surface(
     let (ku, kv) = surface.knots();
     let weight = weight_of(surface)?;
     let few = 2 * (ku.len() + kv.len()) + 64;
-    if let Some(fitted) = fit_over(
+    if let Some(fitted) = crate::fit::surface(
         (p, q),
         (ku.to_vec(), kv.to_vec()),
         &weight,
@@ -109,7 +71,7 @@ pub fn offset_surface(
     };
     let degrees = (p.max(HIGHER), q.max(HIGHER));
     let knots = (raised(p, ku), raised(q, kv));
-    match fit_over(degrees, knots, &weight, &moved, within, 600)? {
+    match crate::fit::surface(degrees, knots, &weight, &moved, within, 600)? {
         Some(fitted) => Ok(fitted),
         None => anyhow::bail!("a surface could not be moved off itself closely enough"),
     }
@@ -149,97 +111,8 @@ pub fn refit(
     let (ku, kv) = surface.knots();
     let weight = weight_of(surface)?;
     let knots = (ku.to_vec(), kv.to_vec());
-    fit_over(surface.degrees(), knots, &weight, moved, within, 600)?
+    crate::fit::surface(surface.degrees(), knots, &weight, moved, within, 600)?
         .context("a surface could not be moved off itself closely enough")
-}
-
-/// [`refit`] in the splines of `degrees` over `knots` (and more where
-/// it takes them), weighted by `weight`; `None` where it does not come
-/// close enough before it has more than `most` knots — or, for 600 or
-/// more, that closest one.
-fn fit_over(
-    (p, q): (usize, usize),
-    (mut ku, mut kv): (Vec<f64>, Vec<f64>),
-    weight: &dyn Fn(f64, f64) -> f64,
-    moved: &dyn Fn(f64, f64) -> Point3,
-    within: f64,
-    most: usize,
-) -> anyhow::Result<Option<NurbsSurface>> {
-    for _ in 0..12 {
-        let (su, sv) = (sites(p, &ku), sites(q, &kv));
-        // Along v at every u site, then along u.
-        let wanted: Vec<Vec<[f64; 4]>> = sv
-            .iter()
-            .map(|&v| {
-                su.iter()
-                    .map(|&u| {
-                        let (x, w) = (moved(u, v), weight(u, v));
-                        [x.x * w, x.y * w, x.z * w, w]
-                    })
-                    .collect()
-            })
-            .collect();
-        let rows = through(at_sites(q, &kv), wanted).context("a surface could not be moved")?;
-        // (Now a row a v control point, a column a u site.)
-        let columns: Vec<Vec<[f64; 4]>> = (0..su.len())
-            .map(|i| rows.iter().map(|row| row[i]).collect())
-            .collect();
-        let solved = through(at_sites(p, &ku), columns).context("a surface could not be moved")?;
-        // solved[i][j]: u control point i, v control point j.
-        let (mut points, mut weights) = (Vec::new(), Vec::new());
-        for column in &solved {
-            for h in column {
-                points.push(Point3::new(h[0], h[1], h[2]) / h[3]);
-                weights.push(h[3]);
-            }
-        }
-        let fitted = NurbsSurface::new(
-            p,
-            q,
-            ku.clone(),
-            kv.clone(),
-            su.len(),
-            sv.len(),
-            points,
-            Some(weights),
-        )?;
-        // Is it the moved surface between those places too?
-        let (cu, cv) = (checks(p, &ku), checks(q, &kv));
-        let (mut more_u, mut more_v) = (Vec::new(), Vec::new());
-        for (a, b, us) in &cu {
-            let off_here = cv.iter().any(|(_, _, vs)| {
-                us.iter().any(|&u| {
-                    vs.iter()
-                        .any(|&v| fitted.point_at(u, v).distance(moved(u, v)) > within)
-                })
-            });
-            if off_here {
-                more_u.push((a + b) / 2.0);
-            }
-        }
-        for (a, b, vs) in &cv {
-            let off_here = cu.iter().any(|(_, _, us)| {
-                us.iter().any(|&u| {
-                    vs.iter()
-                        .any(|&v| fitted.point_at(u, v).distance(moved(u, v)) > within)
-                })
-            });
-            if off_here {
-                more_v.push((a + b) / 2.0);
-            }
-        }
-        if more_u.is_empty() && more_v.is_empty() {
-            return Ok(Some(fitted));
-        }
-        if ku.len() + kv.len() > most {
-            return Ok((most >= 600).then_some(fitted));
-        }
-        ku.extend(more_u);
-        ku.sort_by(f64::total_cmp);
-        kv.extend(more_v);
-        kv.sort_by(f64::total_cmp);
-    }
-    Ok(None)
 }
 
 /// The edge's own curve from `range.0` to `range.1` and the curve
@@ -276,67 +149,54 @@ fn pair(
         None,
     )?;
     let weight = |t: f64| weigh.point_at(t).x;
-    let mut before = f64::INFINITY;
-    for _ in 0..14 {
-        let at = sites(degree, &knots);
-        let fit = |of: &dyn Fn(f64) -> Point3| -> anyhow::Result<Curve3> {
-            let wanted: Vec<Vec<[f64; 4]>> = at
-                .iter()
-                .map(|&t| {
-                    let (x, w) = (of(t), weight(t));
-                    vec![[x.x * w, x.y * w, x.z * w, w]]
-                })
-                .collect();
-            let solved =
-                through(at_sites(degree, &knots), wanted).context("an edge could not be moved")?;
-            let (points, weights): (Vec<Point3>, Vec<f64>) = solved
-                .iter()
-                .map(|h| (Point3::new(h[0][0], h[0][1], h[0][2]) / h[0][3], h[0][3]))
-                .unzip();
-            Ok(Curve3::new(degree, knots.clone(), points, Some(weights))?)
-        };
-        let (own, beside) = (fit(&|t| curve.point_at(t))?, fit(other)?);
-        let spans = checks(degree, &knots);
-        let worst = spans
-            .iter()
-            .flat_map(|(_, _, ts)| ts.iter())
-            .map(|&t| beside.point_at(t).distance(other(t)))
-            .fold(0.0, f64::max);
-        let off: Vec<(f64, f64)> = spans
-            .into_iter()
-            .filter(|(_, _, ts)| {
-                ts.iter()
-                    .any(|&t| beside.point_at(t).distance(other(t)) > within)
-            })
-            .map(|(a, b, _)| (a, b))
-            .collect();
-        let mut more: Vec<f64> = off.iter().map(|(a, b)| (a + b) / 2.0).collect();
+    // Both over the same knots: a section is the edge's point and the
+    // other curve's, and it is the other curve the fit is looked at by.
+    let how = crate::fit::How {
+        degree,
+        range,
+        looked: &[0.29, 0.71],
+        apart: &|_, truth, fitted| {
+            crate::fit::point(&fitted[1]).distance(crate::fit::point(&truth[1]))
+        },
+        within,
+        passes: 14,
+        most: 800,
         // (Off on both sides of a knot, what it is moved to has a kink
         // there — where the foot of a surface goes from one of its
-        // pieces to the next: the curve is let to have one too, or no
-        // number of knots about it brings it close.)
-        for pair in off.windows(2) {
-            let at = pair[0].1;
-            let has = knots.iter().filter(|k| **k == at).count();
-            if pair[1].0 == at && has < degree {
-                more.extend(std::iter::repeat_n(at, degree - has));
-            }
-        }
-        if more.is_empty() || knots.len() > 800 {
-            return Ok((own, beside));
-        }
+        // pieces to the next: the curve is let to have one too.)
+        kinks: true,
         // (What it is moved to is itself known only so closely — the
-        // foot of a surface fitted to as much: where more knots have
-        // stopped bringing the curve nearer, and it is as near as
-        // counts for nothing here, that is as close as it gets.)
-        if worst <= within * 16.0 && worst >= before * 0.5 {
-            return Ok((own, beside));
-        }
-        before = worst;
-        knots.extend(more);
-        knots.sort_by(f64::total_cmp);
-    }
-    anyhow::bail!("an edge could not be moved off itself closely enough")
+        // foot of a surface fitted to as much.)
+        settles: true,
+    };
+    let mut section = |t: f64| -> anyhow::Result<Vec<crate::fit::H>> {
+        let w = weight(t);
+        let weighed = |x: Point3| [x.x * w, x.y * w, x.z * w, w];
+        Ok(vec![weighed(curve.point_at(t)), weighed(other(t))])
+    };
+    let made =
+        crate::fit::sections(&how, knots, &mut section).context("an edge could not be moved")?;
+    // (As many knots as it may have, or as near as it gets: that is it.
+    // Put through as often as it may be and still off: not close
+    // enough.)
+    ensure!(
+        made.stopped != crate::fit::Stopped::Passes,
+        "an edge could not be moved off itself closely enough"
+    );
+    let curve_of = |k: usize| -> anyhow::Result<Curve3> {
+        let (points, weights): (Vec<Point3>, Vec<f64>) = made
+            .control
+            .iter()
+            .map(|section| (crate::fit::point(&section[k]), section[k][3]))
+            .unzip();
+        Ok(Curve3::new(
+            degree,
+            made.knots.clone(),
+            points,
+            Some(weights),
+        )?)
+    };
+    Ok((curve_of(0)?, curve_of(1)?))
 }
 
 /// The slab of face `face` of `solid`: the solid between the face and

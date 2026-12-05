@@ -133,7 +133,7 @@ pub fn interpolate(
             }
         }
     }
-    let control = crate::sweep::through(matrix, wanted)
+    let control = crate::fit::through(matrix, wanted)
         .ok_or_else(|| anyhow::anyhow!("the spline could not be fitted through the places"))?;
     Ok((degree, knots, control))
 }

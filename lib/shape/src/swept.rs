@@ -787,7 +787,7 @@ impl Shaping<'_> {
 fn ring_point(sides: &[(usize, Vec<f64>, usize)], ring: &[[f64; 4]], k: usize, t: f64) -> Point3 {
     let offset: usize = sides[..k].iter().map(|s| s.2).sum();
     let (degree, knots, _) = &sides[k];
-    let (first, values) = sweep::basis(*degree, knots, t.clamp(0.0, 1.0));
+    let (first, values) = crate::fit::basis(*degree, knots, t.clamp(0.0, 1.0));
     let mut sum = [0.0; 4];
     for (value, c) in values.iter().zip(&ring[offset + first..]) {
         for i in 0..4 {
@@ -882,7 +882,7 @@ fn shaped(
     }
     // The ring of the loft at `v`.
     let ring_at = |v: f64| -> Vec<[f64; 4]> {
-        let (first, values) = sweep::basis(degree, &knots, v);
+        let (first, values) = crate::fit::basis(degree, &knots, v);
         let mut out = vec![[0.0; 4]; control[0].len()];
         for (value, row) in values.iter().zip(&control[first..]) {
             for (o, c) in out.iter_mut().zip(row) {
@@ -1312,7 +1312,7 @@ fn lofted(
             let mut wanted = Vec::new();
             for (i, row) in matrix.iter_mut().enumerate() {
                 let t = knots[i + 1..=i + 3].iter().sum::<f64>() / 3.0;
-                let (first, values) = sweep::basis(3, &knots, t);
+                let (first, values) = crate::fit::basis(3, &knots, t);
                 row[first..first + values.len()].copy_from_slice(&values);
                 wanted.push(
                     (0..m)
@@ -1321,7 +1321,7 @@ fn lofted(
                         .collect(),
                 );
             }
-            fitted = sweep::through(matrix, wanted).context("a side could not be fitted")?;
+            fitted = crate::fit::through(matrix, wanted).context("a side could not be fitted")?;
             let mut more = Vec::new();
             for span in 3..n {
                 let (a, b) = (knots[span], knots[span + 1]);
@@ -1331,7 +1331,7 @@ fn lofted(
                 let mut worst = 0.0_f64;
                 for f in [0.21, 0.5, 0.79] {
                     let t = a + (b - a) * f;
-                    let (first, values) = sweep::basis(3, &knots, t);
+                    let (first, values) = crate::fit::basis(3, &knots, t);
                     for j in 0..m {
                         let mut made = Point3::ZERO;
                         for (value, row) in values.iter().zip(&fitted[first..]) {
@@ -1389,10 +1389,11 @@ fn lofted(
         knots.extend(std::iter::repeat_n(1.0, degree + 1));
         let mut matrix = vec![vec![0.0; m]; m];
         for (row, place) in matrix.iter_mut().zip(&places) {
-            let (first, values) = sweep::basis(degree, &knots, *place);
+            let (first, values) = crate::fit::basis(degree, &knots, *place);
             row[first..first + values.len()].copy_from_slice(&values);
         }
-        let through = sweep::through(matrix, rings).context("the sections could not be joined")?;
+        let through =
+            crate::fit::through(matrix, rings).context("the sections could not be joined")?;
         (degree, knots, through)
     };
     let loft = Loft {

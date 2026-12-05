@@ -1213,86 +1213,6 @@ fn point_of(h: [f64; 4]) -> (Point3, f64) {
     (Point3::new(h[0], h[1], h[2]) / h[3], h[3])
 }
 
-/// The basis functions of a spline of `degree` over `knots` that are
-/// not zero at `t`: the first one's index, and their values.
-pub fn basis(degree: usize, knots: &[f64], t: f64) -> (usize, Vec<f64>) {
-    let n = knots.len() - degree - 1;
-    let mut span = degree;
-    while span + 1 < n && knots[span + 1] <= t {
-        span += 1;
-    }
-    let mut values = vec![0.0; degree + 1];
-    values[0] = 1.0;
-    let (mut left, mut right) = (vec![0.0; degree + 1], vec![0.0; degree + 1]);
-    for j in 1..=degree {
-        left[j] = t - knots[span + 1 - j];
-        right[j] = knots[span + j] - t;
-        let mut saved = 0.0;
-        for r in 0..j {
-            let part = values[r] / (right[r + 1] + left[j - r]);
-            values[r] = saved + right[r + 1] * part;
-            saved = left[j - r] * part;
-        }
-        values[j] = saved;
-    }
-    (span - degree, values)
-}
-
-/// The control sections of the sweep that is `wanted[k]` where its
-/// basis functions have the values `matrix[k]`. `None` if those do not
-/// say.
-pub fn through(
-    mut matrix: Vec<Vec<f64>>,
-    mut wanted: Vec<Vec<[f64; 4]>>,
-) -> Option<Vec<Vec<[f64; 4]>>> {
-    let n = matrix.len();
-    for c in 0..n {
-        let pivot = (c..n).max_by(|a, b| matrix[*a][c].abs().total_cmp(&matrix[*b][c].abs()))?;
-        if matrix[pivot][c].abs() < 1e-12 {
-            return None;
-        }
-        matrix.swap(c, pivot);
-        wanted.swap(c, pivot);
-        let top = matrix[c].clone();
-        let (above, below) = wanted.split_at_mut(c + 1);
-        for (row, section) in matrix[c + 1..].iter_mut().zip(below) {
-            let m = row[c] / top[c];
-            if m == 0.0 {
-                continue;
-            }
-            for (under, over) in row.iter_mut().zip(&top).skip(c) {
-                *under -= m * over;
-            }
-            for (x, y) in section.iter_mut().zip(&above[c]) {
-                for i in 0..4 {
-                    x[i] -= m * y[i];
-                }
-            }
-        }
-    }
-    for c in (0..n).rev() {
-        let (upper, lower) = wanted.split_at_mut(c + 1);
-        let row = &mut upper[c];
-        for (k, known) in lower.iter().enumerate() {
-            let m = matrix[c][c + 1 + k];
-            if m == 0.0 {
-                continue;
-            }
-            for (x, y) in row.iter_mut().zip(known) {
-                for i in 0..4 {
-                    x[i] -= m * y[i];
-                }
-            }
-        }
-        for x in row.iter_mut() {
-            for v in x.iter_mut() {
-                *v /= matrix[c][c];
-            }
-        }
-    }
-    Some(wanted)
-}
-
 /// The sections `flat` gives along `curve` from `range.0` to `range.1`
 /// (each the control points of all its sides, x, y, z and weight), as
 /// splines along the curve: the degree and knots along it, and the
@@ -1372,76 +1292,51 @@ fn along_of(
         None
     };
     let scale = |t: f64| scaled.as_ref().map_or(1.0, |c| c.point_at(t).x);
-    let mut rings: Vec<Vec<[f64; 4]>> = Vec::new();
-    for pass in 0..passes {
-        let n = knots.len() - degree - 1;
-        // Through the sections at as many places as it has control
-        // points: where each of those weighs most.
-        let mut matrix = vec![vec![0.0; n]; n];
-        let mut wanted: Vec<Vec<[f64; 4]>> = Vec::new();
-        for (j, row) in matrix.iter_mut().enumerate() {
-            // (Never past the ends, as the mean of knots all at an end
-            // can come to by a hair: a section is asked for along the
-            // stretch alone.)
-            let t = (knots[j + 1..=j + degree].iter().sum::<f64>() / degree as f64).clamp(from, to);
-            let (first, values) = basis(degree, &knots, t);
-            row[first..first + values.len()].copy_from_slice(&values);
+    // (In weighted coordinates scaled as the curve's own are; a section
+    // is as far from what it is to be as its farthest point, and its
+    // weight counts as a thousandth of the size.)
+    let how = crate::fit::How {
+        degree,
+        range,
+        looked: &[0.21, 0.5, 0.79],
+        apart: &|t, truth, fitted| {
             let by = scale(t);
-            let weigh = |h: &[f64; 4]| {
-                [
-                    h[0] * h[3] * by,
-                    h[1] * h[3] * by,
-                    h[2] * h[3] * by,
-                    h[3] * by,
-                ]
-            };
-            wanted.push(flat(t)?.iter().map(weigh).collect());
-        }
-        rings = through(matrix, wanted).context("the sections could not be swept")?;
-        // Is it the sweep between those places too?
-        let mut more = Vec::new();
-        for span in degree..n {
-            let (a, b) = (knots[span], knots[span + 1]);
-            if b <= a {
-                continue;
-            }
-            let mut worst = 0.0_f64;
-            for f in [0.21, 0.5, 0.79] {
-                let t = a + (b - a) * f;
-                let truth = flat(t)?;
-                let (first, values) = basis(degree, &knots, t);
-                for (i, h) in truth.iter().enumerate() {
-                    let mut swept = [0.0; 4];
-                    for (value, ring) in values.iter().zip(&rings[first..]) {
-                        for c in 0..4 {
-                            swept[c] += value * ring[i][c];
-                        }
-                    }
-                    let at = Point3::new(swept[0], swept[1], swept[2]) / swept[3];
-                    let apart = Point3::new(h[0], h[1], h[2]).distance(at)
-                        + (h[3] - swept[3] / scale(t)).abs() * size * 1e-3;
-                    worst = worst.max(apart);
-                }
-            }
-            if worst > tolerance {
-                more.push((a + b) / 2.0);
-            }
-        }
-        if more.is_empty() || n > 400 {
-            break;
-        }
-        if passes == 1 {
-            return Ok(None);
-        }
-        // (After the last pass, the knots stay those the sections are
-        // of.)
-        if pass + 1 == passes {
-            break;
-        }
-        knots.extend(more);
-        knots.sort_by(f64::total_cmp);
+            truth
+                .iter()
+                .zip(fitted)
+                .map(|(h, swept)| {
+                    crate::fit::point(h).distance(crate::fit::point(swept))
+                        + ((h[3] - swept[3]) / by).abs() * size * 1e-3
+                })
+                .fold(0.0, f64::max)
+        },
+        within: tolerance,
+        passes,
+        // (No more knots once it has more than 400 control sections.)
+        most: 400 + degree + 1,
+        kinks: false,
+        settles: false,
+    };
+    let mut section = |t: f64| -> anyhow::Result<Vec<[f64; 4]>> {
+        let by = scale(t);
+        let weigh = |h: &[f64; 4]| {
+            [
+                h[0] * h[3] * by,
+                h[1] * h[3] * by,
+                h[2] * h[3] * by,
+                h[3] * by,
+            ]
+        };
+        Ok(flat(t)?.iter().map(weigh).collect())
+    };
+    let made = crate::fit::sections(&how, knots, &mut section)
+        .context("the sections could not be swept")?;
+    // (Of the curve's own degree it is that or nothing: more than that
+    // degree does is left to a higher one.)
+    if passes == 1 && made.stopped == crate::fit::Stopped::Passes {
+        return Ok(None);
     }
-    Ok(Some((degree, knots, rings)))
+    Ok(Some((degree, made.knots, made.control)))
 }
 
 /// Sweeps the outline of `loft` through its sections into the solid
