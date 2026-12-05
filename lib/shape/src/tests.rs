@@ -2189,3 +2189,49 @@ fn a_slab_told_apart_more_coarsely_than_a_wall_is_thick_joins_it_soundly() -> an
     assert!((volume / exact - 1.0).abs() < 1e-9, "{volume} {exact}");
     Ok(())
 }
+
+#[test]
+fn a_round_ends_over_the_faces_at_an_apex_where_it_is() -> anyhow::Result<()> {
+    use crate::blend::{By, Section};
+    use crate::roll::Rolled;
+    // A pyramid over a square, one of its ridges rounded: at the apex
+    // four faces meet, and the round ends over the two across from it,
+    // one after the other; at the foot it ends on the base, at a slant.
+    let points = [
+        Point3::new(-5.0, -5.0, 0.0),
+        Point3::new(5.0, -5.0, 0.0),
+        Point3::new(5.0, 5.0, 0.0),
+        Point3::new(-5.0, 5.0, 0.0),
+        Point3::new(0.0, 0.0, 8.0),
+    ];
+    let triangles = [
+        [0, 2, 1],
+        [0, 3, 2],
+        [0, 1, 4],
+        [1, 2, 4],
+        [2, 3, 4],
+        [3, 0, 4],
+    ];
+    let solid = workpiece_boolean::faceted("pyramid", &points, &triangles)?;
+    let edge = edge_at(&solid, Point3::new(2.5, 2.5, 4.0));
+    let shape = Shape::Fillet {
+        by: By::Radius,
+        size: 0.5,
+        until: None,
+        section: Section::Circular,
+        rho: 0.5,
+        second: None,
+    };
+    let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
+    let size = 300.0_f64.sqrt();
+    let made = crate::local::blended(&solid, "round", &found, &shape, 0.05, size)
+        .expect("made where it is");
+    let mut topo = workpiece_core::world::topo::Topo::new();
+    workpiece_boolean::write(&mut topo, &made, "it")?;
+    assert_eq!(topo.validate(), Ok(()));
+    assert_eq!(made.faces.len(), 6);
+    // (What a tool cut from it leaves, to a hundred-millionth.)
+    let volume = measure(&made).volume;
+    assert!((volume - 266.387_249_44).abs() < 1e-6, "{volume}");
+    Ok(())
+}
