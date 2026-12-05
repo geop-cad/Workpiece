@@ -8,7 +8,9 @@
 //! labelled by their name. Attributes say the rest:
 //!
 //! - `#[arg(label = "Open at")]`: what the field is called.
-//! - `#[arg(required)]`: a list that has to hold something.
+//! - `#[arg(required)]`: a list that has to hold something: the dialog
+//!   says so, and a step whose list is empty fails (`Arguments::check`),
+//!   saying what `#[arg(required = "pick the faces to draft")]` says.
 //! - `#[arg(empty = "All bodies")]`: a reference that may stay empty,
 //!   and what it shows while it is.
 //! - `#[arg(choice)]`: a field of a type that is a choice of a few (it
@@ -51,6 +53,7 @@ use syn::{Data, DeriveInput, Fields, Type, parse_macro_input};
 struct Said {
     label: Option<String>,
     required: bool,
+    unpicked: Option<String>,
     empty: Option<String>,
     choice: bool,
     nested: bool,
@@ -84,6 +87,9 @@ fn said(field: &syn::Field) -> syn::Result<Said> {
                 out.empty = Some(text(&meta)?);
             } else if meta.path.is_ident("required") {
                 out.required = true;
+                if meta.input.peek(syn::Token![=]) {
+                    out.unpicked = Some(text(&meta)?);
+                }
             } else if meta.path.is_ident("choice") || meta.path.is_ident("field") {
                 out.choice = true;
             } else if meta.path.is_ident("nested") {
@@ -183,6 +189,7 @@ pub fn arguments(input: TokenStream) -> TokenStream {
             .into();
     };
     let (mut sources, mut sources_mut, mut widgets) = (Vec::new(), Vec::new(), Vec::new());
+    let mut checks = Vec::new();
     for field in &fields.named {
         let said = match said(field) {
             Ok(said) => said,
@@ -197,6 +204,9 @@ pub fn arguments(input: TokenStream) -> TokenStream {
             });
             sources_mut.push(quote! {
                 out.extend(::workpiece_core::Arguments::references_mut(&mut self.#ident));
+            });
+            checks.push(quote! {
+                ::workpiece_core::Arguments::check(&self.#ident)?;
             });
             // (Its widgets, if a function makes them.)
             if said.with.is_none() {
@@ -270,6 +280,17 @@ pub fn arguments(input: TokenStream) -> TokenStream {
             None => (call, extra),
         };
         let required = said.required;
+        if required {
+            let failing = match &said.unpicked {
+                Some(saying) => quote! { ::workpiece_core::arguments::unpicked(#saying) },
+                None => quote! { ::workpiece_core::arguments::missing(#label) },
+            };
+            checks.push(quote! {
+                if #when && self.#ident.is_empty() {
+                    return ::core::result::Result::Err(#failing);
+                }
+            });
+        }
         let empty = match said.empty {
             Some(empty) => quote! { ::core::option::Option::Some(#empty) },
             None => quote! { ::core::option::Option::None },
@@ -339,6 +360,11 @@ pub fn arguments(input: TokenStream) -> TokenStream {
                 let mut fields = ::std::vec::Vec::new();
                 #(#widgets)*
                 ::workpiece_core::arguments::grouped(fields)
+            }
+
+            fn check(&self) -> ::workpiece_core::arguments::Checked {
+                #(#checks)*
+                ::core::result::Result::Ok(())
             }
         }
     }

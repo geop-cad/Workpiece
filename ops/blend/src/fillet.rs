@@ -92,7 +92,7 @@ fn arrow<A: Clone + 'static>(
 )]
 pub struct FilletArgs {
     /// The edges rounded; a face or a body stands for all its edges.
-    #[arg(required)]
+    #[arg(required = "pick the edges to round")]
     pub edges: Vec<workpiece_core::Reference<workpiece_core::EdgesOf>>,
     /// Whether the edges that run on smoothly from those picked (their
     /// tangent chain, through every corner where the edge goes on
@@ -161,39 +161,21 @@ impl Default for FilletArgs {
 }
 
 /// Rounds edges of bodies.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Fillet {
-    /// The operation's id.
-    pub id: String,
-    /// What is rounded, and how.
-    pub args: FilletArgs,
-}
+pub type Fillet = workpiece_core::Step<FilletArgs>;
 
-impl Operation for Fillet {
-    type Args = FilletArgs;
+impl Operation for FilletArgs {
+    const KIND: &'static str = "Fillet";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &FilletArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut FilletArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let size = (*builder).measure(&args.size, "the fillet's size")?;
         let rho = match args.section {
             Section::Conic => (*builder).measure(&args.rho, "the conic's rho")?,
@@ -216,7 +198,7 @@ impl Operation for Fillet {
         let blended = blend::blend(
             topo,
             &mut out,
-            &self.id,
+            id,
             &names(&args.edges),
             &shape,
             !args.mitered,
@@ -264,9 +246,7 @@ impl Operation for Fillet {
                 By::Width => "width",
                 By::Distance => "distance",
             };
-            out.made
-                .annotations
-                .push((format!("{}/{what}", self.id), held));
+            out.made.annotations.push((format!("{}/{what}", id), held));
         }
         Ok(out.made)
     }
@@ -276,7 +256,7 @@ impl Operation for Fillet {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<FilletArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = std::collections::BTreeMap::new();
         // An arrow across the first face at the first edge, its tip
@@ -310,7 +290,7 @@ impl Operation for Fillet {
 
     fn summary(&self) -> String {
         let op = self;
-        let a = &op.args;
+        let a = &op;
         let section = match a.section {
             workpiece_shape::Section::Circular => String::new(),
             other => format!(", {}", other.label().to_lowercase()),
@@ -330,7 +310,7 @@ impl Operation for Fillet {
 )]
 pub struct ChamferArgs {
     /// The edges cut off; a face or a body stands for all its edges.
-    #[arg(required)]
+    #[arg(required = "pick the edges to chamfer")]
     pub edges: Vec<workpiece_core::Reference<workpiece_core::EdgesOf>>,
     /// Whether the edges that run on smoothly from those picked (their
     /// tangent chain, through every corner where the edge goes on
@@ -426,39 +406,21 @@ fn said_at(blended: &[(workpiece_boolean::Solid, Vec<usize>)]) -> Vec<workpiece_
 }
 
 /// Cuts edges of bodies off flat.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Chamfer {
-    /// The operation's id.
-    pub id: String,
-    /// What is cut off, and how far.
-    pub args: ChamferArgs,
-}
+pub type Chamfer = workpiece_core::Step<ChamferArgs>;
 
-impl Operation for Chamfer {
-    type Args = ChamferArgs;
+impl Operation for ChamferArgs {
+    const KIND: &'static str = "Chamfer";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ChamferArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ChamferArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let first = (*builder).measure(&args.distance, "the chamfer's distance")?;
         let angled = args.two && args.by_angle;
         let second = if args.two && !angled {
@@ -486,7 +448,7 @@ impl Operation for Chamfer {
         let blended = blend::blend(
             topo,
             &mut out,
-            &self.id,
+            id,
             &names(&args.edges),
             &shape,
             !args.mitered,
@@ -509,9 +471,7 @@ impl Operation for Chamfer {
                 if let Note::Dimension { elsewhere, .. } = &mut held.note {
                     *elsewhere = corners[1..].iter().map(|c| length(c, k, by)).collect();
                 }
-                out.made
-                    .annotations
-                    .push((format!("{}/{what}", self.id), held));
+                out.made.annotations.push((format!("{}/{what}", id), held));
             };
             say("distance", 0, first, &args.distance);
             if args.two && !angled {
@@ -526,7 +486,7 @@ impl Operation for Chamfer {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<ChamferArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = std::collections::BTreeMap::new();
         // An arrow across each face at the first edge that has a
@@ -552,7 +512,7 @@ impl Operation for Chamfer {
 
     fn summary(&self) -> String {
         let op = self;
-        let a = &op.args;
+        let a = &op;
         let how = if a.two && a.by_angle {
             format!("{} × {}°", a.distance, a.angle)
         } else if a.two {

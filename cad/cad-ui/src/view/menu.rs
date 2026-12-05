@@ -1,6 +1,8 @@
 use workpiece_core::widgets::Button;
 use workpiece_core::{Hotkey, Key, Placement};
-use workpiece_ops_datum::{AddAxis, AddFrame, AddPlane};
+use workpiece_ops_datum::AddAxisArgs;
+use workpiece_ops_datum::AddFrameArgs;
+use workpiece_ops_datum::AddPlaneArgs;
 use workpiece_part::AnyOperation;
 
 use super::Icon;
@@ -51,13 +53,13 @@ pub fn datum_operations(model: &Model) -> Vec<DatumOperation> {
         fits,
     };
     // Exactly: every selected reference used, and the datum constructed.
-    let plane = AddPlane::from_selection(program.fresh_id("plane"), world, &selection);
-    let axis = AddAxis::from_selection(program.fresh_id("axis"), world, &selection);
-    let frame = AddFrame::from_selection(program.fresh_id("frame"), world, &selection);
+    let plane = AddPlaneArgs::from_selection(program.fresh_id("plane"), world, &selection);
+    let axis = AddAxisArgs::from_selection(program.fresh_id("axis"), world, &selection);
+    let frame = AddFrameArgs::from_selection(program.fresh_id("frame"), world, &selection);
     let fits = [
-        plane.fits(world, &selection),
-        axis.fits(world, &selection),
-        frame.fits(world, &selection),
+        plane.args.fits(world, &selection),
+        axis.args.fits(world, &selection),
+        frame.args.fits(world, &selection),
     ];
     vec![
         op(Icon::Named("plane"), "Plane", plane.into(), fits[0]),

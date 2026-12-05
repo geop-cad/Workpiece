@@ -31,7 +31,7 @@ pub enum FaceWay {
 )]
 pub struct MoveFaceArgs {
     /// The faces moved.
-    #[arg(required)]
+    #[arg(required = "pick the faces to move")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// Off themselves, or all along an axis.
     #[serde(default)]
@@ -72,37 +72,18 @@ impl Default for MoveFaceArgs {
 /// added to the body where they move out of it and taken from it where
 /// they move in, and the faces beside them run on or are cut back to
 /// meet them.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct MoveFace {
-    /// The operation's id.
-    pub id: String,
-    /// The faces, which way, and how far.
-    pub args: MoveFaceArgs,
-}
+pub type MoveFace = workpiece_core::Step<MoveFaceArgs>;
 
-impl Operation for MoveFace {
-    type Args = MoveFaceArgs;
+impl Operation for MoveFaceArgs {
+    const KIND: &'static str = "MoveFace";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MoveFaceArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MoveFaceArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
-        ensure!(!args.faces.is_empty(), "pick the faces to move");
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let distance = (*builder).measure(&args.distance, "the distance")?;
         ensure!(distance > 0.0, "by some distance");
         let distance = if args.flip { -distance } else { distance };
@@ -149,7 +130,7 @@ impl Operation for MoveFace {
                     None => (distance, None),
                 };
                 out.annotations.push(workpiece_shape::on::held(
-                    &self.id,
+                    id,
                     "distance",
                     (&solid, faces[0]),
                     (by, way),
@@ -183,7 +164,7 @@ impl Operation for MoveFace {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<MoveFaceArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = std::collections::BTreeMap::new();
         // An arrow from the middle of the first face, the way it moves:
@@ -226,7 +207,7 @@ impl Operation for MoveFace {
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let n = a.faces.len();
         let faces = if n == 1 { "face" } else { "faces" };
         let way = match (a.way, a.flip) {

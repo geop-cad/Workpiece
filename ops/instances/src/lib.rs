@@ -47,7 +47,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'M',
         hint: "Tie two joints together: gears at a ratio, a pinion on a rack, a screw, slides that travel together. Point at the joints in the view",
         small: false,
-        make: |cx| Mechanism::new((cx.fresh_id)("mechanism")).into(),
+        make: |cx| MechanismArgs::new((cx.fresh_id)("mechanism")).into(),
     });
     r.kind::<PatternPart>("pattern");
     r.tool(Tool {
@@ -86,7 +86,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'd',
         hint: "Hold a joint at an angle or a distance along its travel; with a parameter, the part's variants run it through its range",
         small: true,
-        make: |cx| Drive::new((cx.fresh_id)("drive")).into(),
+        make: |cx| DriveArgs::new((cx.fresh_id)("drive")).into(),
     });
     r.kind::<CutParts>("cutparts");
     r.tool(Tool {

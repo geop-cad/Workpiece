@@ -260,7 +260,7 @@ fn balloons(
         let mut all = crate::quick::Shape::default();
         crate::quick::shape(&world, workpiece_core::Pose::IDENTITY, &mut all);
         let kept = (world, std::sync::Arc::new(all));
-        seen_by.push((frame.view.id.clone(), kept.clone()));
+        seen_by.push((frame.view.id.to_owned(), kept.clone()));
         kept
     };
     let mut done: Vec<(Point2, usize)> = Vec::new();
@@ -364,7 +364,7 @@ fn balloons(
                 centre - Point2::splat(BALLOON),
                 centre + Point2::splat(BALLOON),
             ],
-            view: frame.view.id.clone(),
+            view: frame.view.id.to_owned(),
             preview: None,
             linear: None,
             path: Vec::new(),

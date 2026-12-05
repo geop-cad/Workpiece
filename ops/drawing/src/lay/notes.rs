@@ -2726,7 +2726,7 @@ pub(crate) fn draw(
             .iter()
             .map(|placed| {
                 (
-                    placed.view.id.clone(),
+                    placed.view.id.to_owned(),
                     super::lines::traces(subject.world, placed, &sheet.drafting),
                 )
             })
@@ -2828,7 +2828,7 @@ pub(crate) fn draw(
             | workpiece_core::world::Note::Geometric { .. },
         ) = (&drawn, &note.note)
         {
-            tips.push((placed.view.id.clone(), *tip));
+            tips.push((placed.view.id.to_owned(), *tip));
         }
         // (A diameter, or a hole's callout to its rim seen as a circle:
         // what a tolerance of the round's axis stands in line with.)
@@ -2871,7 +2871,7 @@ pub(crate) fn draw(
             };
             if let Some(line) = line {
                 sizes.push((
-                    placed.view.id.clone(),
+                    placed.view.id.to_owned(),
                     SizeLine {
                         centre,
                         axis,
@@ -2923,7 +2923,7 @@ pub(crate) fn draw(
                     index,
                     kind: super::Placing::Note,
                     rect: drawn.text,
-                    view: placed.view.id.clone(),
+                    view: placed.view.id.to_owned(),
                     preview: None,
                     linear: drawn.linear,
                     path: Vec::new(),
@@ -2959,7 +2959,7 @@ pub(crate) fn draw(
                         let (t0, t1) = (drawn.text[0].dot(way), drawn.text[1].dot(way));
                         let span = (s0.min(s1).min(t0.min(t1)), s0.max(s1).max(t0.max(t1)));
                         runs.push((
-                            placed.view.id.clone(),
+                            placed.view.id.to_owned(),
                             placed_note.note.clone(),
                             note.text(),
                             way,
@@ -3407,7 +3407,7 @@ pub(crate) fn draw(
             index,
             kind: super::Placing::Own,
             rect: drawn.text,
-            view: placed.view.id.clone(),
+            view: placed.view.id.to_owned(),
             preview: None,
             linear: drawn.linear,
             path: Vec::new(),
@@ -3465,7 +3465,7 @@ pub(crate) fn draw(
                 index: 0,
                 kind: super::Placing::Note,
                 rect: drawn.text,
-                view: placed.view.id.clone(),
+                view: placed.view.id.to_owned(),
                 preview: Some((name.clone(), at.to_array())),
                 linear: drawn.linear,
                 path: Vec::new(),
@@ -3632,7 +3632,7 @@ pub(crate) fn place_all(
         ) {
             taken.push(&drawn);
         }
-        out[k] = Some((placed.view.id.clone(), at.to_array(), as_asked));
+        out[k] = Some((placed.view.id.to_owned(), at.to_array(), as_asked));
     }
     out
 }

@@ -1,6 +1,7 @@
 //! What is done to meshes, and the bodies they make.
 
 use std::collections::BTreeSet;
+use workpiece_ops_mesh::MeshArgs;
 
 use workpiece_core::math::Point3;
 use workpiece_ops_mesh::poly::{Item, Poly, edge};
@@ -314,9 +315,8 @@ fn a_mirror_takes_the_upper_half() {
 
 #[test]
 fn a_mesh_step_is_written_read_and_built() -> anyhow::Result<()> {
-    use workpiece_core::Operation;
     use workpiece_ops_mesh::Mesh;
-    let mut step = Mesh::starting("subd1", 2.0, true);
+    let mut step = MeshArgs::starting("subd1", 2.0, true);
     step.args.mesh.creases.insert((0, 1));
     step.args.mirror = [true, false, false];
     let text = serde_json::to_string(&step)?;
@@ -325,11 +325,11 @@ fn a_mesh_step_is_written_read_and_built() -> anyhow::Result<()> {
     // Built: a solid called after the step, or — with a face gone — a
     // sheet.
     let mut b = workpiece_ops_testing::Standalone::new();
-    let whole = Mesh::starting("subd1", 2.0, true);
+    let whole = MeshArgs::starting("subd1", 2.0, true);
     whole.apply(&mut b)?;
     workpiece_ops_testing::check(&b);
     assert!(b.world.topo.lookup("subd1").is_some());
-    let mut open = Mesh::starting("mesh1", 2.0, false);
+    let mut open = MeshArgs::starting("mesh1", 2.0, false);
     open.args.mesh.faces.pop();
     open.apply(&mut b)?;
     workpiece_ops_testing::check(&b);
@@ -351,7 +351,6 @@ fn a_mesh_step_is_written_read_and_built() -> anyhow::Result<()> {
 
 #[test]
 fn points_are_extruded_into_lines_that_make_curves() -> anyhow::Result<()> {
-    use workpiece_core::Operation;
     use workpiece_ops_mesh::{Mesh, lines};
     // A point by itself, extruded: one more point and a line to it.
     let mut poly = Poly::default();
@@ -376,7 +375,7 @@ fn points_are_extruded_into_lines_that_make_curves() -> anyhow::Result<()> {
 
     // Four points in a run: one smooth curve, a wire body whose edge
     // later steps refer to.
-    let mut step = Mesh::starting("subd1", 2.0, true);
+    let mut step = MeshArgs::starting("subd1", 2.0, true);
     let base = step.args.mesh.points.len();
     for p in [
         [5.0, 0.0, 0.0],

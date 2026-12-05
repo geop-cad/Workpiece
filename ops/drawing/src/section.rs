@@ -209,18 +209,12 @@ pub fn path_of(profile: &Profile) -> anyhow::Result<Vec<Point2>> {
 /// Where the model is cut open: what the 3D view shows of it cut, and
 /// what the section views of drawings are of. Nothing of the model
 /// follows from it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Section {
-    /// The operation's id: what the section is called.
-    pub id: String,
-    /// Where it cuts.
-    pub args: SectionArgs,
-}
+pub type Section = workpiece_core::Step<SectionArgs>;
 
-impl Section {
+impl SectionArgs {
     /// Where it cuts `world`; `offset` is its offset's value.
     fn cutting(&self, world: &workpiece_core::World, offset: f64) -> anyhow::Result<Cutting> {
-        let args = &self.args;
+        let args = self;
         let cut = match args.along {
             Along::Plane => {
                 let plane =
@@ -251,31 +245,15 @@ impl Section {
     }
 }
 
-impl Operation for Section {
-    type Args = SectionArgs;
+impl Operation for SectionArgs {
+    const KIND: &'static str = "Section";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SectionArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SectionArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
-        let offset = builder.measure(&self.args.offset, "the offset")?;
+    fn make<'a>(&'a self, id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
+        let offset = builder.measure(&self.offset, "the offset")?;
         let cut = self.cutting(builder.tracked(), offset)?;
         Ok(Made {
-            sections: vec![(self.id.clone(), cut)],
+            sections: vec![(id.to_owned(), cut)],
             ..Made::default()
         })
     }
@@ -285,7 +263,7 @@ impl Operation for Section {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<SectionArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = std::collections::BTreeMap::new();
         // An arrow square to the plane, from where the middle of the
@@ -319,14 +297,14 @@ impl Operation for Section {
     }
 
     fn summary(&self) -> String {
-        match self.args.along {
+        match self.along {
             Along::Plane => format!(
                 "along {}",
-                workpiece_core::reference::described(&self.args.plane)
+                workpiece_core::reference::described(&self.plane)
             ),
             Along::Sketch => format!(
                 "along {}",
-                workpiece_core::reference::described(&self.args.sketch)
+                workpiece_core::reference::described(&self.sketch)
             ),
         }
     }

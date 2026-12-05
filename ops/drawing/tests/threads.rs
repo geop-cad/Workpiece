@@ -3,6 +3,7 @@
 
 use std::f64::consts::PI;
 use workpiece_core::math::angle_to;
+use workpiece_ops_sketch::SketchArgs;
 
 use workpiece_core::math::Point3;
 use workpiece_core::world::{Callout, Cutting, Note};
@@ -20,7 +21,7 @@ use workpiece_ops_testing::*;
 fn tapped(hole: impl FnOnce(&mut HoleArgs)) -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
     block(&mut b, "block", ORIGIN, [40.0; 3])?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
     let p = points.args.add_point(Point2::new(0.0, 0.0));
     points.args.add(Shape::Point(p));
@@ -213,7 +214,7 @@ fn a_section_a_hair_off_a_chamfered_hole_s_axis_has_no_sliver_fills() -> anyhow:
     // with no area is drawn in spikes.)
     let mut b = Standalone::new();
     block(&mut b, "block", ORIGIN, [85.49, 98.07, 37.34])?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
     let p = points.args.add_point(Point2::new(-30.595, 29.944));
     points.args.add(Shape::Point(p));

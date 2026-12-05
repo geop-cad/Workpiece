@@ -2,11 +2,12 @@
 
 use crate::model::display::Display;
 use std::collections::BTreeMap;
+use workpiece_ops_datum::AddFrameArgs;
+use workpiece_ops_instances::MateArgs;
 
 use glam::Vec3;
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::{Pose, Source, Widget};
-use workpiece_ops_datum::AddFrame;
 use workpiece_ops_instances::{AddPart, AddPartArgs};
 use workpiece_part::{AnyOperation, Part, Workspace};
 use workpiece_rasterize::Pick;
@@ -17,7 +18,7 @@ use crate::{CameraMove, Candidate, Message, Model, Pointer};
 const SIZE: [f32; 2] = [800.0, 600.0];
 
 fn frame(id: &str, x: f64) -> AnyOperation {
-    AddFrame::at(id, Pose::from_translation(Point3::new(x, 0.0, 0.0))).into()
+    AddFrameArgs::at(id, Pose::from_translation(Point3::new(x, 0.0, 0.0))).into()
 }
 
 /// A box `id` of `size` centred on `frame`: a rectangle sketched on its
@@ -136,7 +137,7 @@ fn scaled(message: Message) -> Message {
         return message;
     };
     if let Some(mesh) = op.downcast_ref::<workpiece_ops_mesh::Mesh>() {
-        op = workpiece_ops_mesh::Mesh::starting(mesh.id.clone(), 2.0, mesh.args.smooth).into();
+        op = workpiece_ops_mesh::MeshArgs::starting(mesh.id.clone(), 2.0, mesh.args.smooth).into();
     } else if let Some(fillet) = op.downcast_mut::<workpiece_ops_blend::Fillet>() {
         fillet.args.size = workpiece_core::Measure::new(0.1);
     } else if let Some(extrude) = op.downcast_mut::<workpiece_ops_sweep::Extrude>() {
@@ -1691,7 +1692,7 @@ fn steps_move_rename_and_go_unless_that_breaks_what_uses_them() -> anyhow::Resul
 /// A sketch with a circle of radius 1 at `x`, dimensioned.
 fn dimensioned(id: &str, x: f64) -> AnyOperation {
     use workpiece_ops_sketch::{Kind, Shape};
-    let mut sketch = workpiece_ops_sketch::Sketch::new(id);
+    let mut sketch = workpiece_ops_sketch::SketchArgs::new(id);
     sketch.args.plane = Some(workpiece_core::Reference::frame_axis("origin", Axis::Z));
     let center = sketch
         .args
@@ -2054,8 +2055,8 @@ fn a_revolve_takes_the_last_sketch_and_its_rotation_axis() -> anyhow::Result<()>
 /// it around the z axis at the origin.
 fn hinged() -> anyhow::Result<Model> {
     use workpiece_core::world::JointKind;
+    use workpiece_ops_instances::Anchor;
     use workpiece_ops_instances::connector::Snap;
-    use workpiece_ops_instances::{Anchor, Mate};
     let block = |size: [f64; 3]| Part::new(block("body", workpiece_core::world::ORIGIN, size));
     let place = |id: &str, part: &str, fixed: bool| -> AnyOperation {
         AddPart {
@@ -2080,7 +2081,7 @@ fn hinged() -> anyhow::Result<Model> {
             snap: Snap::Datum,
         })
     };
-    let mut hinge = Mate::of("hinge", JointKind::Revolute);
+    let mut hinge = MateArgs::of("hinge", JointKind::Revolute);
     hinge.args.a = origin("base");
     hinge.args.b = origin("arm");
     let assembly = Part::new(vec![
@@ -2188,7 +2189,7 @@ fn parts_build_beside_the_interface_and_show_when_done() -> anyhow::Result<()> {
 #[test]
 fn a_joint_is_made_by_pointing_at_the_two_parts() -> anyhow::Result<()> {
     use workpiece_core::world::JointKind;
-    use workpiece_ops_instances::Mate;
+
     let mut m = hinged()?;
     // Without the hinge, and with the arm lying somewhere else.
     m.update(Message::RemoveOperation(vec!["hinge".into()]))?;
@@ -2202,7 +2203,7 @@ fn a_joint_is_made_by_pointing_at_the_two_parts() -> anyhow::Result<()> {
 
     m.update(Message::AddOperation {
         part: "hinged.wpc".into(),
-        op: Mate::of("joint1", JointKind::Fastened).into(),
+        op: MateArgs::of("joint1", JointKind::Fastened).into(),
     })?;
     // It asks for its first connector right away.
     let picking = |m: &Model| {
@@ -2421,7 +2422,7 @@ fn a_mechanism_ties_two_joints_pointed_at_in_the_view() -> anyhow::Result<()> {
     let mut m = hinged()?;
     m.update(Message::AddOperation {
         part: "hinged.wpc".into(),
-        op: Mechanism::new("mesh").into(),
+        op: MechanismArgs::new("mesh").into(),
     })?;
     // It asks for its first joint at once: the joints that turn are
     // drawn where they are, the hinge at the base's origin.
@@ -3978,7 +3979,7 @@ fn a_part_is_pictured_as_it_is_and_is_no_other_part_for_it() -> anyhow::Result<(
 fn all_dimensions(id: &str) -> AnyOperation {
     use workpiece_core::math::Point2;
     use workpiece_ops_sketch::{Kind, Shape, SketchAxis};
-    let mut sketch = workpiece_ops_sketch::Sketch::new(id);
+    let mut sketch = workpiece_ops_sketch::SketchArgs::new(id);
     let a = &mut sketch.args;
     a.plane = Some(workpiece_core::Reference::frame_axis("origin", Axis::Z));
     let (p0, p1, p2) = (
@@ -4600,7 +4601,7 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
 
 #[test]
 fn a_subd_line_is_a_curve_later_steps_take() -> anyhow::Result<()> {
-    use workpiece_core::{Measure, Operation, Reference};
+    use workpiece_core::{Measure, Reference};
     use workpiece_ops_mesh::{Mesh, MeshArgs, Poly};
     use workpiece_ops_sweep::{Extrude, ExtrudeArgs};
     let mut b = workpiece_core::Standalone::new();

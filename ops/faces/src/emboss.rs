@@ -42,7 +42,7 @@ pub struct EmbossArgs {
     /// The faces of the body they are raised from or sunk into. Where
     /// the sketch's areas are thrown onto them twice (both sides of a
     /// ring), only the first they meet takes them.
-    #[arg(required)]
+    #[arg(required = "pick the faces to emboss")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// Whether the sides of what is raised (or sunk) run along the
     /// sketch's normal, or square to the face. (Of curves on the faces,
@@ -85,13 +85,7 @@ impl Default for EmbossArgs {
 /// Raises the areas of a sketch — or what closed curves on the faces
 /// bound — from faces of a body, or sinks them into the faces: each
 /// area's top (or floor) follows the face, the height away from it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Emboss {
-    /// The operation's id.
-    pub id: String,
-    /// The areas, the faces and the height.
-    pub args: EmbossArgs,
-}
+pub type Emboss = workpiece_core::Step<EmbossArgs>;
 
 /// `solid` with `areas` raised by `height` from its faces `faces` — or,
 /// with less than nothing, sunk that deep into them. Each area takes
@@ -162,34 +156,21 @@ fn square_to_faces(piece: &Solid, height: f64, name: &str) -> anyhow::Result<Sol
     Ok(made)
 }
 
-impl Operation for Emboss {
-    type Args = EmbossArgs;
+impl Operation for EmbossArgs {
+    const KIND: &'static str = "Emboss";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &EmbossArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut EmbossArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let height = (*builder).measure(&args.height, "the height")?;
         ensure!(height > 0.0, "by some height");
-        ensure!(!args.faces.is_empty(), "pick the faces to emboss");
         let world = builder.tracked();
         let topo = &world.topo;
         // What is raised: the areas of the sketch, or what the curves
@@ -218,11 +199,11 @@ impl Operation for Emboss {
             if faces.is_empty() {
                 continue;
             }
-            let areas = outlines.areas(&self.id, &solid, &faces);
+            let areas = outlines.areas(id, &solid, &faces);
             let by = if args.engrave { -height } else { height };
             if out.made.annotations.is_empty() {
                 out.made.annotations.push(workpiece_shape::on::held(
-                    &self.id,
+                    id,
                     "height",
                     (&solid, faces[0]),
                     (by, None),
@@ -241,8 +222,8 @@ impl Operation for Emboss {
     }
 
     fn summary(&self) -> String {
-        let what = if self.args.engrave { "sunk" } else { "raised" };
-        format!("{what} by {}", self.args.height)
+        let what = if self.engrave { "sunk" } else { "raised" };
+        format!("{what} by {}", self.height)
     }
 
     fn visualize_edit(
@@ -250,7 +231,7 @@ impl Operation for Emboss {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<EmbossArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         // The fields the arguments give; the handle is its own.
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();

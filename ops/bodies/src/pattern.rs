@@ -237,15 +237,9 @@ impl PatternArgs {
 /// took from them is added and taken again at every place of the
 /// pattern. Bodies: copies (`{id}/1`, `{id}/2`, …) of their own, joined
 /// with the body, or — all of them, the body too — cut out of another.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Pattern {
-    /// The operation's id.
-    pub id: String,
-    /// What is repeated, and where.
-    pub args: PatternArgs,
-}
+pub type Pattern = workpiece_core::Step<PatternArgs>;
 
-impl Pattern {
+impl PatternArgs {
     /// The body `now` (called `name`) with the steps done on it again at
     /// every place of the pattern after the first: for each, the body
     /// moved back from there, the steps done on it, and what comes of it
@@ -253,6 +247,7 @@ impl Pattern {
     /// `{id}/{k}`.
     fn again(
         &self,
+        step: &str,
         builder: &dyn Builder,
         features: &Features,
         name: &str,
@@ -290,7 +285,7 @@ impl Pattern {
                 let d = p - origin;
                 near + Point3::new(d.dot(cols[0]), d.dot(cols[1]), d.dot(cols[2]))
             };
-            let under = format!("{}/{}", self.id, k + 1);
+            let under = format!("{step}/{}", k + 1);
             let by = Move {
                 back: &back,
                 there: &there,
@@ -307,10 +302,11 @@ impl Pattern {
     /// The features repeated: see [`Pattern`].
     fn features(
         &self,
+        step: &str,
         builder: &dyn Builder,
         out: &mut workpiece_shape::bodies::Out,
     ) -> anyhow::Result<()> {
-        let args = &self.args;
+        let args = self;
         ensure!(
             !args.features.is_empty(),
             "pick a face of each feature to repeat"
@@ -336,7 +332,7 @@ impl Pattern {
             // (How they are spread, said once: where the first of them
             // is; and as how many holes their callouts say they are.)
             if said.is_empty() {
-                said = where_.said(builder, &self.id, near);
+                said = where_.said(builder, step, near);
             }
             // The body as it is now, with the same done again at each
             // place: first what is added, then what is taken.
@@ -357,6 +353,7 @@ impl Pattern {
             if *existed {
                 let again = self
                     .again(
+                        step,
                         builder,
                         &features,
                         name,
@@ -385,7 +382,7 @@ impl Pattern {
                     .enumerate()
                 {
                     k += 1;
-                    let copy = instance(copy.clone(), &format!("{}/{k}", self.id));
+                    let copy = instance(copy.clone(), &format!("{step}/{k}"));
                     result = combine(op, &result, &copy)
                         .with_context(|| format!("{what} number {} at {name}", n + 2))?
                         .solid;
@@ -414,10 +411,11 @@ impl Pattern {
     /// The bodies repeated: see [`Pattern`].
     fn bodies(
         &self,
+        step: &str,
         builder: &dyn Builder,
         out: &mut workpiece_shape::bodies::Out,
     ) -> anyhow::Result<()> {
-        let args = &self.args;
+        let args = self;
         ensure!(!args.bodies.is_empty(), "pick the bodies to repeat");
         ensure!(
             BODIES_BECOME.contains(&args.combine),
@@ -450,7 +448,7 @@ impl Pattern {
             let solid = read(topo, id)?;
             let near = whereabouts(&solid);
             if said.is_empty() {
-                said = where_.said(builder, &self.id, near);
+                said = where_.said(builder, step, near);
             }
             // Each copy's faces, edges and vertices are called after the
             // copy (`pattern1/2/…`): what refers to one of an instance
@@ -459,14 +457,14 @@ impl Pattern {
                 .into_iter()
                 .map(|copy| {
                     k += 1;
-                    instance(copy, &format!("{}/{k}", self.id))
+                    instance(copy, &format!("{step}/{k}"))
                 })
                 .collect();
             let first = k + 1 - copies.len();
             match args.combine {
                 Combine::NewBody => {
                     for (n, copy) in copies.iter().enumerate() {
-                        out.write(copy, &format!("{}/{}", self.id, first + n));
+                        out.write(copy, &format!("{step}/{}", first + n));
                     }
                 }
                 Combine::Join => {
@@ -512,39 +510,27 @@ impl Pattern {
     }
 }
 
-impl Operation for Pattern {
-    type Args = PatternArgs;
+impl Operation for PatternArgs {
+    const KIND: &'static str = "Pattern";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &PatternArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut PatternArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        match self.args.of {
-            Repeat::Features => self.features(builder, &mut out)?,
-            Repeat::Bodies => self.bodies(builder, &mut out)?,
+        match self.of {
+            Repeat::Features => self.features(id, builder, &mut out)?,
+            Repeat::Bodies => self.bodies(id, builder, &mut out)?,
         }
         Ok(out.made)
     }
 
     fn summary(&self) -> String {
-        let args = &self.args;
+        let args = self;
         let of = match args.of {
             Repeat::Features => {
                 let steps = steps_of(&args.features);

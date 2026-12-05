@@ -159,18 +159,12 @@ pub struct MateArgs {
 
 /// A joint between two connectors on placed parts. Where the parts end
 /// up is worked out after the part's last step, with all its joints.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Mate {
-    /// The step's id: the joint's name.
-    pub id: String,
-    /// The arguments.
-    pub args: MateArgs,
-}
+pub type Mate = workpiece_core::Step<MateArgs>;
 
-impl Mate {
+impl MateArgs {
     /// A joint of `kind` called `id`, its connectors still to pick.
-    pub fn of(id: impl Into<String>, kind: JointKind) -> Self {
-        Self {
+    pub fn of(id: impl Into<String>, kind: JointKind) -> Mate {
+        Mate {
             id: id.into(),
             args: MateArgs {
                 kind,
@@ -180,65 +174,53 @@ impl Mate {
     }
 
     /// The joint it makes in `world`.
-    pub fn joint(&self, world: &World) -> anyhow::Result<Joint> {
-        let a = self.args.a.as_ref().context("pick the first connector")?;
-        let b = self.args.b.as_ref().context("pick the second connector")?;
+    pub fn joint(&self, id: &str, world: &World) -> anyhow::Result<Joint> {
+        let a = self.a.as_ref().context("pick the first connector")?;
+        let b = self.b.as_ref().context("pick the second connector")?;
         let (a, mut b) = (a.connector(world)?, b.connector(world)?);
         anyhow::ensure!(
             a.instance != b.instance,
             "a joint connects two parts, not a part to itself"
         );
-        b.frame = self.args.facing(b.frame);
+        b.frame = self.facing(b.frame);
         Ok(Joint {
-            name: self.id.clone(),
-            kind: self.args.kind,
+            name: id.to_owned(),
+            kind: self.kind,
             a,
             b,
-            limits: self.args.limits(),
+            limits: self.limits(),
         })
     }
 }
 
-impl Operation for Mate {
-    type Args = MateArgs;
+impl Operation for MateArgs {
+    const KIND: &'static str = "Mate";
     type EditState = ();
 
     fn settles(&self) -> bool {
         true
     }
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MateArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MateArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         Ok(workpiece_core::Made {
             joints: vec![{
                 // (It reads the parts its connectors are on.)
-                let on = [&self.args.a, &self.args.b];
+                let on = [&self.a, &self.b];
                 let on = on.into_iter().flatten().filter_map(|a| a.instance.first());
-                self.joint(builder.with_placed(on.map(String::as_str)))?
+                self.joint(id, builder.with_placed(on.map(String::as_str)))?
             }],
             ..Default::default()
         })
     }
 
-    fn references(&self) -> Vec<Source> {
+    fn refers(&self) -> Vec<Source> {
         // What a connector is on inside a placed part is not made by a
         // step of this part; what is on this part itself is.
-        [&self.args.a, &self.args.b]
+        [&self.a, &self.b]
             .into_iter()
             .flatten()
             .filter(|a| a.instance.is_empty())
@@ -246,8 +228,8 @@ impl Operation for Mate {
             .collect()
     }
 
-    fn references_mut(&mut self) -> Vec<&mut Source> {
-        [&mut self.args.a, &mut self.args.b]
+    fn refers_mut(&mut self) -> Vec<&mut Source> {
+        [&mut self.a, &mut self.b]
             .into_iter()
             .flatten()
             .filter(|a| a.instance.is_empty())
@@ -264,9 +246,9 @@ impl Operation for Mate {
         };
         format!(
             "{} joint of {} and {}",
-            op.args.kind.label().to_lowercase(),
-            on(&op.args.a),
-            on(&op.args.b)
+            op.kind.label().to_lowercase(),
+            on(&op.a),
+            on(&op.b)
         )
     }
 }
@@ -460,7 +442,7 @@ mod tests {
                 },
             );
         }
-        let mut mate = Mate::of("hinge", JointKind::Revolute);
+        let mut mate = MateArgs::of("hinge", JointKind::Revolute);
         assert!(mate.apply(&mut b).is_err(), "no connectors yet");
         mate.args.a = Some(anchor("base"));
         mate.args.b = Some(anchor("lid"));
@@ -484,7 +466,7 @@ mod tests {
         // Driven, the hinge is held where it is told to be: 20° one way
         // and 20° the other are 40° apart. Past its limits it is not
         // driven.
-        let mut drive = crate::Drive::new("drive");
+        let mut drive = crate::DriveArgs::new("drive");
         drive.args.joint = Some("hinge".into());
         drive.args.at = workpiece_core::Measure::new(45.0);
         assert!(drive.apply(&mut b).is_err(), "past the limits");

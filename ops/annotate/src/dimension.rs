@@ -169,13 +169,7 @@ impl Default for DimensionArgs {
 
 /// Says a size of the model, with its tolerance. The value is the
 /// model's own: it follows the model.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Dimension {
-    /// The operation's id.
-    pub id: String,
-    /// What is measured and its tolerance.
-    pub args: DimensionArgs,
-}
+pub type Dimension = workpiece_core::Step<DimensionArgs>;
 
 /// What something picked is, to measure from: a plane (a flat face), a
 /// line (a straight edge, an axis), a point.
@@ -1096,31 +1090,18 @@ fn mouth(topo: &Topo, measured: &Measured) -> Option<Point3> {
     Some(end(d) + *axis * (out * radius) + axis.any_orthonormal_vector() * (radius * 1.6))
 }
 
-impl Operation for Dimension {
-    type Args = DimensionArgs;
+impl Operation for DimensionArgs {
+    const KIND: &'static str = "Dimension";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &DimensionArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut DimensionArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let world = builder.tracked();
-        let (measured, value) = measured(world, &self.args)?;
-        self.args
-            .tolerance
+        let (measured, value) = measured(world, self)?;
+        self.tolerance
             .check(value)
             .map_err(|e| anyhow::anyhow!("the tolerance: {e}"))?;
         // Its text stands off what it measures, by a share of how large
@@ -1133,7 +1114,7 @@ impl Operation for Dimension {
                 .fold(1e-9_f64, |m, (_, v)| m.max(v.point.distance(*at))),
             _ => 0.0,
         };
-        let at = match self.args.at {
+        let at = match self.at {
             Some(at) => Point3::from_array(at),
             None => mouth(&world.topo, &measured).unwrap_or_else(|| measured.beside(reach * 0.4)),
         };
@@ -1142,13 +1123,13 @@ impl Operation for Dimension {
             note: Note::Dimension {
                 measured,
                 value,
-                tolerance: self.args.tolerance.clone(),
+                tolerance: self.tolerance.clone(),
                 elsewhere: Vec::new(),
             },
             at,
         };
         Ok(workpiece_core::Made {
-            annotations: vec![(self.id.clone(), note)],
+            annotations: vec![(id.to_owned(), note)],
             ..Default::default()
         })
     }
@@ -1161,30 +1142,28 @@ impl Operation for Dimension {
         context: &EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<DimensionArgs, ()>> {
-        let about = measured(context.world, &self.args)
-            .ok()
-            .map(|(measured, _)| {
-                let anchors = Annotation {
-                    sketch: None,
-                    note: Note::Dimension {
-                        measured,
-                        value: 0.0,
-                        tolerance: Tolerance::General,
-                        elsewhere: Vec::new(),
-                    },
-                    at: Point3::ZERO,
-                }
-                .anchors();
-                anchors.iter().sum::<Point3>() / anchors.len().max(1) as f64
-            });
-        crate::placed(&self.args, context, about, |args, at| DimensionArgs {
+        let about = measured(context.world, self).ok().map(|(measured, _)| {
+            let anchors = Annotation {
+                sketch: None,
+                note: Note::Dimension {
+                    measured,
+                    value: 0.0,
+                    tolerance: Tolerance::General,
+                    elsewhere: Vec::new(),
+                },
+                at: Point3::ZERO,
+            }
+            .anchors();
+            anchors.iter().sum::<Point3>() / anchors.len().max(1) as f64
+        });
+        crate::placed(self, context, about, |args, at| DimensionArgs {
             at: Some(at),
             ..args.clone()
         })
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let of: Vec<String> = a.of.iter().map(|s| s.source.described()).collect();
         let what = match a.kind {
             DimensionKind::Auto => "dimension",

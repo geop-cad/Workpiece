@@ -2,6 +2,10 @@
 //! a frame) placed twice.
 
 use std::collections::BTreeMap;
+use workpiece_ops_datum::AddFrameArgs;
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
 
 use anyhow::Context;
 
@@ -9,10 +13,9 @@ use workpiece_core::math::Point3;
 use workpiece_core::math::{Axis, Point2};
 use workpiece_core::world::ORIGIN;
 use workpiece_core::{Measure, Pose, Reference};
-use workpiece_ops_datum::AddFrame;
 use workpiece_ops_instances::{AddPart, AddPartArgs};
 use workpiece_ops_sketch::{Shape, Sketch};
-use workpiece_ops_sweep::{Extent, Extrude, Revolve};
+use workpiece_ops_sweep::Extent;
 use workpiece_part::{AnyOperation, Part, Workspace};
 use workpiece_shape::Combine;
 use workpiece_ui::{Message, Model};
@@ -24,7 +27,9 @@ pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
     let bracket = Part {
         program: [
             block("plate", ORIGIN, [2.0, 1.2, 0.3]).to_vec(),
-            vec![AddFrame::at("top", Pose::from_translation(Point3::new(0.5, 0.0, 0.15))).into()],
+            vec![
+                AddFrameArgs::at("top", Pose::from_translation(Point3::new(0.5, 0.0, 0.15))).into(),
+            ],
             rod("pin", "top", 0.25, 1.0).to_vec(),
             ball("ball", ORIGIN, 0.35).to_vec(),
         ]
@@ -59,7 +64,7 @@ pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
         model.update(Message::Focus(vec!["right".into()]))?;
         let world = model.viewport.shown.world.clone();
         let top = vec![workpiece_core::Source::Topology("plate/end".into())];
-        let op = workpiece_ops_datum::AddPlane::from_selection("plane1".into(), &world, &top);
+        let op = workpiece_ops_datum::AddPlaneArgs::from_selection("plane1".into(), &world, &top);
         model.update(Message::AddOperation {
             part: "bracket.wpc".into(),
             op: op.into(),
@@ -90,7 +95,7 @@ pub fn sketch() -> anyhow::Result<Model> {
     model.update(Message::Open("plate.wpc".into()))?;
     let world = model.viewport.shown.world.clone();
     let top = workpiece_core::Source::Topology("plate/end".into());
-    let mut sketch = Sketch::from_selection("sketch1", &world, &[top]);
+    let mut sketch = SketchArgs::from_selection("sketch1", &world, &[top]);
     let a = &mut sketch.args;
     // The top face's plane is about the plate's middle: the plate
     // spans 3 × 2, from (−1.5, −1) to (1.5, 1).
@@ -280,7 +285,7 @@ pub fn joints() -> anyhow::Result<Model> {
     let block = |size: [f64; 3], frames: &[(&str, Pose)]| {
         let mut program = block("body", ORIGIN, size).to_vec();
         for (name, pose) in frames {
-            program.push(AddFrame::at(*name, *pose).into());
+            program.push(AddFrameArgs::at(*name, *pose).into());
         }
         Part::new(program)
     };
@@ -398,7 +403,7 @@ fn sketched(
     plane: Reference<workpiece_core::world::DatumPlane>,
     draw: impl FnOnce(&mut workpiece_ops_sketch::SketchArgs),
 ) -> Sketch {
-    let mut sketch = Sketch::new(format!("{id}-sketch"));
+    let mut sketch = SketchArgs::new(format!("{id}-sketch"));
     sketch.args.plane = Some(plane);
     draw(&mut sketch.args);
     sketch
@@ -416,7 +421,7 @@ fn block(id: &str, frame: &str, size: [f64; 3]) -> [AnyOperation; 2] {
             a.add_line(corners[k], corners[(k + 1) % 4]);
         }
     });
-    let mut extrude = Extrude::of(id, Some(sketch.id.clone()), false);
+    let mut extrude = ExtrudeArgs::of(id, Some(sketch.id.clone()), false);
     extrude.args.extent = Extent::Symmetric;
     extrude.args.distance = Measure::new(size[2]);
     extrude.args.combine = Combine::NewBody;
@@ -430,7 +435,7 @@ fn rod(id: &str, frame: &str, radius: f64, height: f64) -> [AnyOperation; 2] {
         let center = a.add_point(Point2::ZERO);
         a.add(Shape::Circle { center, radius });
     });
-    let mut extrude = Extrude::of(id, Some(sketch.id.clone()), false);
+    let mut extrude = ExtrudeArgs::of(id, Some(sketch.id.clone()), false);
     extrude.args.distance = Measure::new(height);
     extrude.args.combine = Combine::NewBody;
     [sketch.into(), extrude.into()]
@@ -451,7 +456,7 @@ fn ball(id: &str, frame: &str, radius: f64) -> [AnyOperation; 2] {
             end: south,
         });
     });
-    let mut revolve = Revolve::of(id, Some(sketch.id.clone()), false);
+    let mut revolve = RevolveArgs::of(id, Some(sketch.id.clone()), false);
     revolve.args.axis = Some(Reference::frame_axis(frame, Axis::Z));
     revolve.args.combine = Combine::NewBody;
     [sketch.into(), revolve.into()]

@@ -1,5 +1,5 @@
 use workpiece_boolean::measure;
-use workpiece_core::{Operation, Standalone};
+use workpiece_core::Standalone;
 
 use crate::{ImportStep, ImportStepArgs, import};
 

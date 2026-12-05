@@ -40,7 +40,7 @@ impl ThickenSide {
 pub struct ThickenArgs {
     /// The faces thickened: faces of any body, or whole surface bodies
     /// (which are used up).
-    #[arg(required)]
+    #[arg(required = "pick the faces or the surface to thicken")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::FaceOrBody>>,
     /// How thick.
     #[arg(label = "Thickness")]
@@ -87,45 +87,23 @@ impl Default for ThickenArgs {
 
 /// Gives faces a thickness: the solid of everything within the distance
 /// of them, on the side picked. Named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Thicken {
-    /// The operation's id; also the name of the body it makes.
-    pub id: String,
-    /// What is thickened and how.
-    pub args: ThickenArgs,
-}
+pub type Thicken = workpiece_core::Step<ThickenArgs>;
 
-impl Operation for Thicken {
-    type Args = ThickenArgs;
+impl Operation for ThickenArgs {
+    const KIND: &'static str = "Thicken";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ThickenArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ThickenArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let distance = (*builder).measure(&args.distance, "the thickness")?;
         ensure!(distance > 0.0, "a solid has some thickness");
-        ensure!(
-            !args.faces.is_empty(),
-            "pick the faces or the surface to thicken"
-        );
         let (distance, both) = match args.side {
             ThickenSide::Front => (distance, false),
             ThickenSide::Back => (-distance, false),
@@ -184,7 +162,7 @@ impl Operation for Thicken {
             if out.made.annotations.is_empty() {
                 let thick = distance.abs();
                 out.made.annotations.push(workpiece_shape::on::held(
-                    &self.id,
+                    id,
                     "distance",
                     (&it, faces[0]),
                     (distance, None),
@@ -243,16 +221,16 @@ impl Operation for Thicken {
         for body in used_up {
             out.remove(topo, body);
         }
-        let targets = bodies::targets(topo, &self.id, &args.target)?;
-        bodies::settle_into(topo, &mut out, &self.id, tool, args.combine, &targets)?;
+        let targets = bodies::targets(topo, id, &args.target)?;
+        bodies::settle_into(topo, &mut out, id, tool, args.combine, &targets)?;
         Ok(out.made)
     }
 
     fn summary(&self) -> String {
         format!(
             "{} thick, {}",
-            self.args.distance,
-            self.args.side.label().to_lowercase()
+            self.distance,
+            self.side.label().to_lowercase()
         )
     }
 }

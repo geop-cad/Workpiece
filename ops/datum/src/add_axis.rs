@@ -98,26 +98,20 @@ impl Construction for AddAxisArgs {
 }
 
 /// Adds a datum axis, named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct AddAxis {
-    /// The operation's id; also the new datum's name.
-    pub id: String,
-    /// The construction.
-    pub args: AddAxisArgs,
-}
+pub type AddAxis = workpiece_core::Step<AddAxisArgs>;
 
-impl AddAxis {
+impl AddAxisArgs {
     /// The axis built from `selection` (in `world`): the references of a
     /// kind it takes, in the first mode they fit (else the default mode).
-    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> Self {
+    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> AddAxis {
         let args = with_references(&AddAxisArgs::default(), world, taken(world, selection));
-        Self { id, args }
+        AddAxis { id, args }
     }
 
     /// Whether it uses all of `selection` and constructs an axis in
     /// `world`.
     pub fn fits(&self, world: &World, selection: &[Source]) -> bool {
-        fits(&self.args, world, selection)
+        fits(self, world, selection)
     }
 }
 
@@ -153,43 +147,31 @@ impl AddAxisArgs {
     }
 }
 
-impl Operation for AddAxis {
-    type Args = AddAxisArgs;
+impl Operation for AddAxisArgs {
+    const KIND: &'static str = "AddAxis";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &AddAxisArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut AddAxisArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // What it reads of the world: what it refers to.
         let world = builder.tracked();
-        ensure_free(world, &self.id)?;
+        ensure_free(world, id)?;
         // (As in its dialog: where the mode it has cannot construct from
         // what it refers to and another can, that one does — an axis
         // said to go through two points and given a cylinder's wall.)
-        let args = with_references(&self.args, world, self.args.references());
+        let args = with_references(self, world, self.references());
         let axis = in_mode(args.mode, args.axis(world))?;
-        Ok(workpiece_core::Made::datum(&self.id, axis))
+        Ok(workpiece_core::Made::datum(id, axis))
     }
 
     fn summary(&self) -> String {
         let op = self;
         crate::constructed(
-            op.args.mode.label(),
-            &workpiece_core::Reference::sources(&op.args.references),
+            op.mode.label(),
+            &workpiece_core::Reference::sources(&op.references),
         )
     }
 }
@@ -217,7 +199,7 @@ mod tests {
             axis,
         };
         let make = |mode, selection: &[Source]| {
-            let mut op = AddAxis::from_selection("a".into(), &world, selection);
+            let mut op = AddAxisArgs::from_selection("a".into(), &world, selection);
             op.args.mode = mode;
             op.args.axis(&world)
         };
@@ -244,7 +226,7 @@ mod tests {
         cylinder(&mut b, "rod", ORIGIN, 5.0, 20.0)?;
         let wall = Source::Topology(cylinder_wall("rod"));
         // Picked, the wall makes an axis along it: the rod's.
-        let op = AddAxis::from_selection("a".into(), &b.world, std::slice::from_ref(&wall));
+        let op = AddAxisArgs::from_selection("a".into(), &b.world, std::slice::from_ref(&wall));
         assert_eq!(op.args.mode, AxisMode::Along);
         // And a step still said to go through two points builds too.
         AddAxis {

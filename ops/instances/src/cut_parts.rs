@@ -22,7 +22,7 @@ use workpiece_core::{Builder, Operation, Pose, World};
 pub struct CutPartsArgs {
     /// Bodies of the assembly itself: what they take up is cut out of
     /// every placed part they run into, and they go.
-    #[arg(label = "Cut away", required)]
+    #[arg(label = "Cut away", required = "pick the bodies to cut away")]
     pub tools: Vec<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
 }
 
@@ -30,13 +30,7 @@ pub struct CutPartsArgs {
 /// drilled through several parts at once, a slot milled across them.
 /// The parts are cut as they are placed here; their own files stay as
 /// they are.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CutParts {
-    /// The operation's id.
-    pub id: String,
-    /// What is cut away.
-    pub args: CutPartsArgs,
-}
+pub type CutParts = workpiece_core::Step<CutPartsArgs>;
 
 /// `world` (placed at `pose`) with `tools` cut out of its solid bodies
 /// and of what is placed in it; `None` if they run into none of it.
@@ -89,37 +83,24 @@ fn cut(world: &World, pose: Pose, tools: &[Solid]) -> anyhow::Result<Option<Worl
     Ok(out)
 }
 
-impl Operation for CutParts {
-    type Args = CutPartsArgs;
+impl Operation for CutPartsArgs {
+    const KIND: &'static str = "CutParts";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CutPartsArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CutPartsArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        _id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        anyhow::ensure!(!self.args.tools.is_empty(), "pick the bodies to cut away");
         // Of every placed part, how far it reaches is read; the part
         // itself only where what is cut away could run into it.
         let world = builder.tracked();
         let mut tools = Vec::new();
         let mut used = Vec::new();
-        for tool in &self.args.tools {
+        for tool in &self.tools {
             let name = tool.name();
             let body = world
                 .topo
@@ -162,7 +143,7 @@ impl Operation for CutParts {
     }
 
     fn summary(&self) -> String {
-        match self.args.tools.len() {
+        match self.tools.len() {
             1 => "1 body cut out of the parts".to_owned(),
             n => format!("{n} bodies cut out of the parts"),
         }

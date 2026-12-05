@@ -963,7 +963,7 @@ impl Sheet {
             None => {
                 // (Nothing to measure from but what is drawn: no
                 // origin, no axes.)
-                let mut sketch = workpiece_ops_sketch::Sketch::new("drawn");
+                let mut sketch = workpiece_ops_sketch::SketchArgs::new("drawn");
                 sketch.args.entities.clear();
                 sketch.args.points.clear();
                 sketch
@@ -1111,7 +1111,7 @@ impl Sheet {
                     | ViewKind::Auxiliary { of, .. }
                     | ViewKind::Detail { of, .. } => gone.contains(of),
                 })
-                .map(|v| v.id.clone())
+                .map(|v| v.id.to_owned())
                 .collect();
             if more.is_empty() {
                 break;

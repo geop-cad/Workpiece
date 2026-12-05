@@ -69,36 +69,18 @@ impl Default for SurfaceTextureArgs {
 }
 
 /// Says how rough a face may be.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct SurfaceTexture {
-    /// The operation's id.
-    pub id: String,
-    /// The face and its requirement.
-    pub args: SurfaceTextureArgs,
-}
+pub type SurfaceTexture = workpiece_core::Step<SurfaceTextureArgs>;
 
-impl Operation for SurfaceTexture {
-    type Args = SurfaceTextureArgs;
+impl Operation for SurfaceTextureArgs {
+    const KIND: &'static str = "SurfaceTexture";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SurfaceTextureArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SurfaceTextureArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let text = args.text.trim();
         anyhow::ensure!(
             !text.is_empty(),
@@ -122,7 +104,7 @@ impl Operation for SurfaceTexture {
             },
         };
         Ok(workpiece_core::Made {
-            annotations: vec![(self.id.clone(), note)],
+            annotations: vec![(id.to_owned(), note)],
             ..Default::default()
         })
     }
@@ -132,23 +114,23 @@ impl Operation for SurfaceTexture {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<SurfaceTextureArgs, ()>> {
-        let about = self.args.feature.as_ref().and_then(|feature| {
+        let about = self.feature.as_ref().and_then(|feature| {
             let (solid, face) =
                 workpiece_shape::on::face(&context.world.topo, feature.name()).ok()?;
             Some(workpiece_shape::on::middle(&solid, face).0)
         });
-        crate::placed(&self.args, context, about, |args, at| SurfaceTextureArgs {
+        crate::placed(self, context, about, |args, at| SurfaceTextureArgs {
             at: Some(at),
             ..args.clone()
         })
     }
 
     fn summary(&self) -> String {
-        let how = match self.args.removal.0 {
+        let how = match self.removal.0 {
             Removal::Any => "",
             Removal::Required => ", machined",
             Removal::Prohibited => ", not machined",
         };
-        format!("surface {}{how}", self.args.text.trim())
+        format!("surface {}{how}", self.text.trim())
     }
 }

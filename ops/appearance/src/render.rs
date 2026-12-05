@@ -126,36 +126,14 @@ impl Shot {
 /// A picture of the model, with light, shadow and reflections. The
 /// model is pictured as the steps before this one leave it; nothing of
 /// the model follows from it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Render {
-    /// The operation's id: what the picture is called.
-    pub id: String,
-    /// The picture.
-    pub args: Shot,
-}
+pub type Render = workpiece_core::Step<Shot>;
 
-impl Operation for Render {
-    type Args = Shot;
+impl Operation for Shot {
+    const KIND: &'static str = "Render";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &Shot {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut Shot {
-        &mut self.args
-    }
-
-    fn make(&self, _: &dyn Builder) -> anyhow::Result<Made<'_>> {
-        let shot = &self.args;
+    fn make<'a>(&'a self, _id: &'a str, _: &dyn Builder) -> anyhow::Result<Made<'a>> {
+        let shot = self;
         ensure!(
             (16..=8192).contains(&shot.width) && (16..=8192).contains(&shot.height),
             "a picture is from 16 to 8192 pixels wide and high"
@@ -165,7 +143,7 @@ impl Operation for Render {
     }
 
     fn summary(&self) -> String {
-        let shot = &self.args;
+        let shot = self;
         format!(
             "{} × {}, {}",
             shot.width,

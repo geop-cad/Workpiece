@@ -450,6 +450,7 @@ class Sketch:
         self._lines: dict = {}
         self._circles: dict = {}
         self._arcs: dict = {}
+        self._ellipses: dict = {}
         self._construction: list = []
         self._rotation_axes: dict = {}
         self._fixed: list = []
@@ -513,6 +514,16 @@ class Sketch:
         self._circles[name] = {"center": center, "radius": float(radius)}
         if construction:
             self._construction.append(name)
+        return name
+
+    def ellipse(self, center: str, major: float, minor: float, name: str | None = None,
+                along=(1.0, 0.0)) -> str:
+        """A closed ellipse about the point `center`: semi-axis `major` along the direction
+        `along` (u unless said), `minor` across it. Its control points are placed, not
+        constrained: constrain or fix `center` to hold it."""
+        name = self._name(name, "e")
+        self._ellipses[name] = {"center": center, "major": float(major), "minor": float(minor),
+                                "along": [float(along[0]), float(along[1])]}
         return name
 
     def arc(self, center: str, start: str, end: str, name: str | None = None, cw: bool = False) -> str:
@@ -638,7 +649,7 @@ class Sketch:
     def _step(self) -> dict:
         return {"sketch": {
             "id": self.id, "plane": self.plane, "points": self._points, "lines": self._lines,
-            "circles": self._circles, "arcs": self._arcs, "construction": self._construction,
+            "circles": self._circles, "arcs": self._arcs, "ellipses": self._ellipses, "construction": self._construction,
             "rotation_axes": self._rotation_axes,
             "fixed": self._fixed, "dots": self._dots, "constraints": self._constraints,
             "dimension_options": self._dimension_options, "project": self._projected,

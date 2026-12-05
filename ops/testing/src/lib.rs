@@ -6,7 +6,10 @@ pub use workpiece_core::math::{Axis, Point2};
 pub use workpiece_core::world::ORIGIN;
 pub use workpiece_core::world::topo::{BodyId, BodyKind};
 pub use workpiece_core::{Measure, Operation, Reference, Source, Standalone};
+use workpiece_ops_sketch::SketchArgs;
 pub use workpiece_ops_sketch::{Shape, Sketch};
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
 pub use workpiece_ops_sweep::{Extent, Extrude, Revolve};
 pub use workpiece_rasterize::tessellate::volume;
 pub use workpiece_shape::bodies::Combine;
@@ -33,7 +36,7 @@ pub fn sketch_step(
     rectangle: Option<([f64; 2], [f64; 2])>,
     circles: &[([f64; 2], f64)],
 ) -> Sketch {
-    let mut sketch = Sketch::new(id);
+    let mut sketch = SketchArgs::new(id);
     sketch.args.plane = Some(plane);
     let args = &mut sketch.args;
     if let Some((lo, hi)) = rectangle {
@@ -97,7 +100,7 @@ pub fn block_steps(id: &str, frame: &str, size: [f64; 3]) -> (Sketch, Extrude) {
         Some(([-x, -y], [x, y])),
         &[],
     );
-    let mut extrude = Extrude::of(id, Some(format!("{id}-sketch")), false);
+    let mut extrude = ExtrudeArgs::of(id, Some(format!("{id}-sketch")), false);
     extrude.args.extent = Extent::Symmetric;
     extrude.args.distance = Measure::new(2.0 * z);
     extrude.args.combine = Combine::NewBody;
@@ -145,7 +148,7 @@ pub fn cylinder_steps(id: &str, frame: &str, radius: f64, height: f64) -> (Sketc
         None,
         &[([0.0, 0.0], radius)],
     );
-    let mut extrude = Extrude::of(id, Some(format!("{id}-sketch")), false);
+    let mut extrude = ExtrudeArgs::of(id, Some(format!("{id}-sketch")), false);
     extrude.args.distance = Measure::new(height);
     extrude.args.combine = Combine::NewBody;
     (sketch, extrude)
@@ -170,7 +173,7 @@ fn turned(
 ) -> anyhow::Result<()> {
     // (The plane square to y has z for its u and x for its v.)
     let along = |[r, h]: [f64; 2]| Point2::new(h, r);
-    let mut s = Sketch::new(format!("{id}-sketch"));
+    let mut s = SketchArgs::new(format!("{id}-sketch"));
     s.args.plane = Some(Reference::frame_axis(frame, Axis::Y));
     let args = &mut s.args;
     let ids: Vec<_> = points.iter().map(|&p| args.add_point(along(p))).collect();
@@ -190,7 +193,7 @@ fn turned(
         args.add(Shape::Circle { center, radius });
     }
     s.apply(b)?;
-    let mut revolve = Revolve::of(id, Some(format!("{id}-sketch")), false);
+    let mut revolve = RevolveArgs::of(id, Some(format!("{id}-sketch")), false);
     revolve.args.axis = Some(Reference::frame_axis(frame, Axis::Z));
     revolve.args.combine = Combine::NewBody;
     revolve.apply(b)

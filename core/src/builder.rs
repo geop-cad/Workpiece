@@ -125,62 +125,55 @@ pub enum Read {
     Everything,
 }
 
-/// What a step read of the world while it was applied, and the bodies
-/// it said it wrote: kept by a builder that does not apply a step again
-/// where it would read the same.
+/// What a step read of the world while it made what it makes: kept by
+/// a builder that does not ask a step again where it would read the
+/// same.
 #[derive(Debug, Default)]
 pub struct Trace {
     reads: Mutex<BTreeSet<Read>>,
-    wrote: Mutex<BTreeSet<String>>,
-}
-
-fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    lock.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Trace {
     /// Notes that `read` was read.
     pub fn note(&self, read: Read) {
-        held(&self.reads).insert(read);
+        self.reads
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(read);
     }
 
-    /// Notes that the body `name` was written (made, changed or
-    /// removed).
-    pub fn wrote(&self, name: &str) {
-        held(&self.wrote).insert(name.to_owned());
-    }
-
-    /// What was noted since the last time, reads and bodies written,
-    /// each in order; nothing is noted afterwards.
-    pub fn take(&self) -> (Vec<Read>, Vec<String>) {
-        let reads = std::mem::take(&mut *held(&self.reads));
-        let wrote = std::mem::take(&mut *held(&self.wrote));
-        (reads.into_iter().collect(), wrote.into_iter().collect())
+    /// What was noted since the last time, in order; nothing is noted
+    /// afterwards.
+    pub fn take(&self) -> Vec<Read> {
+        let reads = std::mem::take(
+            &mut *self
+                .reads
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        reads.into_iter().collect()
     }
 }
 
-/// The world being built, and access to the other parts.
+/// What an operation sees of the world being built, and of the other
+/// parts; and where what it made of that is put.
 pub trait Builder {
     /// The world being built: all of it. A builder that keeps track of
     /// what a step reads takes this as reading [everything](Read::Everything);
-    /// a step that reads less asks for less (see `read`, `resolve`).
+    /// a step that reads less asks for less (see `tracked`, `resolve`).
     fn world(&self) -> &World;
 
-    /// The world being built, for operations to change: all of it, read
-    /// as [`world`](Self::world) is (see `change`).
-    fn world_mut(&mut self) -> &mut World;
-
     /// The world, without that counting as reading any of it: what
-    /// `read` and `resolve` look at, having noted what of it.
+    /// `tracked` and `resolve` look at, having noted what of it.
     fn peek(&self) -> &World {
         self.world()
     }
 
-    /// The same, to change.
-    fn peek_mut(&mut self) -> &mut World {
-        self.world_mut()
-    }
+    /// Puts what an operation made in the world being built, and what it
+    /// keeps in the part's cache (see [`Made::put`](crate::operation::Made::put)).
+    /// The one way the world changes: an operation says what it makes,
+    /// and changes nothing itself.
+    fn put(&mut self, made: crate::operation::Made<'_>) -> anyhow::Result<()>;
 
     /// Where what is read is noted, by a builder that keeps track.
     fn trace(&self) -> Option<&Trace> {
@@ -189,9 +182,6 @@ pub trait Builder {
 
     /// What earlier builds of the part being built worked out.
     fn cache(&self) -> &Cache;
-
-    /// The cache, for operations to leave what they worked out.
-    fn cache_mut(&mut self) -> &mut Cache;
 
     /// The parameters of the part being built, as the variant being
     /// built sets them: what the formulas of its operations' arguments
@@ -234,11 +224,6 @@ impl dyn Builder + '_ {
     /// it the step does the same and is not applied again.
     pub fn tracked(&self) -> &World {
         self.peek()
-    }
-
-    /// The world to change, read as [`tracked`](Self::tracked) reads it.
-    pub fn tracked_mut(&mut self) -> &mut World {
-        self.peek_mut()
     }
 
     fn noted(&self, read: Read) -> &World {
@@ -309,74 +294,6 @@ impl dyn Builder + '_ {
         self.peek().resolve(reference)
     }
 
-    /// Puts what an operation made in the world. Fails if something of
-    /// it is there already under its name.
-    pub fn put(&mut self, made: crate::operation::Made<'_>) -> anyhow::Result<()> {
-        let world = self.peek_mut();
-        for (name, datum) in made.datums {
-            anyhow::ensure!(!world.datums.contains_key(&name), "datum {name:?} exists");
-            world.datums.insert(name, datum);
-        }
-        // (Writing is no reading of what is there.)
-        let watched = world.topo.pause();
-        for name in &made.removed {
-            if let Some(body) = world.topo.resolve(name) {
-                world.topo.remove_body(body);
-            }
-        }
-        let written = made
-            .bodies
-            .iter()
-            .try_for_each(|(name, shape)| shape.write(&mut world.topo, name));
-        world.topo.resume(watched);
-        written?;
-        for (name, profile) in made.profiles {
-            anyhow::ensure!(
-                !world.profiles.contains_key(&name),
-                "sketch {name:?} exists"
-            );
-            world.profiles.insert(name, profile);
-        }
-        for (name, instance) in made.instances {
-            match instance {
-                Some(instance) => drop(world.instances.insert(name, instance)),
-                None => drop(world.instances.remove(&name)),
-            }
-        }
-        for joint in made.joints_changed {
-            match world.joints.iter_mut().find(|j| j.name == joint.name) {
-                Some(was) => *was = joint,
-                None => anyhow::bail!("there is no joint {} to change", joint.name),
-            }
-        }
-        world.joints.extend(made.joints);
-        world.couplings.extend(made.couplings);
-        world.annotations.extend(made.annotations);
-        world.threads.extend(made.threads);
-        for (name, look) in made.looks {
-            let now = match world.looks.get(&name) {
-                Some(was) => look.over(was),
-                None => look,
-            };
-            world.looks.insert(name, now);
-        }
-        world.views.extend(made.views);
-        world.sections.extend(made.sections);
-        world.masses.extend(made.masses);
-        for (step, entries) in made.kept {
-            self.cache_mut().replace(&step, entries);
-        }
-        Ok(())
-    }
-
-    /// Says that the step wrote the body `name`: made it, changed it or
-    /// removed it.
-    pub fn wrote(&self, name: &str) {
-        if let Some(trace) = self.trace() {
-            trace.wrote(name);
-        }
-    }
-
     /// The value of `measure` in the part being built; `what` names it in
     /// the error if its formula cannot be valued, or its tolerance cannot
     /// be held to (a tolerance class ISO 286 does not table).
@@ -417,16 +334,12 @@ impl Builder for Standalone {
         &self.world
     }
 
-    fn world_mut(&mut self) -> &mut World {
-        &mut self.world
+    fn put(&mut self, made: crate::operation::Made<'_>) -> anyhow::Result<()> {
+        made.put(&mut self.world, &mut self.cache)
     }
 
     fn cache(&self) -> &Cache {
         &self.cache
-    }
-
-    fn cache_mut(&mut self) -> &mut Cache {
-        &mut self.cache
     }
 
     fn parameters(&self) -> &Parameters {

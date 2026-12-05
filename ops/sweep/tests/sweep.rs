@@ -2,7 +2,10 @@
 
 use workpiece_core::math::from_angle;
 use workpiece_core::world::AreaPick;
-use workpiece_ops_sweep::{Extent, Extrude, Rail, Revolve, Role, Section};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
+use workpiece_ops_sweep::{Extent, Extrude, Rail, Role, Section};
 use workpiece_ops_testing::*;
 use workpiece_shape::Combine;
 
@@ -11,7 +14,7 @@ fn sketches_extrude_into_plates_with_holes() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     let (lo, hi) = ([-2.0, -1.0], [2.0, 1.0]);
     sketch(&mut b, "s", xy(), Some((lo, hi)), &[([0.5, 0.0], 0.5)])?;
-    let mut plate = Extrude::of("plate", Some("s".into()), false);
+    let mut plate = ExtrudeArgs::of("plate", Some("s".into()), false);
     plate.args.distance = Measure::new(1.5);
     plate.apply(&mut b)?;
     check(&b);
@@ -27,7 +30,7 @@ fn sketches_extrude_into_plates_with_holes() -> anyhow::Result<()> {
     assert!(topo.lookup("plate/start").is_some() && topo.lookup("plate/end").is_some());
 
     // Symmetric, and of the hole's area alone.
-    let mut pin = Extrude::of("pin", Some("s".into()), false);
+    let mut pin = ExtrudeArgs::of("pin", Some("s".into()), false);
     pin.args.combine = Combine::NewBody;
     let profile = &b.world.profiles["s"];
     let disk = (0..profile.regions.len())
@@ -41,7 +44,7 @@ fn sketches_extrude_into_plates_with_holes() -> anyhow::Result<()> {
     close(volume(&b.world.topo, body(&b, "pin")), PI, 0.01);
     // A surface of it: the wall alone, or with its ends.
     for (id, caps, faces) in [("tube", false, 1), ("can", true, 3)] {
-        let mut surface = Extrude::of(id, Some("s".into()), true);
+        let mut surface = ExtrudeArgs::of(id, Some("s".into()), true);
         surface.args.areas = vec![AreaPick::Bounded(b.world.profiles["s"].anchors(disk))];
         surface.args.caps = caps;
         surface.apply(&mut b)?;
@@ -64,7 +67,7 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
         // the world's origin falls on its plane, the world's x its x).
         let top = Reference::topology(block_face("base", "top"));
         sketch(b, "s", top, None, &[([0.5, 0.0], 0.5)])?;
-        let mut op = Extrude::of(id, Some("s".into()), false);
+        let mut op = ExtrudeArgs::of(id, Some("s".into()), false);
         op.args.distance = workpiece_core::Measure::new(1.0);
         set(&mut op);
         op.apply(b)?;
@@ -128,7 +131,7 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "mid", xy(), None, &[([0.5, 0.0], 0.5)])?;
-    let mut through = Extrude::of("through", Some("mid".into()), false);
+    let mut through = ExtrudeArgs::of("through", Some("mid".into()), false);
     through.args.combine = Combine::Cut;
     through.args.extent = Extent::ThroughAll;
     through.apply(&mut b)?;
@@ -144,7 +147,7 @@ fn extrusions_join_cut_and_stop_where_told() -> anyhow::Result<()> {
         None,
         &[([-1.5, -2.0], 0.5)],
     )?;
-    let mut notch = Extrude::of("notch", Some("s".into()), false);
+    let mut notch = ExtrudeArgs::of("notch", Some("s".into()), false);
     notch.args.flip = true;
     notch.args.distance = workpiece_core::Measure::new(1.0);
     notch.args.combine = Combine::Cut;
@@ -173,7 +176,7 @@ fn posts_reach_up_to_the_next_body() -> anyhow::Result<()> {
             None,
             &[([0.5, 0.0], 0.5)],
         )?;
-        let mut post = Extrude::of("post", Some("s".into()), false);
+        let mut post = ExtrudeArgs::of("post", Some("s".into()), false);
         post.args.extent = extent;
         post.args.up_to = Some(Reference::topology(block_face("base", "bottom")));
         post.args.combine = Combine::Join;
@@ -197,7 +200,7 @@ fn sketches_revolve_into_rings_and_combine() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     // A rectangle beside the v axis, turned around it.
     sketch(&mut b, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
-    let mut ring = Revolve::of("ring", Some("s".into()), false);
+    let mut ring = RevolveArgs::of("ring", Some("s".into()), false);
     ring.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     ring.apply(&mut b)?;
     check(&b);
@@ -208,7 +211,7 @@ fn sketches_revolve_into_rings_and_combine() -> anyhow::Result<()> {
         ("q2", true, false),
         ("q3", false, true),
     ] {
-        let mut quarter = Revolve::of(id, Some("s".into()), false);
+        let mut quarter = RevolveArgs::of(id, Some("s".into()), false);
         quarter.args.combine = Combine::NewBody;
         quarter.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
         quarter.args.angle = Measure::new(90.0);
@@ -224,7 +227,7 @@ fn sketches_revolve_into_rings_and_combine() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     block(&mut b, "block", ORIGIN, [6.0, 1.0, 6.0])?;
     sketch(&mut b, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
-    let mut groove = Revolve::of("groove", Some("s".into()), false);
+    let mut groove = RevolveArgs::of("groove", Some("s".into()), false);
     groove.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     groove.args.combine = Combine::Cut;
     groove.apply(&mut b)?;
@@ -244,7 +247,7 @@ fn a_sketch_with_a_rotation_axis_is_turned_about_it() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     // A rectangle from x = 1 to 2, and a rotation axis upright at x = 3:
     // a ring 1 to 2 off the axis, 1 high.
-    let mut s = workpiece_ops_sketch::Sketch::new("s");
+    let mut s = workpiece_ops_sketch::SketchArgs::new("s");
     s.args.plane = Some(xy());
     let corners = [[1.0, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0]]
         .map(|p| s.args.add_point(Point2::from_array(p)));
@@ -255,18 +258,22 @@ fn a_sketch_with_a_rotation_axis_is_turned_about_it() -> anyhow::Result<()> {
     s.args.add_rotation_axis(through, Point2::Y);
     s.apply(&mut b)?;
     // Picked in its dialog, the sketch's one rotation axis is chosen.
-    let picker = Revolve::of("ring", None, false);
+    let picker = RevolveArgs::of("ring", None, false);
     let world = std::sync::Arc::new(b.world.clone());
     let cache = workpiece_core::Cache::default();
     let context = EditContext::standalone(&world, &cache);
     let mut picked = None;
-    picker.visualize_edit(&context, &()).dialog.visit(&mut |w| {
-        if let Widget::ReferenceInput(field) = w
-            && field.label == "Sketch"
-        {
-            picked = Some(field.set(workpiece_core::Source::Profile("s".into())));
-        }
-    });
+    picker
+        .args
+        .visualize_edit(&context, &())
+        .dialog
+        .visit(&mut |w| {
+            if let Widget::ReferenceInput(field) = w
+                && field.label == "Sketch"
+            {
+                picked = Some(field.set(workpiece_core::Source::Profile("s".into())));
+            }
+        });
     let picked = picked.expect("a sketch field").args.expect("arguments");
     let drawn = workpiece_ops_sweep::drawn_axes(&b.world, "s");
     assert_eq!(drawn.len(), 1, "the sketch's one rotation axis is a datum");
@@ -295,7 +302,7 @@ fn sketches_sweep_along_paths() -> anyhow::Result<()> {
         Some(([-0.5, -0.5], [0.5, 0.5])),
         &[],
     )?;
-    let mut path = Sketch::new("path");
+    let mut path = SketchArgs::new("path");
     path.args.plane = Some(xy());
     let corners =
         [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0]].map(|p| path.args.add_point(Point2::from_array(p)));
@@ -436,7 +443,7 @@ fn ribs_fill_in_to_the_body() -> anyhow::Result<()> {
         let d = workpiece_core::math::Point3::from_array(p) - plane.origin();
         Point2::new(d.dot(plane.x_dir()), d.dot(plane.y_dir()))
     };
-    let mut line = Sketch::new("line");
+    let mut line = SketchArgs::new("line");
     line.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     let from = line.args.add_point(flat([-1.0, 0.0, 1.5]));
     let to = line.args.add_point(flat([0.5, 0.0, 0.0]));
@@ -509,7 +516,7 @@ fn a_sketch_of_several_runs_makes_a_rib_to_each() -> anyhow::Result<()> {
             lines.chunks(1).collect()
         };
         for (k, group) in sketches.iter().enumerate() {
-            let mut line = Sketch::new(format!("line{k}"));
+            let mut line = SketchArgs::new(format!("line{k}"));
             line.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
             for (from, to) in *group {
                 let (from, to) = (
@@ -567,7 +574,7 @@ fn a_bent_rib_fills_in_from_all_of_its_curves() -> anyhow::Result<()> {
         let d = workpiece_core::math::Point3::from_array(p) - plane.origin();
         Point2::new(d.dot(plane.x_dir()), d.dot(plane.y_dir()))
     };
-    let mut peak = Sketch::new("peak");
+    let mut peak = SketchArgs::new("peak");
     peak.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     let points =
         [[-1.0, 0.0, 0.0], [0.0, 0.0, 3.0], [1.0, 0.0, 0.0]].map(|p| peak.args.add_point(flat(p)));
@@ -645,7 +652,7 @@ fn surfaces_are_lofted_through_sketches_left_open() -> anyhow::Result<()> {
         ("low", xy()),
         ("high", Reference::frame_axis("up", Axis::Z)),
     ] {
-        let mut sketch = Sketch::new(id);
+        let mut sketch = SketchArgs::new(id);
         sketch.args.plane = Some(plane);
         let args = &mut sketch.args;
         let corners =
@@ -683,7 +690,7 @@ fn surfaces_are_lofted_through_sketches_left_open() -> anyhow::Result<()> {
             [[-1.0, -1.4], [0.5, 0.5], [0.4, 2.2]],
         ),
     ] {
-        let mut sketch = Sketch::new(id);
+        let mut sketch = SketchArgs::new(id);
         sketch.args.plane = Some(plane);
         let control = points
             .map(|p| sketch.args.add_point(Point2::from_array(p)))
@@ -748,7 +755,7 @@ fn solids_are_measured_with_their_centre_of_gravity() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "corner", xy(), Some(([0.0, 0.0], [2.0, 2.0])), &[])?;
-    let mut cut = Extrude::of("cut", Some("corner".into()), false);
+    let mut cut = ExtrudeArgs::of("cut", Some("corner".into()), false);
     cut.args.extent = Extent::Symmetric;
     cut.args.distance = Measure::new(4.0);
     cut.args.combine = Combine::Cut;
@@ -791,7 +798,7 @@ fn bodies_are_written_as_stl() -> anyhow::Result<()> {
 
 /// A sketch `id` on the plane of x and y: lines from point to point.
 fn lines(b: &mut Standalone, id: &str, runs: &[&[[f64; 2]]]) -> anyhow::Result<()> {
-    let mut sketch = workpiece_ops_sketch::Sketch::new(id);
+    let mut sketch = workpiece_ops_sketch::SketchArgs::new(id);
     sketch.args.plane = Some(xy());
     for run in runs {
         // (A run that ends where it began closes.)
@@ -833,13 +840,13 @@ fn curves_left_open_sweep_into_surfaces() -> anyhow::Result<()> {
     };
     for (sketch, caps, wanted) in [("bent", false, 2), ("both", false, 4), ("both", true, 6)] {
         let id = format!("up-{sketch}-{caps}");
-        let mut up = Extrude::of(&*id, Some(sketch.into()), true);
+        let mut up = ExtrudeArgs::of(&*id, Some(sketch.into()), true);
         up.args.caps = caps;
         up.apply(&mut b)?;
         check(&b);
         assert_eq!(faces(&b, &id), Some(wanted), "{id}");
         let id = format!("around-{sketch}-{caps}");
-        let mut around = Revolve::of(&*id, Some(sketch.into()), true);
+        let mut around = RevolveArgs::of(&*id, Some(sketch.into()), true);
         around.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
         around.args.angle = Measure::new(90.0);
         around.args.caps = caps;
@@ -849,7 +856,7 @@ fn curves_left_open_sweep_into_surfaces() -> anyhow::Result<()> {
     }
     // A solid cannot be made of what does not close.
     assert!(
-        Extrude::of("no", Some("bent".into()), false)
+        ExtrudeArgs::of("no", Some("bent".into()), false)
             .apply(&mut b)
             .is_err()
     );
@@ -864,7 +871,7 @@ fn what_a_sweep_is_held_to_is_said_of_the_model_with_its_tolerance() -> anyhow::
     let mut b = Standalone::new();
     sketch(&mut b, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
     // The distance is entered with its tolerance, in its field.
-    let mut plate = Extrude::of("plate", Some("s".into()), false);
+    let mut plate = ExtrudeArgs::of("plate", Some("s".into()), false);
     let (world, cache) = (std::sync::Arc::new(b.world.clone()), Default::default());
     let context = EditContext::standalone(&world, &cache);
     let mut entered = None;
@@ -899,7 +906,7 @@ fn what_a_sweep_is_held_to_is_said_of_the_model_with_its_tolerance() -> anyhow::
     };
     assert_eq!(*tolerance, deviations);
     // A part of a turn is one too; a whole turn is none.
-    let mut ring = Revolve::of("ring", Some("s".into()), false);
+    let mut ring = RevolveArgs::of("ring", Some("s".into()), false);
     ring.args.combine = Combine::NewBody;
     ring.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     ring.apply(&mut b)?;
@@ -922,11 +929,11 @@ fn a_round_topped_bar_is_cut_from_a_block_of_its_width() -> anyhow::Result<()> {
     // the round top only touches that face; it does not lie on it.
     let mut b = Standalone::new();
     sketch(&mut b, "a", xy(), Some(([-1.0, -0.5], [1.0, 0.5])), &[])?;
-    let mut block = Extrude::of("block", Some("a".into()), false);
+    let mut block = ExtrudeArgs::of("block", Some("a".into()), false);
     block.args.combine = Combine::NewBody;
     block.args.distance = workpiece_core::Measure::new(3.0);
     block.apply(&mut b)?;
-    let mut d = workpiece_ops_sketch::Sketch::new("d");
+    let mut d = workpiece_ops_sketch::SketchArgs::new("d");
     d.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::X));
     let at = |args: &mut workpiece_ops_sketch::SketchArgs, u: f64, v: f64| {
         args.add_point(Point2::new(u, v))
@@ -943,7 +950,7 @@ fn a_round_topped_bar_is_cut_from_a_block_of_its_width() -> anyhow::Result<()> {
     });
     d.args.add_line(p3, p0);
     d.apply(&mut b)?;
-    let mut bar = Extrude::of("bar", Some("d".into()), false);
+    let mut bar = ExtrudeArgs::of("bar", Some("d".into()), false);
     bar.args.combine = Combine::Intersect;
     bar.args.extent = Extent::Symmetric;
     bar.args.distance = workpiece_core::Measure::new(10.0);
@@ -967,7 +974,7 @@ fn cuts_to_the_next_face_take_all_of_the_wall_and_to_a_face_end_at_its_plane() -
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "h", xy(), Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
-    let mut hole = Extrude::of("hole", Some("h".into()), false);
+    let mut hole = ExtrudeArgs::of("hole", Some("h".into()), false);
     hole.args.combine = Combine::Cut;
     hole.args.extent = Extent::ThroughBoth;
     hole.apply(&mut b)?;
@@ -975,7 +982,7 @@ fn cuts_to_the_next_face_take_all_of_the_wall_and_to_a_face_end_at_its_plane() -
     close(volume(&b.world.topo, body(&b, "base")), ring, 1e-9);
     let top = Reference::topology(block_face("base", "top"));
     sketch(&mut b, "s", top, Some(([-3.0, -0.25], [3.0, 0.25])), &[])?;
-    let mut slot = Extrude::of("slot", Some("s".into()), false);
+    let mut slot = ExtrudeArgs::of("slot", Some("s".into()), false);
     slot.args.combine = Combine::Cut;
     slot.args.extent = Extent::ToNext;
     slot.apply(&mut b)?;
@@ -993,7 +1000,7 @@ fn cuts_to_the_next_face_take_all_of_the_wall_and_to_a_face_end_at_its_plane() -
         base(&mut b)?;
         let under = Reference::topology(block_face("base", "bottom"));
         sketch(&mut b, "s", under, None, &[([0.0, 0.0], 0.5)])?;
-        let mut post = Extrude::of("post", Some("s".into()), false);
+        let mut post = ExtrudeArgs::of("post", Some("s".into()), false);
         post.args.combine = Combine::NewBody;
         post.args.extent = Extent::ToFace;
         post.args.flip = flip;
@@ -1030,7 +1037,7 @@ fn areas_are_picked_by_a_point_inside_them() -> anyhow::Result<()> {
         AreaPick::Bounded(profile.anchors(around.expect("the disk")))
     };
     let pin = |b: &mut Standalone, id: &str, s: &str, pick: AreaPick| {
-        let mut pin = Extrude::of(id, Some(s.into()), false);
+        let mut pin = ExtrudeArgs::of(id, Some(s.into()), false);
         pin.args.combine = Combine::NewBody;
         pin.args.areas = vec![pick];
         pin.apply(b)?;

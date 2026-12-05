@@ -313,6 +313,7 @@ mod tests {
     use workpiece_core::math::Point3;
     use workpiece_core::world::Datum;
     use workpiece_core::{Pose, Reference, Widget, World};
+    use workpiece_ops_datum::AddFrameArgs;
     use workpiece_ops_datum::{AddFrame, AddPlane, AddPlaneArgs, PlaneMode};
     use workpiece_ops_instances::{AddPart, AddPartArgs};
 
@@ -320,7 +321,7 @@ mod tests {
     fn part() -> Part {
         Part {
             program: vec![
-                AddFrame::at("frame", Pose::from_translation(Point3::Z)).into(),
+                AddFrameArgs::at("frame", Pose::from_translation(Point3::Z)).into(),
                 AddPlane {
                     id: "plane".into(),
                     args: AddPlaneArgs {
@@ -423,7 +424,7 @@ mod tests {
         assert_eq!(part().fresh_id("frame"), "frame1");
         let mut p = part();
         p.program
-            .push(AddFrame::at("frame1", Pose::IDENTITY).into());
+            .push(AddFrameArgs::at("frame1", Pose::IDENTITY).into());
         assert_eq!(p.fresh_id("frame"), "frame2");
     }
 

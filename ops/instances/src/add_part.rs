@@ -139,16 +139,10 @@ fn feature_points(note: &workpiece_core::world::Note) -> Vec<Point3> {
 
 /// Builds another part of the workspace and places it, as an instance
 /// named after the operation's id, at a pose.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct AddPart {
-    /// The operation's id; also the new instance's name.
-    pub id: String,
-    /// The part and its pose.
-    pub args: AddPartArgs,
-}
+pub type AddPart = workpiece_core::Step<AddPartArgs>;
 
-impl Operation for AddPart {
-    type Args = AddPartArgs;
+impl Operation for AddPartArgs {
+    const KIND: &'static str = "AddPart";
     type EditState = ();
 
     fn settles(&self) -> bool {
@@ -156,32 +150,20 @@ impl Operation for AddPart {
     }
 
     fn placed(&self) -> Option<(&str, Option<&str>)> {
-        Some((&self.args.part, self.args.variant.as_deref()))
+        Some((&self.part, self.variant.as_deref()))
     }
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &AddPartArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut AddPartArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        let world = builder.build(&self.args.part, self.args.variant.as_deref())?;
-        let world = self.args.taken(world)?;
-        crate::placing::place(&mut out.made, builder, &self.id, world, &self.args.hold)?;
+        let world = builder.build(&self.part, self.variant.as_deref())?;
+        let world = self.taken(world)?;
+        crate::placing::place(&mut out.made, builder, id, world, &self.hold)?;
         Ok(out.made)
     }
 
@@ -194,10 +176,10 @@ impl Operation for AddPart {
         // and how it is held: by its mates (dragged in the view as far
         // as they let it), or fixed (its pose typed, or the gizmo
         // dragged).
-        let args = self.args.clone();
+        let args = self.clone();
         // The fields the arguments give; where it is is the cache's.
         let fields = workpiece_core::Arguments::fields(&args, context);
-        let (pose, gizmo) = crate::placing::placement(&self.id, context, &self.args.hold);
+        let (pose, gizmo) = crate::placing::placement(context.step, context, &self.hold);
         let mut all: Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, ()>>> = fields
             .into_iter()
             .map(|field| field.map(workpiece_core::Edit::args))
@@ -208,14 +190,14 @@ impl Operation for AddPart {
 
     fn summary(&self) -> String {
         let op = self;
-        let fixed = op.args.hold.said();
-        let taken = match op.args.bodies.len() {
+        let fixed = op.hold.said();
+        let taken = match op.bodies.len() {
             0 => String::new(),
-            _ => format!(" ({})", op.args.bodies.join(", ")),
+            _ => format!(" ({})", op.bodies.join(", ")),
         };
-        match &op.args.variant {
-            Some(variant) => format!("places {} [{variant}]{taken}{fixed}", op.args.part),
-            None => format!("places {}{taken}{fixed}", op.args.part),
+        match &op.variant {
+            Some(variant) => format!("places {} [{variant}]{taken}{fixed}", op.part),
+            None => format!("places {}{taken}{fixed}", op.part),
         }
     }
 }
@@ -310,16 +292,12 @@ mod tests {
             &self.0
         }
 
-        fn world_mut(&mut self) -> &mut World {
-            &mut self.0
+        fn put(&mut self, made: workpiece_core::Made<'_>) -> anyhow::Result<()> {
+            made.put(&mut self.0, &mut self.1)
         }
 
         fn cache(&self) -> &workpiece_core::Cache {
             &self.1
-        }
-
-        fn cache_mut(&mut self) -> &mut workpiece_core::Cache {
-            &mut self.1
         }
 
         fn parameters(&self) -> &workpiece_core::Parameters {
@@ -398,7 +376,7 @@ mod tests {
         let world = Arc::new(World::new());
         let cache = workpiece_core::Cache::default();
         let context = workpiece_core::EditContext::standalone(&world, &cache);
-        let edit = op.visualize_edit(&context, &());
+        let edit = op.args.visualize_edit(&context, &());
         // Fixed: its pose, typed or moved by the gizmo.
         assert!(matches!(
             edit.handles.get("pose"),
@@ -432,7 +410,7 @@ mod tests {
                 ..origin
             },
         );
-        let edit = op.visualize_edit(&context, &());
+        let edit = op.args.visualize_edit(&context, &());
         let mut any = false;
         edit.dialog.visit(&mut |w| {
             any |= matches!(w, workpiece_core::Widget::PoseInput(_));

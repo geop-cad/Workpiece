@@ -23,6 +23,29 @@ pub trait Arguments: Clone + 'static {
     /// The fields that edit them, in order: each produces the arguments
     /// with what was entered.
     fn fields(&self, context: &EditContext<'_>) -> Vec<Widget<Self>>;
+
+    /// Whether they are whole enough to make something of: fails, saying
+    /// which, where something that has to be picked is not (a list
+    /// marked `#[arg(required)]` that is empty). Checked before the
+    /// operation makes anything, so no operation checks it itself.
+    fn check(&self) -> Checked {
+        Ok(())
+    }
+}
+
+/// Whether arguments are whole (see [`Arguments::check`]).
+pub type Checked = anyhow::Result<()>;
+
+/// What [`Arguments::check`] fails with where nothing is picked for the
+/// field called `label`.
+pub fn missing(label: &str) -> anyhow::Error {
+    anyhow::anyhow!("nothing is picked for {label:?}")
+}
+
+/// What [`Arguments::check`] fails with where nothing is picked for a
+/// field that says what to pick (`saying`).
+pub fn unpicked(saying: &str) -> anyhow::Error {
+    anyhow::anyhow!("{saying}")
 }
 
 /// A list of arguments, each with references of its own (a loft's
@@ -41,6 +64,10 @@ impl<T: Arguments> Arguments for Vec<T> {
 
     fn fields(&self, _: &EditContext<'_>) -> Vec<Widget<Self>> {
         Vec::new()
+    }
+
+    fn check(&self) -> Checked {
+        self.iter().try_for_each(Arguments::check)
     }
 }
 

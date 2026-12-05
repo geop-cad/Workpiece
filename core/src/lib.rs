@@ -42,7 +42,7 @@ pub use measure::{Measure, Parameters};
 pub use operation::{
     Edit, EditContext, EditVisualization, Kept, NoParts, Operation, Parts, Placement,
 };
-pub use operation::{Made, Shape};
+pub use operation::{Made, Shape, Step};
 pub use pose::Pose;
 pub use ray::{Projection, Ray};
 pub use reference::{

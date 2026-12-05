@@ -65,13 +65,7 @@ impl Default for ThreadArgs {
 /// drawings show threads (ISO 6410). A modelled one is cut into it: a
 /// V groove with flanks 60° apart, along a helix the length of the
 /// face.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Thread {
-    /// The operation's id.
-    pub id: String,
-    /// The face and the thread's size.
-    pub args: ThreadArgs,
-}
+pub type Thread = workpiece_core::Step<ThreadArgs>;
 
 /// What a thread of the major diameter `major` and `pitch` is called:
 /// by its size's name where it is a standard one's coarse thread.
@@ -86,28 +80,16 @@ pub fn designation(major: f64, pitch: f64) -> String {
     }
 }
 
-impl Operation for Thread {
-    type Args = ThreadArgs;
+impl Operation for ThreadArgs {
+    const KIND: &'static str = "Thread";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ThreadArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ThreadArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let picked = args
             .face
             .as_ref()
@@ -216,8 +198,8 @@ impl Operation for Thread {
                 },
             };
             return Ok(workpiece_core::Made {
-                threads: vec![(self.id.clone(), said)],
-                annotations: vec![(format!("{}/callout", self.id), callout)],
+                threads: vec![(id.to_owned(), said)],
+                annotations: vec![(format!("{}/callout", id), callout)],
                 ..Default::default()
             });
         }
@@ -225,7 +207,7 @@ impl Operation for Thread {
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let kind = if a.modelled { "modelled" } else { "cosmetic" };
         let hand = if a.left { ", left-handed" } else { "" };
         if a.custom {

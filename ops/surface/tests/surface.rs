@@ -1,6 +1,9 @@
 //! What the operations of this crate make.
 
-use workpiece_ops_sweep::{Extent, Extrude};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::Extent;
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
 use workpiece_ops_testing::*;
 use workpiece_shape::Combine;
 
@@ -79,7 +82,7 @@ fn flat_holes_are_filled_by_a_boundary_into_a_solid() -> anyhow::Result<()> {
     // round edge) filled flat and sewn to the tube; both, a rod.
     let mut b = Standalone::new();
     sketch(&mut b, "s", xy(), None, &[([0.0, 0.0], 0.5)])?;
-    let mut tube = Extrude::of("tube", Some("s".into()), true);
+    let mut tube = ExtrudeArgs::of("tube", Some("s".into()), true);
     tube.args.distance = Measure::new(2.0);
     tube.apply(&mut b)?;
     let rims = free_edges(&b, "tube");
@@ -257,7 +260,7 @@ fn surfaces_run_on_and_go_back_to_what_they_were() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "circle", xy(), None, &[([0.0, 0.0], 0.5)])?;
-    let mut hole = Extrude::of("hole", Some("circle".into()), false);
+    let mut hole = ExtrudeArgs::of("hole", Some("circle".into()), false);
     hole.args.extent = Extent::Symmetric;
     hole.args.distance = Measure::new(4.0);
     hole.args.combine = Combine::Cut;
@@ -382,7 +385,7 @@ fn surfaces_are_split_by_planes_and_trimmed_by_a_delete() -> anyhow::Result<()> 
     // and what is in front deleted, half of its wall is left.
     let mut t = Standalone::new();
     sketch(&mut t, "s", xy(), None, &[([0.0, 0.0], 0.5)])?;
-    let mut tube = Extrude::of("tube", Some("s".into()), true);
+    let mut tube = ExtrudeArgs::of("tube", Some("s".into()), true);
     tube.args.distance = Measure::new(2.0);
     tube.apply(&mut t)?;
     act(&mut t, "half", SurfaceWay::Split, "tube", true)?;
@@ -705,19 +708,6 @@ fn curves_in_space_are_bodies_of_their_own() -> anyhow::Result<()> {
 }
 
 #[test]
-fn a_surface_step_saved_with_its_way_beside_its_arguments_still_reads() -> anyhow::Result<()> {
-    use workpiece_ops_surface::{Surface, SurfaceWay};
-    let old = r#"{"id":"s","way":"Delete","args":{"picked":[]}}"#;
-    let read: Surface = serde_json::from_str(old)?;
-    assert_eq!(read.args.way, SurfaceWay::Delete);
-    // As it is written now, and read back the same.
-    let text = serde_json::to_string(&read)?;
-    assert!(!text.contains(r#""way":"Delete","args""#), "{text}");
-    assert_eq!(serde_json::from_str::<Surface>(&text)?, read);
-    Ok(())
-}
-
-#[test]
 fn a_whole_sketch_is_thrown_onto_a_cylinder() -> anyhow::Result<()> {
     use workpiece_ops_surface::{CurveProjection, CurveProjectionArgs};
     // A drum of radius 2 standing on the origin, and a square sketched
@@ -876,7 +866,7 @@ fn faces_of_round_bodies_cross() -> anyhow::Result<()> {
     // not at all.
     let mut r = Standalone::new();
     sketch(&mut r, "s", xy(), Some(([1.0, 0.0], [2.0, 1.0])), &[])?;
-    let mut ring = workpiece_ops_sweep::Revolve::of("ring", Some("s".into()), false);
+    let mut ring = workpiece_ops_sweep::RevolveArgs::of("ring", Some("s".into()), false);
     ring.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     ring.apply(&mut r)?;
     frame(
@@ -969,7 +959,7 @@ fn deleted_faces_are_closed_over() -> anyhow::Result<()> {
             None,
             &[([0.3, 0.2], 0.5)],
         )?;
-        let mut feature = Extrude::of("feature", Some("circle".into()), false);
+        let mut feature = ExtrudeArgs::of("feature", Some("circle".into()), false);
         feature.args.extent = extent;
         feature.args.distance = Measure::new(distance);
         feature.args.combine = combine;
@@ -1139,7 +1129,7 @@ fn a_five_sided_hole_is_filled_running_on_from_its_walls() -> anyhow::Result<()>
     // A pentagonal prism 3 high, its walls and floor as a surface: the
     // hole at its top has five sides.
     let mut b = Standalone::new();
-    let mut sketch = Sketch::new("pentagon");
+    let mut sketch = SketchArgs::new("pentagon");
     sketch.args.plane = Some(xy());
     let corners: Vec<_> = (0..5)
         .map(|k| {
@@ -1153,7 +1143,7 @@ fn a_five_sided_hole_is_filled_running_on_from_its_walls() -> anyhow::Result<()>
         sketch.args.add_line(corners[k], corners[(k + 1) % 5]);
     }
     sketch.apply(&mut b)?;
-    let mut prism = Extrude::of("prism", Some("pentagon".into()), false);
+    let mut prism = ExtrudeArgs::of("prism", Some("pentagon".into()), false);
     prism.args.distance = Measure::new(3.0);
     prism.args.combine = Combine::NewBody;
     prism.apply(&mut b)?;
@@ -1400,7 +1390,7 @@ fn a_loft_follows_its_guides() -> anyhow::Result<()> {
 #[test]
 fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
     use workpiece_ops_surface::{Helix, HelixArgs};
-    use workpiece_ops_sweep::Revolve;
+
     let sheet_area = |b: &Standalone, name: &str| -> anyhow::Result<f64> {
         let sheet = workpiece_boolean::read_sheet(&b.world.topo, body(b, name))?;
         Ok((0..sheet.faces.len())
@@ -1415,7 +1405,7 @@ fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
         (p.y + 2.0).abs() < 1e-9 && (q.y + 2.0).abs() < 1e-9 && p.z > 0.9 && q.z > 0.9
     });
     assert_eq!(front.len(), 1);
-    let mut wall = Extrude::of("wall", None, true);
+    let mut wall = ExtrudeArgs::of("wall", None, true);
     wall.args.curves = vec![front[0].clone().into()];
     wall.args.distance = Measure::new(3.0);
     let refused = wall.clone().apply(&mut b).expect_err("no direction");
@@ -1425,7 +1415,7 @@ fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
     check(&b);
     close(sheet_area(&b, "wall")?, 12.0, 1e-9);
     // As a solid an open edge is refused.
-    let mut solid = Extrude::of("solid", None, false);
+    let mut solid = ExtrudeArgs::of("solid", None, false);
     solid.args.curves = vec![front[0].clone().into()];
     solid.args.direction = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     let refused = solid.apply(&mut b).expect_err("an open edge");
@@ -1439,7 +1429,7 @@ fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
             && (q.y + 2.0).abs() < 1e-9
     });
     assert_eq!(upright.len(), 1);
-    let mut drum = Revolve::of("drum", None, true);
+    let mut drum = RevolveArgs::of("drum", None, true);
     drum.args.curves = vec![upright[0].clone().into()];
     drum.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Z));
     anyhow::Context::context(drum.apply(&mut b), "the drum")?;
@@ -1464,14 +1454,14 @@ fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
     let coil = || -> Vec<Reference<workpiece_core::Anything>> {
         vec![Source::Topology("coil".into()).into()]
     };
-    let mut ribbon = Extrude::of("ribbon", None, true);
+    let mut ribbon = ExtrudeArgs::of("ribbon", None, true);
     ribbon.args.curves = coil();
     ribbon.args.direction = Some(Reference::frame_axis(ORIGIN, Axis::Z));
     ribbon.args.distance = Measure::new(0.25);
     anyhow::Context::context(ribbon.apply(&mut b), "the ribbon")?;
     check(&b);
     assert!(sheet_area(&b, "ribbon")? > 0.25 * 2.0 * PI * 2.0 * 0.99);
-    let mut turned = Revolve::of("turned", None, true);
+    let mut turned = RevolveArgs::of("turned", None, true);
     turned.args.curves = coil();
     turned.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::X));
     turned.args.angle = Measure::new(90.0);

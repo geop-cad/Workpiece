@@ -1281,7 +1281,9 @@ fn sketch_dimensions(model: &workpiece_ui::Model) -> Vec<(String, Vec<String>)> 
         .program
         .iter()
         .filter_map(|op| op.downcast_ref::<workpiece_ops_sketch::Sketch>());
-    sketches.map(|s| (s.id.clone(), s.dimensions())).collect()
+    sketches
+        .map(|s| (s.id.clone(), s.args.dimensions()))
+        .collect()
 }
 
 /// The name of the file at `path`, without what it ends in.

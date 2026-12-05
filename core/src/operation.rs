@@ -326,30 +326,124 @@ impl<'a> Made<'a> {
         self.bodies.push((name.into(), Box::new(shape)));
         self
     }
+
+    /// Puts it in `world`, and what it keeps in `cache`. Fails if
+    /// something of it is there already under its name.
+    pub fn put(self, world: &mut World, cache: &mut Cache) -> anyhow::Result<()> {
+        let made = self;
+        for (name, datum) in made.datums {
+            anyhow::ensure!(!world.datums.contains_key(&name), "datum {name:?} exists");
+            world.datums.insert(name, datum);
+        }
+        // (Writing is no reading of what is there.)
+        let watched = world.topo.pause();
+        for name in &made.removed {
+            if let Some(body) = world.topo.resolve(name) {
+                world.topo.remove_body(body);
+            }
+        }
+        let written = made
+            .bodies
+            .iter()
+            .try_for_each(|(name, shape)| shape.write(&mut world.topo, name));
+        world.topo.resume(watched);
+        written?;
+        for (name, profile) in made.profiles {
+            anyhow::ensure!(
+                !world.profiles.contains_key(&name),
+                "sketch {name:?} exists"
+            );
+            world.profiles.insert(name, profile);
+        }
+        for (name, instance) in made.instances {
+            match instance {
+                Some(instance) => drop(world.instances.insert(name, instance)),
+                None => drop(world.instances.remove(&name)),
+            }
+        }
+        for joint in made.joints_changed {
+            match world.joints.iter_mut().find(|j| j.name == joint.name) {
+                Some(was) => *was = joint,
+                None => anyhow::bail!("there is no joint {} to change", joint.name),
+            }
+        }
+        world.joints.extend(made.joints);
+        world.couplings.extend(made.couplings);
+        world.annotations.extend(made.annotations);
+        world.threads.extend(made.threads);
+        for (name, look) in made.looks {
+            let now = match world.looks.get(&name) {
+                Some(was) => look.over(was),
+                None => look,
+            };
+            world.looks.insert(name, now);
+        }
+        world.views.extend(made.views);
+        world.sections.extend(made.sections);
+        world.masses.extend(made.masses);
+        for (step, entries) in made.kept {
+            cache.replace(&step, entries);
+        }
+        Ok(())
+    }
 }
 
-/// One applied modelling operation: an id, typed arguments, and how they
-/// change the world.
+/// A step of a part's program: an operation's arguments, under the id
+/// the step has in its part. What the step makes is named after its id.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Step<A> {
+    /// The step's id, unique within its part.
+    pub id: String,
+    /// What the step is told to do.
+    pub args: A,
+}
+
+impl<A> Step<A> {
+    /// The step `id` with `args`.
+    pub fn with(id: impl Into<String>, args: A) -> Self {
+        Self {
+            id: id.into(),
+            args,
+        }
+    }
+}
+
+impl<A: Operation> Step<A> {
+    /// Applies the step to the world `builder` builds: what it makes
+    /// (see [`Operation::make`]) is put there.
+    pub fn apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()> {
+        self.args.check()?;
+        let made = self.args.make(&self.id, builder)?;
+        builder.put(made)
+    }
+}
+
+/// A modelling operation: the arguments of a [`Step`], and what a step
+/// with them makes.
 ///
 /// Arguments are what the user asked for: they are saved, and every change
 /// to them can be undone. They refer to existing geometry through
-/// [`crate::Reference`]s and resolve them with [`World::resolve`].
+/// [`crate::Reference`]s and resolve them through the [`Builder`].
+///
+/// An operation changes nothing itself: [`make`](Self::make) is a function
+/// of the arguments and of what it reads of the world, and says what is
+/// made of them. The builder puts that into the world.
 ///
 /// Two more kinds of state keep the arguments clean:
 ///
 /// * What an operation *works out* from its arguments (a sketch's solved
-///   points) goes into the part's [`Cache`] when it is applied, and is the
-///   starting point the next time.
+///   points) goes into the part's [`Cache`] (see [`Made::kept`]), and is
+///   the starting point the next time.
 /// * What only matters *while it is edited* (the tool in use, what is
 ///   selected inside it) is its [`EditState`](Operation::EditState).
 ///
-/// While the user edits an operation, it shows an [`EditVisualization`]
-/// whose messages are [`Edit`]s: new arguments, which the owner of the
-/// operation stores with [`Operation::args_mut`], a new edit state, or
-/// both.
-pub trait Operation {
-    /// The operation's arguments.
-    type Args: crate::Arguments;
+/// While the user edits a step, it shows an [`EditVisualization`] whose
+/// messages are [`Edit`]s: new arguments, a new edit state, or both.
+pub trait Operation: crate::Arguments {
+    /// What the kind of operation is called: what a part's file calls
+    /// its steps of this kind (`"Extrude"`). It stays when the type is
+    /// renamed.
+    const KIND: &'static str;
 
     /// The state of an edit session that is not part of the arguments:
     /// the tool in use, a half-drawn line, what is selected inside the
@@ -357,55 +451,26 @@ pub trait Operation {
     /// saved nor undone. `()` for operations that have none.
     type EditState: Clone + Default + PartialEq + std::fmt::Debug + 'static;
 
-    /// The operation's id, unique within its part. Operations that create
-    /// a datum name it after their id.
-    fn id(&self) -> &str;
-
-    /// The id, for renaming the operation. What it makes is named after
-    /// it, so the operations that refer to that have to follow (see
-    /// [`Source::rename`]).
-    fn id_mut(&mut self) -> &mut String;
-
-    /// The arguments.
-    fn args(&self) -> &Self::Args;
-
-    /// The arguments, for replacing with an edit's new ones.
-    fn args_mut(&mut self) -> &mut Self::Args;
-
-    /// Applies the operation to the world being built. What it reads
-    /// of the world it reads through `builder`, which notes it: with
-    /// the same of it the operation does the same, and a builder need
-    /// not apply it again. Operations that place other parts build
-    /// them through `builder`.
-    ///
-    /// An operation that only makes things ([`make`](Self::make)) has
-    /// no more to apply than putting them in the world.
-    fn apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()> {
-        let made = self.make(builder)?;
-        builder.put(made)
-    }
-
-    /// What the operation makes, of the world as `builder` lets it read
-    /// it: a function of its arguments and of what it reads, changing
-    /// nothing. For the operations that are that and no more; the
-    /// others change the world themselves, in [`apply`](Self::apply).
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
-        let _ = builder;
-        anyhow::bail!("operation {:?} changes the world itself", self.id())
-    }
+    /// What the step `id` with these arguments makes, of the world as
+    /// `builder` lets it read it: a function of the arguments and of
+    /// what it reads, changing nothing. What it reads it reads through
+    /// `builder`, which notes it: with the same of it the operation
+    /// makes the same, and a builder need not ask again. Operations
+    /// that place other parts build them through `builder`.
+    fn make<'a>(&'a self, id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>>;
 
     /// What the arguments refer to: the sources of their references. A
     /// datum referred to is *used*, so the UI hides it by default. What
     /// the arguments say they refer to, unless the operation knows
     /// better.
-    fn references(&self) -> Vec<Source> {
-        crate::Arguments::references(self.args())
+    fn refers(&self) -> Vec<Source> {
+        crate::Arguments::references(self)
     }
 
     /// The same sources, for pointing them elsewhere: after a rename of
     /// the operation that makes what they point at.
-    fn references_mut(&mut self) -> Vec<&mut Source> {
-        crate::Arguments::references_mut(self.args_mut())
+    fn refers_mut(&mut self) -> Vec<&mut Source> {
+        crate::Arguments::references_mut(self)
     }
 
     /// What the operation does, in a few words, for a list of steps
@@ -416,16 +481,17 @@ pub trait Operation {
 
     /// The dialog and handles that edit the operation, for an edit session
     /// in `state`, placed against `context` (the world the operation will
-    /// be applied to). Their messages change the arguments, the session
-    /// state, or both. The fields of the arguments, one below the
-    /// other, unless the operation lays out its own.
+    /// be applied to; [`EditContext::step`] is the step's id). Their
+    /// messages change the arguments, the session state, or both. The
+    /// fields of the arguments, one below the other, unless the
+    /// operation lays out its own.
     fn visualize_edit(
         &self,
         context: &EditContext<'_>,
         state: &Self::EditState,
-    ) -> EditVisualization<Edit<Self::Args, Self::EditState>> {
+    ) -> EditVisualization<Edit<Self, Self::EditState>> {
         let _ = state;
-        let fields = crate::Arguments::fields(self.args(), context);
+        let fields = crate::Arguments::fields(self, context);
         EditVisualization::new(crate::widgets::VBox::new(fields), BTreeMap::new()).map(Edit::args)
     }
 
@@ -461,11 +527,15 @@ pub trait Operation {
 /// outside an edit session (no cache, the default edit state): their
 /// messages are the edited arguments. For tests and tools that look at an
 /// operation's fields; messages that change only the edit state panic.
-pub fn edit_arguments<O: Operation>(op: &O, world: &World) -> EditVisualization<O::Args> {
+pub fn edit_arguments<A: Operation>(op: &Step<A>, world: &World) -> EditVisualization<A> {
     let world = Arc::new(world.clone());
     let cache = Cache::default();
-    let context = EditContext::standalone(&world, &cache);
-    op.visualize_edit(&context, &O::EditState::default())
+    let context = EditContext {
+        step: &op.id,
+        ..EditContext::standalone(&world, &cache)
+    };
+    op.args
+        .visualize_edit(&context, &A::EditState::default())
         .map(|edit| edit.args.expect("an edit of the arguments"))
 }
 
@@ -475,12 +545,6 @@ mod tests {
     use crate::builder::Standalone;
     use crate::widgets::{Button, VBox};
     use crate::world::{Datum, DatumPlane};
-
-    /// A minimal operation: store a datum under its id.
-    struct AddDatum {
-        id: String,
-        args: Datum,
-    }
 
     impl crate::Arguments for Datum {
         fn references(&self) -> Vec<Source> {
@@ -496,31 +560,13 @@ mod tests {
         }
     }
 
-    impl Operation for AddDatum {
-        type Args = Datum;
+    /// A minimal operation: a datum, made under the step's id.
+    impl Operation for Datum {
+        const KIND: &'static str = "AddDatum";
         type EditState = ();
 
-        fn id(&self) -> &str {
-            &self.id
-        }
-
-        fn id_mut(&mut self) -> &mut String {
-            &mut self.id
-        }
-
-        fn args(&self) -> &Datum {
-            &self.args
-        }
-
-        fn args_mut(&mut self) -> &mut Datum {
-            &mut self.args
-        }
-
-        fn apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()> {
-            let world = builder.world_mut();
-            anyhow::ensure!(!world.datums.contains_key(&self.id), "datum exists");
-            world.datums.insert(self.id.clone(), self.args);
-            Ok(())
+        fn make<'a>(&'a self, id: &'a str, _: &dyn Builder) -> anyhow::Result<Made<'a>> {
+            Ok(Made::datum(id, *self))
         }
 
         fn visualize_edit(
@@ -538,20 +584,17 @@ mod tests {
     }
 
     #[test]
-    fn operations_change_the_world_and_edit_their_args() -> anyhow::Result<()> {
+    fn operations_make_what_the_builder_puts_and_edit_their_args() -> anyhow::Result<()> {
         let mut builder = Standalone::new();
-        let mut op = AddDatum {
-            id: "top".into(),
-            args: DatumPlane::yz().into(),
-        };
+        let mut op = Step::with("top", Datum::from(DatumPlane::yz()));
         op.apply(&mut builder)?;
-        assert!(builder.world().datums.contains_key("top"));
+        assert!(builder.world.datums.contains_key("top"));
         assert!(op.apply(&mut builder).is_err());
 
-        let world = Arc::new(builder.world().clone());
+        let world = Arc::new(builder.world.clone());
         let cache = Cache::default();
         let context = EditContext::standalone(&world, &cache);
-        let edit = op.visualize_edit(&context, &());
+        let edit = op.args.visualize_edit(&context, &());
         assert!(edit.handles.is_empty());
         let Widget::VBox(vbox) = edit.dialog else {
             anyhow::bail!("expected a vbox");
@@ -559,7 +602,7 @@ mod tests {
         let Some(Widget::Button(button)) = vbox.children.first() else {
             anyhow::bail!("expected a button");
         };
-        *op.args_mut() = button.click().args.expect("new arguments");
+        op.args = button.click().args.expect("new arguments");
         assert_eq!(op.args, Datum::Plane(DatumPlane::xy()));
         Ok(())
     }

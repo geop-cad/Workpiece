@@ -117,39 +117,21 @@ impl Default for TransformArgs {
 
 /// Moves, turns, mirrors or scales a body — or a copy of it, which is a
 /// body of its own called after the operation.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Transform {
-    /// The operation's id.
-    pub id: String,
-    /// What is transformed, and how.
-    pub args: TransformArgs,
-}
+pub type Transform = workpiece_core::Step<TransformArgs>;
 
-impl Operation for Transform {
-    type Args = TransformArgs;
+impl Operation for TransformArgs {
+    const KIND: &'static str = "Transform";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &TransformArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut TransformArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let (body, name) = body_of(&builder.tracked().topo, &args.body, "the body to transform")?;
         // (A surface is moved as a solid is.)
         let sheet = builder.tracked().topo.body(body).map(|b| b.kind)
@@ -190,7 +172,7 @@ impl Operation for Transform {
         };
         let topo = &builder.tracked().topo;
         let called = if args.copy {
-            self.id.clone()
+            id.to_owned()
         } else {
             out.remove(topo, body);
             name
@@ -204,7 +186,7 @@ impl Operation for Transform {
     }
 
     fn summary(&self) -> String {
-        let args = &self.args;
+        let args = self;
         let of = args.body.as_ref().map_or("(not picked)", |s| s.name());
         let what = match args.motion {
             Motion::Move => format!("by ({}, {}, {})", args.by[0], args.by[1], args.by[2]),

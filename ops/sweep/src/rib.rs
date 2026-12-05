@@ -45,46 +45,28 @@ impl Default for RibArgs {
 /// Fills in a wall between the curves of a sketch and the body: from
 /// the curves, in the sketch's plane and square to the line between
 /// their ends, as far as the body lets it, and joined to the body.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Rib {
-    /// The operation's id.
-    pub id: String,
-    /// The curves, the thickness and the body.
-    pub args: RibArgs,
-}
+pub type Rib = workpiece_core::Step<RibArgs>;
 
-impl Operation for Rib {
-    type Args = RibArgs;
+impl Operation for RibArgs {
+    const KIND: &'static str = "Rib";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &RibArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut RibArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let thickness = (*builder).measure(&args.thickness, "the thickness")?;
         ensure!(thickness > 0.0, "a rib has some thickness");
         let world = builder.tracked();
         let sketch = args.sketch.as_ref().context("pick a sketch")?;
         let runs = runs(world, sketch)?;
         let topo = &world.topo;
-        let targets = bodies::targets(topo, &self.id, &args.target)?;
+        let targets = bodies::targets(topo, id, &args.target)?;
         ensure!(!targets.is_empty(), "there is no solid body to stiffen");
         let all: Vec<_> = targets.iter().map(|t| t.0).collect();
         // The bodies as each rib leaves them: a rib is made of what the
@@ -155,7 +137,7 @@ impl Operation for Rib {
                 }
                 outline.push(Curve3::line(first + back + way * far, first + back)?);
                 let through = [Curve3::line(first + back, first - back)?];
-                let wall = along_path(&self.id, &outline, &through, false, way, 0.0, 1.0)?;
+                let wall = along_path(id, &outline, &through, false, way, 0.0, 1.0)?;
                 // Of what the body leaves of it, the piece at the curves.
                 let mut rest = wall;
                 for (.., solid) in &joined {
@@ -201,7 +183,7 @@ impl Operation for Rib {
                     k += 1;
                 }
             }
-            joined.insert(0, (None, name.unwrap_or_else(|| self.id.clone()), all));
+            joined.insert(0, (None, name.unwrap_or_else(|| id.to_owned()), all));
         }
         for (body, name, solid) in &joined {
             // (What nothing touched stays as it is.)
@@ -223,12 +205,12 @@ impl Operation for Rib {
             workpiece_core::world::Annotation::held(measured, thickness, &args.thickness, 0.0);
         out.made
             .annotations
-            .push((format!("{}/thickness", self.id), held));
+            .push((format!("{}/thickness", id), held));
         Ok(out.made)
     }
 
     fn summary(&self) -> String {
-        format!("{} thick", self.args.thickness)
+        format!("{} thick", self.thickness)
     }
 }
 

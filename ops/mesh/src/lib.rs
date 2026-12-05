@@ -97,19 +97,13 @@ impl workpiece_core::Arguments for MeshArgs {
 }
 
 /// A mesh, and the body it makes: called after the step.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Mesh {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// The mesh and what is made of it.
-    pub args: MeshArgs,
-}
+pub type Mesh = workpiece_core::Step<MeshArgs>;
 
-impl Mesh {
+impl MeshArgs {
     /// A box `size` across to start from, about the origin: smooth —
     /// a subdivision surface — or of flat faces.
-    pub fn starting(id: impl Into<String>, size: f64, smooth: bool) -> Self {
-        Self {
+    pub fn starting(id: impl Into<String>, size: f64, smooth: bool) -> Mesh {
+        Mesh {
             id: id.into(),
             args: MeshArgs {
                 mesh: Primitive::Box.mesh(size, 1, Point3::ZERO),
@@ -124,8 +118,8 @@ impl Mesh {
     /// A surface to start from: a flat patch `size` across of three by
     /// three faces about the origin, smooth or of flat faces. It stays
     /// a surface (a sheet body) whatever it is made into.
-    pub fn patch(id: impl Into<String>, size: f64, smooth: bool) -> Self {
-        Self {
+    pub fn patch(id: impl Into<String>, size: f64, smooth: bool) -> Mesh {
+        Mesh {
             id: id.into(),
             args: MeshArgs {
                 mesh: Primitive::Plane.mesh(size, 3, Point3::ZERO),
@@ -138,48 +132,36 @@ impl Mesh {
     }
 }
 
-impl Operation for Mesh {
-    type Args = MeshArgs;
+impl Operation for MeshArgs {
+    const KIND: &'static str = "Mesh";
     type EditState = MeshState;
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MeshArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MeshArgs {
-        &mut self.args
-    }
-
-    fn make(&self, _: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        _: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let mut out = workpiece_boolean::io::Out::default();
-        let whole = self.args.whole();
+        let whole = self.whole();
         // The curves of its lines: a wire body.
         if !whole.lines.is_empty() {
-            let curves = lines::curves(&whole, self.args.smooth)?;
+            let curves = lines::curves(&whole, self.smooth)?;
             out.made
                 .bodies
-                .push((curves_name(&self.id), Box::new(lines::Wire(curves))));
+                .push((curves_name(id), Box::new(lines::Wire(curves))));
         }
         // (A mesh of no faces yet makes no other body.)
         if whole.faces.is_empty() {
             return Ok(out.made);
         }
-        let pieces = body::bodies(&whole, self.args.smooth, self.args.finer, &self.id)?;
+        let pieces = body::bodies(&whole, self.smooth, self.finer, id)?;
         for (k, piece) in pieces.iter().enumerate() {
             let name = if k == 0 {
-                self.id.clone()
+                id.to_owned()
             } else {
-                format!("{}/body{}", self.id, k + 1)
+                format!("{}/body{}", id, k + 1)
             };
-            if piece.closed && !self.args.surface {
+            if piece.closed && !self.surface {
                 out.write(&piece.solid, &name);
             } else {
                 out.write_sheet(&piece.solid, &name);
@@ -189,8 +171,8 @@ impl Operation for Mesh {
     }
 
     fn summary(&self) -> String {
-        let faces = self.args.mesh.faces.len();
-        let curves = lines::runs(&self.args.mesh).len();
+        let faces = self.mesh.faces.len();
+        let curves = lines::runs(&self.mesh).len();
         let curves = match curves {
             0 => String::new(),
             1 => ", 1 curve".to_owned(),
@@ -199,7 +181,7 @@ impl Operation for Mesh {
         format!(
             "{faces} face{}{curves}, {}",
             if faces == 1 { "" } else { "s" },
-            if self.args.smooth { "smooth" } else { "flat" }
+            if self.smooth { "smooth" } else { "flat" }
         )
     }
 
@@ -208,7 +190,7 @@ impl Operation for Mesh {
         _: &EditContext<'_>,
         state: &MeshState,
     ) -> EditVisualization<MeshEdit> {
-        let args = Rc::new(self.args.clone());
+        let args = Rc::new(self.clone());
         // (What is picked may be gone: the mesh was undone under it.)
         let mut state = state.clone();
         state.picked.retain(|item| args.mesh.has(item));
@@ -344,7 +326,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'U',
         hint: "A subdivision surface: a mesh of a few faces, edited by its points, edges and faces, that controls a smooth surface — made a NURBS body every other tool works on",
         small: true,
-        make: |cx| Mesh::starting((cx.fresh_id)("subd"), session::ADD_SIZE, true).into(),
+        make: |cx| MeshArgs::starting((cx.fresh_id)("subd"), session::ADD_SIZE, true).into(),
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -354,7 +336,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'V',
         hint: "A subdivision surface: a patch of a few faces, edited by its points, edges and faces, that controls a smooth surface — a surface body (not a solid, even closed) every other tool works on",
         small: true,
-        make: |cx| Mesh::patch((cx.fresh_id)("subd"), session::ADD_SIZE, true).into(),
+        make: |cx| MeshArgs::patch((cx.fresh_id)("subd"), session::ADD_SIZE, true).into(),
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -364,7 +346,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'M',
         hint: "A polygon mesh, edited by its points, edges and faces: a surface body of flat faces",
         small: true,
-        make: |cx| Mesh::patch((cx.fresh_id)("mesh"), session::ADD_SIZE, false).into(),
+        make: |cx| MeshArgs::patch((cx.fresh_id)("mesh"), session::ADD_SIZE, false).into(),
     });
     ui::icons(r);
 }

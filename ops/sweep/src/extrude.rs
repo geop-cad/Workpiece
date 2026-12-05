@@ -159,18 +159,12 @@ impl Default for ExtrudeArgs {
 /// Sweeps areas of a sketch along its plane's normal into a body named
 /// after the operation's id: `{id}/start` and `{id}/end` are its flat
 /// ends, `{id}/side/{edge}` the face each edge of the sketch sweeps.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Extrude {
-    /// The operation's id; also the name of the body it makes.
-    pub id: String,
-    /// What to extrude and how.
-    pub args: ExtrudeArgs,
-}
+pub type Extrude = workpiece_core::Step<ExtrudeArgs>;
 
-impl Extrude {
+impl ExtrudeArgs {
     /// An extrusion of `sketch` (a sketch's id), as a solid or a surface.
-    pub fn of(id: impl Into<String>, sketch: Option<String>, surface: bool) -> Self {
-        Self {
+    pub fn of(id: impl Into<String>, sketch: Option<String>, surface: bool) -> Extrude {
+        Extrude {
             id: id.into(),
             args: ExtrudeArgs {
                 sketch: sketch.map(|s| Source::Profile(s).into()),
@@ -181,36 +175,24 @@ impl Extrude {
     }
 }
 
-impl Operation for Extrude {
-    type Args = ExtrudeArgs;
+impl Operation for ExtrudeArgs {
+    const KIND: &'static str = "Extrude";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ExtrudeArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ExtrudeArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let distance = (*builder).measure(&self.args.distance, "the distance")?;
+        let distance = (*builder).measure(&self.distance, "the distance")?;
         let world = builder.tracked();
         // Of curves: a surface, their curves swept; or a solid of those
         // that close around an area in a plane, as of a sketch.
-        let curves: Vec<&str> = self.args.curves.iter().map(|c| c.name()).collect();
-        let mut args = self.args.clone();
+        let curves: Vec<&str> = self.curves.iter().map(|c| c.name()).collect();
+        let mut args = self.clone();
         let profile = if curves.is_empty() {
             let sketch = args
                 .sketch
@@ -229,7 +211,7 @@ impl Operation for Extrude {
             );
             if args.surface {
                 anyhow::ensure!(!args.caps, "a surface of curves has no ends to close");
-                return self.of_curves(builder, &curves, distance);
+                return self.of_curves(id, builder, &curves, distance);
             }
             let profile = workpiece_shape::outline::solid_profile(&world.topo, &curves)?;
             if let Some(way) = &args.direction {
@@ -286,7 +268,7 @@ impl Operation for Extrude {
         let targets = if alone {
             Vec::new()
         } else {
-            bodies::targets(topo, &self.id, &args.target)?
+            bodies::targets(topo, id, &args.target)?
         };
 
         // How far: a distance, or beyond what it should run into.
@@ -384,7 +366,7 @@ impl Operation for Extrude {
             let held = Annotation::held(measured, distance, &args.distance, 0.0);
             out.made
                 .annotations
-                .push((format!("{}/distance", self.id), held));
+                .push((format!("{}/distance", id), held));
         }
         let make = if args.surface {
             Make::Sheet { caps: args.caps }
@@ -396,15 +378,15 @@ impl Operation for Extrude {
             // Every curve of the sketch, closed or left open.
             anyhow::ensure!(!trimmed, "a surface ends at a distance: trim it afterwards");
             let sheet = sweep::sheet_of(&profile, &args.areas, &|scratch, walks, closed| {
-                sweep::extrude(scratch, &self.id, &profile, walks, closed, range, make)
+                sweep::extrude(scratch, id, &profile, walks, closed, range, make)
             })?;
-            out.write_sheet(&sheet, &self.id);
+            out.write_sheet(&sheet, id);
             return Ok(out.made);
         }
         // (Swept in a place of its own, then put with the bodies there are.)
         let walks = sweep::outline(&profile, &regions)?;
         let mut scratch = workpiece_core::world::topo::Topo::new();
-        let body = sweep::extrude(&mut scratch, &self.id, &profile, &walks, true, range, make)?;
+        let body = sweep::extrude(&mut scratch, id, &profile, &walks, true, range, make)?;
         if args.combine == Combine::NewBody && !trimmed {
             out.take(&scratch, body)?;
             return Ok(out.made);
@@ -420,18 +402,18 @@ impl Operation for Extrude {
                 let ahead = (*from - plane.origin()).dot(plane.normal()) > 0.0;
                 tool = if ahead { front } else { behind };
             }
-            (Extent::ToFace, Some(stop)) => tool = bodies::up_to(topo, &self.id, &tool, &[stop])?,
+            (Extent::ToFace, Some(stop)) => tool = bodies::up_to(topo, id, &tool, &[stop])?,
             (Extent::ToNext, _) if args.combine == Combine::Cut => {
                 tool = bodies::first_common(topo, &tool, &targets, frame.origin, direction)?;
             }
             (Extent::ToNext, _) => {
                 let stops: Vec<_> = targets.iter().map(|t| t.0).collect();
                 anyhow::ensure!(!stops.is_empty(), "there is no body to extrude up to");
-                tool = bodies::up_to(topo, &self.id, &tool, &stops)?;
+                tool = bodies::up_to(topo, id, &tool, &stops)?;
             }
             _ => {}
         }
-        bodies::settle_into(topo, &mut out, &self.id, tool, args.combine, &targets)?;
+        bodies::settle_into(topo, &mut out, id, tool, args.combine, &targets)?;
         Ok(out.made)
     }
 
@@ -440,7 +422,7 @@ impl Operation for Extrude {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<ExtrudeArgs, ()>> {
-        let (world, args) = (context.world, &self.args);
+        let (world, args) = (context.world, self);
         // The fields the arguments give; the handles are its own.
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
@@ -525,7 +507,7 @@ impl Operation for Extrude {
 
     fn summary(&self) -> String {
         let op = self;
-        let a = &op.args;
+        let a = &op;
         let curves = format!("{} curves", a.curves.len());
         let of = match &a.sketch {
             Some(s) => s.name(),
@@ -559,20 +541,21 @@ fn world_face(
         .with_context(|| format!("there is no face {name:?}"))
 }
 
-impl Extrude {
+impl ExtrudeArgs {
     /// A surface of the curves `curves`: each swept along the direction,
     /// the distance; sewn where they meet.
-    fn of_curves(
-        &self,
+    fn of_curves<'a>(
+        &'a self,
+        id: &'a str,
         builder: &dyn Builder,
         curves: &[&str],
         distance: f64,
-    ) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let world = builder.tracked();
         let pieces = workpiece_shape::outline::curve_pieces(&world.topo, curves)?;
         let (direction, range) = curves_way(world, args, &pieces, distance)?;
-        let sheet = workpiece_shape::outline::swept_curves(&pieces, &self.id, |curve, t, name| {
+        let sheet = workpiece_shape::outline::swept_curves(&pieces, id, |curve, t, name| {
             let start = direction * range.0;
             let moved = Curve3::new(
                 curve.degree(),
@@ -594,9 +577,9 @@ impl Extrude {
             let held = Annotation::held(measured, distance, &args.distance, 0.0);
             out.made
                 .annotations
-                .push((format!("{}/distance", self.id), held));
+                .push((format!("{}/distance", id), held));
         }
-        out.write_sheet(&sheet, &self.id);
+        out.write_sheet(&sheet, id);
         Ok(out.made)
     }
 }

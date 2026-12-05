@@ -42,7 +42,7 @@ pub use model::{
 };
 pub use modify::Action;
 pub use solve::{Diagnosis, Var};
-pub use tools::{SketchState, Tool};
+pub use tools::{SketchState, Tool, ellipse};
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -58,15 +58,9 @@ use workpiece_core::{
 
 /// A sketch, named after the operation's id: its profile is
 /// `world.profiles[id]`.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Sketch {
-    /// The operation's id; also the profile's name.
-    pub id: String,
-    /// The plane and what is drawn on it.
-    pub args: SketchArgs,
-}
+pub type Sketch = workpiece_core::Step<SketchArgs>;
 
-impl Sketch {
+impl SketchArgs {
     /// Projects what `source` is in `world` — an edge, a vertex, a face
     /// (its edges), an axis — onto the sketch's plane, as fixed
     /// construction geometry to constrain against: it follows the model
@@ -76,16 +70,12 @@ impl Sketch {
         world: &World,
         source: &workpiece_core::Source,
     ) -> anyhow::Result<Vec<Id>> {
-        let plane = self
-            .args
-            .plane
-            .as_ref()
-            .context("the sketch has no plane yet")?;
+        let plane = self.plane.as_ref().context("the sketch has no plane yet")?;
         let plane = world.resolve(plane)?;
         let found = project::project(world, &plane, source)?;
         Ok(found
             .into_iter()
-            .map(|found| project::place(&mut self.args, found))
+            .map(|found| project::place(self, found))
             .collect())
     }
 
@@ -93,11 +83,7 @@ impl Sketch {
     /// made: each value with what kind it is (`R`, `Ø`, `°`) and its
     /// tolerance.
     pub fn dimensions(&self) -> Vec<String> {
-        let texts = self
-            .args
-            .constraints
-            .values()
-            .filter(|c| c.dimension.is_some());
+        let texts = self.constraints.values().filter(|c| c.dimension.is_some());
         texts
             .map(|c| {
                 let (text, upper, lower) = draw::dimension_text(c);
@@ -112,7 +98,7 @@ impl Sketch {
 
     /// An empty sketch: only its origin, a fixed construction point to
     /// constrain against.
-    pub fn new(id: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<String>) -> Sketch {
         let mut args = SketchArgs::default();
         let origin = args.add_point(Point2::ZERO);
         if let Some(point) = args.points.get_mut(&origin) {
@@ -135,7 +121,7 @@ impl Sketch {
                 entity.axis = Some(axis);
             }
         }
-        Self {
+        Sketch {
             id: id.into(),
             args,
         }
@@ -143,8 +129,8 @@ impl Sketch {
 
     /// An empty sketch on the first plane of `selection` (in `world`), if
     /// there is one.
-    pub fn from_selection(id: impl Into<String>, world: &World, selection: &[Source]) -> Self {
-        let mut sketch = Self::new(id);
+    pub fn from_selection(id: impl Into<String>, world: &World, selection: &[Source]) -> Sketch {
+        let mut sketch = SketchArgs::new(id);
         sketch.args.plane = selection
             .iter()
             .find(|s| ReferenceKind::Plane.accepts(world, s))
@@ -166,7 +152,7 @@ impl Sketch {
     /// exact floats.)
     fn fingerprint(&self) -> Vec<f64> {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in format!("{:?}", self.args).bytes() {
+        for byte in format!("{:?}", self).bytes() {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
         }
         vec![(hash >> 32) as f64, (hash & 0xffff_ffff) as f64]
@@ -174,22 +160,22 @@ impl Sketch {
 
     /// The arguments with the positions `cache` holds for them, if it
     /// holds a solution of these very arguments.
-    fn cached(&self, cache: &Cache) -> Option<SketchArgs> {
-        let mut entries: BTreeMap<&str, &[f64]> = cache.of(&self.id).collect();
+    fn cached(&self, id: &str, cache: &Cache) -> Option<SketchArgs> {
+        let mut entries: BTreeMap<&str, &[f64]> = cache.of(id).collect();
         if entries.remove("args") != Some(&self.fingerprint()[..]) {
             return None;
         }
-        let mut args = self.args.clone();
+        let mut args = self.clone();
         for (name, values) in entries {
-            let id = || name[1..].parse::<Id>().ok();
+            let entity = || name[1..].parse::<Id>().ok();
             match (name.as_bytes().first(), values) {
                 (Some(b'p'), &[x, y]) => {
-                    if let Some(p) = id().and_then(|id| args.points.get_mut(&id)) {
+                    if let Some(p) = entity().and_then(|id| args.points.get_mut(&id)) {
                         p.at = Point2::new(x, y);
                     }
                 }
                 (Some(b'r'), &[r]) => {
-                    if let Some(Shape::Circle { radius, .. }) = id()
+                    if let Some(Shape::Circle { radius, .. }) = entity()
                         .and_then(|id| args.entities.get_mut(&id))
                         .map(|e| &mut e.shape)
                     {
@@ -197,7 +183,7 @@ impl Sketch {
                     }
                 }
                 (Some(b'a'), &[u, v]) => {
-                    if let Some(Shape::Axis { direction, .. }) = id()
+                    if let Some(Shape::Axis { direction, .. }) = entity()
                         .and_then(|id| args.entities.get_mut(&id))
                         .map(|e| &mut e.shape)
                     {
@@ -212,8 +198,8 @@ impl Sketch {
 
     /// The sketch as it is shown and edited: from the cache if that holds
     /// its solution, else as stored.
-    fn shown(&self, cache: &Cache) -> SketchArgs {
-        self.cached(cache).unwrap_or_else(|| self.args.clone())
+    fn shown(&self, id: &str, cache: &Cache) -> SketchArgs {
+        self.cached(id, cache).unwrap_or_else(|| self.clone())
     }
 
     /// The plane, and the sketch solved against `world`: what is projected
@@ -223,19 +209,16 @@ impl Sketch {
     /// arguments.
     fn solved(
         &self,
+        id: &str,
         world: &World,
         cache: &Cache,
         parameters: &Parameters,
     ) -> anyhow::Result<(DatumPlane, SketchArgs)> {
-        let plane = self
-            .args
-            .plane
-            .as_ref()
-            .context("pick a plane to sketch on")?;
+        let plane = self.plane.as_ref().context("pick a plane to sketch on")?;
         let plane = world.resolve(plane)?;
         // What the formulas give, here.
         let mut driven = Vec::new();
-        for (&id, constraint) in &self.args.constraints {
+        for (&id, constraint) in &self.constraints {
             let Some(dimension) = &constraint.dimension else {
                 continue;
             };
@@ -256,7 +239,7 @@ impl Sketch {
                 now == Some(value) || args.set_value(id, value)
             })
         };
-        let mut args = self.args.clone();
+        let mut args = self.clone();
         project::refresh(&mut args, world, &plane)?;
         let as_stored = driven.iter().all(|&(id, value)| {
             args.constraints[&id].dimension.as_ref().map(|d| d.value) == Some(value)
@@ -264,7 +247,7 @@ impl Sketch {
         if as_stored && args.holds() {
             return Ok((plane, args));
         }
-        if let Some(mut cached) = self.cached(cache) {
+        if let Some(mut cached) = self.cached(id, cache) {
             project::refresh(&mut cached, world, &plane)?;
             if drive(&mut cached) && cached.solve() {
                 return Ok((plane, cached));
@@ -286,34 +269,22 @@ impl Sketch {
     }
 }
 
-impl Operation for Sketch {
-    type Args = SketchArgs;
+impl Operation for SketchArgs {
+    const KIND: &'static str = "Sketch";
     type EditState = SketchState;
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SketchArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SketchArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         anyhow::ensure!(
-            !builder.tracked().profiles.contains_key(&self.id),
+            !builder.tracked().profiles.contains_key(id),
             "sketch {:?} exists",
-            self.id
+            id
         );
         let (plane, args) =
-            self.solved(builder.tracked(), builder.cache(), builder.parameters())?;
+            self.solved(id, builder.tracked(), builder.cache(), builder.parameters())?;
         // The solution, for the next build and the next edit.
         let points = args
             .points
@@ -341,7 +312,7 @@ impl Operation for Sketch {
                     let origin = plane.origin() + plane.x_dir() * at.x + plane.y_dir() * at.y;
                     let along = plane.x_dir() * direction.x + plane.y_dir() * direction.y;
                     let axis = workpiece_core::world::DatumAxis::new(origin, along).ok()?;
-                    Some((format!("{}/e{e}", self.id), axis.into()))
+                    Some((format!("{}/e{e}", id), axis.into()))
                 }
                 _ => None,
             })
@@ -354,7 +325,7 @@ impl Operation for Sketch {
             {
                 d.tolerance.check(d.value).map_err(|e| {
                     let name = d.name.clone().unwrap_or_else(|| format!("d{key}"));
-                    anyhow::anyhow!("the dimension {}/{name}: {e}", self.id)
+                    anyhow::anyhow!("the dimension {}/{name}: {e}", id)
                 })?;
             }
         }
@@ -362,27 +333,22 @@ impl Operation for Sketch {
             datums,
             // (Its dimensions are said of the model: a drawing shows
             // them.)
-            annotations: annotate::annotations(&self.id, &args, &plane),
-            profiles: vec![(self.id.clone(), profile::profile(&args, plane))],
-            kept: vec![(self.id.clone(), entries)],
+            annotations: annotate::annotations(id, &args, &plane),
+            profiles: vec![(id.to_owned(), profile::profile(&args, plane))],
+            kept: vec![(id.to_owned(), entries)],
             ..Default::default()
         })
     }
 
-    fn references(&self) -> Vec<Source> {
-        let plane = self.args.plane.iter().map(|r| r.source.clone());
-        let projected = self
-            .args
-            .entities
-            .values()
-            .filter_map(|e| e.projected.clone());
+    fn refers(&self) -> Vec<Source> {
+        let plane = self.plane.iter().map(|r| r.source.clone());
+        let projected = self.entities.values().filter_map(|e| e.projected.clone());
         plane.chain(projected).collect()
     }
 
-    fn references_mut(&mut self) -> Vec<&mut Source> {
-        let plane = self.args.plane.iter_mut().map(|r| &mut r.source);
+    fn refers_mut(&mut self) -> Vec<&mut Source> {
+        let plane = self.plane.iter_mut().map(|r| &mut r.source);
         let projected = self
-            .args
             .entities
             .values_mut()
             .filter_map(|e| e.projected.as_mut());
@@ -398,18 +364,13 @@ impl Operation for Sketch {
     }
 
     fn edit_plane(&self, context: &EditContext<'_>) -> Option<DatumPlane> {
-        context.world.resolve(self.args.plane.as_ref()?).ok()
+        context.world.resolve(self.plane.as_ref()?).ok()
     }
 
     fn summary(&self) -> String {
         let op = self;
-        let drawn = op
-            .args
-            .entities
-            .values()
-            .filter(|e| !e.construction)
-            .count();
-        let on = op.args.plane.as_ref().map(|r| r.source.clone());
+        let drawn = op.entities.values().filter(|e| !e.construction).count();
+        let on = op.plane.as_ref().map(|r| r.source.clone());
         format!(
             "{drawn} {} on {}",
             if drawn == 1 { "curve" } else { "curves" },
@@ -421,7 +382,7 @@ impl Operation for Sketch {
     }
 }
 
-impl Sketch {
+impl SketchArgs {
     /// The tools and the canvas that edit the sketch as it lies on
     /// `plane`, for an edit session in `state`: what
     /// [`Operation::visualize_edit`] gives of a sketch on its own
@@ -433,7 +394,7 @@ impl Sketch {
         state: &SketchState,
         plane: Option<DatumPlane>,
     ) -> EditVisualization<Edit<SketchArgs, SketchState>> {
-        let args = Rc::new(self.shown(context.cache));
+        let args = Rc::new(self.shown(context.step, context.cache));
         let session = ui::Session {
             diagnosis: Rc::new(args.diagnose()),
             args,
@@ -467,12 +428,7 @@ impl Sketch {
         &self,
         view: &workpiece_core::handles::CanvasView,
     ) -> Vec<workpiece_core::handles::CanvasShape> {
-        draw::shapes(
-            &self.args,
-            &SketchState::default(),
-            &self.args.diagnose(),
-            view,
-        )
+        draw::shapes(self, &SketchState::default(), &self.diagnose(), view)
     }
 }
 
@@ -492,7 +448,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'K',
         hint: "Sketch on a plane: the one selected, or one picked next",
         small: false,
-        make: |cx| Sketch::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into(),
+        make: |cx| {
+            SketchArgs::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -502,7 +460,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'K',
         hint: "Sketch on a plane: the one selected, or one picked next",
         small: false,
-        make: |cx| Sketch::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into(),
+        make: |cx| {
+            SketchArgs::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Sheet metal",
@@ -512,7 +472,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'K',
         hint: "Sketch on a plane: the one selected, or one picked next",
         small: false,
-        make: |cx| Sketch::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into(),
+        make: |cx| {
+            SketchArgs::from_selection((cx.fresh_id)("sketch"), cx.world, cx.selection).into()
+        },
     });
     r.icon("arc", include_str!("../icons/arc.svg"));
     r.icon("center-arc", include_str!("../icons/center-arc.svg"));

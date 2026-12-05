@@ -1861,7 +1861,7 @@ fn named(world: &World, names: &[String]) -> World {
         .iter()
         .filter_map(|(id, instance)| {
             if names.iter().any(|n| n == id) {
-                return Some((id.clone(), instance.clone()));
+                return Some((id.to_owned(), instance.clone()));
             }
             let within: Vec<String> = names
                 .iter()
@@ -1871,7 +1871,7 @@ fn named(world: &World, names: &[String]) -> World {
             (!within.is_empty()).then(|| {
                 let mut instance = instance.clone();
                 instance.world = Arc::new(named(&instance.world, &within));
-                (id.clone(), instance)
+                (id.to_owned(), instance)
             })
         })
         .collect();
@@ -3072,8 +3072,8 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
                     }
                 }
                 laid.cuts.push(super::LaidCut {
-                    view: placed.view.id.clone(),
-                    of: from.view.id.clone(),
+                    view: placed.view.id.to_owned(),
+                    of: from.view.id.to_owned(),
                     path: gone_along,
                     drawn: path,
                     arrows,
@@ -3141,7 +3141,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
         }
     }
     laid.views.push(LaidView {
-        id: placed.view.id.clone(),
+        id: placed.view.id.to_owned(),
         centre: (lo + hi) / 2.0,
         half: (hi - lo) / 2.0,
         scale: placed.scale,
@@ -3212,7 +3212,7 @@ fn cut_shows_in(sheet: &Sheet, placed: &Placed<'_>, all: &[Placed<'_>]) -> Vec<S
             let seen = seen_in(cut.clone(), p.basis[2]);
             p.basis[2].dot(seen.x.cross(seen.y)).abs() > 1.0 - 1e-9
         })
-        .map(|p| p.view.id.clone())
+        .map(|p| p.view.id.to_owned())
         .collect()
 }
 

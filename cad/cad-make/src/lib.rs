@@ -19,6 +19,7 @@
 //! disk natively, in memory in a browser.
 
 use std::collections::BTreeMap;
+use workpiece_ops_sketch::SketchArgs;
 
 use anyhow::{Context, bail, ensure};
 use serde_json::{Value, json};
@@ -372,7 +373,7 @@ fn plane(said: &Value) -> anyhow::Result<Reference<workpiece_core::world::DatumP
 /// curves.
 fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Named)> {
     let id = said["id"].as_str().context("its \"id\"")?;
-    let mut sketch = Sketch::new(id);
+    let mut sketch = SketchArgs::new(id);
     sketch.args.plane = Some(plane(&said["plane"])?);
     // What it projects of the model: fixed construction geometry.
     let mut projected: Vec<(String, u32)> = Vec::new();
@@ -386,6 +387,7 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         let source: workpiece_core::Source = serde_json::from_value(source.clone())
             .with_context(|| format!("what {name:?} is the projection of"))?;
         let made = sketch
+            .args
             .project(world, &source)
             .with_context(|| format!("projecting {name:?}"))?;
         let first = *made
@@ -478,6 +480,33 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
             center: point(&points, &arc["center"])?,
             start,
             end,
+        });
+        curves.insert(name, made);
+    }
+    // Ellipses: about a centre, `major` along the direction `along` (u
+    // unless said) and `minor` across it; a closed rational spline, as the
+    // app's ellipse tool draws one.
+    for (name, e) in object("ellipses") {
+        let center = point(&points, &e["center"])?;
+        let c = args.at(center);
+        let along = match e["along"].as_array() {
+            Some(d) => Point2::new(number(&d[0])?, number(&d[1])?),
+            None => Point2::new(1.0, 0.0),
+        };
+        let along = along
+            .try_normalize()
+            .with_context(|| format!("ellipse {name:?}: `along` has no direction"))?;
+        let (major, minor) = (number(&e["major"])?, number(&e["minor"])?);
+        let (hull, weights, knots) =
+            workpiece_ops_sketch::ellipse(c, c + along * major, c + along.perp() * minor)
+                .with_context(|| format!("ellipse {name:?} has no size"))?;
+        let mut control: Vec<u32> = hull[..8].iter().map(|at| args.add_point(*at)).collect();
+        control.push(control[0]);
+        let made = args.add(Shape::Spline {
+            control,
+            degree: 2,
+            knots,
+            weights,
         });
         curves.insert(name, made);
     }

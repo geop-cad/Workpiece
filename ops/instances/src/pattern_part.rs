@@ -37,39 +37,21 @@ impl Default for PatternPartArgs {
 
 /// Repeats a placed part: the copies are instances `{id}/2`, `{id}/3`,
 /// …, each fastened to the first, so that they go where it goes.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct PatternPart {
-    /// The operation's id; also the prefix of the copies' names.
-    pub id: String,
-    /// What is repeated and how.
-    pub args: PatternPartArgs,
-}
+pub type PatternPart = workpiece_core::Step<PatternPartArgs>;
 
-impl Operation for PatternPart {
-    type Args = PatternPartArgs;
+impl Operation for PatternPartArgs {
+    const KIND: &'static str = "PatternPart";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &PatternPartArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut PatternPartArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        let args = &self.args;
+        let args = self;
         let of = args.of.as_ref().context("pick the part to repeat")?;
         anyhow::ensure!(
             (2..=1000).contains(&args.count),
@@ -83,7 +65,7 @@ impl Operation for PatternPart {
         let mut from_first = Pose::IDENTITY;
         for k in 2..=args.count {
             from_first = from_first * args.step;
-            let name = format!("{}/{k}", self.id);
+            let name = format!("{}/{k}", id);
             anyhow::ensure!(
                 !builder.peek().instances.contains_key(&name),
                 "instance {name:?} exists"
@@ -111,8 +93,8 @@ impl Operation for PatternPart {
     }
 
     fn summary(&self) -> String {
-        let of = self.args.of.as_deref().unwrap_or("nothing yet");
-        format!("{} of {of}", self.args.count)
+        let of = self.of.as_deref().unwrap_or("nothing yet");
+        format!("{} of {of}", self.count)
     }
 }
 

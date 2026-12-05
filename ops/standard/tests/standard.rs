@@ -1,5 +1,6 @@
 //! What the operations of this crate make.
 
+use workpiece_ops_standard::StandardPartArgs;
 use workpiece_ops_testing::*;
 
 #[test]
@@ -125,7 +126,7 @@ fn the_catalogue_is_one_list_that_filters_narrow() -> anyhow::Result<()> {
         family: Some(Family::Screws),
         size: Some("M8".into()),
     };
-    let edit = op.visualize_edit(&context, &screws);
+    let edit = op.args.visualize_edit(&context, &screws);
     let Widget::VBox(fields) = &edit.dialog else {
         anyhow::bail!("expected a column of fields");
     };
@@ -189,7 +190,7 @@ fn pick(
     use workpiece_core::widgets::Picked;
     let world = std::sync::Arc::new(b.world.clone());
     let context = workpiece_core::EditContext::standalone(&world, &b.cache);
-    let edit = op.visualize_edit(&context, &Default::default());
+    let edit = op.args.visualize_edit(&context, &Default::default());
     let mut found = None;
     edit.dialog.visit(&mut |w| {
         if let Widget::ConnectorInput(input) = w
@@ -209,7 +210,7 @@ fn pick(
         .and_then(|e| e.args)
         .ok_or_else(|| anyhow::anyhow!("no field {label}"))?;
     Ok(workpiece_ops_standard::StandardPart {
-        id: op.id.clone(),
+        id: op.id.to_owned(),
         args,
     })
 }
@@ -219,11 +220,11 @@ fn every_kind_has_a_seat_and_a_screw_sits_on_a_hole_by_one_pick() -> anyhow::Res
     use workpiece_core::math::{Axis, Point3};
     use workpiece_core::world::{Datum, JointKind};
     use workpiece_ops_instances::assembly;
-    use workpiece_ops_standard::{SEAT, StandardKind, StandardPart, lengths};
+    use workpiece_ops_standard::{SEAT, StandardKind, lengths};
     // Each kind is placed with its seat as a frame of its own, on its
     // axis and on its solid; its first mate starts there.
     for kind in StandardKind::ALL {
-        let mut op = StandardPart::new("p");
+        let mut op = StandardPartArgs::new("p");
         op.args.kind = kind;
         op.args.size = kind.sizes()[3].to_owned();
         op.args.length = lengths(&op.args.size).first().copied().unwrap_or(0.0);
@@ -244,7 +245,7 @@ fn every_kind_has_a_seat_and_a_screw_sits_on_a_hole_by_one_pick() -> anyhow::Res
     // An M6 screw: one pick on the plate's top, by the rim of the
     // hole, and it stands in the hole, its head on the top.
     let mut b = plate()?;
-    let screw = StandardPart::new("screw");
+    let screw = StandardPartArgs::new("screw");
     let screw = pick(&screw, &b, "Onto", "plate/end", Point3::new(-6.1, 6.1, 3.0))?;
     screw.apply(&mut b)?;
     assembly::settle(&mut b.world, &mut b.cache);
@@ -270,7 +271,7 @@ fn every_kind_has_a_seat_and_a_screw_sits_on_a_hole_by_one_pick() -> anyhow::Res
         .expect("the hole's rim on the top");
     let mut again = plate()?;
     let by_rim = pick(
-        &StandardPart::new("screw"),
+        &StandardPartArgs::new("screw"),
         &again,
         "Onto",
         &rim,

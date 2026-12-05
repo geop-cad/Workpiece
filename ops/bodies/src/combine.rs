@@ -36,38 +36,20 @@ impl Default for CombineArgs {
 
 /// Joins a body to another, cuts it out of it, or keeps what they share.
 /// The result has the first body's name; the second is gone.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CombineBodies {
-    /// The operation's id.
-    pub id: String,
-    /// The bodies and what to make of them.
-    pub args: CombineArgs,
-}
+pub type CombineBodies = workpiece_core::Step<CombineArgs>;
 
 /// The ways two bodies combine.
 const WAYS: [Combine; 3] = [Combine::Join, Combine::Cut, Combine::Intersect];
 
-impl Operation for CombineBodies {
-    type Args = CombineArgs;
+impl Operation for CombineArgs {
+    const KIND: &'static str = "CombineBodies";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CombineArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CombineArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        _id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
@@ -82,10 +64,10 @@ impl Operation for CombineBodies {
                 .with_context(|| format!("there is no body {name:?}"))?;
             anyhow::Ok((id, name.to_owned()))
         };
-        let (target, name) = body(&self.args.target, "the body to change")?;
-        let (tool, _) = body(&self.args.tool, "the body to change it with")?;
+        let (target, name) = body(&self.target, "the body to change")?;
+        let (tool, _) = body(&self.tool, "the body to change it with")?;
         anyhow::ensure!(target != tool, "a body cannot be combined with itself");
-        let op = match self.args.how {
+        let op = match self.how {
             Combine::Cut => Op::Cut,
             Combine::Intersect => Op::Intersect,
             Combine::Join | Combine::NewBody => Op::Union,
@@ -106,9 +88,9 @@ impl Operation for CombineBodies {
         };
         format!(
             "{} {} with {}",
-            op.args.how.label().to_lowercase(),
-            name(&op.args.target),
-            name(&op.args.tool)
+            op.how.label().to_lowercase(),
+            name(&op.target),
+            name(&op.tool)
         )
     }
 }

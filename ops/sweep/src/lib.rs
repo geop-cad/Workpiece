@@ -23,7 +23,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'E',
         hint: "Sweep areas of a sketch along its normal into a solid: a new body, or joined to, cut from or intersected with the others",
         small: false,
-        make: |cx| Extrude::of((cx.fresh_id)("extrude"), None, false).into(),
+        make: |cx| ExtrudeArgs::of((cx.fresh_id)("extrude"), None, false).into(),
     });
     r.tool(Tool {
         tab: "Sheet metal",
@@ -33,7 +33,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'E',
         hint: "Sweep areas of a sketch along its normal into a solid: the plate a sheet is bent from",
         small: false,
-        make: |cx| Extrude::of((cx.fresh_id)("extrude"), None, false).into(),
+        make: |cx| ExtrudeArgs::of((cx.fresh_id)("extrude"), None, false).into(),
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -43,7 +43,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'E',
         hint: "Sweep the curves of a sketch along its normal into a surface, its ends open or closed",
         small: false,
-        make: |cx| Extrude::of((cx.fresh_id)("surface"), None, true).into(),
+        make: |cx| ExtrudeArgs::of((cx.fresh_id)("surface"), None, true).into(),
     });
     r.kind::<Revolve>("revolve");
     r.tool(Tool {
@@ -54,7 +54,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'R',
         hint: "Sweep areas of a sketch around an axis into a solid",
         small: false,
-        make: |cx| Revolve::of((cx.fresh_id)("revolve"), None, false).into(),
+        make: |cx| RevolveArgs::of((cx.fresh_id)("revolve"), None, false).into(),
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -64,7 +64,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'R',
         hint: "Sweep the curves of a sketch around an axis into a surface",
         small: false,
-        make: |cx| Revolve::of((cx.fresh_id)("surface"), None, true).into(),
+        make: |cx| RevolveArgs::of((cx.fresh_id)("surface"), None, true).into(),
     });
     r.kind::<SweptLoft>("sweep");
     r.tool(Tool {

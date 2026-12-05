@@ -639,13 +639,7 @@ fn end_fields(args: &CurveThroughArgs, _: &EditContext<'_>) -> Vec<Widget<CurveT
 
 /// Adds a smooth curve through picked points, in the order picked, as
 /// a wire body named after the operation's id (its edge `{id}/e0`).
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CurveThrough {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// What it goes through.
-    pub args: CurveThroughArgs,
-}
+pub type CurveThrough = workpiece_core::Step<CurveThroughArgs>;
 
 impl CurveThroughArgs {
     /// The points the curve goes through, in `world`.
@@ -689,30 +683,18 @@ impl CurveThroughArgs {
     }
 }
 
-impl Operation for CurveThrough {
-    type Args = CurveThroughArgs;
+impl Operation for CurveThroughArgs {
+    const KIND: &'static str = "CurveThrough";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CurveThroughArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CurveThroughArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let points = self.args.places(builder)?;
-        let curve = self.args.curve(builder.tracked(), &points)?;
-        Ok(wire(&self.id, whole(curve)))
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let points = self.places(builder)?;
+        let curve = self.curve(builder.tracked(), &points)?;
+        Ok(wire(id, whole(curve)))
     }
 
     fn visualize_edit(
@@ -720,7 +702,7 @@ impl Operation for CurveThrough {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<CurveThroughArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
         let offset = args
@@ -742,8 +724,8 @@ impl Operation for CurveThrough {
     }
 
     fn summary(&self) -> String {
-        let closed = if self.args.closed { ", closed" } else { "" };
-        format!("through {} points{closed}", self.args.points.len())
+        let closed = if self.closed { ", closed" } else { "" };
+        format!("through {} points{closed}", self.points.len())
     }
 }
 
@@ -854,13 +836,7 @@ impl Default for HelixArgs {
 
 /// Adds a helix about an axis (or, growing as it turns, a spiral) as a
 /// wire body named after the operation's id (its edge `{id}/e0`).
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Helix {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// Its axis and sizes.
-    pub args: HelixArgs,
-}
+pub type Helix = workpiece_core::Step<HelixArgs>;
 
 /// Where a helix is: its axis's point and direction, the direction it
 /// starts in from the axis and its zero direction, and the way it turns
@@ -894,28 +870,16 @@ impl Laid {
     }
 }
 
-impl Operation for Helix {
-    type Args = HelixArgs;
+impl Operation for HelixArgs {
+    const KIND: &'static str = "Helix";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &HelixArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut HelixArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let radius = (*builder).measure(&args.radius, "the radius")?;
         let pitch = (*builder).measure(&args.pitch, "the pitch")?;
         let turns = (*builder).measure(&args.turns, "the turns")?;
@@ -939,7 +903,7 @@ impl Operation for Helix {
             grow,
             args.left,
         )?;
-        Ok(wire(&self.id, whole(curve)))
+        Ok(wire(id, whole(curve)))
     }
 
     fn visualize_edit(
@@ -947,7 +911,7 @@ impl Operation for Helix {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<HelixArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
         let value = |m: &Measure| m.resolve(context.parameters).unwrap_or(m.value);
@@ -1031,7 +995,7 @@ impl Operation for Helix {
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         if a.grow.value != 0.0 && a.pitch.value == 0.0 {
             format!("a spiral of {} turns", a.turns)
         } else {
@@ -1061,36 +1025,18 @@ pub struct CurveIntersectionArgs {
 
 /// Adds where two faces cross as a wire body named after the
 /// operation's id: its edges `{id}/e0`, `{id}/e1`, … one a piece.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CurveIntersection {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// The faces.
-    pub args: CurveIntersectionArgs,
-}
+pub type CurveIntersection = workpiece_core::Step<CurveIntersectionArgs>;
 
-impl Operation for CurveIntersection {
-    type Args = CurveIntersectionArgs;
+impl Operation for CurveIntersectionArgs {
+    const KIND: &'static str = "CurveIntersection";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CurveIntersectionArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CurveIntersectionArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let first = args.first.as_ref().context("pick the first face")?;
         let second = args.second.as_ref().context("pick the second face")?;
         let topo = &builder.tracked().topo;
@@ -1098,7 +1044,7 @@ impl Operation for CurveIntersection {
             &face_sheet(topo, first.name())?,
             &face_sheet(topo, second.name())?,
         )?;
-        Ok(wire(&self.id, pieces))
+        Ok(wire(id, pieces))
     }
 
     fn summary(&self) -> String {
@@ -1118,7 +1064,7 @@ impl Operation for CurveIntersection {
 )]
 pub struct CurveProjectionArgs {
     /// The faces it is thrown onto.
-    #[arg(label = "Onto faces", required)]
+    #[arg(label = "Onto faces", required = "pick the faces to throw onto")]
     pub onto: Vec<Reference<FaceId>>,
     /// What is thrown: edges, curves in space (wire bodies), sketches
     /// (all their curves).
@@ -1132,13 +1078,7 @@ pub struct CurveProjectionArgs {
 /// Adds curves thrown onto faces along a direction — edges, curves in
 /// space, the curves of sketches — as a wire body named after the
 /// operation's id: its edges `{id}/e0`, `{id}/e1`, … one a piece.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CurveProjection {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// What, onto what, along what.
-    pub args: CurveProjectionArgs,
-}
+pub type CurveProjection = workpiece_core::Step<CurveProjectionArgs>;
 
 /// The kinds of what a projection throws.
 const THROWN: [ReferenceKind; 3] = [
@@ -1167,31 +1107,18 @@ fn curves_field(
     ]
 }
 
-impl Operation for CurveProjection {
-    type Args = CurveProjectionArgs;
+impl Operation for CurveProjectionArgs {
+    const KIND: &'static str = "CurveProjection";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CurveProjectionArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CurveProjectionArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let world = builder.tracked();
         let topo = &world.topo;
-        ensure!(!args.onto.is_empty(), "pick the faces to throw onto");
         ensure!(!args.curves.is_empty(), "pick what to throw onto the faces");
         let along = args
             .along
@@ -1280,7 +1207,7 @@ impl Operation for CurveProjection {
                     line,
                     *range,
                     way * (far - near),
-                    &format!("{}/w{k}", self.id),
+                    &format!("{}/w{k}", id),
                 )?
                 .moved(&|p| p + way * near)?;
                 if let Ok(pieces) = crossing(&wall, onto) {
@@ -1292,15 +1219,15 @@ impl Operation for CurveProjection {
             !found.is_empty(),
             "along the direction, the curves miss the faces"
         );
-        Ok(wire(&self.id, found))
+        Ok(wire(id, found))
     }
 
     fn summary(&self) -> String {
-        let n = self.args.curves.len();
+        let n = self.curves.len();
         format!(
             "{n} {} thrown onto {} faces",
             if n == 1 { "curve" } else { "curves" },
-            self.args.onto.len()
+            self.onto.len()
         )
     }
 }

@@ -57,36 +57,18 @@ impl DatumFeatureArgs {
 }
 
 /// Names a face a datum feature.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct DatumFeature {
-    /// The operation's id.
-    pub id: String,
-    /// The face and its letter.
-    pub args: DatumFeatureArgs,
-}
+pub type DatumFeature = workpiece_core::Step<DatumFeatureArgs>;
 
-impl Operation for DatumFeature {
-    type Args = DatumFeatureArgs;
+impl Operation for DatumFeatureArgs {
+    const KIND: &'static str = "DatumFeature";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &DatumFeatureArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut DatumFeatureArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let letter = args.letter.trim();
         anyhow::ensure!(
             !letter.is_empty() && letter.chars().all(|c| c.is_ascii_uppercase()),
@@ -116,7 +98,7 @@ impl Operation for DatumFeature {
             },
         };
         Ok(workpiece_core::Made {
-            annotations: vec![(self.id.clone(), note)],
+            annotations: vec![(id.to_owned(), note)],
             ..Default::default()
         })
     }
@@ -126,19 +108,19 @@ impl Operation for DatumFeature {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<DatumFeatureArgs, ()>> {
-        let about = self.args.feature.as_ref().and_then(|feature| {
+        let about = self.feature.as_ref().and_then(|feature| {
             let (solid, face) =
                 workpiece_shape::on::face(&context.world.topo, feature.name()).ok()?;
             Some(workpiece_shape::on::middle(&solid, face).0)
         });
-        crate::placed(&self.args, context, about, |args, at| DatumFeatureArgs {
+        crate::placed(self, context, about, |args, at| DatumFeatureArgs {
             at: Some(at),
             ..args.clone()
         })
     }
 
     fn summary(&self) -> String {
-        let of = workpiece_core::reference::described(&self.args.feature);
-        format!("{} is {of}", self.args.letter)
+        let of = workpiece_core::reference::described(&self.feature);
+        format!("{} is {of}", self.letter)
     }
 }

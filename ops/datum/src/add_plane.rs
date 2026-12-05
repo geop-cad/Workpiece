@@ -147,26 +147,20 @@ impl Construction for AddPlaneArgs {
 }
 
 /// Adds a datum plane, named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct AddPlane {
-    /// The operation's id; also the new datum's name.
-    pub id: String,
-    /// The construction.
-    pub args: AddPlaneArgs,
-}
+pub type AddPlane = workpiece_core::Step<AddPlaneArgs>;
 
-impl AddPlane {
+impl AddPlaneArgs {
     /// The plane built from `selection` (in `world`): the references of a
     /// kind it takes, in the first mode they fit (else the default mode).
-    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> Self {
+    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> AddPlane {
         let args = with_references(&AddPlaneArgs::default(), world, taken(world, selection));
-        Self { id, args }
+        AddPlane { id, args }
     }
 
     /// Whether it uses all of `selection` and constructs a plane in
     /// `world`.
     pub fn fits(&self, world: &World, selection: &[Source]) -> bool {
-        fits(&self.args, world, selection)
+        fits(self, world, selection)
     }
 }
 
@@ -333,33 +327,21 @@ pub(crate) fn intersection(p: &DatumPlane, q: &DatumPlane) -> Option<DatumAxis> 
     DatumAxis::new(origin, d).ok()
 }
 
-impl Operation for AddPlane {
-    type Args = AddPlaneArgs;
+impl Operation for AddPlaneArgs {
+    const KIND: &'static str = "AddPlane";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &AddPlaneArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut AddPlaneArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // What it reads of the world: what it refers to.
         let world = builder.tracked();
-        ensure_free(world, &self.id)?;
-        let plane = in_mode(self.args.mode, self.args.plane(world))?;
-        let mut made = workpiece_core::Made::datum(&self.id, plane);
-        made.annotations = self.args.said(world, &self.id);
+        ensure_free(world, id)?;
+        let plane = in_mode(self.mode, self.plane(world))?;
+        let mut made = workpiece_core::Made::datum(id, plane);
+        made.annotations = self.said(world, id);
         Ok(made)
     }
 
@@ -369,7 +351,7 @@ impl Operation for AddPlane {
         (): &(),
     ) -> EditVisualization<workpiece_core::Edit<AddPlaneArgs, ()>> {
         let world = context.world;
-        let args = self.args.clone();
+        let args = self.clone();
         // The fields the arguments give; the handles are its own.
         let fields = workpiece_core::Arguments::fields(&args, context);
         let mut handles = BTreeMap::new();
@@ -418,8 +400,8 @@ impl Operation for AddPlane {
     fn summary(&self) -> String {
         let op = self;
         crate::constructed(
-            op.args.mode.label(),
-            &workpiece_core::Reference::sources(&op.args.references),
+            op.mode.label(),
+            &workpiece_core::Reference::sources(&op.references),
         )
     }
 }
@@ -454,7 +436,7 @@ mod tests {
         selection: &[Source],
         tweak: impl FnOnce(&mut AddPlaneArgs),
     ) -> anyhow::Result<DatumPlane> {
-        let mut op = AddPlane::from_selection("p".into(), world, selection);
+        let mut op = AddPlaneArgs::from_selection("p".into(), world, selection);
         op.args.mode = mode;
         tweak(&mut op.args);
         op.args.plane(world)
@@ -462,7 +444,6 @@ mod tests {
 
     #[test]
     fn planes_say_the_number_they_are_set_by() -> anyhow::Result<()> {
-        use workpiece_core::Operation;
         use workpiece_core::world::{Measured, Note};
         // Offset 4 below the origin's xy plane: a length of 4, from the
         // plane to it.
@@ -708,7 +689,7 @@ mod tests {
         let xy = frame_plane(Axis::Z);
         let origin = Source::Datum(ORIGIN.into());
         let mode = |selection: &[Source]| {
-            AddPlane::from_selection("p".into(), &world, selection)
+            AddPlaneArgs::from_selection("p".into(), &world, selection)
                 .args
                 .mode
         };

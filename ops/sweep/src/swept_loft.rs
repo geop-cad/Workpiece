@@ -279,13 +279,7 @@ impl Default for SweptLoftArgs {
 /// Sweeps the areas of a sketch along the curves of another, or lofts a
 /// solid through the areas of several sketches, into a body named after
 /// the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct SweptLoft {
-    /// The operation's id; also the name of the body it makes.
-    pub id: String,
-    /// What is swept or lofted, and how.
-    pub args: SweptLoftArgs,
-}
+pub type SweptLoft = workpiece_core::Step<SweptLoftArgs>;
 
 /// The outlines of the areas of the sketch `source` names: each its
 /// sides in space, one after the other, and whether it is around a
@@ -613,16 +607,17 @@ fn bend_along(
     second.dot(normal)
 }
 
-impl SweptLoft {
+impl SweptLoftArgs {
     /// The solid it makes.
     fn solid(
         &self,
+        id: &str,
         world: &workpiece_core::World,
         twist: f64,
         scale: f64,
         (pitch, turns): (f64, f64),
     ) -> anyhow::Result<Solid> {
-        let args = &self.args;
+        let args = self;
         let first = args.sections.first().context("pick the section to sweep")?;
         let first = &first.of.source;
         anyhow::ensure!(
@@ -670,7 +665,7 @@ impl SweptLoft {
                     if *hole != holes {
                         continue;
                     }
-                    let id = format!("{}/l{k}", self.id);
+                    let id = format!("{}/l{k}", id);
                     let up = axis.direction();
                     let swept = along_path(
                         &id,
@@ -723,7 +718,7 @@ impl SweptLoft {
                 ],
                 guides,
             };
-            return through_sections(&self.id, &sections, &how);
+            return through_sections(id, &sections, &how);
         };
         anyhow::ensure!(
             args.sections.len() == 1,
@@ -738,7 +733,7 @@ impl SweptLoft {
         let (curves, closes, up) = path(world, &along.source, start(&loops[0].0))?;
         // What the outlines around the areas sweep, less what those
         // around their holes do.
-        workpiece_shape::swept::area_along_path(&self.id, &loops, &curves, closes, up, twist, scale)
+        workpiece_shape::swept::area_along_path(id, &loops, &curves, closes, up, twist, scale)
     }
 
     /// The guides' curves, each from the first of `sections` to the
@@ -756,7 +751,7 @@ impl SweptLoft {
                 .fold(f64::INFINITY, f64::min)
         };
         let mut out = Vec::new();
-        for guide in self.args.guides() {
+        for guide in self.guides() {
             let start = sections[0][0].point_at(sections[0][0].domain().0);
             let (mut curves, _, _) = path(world, &guide.source, start)?;
             let first = curves[0].point_at(curves[0].domain().0);
@@ -790,31 +785,19 @@ fn closed_loops(
     }
 }
 
-impl Operation for SweptLoft {
-    type Args = SweptLoftArgs;
+impl Operation for SweptLoftArgs {
+    const KIND: &'static str = "SweptLoft";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SweptLoftArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SweptLoftArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let twist = (*builder).measure(&args.twist, "the twist")?.to_radians();
         let scale = (*builder).measure(&args.scale, "the scale")?;
         let pitch = (*builder).measure(&args.pitch, "the pitch")?;
@@ -866,12 +849,12 @@ impl Operation for SweptLoft {
                     ],
                     guides,
                 };
-                let sheet = workpiece_shape::swept::through_open_sections(&self.id, &runs, &how)?;
-                out.write_sheet(&sheet, &self.id);
+                let sheet = workpiece_shape::swept::through_open_sections(id, &runs, &how)?;
+                out.write_sheet(&sheet, id);
                 return Ok(out.made);
             }
         }
-        let tool = self.solid(world, twist, scale, (pitch, turns))?;
+        let tool = self.solid(id, world, twist, scale, (pitch, turns))?;
         if args.surface {
             // All of it but its flat ends, as a surface — and, of an
             // outline that was left open, but the sides that closed it.
@@ -891,12 +874,12 @@ impl Operation for SweptLoft {
                 })
                 .collect();
             let sheet = workpiece_shape::surface::faces_of(&tool, &sides);
-            out.write_sheet(&sheet, &self.id);
+            out.write_sheet(&sheet, id);
             return Ok(out.made);
         }
         let topo = &world.topo;
-        let targets = bodies::targets(topo, &self.id, &args.target)?;
-        bodies::settle_into(topo, &mut out, &self.id, tool, args.combine, &targets)?;
+        let targets = bodies::targets(topo, id, &args.target)?;
+        bodies::settle_into(topo, &mut out, id, tool, args.combine, &targets)?;
         Ok(out.made)
     }
 
@@ -905,7 +888,7 @@ impl Operation for SweptLoft {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<SweptLoftArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = std::collections::BTreeMap::new();
         let n = args.sections.len();
@@ -921,14 +904,14 @@ impl Operation for SweptLoft {
     }
 
     fn summary(&self) -> String {
-        let names: Vec<&str> = self.args.sections.iter().map(|s| s.of.name()).collect();
-        if self.args.coil.is_some() {
-            return format!("{} coiled, {} turns", names.join(", "), self.args.turns);
+        let names: Vec<&str> = self.sections.iter().map(|s| s.of.name()).collect();
+        if self.coil.is_some() {
+            return format!("{} coiled, {} turns", names.join(", "), self.turns);
         }
-        match self.args.path() {
+        match self.path() {
             Some(path) => format!("{} along {}", names.join(", "), path.name()),
             None => {
-                let guides = self.args.guides().count();
+                let guides = self.guides().count();
                 let along = match guides {
                     0 => String::new(),
                     1 => ", 1 guide".to_owned(),

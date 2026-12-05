@@ -40,12 +40,13 @@ The operation crates (`ops/`): `sketch`, `sweep`, `features` (holes, threads), `
 
 ## Operations, builder, outputs
 
-An operation implements the `Operation` trait (`core/src/operation.rs`): an id, `Args`, an optional `EditState` (the tool in use while editing, not saved), and one of
+A step of a part's program is a `Step<Args>` (`core/src/operation.rs`): an id, and the arguments of an operation. An operation is its arguments type: it derives `Arguments` (what the fields refer to, the default dialog, and the check that what has to be picked is picked) and implements the `Operation` trait, which is
 
-- `make(&self, builder) -> Made`: for operations that only create things. `Made` lists what is made: bodies (by name), datums, profiles, annotations, looks, instances, joints, what to keep in the cache, and which bodies are removed. The builder puts it into the world. The operation changes nothing itself.
-- `apply(&self, builder)`: for operations that change the world in place.
+- `KIND`: what a part's file calls steps of this kind (`"Extrude"`); it stays when the type is renamed.
+- `make(&self, id, builder) -> Made`: what a step with these arguments makes. `Made` lists it: bodies (by name), datums, profiles, annotations, looks, instances, joints, what to keep in the cache, and which bodies are removed. The builder puts it into the world (`Made::put`). **An operation changes nothing itself**: `make` is a function of the arguments and of what it reads through the builder.
+- optionally `summary`, `visualize_edit` with an `EditState` (the tool in use while editing, not saved), and what the step depends on outside its part (`placed`, `files`).
 
-The `Builder` trait is what an operation sees: the world, the cache, the part's parameters, the other parts (`build(path)`), and the earlier steps. Reads go through the builder, which can note them in a `Trace` (what the step read and which bodies it wrote). Two implementations: the engine's (in `cad-part`), and `Standalone`, which applies operations to a lone world for tests.
+The `Builder` trait is what an operation sees: the world, the cache, the part's parameters, the other parts (`build(path)`), and the earlier steps — all to read. Reads go through the builder, which can note them in a `Trace` (what the step read). Its one way of changing the world is `put`, which takes what a step made. Two implementations: the engine's (in `cad-part`), and `Standalone`, which applies operations to a lone world for tests.
 
 **References** (`core/src/reference.rs`) point into the world by name, never by arena id, and are typed by what they must resolve to (`Reference<DatumPlane>` accepts a datum plane, a frame's plane or a planar face). Faces and edges are named after the operation that made them (`extrude2/side/e7`). Renaming a step follows through its references.
 

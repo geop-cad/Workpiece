@@ -7,13 +7,7 @@ use crate::Sheet;
 
 /// A drawing of the model: its sheet. The model is drawn as the steps
 /// before this one leave it; nothing of the model follows from it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Drawing {
-    /// The operation's id: what the drawing is called.
-    pub id: String,
-    /// The sheet.
-    pub args: Sheet,
-}
+pub type Drawing = workpiece_core::Step<Sheet>;
 
 /// A sheet refers to what is said of the model by name, and is edited
 /// on the sheet itself: it has no fields.
@@ -31,30 +25,18 @@ impl workpiece_core::Arguments for Sheet {
     }
 }
 
-impl Operation for Drawing {
-    type Args = Sheet;
+impl Operation for Sheet {
+    const KIND: &'static str = "Drawing";
     type EditState = workpiece_ops_sketch::SketchState;
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &Sheet {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut Sheet {
-        &mut self.args
-    }
-
-    fn make(&self, _: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        _id: &'a str,
+        _: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // Every view but a base view is of another, which has to be
         // there.
-        for view in &self.args.views {
+        for view in &self.views {
             use crate::sheet::ViewKind;
             let of = match &view.kind {
                 ViewKind::Base { .. } | ViewKind::Named { .. } => continue,
@@ -67,7 +49,7 @@ impl Operation for Drawing {
                 | ViewKind::Detail { of, .. } => of,
             };
             anyhow::ensure!(
-                self.args.view(of).is_some(),
+                self.view(of).is_some(),
                 "the view {:?} is of {of:?}, which the sheet has not",
                 view.id
             );
@@ -76,7 +58,7 @@ impl Operation for Drawing {
     }
 
     fn summary(&self) -> String {
-        let sheet = &self.args;
+        let sheet = self;
         let views = sheet.views.len();
         format!(
             "{}, {}, {views} view{}",
@@ -95,8 +77,8 @@ impl Operation for Drawing {
         context: &EditContext<'_>,
         state: &workpiece_ops_sketch::SketchState,
     ) -> EditVisualization<Edit<Sheet, workpiece_ops_sketch::SketchState>> {
-        let sketch = self.args.hand();
-        let sheet = self.args.clone();
+        let sketch = self.hand();
+        let sheet = self.clone();
         // (Nothing of the part's cache is the sheet's.)
         let none = workpiece_core::Cache::default();
         let context = EditContext {
@@ -107,6 +89,7 @@ impl Operation for Drawing {
             step: "",
         };
         sketch
+            .args
             .edit_on(
                 &context,
                 state,

@@ -6,6 +6,7 @@ use workpiece_core::math::Point3;
 use workpiece_core::world::Annotation;
 use workpiece_ops_drawing::lay::on_model::{OnModel, on_model};
 use workpiece_ops_features::{Hole, HoleArgs, HoleKind, HolePlace};
+use workpiece_ops_sketch::SketchArgs;
 use workpiece_ops_sweep::Extent;
 use workpiece_ops_testing::*;
 
@@ -19,7 +20,7 @@ fn drilled(
 ) -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
     block(&mut b, "block", ORIGIN, [40.0; 3])?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
     for (u, v) in at {
         let p = points.args.add_point(Point2::new(*u, *v));
@@ -40,7 +41,7 @@ fn drilled(
     }
     .apply(&mut b)?;
     if let Some([u0, v0, u1, v1]) = pocket {
-        let mut outline = Sketch::new("pocket_outline");
+        let mut outline = SketchArgs::new("pocket_outline");
         outline.args.plane = Some(Reference::new(Source::Topology(block_face("block", "top"))));
         let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
             .map(|(u, v)| outline.args.add_point(Point2::new(u, v)));
@@ -51,7 +52,7 @@ fn drilled(
         }
         outline.apply(&mut b)?;
         let mut pocket =
-            workpiece_ops_sweep::Extrude::of("pocket", Some("pocket_outline".into()), false);
+            workpiece_ops_sweep::ExtrudeArgs::of("pocket", Some("pocket_outline".into()), false);
         pocket.args.distance = Measure::new(4.0);
         pocket.args.combine = workpiece_shape::Combine::Cut;
         pocket.apply(&mut b)?;

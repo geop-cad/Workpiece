@@ -7,7 +7,8 @@ use workpiece_ops_drawing::Sheet;
 use workpiece_ops_drawing::lay::{Kept, Laid, Pen, Placing, Subject, lay_out};
 use workpiece_ops_drawing::sheet::{Centres, LineOf, SheetLine, SheetView, Side, Style, ViewKind};
 use workpiece_ops_features::{Hole, HoleArgs};
-use workpiece_ops_sketch::{Shape, Sketch};
+use workpiece_ops_sketch::Shape;
+use workpiece_ops_sketch::SketchArgs;
 use workpiece_ops_testing::*;
 
 /// A block 4 × 4 × 2 with a hole through at (1, 1), a datum plane
@@ -15,7 +16,7 @@ use workpiece_ops_testing::*;
 fn drilled_block() -> anyhow::Result<Standalone> {
     let mut b = Standalone::new();
     base(&mut b)?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(xy());
     let p = points.args.add_point(Point2::new(1.0, 1.0));
     points.args.add(Shape::Point(p));
@@ -393,12 +394,12 @@ fn a_section_has_the_centre_lines_of_the_bores_it_cuts_and_none_of_those_it_miss
     // lies in the material behind.
     let mut b = Standalone::new();
     base(&mut b)?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(xy());
     let p = points.args.add_point(Point2::new(1.0, 1.0));
     points.args.add(Shape::Point(p));
     points.apply(&mut b)?;
-    let mut other = Sketch::new("other");
+    let mut other = SketchArgs::new("other");
     other.args.plane = Some(xy());
     let p = other.args.add_point(Point2::new(-1.0, -1.0));
     other.args.add(Shape::Point(p));

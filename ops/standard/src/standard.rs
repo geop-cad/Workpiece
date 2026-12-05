@@ -123,8 +123,9 @@ const PINS: [(&str, f64, f64, f64); 8] = [
     ("16", 16.0, 30.0, 100.0),
 ];
 
-/// The bearings: each one's name, bore, outside diameter and width.
-const BEARINGS: [(&str, f64, f64, f64); 8] = [
+/// The bearings: each one's name, bore, outside diameter and width
+/// (ISO 15: the 60, 62 and the thin-section 618 series).
+const BEARINGS: [(&str, f64, f64, f64); 15] = [
     ("608", 8.0, 22.0, 7.0),
     ("6000", 10.0, 26.0, 8.0),
     ("6001", 12.0, 28.0, 8.0),
@@ -133,6 +134,13 @@ const BEARINGS: [(&str, f64, f64, f64); 8] = [
     ("6202", 15.0, 35.0, 11.0),
     ("6204", 20.0, 47.0, 14.0),
     ("6205", 25.0, 52.0, 15.0),
+    ("61804", 20.0, 32.0, 7.0),
+    ("61805", 25.0, 37.0, 7.0),
+    ("61806", 30.0, 42.0, 7.0),
+    ("61807", 35.0, 47.0, 7.0),
+    ("61808", 40.0, 52.0, 7.0),
+    ("61809", 45.0, 58.0, 7.0),
+    ("61810", 50.0, 65.0, 7.0),
 ];
 
 impl StandardKind {
@@ -559,16 +567,16 @@ impl Default for StandardPartArgs {
     }
 }
 
-impl StandardPart {
+impl StandardPartArgs {
     /// A standard part called `id` as the tool starts one: an M6 × 20
     /// hexagon head screw at its seat, what it goes onto still to pick.
-    pub fn new(id: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<String>) -> StandardPart {
         let args = StandardPartArgs::default();
         let hold = Hold {
             fixed: false,
             mates: vec![seat_mate(args.kind)],
         };
-        Self {
+        StandardPart {
             id: id.into(),
             args: StandardPartArgs { hold, ..args },
         }
@@ -579,40 +587,22 @@ impl StandardPart {
 /// pin, a bearing, by its size — as a part of its own named after the
 /// operation's id: dragged, fixed or held by its mates like any part
 /// that is placed. Its numbers are millimetres.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct StandardPart {
-    /// The operation's id; also the name of what it places.
-    pub id: String,
-    /// Which part it is, and how it is held.
-    pub args: StandardPartArgs,
-}
+pub type StandardPart = workpiece_core::Step<StandardPartArgs>;
 
-impl Operation for StandardPart {
-    type Args = StandardPartArgs;
+impl Operation for StandardPartArgs {
+    const KIND: &'static str = "StandardPart";
     type EditState = Filter;
 
     fn settles(&self) -> bool {
         true
     }
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &StandardPartArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut StandardPartArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         if args.kind.long() {
             anyhow::ensure!(
                 lengths(&args.size).contains(&args.length),
@@ -632,7 +622,7 @@ impl Operation for StandardPart {
             sectioned: args.kind.sectioned(),
             ..workpiece_core::World::new()
         };
-        for (solid, name) in bodies(&self.id, args.kind, &args.size, args.length)? {
+        for (solid, name) in bodies(id, args.kind, &args.size, args.length)? {
             workpiece_boolean::write(&mut world.topo, &solid, &name)?;
         }
         // Where it sits, as a frame of its own: what its first mate
@@ -647,7 +637,7 @@ impl Operation for StandardPart {
         workpiece_ops_instances::placing::place(
             &mut made,
             builder,
-            &self.id,
+            id,
             std::sync::Arc::new(world),
             &args.hold,
         )?;
@@ -667,10 +657,10 @@ impl Operation for StandardPart {
             .into_iter()
             .map(|field| field.map(Edit::state))
             .collect();
-        all.push(catalogue_field(&self.args, filter).map(Edit::args));
-        let seat = seat_mate(self.args.kind);
-        for field in placing::hold_fields(&self.args.hold, context.step, Some(&seat)) {
-            let args = self.args.clone();
+        all.push(catalogue_field(self, filter).map(Edit::args));
+        let seat = seat_mate(self.kind);
+        for field in placing::hold_fields(&self.hold, context.step, Some(&seat)) {
+            let args = self.clone();
             all.push(field.map(move |hold| {
                 Edit::args(StandardPartArgs {
                     hold,
@@ -678,13 +668,13 @@ impl Operation for StandardPart {
                 })
             }));
         }
-        let (pose, gizmo) = placing::placement(&self.id, context, &self.args.hold);
+        let (pose, gizmo) = placing::placement(context.step, context, &self.hold);
         all.extend(pose);
         EditVisualization::new(workpiece_core::widgets::VBox::new(all), gizmo)
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let held = a.hold.said();
         if a.kind.long() {
             format!("{} {} × {}{held}", a.kind.label(), a.size, a.length)

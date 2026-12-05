@@ -20,7 +20,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'n',
         hint: "Place a screw, nut, washer, pin or bearing out of the standards: search the catalogue or filter it by kind and size, then point at what it goes onto: it sits there by its seat (a screw by the ring under its head). More mates hold it further",
         small: false,
-        make: |cx| StandardPart::new((cx.fresh_id)("standard")).into(),
+        make: |cx| StandardPartArgs::new((cx.fresh_id)("standard")).into(),
     });
     r.icon("standard", include_str!("../icons/standard.svg"));
 }

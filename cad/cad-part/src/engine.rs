@@ -489,7 +489,12 @@ impl Run {
         // `key_of` has it: its last step's, with where what it places
         // is.)
         let whole = hash((last, settled(&part, &part.cache)));
-        if let Some(pool) = self.inner.pool.as_ref().filter(|_| self.mine != Some(whole)) {
+        if let Some(pool) = self
+            .inner
+            .pool
+            .as_ref()
+            .filter(|_| self.mine != Some(whole))
+        {
             let inner = &self.inner;
             pool.help_until(&|| !lock(&inner.memo).running.contains(&whole));
         }
@@ -620,7 +625,7 @@ impl Run {
                     result = Err(e.context(format!("operation {:?}", op.id())));
                     break;
                 }
-                // The bodies it wrote: as the world noted, and as it said.
+                // The bodies it wrote: as the world noted.
                 // What it read: of the bodies, what the world saw it
                 // look at; of the rest, what it refers to.
                 let looked = self.world.topo.watched();
@@ -630,9 +635,8 @@ impl Run {
                         self.trace.note(workpiece_core::Read::Source(source));
                     }
                 }
-                let (reads, said) = self.trace.take();
-                let mut wrote = self.world.topo.take_written();
-                wrote.extend(said);
+                let reads = self.trace.take();
+                let wrote = self.world.topo.take_written();
                 let solved: Vec<(String, Vec<f64>)> = self
                     .cache
                     .of(op.id())
@@ -715,17 +719,12 @@ impl Builder for Run {
         &self.world
     }
 
-    fn world_mut(&mut self) -> &mut World {
-        self.trace.note(workpiece_core::Read::Everything);
-        &mut self.world
+    fn put(&mut self, made: workpiece_core::Made<'_>) -> anyhow::Result<()> {
+        made.put(&mut self.world, &mut self.cache)
     }
 
     fn peek(&self) -> &World {
         &self.world
-    }
-
-    fn peek_mut(&mut self) -> &mut World {
-        &mut self.world
     }
 
     fn trace(&self) -> Option<&workpiece_core::Trace> {
@@ -734,10 +733,6 @@ impl Builder for Run {
 
     fn cache(&self) -> &Cache {
         &self.cache
-    }
-
-    fn cache_mut(&mut self) -> &mut Cache {
-        &mut self.cache
     }
 
     fn parameters(&self) -> &Parameters {
@@ -853,6 +848,7 @@ mod tests {
     use workpiece_core::world::ORIGIN;
     use workpiece_core::{Measure, Pose, Reference};
     use workpiece_ops_instances::{AddPart, AddPartArgs};
+    use workpiece_ops_sweep::ExtrudeArgs;
 
     /// A cube `id` of `size` around the origin: its sketch and the
     /// extrusion of it.
@@ -1029,7 +1025,7 @@ mod tests {
         let engine = Engine::inline();
         let (program, wall, at, one) = drilled_block(&engine)?;
         let volume = |points: &[[f64; 2]]| -> anyhow::Result<f64> {
-            let mut sketch = workpiece_ops_sketch::Sketch::new("spots");
+            let mut sketch = workpiece_ops_sketch::SketchArgs::new("spots");
             sketch.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
             for p in points {
                 let p = sketch.args.add_point(Point2::from_array(*p));
@@ -1102,18 +1098,18 @@ mod tests {
         use workpiece_core::math::{Axis, Point2};
         use workpiece_core::{Source, world::topo::BodyId};
         use workpiece_ops_bodies::{Along, Pattern, PatternArgs};
-        use workpiece_ops_sweep::{Extent, Extrude};
+        use workpiece_ops_sweep::Extent;
         // A block 4 across around the origin, and a slot 1 wide cut
         // through it from x = 1 to x = 3: half of the slot's outline is
         // past the block, so only 1 × 1 × 4 is cut.
-        let mut sketch = workpiece_ops_sketch::Sketch::new("s");
+        let mut sketch = workpiece_ops_sketch::SketchArgs::new("s");
         sketch.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
         let corners = [[1.0, -0.5], [3.0, -0.5], [3.0, 0.5], [1.0, 0.5]]
             .map(|p| sketch.args.add_point(Point2::from_array(p)));
         for k in 0..4 {
             sketch.args.add_line(corners[k], corners[(k + 1) % 4]);
         }
-        let mut slot = Extrude::of("slot", Some("s".into()), false);
+        let mut slot = ExtrudeArgs::of("slot", Some("s".into()), false);
         slot.args.combine = serde_json::from_str("\"Cut\"")?;
         slot.args.extent = Extent::ThroughBoth;
         // Again 2 to the left: all of its outline is in the block
@@ -1170,7 +1166,7 @@ mod tests {
         r: [f64; 4],
     ) -> AnyOperation {
         use workpiece_core::math::Point2;
-        let mut sketch = workpiece_ops_sketch::Sketch::new(id);
+        let mut sketch = workpiece_ops_sketch::SketchArgs::new(id);
         sketch.args.plane = Some(plane);
         let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]
             .map(|p| sketch.args.add_point(Point2::from_array(p)));
@@ -1182,7 +1178,7 @@ mod tests {
 
     /// An extrusion of the sketch `of`, `by` far, cutting or joining.
     fn extruded(id: &str, of: &str, by: f64, cut: bool) -> AnyOperation {
-        let mut extrude = workpiece_ops_sweep::Extrude::of(id, Some(of.into()), false);
+        let mut extrude = workpiece_ops_sweep::ExtrudeArgs::of(id, Some(of.into()), false);
         extrude.args.distance = Measure::new(by);
         extrude.args.combine = serde_json::from_str(if cut { "\"Cut\"" } else { "\"Join\"" })
             .expect("a way to combine");

@@ -24,44 +24,26 @@ pub struct ImportStepArgs {
 /// are named after their body. Lengths are in millimetres, whatever
 /// unit the file uses. A file with a solid that cannot be read is
 /// refused, with the reason.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ImportStep {
-    /// The operation's id; also the name of the first body.
-    pub id: String,
-    /// The file.
-    pub args: ImportStepArgs,
-}
+pub type ImportStep = workpiece_core::Step<ImportStepArgs>;
 
-impl Operation for ImportStep {
-    type Args = ImportStepArgs;
+impl Operation for ImportStepArgs {
+    const KIND: &'static str = "ImportStep";
     type EditState = ();
 
     fn files(&self) -> Vec<&str> {
-        vec![&self.args.path]
+        vec![&self.path]
     }
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ImportStepArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ImportStepArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing of the world is read or changed here: the bodies the
         // file holds are written by the builder.)
         let _ = builder;
         let mut out = workpiece_boolean::Out::default();
-        let path = self.args.path.trim();
+        let path = self.path.trim();
         anyhow::ensure!(
             !path.is_empty(),
             "enter the path of a STEP, IGES, STL or 3MF file"
@@ -70,7 +52,7 @@ impl Operation for ImportStep {
         // An IGES file: its trimmed surfaces, sewn.
         if crate::is_iges(path) {
             let found =
-                crate::import_iges(&bytes, &self.id).with_context(|| format!("reading {path}"))?;
+                crate::import_iges(&bytes, id).with_context(|| format!("reading {path}"))?;
             if let Some(why) = found.refused.first() {
                 anyhow::bail!(
                     "{path}: {} of its faces cannot be read: {why}",
@@ -79,8 +61,8 @@ impl Operation for ImportStep {
             }
             for (k, (body, closed)) in found.bodies.iter().enumerate() {
                 let name = match k {
-                    0 => self.id.clone(),
-                    k => format!("{}/body{}", self.id, k + 1),
+                    0 => id.to_owned(),
+                    k => format!("{}/body{}", id, k + 1),
                 };
                 if *closed {
                     out.write(body, &name);
@@ -92,12 +74,12 @@ impl Operation for ImportStep {
         }
         // A mesh: the solid its triangles bound.
         if crate::is_mesh(path) {
-            let solids = crate::import_mesh(&bytes, path, &self.id)
-                .with_context(|| format!("reading {path}"))?;
+            let solids =
+                crate::import_mesh(&bytes, path, id).with_context(|| format!("reading {path}"))?;
             for (k, solid) in solids.iter().enumerate() {
                 let name = match k {
-                    0 => self.id.clone(),
-                    k => format!("{}/body{}", self.id, k + 1),
+                    0 => id.to_owned(),
+                    k => format!("{}/body{}", id, k + 1),
                 };
                 out.write(solid, &name);
             }
@@ -113,9 +95,9 @@ impl Operation for ImportStep {
         anyhow::ensure!(!found.bodies.is_empty(), "{path} has no solids");
         for (k, body) in found.bodies.iter().enumerate() {
             let name = if k == 0 {
-                self.id.clone()
+                id.to_owned()
             } else {
-                format!("{}/body{}", self.id, k + 1)
+                format!("{}/body{}", id, k + 1)
             };
             out.write(&body.solid, &name);
         }
@@ -124,7 +106,7 @@ impl Operation for ImportStep {
 
     fn summary(&self) -> String {
         let op = self;
-        let file = std::path::Path::new(&op.args.path).file_name();
+        let file = std::path::Path::new(&op.path).file_name();
         file.map_or_else(
             || "(no file)".to_owned(),
             |f| f.to_string_lossy().into_owned(),

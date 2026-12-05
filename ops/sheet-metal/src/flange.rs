@@ -51,13 +51,7 @@ impl Default for FlangeArgs {
 
 /// Bends a flange up along an edge of a plate: the body runs on from
 /// its end around a bend and into a flat flange, as thick as the sheet.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Flange {
-    /// The operation's id.
-    pub id: String,
-    /// The edge and the sizes.
-    pub args: FlangeArgs,
-}
+pub type Flange = workpiece_core::Step<FlangeArgs>;
 
 /// How long the flat sheet is that a bend of inside `radius` through
 /// `angle` (radians) and a flange `length` long are made of: the
@@ -193,31 +187,19 @@ pub fn flanged(
         .solid)
 }
 
-impl Operation for Flange {
-    type Args = FlangeArgs;
+impl Operation for FlangeArgs {
+    const KIND: &'static str = "Flange";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &FlangeArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut FlangeArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let picked = args
             .edge
             .as_ref()
@@ -238,7 +220,7 @@ impl Operation for Flange {
             let Some(edge) = found else {
                 continue;
             };
-            let made = flanged(&solid, edge, sizes, args.flip, &self.id)
+            let made = flanged(&solid, edge, sizes, args.flip, id)
                 .with_context(|| format!("bending a flange on {name}"))?;
             out.remove(topo, body);
             out.write(&made, &name);
@@ -248,7 +230,7 @@ impl Operation for Flange {
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         // (Flat, as mild steel bends in air.)
         let flat = flat_length(
             a.radius.value,
@@ -522,39 +504,21 @@ impl Default for UnfoldArgs {
 /// plane of the picked face; and the centre line of each bend on it, a
 /// datum axis `{id}/bend1`, … (what a drawing of the flat pattern draws
 /// as its bend lines). The bent body stays as it is.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Unfold {
-    /// The operation's id; also the flat body's name.
-    pub id: String,
-    /// The face and the sheet.
-    pub args: UnfoldArgs,
-}
+pub type Unfold = workpiece_core::Step<UnfoldArgs>;
 
-impl Operation for Unfold {
-    type Args = UnfoldArgs;
+impl Operation for UnfoldArgs {
+    const KIND: &'static str = "Unfold";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &UnfoldArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut UnfoldArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let picked = args
             .face
             .as_ref()
@@ -575,15 +539,15 @@ impl Operation for Unfold {
             let Some(face) = found else {
                 continue;
             };
-            let (flat, bends) = unfolded(&solid, face, thickness, k, &self.id)
+            let (flat, bends) = unfolded(&solid, face, thickness, k, id)
                 .with_context(|| format!("laying {name} out flat"))?;
-            out.write(&flat, &self.id);
+            out.write(&flat, id);
             for (n, bend) in bends.iter().enumerate() {
                 let [from, to] = bend.line;
                 let axis = workpiece_core::world::DatumAxis::new(from, to - from)?;
                 out.made
                     .datums
-                    .push((format!("{}/bend{}", self.id, n + 1), axis.into()));
+                    .push((format!("{}/bend{}", id, n + 1), axis.into()));
             }
             return Ok(out.made);
         }
@@ -591,6 +555,6 @@ impl Operation for Unfold {
     }
 
     fn summary(&self) -> String {
-        format!("{} thick, K {}", self.args.thickness, self.args.k)
+        format!("{} thick, K {}", self.thickness, self.k)
     }
 }

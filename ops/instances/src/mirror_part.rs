@@ -33,46 +33,28 @@ pub struct MirrorPartArgs {
 /// Places the mirror image of a placed part: an instance named after
 /// the operation's id whose bodies are the part's, mirrored, on the
 /// other side of the plane. It is fastened to the part it mirrors.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct MirrorPart {
-    /// The operation's id; also the new instance's name.
-    pub id: String,
-    /// What is mirrored, and in what.
-    pub args: MirrorPartArgs,
-}
+pub type MirrorPart = workpiece_core::Step<MirrorPartArgs>;
 
-impl Operation for MirrorPart {
-    type Args = MirrorPartArgs;
+impl Operation for MirrorPartArgs {
+    const KIND: &'static str = "MirrorPart";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MirrorPartArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MirrorPartArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        let args = &self.args;
+        let args = self;
         let of = args.of.as_ref().context("pick the part to mirror")?;
         let plane = args.plane.as_ref().context("pick the plane to mirror in")?;
         let plane = builder.resolve(plane)?;
         anyhow::ensure!(
-            !builder.peek().instances.contains_key(&self.id),
+            !builder.peek().instances.contains_key(id),
             "instance {:?} exists",
-            self.id
+            id
         );
         let first = builder
             .placed(of)
@@ -112,17 +94,17 @@ impl Operation for MirrorPart {
             world: Arc::new(image),
             fixed: false,
         };
-        out.made.instances.push((self.id.clone(), Some(mirrored)));
+        out.made.instances.push((id.to_owned(), Some(mirrored)));
         // Fastened to the part it mirrors: it goes where that goes.
         out.made.joints.push(Joint {
-            name: self.id.clone(),
+            name: id.to_owned(),
             kind: JointKind::Fastened,
             a: Connector {
                 instance: Some(of.clone()),
                 frame: first.pose.inverse() * pose,
             },
             b: Connector {
-                instance: Some(self.id.clone()),
+                instance: Some(id.to_owned()),
                 frame: Pose::IDENTITY,
             },
             limits: Limits::default(),
@@ -131,7 +113,7 @@ impl Operation for MirrorPart {
     }
 
     fn summary(&self) -> String {
-        format!("of {}", self.args.of.as_deref().unwrap_or("nothing yet"))
+        format!("of {}", self.of.as_deref().unwrap_or("nothing yet"))
     }
 }
 

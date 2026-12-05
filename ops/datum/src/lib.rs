@@ -310,7 +310,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'P',
         hint: "A datum plane, from what is selected or picked next",
         small: false,
-        make: |cx| AddPlane::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddPlaneArgs::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -320,7 +322,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'P',
         hint: "A datum plane, from what is selected or picked next",
         small: true,
-        make: |cx| AddPlane::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddPlaneArgs::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Sheet metal",
@@ -330,7 +334,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'P',
         hint: "A datum plane, from what is selected or picked next",
         small: true,
-        make: |cx| AddPlane::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddPlaneArgs::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into()
+        },
     });
     r.kind::<AddAxis>("axis");
     r.tool(Tool {
@@ -341,7 +347,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'A',
         hint: "A datum axis, from what is selected or picked next",
         small: true,
-        make: |cx| AddAxis::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddAxisArgs::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -351,7 +359,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'A',
         hint: "A datum axis, from what is selected or picked next",
         small: true,
-        make: |cx| AddAxis::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddAxisArgs::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Sheet metal",
@@ -361,7 +371,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'A',
         hint: "A datum axis, from what is selected or picked next",
         small: true,
-        make: |cx| AddAxis::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddAxisArgs::from_selection((cx.fresh_id)("axis"), cx.world, cx.selection).into()
+        },
     });
     r.kind::<AddFrame>("frame");
     r.tool(Tool {
@@ -372,7 +384,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'F',
         hint: "A datum frame, from what is selected or picked next",
         small: true,
-        make: |cx| AddFrame::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddFrameArgs::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Surfacing",
@@ -382,7 +396,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'F',
         hint: "A datum frame, from what is selected or picked next",
         small: true,
-        make: |cx| AddFrame::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddFrameArgs::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into()
+        },
     });
     r.tool(Tool {
         tab: "Sheet metal",
@@ -392,7 +408,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
         key: 'F',
         hint: "A datum frame, from what is selected or picked next",
         small: true,
-        make: |cx| AddFrame::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into(),
+        make: |cx| {
+            AddFrameArgs::from_selection((cx.fresh_id)("frame"), cx.world, cx.selection).into()
+        },
     });
     r.icon("axis", include_str!("../icons/axis.svg"));
     r.icon("frame", include_str!("../icons/frame.svg"));

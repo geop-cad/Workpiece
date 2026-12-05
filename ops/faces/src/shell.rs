@@ -13,7 +13,7 @@ use workpiece_core::{Builder, Measure, Operation};
 pub struct ShellArgs {
     /// The faces the body is open at; a body, picked itself, is
     /// hollowed with no opening.
-    #[arg(label = "Open at", required)]
+    #[arg(label = "Open at", required = "pick the faces to open the body at")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::FaceOrBody>>,
     /// How thick the wall is.
     pub thickness: Measure,
@@ -30,39 +30,20 @@ impl Default for ShellArgs {
 
 /// Hollows bodies: of each, what is within the thickness of its faces
 /// stays as its wall, but for the faces picked, where it is left open.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Shell {
-    /// The operation's id.
-    pub id: String,
-    /// Where it opens, and how thick the wall is.
-    pub args: ShellArgs,
-}
+pub type Shell = workpiece_core::Step<ShellArgs>;
 
-impl Operation for Shell {
-    type Args = ShellArgs;
+impl Operation for ShellArgs {
+    const KIND: &'static str = "Shell";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &ShellArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut ShellArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let thickness = (*builder).measure(&args.thickness, "the wall's thickness")?;
         ensure!(thickness > 0.0, "a wall has some thickness");
-        ensure!(!args.faces.is_empty(), "pick the faces to open the body at");
         let picked: Vec<&str> = args.faces.iter().map(|r| r.name()).collect();
         // (Nothing is changed here: the bodies it makes of those it reads
         // are written by the builder.)
@@ -90,7 +71,7 @@ impl Operation for Shell {
             let stays = (0..solid.faces.len()).find(|f| !open.contains(f));
             if let (true, Some(face)) = (out.annotations.is_empty(), stays) {
                 out.annotations.push(workpiece_shape::on::held(
-                    &self.id,
+                    id,
                     "thickness",
                     (&solid, face),
                     (-thickness, None),
@@ -109,10 +90,10 @@ impl Operation for Shell {
     }
 
     fn summary(&self) -> String {
-        let n = self.args.faces.len();
+        let n = self.faces.len();
         format!(
             "wall {} thick, open at {n} {}",
-            self.args.thickness,
+            self.thickness,
             if n == 1 { "pick" } else { "picks" }
         )
     }

@@ -3218,7 +3218,7 @@ impl Model {
         };
         let step = step.clone();
         let id = self.workspace.part(&part)?.fresh_id("sketch");
-        let sketch = workpiece_ops_sketch::Sketch::from_selection(
+        let sketch = workpiece_ops_sketch::SketchArgs::from_selection(
             &*id,
             &self.viewport.shown.before,
             &[plane],

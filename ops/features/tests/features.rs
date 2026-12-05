@@ -1,6 +1,8 @@
 //! What the operations of this crate make.
 
-use workpiece_ops_sweep::{Extent, Extrude};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::Extent;
+use workpiece_ops_sweep::ExtrudeArgs;
 use workpiece_ops_testing::*;
 use workpiece_shape::Combine;
 
@@ -12,7 +14,7 @@ fn holes_are_drilled_at_the_points_of_a_sketch() -> anyhow::Result<()> {
     let drilled = |set: &dyn Fn(&mut HoleArgs)| -> anyhow::Result<f64> {
         let mut b = Standalone::new();
         base(&mut b)?;
-        let mut points = Sketch::new("points");
+        let mut points = SketchArgs::new("points");
         points.args.plane = Some(xy());
         for at in [[1.0, 1.0], [-1.0, -1.0]] {
             let p = points.args.add_point(Point2::from_array(at));
@@ -266,7 +268,7 @@ fn threads_are_cut_into_rods_and_holes() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "circle", xy(), None, &[([0.0, 0.0], 0.5)])?;
-    let mut hole = Extrude::of("hole", Some("circle".into()), false);
+    let mut hole = ExtrudeArgs::of("hole", Some("circle".into()), false);
     hole.args.extent = Extent::Symmetric;
     hole.args.distance = Measure::new(4.0);
     hole.args.combine = Combine::Cut;
@@ -427,7 +429,7 @@ fn holes_take_their_sizes_from_the_standards_and_are_chamfered() -> anyhow::Resu
     let drilled = |set: &dyn Fn(&mut HoleArgs)| -> anyhow::Result<(f64, Standalone)> {
         let mut b = Standalone::new();
         block(&mut b, "block", ORIGIN, [40.0; 3])?;
-        let mut points = Sketch::new("points");
+        let mut points = SketchArgs::new("points");
         points.args.plane = Some(xy());
         let p = points.args.add_point(Point2::new(0.0, 0.0));
         points.args.add(Shape::Point(p));
@@ -519,7 +521,7 @@ fn a_counterbore_says_its_head() -> anyhow::Result<()> {
     use workpiece_ops_features::{Hole, HoleArgs, HoleKind};
     let mut b = Standalone::new();
     base(&mut b)?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(xy());
     let p = points.args.add_point(Point2::from_array([1.0, 1.0]));
     points.args.add(Shape::Point(p));
@@ -567,7 +569,7 @@ fn holes_end_up_to_a_face_or_a_datum_plane() -> anyhow::Result<()> {
             },
         }
         .apply(&mut b)?;
-        let mut points = Sketch::new("points");
+        let mut points = SketchArgs::new("points");
         points.args.plane = Some(xy());
         let p = points.args.add_point(Point2::new(0.0, 0.0));
         points.args.add(Shape::Point(p));

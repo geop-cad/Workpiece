@@ -101,13 +101,7 @@ impl Default for GeometricToleranceArgs {
 }
 
 /// Says how true a face has to be.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct GeometricTolerance {
-    /// The operation's id.
-    pub id: String,
-    /// The face and its tolerance.
-    pub args: GeometricToleranceArgs,
-}
+pub type GeometricTolerance = workpiece_core::Step<GeometricToleranceArgs>;
 
 impl GeometricToleranceArgs {
     /// The letters of its datums.
@@ -120,28 +114,16 @@ impl GeometricToleranceArgs {
     }
 }
 
-impl Operation for GeometricTolerance {
-    type Args = GeometricToleranceArgs;
+impl Operation for GeometricToleranceArgs {
+    const KIND: &'static str = "GeometricTolerance";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &GeometricToleranceArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut GeometricToleranceArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let value = (*builder).measure(&args.value, "the tolerance")?;
         anyhow::ensure!(value > 0.0, "a tolerance is more than nothing");
         let of = args.characteristic.0;
@@ -193,7 +175,7 @@ impl Operation for GeometricTolerance {
             },
         };
         Ok(workpiece_core::Made {
-            annotations: vec![(self.id.clone(), note)],
+            annotations: vec![(id.to_owned(), note)],
             ..Default::default()
         })
     }
@@ -203,21 +185,19 @@ impl Operation for GeometricTolerance {
         context: &workpiece_core::EditContext<'_>,
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<GeometricToleranceArgs, ()>> {
-        let about = self.args.feature.as_ref().and_then(|feature| {
+        let about = self.feature.as_ref().and_then(|feature| {
             let (solid, face) =
                 workpiece_shape::on::face(&context.world.topo, feature.name()).ok()?;
             Some(workpiece_shape::on::middle(&solid, face).0)
         });
-        crate::placed(&self.args, context, about, |args, at| {
-            GeometricToleranceArgs {
-                at: Some(at),
-                ..args.clone()
-            }
+        crate::placed(self, context, about, |args, at| GeometricToleranceArgs {
+            at: Some(at),
+            ..args.clone()
         })
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let zone = if a.diametral { "⌀" } else { "" };
         let from = a.letters().join(" ");
         let of = a.characteristic.0;

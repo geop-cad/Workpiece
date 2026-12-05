@@ -1165,7 +1165,7 @@ pub fn place(
         }
     };
     // Where it shows while it is missing: clear of what stands there.
-    let id = placed.view.id.clone();
+    let id = placed.view.id.to_owned();
     let laid = lay_out(sheet, subject, kept, Some(Some(&id)));
     let at = laid
         .notes

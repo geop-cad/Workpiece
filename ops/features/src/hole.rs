@@ -932,13 +932,7 @@ fn face_middle(world: &World, face: Option<&Reference<DatumPlane>>) -> Option<Po
 }
 
 /// Drills holes at the points of a sketch.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Hole {
-    /// The operation's id.
-    pub id: String,
-    /// Where the holes are and what they are like.
-    pub args: HoleArgs,
-}
+pub type Hole = workpiece_core::Step<HoleArgs>;
 
 /// The solid that turning the outline `corners` — each how far from the
 /// axis, and how far along it — about the axis from `origin` along
@@ -1327,31 +1321,19 @@ impl HoleArgs {
     }
 }
 
-impl Operation for Hole {
-    type Args = HoleArgs;
+impl Operation for HoleArgs {
+    const KIND: &'static str = "Hole";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &HoleArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut HoleArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let measure = |m: &Measure, what: &str| (*builder).measure(m, what);
         let sized = args.sized(builder)?;
         sized
@@ -1400,7 +1382,7 @@ impl Operation for Hole {
         let direction = out_of * if args.flip { 1.0 } else { -1.0 };
         let topo = &world.topo;
         // The bodies drilled, as each hole leaves them for the next.
-        let targets = bodies::targets(topo, &self.id, &args.target)?;
+        let targets = bodies::targets(topo, id, &args.target)?;
         anyhow::ensure!(!targets.is_empty(), "there is no solid body to work on");
         let mut drilled = Vec::new();
         for (body, name) in &targets {
@@ -1512,9 +1494,9 @@ impl Operation for Hole {
                 exit,
             };
             let id = if k == 0 {
-                self.id.clone()
+                id.to_owned()
             } else {
-                format!("{}/h{k}", self.id)
+                format!("{}/h{k}", id)
             };
             let (outline, side) = shape.walled()?;
             if k == 0 {
@@ -1682,7 +1664,7 @@ impl Operation for Hole {
             }
             let radius = bore.max(diameter) / 2.0;
             out.made.annotations.push((
-                format!("{}/callout", self.id),
+                format!("{}/callout", id),
                 Annotation {
                     at: *place + direction.any_orthonormal_vector() * (radius * 3.0),
                     sketch: None,
@@ -1707,7 +1689,7 @@ impl Operation for Hole {
         (): &(),
     ) -> workpiece_core::EditVisualization<workpiece_core::Edit<HoleArgs, ()>> {
         use workpiece_core::handles::{AngularHandle, Handle, LinearHandle};
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles: std::collections::BTreeMap<String, Handle<HoleArgs>> =
             std::collections::BTreeMap::new();
@@ -1830,7 +1812,7 @@ impl Operation for Hole {
     }
 
     fn summary(&self) -> String {
-        let a = &self.args;
+        let a = self;
         let size = match (a.standard().ok().flatten(), a.kind) {
             (Some(size), HoleKind::Tapped) => size.designation(a.standard_pitch(size)),
             (Some(size), HoleKind::Simple) => format!("for {}", size.name),

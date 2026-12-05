@@ -293,6 +293,8 @@ mod variant_tests {
     use workpiece_core::world::ORIGIN;
     use workpiece_core::{Measure, Reference};
     use workpiece_ops_instances::{AddPart, AddPartArgs};
+    use workpiece_ops_sketch::SketchArgs;
+    use workpiece_ops_sweep::ExtrudeArgs;
 
     /// A box `body` around the origin, as wide (along x) as the
     /// parameter `width` says, as deep as `depth` and 1 high: a rectangle
@@ -300,9 +302,9 @@ mod variant_tests {
     /// dimensioned by those formulas, and extruded half each way.
     fn block_steps() -> Vec<AnyOperation> {
         use workpiece_core::math::{Axis, Point2};
-        use workpiece_ops_sketch::{Kind, Sketch, SketchAxis};
-        use workpiece_ops_sweep::{Extent, Extrude};
-        let mut sketch = Sketch::new("body-sketch");
+        use workpiece_ops_sketch::{Kind, SketchAxis};
+        use workpiece_ops_sweep::Extent;
+        let mut sketch = SketchArgs::new("body-sketch");
         sketch.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
         let a = &mut sketch.args;
         let [u, v] =
@@ -338,7 +340,7 @@ mod variant_tests {
             let d = a.dimension(kind, value, Point2::ZERO);
             a.dimension_mut(d).expect("a dimension").formula = Some(formula.into());
         }
-        let mut extrude = Extrude::of("body", Some("body-sketch".into()), false);
+        let mut extrude = ExtrudeArgs::of("body", Some("body-sketch".into()), false);
         extrude.args.extent = Extent::Symmetric;
         extrude.args.distance = Measure::new(1.0);
         extrude.args.combine = workpiece_ops_testing::Combine::NewBody;

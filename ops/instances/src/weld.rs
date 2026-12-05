@@ -14,7 +14,7 @@ use workpiece_shape::swept::{Outline, circle, steady, swept};
 pub struct WeldArgs {
     /// The edges the bead runs along: of the placed parts, where they
     /// meet.
-    #[arg(label = "Along", required)]
+    #[arg(label = "Along", required = "pick the edges to weld along")]
     pub edges: Vec<workpiece_core::Reference<workpiece_core::world::topo::EdgeId>>,
     /// The bead's size: how far it reaches from the edge.
     pub size: Measure,
@@ -33,13 +33,7 @@ impl Default for WeldArgs {
 /// bead's size about each edge, less what the parts take up — in the
 /// corner between two plates, a quarter round filling it. The beads are
 /// bodies of the assembly, named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Weld {
-    /// The operation's id; also the bead's name.
-    pub id: String,
-    /// The edges, and the bead's size.
-    pub args: WeldArgs,
-}
+pub type Weld = workpiece_core::Step<WeldArgs>;
 
 /// The edge `source` names, as a curve where `pose` (and the parts it
 /// is placed in) put it.
@@ -90,41 +84,28 @@ fn placed_solids(world: &World, pose: Pose, own: bool, out: &mut Vec<Solid>) -> 
     Ok(())
 }
 
-impl Operation for Weld {
-    type Args = WeldArgs;
+impl Operation for WeldArgs {
+    const KIND: &'static str = "Weld";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &WeldArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut WeldArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        anyhow::ensure!(!self.args.edges.is_empty(), "pick the edges to weld along");
-        let size = (*builder).measure(&self.args.size, "the bead's size")?;
+        let size = (*builder).measure(&self.size, "the bead's size")?;
         anyhow::ensure!(size > 0.0, "a bead has some size");
         // The parts the edges are on are read for the edges; of every
         // part, how far it reaches; and the parts themselves only where
         // a bead could touch them.
-        let on = self.args.edges.iter().filter_map(|e| e.instance());
+        let on = self.edges.iter().filter_map(|e| e.instance());
         let world = builder.with_placed(on);
         let names = builder.placed_names();
         let mut beads = Vec::new();
-        for (k, source) in self.args.edges.iter().enumerate() {
+        for (k, source) in self.edges.iter().enumerate() {
             let path = edge_curve(world, source, Pose::IDENTITY)?;
             let range = path.domain();
             let (from, way) = path.derivative_at(range.0);
@@ -133,8 +114,8 @@ impl Operation for Weld {
             let (sides, points) = circle(Point2::ZERO, size);
             let at = steady(&points);
             let id = match k {
-                0 => self.id.clone(),
-                k => format!("{}/{}", self.id, k + 1),
+                0 => id.to_owned(),
+                k => format!("{}/{}", id, k + 1),
             };
             let outline = Outline { sides, at: &at };
             let mut bead = swept(&id, &outline, &path, range, up, reach * 4.0)?;
@@ -172,7 +153,7 @@ impl Operation for Weld {
     }
 
     fn summary(&self) -> String {
-        format!("along {} edges, {}", self.args.edges.len(), self.args.size)
+        format!("along {} edges, {}", self.edges.len(), self.size)
     }
 }
 

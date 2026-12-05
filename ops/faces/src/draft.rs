@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use anyhow::{Context, ensure};
+use anyhow::Context;
 use workpiece_boolean::read;
 use workpiece_core::world::DatumPlane;
 use workpiece_core::{Builder, Measure, Operation, Reference};
@@ -14,7 +14,7 @@ use workpiece_core::{Builder, Measure, Operation, Reference};
 )]
 pub struct DraftArgs {
     /// The faces that are drafted.
-    #[arg(required)]
+    #[arg(required = "pick the faces to draft")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// The neutral plane: the faces turn about where they meet it, and
     /// the pull is along its normal.
@@ -52,37 +52,18 @@ impl Default for DraftArgs {
 /// Leans faces of bodies by an angle from the pull direction, each
 /// about where it meets the neutral plane. The faces beside them are
 /// trimmed to them or grow to meet them.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Draft {
-    /// The operation's id.
-    pub id: String,
-    /// What leans, about what, by how much.
-    pub args: DraftArgs,
-}
+pub type Draft = workpiece_core::Step<DraftArgs>;
 
-impl Operation for Draft {
-    type Args = DraftArgs;
+impl Operation for DraftArgs {
+    const KIND: &'static str = "Draft";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &DraftArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut DraftArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
-        let args = &self.args;
-        ensure!(!args.faces.is_empty(), "pick the faces to draft");
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let args = self;
         let plane = args.neutral.as_ref().context("pick the neutral plane")?;
         let plane = builder.tracked().resolve(plane)?;
         let angle = (*builder)
@@ -140,7 +121,7 @@ impl Operation for Draft {
                     };
                     let reach = workpiece_shape::on::size(&solid) * 0.15;
                     let held = Annotation::held(measured, angle.to_degrees(), &args.angle, reach);
-                    out.annotations.push((format!("{}/angle", self.id), held));
+                    out.annotations.push((format!("{}/angle", id), held));
                 }
             }
             out.removed.push(name.clone());
@@ -153,10 +134,10 @@ impl Operation for Draft {
     }
 
     fn summary(&self) -> String {
-        let n = self.args.faces.len();
+        let n = self.faces.len();
         format!(
             "{}° on {n} {}",
-            self.args.angle,
+            self.angle,
             if n == 1 { "pick" } else { "picks" }
         )
     }

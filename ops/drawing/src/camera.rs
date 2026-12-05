@@ -130,19 +130,13 @@ fn turned(q: [f32; 4], axis: [f64; 3]) -> workpiece_core::math::Point3 {
 /// A named view of the model: a way of looking at it that the 3D view
 /// flies to and drawings draw it from. Nothing of the model follows
 /// from it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CameraView {
-    /// The operation's id: what the view is called.
-    pub id: String,
-    /// How it looks.
-    pub args: CameraViewArgs,
-}
+pub type CameraView = workpiece_core::Step<CameraViewArgs>;
 
-impl CameraView {
+impl CameraViewArgs {
     /// How it looks at `world`.
     pub fn viewpoint(&self, world: &workpiece_core::World) -> anyhow::Result<Viewpoint> {
         use workpiece_core::math::Point3;
-        let args = &self.args;
+        let args = self;
         let turn = args.turn.to_radians();
         let seen = match args.looking {
             Looking::Current => {
@@ -189,45 +183,26 @@ impl CameraView {
     }
 }
 
-impl Operation for CameraView {
-    type Args = CameraViewArgs;
+impl Operation for CameraViewArgs {
+    const KIND: &'static str = "CameraView";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &CameraViewArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut CameraViewArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
+    fn make<'a>(&'a self, id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
         // (A view that was not turned to yet says nothing: it is as the
         // view is once it rests.)
-        if self.args.looking == Looking::Current && self.args.view.is_none() {
+        if self.looking == Looking::Current && self.view.is_none() {
             return Ok(Made::default());
         }
         let seen = self.viewpoint(builder.tracked())?;
         Ok(Made {
-            views: vec![(self.id.clone(), seen)],
+            views: vec![(id.to_owned(), seen)],
             ..Made::default()
         })
     }
 
     fn summary(&self) -> String {
-        match self.args.looking {
-            Looking::Plane => format!(
-                "onto {}",
-                workpiece_core::reference::described(&self.args.plane)
-            ),
+        match self.looking {
+            Looking::Plane => format!("onto {}", workpiece_core::reference::described(&self.plane)),
             looking => looking.label().to_lowercase(),
         }
     }

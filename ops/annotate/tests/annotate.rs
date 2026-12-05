@@ -139,6 +139,7 @@ fn datums_dimensions_and_tolerances_are_said_of_the_model() -> anyhow::Result<()
     let ray = workpiece_core::ray::Ray::new(Point3::new(9.0, 20.0, 0.5), -Point3::Y, ortho)
         .expect("a ray");
     let place = askew
+        .args
         .visualize_edit(&context, &())
         .place
         .expect("placed by a click");
@@ -150,6 +151,7 @@ fn datums_dimensions_and_tolerances_are_said_of_the_model() -> anyhow::Result<()
     close(at.z, 0.5, 1e-9);
     let empty = dimension("empty", DimensionKind::Auto, &[], Tolerance::General);
     let place = empty
+        .args
         .visualize_edit(&context, &())
         .place
         .expect("placed by a click");

@@ -125,18 +125,12 @@ impl Construction for AddFrameArgs {
 }
 
 /// Adds a datum frame, named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct AddFrame {
-    /// The operation's id; also the new datum's name.
-    pub id: String,
-    /// The construction and the pose.
-    pub args: AddFrameArgs,
-}
+pub type AddFrame = workpiece_core::Step<AddFrameArgs>;
 
-impl AddFrame {
+impl AddFrameArgs {
     /// A frame at `pose` from the part's origin.
-    pub fn at(id: impl Into<String>, pose: Pose) -> Self {
-        Self {
+    pub fn at(id: impl Into<String>, pose: Pose) -> AddFrame {
+        AddFrame {
             id: id.into(),
             args: AddFrameArgs {
                 pose,
@@ -147,15 +141,15 @@ impl AddFrame {
 
     /// The frame built from `selection` (in `world`): the references of a
     /// kind it takes, in the first mode they fit (else the default mode).
-    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> Self {
+    pub fn from_selection(id: String, world: &World, selection: &[Source]) -> AddFrame {
         let args = with_references(&AddFrameArgs::default(), world, taken(world, selection));
-        Self { id, args }
+        AddFrame { id, args }
     }
 
     /// Whether it uses all of `selection` and constructs a frame in
     /// `world`.
     pub fn fits(&self, world: &World, selection: &[Source]) -> bool {
-        fits(&self.args, world, selection)
+        fits(self, world, selection)
     }
 }
 
@@ -239,34 +233,22 @@ fn said(id: &str, base: Pose, pose: Pose) -> Vec<(String, workpiece_core::world:
     all
 }
 
-impl Operation for AddFrame {
-    type Args = AddFrameArgs;
+impl Operation for AddFrameArgs {
+    const KIND: &'static str = "AddFrame";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &AddFrameArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut AddFrameArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // What it reads of the world: what it refers to.
         let world = builder.tracked();
-        ensure_free(world, &self.id)?;
-        let base = in_mode(self.args.mode, self.args.base(world))?;
-        let pose = base * self.args.pose;
-        let mut made = workpiece_core::Made::datum(&self.id, DatumFrame::from_pose(pose)?);
-        made.annotations = said(&self.id, base, self.args.pose);
+        ensure_free(world, id)?;
+        let base = in_mode(self.mode, self.base(world))?;
+        let pose = base * self.pose;
+        let mut made = workpiece_core::Made::datum(id, DatumFrame::from_pose(pose)?);
+        made.annotations = said(id, base, self.pose);
         Ok(made)
     }
 
@@ -276,7 +258,7 @@ impl Operation for AddFrame {
         (): &(),
     ) -> EditVisualization<workpiece_core::Edit<AddFrameArgs, ()>> {
         let world = context.world;
-        let args = self.args.clone();
+        let args = self.clone();
         // The fields the arguments give; the gizmo is its own.
         let fields = workpiece_core::Arguments::fields(&args, context);
         let with_pose = {
@@ -289,7 +271,7 @@ impl Operation for AddFrame {
         // The gizmo sits on the frame itself; dragging it moves the pose
         // relative to the constructed frame.
         let mut handles = BTreeMap::new();
-        if let Ok(base) = self.args.base(world) {
+        if let Ok(base) = self.base(world) {
             let gizmo = Gizmo::new(base * args.pose, GIZMO_SIZE, move |p| {
                 with_pose(base.inverse() * p)
             });
@@ -300,15 +282,15 @@ impl Operation for AddFrame {
 
     fn summary(&self) -> String {
         let op = self;
-        let t = op.args.pose.translation();
+        let t = op.pose.translation();
         let at = format!("({:.3}, {:.3}, {:.3})", t.x, t.y, t.z);
-        match op.args.mode {
+        match op.mode {
             crate::FrameMode::AtPose => format!("at {at}"),
             mode => format!(
                 "{}, moved {at}",
                 crate::constructed(
                     mode.label(),
-                    &workpiece_core::Reference::sources(&op.args.references)
+                    &workpiece_core::Reference::sources(&op.references)
                 )
             ),
         }
@@ -368,13 +350,12 @@ mod tests {
 
     #[test]
     fn frames_say_how_far_they_are_moved_and_turned() -> anyhow::Result<()> {
-        use workpiece_core::Operation;
         let mut b = Standalone::new();
         let pose = Pose::from_rotation_translation(
             rotation_z(90f64.to_radians()),
             Point3::new(3.0, 0.0, -2.0),
         );
-        AddFrame::at("f", pose).apply(&mut b)?;
+        AddFrameArgs::at("f", pose).apply(&mut b)?;
         let said: Vec<(&str, String)> = b
             .world
             .annotations
@@ -413,14 +394,14 @@ mod tests {
     fn frames_are_added_at_their_pose() -> anyhow::Result<()> {
         let mut b = Standalone::new();
         let pose = Pose::from_translation(Point3::new(1.0, 2.0, 3.0));
-        let op = AddFrame::at("f", pose);
+        let op = AddFrameArgs::at("f", pose);
         op.apply(&mut b)?;
         let Some(Datum::Frame(f)) = b.world().datums.get("f") else {
             anyhow::bail!("no frame");
         };
         assert_eq!(f.origin(), Point3::new(1.0, 2.0, 3.0));
         assert!(
-            AddFrame::at(ORIGIN, pose).apply(&mut b).is_err(),
+            AddFrameArgs::at(ORIGIN, pose).apply(&mut b).is_err(),
             "the name is taken"
         );
 
@@ -448,7 +429,7 @@ mod tests {
 
     #[test]
     fn non_finite_poses_fail_to_apply() {
-        let op = AddFrame::at(
+        let op = AddFrameArgs::at(
             "f",
             Pose::from_translation(Point3::new(f64::INFINITY, 0.0, 0.0)),
         );
@@ -463,7 +444,7 @@ mod tests {
             axis,
         };
         let made = |selection: &[Source], offset: Pose| -> anyhow::Result<Pose> {
-            let mut op = AddFrame::from_selection("f".into(), &world, selection);
+            let mut op = AddFrameArgs::from_selection("f".into(), &world, selection);
             op.args.pose = offset;
             Ok(op.args.base(&world)? * op.args.pose)
         };
@@ -472,7 +453,7 @@ mod tests {
         assert!(lifted.translation().abs_diff_eq(Point3::X, 1e-12));
         assert!(lifted.axis(Axis::Z).abs_diff_eq(Point3::X, 1e-12));
         // The gizmo moves the offset, relative to the constructed frame.
-        let op = AddFrame::from_selection("f".into(), &world, &[plane(Axis::X)]);
+        let op = AddFrameArgs::from_selection("f".into(), &world, &[plane(Axis::X)]);
         assert_eq!(op.args.mode, FrameMode::OnPlane);
         let edit = workpiece_core::operation::edit_arguments(&op, &world);
         let Some(Handle::Gizmo(g)) = edit.handles.get("pose") else {

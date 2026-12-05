@@ -1078,7 +1078,7 @@ fn build(args: &mut SketchArgs, state: &SketchState) -> Option<Vec<Item>> {
 /// as far out as `beside` is from that axis: the nine control points
 /// of its four quarters (the last the first again), their weights, and
 /// the knots.
-pub(crate) fn ellipse(
+pub fn ellipse(
     centre: Point2,
     end: Point2,
     beside: Point2,

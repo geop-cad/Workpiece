@@ -17,6 +17,9 @@ mod profile;
 
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
 
 use glam::DMat3;
 use serde_json::{Value, json};
@@ -27,8 +30,8 @@ use workpiece_boolean::{
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::world::topo::{Curve3, Topo};
 use workpiece_core::world::{Datum, DatumFrame};
-use workpiece_core::{Measure, Operation, Pose, Reference, Standalone};
-use workpiece_ops_sweep::{Extrude, Revolve, SweptLoft, SweptLoftArgs};
+use workpiece_core::{Measure, Pose, Reference, Standalone};
+use workpiece_ops_sweep::{SweptLoft, SweptLoftArgs};
 use workpiece_shape::roll::Rolled;
 use workpiece_shape::swept::{area_along_path, through_sections};
 use workpiece_shape::{BlendShape, By, Combine, Section, blend_chains, blend_solid};
@@ -700,7 +703,7 @@ fn faults(solid: &Solid) -> Vec<String> {
 /// outlines sketched beside the axis and turned about it.
 fn primitive(cmd: &str, v: &Value) -> Answer<Solid> {
     use workpiece_core::math::Point2;
-    use workpiece_ops_sketch::{Shape, Sketch};
+    use workpiece_ops_sketch::Shape;
     let f = Frame::of(v)?;
     let n = |key: &str| number(v, key);
     if cmd == "box" {
@@ -713,7 +716,7 @@ fn primitive(cmd: &str, v: &Value) -> Answer<Solid> {
         return Ok(block(cmd, f.origin, f.axes, size)?);
     }
     let [x, y, z] = f.axes;
-    let mut sketch = Sketch::new("sketch");
+    let mut sketch = SketchArgs::new("sketch");
     sketch.args.plane = Some(Reference::frame_axis("frame", Axis::Z));
     let a = &mut sketch.args;
     if cmd == "cylinder" {
@@ -724,7 +727,7 @@ fn primitive(cmd: &str, v: &Value) -> Answer<Solid> {
             radius: n("radius")?,
         });
         sketch.apply(&mut b)?;
-        let mut op = Extrude::of(cmd, Some("sketch".into()), false);
+        let mut op = ExtrudeArgs::of(cmd, Some("sketch".into()), false);
         op.args.distance = Measure::new(n("height")?);
         op.args.combine = Combine::NewBody;
         op.apply(&mut b)?;
@@ -778,7 +781,7 @@ fn primitive(cmd: &str, v: &Value) -> Answer<Solid> {
     let origin = a.add_point(Point2::ZERO);
     let v_axis = a.add_rotation_axis(origin, Point2::Y);
     sketch.apply(&mut b)?;
-    let mut op = Revolve::of(cmd, Some("sketch".into()), false);
+    let mut op = RevolveArgs::of(cmd, Some("sketch".into()), false);
     op.args.axis = Some(workpiece_core::Source::Datum(format!("sketch/e{v_axis}")).into());
     op.args.combine = Combine::NewBody;
     op.apply(&mut b)?;
@@ -830,7 +833,7 @@ fn sketched(cmd: &str, v: &Value) -> Answer<Solid> {
         // Drawn beside the axis: across is out from it, up is along it.
         _ => world(f.origin, x, z)?,
     };
-    let mut sketch = workpiece_ops_sketch::Sketch::new("sketch");
+    let mut sketch = workpiece_ops_sketch::SketchArgs::new("sketch");
     sketch.args.plane = Some(Reference::frame_axis("frame", Axis::Z));
     profile::draw(&loops, &mut sketch.args)?;
     // (Turned about the plane's v axis: drawn in it as its rotation axis.)
@@ -855,13 +858,13 @@ fn sketched(cmd: &str, v: &Value) -> Answer<Solid> {
     }
     match cmd {
         "extrude" => {
-            let mut op = Extrude::of(cmd, Some("sketch".into()), false);
+            let mut op = ExtrudeArgs::of(cmd, Some("sketch".into()), false);
             op.args.distance = Measure::new(number(v, "height")?);
             op.args.combine = Combine::NewBody;
             op.apply(&mut b)?;
         }
         "revolve" => {
-            let mut op = Revolve::of(cmd, Some("sketch".into()), false);
+            let mut op = RevolveArgs::of(cmd, Some("sketch".into()), false);
             op.args.axis = Some(workpiece_core::Source::Datum(format!("sketch/e{v_axis}")).into());
             op.args.angle = Measure::new(number(v, "angle")?.to_degrees());
             op.args.combine = Combine::NewBody;

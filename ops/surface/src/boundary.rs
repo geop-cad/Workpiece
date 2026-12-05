@@ -129,13 +129,7 @@ pub struct BoundaryArgs {
 /// edges it runs along — one surface with them, under the first one's
 /// name, or a solid where that closes it all around — or else a surface
 /// body named after the operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Boundary {
-    /// The operation's id; also the body's name.
-    pub id: String,
-    /// Its sides.
-    pub args: BoundaryArgs,
-}
+pub type Boundary = workpiece_core::Step<BoundaryArgs>;
 
 /// The body (read) that has the edge or face called `name`, and the
 /// body's name.
@@ -299,29 +293,17 @@ fn beside(topo: &Topo, side: &BoundarySide) -> anyhow::Result<Beside> {
     Ok(Some((solid, face, edge)))
 }
 
-impl Operation for Boundary {
-    type Args = BoundaryArgs;
+impl Operation for BoundaryArgs {
+    const KIND: &'static str = "Boundary";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &BoundaryArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut BoundaryArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let topo = &builder.tracked().topo;
-        let sides = &self.args.sides;
+        let sides = &self.sides;
         ensure!(
             !sides.is_empty(),
             "pick the edges around the hole, meeting end to end"
@@ -363,7 +345,7 @@ impl Operation for Boundary {
                 range: *range,
                 across: (side.way != Continuity::Free)
                     .then(|| (&**f, side.way == Continuity::Curvature)),
-                name: Some(format!("{}/e{k}", self.id)),
+                name: Some(format!("{}/e{k}", id)),
             })
             .collect();
         let free = made.iter().all(|s| s.across.is_none());
@@ -371,7 +353,7 @@ impl Operation for Boundary {
         // the patch blended from them (Coons), which runs along them
         // exactly.
         let flat = if free {
-            workpiece_shape::fill::flat_over(&made, &self.id)?
+            workpiece_shape::fill::flat_over(&made, id)?
         } else {
             None
         };
@@ -379,15 +361,15 @@ impl Operation for Boundary {
             flat
         } else if made.len() == 4 && free {
             let four: [_; 4] = std::array::from_fn(|k| (made[k].curve.clone(), made[k].range));
-            let mut sheet = workpiece_shape::between(&four, &self.id)?;
-            sheet.faces[0].name = Some(format!("{}/face", self.id));
+            let mut sheet = workpiece_shape::between(&four, id)?;
+            sheet.faces[0].name = Some(format!("{}/face", id));
             sheet
         } else {
             ensure!(
                 made.len() >= 2,
                 "a hole of one side is filled only where it is flat"
             );
-            filled_over(&made, &self.id)?
+            filled_over(&made, id)?
         };
         // Sewn to the surfaces whose free edges it runs along: one
         // surface with them (named as the first of them), a solid if
@@ -407,7 +389,7 @@ impl Operation for Boundary {
         }
         let mut out = workpiece_shape::bodies::Out::default();
         if around.is_empty() {
-            out.write_sheet(&sheet, &self.id);
+            out.write_sheet(&sheet, id);
             return Ok(out.made);
         }
         let mut parts = Vec::new();
@@ -444,10 +426,10 @@ impl Operation for Boundary {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<BoundaryArgs, ()>> {
-        let fields = workpiece_core::Arguments::fields(&self.args, context);
+        let fields = workpiece_core::Arguments::fields(self, context);
         let mut handles = BTreeMap::new();
-        for k in 0..self.args.sides.len() {
-            if let Some(handle) = leaving_handle(&context.world.topo, &self.args, k) {
+        for k in 0..self.sides.len() {
+            if let Some(handle) = leaving_handle(&context.world.topo, self, k) {
                 handles.insert(format!("side{k}"), handle);
             }
         }
@@ -455,9 +437,8 @@ impl Operation for Boundary {
     }
 
     fn summary(&self) -> String {
-        let n = self.args.sides.len();
+        let n = self.sides.len();
         let held = self
-            .args
             .sides
             .iter()
             .filter(|s| s.way != Continuity::Free)

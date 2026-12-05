@@ -13,16 +13,20 @@ use std::fmt::Debug;
 use std::sync::OnceLock;
 
 use crate::builder::Builder;
-use crate::operation::{EditContext, EditVisualization, Kept, Operation};
+use crate::operation::{EditContext, EditVisualization, Kept, Made, Operation, Step};
 use crate::reference::Source;
 use crate::world::{DatumPlane, World};
 
-/// An operation of any kind: what [`AnyOperation`] holds. Every
-/// [`Operation`] that can be copied, compared and written is one.
+/// A step of any kind of operation: what [`AnyOperation`] holds. Every
+/// [`Step`] of an [`Operation`] that can be copied, compared and written
+/// is one.
 pub trait ErasedOperation: Any + Debug + Send + Sync {
-    /// What its kind is called: its type's name, which is what a part's
-    /// file calls its steps.
+    /// What its kind is called (see [`Operation::KIND`]).
     fn kind(&self) -> &'static str;
+    /// The same, of the type.
+    fn kind_of() -> &'static str
+    where
+        Self: Sized;
     /// A copy of it.
     fn boxed(&self) -> Box<dyn ErasedOperation>;
     /// Whether `other` is of its kind and the same.
@@ -33,15 +37,16 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn as_any(&self) -> &dyn Any;
     /// The same, to change it.
     fn as_any_mut(&mut self) -> &mut dyn Any;
-    /// See [`Operation::id`].
+    /// The step's id.
     fn erased_id(&self) -> &str;
-    /// See [`Operation::id_mut`].
+    /// The id, to rename the step.
     fn erased_id_mut(&mut self) -> &mut String;
-    /// See [`Operation::apply`].
-    fn erased_apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()>;
-    /// See [`Operation::references`].
+    /// See [`Operation::make`], of arguments that are whole (see
+    /// [`Arguments::check`](crate::Arguments::check)).
+    fn erased_make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>>;
+    /// See [`Operation::refers`].
     fn erased_references(&self) -> Vec<Source>;
-    /// See [`Operation::references_mut`].
+    /// See [`Operation::refers_mut`].
     fn erased_references_mut(&mut self) -> Vec<&mut Source>;
     /// See [`Operation::summary`].
     fn erased_summary(&self) -> String;
@@ -62,19 +67,17 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     ) -> EditVisualization<AnyEdit>;
 }
 
-/// The last part of a type's name: `Extrude` of `a::b::Extrude`.
-fn name_of<T>() -> &'static str {
-    let whole = std::any::type_name::<T>();
-    whole.rsplit("::").next().unwrap_or(whole)
-}
-
-impl<T> ErasedOperation for T
+impl<A> ErasedOperation for Step<A>
 where
-    T: Operation + Clone + PartialEq + Debug + serde::Serialize + Send + Sync + 'static,
-    T::EditState: Send + Sync,
+    A: Operation + PartialEq + Debug + serde::Serialize + Send + Sync + 'static,
+    A::EditState: Send + Sync,
 {
     fn kind(&self) -> &'static str {
-        name_of::<T>()
+        A::KIND
+    }
+
+    fn kind_of() -> &'static str {
+        A::KIND
     }
 
     fn boxed(&self) -> Box<dyn ErasedOperation> {
@@ -82,7 +85,7 @@ where
     }
 
     fn same(&self, other: &dyn ErasedOperation) -> bool {
-        other.as_any().downcast_ref::<T>() == Some(self)
+        other.as_any().downcast_ref::<Self>() == Some(self)
     }
 
     fn value(&self) -> Result<serde_json::Value, serde_json::Error> {
@@ -98,43 +101,44 @@ where
     }
 
     fn erased_id(&self) -> &str {
-        self.id()
+        &self.id
     }
 
     fn erased_id_mut(&mut self) -> &mut String {
-        self.id_mut()
+        &mut self.id
     }
 
-    fn erased_apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()> {
-        self.apply(builder)
+    fn erased_make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
+        self.args.check()?;
+        self.args.make(&self.id, builder)
     }
 
     fn erased_references(&self) -> Vec<Source> {
-        self.references()
+        self.args.refers()
     }
 
     fn erased_references_mut(&mut self) -> Vec<&mut Source> {
-        self.references_mut()
+        self.args.refers_mut()
     }
 
     fn erased_summary(&self) -> String {
-        self.summary()
+        self.args.summary()
     }
 
     fn erased_edit_plane(&self, context: &EditContext<'_>) -> Option<DatumPlane> {
-        self.edit_plane(context)
+        self.args.edit_plane(context)
     }
 
     fn erased_placed(&self) -> Option<(&str, Option<&str>)> {
-        self.placed()
+        self.args.placed()
     }
 
     fn erased_files(&self) -> Vec<&str> {
-        self.files()
+        self.args.files()
     }
 
     fn erased_settles(&self) -> bool {
-        self.settles()
+        self.args.settles()
     }
 
     fn erased_visualize_edit(
@@ -142,23 +146,22 @@ where
         context: &EditContext<'_>,
         state: Option<&AnyEditState>,
     ) -> EditVisualization<AnyEdit> {
-        let fresh = T::EditState::default();
+        let fresh = A::EditState::default();
         let state = state
-            .and_then(|s| s.downcast_ref::<T::EditState>())
+            .and_then(|s| s.downcast_ref::<A::EditState>())
             .unwrap_or(&fresh);
-        let original = self.clone();
+        let id = self.id.clone();
         // (The step edited is this one.)
         let context = &EditContext {
-            step: self.id(),
+            step: &self.id,
             ..*context
         };
-        self.visualize_edit(context, state)
+        self.args
+            .visualize_edit(context, state)
             .map(move |edit| AnyEdit {
-                op: edit.args.map(|args| {
-                    let mut edited = original.clone();
-                    *edited.args_mut() = args;
-                    AnyOperation::new(edited)
-                }),
+                op: edit
+                    .args
+                    .map(|args| AnyOperation::new(Step::with(id.clone(), args))),
                 state: edit.state.map(AnyEditState::new),
                 kept: edit.kept,
             })
@@ -181,12 +184,11 @@ impl PartialEq for AnyOperation {
     }
 }
 
-impl<T> From<T> for AnyOperation
+impl<A> From<Step<A>> for AnyOperation
 where
-    T: Operation + Clone + PartialEq + Debug + serde::Serialize + Send + Sync + 'static,
-    T::EditState: Send + Sync,
+    Step<A>: ErasedOperation,
 {
-    fn from(op: T) -> Self {
+    fn from(op: Step<A>) -> Self {
         Self::new(op)
     }
 }
@@ -203,17 +205,17 @@ impl AnyOperation {
     }
 
     /// Whether it is a `T`.
-    pub fn is<T: Operation + 'static>(&self) -> bool {
+    pub fn is<T: ErasedOperation>(&self) -> bool {
         self.0.as_any().is::<T>()
     }
 
     /// It as a `T`, if it is one.
-    pub fn downcast_ref<T: Operation + 'static>(&self) -> Option<&T> {
+    pub fn downcast_ref<T: ErasedOperation>(&self) -> Option<&T> {
         self.0.as_any().downcast_ref()
     }
 
     /// It as a `T` to change, if it is one.
-    pub fn downcast_mut<T: Operation + 'static>(&mut self) -> Option<&mut T> {
+    pub fn downcast_mut<T: ErasedOperation>(&mut self) -> Option<&mut T> {
         self.0.as_any_mut().downcast_mut()
     }
 
@@ -222,9 +224,17 @@ impl AnyOperation {
         self.0.erased_id()
     }
 
-    /// Applies the operation to the world being built.
+    /// What the step makes, of the world as `builder` lets it read it
+    /// (see [`Operation::make`]).
+    pub fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
+        self.0.erased_make(builder)
+    }
+
+    /// Applies the step to the world `builder` builds: what it makes is
+    /// put there.
     pub fn apply(&self, builder: &mut dyn Builder) -> anyhow::Result<()> {
-        self.0.erased_apply(builder)
+        let made = self.0.erased_make(builder)?;
+        builder.put(made)
     }
 
     /// What the operation refers to.
@@ -500,8 +510,8 @@ impl Registry {
     where
         T: ErasedOperation + serde::de::DeserializeOwned,
     {
-        let name = name_of::<T>();
-        self.kinds.insert(
+        let name = T::kind_of();
+        let was = self.kinds.insert(
             name,
             Kind {
                 name,
@@ -509,6 +519,7 @@ impl Registry {
                 load: load::<T>,
             },
         );
+        assert!(was.is_none(), "two kinds of operation are called {name}");
     }
 
     /// Tells of a tool.

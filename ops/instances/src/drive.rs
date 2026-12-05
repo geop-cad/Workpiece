@@ -43,54 +43,32 @@ impl Default for DriveArgs {
 /// Holds a joint of the assembly at a place along its travel: a hinge
 /// at an angle, a slide at a distance. What else the joint's parts are
 /// joined to follows.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Drive {
-    /// The step's id.
-    pub id: String,
-    /// The joint, and where it is held.
-    pub args: DriveArgs,
-}
+pub type Drive = workpiece_core::Step<DriveArgs>;
 
-impl Drive {
+impl DriveArgs {
     /// A drive called `id`, its joint still to choose.
-    pub fn new(id: impl Into<String>) -> Self {
-        Self {
+    pub fn new(id: impl Into<String>) -> Drive {
+        Drive {
             id: id.into(),
             args: DriveArgs::default(),
         }
     }
 }
 
-impl Operation for Drive {
-    type Args = DriveArgs;
+impl Operation for DriveArgs {
+    const KIND: &'static str = "Drive";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &DriveArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut DriveArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        _id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        let name = self
-            .args
-            .joint
-            .as_ref()
-            .context("choose the joint to drive")?;
-        let at = (*builder).measure(&self.args.at, "where the joint is held")?;
+        let name = self.joint.as_ref().context("choose the joint to drive")?;
+        let at = (*builder).measure(&self.at, "where the joint is held")?;
         // (The joint, held where it is driven to.)
         let mut joint = builder
             .joint(name)
@@ -106,7 +84,7 @@ impl Operation for Drive {
             anyhow::ensure!(inside, "{shown} is past the limits of the joint {name}");
             Ok(Some((at, at)))
         };
-        if slides && (self.args.slide || !turns) {
+        if slides && (self.slide || !turns) {
             joint.limits.distance = within(joint.limits.distance, at, at)?;
         } else {
             joint.limits.angle = within(joint.limits.angle, at.to_radians(), at)?;
@@ -116,8 +94,8 @@ impl Operation for Drive {
     }
 
     fn summary(&self) -> String {
-        match &self.args.joint {
-            Some(joint) => format!("{joint} at {}", self.args.at),
+        match &self.joint {
+            Some(joint) => format!("{joint} at {}", self.at),
             None => "no joint yet".to_owned(),
         }
     }

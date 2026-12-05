@@ -1,7 +1,9 @@
 //! What the operations of this crate make.
 
 use workpiece_ops_bodies::{CombineArgs, CombineBodies};
-use workpiece_ops_sweep::{Extrude, Revolve};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::ExtrudeArgs;
+use workpiece_ops_sweep::RevolveArgs;
 use workpiece_ops_testing::*;
 use workpiece_shape::Combine;
 
@@ -10,7 +12,7 @@ fn bodies_combine_whatever_their_faces_are() -> anyhow::Result<()> {
     let mut b = Standalone::new();
     base(&mut b)?;
     sketch(&mut b, "s", xy(), Some(([0.0; 2], [3.0; 2])), &[])?;
-    let mut tool = Extrude::of("tool", Some("s".into()), false);
+    let mut tool = ExtrudeArgs::of("tool", Some("s".into()), false);
     tool.args.combine = workpiece_shape::Combine::NewBody;
     tool.args.distance = Measure::new(3.0);
     tool.apply(&mut b)?;
@@ -45,7 +47,7 @@ fn bodies_combine_whatever_their_faces_are() -> anyhow::Result<()> {
     // A cone (a slanted line turned) is a body like any other.
     let mut b = Standalone::new();
     base(&mut b)?;
-    let mut slanted = Sketch::new("s");
+    let mut slanted = SketchArgs::new("s");
     slanted.args.plane = Some(xy());
     let points =
         [[0.0, 0.0], [1.0, 0.0], [0.0, 2.0]].map(|p| slanted.args.add_point(Point2::from_array(p)));
@@ -53,7 +55,7 @@ fn bodies_combine_whatever_their_faces_are() -> anyhow::Result<()> {
         slanted.args.add_line(points[k], points[(k + 1) % 3]);
     }
     slanted.apply(&mut b)?;
-    let mut cone = Revolve::of("cone", Some("s".into()), false);
+    let mut cone = RevolveArgs::of("cone", Some("s".into()), false);
     cone.args.combine = workpiece_shape::Combine::NewBody;
     cone.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
     let mut alone = b.clone();
@@ -354,7 +356,7 @@ fn bodies_are_repeated_along_paths_and_at_points() -> anyhow::Result<()> {
     };
     let mut b = Standalone::new();
     small(&mut b)?;
-    let mut path = Sketch::new("path");
+    let mut path = SketchArgs::new("path");
     path.args.plane = Some(xy());
     let corners =
         [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]].map(|p| path.args.add_point(Point2::from_array(p)));
@@ -412,7 +414,7 @@ fn bodies_are_repeated_along_paths_and_at_points() -> anyhow::Result<()> {
     // At the points of a sketch: the peg is at the first.
     let mut b = Standalone::new();
     small(&mut b)?;
-    let mut points = Sketch::new("points");
+    let mut points = SketchArgs::new("points");
     points.args.plane = Some(xy());
     for at in [[0.1, 0.0], [1.0, 2.0], [-3.0, 1.0]] {
         let p = points.args.add_point(Point2::from_array(at));

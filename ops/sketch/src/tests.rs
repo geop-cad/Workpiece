@@ -27,7 +27,7 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
-        let mut sketch = Sketch::new("s");
+        let mut sketch = SketchArgs::new("s");
         sketch.args.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
         Self {
             args: sketch.args,
@@ -602,10 +602,10 @@ fn sketches_leave_profiles_with_tolerances_and_cache_their_solution() -> anyhow:
     assert!((circle.curve.point_at(0.3).length() - 1.0).abs() < 1e-12);
     // The solution is cached under the sketch's id, and shown from there.
     assert!(builder.cache.get("s/args").is_some());
-    assert_eq!(sketch.shown(&builder.cache), sketch.args);
+    assert_eq!(sketch.args.shown(&sketch.id, &builder.cache), sketch.args);
     // A sketch cannot be applied twice, and needs a plane.
     assert!(sketch.apply(&mut builder).is_err());
-    assert!(Sketch::new("t").apply(&mut builder).is_err());
+    assert!(SketchArgs::new("t").apply(&mut builder).is_err());
     Ok(())
 }
 
@@ -613,13 +613,15 @@ fn sketches_leave_profiles_with_tolerances_and_cache_their_solution() -> anyhow:
 fn projections_are_what_the_edges_are_and_follow_the_model() -> anyhow::Result<()> {
     let builder = boxed()?;
     let world = Arc::new(builder.world.clone());
-    let mut sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
+    let mut sketch = SketchArgs::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
     assert!(sketch.args.plane.is_some());
     // Project the top face through the ribbon's box: its four edges, as
     // lines.
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    let edit = sketch.visualize_edit(&context, &SketchState::default());
+    let edit = sketch
+        .args
+        .visualize_edit(&context, &SketchState::default());
     assert_eq!(edit.placement, Placement::Ribbon);
     let mut list = None;
     edit.dialog.visit(&mut |w| {
@@ -694,10 +696,13 @@ fn projections_are_what_the_edges_are_and_follow_the_model() -> anyhow::Result<(
     // stored arguments stay as they are; the cache has the new solution.
     let mut bigger = box_of([6.0, 8.0, 6.0])?;
     sketch.apply(&mut bigger)?;
-    let shown = sketch.shown(&bigger.cache);
+    let shown = sketch.args.shown(&sketch.id, &bigger.cache);
     assert_ne!(shown, sketch.args);
     // The cache holds what was solved; projecting again gives the rest.
-    let (_, solved) = sketch.solved(&bigger.world, &bigger.cache, &bigger.parameters)?;
+    let (_, solved) =
+        sketch
+            .args
+            .solved(&sketch.id, &bigger.world, &bigger.cache, &bigger.parameters)?;
     assert!((reach(&solved) - 8.0).abs() < 1e-9);
     assert!(touching(&solved));
     let profile = &bigger.world.profiles["s"];
@@ -729,7 +734,7 @@ fn the_menu_offers_what_fits_the_selection() {
     let world = Arc::new(World::new());
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    let edit = sketch.visualize_edit(&context, &b.state);
+    let edit = sketch.args.visualize_edit(&context, &b.state);
     let offered: Vec<&str> = edit.menu.iter().map(|t| t.label.as_str()).collect();
     for wanted in [
         "Dimension",
@@ -1177,7 +1182,7 @@ fn canvas_of(b: &Bench) -> workpiece_core::handles::Canvas<Edit<SketchArgs, Sket
     let world = Arc::new(World::new());
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    let edit = sketch.visualize_edit(&context, &b.state);
+    let edit = sketch.args.visualize_edit(&context, &b.state);
     edit.handles
         .into_values()
         .find_map(|h| match h {
@@ -1208,7 +1213,7 @@ fn panel_of(b: &Bench) -> Option<Widget<Edit<SketchArgs, SketchState>>> {
     let world = Arc::new(World::new());
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    sketch.visualize_edit(&context, &b.state).inspector
+    sketch.args.visualize_edit(&context, &b.state).inspector
 }
 
 /// The field of the panel captioned `label`.
@@ -1353,7 +1358,7 @@ fn sketches_start_with_what_lies_in_their_plane() -> anyhow::Result<()> {
     let world = Arc::new(builder.world.clone());
     // On the top face: its four edges come along, as fixed lines (their
     // ends with them), and nothing else of the box.
-    let sketch = Sketch::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
+    let sketch = SketchArgs::from_selection("s", &world, &[Source::Topology("box/f1".into())]);
     let auto: Vec<Id> = sketch
         .args
         .entities
@@ -1695,7 +1700,7 @@ fn the_grid_holds_along_a_level_and_for_shapes_and_splines_change_degree() {
     let world = Arc::new(World::new());
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    let shown = sketch.visualize_edit(&context, &b.state);
+    let shown = sketch.args.visualize_edit(&context, &b.state);
     let mut edit = None;
     // (The degree of the spline selected is in its panel.)
     shown.inspector.expect("a panel").visit(&mut |w| {
@@ -1984,7 +1989,7 @@ fn what_the_plane_cuts_is_offered_but_not_drawn_until_projected() -> anyhow::Res
         frame: "origin".into(),
         axis: Axis::Y,
     };
-    let sketch = Sketch::from_selection("s", &world, &[plane]);
+    let sketch = SketchArgs::from_selection("s", &world, &[plane]);
     let offered: Vec<Id> = sketch
         .args
         .entities
@@ -2025,7 +2030,7 @@ fn what_the_plane_cuts_is_offered_but_not_drawn_until_projected() -> anyhow::Res
     };
     let cache = Cache::default();
     let context = EditContext::standalone(&world, &cache);
-    let shown = sketch.visualize_edit(&context, &state);
+    let shown = sketch.args.visualize_edit(&context, &state);
     let mut project = None;
     shown.dialog.visit(&mut |w| {
         if let Widget::ToolButton(tool) = w {
@@ -2040,7 +2045,7 @@ fn what_the_plane_cuts_is_offered_but_not_drawn_until_projected() -> anyhow::Res
     assert!(!projected.entities[&offered[0]].auto);
     // They are still offered where the model is the same: refreshed,
     // nothing is offered twice.
-    let again = Sketch::from_selection(
+    let again = SketchArgs::from_selection(
         "s",
         &world,
         &[Source::FrameAxis {
@@ -2560,7 +2565,7 @@ fn a_datum_plane_projects_as_where_it_crosses_the_sketch() -> anyhow::Result<()>
 /// A square of four lines, each with its own end points (no coincidences),
 /// the last corner `gap` apart.
 fn loose_square(gap: f64) -> SketchArgs {
-    let mut a = Sketch::new("s").args;
+    let mut a = SketchArgs::new("s").args;
     let corners = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
     for k in 0..4 {
         let (from, to) = (corners[k], corners[(k + 1) % 4]);

@@ -69,23 +69,18 @@ pub struct MirrorArgs {
 /// image; what they make there is named under `{id}/`. Bodies: the
 /// mirror image of each, a body of its own (`{id}`, or `{id}/1`, `{id}/2`
 /// … of several) or joined with it.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Mirror {
-    /// The operation's id.
-    pub id: String,
-    /// What is mirrored, and the plane.
-    pub args: MirrorArgs,
-}
+pub type Mirror = workpiece_core::Step<MirrorArgs>;
 
-impl Mirror {
+impl MirrorArgs {
     /// The features mirrored: see [`Mirror`].
     fn features(
         &self,
+        step: &str,
         builder: &dyn Builder,
         reflect: &dyn Fn(Point3) -> Point3,
         out: &mut workpiece_shape::bodies::Out,
     ) -> anyhow::Result<()> {
-        let args = &self.args;
+        let args = self;
         ensure!(
             !args.features.is_empty(),
             "pick a face of each feature to mirror"
@@ -117,7 +112,7 @@ impl Mirror {
                     mirrored: true,
                 };
                 let again = features
-                    .redone(builder, name, &read(topo, body)?, &by, &self.id)
+                    .redone(builder, name, &read(topo, body)?, &by, step)
                     .with_context(|| format!("doing the features mirrored on {name}"))?;
                 if let Some(again) = again {
                     out.remove(topo, body);
@@ -135,7 +130,7 @@ impl Mirror {
                     continue;
                 }
                 let copy = piece.mapped(reflect, true, 1.0)?;
-                let copy = crate::arrange::instance(copy, &self.id);
+                let copy = crate::arrange::instance(copy, step);
                 result = combine(op, &result, &copy)
                     .with_context(|| format!("{what} the mirror image at {name}"))?
                     .solid;
@@ -158,11 +153,12 @@ impl Mirror {
     /// The bodies mirrored: see [`Mirror`].
     fn bodies(
         &self,
+        step: &str,
         builder: &dyn Builder,
         reflect: &dyn Fn(Point3) -> Point3,
         out: &mut workpiece_shape::bodies::Out,
     ) -> anyhow::Result<()> {
-        let args = &self.args;
+        let args = self;
         ensure!(!args.bodies.is_empty(), "pick the bodies to mirror");
         ensure!(
             MIRRORS_BECOME.contains(&args.combine),
@@ -183,9 +179,9 @@ impl Mirror {
                 read(topo, id)?
             };
             let called = if several {
-                format!("{}/{}", self.id, k + 1)
+                format!("{step}/{}", k + 1)
             } else {
-                self.id.clone()
+                step.to_owned()
             };
             let image = crate::arrange::instance(solid.mapped(reflect, true, 1.0)?, &called);
             match args.combine {
@@ -204,45 +200,29 @@ impl Mirror {
     }
 }
 
-impl Operation for Mirror {
-    type Args = MirrorArgs;
+impl Operation for MirrorArgs {
+    const KIND: &'static str = "Mirror";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MirrorArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MirrorArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let mut out = workpiece_shape::bodies::Out::default();
-        let plane = self
-            .args
-            .plane
-            .as_ref()
-            .context("pick a plane to mirror in")?;
+        let plane = self.plane.as_ref().context("pick a plane to mirror in")?;
         let plane = builder.tracked().resolve(plane)?;
         let (o, n) = (plane.origin(), plane.normal());
         let reflect = move |p: Point3| p - n * (2.0 * (p - o).dot(n));
-        match self.args.of {
-            Repeat::Features => self.features(builder, &reflect, &mut out)?,
-            Repeat::Bodies => self.bodies(builder, &reflect, &mut out)?,
+        match self.of {
+            Repeat::Features => self.features(id, builder, &reflect, &mut out)?,
+            Repeat::Bodies => self.bodies(id, builder, &reflect, &mut out)?,
         }
         Ok(out.made)
     }
 
     fn summary(&self) -> String {
-        let args = &self.args;
+        let args = self;
         match args.of {
             Repeat::Features => {
                 let steps = steps_of(&args.features);

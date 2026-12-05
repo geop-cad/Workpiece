@@ -102,18 +102,12 @@ impl Default for RevolveArgs {
 /// Sweeps areas of a sketch around an axis into a body named after the
 /// operation's id: `{id}/side/{edge}` is the face each edge of the sketch
 /// sweeps, `{id}/start` and `{id}/end` the flat ends of a part turn.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Revolve {
-    /// The operation's id; also the name of the body it makes.
-    pub id: String,
-    /// What to revolve and how.
-    pub args: RevolveArgs,
-}
+pub type Revolve = workpiece_core::Step<RevolveArgs>;
 
-impl Revolve {
+impl RevolveArgs {
     /// A revolution of `sketch` (a sketch's id), as a solid or a surface.
-    pub fn of(id: impl Into<String>, sketch: Option<String>, surface: bool) -> Self {
-        Self {
+    pub fn of(id: impl Into<String>, sketch: Option<String>, surface: bool) -> Revolve {
+        Revolve {
             id: id.into(),
             args: RevolveArgs {
                 sketch: sketch.map(|s| Source::Profile(s).into()),
@@ -124,31 +118,19 @@ impl Revolve {
     }
 }
 
-impl Operation for Revolve {
-    type Args = RevolveArgs;
+impl Operation for RevolveArgs {
+    const KIND: &'static str = "Revolve";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &RevolveArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut RevolveArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let degrees = (*builder).measure(&args.angle, "the angle")?;
         anyhow::ensure!(
             degrees.is_finite() && degrees > 0.0,
@@ -189,7 +171,7 @@ impl Operation for Revolve {
                 anyhow::ensure!(!args.caps, "a surface of curves has no ends to close");
                 let pieces = workpiece_shape::outline::curve_pieces(&world.topo, &curves)?;
                 let sheet =
-                    workpiece_shape::outline::swept_curves(&pieces, &self.id, |curve, t, name| {
+                    workpiece_shape::outline::swept_curves(&pieces, id, |curve, t, name| {
                         workpiece_shape::revolved(
                             curve,
                             t,
@@ -199,7 +181,7 @@ impl Operation for Revolve {
                             name,
                         )
                     })?;
-                out.write_sheet(&sheet, &self.id);
+                out.write_sheet(&sheet, id);
                 return Ok(out.made);
             }
             workpiece_shape::outline::solid_profile(&world.topo, &curves)?
@@ -220,7 +202,7 @@ impl Operation for Revolve {
         let targets = if args.surface {
             Vec::new()
         } else {
-            bodies::targets(topo, &self.id, &args.target)?
+            bodies::targets(topo, id, &args.target)?
         };
         let range = (start, angle);
         // How far around it goes, where that is not all the way, is a
@@ -239,39 +221,26 @@ impl Operation for Revolve {
             };
             let reach = middle.distance(foot) * 1.3;
             let held = Annotation::held(measured, degrees, &args.angle, reach);
-            out.made
-                .annotations
-                .push((format!("{}/angle", self.id), held));
+            out.made.annotations.push((format!("{}/angle", id), held));
         }
         if args.surface {
             // Every curve of the sketch, closed or left open.
             let sheet = sweep::sheet_of(&profile, &args.areas, &|scratch, walks, closed| {
-                sweep::revolve(
-                    scratch, &self.id, &profile, walks, closed, turn, range, make,
-                )
+                sweep::revolve(scratch, id, &profile, walks, closed, turn, range, make)
             })?;
-            out.write_sheet(&sheet, &self.id);
+            out.write_sheet(&sheet, id);
             return Ok(out.made);
         }
         // (Swept in a place of its own, then put with the bodies there are.)
         let walks = sweep::outline(&profile, &regions)?;
         let mut scratch = workpiece_core::world::topo::Topo::new();
-        let body = sweep::revolve(
-            &mut scratch,
-            &self.id,
-            &profile,
-            &walks,
-            true,
-            turn,
-            range,
-            make,
-        )?;
+        let body = sweep::revolve(&mut scratch, id, &profile, &walks, true, turn, range, make)?;
         if args.combine == Combine::NewBody {
             out.take(&scratch, body)?;
             return Ok(out.made);
         }
         let tool = read(&scratch, body)?;
-        bodies::settle_into(topo, &mut out, &self.id, tool, args.combine, &targets)?;
+        bodies::settle_into(topo, &mut out, id, tool, args.combine, &targets)?;
         Ok(out.made)
     }
 
@@ -280,7 +249,7 @@ impl Operation for Revolve {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<RevolveArgs, ()>> {
-        let (world, args) = (context.world, &self.args);
+        let (world, args) = (context.world, self);
         // The fields the arguments give; the handles are its own.
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
@@ -324,7 +293,7 @@ impl Operation for Revolve {
 
     fn summary(&self) -> String {
         let op = self;
-        let a = &op.args;
+        let a = &op;
         let curves = format!("{} curves", a.curves.len());
         let of = match &a.sketch {
             Some(s) => s.name(),

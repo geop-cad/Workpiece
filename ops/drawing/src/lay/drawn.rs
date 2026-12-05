@@ -23,7 +23,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet) {
         up: Point2::Y,
         middle: Point2::ZERO,
     };
-    for shape in sheet.hand().drawn(&view) {
+    for shape in sheet.hand().args.drawn(&view) {
         match shape {
             CanvasShape::Polyline {
                 points,

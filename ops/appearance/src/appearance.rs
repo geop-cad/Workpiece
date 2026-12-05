@@ -17,7 +17,7 @@ use workpiece_core::{Builder, FaceOrBody, Made, Operation, Reference};
 )]
 pub struct AppearanceArgs {
     /// The bodies and the faces it is given to.
-    #[arg(required, label = "Of")]
+    #[arg(required = "pick the bodies or the faces to give a look", label = "Of")]
     pub of: Vec<Reference<FaceOrBody>>,
     /// The material they are made of, by its name in the library; none
     /// leaves them of what they are made of.
@@ -33,40 +33,14 @@ pub struct AppearanceArgs {
 /// Gives bodies and faces a material or a colour of their own: a face
 /// over its body's, a body over the part's. Nothing of the shape
 /// changes.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Appearance {
-    /// The operation's id.
-    pub id: String,
-    /// What gets which look.
-    pub args: AppearanceArgs,
-}
+pub type Appearance = workpiece_core::Step<AppearanceArgs>;
 
-impl Operation for Appearance {
-    type Args = AppearanceArgs;
+impl Operation for AppearanceArgs {
+    const KIND: &'static str = "Appearance";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &AppearanceArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut AppearanceArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
-        let args = &self.args;
-        ensure!(
-            !args.of.is_empty(),
-            "pick the bodies or the faces to give a look"
-        );
+    fn make<'a>(&'a self, _id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
+        let args = self;
         let topo = &builder.tracked().topo;
         let look = Look {
             material: args.material.clone(),
@@ -85,7 +59,7 @@ impl Operation for Appearance {
     }
 
     fn summary(&self) -> String {
-        let args = &self.args;
+        let args = self;
         let what = match (&args.material, args.colour) {
             (Some(material), Some(_)) => format!("{material}, coloured"),
             (Some(material), None) => material.clone(),

@@ -28,38 +28,16 @@ pub struct MassPropertiesArgs {
 /// Asks how bodies weigh and turn. Nothing of the model follows from
 /// it: what it finds is read in the view, each body weighed by what it
 /// is made of.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct MassProperties {
-    /// The operation's id: what the properties are called.
-    pub id: String,
-    /// Which bodies.
-    pub args: MassPropertiesArgs,
-}
+pub type MassProperties = workpiece_core::Step<MassPropertiesArgs>;
 
-impl Operation for MassProperties {
-    type Args = MassPropertiesArgs;
+impl Operation for MassPropertiesArgs {
+    const KIND: &'static str = "MassProperties";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &MassPropertiesArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut MassPropertiesArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<Made<'_>> {
+    fn make<'a>(&'a self, id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
         let world = builder.tracked();
         let topo = &world.topo;
-        let bodies: Vec<BodyId> = if self.args.bodies.is_empty() {
+        let bodies: Vec<BodyId> = if self.bodies.is_empty() {
             topo.bodies()
                 .iter()
                 .filter(|(_, body)| body.kind == BodyKind::Solid)
@@ -67,7 +45,7 @@ impl Operation for MassProperties {
                 .collect()
         } else {
             let mut picked = Vec::new();
-            for body in &self.args.bodies {
+            for body in &self.bodies {
                 picked.push(world.resolve(body)?);
             }
             picked
@@ -80,13 +58,13 @@ impl Operation for MassProperties {
             asked.bodies.insert(name.to_owned(), spread(&solid));
         }
         Ok(Made {
-            masses: vec![(self.id.clone(), asked)],
+            masses: vec![(id.to_owned(), asked)],
             ..Made::default()
         })
     }
 
     fn summary(&self) -> String {
-        match &self.args.bodies[..] {
+        match &self.bodies[..] {
             [] => "of every body".to_owned(),
             [one] => format!("of {}", one.name()),
             many => format!("of {} bodies", many.len()),

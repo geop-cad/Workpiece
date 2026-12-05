@@ -1,6 +1,8 @@
 //! What the operations of this crate make.
 
-use workpiece_ops_sweep::{Extent, Extrude};
+use workpiece_ops_sketch::SketchArgs;
+use workpiece_ops_sweep::Extent;
+use workpiece_ops_sweep::ExtrudeArgs;
 use workpiece_ops_testing::*;
 use workpiece_shape::Combine;
 
@@ -177,7 +179,7 @@ fn surfaces_are_thickened_into_solids() -> anyhow::Result<()> {
     let thick = |side: ThickenSide, sharp: bool| -> anyhow::Result<f64> {
         let mut b = Standalone::new();
         sketch(&mut b, "s", xy(), Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
-        let mut walls = Extrude::of("walls", Some("s".into()), true);
+        let mut walls = ExtrudeArgs::of("walls", Some("s".into()), true);
         walls.args.distance = Measure::new(2.0);
         walls.apply(&mut b)?;
         Thicken {
@@ -337,9 +339,9 @@ fn an_area_is_raised_where_it_first_meets_a_ring_its_sides_as_asked() -> anyhow:
     // Text on the plane: its letters (an "A" and a "b", each with a
     // hole) raised on the near side only, either way.
     let lettered = |square: bool| -> anyhow::Result<(f64, f64, f64)> {
-        use workpiece_ops_sketch::{Align, Shape, Sketch, TextBox};
+        use workpiece_ops_sketch::{Align, Shape, TextBox};
         let mut b = rod()?;
-        let mut text = Sketch::new("text");
+        let mut text = SketchArgs::new("text");
         text.args.plane = Some(Reference::datum("front"));
         let corners = [[-0.5, 0.7], [0.5, 0.7], [0.5, 1.3], [-0.5, 1.3]].map(|p| {
             text.args
@@ -422,7 +424,7 @@ fn faces_are_pushed_and_pulled() -> anyhow::Result<()> {
         let mut b = Standalone::new();
         base(&mut b)?;
         sketch(&mut b, "circle", xy(), None, &[([0.0, 0.0], 0.5)])?;
-        let mut hole = Extrude::of("hole", Some("circle".into()), false);
+        let mut hole = ExtrudeArgs::of("hole", Some("circle".into()), false);
         hole.args.extent = Extent::Symmetric;
         hole.args.distance = Measure::new(4.0);
         hole.args.combine = Combine::Cut;
@@ -533,11 +535,11 @@ fn a_slot_on_a_flange_as_thick_as_the_wall_is_shelled_sharp_inside() -> anyhow::
     // where the slot's walls meet the flange's top from inside.
     let mut b = Standalone::new();
     sketch(&mut b, "f", xy(), Some(([-50.0, -30.0], [50.0, 30.0])), &[])?;
-    let mut flange = Extrude::of("flange", Some("f".into()), false);
+    let mut flange = ExtrudeArgs::of("flange", Some("f".into()), false);
     flange.args.combine = Combine::NewBody;
     flange.args.distance = Measure::new(5.0);
     flange.apply(&mut b)?;
-    let mut s = Sketch::new("s");
+    let mut s = SketchArgs::new("s");
     s.args.plane = Some(xy());
     let at = |args: &mut workpiece_ops_sketch::SketchArgs, u: f64, v: f64| {
         args.add_point(Point2::new(u, v))
@@ -558,7 +560,7 @@ fn a_slot_on_a_flange_as_thick_as_the_wall_is_shelled_sharp_inside() -> anyhow::
         end: a,
     });
     s.apply(&mut b)?;
-    let mut slot = Extrude::of("slot", Some("s".into()), false);
+    let mut slot = ExtrudeArgs::of("slot", Some("s".into()), false);
     slot.args.distance = Measure::new(30.0);
     slot.apply(&mut b)?;
     let solid = workpiece_boolean::read(&b.world.topo, body(&b, "flange"))?;

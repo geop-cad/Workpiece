@@ -129,42 +129,24 @@ fn cutter(world: &World, by: &[Reference<Anything>]) -> anyhow::Result<Cutter> {
 /// Cuts bodies in two by a plane or by faces. What is in front keeps
 /// the body's name; what is behind becomes a body named after the
 /// operation's id.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Split {
-    /// The operation's id; also the name of the body behind the plane.
-    pub id: String,
-    /// What is split, by what.
-    pub args: SplitArgs,
-}
+pub type Split = workpiece_core::Step<SplitArgs>;
 
-impl Operation for Split {
-    type Args = SplitArgs;
+impl Operation for SplitArgs {
+    const KIND: &'static str = "Split";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SplitArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SplitArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let cutter = cutter(builder.tracked(), &args.by)?;
         let topo = &builder.tracked().topo;
-        let targets = workpiece_shape::bodies::targets(topo, &self.id, &args.target)?;
+        let targets = workpiece_shape::bodies::targets(topo, id, &args.target)?;
         let mut split = 0;
         for (body, name) in targets {
             let solid = read(topo, body)?;
@@ -178,9 +160,9 @@ impl Operation for Split {
             }
             out.remove(topo, body);
             let other = if split == 0 {
-                self.id.clone()
+                id.to_owned()
             } else {
-                format!("{}/b{split}", self.id)
+                format!("{}/b{split}", id)
             };
             match args.keep {
                 Keep::Both => {
@@ -201,8 +183,8 @@ impl Operation for Split {
     }
 
     fn summary(&self) -> String {
-        let what = self.args.target.as_ref().map_or("every body", |r| r.name());
-        format!("{what}, keeping {}", self.args.keep.label().to_lowercase())
+        let what = self.target.as_ref().map_or("every body", |r| r.name());
+        format!("{what}, keeping {}", self.keep.label().to_lowercase())
     }
 }
 

@@ -224,58 +224,21 @@ impl SurfaceWay {
 
 /// An operation on surfaces: offset (or copy) faces, extend surfaces,
 /// split them, or delete faces of them.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(from = "Saved")]
-pub struct Surface {
-    /// The operation's id; also the name of what it makes.
-    pub id: String,
-    /// What it does, and what it works on.
-    pub args: SurfaceArgs,
-}
+pub type Surface = workpiece_core::Step<SurfaceArgs>;
 
-/// A surface operation as a part's file has it: one saved before what
-/// it does was among its arguments has that beside them.
-#[derive(serde::Deserialize)]
-struct Saved {
-    id: String,
-    #[serde(default)]
-    way: Option<SurfaceWay>,
-    args: SurfaceArgs,
-}
-
-impl From<Saved> for Surface {
-    fn from(saved: Saved) -> Self {
-        let mut args = saved.args;
-        args.way = saved.way.unwrap_or(args.way);
-        Self { id: saved.id, args }
-    }
-}
-
-impl Operation for Surface {
-    type Args = SurfaceArgs;
+impl Operation for SurfaceArgs {
+    const KIND: &'static str = "Surface";
     type EditState = ();
 
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn id_mut(&mut self) -> &mut String {
-        &mut self.id
-    }
-
-    fn args(&self) -> &SurfaceArgs {
-        &self.args
-    }
-
-    fn args_mut(&mut self) -> &mut SurfaceArgs {
-        &mut self.args
-    }
-
-    fn make(&self, builder: &dyn Builder) -> anyhow::Result<workpiece_core::Made<'_>> {
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
-        let args = &self.args;
+        let args = self;
         let picked: Vec<&str> = args.picked.iter().map(|r| r.name()).collect();
         ensure!(!picked.is_empty(), "pick the faces or surfaces");
         let distance = (*builder).measure(&args.distance, "the distance")?;
@@ -362,9 +325,9 @@ impl Operation for Surface {
                 let within = sheets.iter().map(size).fold(0.0, f64::max) * 1e-6;
                 let (sheet, closed) = stitched(&sheets, within).context("sewing the faces")?;
                 if closed {
-                    out.write(&sheet, &self.id);
+                    out.write(&sheet, id);
                 } else {
-                    out.write_sheet(&sheet, &self.id);
+                    out.write_sheet(&sheet, id);
                 }
             }
             SurfaceWay::Offset => {
@@ -374,10 +337,10 @@ impl Operation for Surface {
                 for (k, faces, _) in &chosen {
                     let of = &all[*k].3;
                     for &f in faces {
-                        let id = format!("{}/f{}", self.id, sheets.len());
+                        let id = format!("{}/f{}", id, sheets.len());
                         if out.made.annotations.is_empty() {
                             out.made.annotations.push(workpiece_shape::on::held(
-                                &self.id,
+                                &id,
                                 "distance",
                                 (of, f),
                                 (distance, None),
@@ -401,7 +364,7 @@ impl Operation for Surface {
                 }
                 let within = sheets.iter().map(size).fold(0.0, f64::max) * 1e-6;
                 let (sheet, _) = stitched(&sheets, within).context("sewing the offset faces")?;
-                out.write_sheet(&sheet, &self.id);
+                out.write_sheet(&sheet, id);
             }
             SurfaceWay::Split => match (&outlines, plane) {
                 (Some(outlines), _) => {
@@ -409,7 +372,7 @@ impl Operation for Surface {
                     // own name.
                     for (k, faces, _) in &chosen {
                         let (body, name, _, solid) = &all[*k];
-                        let areas = outlines.areas(&self.id, solid, faces);
+                        let areas = outlines.areas(id, solid, faces);
                         let (split, closed) = split_faces(solid, faces, &areas)
                             .with_context(|| format!("splitting {name}"))?;
                         out.remove(topo, *body);
@@ -437,9 +400,9 @@ impl Operation for Surface {
                         }
                         if !front.faces.is_empty() {
                             let called = if n == 0 {
-                                self.id.clone()
+                                id.to_owned()
                             } else {
-                                format!("{}/{}", self.id, n + 1)
+                                format!("{}/{}", id, n + 1)
                             };
                             out.write_sheet(&front, &called);
                         }
@@ -520,13 +483,13 @@ impl Operation for Surface {
     }
 
     fn summary(&self) -> String {
-        let n = self.args.picked.len();
-        let what = match self.args.way {
-            SurfaceWay::Offset if self.args.distance.value == 0.0 => "copied",
+        let n = self.picked.len();
+        let what = match self.way {
+            SurfaceWay::Offset if self.distance.value == 0.0 => "copied",
             SurfaceWay::Offset => "offset",
             SurfaceWay::Delete => "deleted",
             SurfaceWay::Split => "split",
-            SurfaceWay::Extend if self.args.whole => "made whole",
+            SurfaceWay::Extend if self.whole => "made whole",
             SurfaceWay::Extend => "run on",
         };
         format!("{n} {what}")
@@ -537,7 +500,7 @@ impl Operation for Surface {
         context: &EditContext<'_>,
         (): &(),
     ) -> EditVisualization<Edit<SurfaceArgs, ()>> {
-        let args = &self.args;
+        let args = self;
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
         let splits = args.way == SurfaceWay::Split && args.split == SplitBy::Sketch;
