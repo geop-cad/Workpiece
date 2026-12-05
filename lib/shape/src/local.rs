@@ -1513,6 +1513,7 @@ fn blended_as(
     // end: the side whose face the ball stays on, where along the edge
     // the other rail reaches the rim, and the rim's point there.
     let mut fades: Vec<[Option<(usize, f64, Point3)>; 2]> = vec![[None, None]; found.len()];
+    let mut square: Vec<[bool; 2]> = vec![[false; 2]; found.len()];
     for (k, (_, rolled)) in found.iter().enumerate() {
         for (end, fade) in fades[k].iter_mut().enumerate() {
             let v = rolled.vertices[end];
@@ -1527,7 +1528,13 @@ fn blended_as(
             // (As the edge's end is looked at for the tools: where no
             // blend is to be had at the end at all, it has to be that.)
             let over = match rolled.check_end(solid, end, margin) {
-                Ok(Some(cut)) => cut.over,
+                Ok(Some(cut)) => {
+                    // (Cut back square only because the faces go on
+                    // smoothly past the end: it ends in its own last
+                    // section there, and a wall across the edge.)
+                    square[k][end] = cut.smooth && cut.over.is_none();
+                    cut.over
+                }
                 Ok(None) => None,
                 Err(_) if rolled.station(t, None).is_ok() => None,
                 Err(_) => return None,
@@ -1605,6 +1612,7 @@ fn blended_as(
                 && !rolled.closed
                 && fades[k][end].is_none()
                 && !vanish[k][end]
+                && !square[k][end]
                 && match kind(rolled.vertices[end]) {
                     Corner::None => ending(rolled.vertices[end]).len() == 1,
                     Corner::Patch(_) => false,
@@ -2189,6 +2197,150 @@ fn blended_as(
                 if vanish[k][end] {
                     // (Nothing to end in: both rails end at the vertex,
                     // and nothing else there changes.)
+                    continue;
+                }
+                if square[k][end] {
+                    // Its faces go on smoothly past the end, and it does
+                    // not: it ends in its own last section, in a wall
+                    // across the edge there — between the section and,
+                    // on each side, the way from the rail's end to the
+                    // vertex (which stays): along the edge of the face
+                    // the rail ends on, or straight across the face
+                    // where it ends inside it.
+                    let corner = solid.vertices[v].point;
+                    let section = section_at(station)?;
+                    let (first, last) = (corners[end][0], corners[end][1]);
+                    let (along, across) = (station.rails[0] - corner, station.rails[1] - corner);
+                    let up = along.cross(across);
+                    if up.length() <= tol * tol {
+                        return None;
+                    }
+                    let place = |a: f64, b: f64| corner + along * a + across * b;
+                    let surface = NurbsSurface::new(
+                        1,
+                        1,
+                        vec![-0.25, -0.25, 1.25, 1.25],
+                        vec![-0.25, -0.25, 1.25, 1.25],
+                        2,
+                        2,
+                        vec![
+                            place(-0.25, -0.25),
+                            place(-0.25, 1.25),
+                            place(1.25, -0.25),
+                            place(1.25, 1.25),
+                        ],
+                        None,
+                    )
+                    .ok()?;
+                    // (Where a point of the wall's plane is in it.)
+                    let (aa, ab, bb) = (along.dot(along), along.dot(across), across.dot(across));
+                    let within = |p: Point3| {
+                        let d = p - corner;
+                        let (da, db) = (d.dot(along), d.dot(across));
+                        let det = aa * bb - ab * ab;
+                        Point2::new((da * bb - db * ab) / det, (db * aa - da * ab) / det)
+                    };
+                    let lay = |curve: &Curve3| -> Option<Arc<Curve2>> {
+                        let points = curve.control_points().iter().map(|p| within(*p)).collect();
+                        let weights = curve.is_rational().then(|| curve.weights().to_vec());
+                        let laid =
+                            Curve2::new(curve.degree(), curve.knots().to_vec(), points, weights);
+                        laid.ok().map(Arc::new)
+                    };
+                    let mut sides = [0usize; 2];
+                    for j in 0..2 {
+                        let own = rolled.faces[j];
+                        let rail = corners[end][j];
+                        match lands(&mut work, own, rail, tol * 16.0) {
+                            // On an edge of the face: its piece from there
+                            // to the vertex.
+                            Some(there) if there == rail => {
+                                sides[j] = (0..work.edges.len()).find(|&e| {
+                                    let ends = work.edges[e].ends;
+                                    ends == [v, rail] || ends == [rail, v]
+                                })?;
+                            }
+                            Some(_) => return None,
+                            // Inside the face: straight to the vertex, in
+                            // a flat one.
+                            None => {
+                                let flat = Flat::of(&work.faces[own].surface, tol)?;
+                                let line = Curve3::new(
+                                    1,
+                                    vec![0.0, 0.0, 1.0, 1.0],
+                                    vec![corner, work.vertices[rail].point],
+                                    None,
+                                )
+                                .ok()?;
+                                let pcurve = flat.curve(&line)?;
+                                work.edges.push(Edge {
+                                    curve: Arc::new(line),
+                                    range: (0.0, 1.0),
+                                    ends: [v, rail],
+                                    tolerance: tol,
+                                    name: None,
+                                    also: Vec::new(),
+                                });
+                                let new = work.edges.len() - 1;
+                                // (Into the face's border beside the
+                                // blended edge, at the vertex.)
+                                let (l, s) = step_of(&work, own, edge)?;
+                                let comes = work.ends(&work.faces[own].loops[l][s]).1 == v;
+                                let walk = Walk::Edge {
+                                    edge: new,
+                                    reversed: comes,
+                                };
+                                let at = if comes { s + 1 } else { s };
+                                work.faces[own].loops[l].insert(at, Use { walk, pcurve });
+                                sides[j] = new;
+                            }
+                        }
+                    }
+                    work.edges.push(Edge {
+                        curve: Arc::new(section),
+                        range: (0.0, 1.0),
+                        ends: corners[end],
+                        tolerance: tol,
+                        name: None,
+                        also: Vec::new(),
+                    });
+                    sections[end] = work.edges.len() - 1;
+                    // Around the wall: the section from the first rail to
+                    // the second, back to the vertex, and on to the
+                    // first rail.
+                    let step = |e: usize, from: usize| -> Option<Use> {
+                        let it = &work.edges[e];
+                        Some(Use {
+                            walk: Walk::Edge {
+                                edge: e,
+                                reversed: it.ends[0] != from,
+                            },
+                            pcurve: lay(&it.curve)?,
+                        })
+                    };
+                    let border = vec![
+                        step(sections[end], first)?,
+                        step(sides[1], last)?,
+                        step(sides[0], v)?,
+                    ];
+                    // (Its outside is back along the edge: towards what
+                    // the blend took.)
+                    let out = up.dot(rolled.away(end));
+                    if out == 0.0 {
+                        return None;
+                    }
+                    work.faces.push(Face {
+                        surface: Arc::new(surface),
+                        outward: (out > 0.0) == rolled.convex,
+                        loops: vec![border],
+                        tolerance: tol,
+                        name: Some(format!("{name}/past{end}/0/side/e3")),
+                        also: Vec::new(),
+                        smooth: Vec::new(),
+                    });
+                    touched.push(work.faces.len() - 1);
+                    stay.push(v);
+                    parted[end] = true;
                     continue;
                 }
                 if let Some((stay, from, over)) = fades[k][end] {
