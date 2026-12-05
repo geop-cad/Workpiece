@@ -4053,6 +4053,7 @@ name = "workpiece-ops-standard"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libm",
  "serde",
  "serde_json",
  "workpiece-boolean",

@@ -148,6 +148,7 @@ const OPTION_ICONS: &[(&str, &str)] = icons!(
     "std-bearing",
     "std-nut",
     "std-pin",
+    "std-ring",
     "std-screw",
     "std-washer",
 );

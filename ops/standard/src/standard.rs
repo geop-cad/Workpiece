@@ -1,5 +1,5 @@
-//! Standard parts: screws, nuts, washers, pins and bearings by their
-//! sizes in the standards, in millimetres. Each kind says where it
+//! Standard parts: screws, nuts, washers, pins, bearings and retaining
+//! rings by their sizes in the standards, in millimetres. Each kind says where it
 //! naturally sits (its seat), and is placed by that at first: only what
 //! it goes onto is left to pick.
 
@@ -11,11 +11,13 @@ use workpiece_boolean::{Op, Solid, combine};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::widgets::{Choice, HBox};
 use workpiece_core::world::JointKind;
-use workpiece_core::world::topo::Curve3;
+use workpiece_core::world::topo::{Curve2, Curve3, Topo};
+use workpiece_core::world::{DatumPlane, Profile, ProfileEdge, ProfileRegion, ProfileVertex};
 use workpiece_core::{Builder, Edit, EditContext, EditVisualization, Operation, Widget};
 use workpiece_ops_instances::Anchor;
 use workpiece_ops_instances::connector::Snap;
 use workpiece_ops_instances::placing::{self, Hold, Mating};
+use workpiece_shape::sweep::{self, Make, Turn};
 
 use workpiece_shape::swept::{Outline, Sides, Weighted, circle, polygon, steady, swept};
 use workpiece_shape::ui;
@@ -37,8 +39,28 @@ pub enum StandardKind {
     Washer,
     /// A parallel pin, hardened (ISO 8734): a dowel.
     DowelPin,
-    /// A deep groove ball bearing (ISO 15), drawn as its two rings.
+    /// A deep groove ball bearing (ISO 15): drawn as its two rings, or
+    /// in [`Detail::Full`] with its raceways, balls and seals.
     Bearing,
+    /// A spiral retaining ring for a shaft (Smalley DNS), in the groove
+    /// of DIN 471.
+    ShaftRing,
+    /// A spiral retaining ring for a bore (Smalley DNH), in the groove
+    /// of DIN 472.
+    HousingRing,
+}
+
+/// How much of a part is drawn.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
+pub enum Detail {
+    /// What shows from outside and in a quick section: a bearing as its
+    /// two rings.
+    #[default]
+    Simple,
+    /// All of it: a bearing's raceways, its balls and its two seals.
+    Full,
 }
 
 /// A thread size: its name, the thread's diameter, the hexagon's width
@@ -74,16 +96,19 @@ pub enum Family {
     Pins,
     /// Bearings.
     Bearings,
+    /// Retaining rings.
+    Rings,
 }
 
 impl Family {
     /// Every family.
-    pub const ALL: [Family; 5] = [
+    pub const ALL: [Family; 6] = [
         Family::Screws,
         Family::Nuts,
         Family::Washers,
         Family::Pins,
         Family::Bearings,
+        Family::Rings,
     ];
 
     /// What it is called.
@@ -94,6 +119,7 @@ impl Family {
             Family::Washers => "Washers",
             Family::Pins => "Pins",
             Family::Bearings => "Bearings",
+            Family::Rings => "Retaining rings",
         }
     }
 }
@@ -143,15 +169,76 @@ const BEARINGS: [(&str, f64, f64, f64); 15] = [
     ("61810", 50.0, 65.0, 7.0),
 ];
 
+/// A retaining ring: its name (the shaft's or the bore's diameter), the
+/// diameter of its groove, the groove's width, the ring's thickness and
+/// its radial wall. Grooves as DIN 471 and DIN 472 give them, which
+/// Smalley's DNS and DNH spiral rings fit; the walls are about theirs.
+type RetainingRing = (&'static str, f64, f64, f64, f64);
+
+/// Spiral retaining rings for shafts (Smalley DNS, DIN 471 grooves).
+const SHAFT_RINGS: [RetainingRing; 12] = [
+    ("8", 7.6, 0.9, 0.8, 1.2),
+    ("10", 9.6, 1.1, 1.0, 1.4),
+    ("12", 11.5, 1.1, 1.0, 1.7),
+    ("15", 14.3, 1.1, 1.0, 2.0),
+    ("17", 16.2, 1.1, 1.0, 2.0),
+    ("20", 19.0, 1.3, 1.2, 2.3),
+    ("25", 23.9, 1.3, 1.2, 2.6),
+    ("30", 28.6, 1.6, 1.5, 3.0),
+    ("35", 33.0, 1.6, 1.5, 3.3),
+    ("40", 37.5, 1.85, 1.75, 3.6),
+    ("45", 42.5, 1.85, 1.75, 3.8),
+    ("50", 47.0, 2.15, 2.0, 4.0),
+];
+
+/// Spiral retaining rings for bores (Smalley DNH, DIN 472 grooves).
+const HOUSING_RINGS: [RetainingRing; 13] = [
+    ("22", 23.0, 1.1, 1.0, 2.0),
+    ("26", 27.2, 1.3, 1.2, 2.3),
+    ("28", 29.4, 1.3, 1.2, 2.4),
+    ("32", 33.7, 1.3, 1.2, 2.6),
+    ("35", 37.0, 1.6, 1.5, 2.8),
+    ("37", 39.0, 1.6, 1.5, 2.9),
+    ("42", 44.5, 1.85, 1.75, 3.2),
+    ("47", 49.5, 1.85, 1.75, 3.4),
+    ("52", 55.0, 2.15, 2.0, 3.6),
+    ("58", 61.0, 2.15, 2.0, 3.9),
+    ("62", 65.0, 2.15, 2.0, 4.0),
+    ("65", 68.0, 2.65, 2.5, 4.2),
+    ("72", 75.0, 2.65, 2.5, 4.5),
+];
+
+/// The groove a retaining ring of `kind` and `size` sits in: its
+/// diameter and its width, to cut into the shaft or the bore.
+pub fn ring_groove(kind: StandardKind, size: &str) -> Option<(f64, f64)> {
+    retaining_ring(kind, size).ok().map(|r| (r.1, r.2))
+}
+
+/// The row of the table of `kind`'s retaining rings for `size`.
+fn retaining_ring(kind: StandardKind, size: &str) -> anyhow::Result<RetainingRing> {
+    let table: &[RetainingRing] = match kind {
+        StandardKind::ShaftRing => &SHAFT_RINGS,
+        StandardKind::HousingRing => &HOUSING_RINGS,
+        _ => anyhow::bail!("a {} is no retaining ring", kind.label().to_lowercase()),
+    };
+    table
+        .iter()
+        .find(|r| r.0 == size)
+        .copied()
+        .with_context(|| format!("there is no {} {size:?}", kind.label().to_lowercase()))
+}
+
 impl StandardKind {
     /// Every kind.
-    pub const ALL: [StandardKind; 6] = [
+    pub const ALL: [StandardKind; 8] = [
         StandardKind::HexScrew,
         StandardKind::SocketScrew,
         StandardKind::HexNut,
         StandardKind::Washer,
         StandardKind::DowelPin,
         StandardKind::Bearing,
+        StandardKind::ShaftRing,
+        StandardKind::HousingRing,
     ];
 
     /// What it is called.
@@ -163,6 +250,8 @@ impl StandardKind {
             StandardKind::Washer => "Plain washer",
             StandardKind::DowelPin => "Dowel pin",
             StandardKind::Bearing => "Deep groove ball bearing",
+            StandardKind::ShaftRing => "Spiral retaining ring for shafts",
+            StandardKind::HousingRing => "Spiral retaining ring for bores",
         }
     }
 
@@ -175,6 +264,8 @@ impl StandardKind {
             StandardKind::Washer => "ISO 7089",
             StandardKind::DowelPin => "ISO 8734",
             StandardKind::Bearing => "ISO 15",
+            StandardKind::ShaftRing => "Smalley DNS",
+            StandardKind::HousingRing => "Smalley DNH",
         }
     }
 
@@ -184,6 +275,9 @@ impl StandardKind {
     pub fn designation(self, size: &str, length: f64) -> String {
         match self {
             StandardKind::Bearing => format!("{} {size}", self.label()),
+            StandardKind::ShaftRing | StandardKind::HousingRing => {
+                format!("{} {}-{size}", self.label(), self.norm())
+            }
             _ if self.long() => format!("{} {} {size}×{length}", self.label(), self.norm()),
             _ => format!("{} {} {size}", self.label(), self.norm()),
         }
@@ -209,6 +303,7 @@ impl StandardKind {
             StandardKind::Washer => Family::Washers,
             StandardKind::DowelPin => Family::Pins,
             StandardKind::Bearing => Family::Bearings,
+            StandardKind::ShaftRing | StandardKind::HousingRing => Family::Rings,
         }
     }
 
@@ -223,13 +318,16 @@ impl StandardKind {
         match self {
             StandardKind::Bearing => BEARINGS.iter().map(|b| b.0).collect(),
             StandardKind::DowelPin => PINS.iter().map(|p| p.0).collect(),
+            StandardKind::ShaftRing => SHAFT_RINGS.iter().map(|r| r.0).collect(),
+            StandardKind::HousingRing => HOUSING_RINGS.iter().map(|r| r.0).collect(),
             _ => THREADS.iter().map(|t| t.0).collect(),
         }
     }
 
     /// Where it naturally sits, in its own coordinates: on its axis, z
     /// into it — a screw's or a bolt's bearing ring under its head, a
-    /// nut's or a washer's face, a pin's end, a bearing's side face. Put
+    /// nut's or a washer's face, a pin's end, a bearing's or a retaining
+    /// ring's side face. Put
     /// against a face (or the rim of a hole in one) z along that face's
     /// normal, it stands on the face, concentric with the hole: a screw
     /// with its head on the face and its shank in the hole.
@@ -239,7 +337,7 @@ impl StandardKind {
             // is above it.
             Family::Screws => workpiece_core::Pose::IDENTITY,
             // A face, an end, a side: each stands on its xy plane.
-            Family::Nuts | Family::Washers | Family::Pins | Family::Bearings => {
+            Family::Nuts | Family::Washers | Family::Pins | Family::Bearings | Family::Rings => {
                 workpiece_core::Pose::IDENTITY
             }
         }
@@ -318,17 +416,23 @@ fn pin(size: &str) -> anyhow::Result<f64> {
 
 /// The bodies of the part of `kind` and `size` (see [`standard`]), each
 /// with its name: one, called `id`; of a bearing, its outer ring `id`
-/// and its inner ring `id/inner` (cut, each hatched its own way).
+/// and its inner ring `id/inner` (cut, each hatched its own way), and in
+/// [`Detail::Full`] its balls `id/ball/<k>` and its seals `id/seal/a`
+/// and `id/seal/b` as well.
 pub fn bodies(
     id: &str,
     kind: StandardKind,
     size: &str,
     length: f64,
+    detail: Detail,
 ) -> anyhow::Result<Vec<(Solid, String)>> {
     if kind != StandardKind::Bearing {
         return Ok(vec![(standard(id, kind, size, length)?, id.to_owned())]);
     }
     let (bore, outside, width) = bearing(size)?;
+    if detail == Detail::Full {
+        return full_bearing(id, bore, outside, width);
+    }
     // (Each ring a third of the section high; the balls between them
     // are not drawn.)
     let wall = (outside - bore) / 2.0 * 0.36;
@@ -340,6 +444,210 @@ pub fn bodies(
         ),
         (ring(&inner, bore, bore + 2.0 * wall, width)?, inner),
     ])
+}
+
+/// One corner of an outline turned about z, in (radius, height), and
+/// how it goes on to the next corner: straight, or on an arc about a
+/// centre (counter-clockwise in (radius, height), or not).
+type Corner = (Point2, Option<(Point2, bool)>);
+
+/// The arc about `centre` from `start` to `end`, counter-clockwise in
+/// the plane or clockwise, on `[0, 1]`.
+fn arc(centre: Point2, start: Point2, end: Point2, ccw: bool) -> anyhow::Result<Curve2> {
+    let angle = |p: Point2| libm::atan2(p.y - centre.y, p.x - centre.x);
+    let (a0, a1) = (angle(start), angle(end));
+    let radius = start.distance(centre);
+    let (from, sweep) = if ccw {
+        (a0, (a1 - a0).rem_euclid(TAU))
+    } else {
+        (a1, (a0 - a1).rem_euclid(TAU))
+    };
+    anyhow::ensure!(sweep > 1e-9, "an arc that turns through nothing");
+    let (points, knots) = workpiece_shape::arcs::arc_form(sweep);
+    let (c, s) = (libm::cos(from), libm::sin(from));
+    let (points, weights): (Vec<Point2>, Vec<f64>) = points
+        .into_iter()
+        .map(|(p, w)| {
+            let turned = Point2::new(p.x * c - p.y * s, p.x * s + p.y * c);
+            (centre + turned * radius, w)
+        })
+        .unzip();
+    let made = Curve2::new(2, knots, points, Some(weights))?;
+    Ok(if ccw { made } else { made.reversed() })
+}
+
+/// The solid that turning the closed outline `corners` about z makes.
+fn turned(id: &str, corners: &[Corner]) -> anyhow::Result<Solid> {
+    // The plane through z with x across it: (radius, height) is
+    // radius × x + height × z.
+    let plane = DatumPlane::new(Point3::ZERO, -Point3::Y, Point3::X)?;
+    let mut profile = Profile::new(plane);
+    let n = corners.len();
+    let mut area = 0.0;
+    for (k, &(p, how)) in corners.iter().enumerate() {
+        let next = corners[(k + 1) % n].0;
+        area += p.x * next.y - next.x * p.y;
+        profile.vertices.push(ProfileVertex {
+            name: format!("v{k}"),
+            point: p,
+            tolerance: 1e-9,
+        });
+        let curve = match how {
+            None => Curve2::line(p, next)?,
+            Some((centre, ccw)) => arc(centre, p, next, ccw)?,
+        };
+        profile.edges.push(ProfileEdge {
+            name: format!("e{k}"),
+            entity: format!("e{k}"),
+            span: (0.0, 1.0),
+            curve,
+            t0: 0.0,
+            t1: 1.0,
+            start: k,
+            end: (k + 1) % n,
+            tolerance: 1e-9,
+        });
+    }
+    let walk: Vec<(usize, bool)> = (0..n).map(|k| (k, false)).collect();
+    profile.regions.push(ProfileRegion {
+        outer: walk.clone(),
+        holes: Vec::new(),
+        area: area / 2.0,
+    });
+    let turn = Turn {
+        origin: Point3::ZERO,
+        axis: Point3::Z,
+    };
+    let mut scratch = Topo::new();
+    let body = sweep::revolve(
+        &mut scratch,
+        id,
+        &profile,
+        &[walk],
+        true,
+        turn,
+        (0.0, TAU),
+        Make::Solid,
+    )?;
+    Ok(workpiece_boolean::read(&scratch, body)?)
+}
+
+/// A deep groove ball bearing of `bore`, `outside` and `width` drawn
+/// whole: both rings with their raceways, the balls, and a seal at each
+/// side in a recess of the outer ring (2RS), its lip on the inner ring.
+/// The proportions are a catalogue's usual ones: balls 0.3 of the
+/// section, raceways 0.52 of a ball, shoulders 0.3 of a ball off the
+/// pitch circle.
+fn full_bearing(
+    id: &str,
+    bore: f64,
+    outside: f64,
+    width: f64,
+) -> anyhow::Result<Vec<(Solid, String)>> {
+    let ball = 0.3 * (outside - bore);
+    let pitch = (bore + outside) / 4.0; // the pitch circle's radius
+    let middle = width / 2.0;
+    let groove = 0.52 * ball;
+    // (The raceways a hair wider than the ball, so that it only touches
+    // them.)
+    let (outer_centre, inner_centre) = (pitch - 0.02 * ball + 0.005, pitch + 0.02 * ball - 0.005);
+    let (outer_land, inner_land) = (pitch + 0.3 * ball, pitch - 0.3 * ball);
+    let half = |land: f64, centre: f64| (groove * groove - (land - centre).powi(2)).sqrt();
+    let (go, gi) = (
+        half(outer_land, outer_centre),
+        half(inner_land, inner_centre),
+    );
+    // The seals: in a recess of the outer ring, set in from each side.
+    let (inset, seal) = (0.06 * width, (0.1 * width).max(0.4));
+    let recess = pitch + 0.42 * ball;
+    let p = Point2::new;
+    let outer = turned(
+        id,
+        &[
+            (p(outside / 2.0, 0.0), None),
+            (p(outside / 2.0, width), None),
+            (p(recess, width), None),
+            (p(recess, width - inset - seal), None),
+            (p(outer_land, width - inset - seal), None),
+            (
+                p(outer_land, middle + go),
+                Some((p(outer_centre, middle), false)),
+            ),
+            (p(outer_land, middle - go), None),
+            (p(outer_land, inset + seal), None),
+            (p(recess, inset + seal), None),
+            (p(recess, 0.0), None),
+        ],
+    )?;
+    let inner_id = format!("{id}/inner");
+    let inner = turned(
+        &inner_id,
+        &[
+            (p(bore / 2.0, 0.0), None),
+            (p(inner_land, 0.0), None),
+            (
+                p(inner_land, middle - gi),
+                Some((p(inner_centre, middle), false)),
+            ),
+            (p(inner_land, middle + gi), None),
+            (p(inner_land, width), None),
+            (p(bore / 2.0, width), None),
+        ],
+    )?;
+    let mut all = vec![(outer, id.to_owned()), (inner, inner_id)];
+    // The balls, as many as go round the pitch circle half a ball apart.
+    let count = (TAU * pitch / (1.5 * ball)).floor().max(3.0) as usize;
+    for k in 0..count {
+        let at = from_angle(TAU * k as f64 / count as f64) * pitch;
+        let name = format!("{id}/ball/{k}");
+        let sphere = turned(
+            &name,
+            &[
+                (p(0.0, -ball / 2.0), Some((p(0.0, 0.0), true))),
+                (p(0.0, ball / 2.0), None),
+            ],
+        )?;
+        all.push((
+            sphere.moved(&|q| q + Point3::new(at.x, at.y, middle))?,
+            name,
+        ));
+    }
+    // The seals: from just off the inner ring's shoulder (their lip) out
+    // to the recess.
+    for (side, from) in [("a", inset), ("b", width - inset - seal)] {
+        let name = format!("{id}/seal/{side}");
+        let disk = ring(&name, 2.0 * inner_land + 0.1, 2.0 * recess, seal)?;
+        all.push((disk.moved(&|q| q + Point3::new(0.0, 0.0, from))?, name));
+    }
+    Ok(all)
+}
+
+/// A spiral retaining ring of `kind` and `size` as it sits in its
+/// groove, standing on the xy plane: a flat ring as thick as the ring,
+/// with the notch its end is taken out by.
+fn retaining(id: &str, kind: StandardKind, size: &str) -> anyhow::Result<Solid> {
+    let (_, groove, _, thickness, wall) = retaining_ring(kind, size)?;
+    let (from, to) = if kind == StandardKind::ShaftRing {
+        (groove, groove + 2.0 * wall)
+    } else {
+        (groove - 2.0 * wall, groove)
+    };
+    let body = ring(id, from, to, thickness)?;
+    // The notch: at the free edge (the outside of a shaft's ring, the
+    // inside of a bore's), 0.4 of the wall deep.
+    let (notch, deep) = ((0.4 * wall).min(1.0), 0.4 * wall);
+    let edge = if kind == StandardKind::ShaftRing {
+        to / 2.0 - deep
+    } else {
+        from / 2.0 - 0.01
+    };
+    let cutter = workpiece_boolean::block(
+        &format!("{id}/notch"),
+        Point3::new(edge, -notch / 2.0, -thickness),
+        [Point3::X, Point3::Y, Point3::Z],
+        [deep + 0.01, notch, 3.0 * thickness],
+    )?;
+    Ok(combine(Op::Cut, &body, &cutter)?.solid)
 }
 
 /// A bearing's bore, outside diameter and width.
@@ -411,6 +719,7 @@ pub fn standard(id: &str, kind: StandardKind, size: &str, length: f64) -> anyhow
             let (bore, outside, width) = bearing(size)?;
             ring(id, bore, outside, width)
         }
+        StandardKind::ShaftRing | StandardKind::HousingRing => retaining(id, kind, size),
     }
 }
 
@@ -549,6 +858,9 @@ pub struct StandardPartArgs {
     /// millimetres: one of those its size comes in.
     #[arg(hidden)]
     pub length: f64,
+    /// How much of it is drawn: a bearing as its two rings, or whole.
+    #[arg(hidden)]
+    pub detail: Detail,
     /// How it is held: fixed or not, and by its mates, each between a
     /// reference on what is there already and one of its own — the
     /// first starts at its seat ([`StandardKind::seat`]).
@@ -562,6 +874,7 @@ impl Default for StandardPartArgs {
             kind: StandardKind::HexScrew,
             size: "M6".into(),
             length: 20.0,
+            detail: Detail::Simple,
             hold: Hold::default(),
         }
     }
@@ -622,8 +935,18 @@ impl Operation for StandardPartArgs {
             sectioned: args.kind.sectioned(),
             ..workpiece_core::World::new()
         };
-        for (solid, name) in bodies(id, args.kind, &args.size, args.length)? {
+        for (solid, name) in bodies(id, args.kind, &args.size, args.length, args.detail)? {
             workpiece_boolean::write(&mut world.topo, &solid, &name)?;
+            // (A bearing's seals are rubber.)
+            if name.contains("/seal/") {
+                world.looks.insert(
+                    name,
+                    workpiece_core::world::Look {
+                        material: Some("Rubber".into()),
+                        colour: None,
+                    },
+                );
+            }
         }
         // Where it sits, as a frame of its own: what its first mate
         // starts at.
@@ -658,6 +981,9 @@ impl Operation for StandardPartArgs {
             .map(|field| field.map(Edit::state))
             .collect();
         all.push(catalogue_field(self, filter).map(Edit::args));
+        if self.kind == StandardKind::Bearing {
+            all.push(detail_field(self).map(Edit::args));
+        }
         let seat = seat_mate(self.kind);
         for field in placing::hold_fields(&self.hold, context.step, Some(&seat)) {
             let args = self.clone();
@@ -678,6 +1004,8 @@ impl Operation for StandardPartArgs {
         let held = a.hold.said();
         if a.kind.long() {
             format!("{} {} × {}{held}", a.kind.label(), a.size, a.length)
+        } else if a.detail == Detail::Full {
+            format!("{} {}, in full{held}", a.kind.label(), a.size)
         } else {
             format!("{} {}{held}", a.kind.label(), a.size)
         }
@@ -731,6 +1059,7 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
                         "std-washer",
                         "std-pin",
                         "std-bearing",
+                        "std-ring",
                     ]
                     .map(Some)
                     .to_vec(),
@@ -743,6 +1072,21 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
         ])
         .into(),
     ]
+}
+
+/// How much of a bearing is drawn: its two rings, or all of it.
+fn detail_field(args: &StandardPartArgs) -> Widget<StandardPartArgs> {
+    let now = usize::from(args.detail == Detail::Full);
+    let set = ui::set(args, |a, i: usize| {
+        a.detail = if i == 1 { Detail::Full } else { Detail::Simple };
+    });
+    Choice::new(
+        "Detail",
+        vec!["Rings".to_owned(), "Full".to_owned()],
+        now,
+        set,
+    )
+    .into()
 }
 
 /// The catalogue as a list that is searched by typing: the parts the

@@ -1,6 +1,6 @@
 [package]
 name = "workpiece-ops-standard"
-description = "Standard parts: screws, nuts, washers and bearings by their sizes."
+description = "Standard parts: screws, nuts, washers, bearings and retaining rings by their sizes."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -13,6 +13,7 @@ name = "workpiece_ops_standard"
 
 [dependencies]
 anyhow.workspace = true
+libm.workspace = true
 workpiece-boolean.workspace = true
 workpiece-core.workspace = true
 workpiece-ops-instances.workspace = true

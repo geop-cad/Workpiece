@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Sketcher: selected geometry is drawn wider on a pale band, hovered geometry wider.
 - Recipes and the Python layer draw ellipses: a sketch's `ellipses` (`s.ellipse(centre, major, minor, along=)`), placed by their numbers, as the app's ellipse tool draws them (a wave generator's cam).
 - The bearing catalogue has the thin-section 618 series, 61804 to 61810 (ISO 15).
+- Bearings of the catalogue in full detail (the Standard part tool's Detail, `detail="Full"`): both rings with their raceways, the balls, and a rubber seal at each side in a recess of the outer ring.
+- Spiral retaining rings in the catalogue: Smalley DNS for shafts (8 to 50) and DNH for bores (22 to 72), with the groove each sits in (DIN 471 and 472, `ring_groove`).
 - `cargo run --release -p workpiece-part --example interference -- folder assembly.wpc` says which placed parts of an assembly overlap, by how much, and which only touch.
 
 ### Removed

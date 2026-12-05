@@ -1,10 +1,11 @@
-//! Standard parts: screws, nuts, washers, pins and bearings by their sizes.
+//! Standard parts: screws, nuts, washers, pins, bearings and retaining
+//! rings by their sizes.
 
 mod standard;
 
 pub use standard::{
-    Entry, Family, Filter, SEAT, StandardKind, StandardPart, StandardPartArgs, catalogue, lengths,
-    seat_mate, standard,
+    Detail, Entry, Family, Filter, SEAT, StandardKind, StandardPart, StandardPartArgs, catalogue,
+    lengths, ring_groove, seat_mate, standard,
 };
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
@@ -18,7 +19,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         label: "Standard part",
         icon: "standard",
         key: 'n',
-        hint: "Place a screw, nut, washer, pin or bearing out of the standards: search the catalogue or filter it by kind and size, then point at what it goes onto: it sits there by its seat (a screw by the ring under its head). More mates hold it further",
+        hint: "Place a screw, nut, washer, pin, bearing or retaining ring out of the standards: search the catalogue or filter it by kind and size, then point at what it goes onto: it sits there by its seat (a screw by the ring under its head). More mates hold it further",
         small: false,
         make: |cx| StandardPartArgs::new((cx.fresh_id)("standard")).into(),
     });

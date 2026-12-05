@@ -1315,17 +1315,23 @@ class Part:
         return made
 
     def standard_part(self, kind: str, size: str, length: float | None = None, mates=None,
-                      fixed: bool | None = None, at=None, euler=None, id: str | None = None) -> str:
+                      fixed: bool | None = None, at=None, euler=None, id: str | None = None,
+                      detail: str | None = None) -> str:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
-        "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15); size
-        "M3".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", ...); a screw's or a
-        pin's `length` (one it comes in). Held as `add_part` holds a part: by `mates` — its seat,
+        "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
+        "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
+        grooves); size "M3".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806",
+        ..., a retaining ring its shaft's or bore's diameter "30", "42", ...); a screw's or a
+        pin's `length` (one it comes in). `detail="Full"` draws a bearing whole: raceways, balls
+        ("<id>/ball/<k>") and rubber seals ("<id>/seal/a", "/b"); else its two rings. Held as `add_part` holds a part: by `mates` — its seat,
         `mate(onto=..., with_=seat(), constraint="Revolute")`, stands it on a face or a hole's rim —
         or fixed `at` a pose. Its bodies are named after the step: "<id>/head/start" is a screw's
         face under the head. Returns the step's id."""
         args = {"kind": kind, "size": size, "hold": _hold(mates, fixed)}
         if length is not None:
             args["length"] = float(length)
+        if detail is not None:
+            args["detail"] = detail
         made = self.op("StandardPart", id or self._fresh(kind.lower()), **args)
         self._pose(at, euler)
         return made

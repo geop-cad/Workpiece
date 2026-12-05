@@ -329,3 +329,87 @@ fn every_kind_has_a_seat_and_a_screw_sits_on_a_hole_by_one_pick() -> anyhow::Res
     assert!(turned(&b).abs() < 1e-6, "{}", turned(&b));
     Ok(())
 }
+
+#[test]
+fn a_bearing_in_full_has_its_raceways_balls_and_seals() -> anyhow::Result<()> {
+    use workpiece_ops_standard::{Detail, StandardKind, StandardPart, StandardPartArgs};
+    let mut b = Standalone::new();
+    StandardPart {
+        id: "b".into(),
+        args: StandardPartArgs {
+            kind: StandardKind::Bearing,
+            size: "6204".into(),
+            detail: Detail::Full,
+            ..Default::default()
+        },
+    }
+    .apply(&mut b)?;
+    let part = &b.world.instances["b"].world;
+    assert_eq!(part.topo.validate(), Ok(()));
+    let volume = |name: &str| -> anyhow::Result<f64> {
+        let id = part.topo.resolve(name).expect(name);
+        Ok(workpiece_boolean::measure(&workpiece_boolean::read(&part.topo, id)?).volume)
+    };
+    // 20 × 47 × 14: balls 0.3 of the 27 of section, eight of them.
+    let ball = 0.3 * 27.0;
+    let balls = (0..20)
+        .filter(|k| {
+            part.topo
+                .resolve::<workpiece_core::world::topo::BodyId>(&format!("b/ball/{k}"))
+                .is_some()
+        })
+        .count();
+    assert_eq!(balls, 8);
+    close(volume("b/ball/0")?, PI / 6.0 * ball * ball * ball, 1e-6);
+    // The rings less than plain rings of their sections: the raceways
+    // and the recesses are taken out of them; the balls clear them.
+    let pitch = 16.75;
+    assert!(volume("b")? < PI * (23.5_f64.powi(2) - (pitch + 0.3 * ball).powi(2)) * 14.0);
+    assert!(volume("b/inner")? < PI * ((pitch - 0.3 * ball).powi(2) - 100.0) * 14.0);
+    for ring in ["b", "b/inner", "b/seal/a", "b/seal/b"] {
+        let ring = workpiece_boolean::read(&part.topo, part.topo.resolve(ring).unwrap())?;
+        let first = workpiece_boolean::read(&part.topo, part.topo.resolve("b/ball/0").unwrap())?;
+        let met = workpiece_boolean::interference(&ring, &first)?;
+        assert!(met.volume < 1e-6, "{met:?}");
+    }
+    // The seals are rubber; the part is steel.
+    assert_eq!(part.looks["b/seal/a"].material.as_deref(), Some("Rubber"));
+    assert_eq!(part.material.as_deref(), Some("Steel"));
+    Ok(())
+}
+
+#[test]
+fn spiral_retaining_rings_sit_in_din_grooves() -> anyhow::Result<()> {
+    use workpiece_ops_standard::{StandardKind, ring_groove, standard};
+    // A ring for a 30 shaft in its 28.6 groove, 1.5 thick, a 3 wall;
+    // one for a 42 bore in its 44.5 groove, 1.75 thick, a 3.2 wall:
+    // flat rings less their notch.
+    assert_eq!(
+        ring_groove(StandardKind::ShaftRing, "30"),
+        Some((28.6, 1.6))
+    );
+    assert_eq!(
+        ring_groove(StandardKind::HousingRing, "42"),
+        Some((44.5, 1.85))
+    );
+    let shaft =
+        workpiece_boolean::measure(&standard("s", StandardKind::ShaftRing, "30", 0.0)?).volume;
+    let plain = PI * (17.3_f64.powi(2) - 14.3_f64.powi(2)) * 1.5;
+    assert!(
+        shaft < plain && shaft > plain * 0.97,
+        "{shaft} against {plain}"
+    );
+    let bore =
+        workpiece_boolean::measure(&standard("h", StandardKind::HousingRing, "42", 0.0)?).volume;
+    let plain = PI * (22.25_f64.powi(2) - 19.05_f64.powi(2)) * 1.75;
+    assert!(
+        bore < plain && bore > plain * 0.97,
+        "{bore} against {plain}"
+    );
+    assert_eq!(
+        StandardKind::ShaftRing.designation("30", 0.0),
+        "Spiral retaining ring for shafts Smalley DNS-30"
+    );
+    assert!(ring_groove(StandardKind::Bearing, "608").is_none());
+    Ok(())
+}

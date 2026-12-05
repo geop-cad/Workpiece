@@ -564,10 +564,12 @@ print(report.mass_total)                                  # all of it (kg)
   (a revolute mate on an axis and a second one off it). Snaps: "Datum", "FaceCentre",
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the
   second mate's `id/2`), for `Drive` and `Mechanism`.
-- **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=...)` — kinds
-  "HexScrew", "SocketScrew", "HexNut", "Washer", "DowelPin", "Bearing". Each has a seat, the
-  frame `seat()` on its axis where it naturally sits, z into it (a screw's ring under its head, a
-  nut's or a washer's face, a pin's end, a bearing's side face): `mate(anchor(topo(top),
+- **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=..., detail=None)` — kinds
+  "HexScrew", "SocketScrew", "HexNut", "Washer", "DowelPin", "Bearing", "ShaftRing", "HousingRing"
+  (Smalley DNS / DNH spiral retaining rings, sized by the shaft or bore, in DIN 471 / 472 grooves:
+  cut the groove yourself). `detail="Full"` draws a bearing whole: raceways, balls, rubber seals.
+  Each has a seat, the frame `seat()` on its axis where it naturally sits, z into it (a screw's
+  ring under its head, a nut's or a washer's face, a pin's end, a bearing's or a ring's side face): `mate(anchor(topo(top),
   "FaceCentre", instance="plate"), seat(), "Revolute", offset=(x, y, 0))` stands it on that face.
 - **Off the reference's middle**: `offset=(x, y, z)` holds it that far off `onto`, in that
   reference's own frame — for a face, x and y in its plane (along the part's x and y for a top
