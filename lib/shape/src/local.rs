@@ -1612,7 +1612,6 @@ fn blended_as(
                 && !rolled.closed
                 && fades[k][end].is_none()
                 && !vanish[k][end]
-                && !square[k][end]
                 && match kind(rolled.vertices[end]) {
                     Corner::None => ending(rolled.vertices[end]).len() == 1,
                     Corner::Patch(_) => false,
@@ -2208,37 +2207,79 @@ fn blended_as(
                     // the rail ends on, or straight across the face
                     // where it ends inside it.
                     let corner = solid.vertices[v].point;
-                    let section = section_at(station)?;
                     let (first, last) = (corners[end][0], corners[end][1]);
-                    let (along, across) = (station.rails[0] - corner, station.rails[1] - corner);
+                    // The wall's plane: through the vertex, square to
+                    // the edge there; laid out as far as the blend
+                    // reaches from its edge, four times over.
+                    let square_to = rolled.away(end);
+                    let reach = station
+                        .rails
+                        .iter()
+                        .map(|rail| rail.distance(station.at))
+                        .fold(0.0, f64::max)
+                        * 4.0;
+                    let (along, across) = square_to.any_orthonormal_pair();
+                    let (along, across) = (along * reach, across * reach);
                     let up = along.cross(across);
-                    if up.length() <= tol * tol {
-                        return None;
-                    }
                     let place = |a: f64, b: f64| corner + along * a + across * b;
                     let surface = NurbsSurface::new(
                         1,
                         1,
-                        vec![-0.25, -0.25, 1.25, 1.25],
-                        vec![-0.25, -0.25, 1.25, 1.25],
+                        vec![-1.0, -1.0, 1.0, 1.0],
+                        vec![-1.0, -1.0, 1.0, 1.0],
                         2,
                         2,
                         vec![
-                            place(-0.25, -0.25),
-                            place(-0.25, 1.25),
-                            place(1.25, -0.25),
-                            place(1.25, 1.25),
+                            place(-1.0, -1.0),
+                            place(-1.0, 1.0),
+                            place(1.0, -1.0),
+                            place(1.0, 1.0),
                         ],
                         None,
                     )
                     .ok()?;
                     // (Where a point of the wall's plane is in it.)
-                    let (aa, ab, bb) = (along.dot(along), along.dot(across), across.dot(across));
                     let within = |p: Point3| {
                         let d = p - corner;
-                        let (da, db) = (d.dot(along), d.dot(across));
-                        let det = aa * bb - ab * ab;
-                        Point2::new((da * bb - db * ab) / det, (db * aa - da * ab) / det)
+                        Point2::new(d.dot(along), d.dot(across)) / (reach * reach)
+                    };
+                    // The blend's own last section, where that is in the
+                    // plane (as a round's along a straight edge is); else
+                    // the curve its surface meets the plane in.
+                    let own = section_at(station).filter(|section| {
+                        let off = |p: &Point3| (*p - corner).dot(square_to).abs();
+                        section
+                            .control_points()
+                            .iter()
+                            .all(|p| off(p) <= tol * 16.0)
+                    });
+                    let section = match own {
+                        Some(section) => section,
+                        None => {
+                            let uv = |j: usize, t: f64| rails[j].1.pcurve.point_at(t);
+                            let span = (
+                                rails[0].2.0.max(rails[1].2.0),
+                                rails[0].2.1.min(rails[1].2.1),
+                            );
+                            let end_at = if end == 0 { t0 } else { t1 };
+                            let found = Meets::new(
+                                &blend.surface,
+                                &uv,
+                                span,
+                                &surface,
+                                (end_at, corner),
+                                tol * 4.0,
+                            )
+                            .curve((0.0, 1.0))?;
+                            for j in 0..2 {
+                                ts[end][j] = found.at[j];
+                                let vertex = &mut work.vertices[corners[end][j]];
+                                vertex.point = found.curve.point_at(j as f64);
+                                vertex.tolerance = vertex.tolerance.max(found.off * 4.0);
+                            }
+                            blend_ends[end] = Some(Arc::new(found.in_blend));
+                            found.curve
+                        }
                     };
                     let lay = |curve: &Curve3| -> Option<Arc<Curve2>> {
                         let points = curve.control_points().iter().map(|p| within(*p)).collect();
@@ -2262,22 +2303,39 @@ fn blended_as(
                             }
                             Some(_) => return None,
                             // Inside the face: straight to the vertex, in
-                            // a flat one.
+                            // a flat one; in another, along where the
+                            // wall's plane meets it.
                             None => {
-                                let flat = Flat::of(&work.faces[own].surface, tol)?;
-                                let line = Curve3::new(
-                                    1,
-                                    vec![0.0, 0.0, 1.0, 1.0],
-                                    vec![corner, work.vertices[rail].point],
-                                    None,
-                                )
-                                .ok()?;
-                                let pcurve = flat.curve(&line)?;
+                                let to = work.vertices[rail].point;
+                                let (curve, pcurve, off) =
+                                    match Flat::of(&work.faces[own].surface, tol) {
+                                        Some(flat) => {
+                                            let line = Curve3::new(
+                                                1,
+                                                vec![0.0, 0.0, 1.0, 1.0],
+                                                vec![corner, to],
+                                                None,
+                                            )
+                                            .ok()?;
+                                            let pcurve = flat.curve(&line)?;
+                                            (line, pcurve, 0.0)
+                                        }
+                                        None => {
+                                            let (curve, _, in_own, off) = between_two(
+                                                &surface,
+                                                &work.faces[own].surface.clone(),
+                                                (corner, to),
+                                                station.uv()[j],
+                                                tol * 4.0,
+                                            )?;
+                                            (curve, Arc::new(in_own), off)
+                                        }
+                                    };
                                 work.edges.push(Edge {
-                                    curve: Arc::new(line),
+                                    curve: Arc::new(curve),
                                     range: (0.0, 1.0),
                                     ends: [v, rail],
-                                    tolerance: tol,
+                                    tolerance: tol.max(off * 1.5),
                                     name: None,
                                     also: Vec::new(),
                                 });
@@ -2318,14 +2376,27 @@ fn blended_as(
                             pcurve: lay(&it.curve)?,
                         })
                     };
-                    let border = vec![
-                        step(sections[end], first)?,
-                        step(sides[1], last)?,
-                        step(sides[0], v)?,
-                    ];
+                    // (With the plane's normal up, the wall on the left:
+                    // which way that is, by where its three corners are
+                    // in the plane.)
+                    let at = |p: usize| within(work.vertices[p].point);
+                    let (a, b, c) = (at(first), at(last), at(v));
+                    let border = if (b - a).perp_dot(c - a) > 0.0 {
+                        vec![
+                            step(sections[end], first)?,
+                            step(sides[1], last)?,
+                            step(sides[0], v)?,
+                        ]
+                    } else {
+                        vec![
+                            step(sections[end], last)?,
+                            step(sides[0], first)?,
+                            step(sides[1], v)?,
+                        ]
+                    };
                     // (Its outside is back along the edge: towards what
                     // the blend took.)
-                    let out = up.dot(rolled.away(end));
+                    let out = up.dot(square_to);
                     if out == 0.0 {
                         return None;
                     }
