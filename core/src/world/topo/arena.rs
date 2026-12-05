@@ -60,6 +60,17 @@ impl<T> Hash for Id<T> {
         self.index.hash(state);
     }
 }
+// (Written as its slot index.)
+impl<T> serde::Serialize for Id<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(self.index)
+    }
+}
+impl<'de, T> serde::Deserialize<'de> for Id<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        u32::deserialize(d).map(Self::from_raw)
+    }
+}
 impl<T> fmt::Debug for Id<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "#{}", self.index)
@@ -67,7 +78,7 @@ impl<T> fmt::Debug for Id<T> {
 }
 
 /// Values of one kind, addressed by [`Id<T>`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Arena<T> {
     slots: Vec<Option<T>>,
     len: usize,

@@ -2,7 +2,7 @@ use super::{DatumError, check_point};
 use crate::math::Point3;
 
 /// An infinite oriented line: a point on it and a unit direction.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DatumAxis {
     origin: Point3,
     direction: Point3,

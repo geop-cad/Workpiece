@@ -6,7 +6,7 @@
 use crate::math::{Point2, Point3};
 
 /// A way of looking at the model.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Viewpoint {
     /// What is to the right of who looks: a unit vector of the model.
     pub right: Point3,
@@ -51,7 +51,7 @@ impl Viewpoint {
 
 /// How a section treats a part (ISO 128-50): shafts, screws, pins and
 /// the like cut along their axis are drawn whole, not hatched.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Sectioned {
     /// Cut and hatched, as most parts are.
     #[default]
@@ -90,7 +90,7 @@ impl Sectioned {
 /// past both ends; the cut is square to that plane, and what is to the
 /// left of the line is taken away. One piece is a plane; several, one
 /// after the other, an offset (stepped) or an aligned section.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Cutting {
     /// A point of the plane the line lies in.
     pub origin: Point3,

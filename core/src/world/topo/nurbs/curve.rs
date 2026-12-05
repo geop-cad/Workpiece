@@ -8,7 +8,7 @@ use crate::math::{Point2, Point3};
 
 /// A NURBS curve over control points `P`: [`Point3`] for model-space edge
 /// curves, [`Point2`] for pcurves in a surface's (u, v) space.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NurbsCurve<P> {
     degree: usize,
     knots: Vec<f64>,

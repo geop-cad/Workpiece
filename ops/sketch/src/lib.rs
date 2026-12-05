@@ -41,6 +41,10 @@ pub use model::{
     SketchArgs, SketchAxis, TextBox,
 };
 pub use modify::Action;
+
+/// What a sketch's dimensions keep it as in the world (see
+/// [`workpiece_core::world::Opaque::written`]).
+pub const KEPT_AS: &str = "sketch";
 pub use solve::{Diagnosis, Var};
 pub use tools::{SketchState, Tool, ellipse};
 
@@ -531,6 +535,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("sketch-text", include_str!("../icons/sketch-text.svg"));
     r.icon("slot", include_str!("../icons/slot.svg"));
     r.icon("spline", include_str!("../icons/spline.svg"));
+    // A sketch's dimensions keep it, solved, in the world: it is read
+    // back where a world is.
+    workpiece_core::world::annotation::readable::<SketchArgs>(KEPT_AS);
     r.icon(
         "sketch-equation",
         include_str!("../icons/sketch-equation.svg"),

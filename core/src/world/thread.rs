@@ -8,7 +8,7 @@ use crate::math::Point3;
 ///
 /// It is held by where it is, like what else is said of the model: a
 /// step that changes the face afterwards leaves it standing.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Thread {
     /// The face it is on, by the name it had when the thread was made.
     pub face: String,

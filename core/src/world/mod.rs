@@ -9,6 +9,7 @@ pub mod joint;
 pub mod look;
 mod mass;
 pub mod profile;
+pub mod store;
 pub mod thread;
 pub mod topo;
 pub mod view;
@@ -41,7 +42,7 @@ pub const DATUM_SIZE: f64 = 10.0;
 
 /// Everything a part is made of. Maps are ordered so iteration (and thus
 /// anything derived from it) is deterministic.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct World {
     /// The B-rep: topology, NURBS geometry and persistent names.
     pub topo: Topo,

@@ -62,7 +62,7 @@ impl JointKind {
 }
 
 /// One end of a joint: a frame on an instance.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Connector {
     /// The instance it is on; `None` for the assembly itself, which
     /// does not move.
@@ -81,7 +81,7 @@ pub struct Limits {
 }
 
 /// A joint between two connectors.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Joint {
     /// The step that made it.
     pub name: String,
@@ -158,7 +158,7 @@ impl CouplingKind {
 }
 
 /// A mechanism: two joints whose travels go together.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Coupling {
     /// The step that made it.
     pub name: String,

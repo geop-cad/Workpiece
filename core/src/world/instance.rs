@@ -9,11 +9,13 @@ use crate::world::World;
 /// Another part's built world, placed at a pose. The world is shared:
 /// every instance of the same part within one build points at the same
 /// world.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Instance {
     /// Where the instanced world's global frame sits in this world.
     pub pose: Pose,
-    /// The instanced part's built world.
+    /// The instanced part's built world. (Written as which of the
+    /// worlds written beside it it is: see [`crate::world::store`].)
+    #[serde(with = "crate::world::store::shared")]
     pub world: Arc<World>,
     /// Whether it stays where it is put: joints move what they connect
     /// to it, never it.

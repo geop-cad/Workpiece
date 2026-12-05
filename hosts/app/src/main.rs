@@ -242,7 +242,15 @@ fn threaded(model: &mut Model) {
         model.engine = workpiece_part::Engine::threaded(threads);
         model.background = true;
     }
+    // What took a while to build is kept in the working directory too:
+    // opened again, a part is read, not built (see `DISK_CACHE`).
+    if !workpiece_core::files::IN_MEMORY {
+        model.engine.keep_on_disk(Some(DISK_CACHE.into()));
+    }
 }
+
+/// Where the parts built are kept on disk, in the working directory.
+const DISK_CACHE: &str = ".workpiece/cache";
 
 impl App {
     /// A new part (or the demo).

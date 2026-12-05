@@ -17,7 +17,7 @@ use workpiece_core::{AnyOperation, Cache, Source, World};
 
 /// A reference of a step that lost what it named and was pointed at
 /// what is now where that was.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Repair {
     /// The step.
     pub step: String,

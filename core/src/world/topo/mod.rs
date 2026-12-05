@@ -103,7 +103,7 @@ pub enum TopoError {
 }
 
 /// The B-rep store: one arena per entity kind plus the name map.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Topo {
     vertices: Arena<Vertex>,
     edges: Arena<Edge>,
@@ -119,8 +119,10 @@ pub struct Topo {
     names: NameMap,
     /// The names of the bodies written — named, renamed or removed —
     /// since they were last asked for (see [`Self::take_written`]).
+    #[serde(skip)]
     written: std::collections::BTreeSet<String>,
     /// What was read of it while that was watched (see [`Self::watch`]).
+    #[serde(skip)]
     seen: Seen,
 }
 

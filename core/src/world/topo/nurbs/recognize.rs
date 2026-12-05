@@ -15,7 +15,7 @@ use crate::math::Point2;
 const SAMPLES_PER_SPAN: usize = 16;
 
 /// What a plane curve is.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Recognized {
     /// A single point: the curve never leaves it.
     Point(Point2),

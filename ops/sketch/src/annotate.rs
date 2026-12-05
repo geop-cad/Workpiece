@@ -34,7 +34,8 @@ pub(crate) fn annotations(
         }
         _ => None,
     };
-    let geometry = workpiece_core::world::Opaque::new(args.clone());
+    // (Written with the world, where an engine keeps that on disk.)
+    let geometry = workpiece_core::world::Opaque::written(crate::KEPT_AS, args.clone());
     let mut all = Vec::new();
     for (key, constraint) in &args.constraints {
         let Some(dimension) = &constraint.dimension else {

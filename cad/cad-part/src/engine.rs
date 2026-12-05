@@ -89,6 +89,10 @@ struct Memo {
 struct Inner {
     memo: Mutex<Memo>,
     pool: Option<Pool>,
+    /// Where what is built is kept on disk as well, if anywhere (see
+    /// [`crate::disk`]).
+    /// With how long a part must have taken to build to be written.
+    disk: Mutex<Option<(std::path::PathBuf, f64)>>,
 }
 
 /// Builds parts, keeping what it built. Cloning it shares what is kept.
@@ -124,8 +128,24 @@ impl Engine {
                     applied: 0,
                 }),
                 pool,
+                disk: Mutex::new(None),
             }),
         }
+    }
+
+    /// Keeps what is built on disk as well, in `folder` (relative to the
+    /// working directory where it is relative), and starts from what is
+    /// there: a part opened again is not built again. `None` keeps it
+    /// in memory only.
+    pub fn keep_on_disk(&self, folder: Option<std::path::PathBuf>) {
+        *lock(&self.inner.disk) = folder.map(|f| (f, 0.3));
+    }
+
+    /// [`keep_on_disk`](Self::keep_on_disk), writing only what took more
+    /// than `seconds` to build (what is made again in an instant is not
+    /// worth keeping; by default, a third of a second).
+    pub fn keep_on_disk_after(&self, folder: std::path::PathBuf, seconds: f64) {
+        *lock(&self.inner.disk) = Some((folder, seconds));
     }
 
     /// An engine that builds on the thread that asks.
@@ -209,6 +229,11 @@ struct Run {
     /// its steps is by itself (its arguments, what it starts solving
     /// from, the part or file it names), whatever came before it.
     own: HashMap<usize, Key>,
+}
+
+/// `of`, hashed as the engine hashes what worlds are made from.
+pub(crate) fn hash_of(of: impl Hash) -> Key {
+    hash(of)
 }
 
 fn hash(of: impl Hash) -> Key {
@@ -501,6 +526,13 @@ impl Run {
         if let Some(built) = self.kept(last) {
             return Ok(built);
         }
+        // Built before, and kept on disk: as it was.
+        let disk = lock(&self.inner.disk).clone();
+        if let Some(built) = disk.as_ref().and_then(|(d, _)| crate::disk::read(d, last)) {
+            self.keep(last, &built);
+            return Ok(built);
+        }
+        let started = std::time::Instant::now();
         // The longest stretch of the steps that is kept.
         let found = keys
             .iter()
@@ -706,11 +738,20 @@ impl Run {
             // The same steps, started from what they just worked out,
             // make the same world: the next build asks for that.
             let mut above = self.stack.clone();
+            let mut keys = vec![last];
             if let Ok(again) =
                 self.step_keys(path, &part, &parameters, &built.cache, keep, &mut above)
                 && let Some((_, key)) = again.last()
             {
                 self.keep(*key, &built);
+                keys.insert(0, *key);
+            }
+            // On disk too, where that is asked for: what took a while to
+            // build (not what a quick change of one step makes again).
+            if let Some((disk, _)) =
+                disk.filter(|(_, after)| started.elapsed().as_secs_f64() > *after)
+            {
+                crate::disk::write(disk, keys, built.clone());
             }
         }
         Ok(built)
@@ -896,6 +937,47 @@ mod tests {
 
     fn build(engine: &Engine, ws: &Workspace, path: &str) -> anyhow::Result<Built> {
         engine.build(&Arc::new(ws.clone()), path, None, &|_| true, &Cancel::new())
+    }
+
+    #[test]
+    fn what_was_built_is_kept_on_disk_and_another_engine_starts_from_it() -> anyhow::Result<()> {
+        // A folder of its own (the files are written beside the build).
+        let folder = std::env::temp_dir().join(format!("workpiece-disk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let ws = workspace(2);
+        let first = Engine::inline();
+        first.keep_on_disk_after(folder.clone(), 0.0);
+        let built = build(&first, &ws, "all")?;
+        assert!(first.applied() > 0);
+        // (Written beside: wait for the files.)
+        let key = built.world.stamp;
+        let path = crate::disk::path_of(&folder, key);
+        for _ in 0..500 {
+            if path.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(path.exists(), "{path:?}");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        // Another engine (the program started again) builds nothing: the
+        // assembly and its blocks are read, the same as they were made.
+        let second = Engine::inline();
+        second.keep_on_disk(Some(folder.clone()));
+        let again = build(&second, &ws, "all")?;
+        assert_eq!(second.applied(), 0);
+        assert_eq!(
+            workpiece_core::world::store::to_json(&again.world)?,
+            workpiece_core::world::store::to_json(&built.world)?
+        );
+        assert_eq!(again.cache, built.cache);
+        // What is not on disk is built, as ever.
+        let third = Engine::inline();
+        third.keep_on_disk(Some(folder.join("elsewhere")));
+        build(&third, &ws, "all")?;
+        assert!(third.applied() > 0);
+        let _ = std::fs::remove_dir_all(&folder);
+        Ok(())
     }
 
     #[test]

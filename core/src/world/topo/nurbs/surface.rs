@@ -9,7 +9,7 @@ use crate::math::Point3;
 ///
 /// Control points are stored row-major with `u` as the slow index:
 /// point `(i, j)` is at `i * count_v + j`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NurbsSurface {
     degree_u: usize,
     degree_v: usize,

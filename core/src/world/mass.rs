@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::math::Point3;
 
 /// How the volume of a body is spread.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Spread {
     /// Its volume.
     pub volume: f64,
@@ -24,7 +24,7 @@ pub struct Spread {
 /// The mass properties a step asks for: of these bodies, taken
 /// together. What they weigh is told where what they are made of is
 /// known.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MassProperties {
     /// The bodies, by their names, each with how its volume is spread.
     pub bodies: BTreeMap<String, Spread>,

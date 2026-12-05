@@ -5,7 +5,7 @@ use crate::pose::Pose;
 /// An infinite oriented plane with an in-plane x direction, so that it
 /// also fixes a 2D coordinate system (what a profile is drawn in). Stored
 /// as the pose whose XY plane it is: the pose's z is the normal.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DatumPlane {
     pose: Pose,
 }

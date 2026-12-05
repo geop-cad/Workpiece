@@ -13,6 +13,7 @@ name = "workpiece_part"
 
 [dependencies]
 anyhow.workspace = true
+miniz_oxide = "0.8.9"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

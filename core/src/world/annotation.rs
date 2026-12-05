@@ -7,7 +7,7 @@ use crate::math::Point3;
 use workpiece_notation::{Tolerance, number};
 
 /// What a dimension measures, where it is in the model.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Measured {
     /// The distance from one point to another: as they lie, or along a
     /// direction.
@@ -165,7 +165,7 @@ impl Characteristic {
 }
 
 /// A piece of a hole's callout (ISO 129-1).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Callout {
     /// How many holes alike it is of (more than one): `4× ` before it,
     /// or as a sheet may write it, `(4) PLACES` after it.
@@ -236,7 +236,7 @@ impl Callout {
 }
 
 /// What an annotation says.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Note {
     /// What a hole or a thread is (ISO 129-1, ISO 6410-2), on one
     /// leader to its rim: a hole's diameter and depth, its counterbore
@@ -344,7 +344,7 @@ pub enum Removal {
 
 /// The axis of a round feature — a bore, a shaft — that a datum or a
 /// geometric tolerance is of (ISO 1101 / ISO 5459 derived feature).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FeatureAxis {
     /// A point of the axis: the middle of the feature.
     pub centre: Point3,
@@ -384,7 +384,7 @@ impl FeatureAxis {
 /// Something said of the model, where the model is. It shows on the
 /// model only where what is said of it is looked at (the Annotate tab,
 /// a sketch its own in the sketch), and on the model's drawings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Annotation {
     /// What it says.
     pub note: Note,
@@ -530,7 +530,7 @@ impl Annotation {
 }
 
 /// The sketch an annotation is a dimension of, and the plane it lies in.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SketchOf {
     /// The sketch's name.
     pub id: String,
@@ -549,19 +549,152 @@ pub struct SketchOf {
 }
 
 /// Something an operation keeps in the world for itself to read back:
-/// shared, equal only to itself.
+/// shared, equal only to itself. Kept as [written](Opaque::written), it
+/// is written with the world (see [`crate::world::store`]); else a world
+/// that holds it is not written.
 #[derive(Clone)]
-pub struct Opaque(pub std::sync::Arc<dyn std::any::Any + Send + Sync>);
+pub struct Opaque {
+    value: std::sync::Arc<dyn std::any::Any + Send + Sync>,
+    /// What it is called where it is written, and how it is written.
+    writes: Option<(&'static str, WriteOpaque)>,
+}
+
+/// How a kind of kept value is written.
+type WriteOpaque = fn(&(dyn std::any::Any + Send + Sync)) -> serde_json::Result<serde_json::Value>;
+/// How a kind of kept value is read.
+type ReadOpaque =
+    fn(serde_json::Value) -> serde_json::Result<std::sync::Arc<dyn std::any::Any + Send + Sync>>;
+
+/// How each kind of kept value is read and written, by what it is
+/// called.
+type Kinds = std::collections::HashMap<&'static str, (ReadOpaque, WriteOpaque)>;
+
+fn kinds() -> &'static std::sync::RwLock<Kinds> {
+    static KINDS: std::sync::OnceLock<std::sync::RwLock<Kinds>> = std::sync::OnceLock::new();
+    KINDS.get_or_init(Default::default)
+}
+
+/// Says how values of `T` kept as `kind` are written and read back:
+/// before a world that holds some is read.
+pub fn readable<T>(kind: &'static str)
+where
+    T: std::any::Any + Send + Sync + serde::Serialize + serde::de::DeserializeOwned,
+{
+    fn read<T: std::any::Any + Send + Sync + serde::de::DeserializeOwned>(
+        value: serde_json::Value,
+    ) -> serde_json::Result<std::sync::Arc<dyn std::any::Any + Send + Sync>> {
+        Ok(std::sync::Arc::new(serde_json::from_value::<T>(value)?))
+    }
+    fn write<T: std::any::Any + serde::Serialize>(
+        value: &(dyn std::any::Any + Send + Sync),
+    ) -> serde_json::Result<serde_json::Value> {
+        match value.downcast_ref::<T>() {
+            Some(value) => serde_json::to_value(value),
+            None => Err(serde::ser::Error::custom("kept as another kind")),
+        }
+    }
+    let mut all = kinds()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    all.insert(kind, (read::<T>, write::<T>));
+}
+
+/// How what is kept as `kind` is read and written, if that was said.
+fn kind_of(kind: &str) -> Option<(&'static str, ReadOpaque, WriteOpaque)> {
+    let all = kinds()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    all.get_key_value(kind).map(|(k, (r, w))| (*k, *r, *w))
+}
 
 impl Opaque {
-    /// `value`, kept.
+    /// `value`, kept; a world that holds it is not written.
     pub fn new<T: std::any::Any + Send + Sync>(value: T) -> Self {
-        Self(std::sync::Arc::new(value))
+        Self {
+            value: std::sync::Arc::new(value),
+            writes: None,
+        }
+    }
+
+    /// `value`, kept as `kind`: written with the world, and read back
+    /// as what it was (see [`readable`]).
+    pub fn written<T>(kind: &'static str, value: T) -> Self
+    where
+        T: std::any::Any + Send + Sync + serde::Serialize + serde::de::DeserializeOwned,
+    {
+        readable::<T>(kind);
+        Self {
+            value: std::sync::Arc::new(value),
+            writes: kind_of(kind).map(|(kind, _, write)| (kind, write)),
+        }
     }
 
     /// What was kept, if it is a `T`.
     pub fn get<T: std::any::Any>(&self) -> Option<&T> {
-        self.0.downcast_ref()
+        self.value.downcast_ref()
+    }
+}
+
+/// A kept value as it is written: what it is called and what it is,
+/// the first time; after that, which of those written before it is.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WrittenOpaque {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    value: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    same: Option<usize>,
+}
+
+impl serde::Serialize for Opaque {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let Some((kind, write)) = self.writes else {
+            return Err(serde::ser::Error::custom(
+                "what an operation keeps for itself is not written",
+            ));
+        };
+        let key = std::sync::Arc::as_ptr(&self.value).cast::<()>() as usize;
+        let written = match crate::world::store::opaque_written(key) {
+            Some(same) => WrittenOpaque {
+                kind: None,
+                value: None,
+                same: Some(same),
+            },
+            None => WrittenOpaque {
+                kind: Some(kind.to_owned()),
+                value: Some(write(&*self.value).map_err(serde::ser::Error::custom)?),
+                same: None,
+            },
+        };
+        written.serialize(s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Opaque {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let written = WrittenOpaque::deserialize(d)?;
+        if let Some(same) = written.same {
+            return crate::world::store::opaque_read(same)
+                .ok_or_else(|| D::Error::custom(format!("no kept value {same} before it")));
+        }
+        let (Some(kind), Some(value)) = (written.kind, written.value) else {
+            return Err(D::Error::custom(
+                "a kept value says neither what nor which it is",
+            ));
+        };
+        let Some((kind, read, write)) = kind_of(&kind) else {
+            return Err(D::Error::custom(format!(
+                "no way to read what is kept as {kind}"
+            )));
+        };
+        let made = Opaque {
+            value: read(value).map_err(D::Error::custom)?,
+            writes: Some((kind, write)),
+        };
+        crate::world::store::opaque_was_read(made.clone());
+        Ok(made)
     }
 }
 
@@ -573,7 +706,7 @@ impl std::fmt::Debug for Opaque {
 
 impl PartialEq for Opaque {
     fn eq(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
+        std::sync::Arc::ptr_eq(&self.value, &other.value)
     }
 }
 

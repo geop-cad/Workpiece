@@ -38,14 +38,47 @@ pub enum NamingError {
     EmptyName,
 }
 
-/// A bidirectional `EntityId ↔ String` map.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A bidirectional `EntityId ↔ String` map. (Written as its names, each
+/// with what it names, and the names entities are also known by: the
+/// map by id is made again from them.)
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "WrittenNames", into = "WrittenNames")]
 pub struct NameMap {
     by_id: BTreeMap<EntityId, String>,
     by_name: BTreeMap<String, EntityId>,
     /// The names an entity is known by besides its own: those of what
     /// was made one with it (two faces in one plane, joined).
     also: BTreeMap<String, EntityId>,
+}
+
+/// A [`NameMap`] as it is written.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WrittenNames {
+    names: Vec<(String, EntityId)>,
+    also: Vec<(String, EntityId)>,
+}
+
+impl From<NameMap> for WrittenNames {
+    fn from(map: NameMap) -> Self {
+        Self {
+            names: map.by_name.into_iter().collect(),
+            also: map.also.into_iter().collect(),
+        }
+    }
+}
+
+impl From<WrittenNames> for NameMap {
+    fn from(written: WrittenNames) -> Self {
+        Self {
+            by_id: written
+                .names
+                .iter()
+                .map(|(n, id)| (*id, n.clone()))
+                .collect(),
+            by_name: written.names.into_iter().collect(),
+            also: written.also.into_iter().collect(),
+        }
+    }
 }
 
 impl NameMap {

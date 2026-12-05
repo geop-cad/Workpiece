@@ -10,7 +10,7 @@ use super::topo::{CoedgeKind, EdgeId, FaceId, NurbsSurface, Topo, VertexId};
 use crate::math::Point3;
 
 /// The datums, bodies and instances hidden, by name.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Visibility {
     /// Hidden datums.
     pub datums: BTreeSet<String>,
@@ -82,7 +82,7 @@ impl Visibility {
 }
 
 /// The topology that is shown.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Shown {
     /// Faces.
     pub faces: Vec<FaceId>,

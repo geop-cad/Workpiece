@@ -55,7 +55,19 @@ pub type PCurveId = Id<Curve2>;
 pub type SurfaceId = Id<NurbsSurface>;
 
 /// Whether a use agrees with the natural direction of what it uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum Orientation {
     /// Same direction as the edge's curve / the surface's normal.
     #[default]
@@ -86,7 +98,7 @@ impl Orientation {
 }
 
 /// A point in model space.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Vertex {
     /// Its position.
     pub point: Point3,
@@ -98,7 +110,7 @@ pub struct Vertex {
 /// oriented by increasing `t`. Shared by every coedge that uses it. An edge
 /// always has a curve and a length; collapsed boundary pieces at surface
 /// singularities are [`CoedgeKind::Pole`] coedges, not edges.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Edge {
     /// The curve.
     pub curve: CurveId,
@@ -122,7 +134,7 @@ impl Edge {
 }
 
 /// What a coedge walks along.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum CoedgeKind {
     /// An edge, along (`Forward`) or against (`Reversed`) its curve. The
     /// pcurve is same-parameter with the edge: defined on the edge's range
@@ -149,7 +161,7 @@ pub enum CoedgeKind {
 
 /// One use of the boundary by a loop (a "fin" in Parasolid, a "half-edge"
 /// in mesh terms): an oriented edge use, or a pole.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Coedge {
     /// What is walked along.
     pub kind: CoedgeKind,
@@ -187,7 +199,7 @@ impl Coedge {
 /// A closed cycle of coedges, in walking order. Walking with the face's
 /// natural normal up, the face's material is on the left: an outer loop is
 /// counter-clockwise in (u, v), a hole clockwise.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Loop {
     /// Coedges in walking order; each ends where the next starts.
     pub coedges: Vec<CoedgeId>,
@@ -195,7 +207,7 @@ pub struct Loop {
 
 /// A region of a NURBS surface bounded by loops. Its natural normal is the
 /// surface's `∂u × ∂v`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Face {
     /// The carrier surface.
     pub surface: SurfaceId,
@@ -207,7 +219,9 @@ pub struct Face {
 }
 
 /// A face as used by a shell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct FaceUse {
     /// The face.
     pub face: FaceId,
@@ -217,7 +231,7 @@ pub struct FaceUse {
 
 /// A connected set of face uses. In a solid every shell is closed and its
 /// effective normals point out of the material.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Shell {
     /// The face uses.
     pub faces: Vec<FaceUse>,
@@ -225,14 +239,26 @@ pub struct Shell {
 
 /// One connected volume (or sheet) of a body: the outer shell first, then
 /// any inner void shells.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Lump {
     /// Outer shell first, voids after.
     pub shells: Vec<ShellId>,
 }
 
 /// What structure a body claims to have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub enum BodyKind {
     /// Closed shells; every edge used by exactly two coedges.
     #[default]
@@ -246,7 +272,7 @@ pub enum BodyKind {
 }
 
 /// The unit operations take and return.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Body {
     /// Solid, sheet, wire or general.
     pub kind: BodyKind,
@@ -262,7 +288,7 @@ macro_rules! entity_ids {
     ($( $variant:ident($ty:ty) ),* $(,)?) => {
         /// Any id the topology stores, as one type. This is the "uid" that
         /// persistent names map to.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
         pub enum EntityId {
             $(
                 #[doc = concat!("A `", stringify!($ty), "`.")]

@@ -2,6 +2,7 @@
 //! and the [`Workspace`] of them, which builds parts by path.
 
 mod any_operation;
+mod disk;
 mod effect;
 pub mod engine;
 pub mod file_set;

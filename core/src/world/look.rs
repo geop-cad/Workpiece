@@ -40,7 +40,7 @@ impl Look {
 
 /// How a material shows on the screen: what the one that draws the
 /// model knows of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Shade {
     /// Its colour.
     pub colour: [u8; 3],

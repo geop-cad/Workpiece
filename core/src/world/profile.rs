@@ -33,7 +33,7 @@ use super::topo::Curve2;
 use crate::math::Point2;
 
 /// A point of a profile where edges end.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfileVertex {
     /// Its name within the profile, e.g. `"p3"`.
     pub name: String,
@@ -45,7 +45,7 @@ pub struct ProfileVertex {
 }
 
 /// A bounded piece `[t0, t1]` of a curve in the profile's plane.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfileEdge {
     /// Its name within the profile: the entity it is (a piece of), and for
     /// a piece the vertices it runs between, e.g. `"e7"` or
@@ -75,7 +75,7 @@ pub struct ProfileEdge {
 pub type EdgeUse = (usize, bool);
 
 /// A bounded region of the plane that the profile's edges enclose.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfileRegion {
     /// Its outer boundary, walked counter-clockwise (the region on the
     /// left).
@@ -156,7 +156,7 @@ pub enum AreaError {
 }
 
 /// The curves of a sketch, in its plane.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
     /// The plane the curves lie in; their coordinates are its.
     pub plane: DatumPlane,
