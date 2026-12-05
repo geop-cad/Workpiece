@@ -31,6 +31,7 @@ use crate::blend::{By, Section, Shape};
 use crate::sweep::{self, Loft};
 
 /// One of the two faces along the edge.
+#[derive(Clone)]
 struct Side {
     surface: Arc<NurbsSurface>,
     /// The edge in the face's (u, v), with the edge's parameters.
@@ -622,6 +623,7 @@ impl Station {
 }
 
 /// An edge to blend, between its two faces.
+#[derive(Clone)]
 pub struct Rolled {
     curve: Arc<Curve3>,
     /// The edge's curve run on past its ends ([`run_on_curve`]): where a
@@ -2575,6 +2577,15 @@ impl Rolled {
             } if self.swell.iter().all(Option::is_none) => Some(size),
             _ => None,
         }
+    }
+
+    /// Of a round that fades out over a rim at its end `end`
+    /// ([`RunOut`], once [`Rolled::check_end`] has found that it does):
+    /// the side whose face the ball stays on, and where along the edge
+    /// its rail on the other side reaches the rim.
+    pub(crate) fn fades(&self, end: usize) -> Option<(usize, f64)> {
+        let outs = self.run_out.borrow();
+        outs[end].as_ref().map(|out| (out.stay, out.from))
     }
 
     /// The end whose [`RunOut`] `t` is in, if it is in one: past where
