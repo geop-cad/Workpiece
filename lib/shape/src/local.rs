@@ -1148,11 +1148,15 @@ fn blended_as(
                         shape,
                         crate::blend::Shape::Fillet {
                             until: None,
-                            second: None,
+                            section: crate::blend::Section::Circular,
                             ..
                         }
                     );
-                    if turns && round && a.convex && b.convex {
+                    // (As the tools have it: where what is past the
+                    // ends of the two is the same, and open to the ball.)
+                    let alike = a.air[end(a)] == b.air[end(b)];
+                    let open = a.convex != a.air[end(a)];
+                    if turns && round && a.convex && b.convex && alike && open {
                         kinds.insert(v, Corner::Patch(0.0));
                         turn_corners.push(v);
                     } else {
@@ -2003,8 +2007,34 @@ fn blended_as(
                         let end_at = if end == 0 { t0 } else { t1 };
                         let within = tol * 4.0;
                         let held = within * 16.0;
-                        let meets =
-                            Meets::new(&blend.surface, &uv, span, &third, (end_at, corner), within);
+                        // (In the plane halfway between the two, where
+                        // the tools are cut back to: there the blend is
+                        // cut across, where against the other blend
+                        // itself it would only touch it at the face
+                        // they share.)
+                        let their_end = usize::from(other.vertices[0] != v);
+                        let across = (other.away(their_end) - rolled.away(end)).try_normalize()?;
+                        let (u, w) = across.any_orthonormal_pair();
+                        let at = |a: f64, b: f64| corner + (u * a + w * b) * size;
+                        let halfway = NurbsSurface::new(
+                            1,
+                            1,
+                            vec![0.0, 0.0, 1.0, 1.0],
+                            vec![0.0, 0.0, 1.0, 1.0],
+                            2,
+                            2,
+                            vec![at(-1.0, -1.0), at(-1.0, 1.0), at(1.0, -1.0), at(1.0, 1.0)],
+                            None,
+                        )
+                        .ok()?;
+                        let meets = Meets::new(
+                            &blend.surface,
+                            &uv,
+                            span,
+                            &halfway,
+                            (end_at, corner),
+                            within,
+                        );
                         let (first, last) = (meets.at(0.0)?, meets.at(1.0)?);
                         ts[end] = [first.0, last.0];
                         let between = (0..solid.edges.len())
@@ -2040,17 +2070,22 @@ fn blended_as(
                             Some((edge, pcurve)) => (*edge, pcurve.clone()),
                             None => {
                                 let found_curve = meets.curve((0.0, 1.0))?;
-                                // (In the plane halfway between the two,
-                                // where the tools are cut back to: else
-                                // they do not end in each other.)
-                                let their_end = usize::from(other.vertices[0] != v);
-                                let across =
-                                    (other.away(their_end) - rolled.away(end)).try_normalize()?;
-                                for i in 0..=8 {
-                                    let p = found_curve.curve.point_at(f64::from(i) / 8.0);
-                                    if (p - corner).dot(across).abs() > held {
-                                        return None;
-                                    }
+                                // (And the other blend is there too: the
+                                // curve lies in it, where it is told.)
+                                let middle = found_curve.curve.point_at(0.5);
+                                let ((u0, u1), (v0, v1)) = third.domain();
+                                let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+                                let (seed, _) =
+                                    workpiece_boolean::geometry::foot(&third, middle, guess);
+                                let (in_theirs, strays) = workpiece_boolean::geometry::pcurve(
+                                    &third,
+                                    &found_curve.curve,
+                                    (0.0, 1.0),
+                                    (0.5, seed),
+                                    tol,
+                                )?;
+                                if strays > held {
+                                    return None;
                                 }
                                 work.edges.push(Edge {
                                     curve: Arc::new(found_curve.curve),
@@ -2061,7 +2096,7 @@ fn blended_as(
                                     also: Vec::new(),
                                 });
                                 let edge = work.edges.len() - 1;
-                                mitres.insert(key, (edge, Arc::new(found_curve.in_face)));
+                                mitres.insert(key, (edge, Arc::new(in_theirs)));
                                 (edge, Arc::new(found_curve.in_blend))
                             }
                         };
@@ -2966,8 +3001,10 @@ fn blended_as(
                         continue;
                     }
                 };
-                // (Another blend's edge is its own to look at.)
-                if blended.contains(&e) {
+                // (Another blend's edge is its own to look at; and what
+                // was laid here — a rail, a patch's side — is where it
+                // is to be.)
+                if blended.contains(&e) || e >= solid.edges.len() {
                     continue;
                 }
                 let it = &work.edges[e];
