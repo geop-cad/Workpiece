@@ -845,6 +845,198 @@ fn patch_at(
     })
 }
 
+/// Lays the face a ball leaves as it turns about the end of the edge at
+/// vertex `v` of `solid` that is not rounded, between the two rounds of
+/// `found` that end there ([`crate::blend::turned`]), into `work`: the
+/// face, its two sides the rounds end in, its side in the face both
+/// rounds lie in — which that face's border takes in between the two
+/// rounds' edges — and the point it comes to on the edge it turns
+/// about, which ends there from now on.
+fn turn_at(
+    solid: &Solid,
+    work: &mut Solid,
+    id: &str,
+    v: usize,
+    found: &[(usize, Rolled)],
+    (margin, size): (f64, f64),
+    tol: f64,
+) -> Option<Patch> {
+    let mut both = (0..found.len()).filter(|k| found[*k].1.vertices.contains(&v));
+    let (Some(a), Some(b), None) = (both.next(), both.next(), both.next()) else {
+        return None;
+    };
+    let end = |k: usize| usize::from(found[k].1.vertices[0] != v);
+    let name = format!("{id}/v{v}/turn");
+    let tool = crate::blend::turned(
+        solid,
+        &name,
+        v,
+        (&found[a].1, end(a)),
+        (&found[b].1, end(b)),
+        margin,
+        size,
+    )
+    .ok()??;
+    // (The face the ball leaves: the tool's side, which comes to a point
+    // on the edge it turns about.)
+    let side = format!("{name}/side/e0");
+    let face = tool
+        .faces
+        .iter()
+        .find(|f| f.name.as_deref() == Some(side.as_str()))?;
+    let [lp] = &face.loops[..] else {
+        return None;
+    };
+    let mut vertex_at: Vec<(usize, usize)> = Vec::new();
+    let mut vertex = |work: &mut Solid, k: usize| -> usize {
+        if let Some(seen) = vertex_at.iter().find(|s| s.0 == k) {
+            return seen.1;
+        }
+        work.vertices.push(Vertex {
+            point: tool.vertices[k].point,
+            tolerance: tol * 4.0,
+            name: None,
+        });
+        vertex_at.push((k, work.vertices.len() - 1));
+        work.vertices.len() - 1
+    };
+    let mut sides = Vec::new();
+    let mut walk = Vec::new();
+    let mut tip = None;
+    for step in lp {
+        let stepped = match step.walk {
+            Walk::Pole { vertex: k, range } => {
+                let at = vertex(work, k);
+                tip = Some(at);
+                Walk::Pole { vertex: at, range }
+            }
+            Walk::Edge { edge, reversed } => {
+                let it = &tool.edges[edge];
+                let ends = [vertex(work, it.ends[0]), vertex(work, it.ends[1])];
+                work.edges.push(Edge {
+                    curve: it.curve.clone(),
+                    range: it.range,
+                    ends,
+                    tolerance: tol,
+                    name: None,
+                    also: Vec::new(),
+                });
+                sides.push((work.edges.len() - 1, ends));
+                Walk::Edge {
+                    edge: work.edges.len() - 1,
+                    reversed,
+                }
+            }
+        };
+        walk.push(Use {
+            walk: stepped,
+            pcurve: step.pcurve.clone(),
+        });
+    }
+    let tip = tip?;
+    if sides.len() != 3 || vertex_at.len() != 3 {
+        return None;
+    }
+    // The side in the face both rounds lie in: the one that does not
+    // come to the point. That face's border takes it in where the two
+    // rounds' edges met: from the one's rail to the other's.
+    let &(arc, feet) = sides.iter().find(|s| !s.1.contains(&tip))?;
+    let shared = *found[a]
+        .1
+        .faces
+        .iter()
+        .find(|f| found[b].1.faces.contains(f))?;
+    let (ea, eb) = (found[a].0, found[b].0);
+    let (l, sa) = step_of(work, shared, ea)?;
+    let (l2, sb) = step_of(work, shared, eb)?;
+    let n = work.faces[shared].loops[l].len();
+    if l != l2 {
+        return None;
+    }
+    // (Walked from the round whose edge comes first to the other's.)
+    let (after, first) = if (sa + 1) % n == sb {
+        (sa, a)
+    } else if (sb + 1) % n == sa {
+        (sb, b)
+    } else {
+        return None;
+    };
+    let side = (0..2).find(|j| found[first].1.faces[*j] == shared)?;
+    let rail = found[first].1.end(end(first)).ok()?.rails[side];
+    let near = |at: usize| work.vertices[at].point.distance(rail) <= tol * 16.0;
+    let reversed = if near(feet[0]) {
+        false
+    } else if near(feet[1]) {
+        true
+    } else {
+        return None;
+    };
+    let it = work.edges[arc].clone();
+    let middle = it.middle();
+    let ((u0, u1), (v0, v1)) = work.faces[shared].surface.domain();
+    let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let (seed, _) =
+        workpiece_boolean::geometry::foot(&work.faces[shared].surface, it.point(middle), guess);
+    let (pcurve, strays) = workpiece_boolean::geometry::pcurve(
+        &work.faces[shared].surface,
+        &it.curve,
+        it.range,
+        (middle, seed),
+        tol,
+    )?;
+    if strays > tol * 16.0 {
+        return None;
+    }
+    let arc_step = Use {
+        walk: Walk::Edge {
+            edge: arc,
+            reversed,
+        },
+        pcurve: Arc::new(pcurve),
+    };
+    work.faces[shared].loops[l].insert(after + 1, arc_step);
+    // The edge the ball turns about ends at the point.
+    let mut about =
+        (0..solid.edges.len()).filter(|e| *e != ea && *e != eb && work.edges[*e].ends.contains(&v));
+    let (Some(about), None) = (about.next(), about.next()) else {
+        return None;
+    };
+    let point = work.vertices[tip].point;
+    let it = &work.edges[about];
+    let hits = workpiece_boolean::geometry::on_curve(&it.curve, it.range, point, tol * 16.0);
+    let &[at] = &hits[..] else {
+        return None;
+    };
+    let it = &mut work.edges[about];
+    if it.ends[0] == v {
+        it.ends[0] = tip;
+        it.range.0 = at;
+    } else {
+        it.ends[1] = tip;
+        it.range.1 = at;
+    }
+    // (Its outside is the other way from its tool's: what the tool takes
+    // is outside the body.)
+    work.faces.push(Face {
+        surface: face.surface.clone(),
+        outward: !face.outward,
+        loops: vec![walk],
+        tolerance: face.tolerance,
+        name: face.name.clone(),
+        also: Vec::new(),
+        smooth: Vec::new(),
+    });
+    let feet = vertex_at
+        .iter()
+        .map(|&(_, at)| (work.vertices[at].point, at))
+        .collect();
+    Some(Patch {
+        radius: 0.0,
+        feet,
+        sides,
+    })
+}
+
 /// `solid` with the edges of `found` blended, each with its own tool's
 /// blend face (named as the tools of `id` are; the new edges have no
 /// names of their own, as those a tool leaves have none), if every one
@@ -856,7 +1048,7 @@ pub(crate) fn blended(
     id: &str,
     found: &[(usize, Rolled)],
     shape: &crate::blend::Shape,
-    corners: bool,
+    (corners, turns): (bool, bool),
     (margin, size): (f64, f64),
 ) -> Option<Solid> {
     // Each blend ending in its own section, where the faces its edge
@@ -866,8 +1058,9 @@ pub(crate) fn blended(
     // a round fades out there — is not to be known to the tools, which
     // find it for themselves where they come to it.)
     let fresh = || found.to_vec();
-    blended_as(solid, id, &fresh(), shape, corners, (margin, size), false)
-        .or_else(|| blended_as(solid, id, &fresh(), shape, corners, (margin, size), true))
+    let how = (corners, turns);
+    blended_as(solid, id, &fresh(), shape, how, (margin, size), false)
+        .or_else(|| blended_as(solid, id, &fresh(), shape, how, (margin, size), true))
 }
 
 /// [`blended`], the blends made on past their open ends if `on_past`:
@@ -877,7 +1070,7 @@ fn blended_as(
     id: &str,
     found: &[(usize, Rolled)],
     shape: &crate::blend::Shape,
-    corners: bool,
+    (corners, turns): (bool, bool),
     (margin, size): (f64, f64),
     on_past: bool,
 ) -> Option<Solid> {
@@ -931,6 +1124,7 @@ fn blended_as(
     // three that no patch closes — a flat face between the ends of
     // their rails.
     let mut kinds: std::collections::BTreeMap<usize, Corner> = std::collections::BTreeMap::new();
+    let mut turn_corners: Vec<usize> = Vec::new();
     for (_, a) in found {
         for v in a.vertices {
             if kinds.contains_key(&v) {
@@ -944,9 +1138,26 @@ fn blended_as(
                 let shared = a.faces.iter().filter(|f| b.faces.contains(f)).count();
                 let all = solid.edges.iter().filter(|e| e.ends.contains(&v)).count();
                 let end = |r: &Rolled| usize::from(r.vertices[0] != v);
-                let turns = a.away(end(a)).dot(b.away(end(b))) > -1.0 + 1e-6;
-                if shared == 1 && all == 3 && turns && !a.closed && !b.closed {
-                    kinds.insert(v, Corner::Kink);
+                let kinked = a.away(end(a)).dot(b.away(end(b))) > -1.0 + 1e-6;
+                if shared == 1 && all == 3 && kinked && !a.closed && !b.closed {
+                    // (Two rounds of outside edges: the ball turns about
+                    // the edge between their other faces, from the one
+                    // to the other — a face of its own, which both end
+                    // at as at a patch, at the vertex itself.)
+                    let round = matches!(
+                        shape,
+                        crate::blend::Shape::Fillet {
+                            until: None,
+                            second: None,
+                            ..
+                        }
+                    );
+                    if turns && round && a.convex && b.convex {
+                        kinds.insert(v, Corner::Patch(0.0));
+                        turn_corners.push(v);
+                    } else {
+                        kinds.insert(v, Corner::Kink);
+                    }
                 }
                 continue;
             }
@@ -1132,7 +1343,12 @@ fn blended_as(
                 Corner::Flat | Corner::Mitre | Corner::Kink => return None,
                 Corner::Patch(_) => {
                     if let std::collections::btree_map::Entry::Vacant(entry) = patches.entry(v) {
-                        entry.insert(patch_at(solid, &mut work, id, v, found, shape, size, tol)?);
+                        let patch = if turn_corners.contains(&v) {
+                            turn_at(solid, &mut work, id, v, found, (margin, size), tol)?
+                        } else {
+                            patch_at(solid, &mut work, id, v, found, shape, size, tol)?
+                        };
+                        entry.insert(patch);
                         touched.push(work.faces.len() - 1);
                     }
                     cornered[end] = true;

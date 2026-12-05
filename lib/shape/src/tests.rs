@@ -142,7 +142,7 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
         "round",
         &found,
         &shape,
-        true,
+        (true, true),
         (0.05, 29.0_f64.sqrt()),
     )
     .expect("made where it is");
@@ -163,8 +163,8 @@ fn a_round_on_one_edge_is_made_where_it_is() -> anyhow::Result<()> {
     .map(|e| Rolled::of(&solid, e, &shape).map(|r| (e, r)))
     .collect::<anyhow::Result<_>>()?;
     let size = 29.0_f64.sqrt();
-    let made =
-        crate::local::blended(&solid, "round", &more, &shape, true, (0.05, size)).expect("made");
+    let made = crate::local::blended(&solid, "round", &more, &shape, (true, true), (0.05, size))
+        .expect("made");
     assert_eq!(made.faces.len(), 10);
     let lost = 0.25 * (1.0 - std::f64::consts::FRAC_PI_4) * (3.5 + 2.5 + 1.5)
         + 0.125 * (1.0 - std::f64::consts::FRAC_PI_6);
@@ -2232,7 +2232,7 @@ fn a_round_ends_over_the_faces_at_an_apex_where_it_is() -> anyhow::Result<()> {
     };
     let found = vec![(edge, Rolled::of(&solid, edge, &shape)?)];
     let size = 300.0_f64.sqrt();
-    let made = crate::local::blended(&solid, "round", &found, &shape, true, (0.05, size))
+    let made = crate::local::blended(&solid, "round", &found, &shape, (true, true), (0.05, size))
         .expect("made where it is");
     let mut topo = workpiece_core::world::topo::Topo::new();
     workpiece_boolean::write(&mut topo, &made, "it")?;
@@ -2279,8 +2279,15 @@ fn three_chamfers_close_their_corner_where_they_are() -> anyhow::Result<()> {
         (true, d * d * d * 5.0 / 6.0, 10),
         (false, d * d * d * 0.75, 9),
     ] {
-        let made = crate::local::blended(&solid, "chamfer", &found, &shape, corners, (0.05, 6.0))
-            .expect("made where it is");
+        let made = crate::local::blended(
+            &solid,
+            "chamfer",
+            &found,
+            &shape,
+            (corners, true),
+            (0.05, 6.0),
+        )
+        .expect("made where it is");
         let mut topo = workpiece_core::world::topo::Topo::new();
         workpiece_boolean::write(&mut topo, &made, "it")?;
         assert_eq!(topo.validate(), Ok(()));

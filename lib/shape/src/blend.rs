@@ -1045,7 +1045,7 @@ pub(crate) fn patched(
 /// the edge is straight there and the common face is the same all
 /// around it. `None` where it is not: the two rounds then run on and
 /// cut each other off.
-fn turned(
+pub(crate) fn turned(
     solid: &Solid,
     id: &str,
     v: usize,
@@ -2396,9 +2396,14 @@ fn blend_found(
     // Blends that touch nothing but the two faces beside their edge
     // and the faces it ends on are made where they are: nothing is
     // combined.
-    if let Some(made) =
-        crate::local::blended(solid, id, &found, shape, corners && !grows, (margin, size))
-    {
+    if let Some(made) = crate::local::blended(
+        solid,
+        id,
+        &found,
+        shape,
+        (corners && !grows, turns),
+        (margin, size),
+    ) {
         return Ok(made);
     }
     // The corners a patch closes: the rounds end there at the patch's
