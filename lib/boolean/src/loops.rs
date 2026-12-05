@@ -403,9 +403,21 @@ fn through_flat(
     Some(out)
 }
 
+/// How much looking a search for closed crossings has left, and whether
+/// it gave up somewhere. What it found is then not all there may be.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Looking {
+    /// How many more times patches may be halved past the usual depth.
+    pub left: usize,
+    /// Whether a search of it gave up: a border of one patch met the
+    /// other in more places than are told apart.
+    pub gave_up: bool,
+}
+
 /// Points of the crossing of patch `a` of surface `sa` with patch `b` of
 /// `sb`, at least one on every closed curve of it inside both: each with
-/// its (u, v) on the two surfaces.
+/// its (u, v) on the two surfaces. Where the search stops without
+/// knowing, `look` says so.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn seeds(
     sa: (&Over<'_>, bool),
@@ -414,14 +426,14 @@ pub(crate) fn seeds(
     b: &Piece,
     hulls: (&Hull, &Hull),
     tol: f64,
-    left: &mut usize,
+    look: &mut Looking,
     out: &mut Vec<(Point3, Point2, Point2)>,
 ) {
     if apart(a, b, tol) {
         return;
     }
     let (a, b) = (Held::of(a.clone()), Held::of(b.clone()));
-    seeds_of(sa, &a, sb, &b, hulls, tol, 0, left, out);
+    seeds_of(sa, &a, sb, &b, hulls, tol, 0, look, out);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -433,7 +445,7 @@ fn seeds_of(
     hulls: (&Hull, &Hull),
     tol: f64,
     depth: usize,
-    left: &mut usize,
+    look: &mut Looking,
     out: &mut Vec<(Point3, Point2, Point2)>,
 ) {
     workpiece_core::cancel::checkpoint();
@@ -499,6 +511,25 @@ fn seeds_of(
                     continue;
                 }
                 let Ok(found) = contacts(&iso, &[border], sy, std::slice::from_ref(y), tol) else {
+                    // The border meets the other patch in more places
+                    // than are told apart: it runs along it, within the
+                    // tolerance, for a stretch. Where every stretch it
+                    // is within the tolerance for is long — looked at
+                    // closely along all of it — those are borders lying
+                    // in the other surface, no crossings of it (as the
+                    // long contacts of a search that ends are, below).
+                    // Else what it meets is not known.
+                    let within: Vec<bool> = (0..=64)
+                        .map(|k| {
+                            let p = iso.eval([from + (to - from) * f64::from(k) / 64.0, 0.0]).0;
+                            hy.holds(p, sy, y.middle(), tol)
+                        })
+                        .collect();
+                    let mut stretches = within.split(|on| !on).filter(|run| !run.is_empty());
+                    let long = within.contains(&true) && stretches.all(|run| run.len() >= 3);
+                    if !long {
+                        look.gave_up = true;
+                    }
                     continue;
                 };
                 for c in found {
@@ -532,10 +563,17 @@ fn seeds_of(
     // other face nearly one way all over the small loop they cross in,
     // and are looked at closely — as long as there is looking left for
     // it, which surfaces that touch along a curve would use up.)
-    if depth >= 14 && (depth >= 44 || *left == 0) || held_a.bend() + held_b.bend() <= tol * 0.25 {
+    if held_a.bend() + held_b.bend() <= tol * 0.25 {
         return;
     }
-    *left = left.saturating_sub(1);
+    if depth >= 14 && (depth >= 44 || look.left == 0) {
+        // As deep as is looked. Patches still together here face one
+        // way where the surfaces touch — at a point, along a curve, by
+        // a point one of them comes to — which is found for itself
+        // (`touching_points`), and is no crossing.
+        return;
+    }
+    look.left = look.left.saturating_sub(1);
     let on = |x: &Piece, sy: &Over<'_>, y: &Piece, hy: &Hull| {
         let corners = [
             x.at(0, 0),
@@ -559,11 +597,11 @@ fn seeds_of(
     }
     if held_a.size >= held_b.size {
         for half in held_a.halves() {
-            seeds_of(sa, &half, sb, held_b, hulls, tol, depth + 1, left, out);
+            seeds_of(sa, &half, sb, held_b, hulls, tol, depth + 1, look, out);
         }
     } else {
         for half in held_b.halves() {
-            seeds_of(sa, held_a, sb, &half, hulls, tol, depth + 1, left, out);
+            seeds_of(sa, held_a, sb, &half, hulls, tol, depth + 1, look, out);
         }
     }
 }

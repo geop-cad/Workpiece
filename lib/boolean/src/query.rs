@@ -565,7 +565,9 @@ fn crossings_within(
                         pieces,
                         reach,
                     )
-                    .is_ok_and(|c| !c.is_empty())
+                    // (Not known, where the search gave up: as near an
+                    // edge, the ray says nothing.)
+                    .map_or(true, |c| !c.is_empty())
             });
             if near_edge {
                 return None;

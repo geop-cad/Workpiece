@@ -264,6 +264,94 @@ pub(crate) struct Fuse<'a> {
     pub itself: bool,
     /// What each face's surface is told to be, once it is asked.
     known: std::cell::OnceCell<[Vec<Option<crate::known::Known>>; 2]>,
+    /// Whether a search gave up somewhere (see [`GaveUp`]).
+    gave_up: GaveUp,
+}
+
+/// Whether a search for where two things meet gave up: met more places
+/// than it tells apart ([`crate::solve::TooMany`]). What it was asked
+/// is then not known — neither that they meet nor that they do not —
+/// and nothing may be made of the answer: the solids are refused
+/// ([`Fuse::finished`]). Shared by the searches of a fuse, wherever they
+/// are asked.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GaveUp(std::rc::Rc<std::cell::Cell<bool>>);
+
+impl GaveUp {
+    /// What `found` found; nothing, noted, where the search gave up.
+    pub(crate) fn found(
+        &self,
+        found: Result<Vec<crate::solve::Contact>, crate::solve::TooMany>,
+    ) -> Vec<crate::solve::Contact> {
+        found.unwrap_or_else(|_| {
+            self.0.set(true);
+            Vec::new()
+        })
+    }
+
+    /// Whether `found` found anything; not, noted, where the search
+    /// gave up.
+    pub(crate) fn met(
+        &self,
+        found: Result<Vec<crate::solve::Contact>, crate::solve::TooMany>,
+    ) -> bool {
+        !self.found(found).is_empty()
+    }
+}
+
+/// Which of the balls `balls` (a centre and how far it reaches) are one
+/// place: for each, the first of those it is one with. Balls that meet
+/// are one, about the first's centre and reaching as far as either
+/// does — which may meet others in turn, so they are gathered until
+/// none that are left meet. Each first ball is left reaching as far as
+/// all it stands for.
+fn gathered(balls: &mut [(Point3, f64)]) -> Vec<usize> {
+    let n = balls.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    // (Sorted along x, so that only balls that could meet are looked
+    // at: those whose stretch of x overlaps.)
+    loop {
+        let mut firsts: Vec<usize> = (0..n).filter(|&k| root[k] == k).collect();
+        firsts
+            .sort_by(|&a, &b| (balls[a].0.x - balls[a].1).total_cmp(&(balls[b].0.x - balls[b].1)));
+        let mut joined = false;
+        for (at, &a) in firsts.iter().enumerate() {
+            if root[a] != a {
+                continue;
+            }
+            for &b in &firsts[at + 1..] {
+                if balls[b].0.x - balls[b].1 > balls[a].0.x + balls[a].1 {
+                    break;
+                }
+                if root[b] != b {
+                    continue;
+                }
+                let apart = balls[a].0.distance(balls[b].0);
+                if apart > balls[a].1 + balls[b].1 {
+                    continue;
+                }
+                // (The earlier of the two stands for both.)
+                let (first, other) = (a.min(b), a.max(b));
+                balls[first].1 = balls[first].1.max(apart + balls[other].1);
+                root[other] = first;
+                joined = true;
+                if first != a {
+                    break;
+                }
+            }
+        }
+        if !joined {
+            break;
+        }
+        for k in 0..n {
+            let mut r = root[k];
+            while root[r] != r {
+                r = root[r];
+            }
+            root[k] = r;
+        }
+    }
+    root
 }
 
 fn degenerate(what: impl Into<String>) -> Refusal {
@@ -288,79 +376,21 @@ pub fn combine(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
     combine_here(op, a, b)
 }
 
-/// How much wider than they are written the tolerances of vertices,
-/// edges and faces are taken when two solids could not be combined as
-/// they are written.
-///
-/// Things meet where they come within the sum of their tolerances. Two
-/// faces that lie within that of each other are one face there — but
-/// their edges are then up to √2 times as far apart (off by as much
-/// along two faces), and their corners up to √3 times (along three):
-/// with one width for all, the faces are found together and their
-/// corners apart, and what is one place is cut into pieces smaller
-/// than can be told apart. So edges are taken √2 and vertices √3 times
-/// as wide. And all of them a millionth wider still: what is made
-/// exactly a tolerance from something is, measured, a rounding to
-/// either side of it.
-const WIDER: [f64; 3] = [
-    1.732_050_807_568_877_2 * (1.0 + 1e-6),
-    std::f64::consts::SQRT_2 * (1.0 + 1e-6),
-    1.0 + 1e-6,
-];
-
-/// How many times wider again, one after the other, while the solids
-/// still meet too closely to tell apart: what cannot be told apart at
-/// one width is together at a wider one. No wider than this: farther
-/// apart than that, things are apart.
-const WIDEST: [f64; 4] = [1.0, 4.0, 16.0, 64.0];
-
-/// `solid` with its tolerances `by` times as wide: of its vertices, its
-/// edges and its faces.
-fn widened(solid: &Solid, by: [f64; 3]) -> Solid {
-    let mut solid = solid.clone();
-    for v in &mut solid.vertices {
-        v.tolerance *= by[0];
-    }
-    for e in &mut solid.edges {
-        e.tolerance *= by[1];
-    }
-    for f in &mut solid.faces {
-        f.tolerance *= by[2];
-    }
-    solid
-}
-
-/// [`combine`], where the solids are: as they are written, and where
-/// that is refused because they meet too closely, with their
-/// tolerances taken wider (see [`WIDER`]). The result is as narrow as
-/// the solids were, but for what it needs to hold its own edges and
-/// vertices.
+/// [`combine`], where the solids are, with the tolerances they are
+/// written with: things meet where they come within the sum of theirs,
+/// and nowhere else. Nothing is taken wider to make a result come out:
+/// what cannot be told at the tolerances the solids have is refused.
 ///
 /// A result in which things are closer together than its own
 /// tolerances tell apart — an edge between two vertices whose balls
 /// meet, as where the tolerance of one solid is wider than a wall of
-/// the other is thick — is no result: they are taken wider too, which
-/// makes such things one, and refused if they are still apart.
+/// the other is thick — is no result either.
 fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
-    let apart = |made: Outcome| match made.solid.crowded() {
+    let made = combine_as_written(op, a, b)?;
+    match made.solid.crowded() {
         Some(what) => Err(degenerate(what)),
         None => Ok(made),
-    };
-    let refused = match combine_as_written(op, a, b).and_then(apart) {
-        Err(why @ (Refusal::Degenerate(_) | Refusal::Open(_))) => why,
-        done => return done,
-    };
-    for times in WIDEST {
-        let by = WIDER.map(|w| w * times);
-        if let Ok(mut made) = combine_as_written(op, &widened(a, by), &widened(b, by)) {
-            made.solid = widened(&made.solid, by.map(|w| 1.0 / w));
-            made.solid.settle();
-            if let Ok(made) = apart(made) {
-                return Ok(made);
-            }
-        }
     }
-    Err(refused)
 }
 
 /// The faces of `a` and of `b` (solids or sheets, either of which may
@@ -425,6 +455,7 @@ fn cut_up(a: &Solid, b: &Solid, everywhere: bool, both: bool) -> Result<[Solid; 
         } else {
             fuse.walk_boundaries()?;
         }
+        fuse.finished()?;
         crate::cells::pieces(&fuse, both)
     };
     let back = |[x, y]: [Solid; 2]| -> [Solid; 2] {
@@ -433,17 +464,7 @@ fn cut_up(a: &Solid, b: &Solid, everywhere: bool, both: bool) -> Result<[Solid; 
             y.moved(&|p| p + by).unwrap_or(y.clone()),
         ]
     };
-    let refused = match found(&a, &b) {
-        Ok(made) => return Ok(back(made)),
-        Err(why) => why,
-    };
-    for times in WIDEST {
-        let w = WIDER.map(|w| w * times);
-        if let Ok(made) = found(&widened(&a, w), &widened(&b, w)) {
-            return Ok(back(made.map(|s| widened(&s, w.map(|x| 1.0 / x)))));
-        }
-    }
-    Err(refused)
+    found(&a, &b).map(back)
 }
 
 /// A curve, and the part of it that counts.
@@ -455,8 +476,7 @@ pub type Stretch = (Arc<Curve3>, (f64, f64));
 /// found is where their faces meet, nothing is kept or thrown away.
 /// Nothing, where they do not meet in a curve.
 pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
-    // (About the origin, as [`combine`] does, and wider where they meet
-    // too closely as written.)
+    // (About the origin, as [`combine`] does.)
     let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
     let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -476,6 +496,7 @@ pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
         fuse.touching_points();
         fuse.faces_through_faces()?;
         fuse.closed_crossings()?;
+        fuse.finished()?;
         Ok(fuse
             .parts
             .iter()
@@ -483,33 +504,15 @@ pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
             .map(|p| (p.curve.clone(), p.range))
             .collect())
     };
-    let mut refused = None;
-    for times in std::iter::once(None).chain(WIDEST.map(Some)) {
-        let (wa, wb) = match times {
-            None => (a.clone(), b.clone()),
-            Some(times) => {
-                let by = WIDER.map(|w| w * times);
-                (widened(&a, by), widened(&b, by))
-            }
-        };
-        match found(&wa, &wb) {
-            Ok(curves) => {
-                let back = |c: &Arc<Curve3>| {
-                    let points = c.control_points().iter().map(|p| *p + by).collect();
-                    let moved = Curve3::new(c.degree(), c.knots().to_vec(), points, {
-                        Some(c.weights().to_vec())
-                    });
-                    moved.map(Arc::new).unwrap_or_else(|_| c.clone())
-                };
-                return Ok(curves.iter().map(|(c, r)| (back(c), *r)).collect());
-            }
-            Err(why @ (Refusal::Degenerate(_) | Refusal::Open(_))) => {
-                refused.get_or_insert(why);
-            }
-            Err(other) => return Err(other),
-        }
-    }
-    Err(refused.unwrap_or_else(|| degenerate("the faces meet too closely to tell")))
+    let curves = found(&a, &b)?;
+    let back = |c: &Arc<Curve3>| {
+        let points = c.control_points().iter().map(|p| *p + by).collect();
+        let moved = Curve3::new(c.degree(), c.knots().to_vec(), points, {
+            Some(c.weights().to_vec())
+        });
+        moved.map(Arc::new).unwrap_or_else(|_| c.clone())
+    };
+    Ok(curves.iter().map(|(c, r)| (back(c), *r)).collect())
 }
 
 /// [`combine`], with the tolerances the solids are written with.
@@ -543,6 +546,7 @@ fn combine_as_written(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> 
     } else {
         fuse.walk_boundaries()?;
     }
+    fuse.finished()?;
     let made = crate::cells::assemble(&mut fuse, op)?;
     // Where no crossing was drawn, or nothing or as many faces as the
     // first solid's are left, the result is all or nothing of each
@@ -629,33 +633,64 @@ impl<'a> Fuse<'a> {
             touched: false,
             itself: false,
             known: std::cell::OnceCell::new(),
+            gave_up: GaveUp::default(),
         };
+        // The tolerances things are told apart by, here: not what each
+        // vertex and edge is written with, but what it needs to hold
+        // what lies on it (see [`Solid::tolerances`]) — an edge is known
+        // no better than the faces it is between, a vertex no better
+        // than the edges that end at it, and holds their ends. One rule,
+        // from the faces up: so what is one face within its tolerance
+        // has one edge and one corner there too, however finely an edge
+        // or a corner of it was written.
+        let needed = [solids[0].tolerances(), solids[1].tolerances()];
+        let mut balls: Vec<(Point3, f64)> = Vec::new();
+        let mut of: Vec<(usize, usize)> = Vec::new();
         for (s, solid) in solids.iter().enumerate() {
-            // (A vertex holds the ends of its edges: where an edge's
-            // curve ends farther from it than it reaches, it reaches
-            // that far — or the same place, as two solids give it, is
-            // two vertices.)
-            let mut reach: Vec<f64> = solid.vertices.iter().map(|v| v.tolerance).collect();
-            for edge in &solid.edges {
-                for (v, t) in edge.ends.into_iter().zip([edge.range.0, edge.range.1]) {
-                    let gap = edge.curve.point_at(t).distance(solid.vertices[v].point);
-                    reach[v] = reach[v].max(gap);
-                }
+            for (v, vertex) in solid.vertices.iter().enumerate() {
+                balls.push((vertex.point, needed[s].0[v]));
+                of.push((s, v));
             }
-            for (v, reach) in solid.vertices.iter().zip(reach) {
-                let id = fuse.vertex(v.point, reach, s);
-                if fuse.verts[id].name.is_none() {
-                    fuse.verts[id].name = v.name.clone();
-                }
-                fuse.vmap[s].push(id);
+        }
+        // Vertices whose balls meet are one vertex, which holds them
+        // all — and so may meet others in turn: they are gathered until
+        // none that are left meet. In whatever order they come, the
+        // same places are the same vertices.
+        let found = gathered(&mut balls);
+        let mut made: Vec<Option<usize>> = vec![None; balls.len()];
+        for (map, solid) in fuse.vmap.iter_mut().zip(&solids) {
+            *map = Vec::with_capacity(solid.vertices.len());
+        }
+        for (k, &(s, v)) in of.iter().enumerate() {
+            let root = found[k];
+            let id = *made[root].get_or_insert_with(|| {
+                fuse.verts.push(Vert {
+                    point: balls[root].0,
+                    tol: balls[root].1,
+                    name: None,
+                    of: [false; 2],
+                });
+                fuse.verts.len() - 1
+            });
+            let vert = &mut fuse.verts[id];
+            // (A place both solids have is where they touch.)
+            if vert.of[1 - s] {
+                fuse.touched = true;
             }
+            vert.of[s] = true;
+            if vert.name.is_none() {
+                vert.name = solids[s].vertices[v].name.clone();
+            }
+            fuse.vmap[s].push(id);
+        }
+        for (s, solid) in solids.iter().enumerate() {
             for (e, edge) in solid.edges.iter().enumerate() {
                 let ends = edge.ends.map(|v| fuse.vmap[s][v]);
                 let part = fuse.part(
                     edge.curve.clone(),
                     edge.range,
                     ends,
-                    edge.tolerance,
+                    needed[s].1[e],
                     Some((s, e)),
                 );
                 fuse.parts[part].name = edge.name.clone();
@@ -680,7 +715,7 @@ impl<'a> Fuse<'a> {
     }
 
     /// The vertex at `p` with tolerance `r`: one there already whose
-    /// ball meets it, or a new one.
+    /// ball meets it — which then holds that ball too — or a new one.
     pub(crate) fn vertex(&mut self, p: Point3, r: f64, of: usize) -> usize {
         let found = self
             .verts
@@ -695,6 +730,15 @@ impl<'a> Fuse<'a> {
             });
             self.verts.len() - 1
         });
+        if found.is_some() {
+            // The vertex holds what is taken for it: it reaches as far
+            // as the place that was, and as far around it as that
+            // reached. (Else the place is the vertex by name only, and
+            // what is found there next is found beside the vertex, not
+            // at it.)
+            let vert = &mut self.verts[id];
+            vert.tol = vert.tol.max(vert.point.distance(p) + r);
+        }
         if found.is_some() && !self.verts[id].of[of] {
             self.touched = true;
         }
@@ -865,6 +909,17 @@ impl<'a> Fuse<'a> {
             .collect()
     }
 
+    /// Fails if a search gave up somewhere on the way: what was made
+    /// of an answer that is not known is no result.
+    fn finished(&self) -> Result<(), Refusal> {
+        match self.gave_up.0.get() {
+            true => Err(degenerate(
+                "they meet in more places than can be told apart",
+            )),
+            false => Ok(()),
+        }
+    }
+
     fn too_close(what: &str) -> Refusal {
         degenerate(format!("{what} run along each other in too many places"))
     }
@@ -900,15 +955,34 @@ impl<'a> Fuse<'a> {
 
     // ---- 3: edges on edges ---------------------------------------------
 
-    /// Whether parts `p` and `q` are the same curve in space.
+    /// How far apart two parts that end at the same two vertices may run
+    /// and be one curve: the sum of their tolerances — and no less than
+    /// their vertices reach. A curve between two vertices is known no
+    /// better than they are: where the vertices at both ends were found
+    /// to be one, curves between them that nowhere leave each other by
+    /// more than those vertices reach are one curve, or the same two
+    /// places would be joined twice, by a sliver narrower than either.
+    fn same_within(&self, p: usize, q: usize) -> f64 {
+        let (a, b) = (&self.parts[p], &self.parts[q]);
+        let reach = a
+            .ends
+            .iter()
+            .map(|&v| self.verts[v].tol)
+            .fold(f64::INFINITY, f64::min);
+        (a.tol + b.tol).max(reach)
+    }
+
+    /// Whether parts `p` and `q`, which end at the same two vertices,
+    /// are the same curve in space.
     fn same_curve(&self, p: usize, q: usize) -> bool {
         let (a, b) = (&self.parts[p], &self.parts[q]);
-        let tol = a.tol + b.tol;
+        let tol = self.same_within(p, q);
         let on = |x: &Part, y: &Part, f: f64| {
             let at = x.curve.point_at(x.range.0 + (x.range.1 - x.range.0) * f);
             y.bounds.holds(at, tol)
-                && y.contacts(&At(at), &[Piece::point(at)], tol)
-                    .is_ok_and(|c| !c.is_empty())
+                && self
+                    .gave_up
+                    .met(y.contacts(&At(at), &[Piece::point(at)], tol))
         };
         [0.5, 0.2, 0.8, 0.35, 0.65].into_iter().all(|f| on(a, b, f)) && on(b, a, 0.5)
     }
@@ -933,7 +1007,25 @@ impl<'a> Fuse<'a> {
         let t = y[0];
         let (_, db) = b.curve.derivative_at(t);
         let reversed = d.dot(db) < 0.0;
-        let tol = a.tol.max(b.tol);
+        // (The one curve holds the other: as far off it as that runs.)
+        let off = [0.2, 0.35, 0.5, 0.65, 0.8]
+            .into_iter()
+            .map(|f| {
+                let at = b.curve.point_at(b.range.0 + (b.range.1 - b.range.0) * f);
+                let (x, _, on, _) = crate::solve::closest(
+                    &Along(&a.curve, a.range),
+                    &At(at),
+                    [a.middle(), 0.0],
+                    [0.0; 2],
+                );
+                let _ = x;
+                on.distance(at)
+            })
+            .fold(0.0, f64::max);
+        let tol = a
+            .tol
+            .max(b.tol + off)
+            .min(self.same_within(p, q).max(a.tol.max(b.tol)));
         let range = b.range;
         self.parts[q].alive = false;
         self.parts[p].tol = tol;
@@ -1152,14 +1244,13 @@ impl<'a> Fuse<'a> {
         if !data.bounds.holds(p, tol) {
             return None;
         }
-        let found = contacts_on(
+        let found = self.gave_up.found(contacts_on(
             &At(p),
             &[Piece::point(p)],
             &Over(&face.surface, data.uv),
             data,
             tol,
-        )
-        .ok()?;
+        ));
         found
             .iter()
             .map(|c| Point2::new(c.b[0], c.b[1]))
@@ -1252,12 +1343,18 @@ impl<'a> Fuse<'a> {
                         continue;
                     }
                     let surface = Over(&face.surface, data.uv);
+                    let gave_up = self.gave_up.clone();
                     let on = |fr: f64| {
                         let at = part
                             .curve
                             .point_at(part.range.0 + (part.range.1 - part.range.0) * fr);
-                        contacts_on(&At(at), &[Piece::point(at)], &surface, data, tol)
-                            .is_ok_and(|c| !c.is_empty())
+                        gave_up.met(contacts_on(
+                            &At(at),
+                            &[Piece::point(at)],
+                            &surface,
+                            data,
+                            tol,
+                        ))
                     };
                     let found = match quick {
                         Some(through) => Ok(through
@@ -1299,11 +1396,17 @@ impl<'a> Fuse<'a> {
                             let at = part.curve.point_at(
                                 part.range.0 + (part.range.1 - part.range.0) * k as f64 / 32.0,
                             );
-                            contacts_on(&At(at), &[Piece::point(at)], &surface, data, tol)
-                                .is_ok_and(|found| {
-                                    found.iter().any(|c| {
-                                        data.trim.holds(Point2::new(c.b[0], c.b[1])) != Some(false)
-                                    })
+                            gave_up
+                                .found(contacts_on(
+                                    &At(at),
+                                    &[Piece::point(at)],
+                                    &surface,
+                                    data,
+                                    tol,
+                                ))
+                                .iter()
+                                .any(|c| {
+                                    data.trim.holds(Point2::new(c.b[0], c.b[1])) != Some(false)
                                 })
                         });
                         if within {
@@ -1467,14 +1570,13 @@ impl<'a> Fuse<'a> {
                                         (1..=8).all(|k| {
                                             let t = c.a[0] + (end - c.a[0]) * f64::from(k) / 8.0;
                                             let q = part.curve.point_at(t);
-                                            contacts_on(
+                                            self.gave_up.met(contacts_on(
                                                 &At(q),
                                                 &[Piece::point(q)],
                                                 &Over(surface, data.uv),
                                                 data,
                                                 self.verts[w].tol + tol,
-                                            )
-                                            .is_ok_and(|c| !c.is_empty())
+                                            ))
                                         })
                                     })
                                     .map(|(w, _)| w)
@@ -1707,15 +1809,23 @@ impl<'a> Fuse<'a> {
             .intersection(&self.works[fb].on)
             .any(|&q| {
                 let part = &self.parts[q];
-                // A part within its tolerance of both faces is further
-                // than that from where they cross, the shallower they
-                // cross (`lean`, the sine of the angle).
-                let tol = 2.0 * part.tol / lean.clamp(0.01, 1.0) + self.target * 8.0;
+                // A part lies on a face within its tolerance and the
+                // face's; it is further than that from where the two
+                // faces cross, the shallower they cross (`lean`, the
+                // sine of the angle).
+                let faces = [fa, fb]
+                    .map(|f| {
+                        let work = &self.works[f];
+                        self.solids[work.solid].faces[work.face].tolerance
+                    })
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                let tol = 2.0 * (part.tol + faces) / lean.clamp(0.01, 1.0) + self.target * 8.0;
                 v.is_none_or(|v| part.ends.contains(&v))
                     && part.bounds.holds(p, tol)
-                    && part
-                        .contacts(&At(p), &[Piece::point(p)], tol)
-                        .is_ok_and(|c| !c.is_empty())
+                    && self
+                        .gave_up
+                        .met(part.contacts(&At(p), &[Piece::point(p)], tol))
             })
     }
 
@@ -1988,16 +2098,18 @@ impl<'a> Fuse<'a> {
                             face_b.name.as_deref().unwrap_or("a face"),
                         )));
                     }
-                    if v != end {
-                        let apart = self.verts[v].point.distance(self.verts[end].point);
-                        let within = held[0].1 + held[1].1;
-                        let long = nodes.iter().any(|n| {
-                            n.p.distance(self.verts[v].point) > within
-                                && n.p.distance(self.verts[end].point) > within
-                        });
-                        if apart <= within && !long {
-                            continue;
-                        }
+                    // (From a vertex back to itself as well: what never
+                    // leaves the vertex — at a point a surface collapses
+                    // to, the same place at another (u, v) — is the
+                    // vertex, not a loop through it.)
+                    let apart = self.verts[v].point.distance(self.verts[end].point);
+                    let within = held[0].1 + held[1].1;
+                    let long = nodes.iter().any(|n| {
+                        n.p.distance(self.verts[v].point) > within
+                            && n.p.distance(self.verts[end].point) > within
+                    });
+                    if apart <= within && !long {
+                        continue;
                     }
                     for (w, tol) in held {
                         self.verts[w].tol = tol;
@@ -2207,14 +2319,13 @@ impl<'a> Fuse<'a> {
                                 let on =
                                     |face: &crate::model::Face, data: &crate::query::FaceData| {
                                         let over = Over(&face.surface, data.uv);
-                                        let found = contacts_on(
+                                        let found = self.gave_up.found(contacts_on(
                                             &At(p),
                                             &[Piece::point(p)],
                                             &over,
                                             data,
                                             tol,
-                                        )
-                                        .ok()?;
+                                        ));
                                         // (Of the two sides of a seam, the
                                         // one farther in.)
                                         let inside = |c: &crate::solve::Contact| {
@@ -2275,8 +2386,13 @@ impl<'a> Fuse<'a> {
                     for p in crate::known::nearest_crossing(a, b) {
                         let on = |face: &crate::model::Face, data: &crate::query::FaceData| {
                             let over = Over(&face.surface, data.uv);
-                            let found =
-                                contacts_on(&At(p), &[Piece::point(p)], &over, data, tol).ok()?;
+                            let found = self.gave_up.found(contacts_on(
+                                &At(p),
+                                &[Piece::point(p)],
+                                &over,
+                                data,
+                                tol,
+                            ));
                             found.first().map(|c| Point2::new(c.b[0], c.b[1]))
                         };
                         if let (Some(ua), Some(ub)) = (on(face_a, data_a), on(face_b, data_b)) {
@@ -2285,7 +2401,10 @@ impl<'a> Fuse<'a> {
                     }
                 }
                 // (How much looking past the usual depth this pair gets.)
-                let mut left = if told { 0 } else { 1_500 };
+                let mut look = crate::loops::Looking {
+                    left: if told { 0 } else { 1_500 },
+                    ..Default::default()
+                };
                 let hulls = (data_a.hull(), data_b.hull());
                 let hulls = (&hulls.0, &hulls.1);
                 let meeting = if told {
@@ -2310,9 +2429,19 @@ impl<'a> Fuse<'a> {
                         pb,
                         hulls,
                         tol,
-                        &mut left,
+                        &mut look,
                         &mut seeds,
                     );
+                }
+                // What could not be looked at closely enough is not
+                // known to be clear of a closed crossing: no solid is
+                // made of faces that may cross where it was not seen.
+                if look.gave_up {
+                    return Err(degenerate(format!(
+                        "whether {} and {} cross in a closed curve could not be told",
+                        face_a.name.as_deref().unwrap_or("a face"),
+                        face_b.name.as_deref().unwrap_or("a face"),
+                    )));
                 }
                 for (p, ua, ub) in seeds {
                     let (data_a, data_b) = (&self.data[0].faces[fa], &self.data[1].faces[fb - na]);

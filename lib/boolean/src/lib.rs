@@ -15,6 +15,15 @@
 //!   their own tolerance; two things meet where they come within the
 //!   sum of theirs — crossing, touching, or running along each other,
 //!   which the search reports as one long contact.
+//! * **One rule for the tolerances, from the faces up.** Solids are
+//!   taken with the tolerances their vertices and edges *need*
+//!   (`Solid::tolerances`), not those they happen to be written with:
+//!   an edge is known no better than the faces it is between, a vertex
+//!   no better than the edges that end at it. What is one place is one
+//!   vertex: balls that meet are gathered into one that holds them all,
+//!   whatever order they come in, and curves between the same two
+//!   vertices that stay within those vertices' reach are one edge.
+//!   Nothing is ever taken wider than that to make a result come out.
 //! * **Up by dimension.** Vertices on vertices, then on edges, edges on
 //!   edges, vertices and edges on faces, and only then faces on faces,
 //!   whose crossings are followed from vertex to vertex (`trace`). Each
@@ -28,6 +37,9 @@
 //!   touch along a line and would share an edge four ways, crossings
 //!   that run through a point where the faces are tangent — is a
 //!   [`Refusal`] that says why, never a solid that is a little wrong.
+//!   A search that gives up (meets more places than it tells apart)
+//!   has not decided: no answer is read into it, and the solids are
+//!   refused.
 //!
 //! [`measure`] gives the volume and area of a solid from its surfaces
 //! and loops themselves (Green's theorem), which is what the benchmark
