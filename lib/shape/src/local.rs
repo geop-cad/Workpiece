@@ -570,8 +570,33 @@ fn blended_as(
         let open = |end: usize| {
             on_past && !closed && !cornered[end] && ending(rolled.vertices[end]).len() == 1
         };
+        // (And as much farther as the faces there lean away from the
+        // blend's last section: a rail a way off the edge meets a face
+        // that slants that much later than the edge does.)
+        let leans = |end: usize| -> f64 {
+            let (v, station) = (rolled.vertices[end], &stations[end]);
+            let mut most = 0.0_f64;
+            for (f, face) in solid.faces.iter().enumerate() {
+                let here = face.loops.iter().flatten().any(|step| {
+                    let (a, b) = solid.ends(step);
+                    a == v || b == v
+                });
+                if rolled.faces.contains(&f) || !here {
+                    continue;
+                }
+                let ((u0, u1), (v0, v1)) = face.surface.domain();
+                let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+                let (uv, _) = workpiece_boolean::geometry::foot(&face.surface, station.at, middle);
+                let normal = face.surface.normal_at(uv);
+                let across = station.along.dot(normal).abs().max(0.05);
+                for rail in station.rails {
+                    most = most.max((rail - station.at).dot(normal).abs() / across);
+                }
+            }
+            most
+        };
         let run_on = Stretch {
-            rolled_on: [0, 1].map(|end| open(end).then_some(far * 2.0)),
+            rolled_on: [0, 1].map(|end| open(end).then(|| far * 2.0 + leans(end) * 1.5)),
             ..Stretch::default()
         };
         let (tool, ran_on) = match rolled.tool(&name, margin, &run_on) {
