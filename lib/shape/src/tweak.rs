@@ -19,14 +19,14 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface, Topo};
 
 use crate::local::Flat;
-use crate::thick::{normal, offset_surface};
+use crate::thick::offset_surface;
 
 /// The way a flat surface faces (∂u × ∂v), if it is flat: all of its
 /// control points in one plane, within `within`.
 pub(crate) fn flat_way(surface: &NurbsSurface, within: f64) -> Option<Point3> {
     let ((u0, u1), (v0, v1)) = surface.domain();
     let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-    let n = normal(surface, middle);
+    let n = surface.normal_at(middle);
     if n.length_squared() < 0.5 {
         return None;
     }
@@ -120,7 +120,7 @@ fn turned_off(surface: &NurbsSurface, by: f64, within: f64) -> Option<NurbsSurfa
     // How it leans: its normal as so much away from the axis and so
     // much along it, the same all over.
     let uv = Point2::new((u0 + u1) / 2.0, v0);
-    let n = normal(surface, uv);
+    let n = surface.normal_at(uv);
     let away = (surface.point_at(uv.x, uv.y) - c0) / r0;
     let (out, along) = (n.dot(away), n.dot(k0));
     if (out * out + along * along - 1.0).abs() > 1e-9 {
@@ -148,7 +148,7 @@ fn turned_off(surface: &NurbsSurface, by: f64, within: f64) -> Option<NurbsSurfa
     .ok()?;
     for (su, sv) in [(0.13, 0.0), (0.5, 1.0), (0.81, 0.4)] {
         let (u, v) = (u0 + (u1 - u0) * su, v0 + (v1 - v0) * sv);
-        let wanted = surface.point_at(u, v) + normal(surface, Point2::new(u, v)) * by;
+        let wanted = surface.point_at(u, v) + surface.normal_at(Point2::new(u, v)) * by;
         if made.point_at(u, v).distance(wanted) > within * 1e-2 {
             return None;
         }
@@ -458,7 +458,7 @@ pub(crate) fn faces_off_same(
             let (was, now) = (&solid.edges[edge], &made.edges[edge]);
             for share in [0.0, 0.5, 1.0] {
                 let t = was.range.0 + (was.range.1 - was.range.0) * share;
-                let n = normal(&face.surface, step.pcurve.point_at(t));
+                let n = face.surface.normal_at(step.pcurve.point_at(t));
                 let out = if face.outward { n } else { -n };
                 if now.point(t).distance(was.point(t) + out * off[f]) > tol {
                     return None;
@@ -878,7 +878,7 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 let s = &surfaces[*f];
                 let (uv, _) = workpiece_boolean::geometry::foot(s, p, guess[k]);
                 guess[k] = uv;
-                let n = normal(s, uv);
+                let n = s.normal_at(uv);
                 let b = n.dot(s.point_at(uv.x, uv.y) - p);
                 worst = worst.max(b.abs());
                 rows.push((n, b));

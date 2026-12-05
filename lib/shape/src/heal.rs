@@ -124,7 +124,7 @@ fn run_on_to_meet(solid: &Solid, gone: &BTreeSet<usize>) -> anyhow::Result<Solid
                 let (a, b) = solid.span(step);
                 for k in 0..=8 {
                     let uv = step.pcurve.point_at(a + (b - a) * f64::from(k) / 8.0);
-                    let n = crate::thick::normal(&face.surface, uv);
+                    let n = face.surface.normal_at(uv);
                     let out = if face.outward { n } else { -n };
                     let from = face.surface.point_at(uv.x, uv.y);
                     for share in [0.5, 0.999] {

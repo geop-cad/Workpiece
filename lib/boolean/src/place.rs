@@ -880,7 +880,7 @@ impl<'a> Placer<'a> {
         for (f, face) in self.solid.faces.iter().enumerate() {
             let out = if face.outward { 1.0 } else { -1.0 };
             if let Some(&(_, uv)) = on.iter().find(|(g, _)| *g == f) {
-                normals.push(query::normal(&face.surface, uv) * out);
+                normals.push(face.surface.normal_at(uv) * out);
             }
             for step in face.loops.iter().flatten() {
                 let crate::model::Walk::Edge { edge, .. } = step.walk else {
@@ -895,7 +895,7 @@ impl<'a> Placer<'a> {
                     continue;
                 }
                 for at in crate::geometry::on_curve(&e.curve, e.range, p, within) {
-                    normals.push(query::normal(&face.surface, step.pcurve.point_at(at)) * out);
+                    normals.push(face.surface.normal_at(step.pcurve.point_at(at)) * out);
                 }
             }
         }

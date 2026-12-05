@@ -2,10 +2,10 @@
 //! to the blend's rails, the blend's face laid between them, and the
 //! faces the edge ends on cut by the blend's end sections — nothing is
 //! combined. For the blends that touch nothing but those faces: the
-//! rails stay inside the two faces, each face is flat (a rail's curve
-//! in it is then the rail itself, exactly) or one the rail runs along
-//! as the edge does, a way across (a cylinder's rim: the rail's curve
-//! in it is the edge's, moved over), and each end is at a corner of
+//! rails stay inside the two faces — of any shape: a rail's curve in a
+//! flat face is the rail itself, exactly; around a cylinder's rim it is
+//! the edge's, moved over; in any other face it is the rail's feet on
+//! the surface — and each end is at a corner of
 //! three faces whose third is flat and holds the end section — or
 //! there is no end: the edge closes on itself, and the blend with it.
 //! Whatever is not so is left to the tools and the booleans of
@@ -116,30 +116,44 @@ fn lies(
     })
 }
 
-/// The curve of `rail` (over `range`) in `face`'s (u, v): the rail
-/// itself, if the face is flat; else the straight line through where
-/// the rail is a quarter, half and three quarters of the way along
-/// (`at`: each a parameter and the place) — if that is where the rail
-/// is all along: a cylinder's or a cone's rim, as the surface itself
-/// runs around.
+/// The curve of `rail` (over `range`) in `face`'s (u, v), and how far
+/// the rail strays from the face along it (nothing, where it lies in
+/// it exactly): the rail itself, if the face is flat; else the straight
+/// line through where the rail is a quarter, half and three quarters of
+/// the way along (`at`: each a parameter and the place) — if that is
+/// where the rail is all along: a cylinder's or a cone's rim, as the
+/// surface itself runs around; else, on any surface, the rail's feet on
+/// it, followed from where it is halfway along.
 fn in_face(
     face: &Face,
     rail: &Curve3,
     range: (f64, f64),
     at: [(f64, Point2); 3],
     within: f64,
-) -> Option<Arc<Curve2>> {
-    let made = match Flat::of(&face.surface, within) {
-        Some(flat) => flat.curve(rail)?,
+) -> Option<(Arc<Curve2>, f64)> {
+    let exact = match Flat::of(&face.surface, within) {
+        Some(flat) => flat.curve(rail),
         None => {
             let [(ta, a), (tm, m), (tb, b)] = at;
             let slope = (b - a) / (tb - ta);
             let line = |t: f64| m + slope * (t - tm);
             let (t0, t1) = range;
-            Arc::new(Curve2::new(1, vec![t0, t0, t1, t1], vec![line(t0), line(t1)], None).ok()?)
+            Curve2::new(1, vec![t0, t0, t1, t1], vec![line(t0), line(t1)], None)
+                .ok()
+                .map(Arc::new)
         }
     };
-    lies(&face.surface, &made, rail, range, within).then_some(made)
+    if let Some(made) = exact.filter(|made| lies(&face.surface, made, rail, range, within)) {
+        return Some((made, 0.0));
+    }
+    // The ball touches the face along the rail, which is fitted to
+    // where it does: it lies in the face as closely as the face and the
+    // fit are known, and its curve there is told as closely.
+    let (_, middle) = at[1];
+    let (made, off) =
+        workpiece_boolean::geometry::pcurve(&face.surface, rail, range, (at[1].0, middle), within)?;
+    let held = within * 16.0 + face.tolerance;
+    (off <= held && lies(&face.surface, &made, rail, range, held)).then(|| (Arc::new(made), off))
 }
 
 /// The step of `solid`'s face `face` along `edge`, if there is one
@@ -788,7 +802,7 @@ pub(crate) fn blended(
                 ))
             };
             let at = [quarter(1.0)?, quarter(2.0)?, quarter(3.0)?];
-            let pcurve = in_face(&work.faces[f], &curve, (t0, t1), at, tol)?;
+            let (pcurve, strays) = in_face(&work.faces[f], &curve, (t0, t1), at, tol)?;
             // Whether the blend takes the point `p` of the face: by its
             // rail, which is where the blend leaves the face all along
             // (as [`Rolled::takes`] has it, without a station of its
@@ -830,11 +844,12 @@ pub(crate) fn blended(
                     }
                 }
             }
+            // (The rail is known as closely as it lies in the face.)
             work.edges.push(Edge {
                 curve,
                 range: (t0, t1),
                 ends: [corners[0][j], corners[1][j]],
-                tolerance: tol,
+                tolerance: tol.max(strays * 1.5),
                 name: None,
                 also: Vec::new(),
             });

@@ -11,17 +11,9 @@
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::nurbs::{ControlPoint, NurbsCurve, NurbsSurface};
 
-/// A homogeneous point `(w·x, w·y, w·z, w)`.
-pub(crate) type H = [f64; 4];
-
-/// The point of `h` in space.
-pub(crate) fn point(h: &H) -> Point3 {
-    Point3::new(h[0], h[1], h[2]) / h[3]
-}
-
-fn lerp(a: &H, b: &H, s: f64) -> H {
-    std::array::from_fn(|k| a[k] + (b[k] - a[k]) * s)
-}
+pub(crate) use workpiece_core::world::topo::nurbs::bezier::{
+    Homogeneous as H, bernstein, extract, lerp, point, spans,
+};
 
 /// A control point with coordinates in space (a pcurve's lie in the
 /// plane `z = 0`).
@@ -260,51 +252,6 @@ pub(crate) struct Piece {
     pub cp: Vec<H>,
     /// The parameters it covers.
     pub range: [(f64, f64); 2],
-}
-
-/// The Bézier points over `[lo, hi]` of the B-spline of `degree` on
-/// `knots` whose control points around `span` are `points`: the blossom
-/// at `lo` and `hi` in every mix.
-fn extract(degree: usize, knots: &[f64], span: usize, points: &[H], lo: f64, hi: f64) -> Vec<H> {
-    let mut out = Vec::with_capacity(degree + 1);
-    // (Room to work in, held in place for the degrees there are in
-    // practice: this is done for every span of every curve.)
-    let mut held = [[0.0; 4]; 16];
-    let mut more = Vec::new();
-    let d: &mut [H] = if degree < held.len() {
-        &mut held[..=degree]
-    } else {
-        more.resize(degree + 1, [0.0; 4]);
-        &mut more
-    };
-    for k in 0..=degree {
-        d.copy_from_slice(points);
-        for r in 1..=degree {
-            // The blossom's arguments: `lo` first, then `hi` k times.
-            let x = if r > degree - k { hi } else { lo };
-            for j in (r..=degree).rev() {
-                let i = span - degree + j;
-                let a = (x - knots[i]) / (knots[i + degree - r + 1] - knots[i]);
-                d[j] = lerp(&d[j - 1], &d[j], a);
-            }
-        }
-        out.push(d[degree]);
-    }
-    out
-}
-
-/// The knot spans of a spline of `degree` with `count` control points
-/// that reach into `[lo, hi]`: the span's index and the part of it in
-/// the range.
-fn spans(degree: usize, knots: &[f64], count: usize, lo: f64, hi: f64) -> Vec<(usize, f64, f64)> {
-    let tiny = (hi - lo).abs() * 1e-12;
-    (degree..count)
-        .filter(|&i| knots[i + 1] > knots[i])
-        .filter_map(|i| {
-            let (a, b) = (knots[i].max(lo), knots[i + 1].min(hi));
-            (b - a > tiny).then_some((i, a, b))
-        })
-        .collect()
 }
 
 /// The Bézier pieces of `curve` between `t0` and `t1`.
@@ -633,17 +580,6 @@ impl Piece {
         let (x0, x1) = (a0.max(b0), a1.min(b1));
         (x0 <= x1).then_some((x0, x1))
     }
-}
-
-/// The polynomial with Bernstein coefficients `c` at `t`.
-pub(crate) fn bernstein(c: &[f64], t: f64) -> f64 {
-    let mut c = c.to_vec();
-    for r in 1..c.len() {
-        for k in 0..c.len() - r {
-            c[k] += (c[k + 1] - c[k]) * t;
-        }
-    }
-    c[0]
 }
 
 /// The parameters in `[0, 1]` at which the polynomial with Bernstein

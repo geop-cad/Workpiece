@@ -308,27 +308,6 @@ impl Trim {
     }
 }
 
-/// The unit normal `∂u × ∂v` of `surface` at `uv`; where the surface
-/// collapses (a pole), the normal just beside it.
-pub(crate) fn normal(surface: &NurbsSurface, uv: Point2) -> Point3 {
-    let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
-    if let Some(n) = du.cross(dv).try_normalize()
-        && du.cross(dv).length() > 1e-9 * du.length().max(dv.length()).powi(2)
-    {
-        return n;
-    }
-    let ((u0, u1), (v0, v1)) = surface.domain();
-    let mid = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-    for step in [1e-6, 1e-4, 1e-2] {
-        let q = uv + (mid - uv) * step;
-        let (_, du, dv) = surface.derivatives_at(q.x, q.y);
-        if let Some(n) = du.cross(dv).try_normalize() {
-            return n;
-        }
-    }
-    Point3::Z
-}
-
 /// A face made ready for questions.
 #[derive(Debug, Clone)]
 pub(crate) struct FaceData {
@@ -544,7 +523,7 @@ fn crossings_within(
                 return None;
             }
             inside?;
-            if normal(&face.surface, uv).dot(d).abs() < 1e-4 {
+            if face.surface.normal_at(uv).dot(d).abs() < 1e-4 {
                 return None;
             }
             // Near an edge the faces on both sides would each count it,
@@ -651,7 +630,7 @@ pub(crate) fn sample(solid: &Solid, data: &SolidData, f: usize) -> Option<(Point
             .is_empty()
             .then_some((Point2::new((u.0 + u.1) / 2.0, (v.0 + v.1) / 2.0), 0.0))
     })?;
-    let n = normal(&face.surface, uv);
+    let n = face.surface.normal_at(uv);
     let p = face.surface.point_at(uv.x, uv.y);
     Some((p, if face.outward { n } else { -n }))
 }

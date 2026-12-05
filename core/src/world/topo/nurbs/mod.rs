@@ -6,6 +6,7 @@
 //! * [`error`]: [`NurbsError`], why data was rejected.
 //! * `validate`: the shared knot-vector and weight checks.
 //! * `basis`: B-spline basis evaluation (knot span search, basis functions).
+//! * [`bezier`]: the Bézier pieces of a spline, in homogeneous form.
 //! * [`point`]: [`ControlPoint`], what a control point type supports.
 //! * [`curve`]: [`NurbsCurve`] over 3D or 2D points ([`Curve3`], [`Curve2`]).
 //! * [`recognize`]: telling what a plane curve is (a line, an arc, a circle)
@@ -13,6 +14,7 @@
 //! * [`surface`]: [`NurbsSurface`], tensor-product surfaces in model space.
 
 mod basis;
+pub mod bezier;
 pub mod curve;
 pub mod error;
 pub mod point;

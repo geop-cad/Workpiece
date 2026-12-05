@@ -26,29 +26,6 @@ use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
 use crate::sweep::{basis, through};
 
-/// The unit normal of `surface` at (u, v), the way ∂u × ∂v points; where
-/// the surface collapses to a point (a pole), the normal a little way in
-/// from it.
-pub fn normal(surface: &NurbsSurface, uv: Point2) -> Point3 {
-    let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
-    let n = du.cross(dv);
-    let ((u0, u1), (v0, v1)) = surface.domain();
-    let span = Point2::new(u1 - u0, v1 - v0);
-    let large = (du * span.x).length().max((dv * span.y).length());
-    if n.length() * span.x * span.y > 1e-9 * large * large {
-        return n.normalize();
-    }
-    // (From two places on the way to the middle, carried back to the
-    // pole: what the normal comes to there.)
-    let middle = Point2::new(u0 + u1, v0 + v1) / 2.0;
-    let at = |k: f64| {
-        let near = uv + (middle - uv) * (1e-5 * k);
-        let (_, du, dv) = surface.derivatives_at(near.x, near.y);
-        du.cross(dv).normalize_or_zero()
-    };
-    (at(1.0) * 2.0 - at(2.0)).normalize_or_zero()
-}
-
 /// Where the control points of a spline of `degree` over `knots` weigh
 /// most: as many places as it has control points.
 fn sites(degree: usize, knots: &[f64]) -> Vec<f64> {
@@ -100,7 +77,7 @@ pub fn offset_surface(
 ) -> anyhow::Result<NurbsSurface> {
     let moved = |u: f64, v: f64| {
         let at = surface.point_at(u, v);
-        at + normal(surface, Point2::new(u, v)) * off(at)
+        at + surface.normal_at(Point2::new(u, v)) * off(at)
     };
     let (p, q) = surface.degrees();
     let (ku, kv) = surface.knots();
@@ -465,7 +442,7 @@ pub fn slab_by(
                 uv
             };
             inside_out |= by(f.surface.point_at(uv.x, uv.y)).abs() > none
-                && normal(&far, uv).dot(normal(&f.surface, uv)) <= 0.0;
+                && far.normal_at(uv).dot(f.surface.normal_at(uv)) <= 0.0;
         }
     }
     if inside_out {
@@ -508,7 +485,7 @@ pub fn slab_by(
                     let uv = step
                         .pcurve
                         .point_at(a + (b - a) * (f64::from(k) + 0.5) / 9.0);
-                    normal(&tipped, uv).dot(normal(&f.surface, uv)) > 0.0
+                    tipped.normal_at(uv).dot(f.surface.normal_at(uv)) > 0.0
                 })
             });
             if sound {
@@ -640,7 +617,7 @@ fn swallowtailed(
         let uv = uv(t);
         surface.point_at(uv.x, uv.y)
     };
-    let moved = |t: f64| at(t) + normal(surface, uv(t)) * off;
+    let moved = |t: f64| at(t) + surface.normal_at(uv(t)) * off;
     let closed = at(t0).distance(at(t1)) <= none;
     // (In the plane square to the lines.)
     let (e1, e2) = way.any_orthonormal_pair();
@@ -899,7 +876,7 @@ pub fn slab_along(
         let (a, b) = solid.span(step);
         for k in 0..=8 {
             let uv = step.pcurve.point_at(a + (b - a) * f64::from(k) / 8.0);
-            ways.push(normal(&f.surface, uv).dot(by) * flip);
+            ways.push(f.surface.normal_at(uv).dot(by) * flip);
         }
     }
     let none = by.length() * 1e-9;
@@ -1059,7 +1036,7 @@ fn closed_over(solid: &Solid, distance: f64, id: &str) -> Option<Solid> {
     // Whether the grown face still faces as the face does.
     let faces = |u: f64, v: f64| {
         let uv = Point2::new(u, v);
-        normal(&far, uv).dot(normal(surface, uv)) > 0.0
+        far.normal_at(uv).dot(surface.normal_at(uv)) > 0.0
     };
     // Across which way it turns over: v (then `swap` is false) or u.
     for swap in [false, true] {
@@ -1405,7 +1382,7 @@ fn fanned_on(slab: Solid, centre: Point3, id: &str) -> anyhow::Result<Solid> {
         let ((u0, u1), (v0, v1)) = face.surface.domain();
         let uv = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
         let at = face.surface.point_at(uv.x, uv.y);
-        let off = normal(&face.surface, uv).dot(centre - at).signum();
+        let off = face.surface.normal_at(uv).dot(centre - at).signum();
         let fan = fan_to(&sheet, 0, centre, off, &format!("{id}/past{n}"))?;
         out = combine(Op::Union, &out, &fan)
             .context("putting what is past a moved cone's tip to it")?
@@ -1534,14 +1511,14 @@ fn spine(solid: &Solid, face: usize, off: f64) -> Option<(f64, impl Fn(Point3) -
             }
             // (Round about one place, the way it bends most.)
             let p = surface.point_at(uv.x, uv.y);
-            let centre = p + normal(&surface, uv) * (off * r);
+            let centre = p + surface.normal_at(uv) * (off * r);
             let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
             let along = (du * way.x + dv * way.y).length();
             if along > 0.0 {
                 let next = uv + way * (r * 1e-2 / along);
                 let ((u0, u1), (v0, v1)) = surface.domain();
                 let next = Point2::new(next.x.clamp(u0, u1), next.y.clamp(v0, v1));
-                let q = surface.point_at(next.x, next.y) + normal(&surface, next) * (off * r);
+                let q = surface.point_at(next.x, next.y) + surface.normal_at(next) * (off * r);
                 if q.distance(centre) > r * 1e-5 {
                     return None;
                 }
@@ -1556,7 +1533,7 @@ fn spine(solid: &Solid, face: usize, off: f64) -> Option<(f64, impl Fn(Point3) -
             .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)))
             .map_or(Point2::ZERO, |s| s.1);
         let (uv, _) = workpiece_boolean::geometry::foot(&surface, p, seed);
-        surface.point_at(uv.x, uv.y) + normal(&surface, uv) * (off * radius)
+        surface.point_at(uv.x, uv.y) + surface.normal_at(uv) * (off * radius)
     };
     Some((radius, to))
 }
@@ -1587,7 +1564,7 @@ fn wedge_to(
         .context("a face has edges")?;
     let uv = first.pcurve.point_at(solid.span(first).0);
     let at = f.surface.point_at(uv.x, uv.y);
-    let off = normal(&f.surface, uv).dot(to(at) - at).signum();
+    let off = f.surface.normal_at(uv).dot(to(at) - at).signum();
     let mut out = Solid::default();
     let mut near: BTreeMap<usize, usize> = BTreeMap::new();
     let mut twin: BTreeMap<usize, usize> = BTreeMap::new();
@@ -2349,7 +2326,7 @@ fn slab_between(
             + far.point_at(inside_uv.x, inside_uv.y))
             / 2.0;
         let on_fan = fan.point_at(middle, 0.5);
-        let outward = normal(&fan, uv(middle, 0.5)).dot(on_fan - inside) > 0.0;
+        let outward = fan.normal_at(uv(middle, 0.5)).dot(on_fan - inside) > 0.0;
         sides.push(Face {
             surface: Arc::new(fan),
             outward,
@@ -2464,7 +2441,7 @@ fn mitred(
 fn flat_out(solid: &Solid, face: usize, edge: usize) -> Option<(Point3, Point3)> {
     let f = &solid.faces[face];
     let ((u0, u1), (v0, v1)) = f.surface.domain();
-    let n0 = normal(&f.surface, Point2::new(u0, v0));
+    let n0 = f.surface.normal_at(Point2::new(u0, v0));
     let flat = [
         (u1, v0),
         (u0, v1),
@@ -2472,7 +2449,7 @@ fn flat_out(solid: &Solid, face: usize, edge: usize) -> Option<(Point3, Point3)>
         ((u0 + u1) / 2.0, (v0 + v1) / 2.0),
     ]
     .iter()
-    .all(|&(u, v)| normal(&f.surface, Point2::new(u, v)).distance(n0) < 1e-9);
+    .all(|&(u, v)| f.surface.normal_at(Point2::new(u, v)).distance(n0) < 1e-9);
     if !flat {
         return None;
     }
@@ -2502,7 +2479,7 @@ pub fn opening(solid: &Solid, edge: usize) -> Option<f64> {
             if walked != edge {
                 continue;
             }
-            let own = normal(&face.surface, step.pcurve.point_at(t));
+            let own = face.surface.normal_at(step.pcurve.point_at(t));
             let walk = if reversed { -along } else { along };
             let out = if face.outward { own } else { -own };
             sides.push((own.cross(walk).normalize_or_zero(), out));
@@ -2598,7 +2575,9 @@ pub fn tube(solid: &Solid, edge: usize, radius: f64, id: &str) -> anyhow::Result
         let (at, d) = e.curve.derivative_at(t);
         let along = d.try_normalize().context("the edge has no direction")?;
         let (face, step) = beside;
-        let x = normal(&face.surface, step.pcurve.point_at(t))
+        let x = face
+            .surface
+            .normal_at(step.pcurve.point_at(t))
             .reject_from_normalized(along)
             .try_normalize()
             .context("the edge runs into its face")?;
@@ -3315,7 +3294,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                 let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
                 let along = e.curve.derivative_at(t).1.normalize_or_zero();
                 let walk = if reversed { -along } else { along };
-                let away = -normal(surface, uv).cross(walk);
+                let away = -surface.normal_at(uv).cross(walk);
                 let (a, b, c) = (du.dot(du), du.dot(dv), dv.dot(dv));
                 let det = a * c - b * b;
                 if det.abs() <= 1e-300 {
@@ -3450,7 +3429,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                 let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
                 let along = e.curve.derivative_at(t).1.normalize_or_zero();
                 let walk = if reversed { -along } else { along };
-                let away = -normal(surface, uv).cross(walk);
+                let away = -surface.normal_at(uv).cross(walk);
                 // (du, dv)·g = away, as nearly as can be.
                 let (a, b, c) = (du.dot(du), du.dot(dv), dv.dot(dv));
                 let (p, q) = (du.dot(away), dv.dot(away));
@@ -3521,7 +3500,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                 let uv = step_uv(t);
                 let along = e.curve.derivative_at(t).1.normalize_or_zero();
                 let walk = if reversed { -along } else { along };
-                let towards = bend.dot(-normal(surface, uv).cross(walk));
+                let towards = bend.dot(-surface.normal_at(uv).cross(walk));
                 if towards > 1e-12 {
                     least = least.min(1.0 / towards);
                 }
@@ -4264,7 +4243,7 @@ fn feature_moved(solid: &Solid, faces: &[usize], by: Point3) -> Option<Solid> {
                 own &= faces
                     .iter()
                     .any(|&g| workpiece_boolean::lies_on(solid, g, p, near));
-                slides &= normal(&face.surface, uv).dot(by).abs() <= by.length() * 1e-9;
+                slides &= face.surface.normal_at(uv).dot(by).abs() <= by.length() * 1e-9;
             }
         }
         if !own && !slides {
@@ -4386,7 +4365,7 @@ pub fn faces_to_plane(
 
 /// The unit normal of `face` at (u, v), out of its body.
 fn normal_out(face: &workpiece_boolean::model::Face, uv: Point2) -> Point3 {
-    let n = normal(&face.surface, uv);
+    let n = face.surface.normal_at(uv);
     if face.outward { n } else { -n }
 }
 
@@ -4463,7 +4442,7 @@ fn square_beside(solid: &Solid, faces: &[usize], face: usize, size: f64) -> anyh
                 let t = a + (b - a) * f64::from(k) / 4.0;
                 let n = normal_out(f, step.pcurve.point_at(t));
                 let uv = there.pcurve.point_at(t);
-                if normal(&other.surface, uv).dot(n).abs() > 1e-9 {
+                if other.surface.normal_at(uv).dot(n).abs() > 1e-9 {
                     return false;
                 }
                 if flat {
@@ -5546,7 +5525,7 @@ impl<'a> Network<'a> {
                                 v0 + (v1 - v0) * f64::from(j) / 8.0,
                             );
                             ensure!(
-                                normal(&far, uv).dot(normal(&face.surface, uv)) > 0.0,
+                                far.normal_at(uv).dot(face.surface.normal_at(uv)) > 0.0,
                                 "the face {:?} moved by {} turns over itself: it is bent more \
                                  tightly than that",
                                 face.name,
@@ -5699,7 +5678,7 @@ impl<'a> Network<'a> {
                 let (_, dt, dw) = ruled.derivatives_at(t, 0.5);
                 let face = &solid.faces[*f];
                 let ahead = edge.curve.derivative_at(t).1 * if *reversed { -1.0 } else { 1.0 };
-                let away = -normal(&face.surface, pcurve.point_at(t)).cross(ahead);
+                let away = -face.surface.normal_at(pcurve.point_at(t)).cross(ahead);
                 let k = count.entry(*f).or_default();
                 out.faces.push(Face {
                     surface: Arc::new(ruled),

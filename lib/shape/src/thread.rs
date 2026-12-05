@@ -34,7 +34,7 @@ pub fn cylinder(solid: &Solid, face: usize) -> anyhow::Result<Cylinder> {
             let uv: Point2 = use_.pcurve.point_at(a + (b - a) * k as f64 / 8.0);
             uvs.push(uv);
             let p = it.surface.point_at(uv.x, uv.y);
-            let n = crate::thick::normal(&it.surface, uv);
+            let n = it.surface.normal_at(uv);
             samples.push((p, if it.outward { n } else { -n }));
         }
     }
@@ -75,7 +75,7 @@ pub fn cylinder(solid: &Solid, face: usize) -> anyhow::Result<Cylinder> {
         (1..4).map(move |j| {
             let uv = lo + (hi - lo) * Point2::new(f64::from(i), f64::from(j)) / 4.0;
             let p = it.surface.point_at(uv.x, uv.y);
-            let n = crate::thick::normal(&it.surface, uv);
+            let n = it.surface.normal_at(uv);
             (p, if it.outward { n } else { -n })
         })
     });

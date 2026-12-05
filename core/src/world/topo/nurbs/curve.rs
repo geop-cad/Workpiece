@@ -54,6 +54,29 @@ impl<P: ControlPoint> NurbsCurve<P> {
         Self::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, b], None)
     }
 
+    /// The cubic through `nodes` — parameter, point and derivative of
+    /// each, parameters rising — with the derivatives it is given:
+    /// between two nodes a Hermite cubic, all of them one B-spline.
+    /// `None` for fewer than two nodes.
+    pub fn hermite(nodes: &[(f64, P, P)]) -> Option<Self> {
+        let (first, last) = (nodes.first()?, nodes.last()?);
+        if nodes.len() < 2 {
+            return None;
+        }
+        let mut knots = vec![first.0; 4];
+        let mut points = vec![first.1];
+        for pair in nodes.windows(2) {
+            let ((t0, p0, d0), (t1, p1, d1)) = (pair[0], pair[1]);
+            let third = (t1 - t0) / 3.0;
+            points.push(p0 + d0 * third);
+            points.push(p1 + d1 * -third);
+            knots.extend([t1, t1]);
+        }
+        points.push(last.1);
+        knots.extend([last.0, last.0]);
+        Self::new(3, knots, points, None).ok()
+    }
+
     /// Polynomial degree.
     pub fn degree(&self) -> usize {
         self.degree

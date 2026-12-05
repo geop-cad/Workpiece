@@ -3,63 +3,12 @@
 //! is on a surface, and which way in (u, v) a direction of space goes.
 
 use workpiece_core::math::{Point2, Point3};
-use workpiece_core::world::topo::nurbs::{ControlPoint, NurbsCurve};
+use workpiece_core::world::topo::nurbs::NurbsCurve;
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
 use crate::solve::{At, Over, closest};
 
-/// The cubic through `nodes` — parameter, point and derivative of each,
-/// parameters rising — with the derivatives it is given: between two
-/// nodes a Hermite cubic, all of them one B-spline.
-pub(crate) fn hermite<P: ControlPoint>(nodes: &[(f64, P, P)]) -> Option<NurbsCurve<P>> {
-    let (first, last) = (nodes.first()?, nodes.last()?);
-    if nodes.len() < 2 {
-        return None;
-    }
-    let mut knots = vec![first.0; 4];
-    let mut points = vec![first.1];
-    for pair in nodes.windows(2) {
-        let ((t0, p0, d0), (t1, p1, d1)) = (pair[0], pair[1]);
-        let third = (t1 - t0) / 3.0;
-        points.push(p0 + d0 * third);
-        points.push(p1 + d1 * -third);
-        knots.extend([t1, t1]);
-    }
-    points.push(last.1);
-    knots.extend([last.0, last.0]);
-    NurbsCurve::new(3, knots, points, None).ok()
-}
-
-/// The (u, v) direction that moves a point of `surface` at `uv` along
-/// `d` (as nearly as the surface allows; where it collapses, the least
-/// such).
-pub(crate) fn pull(surface: &NurbsSurface, uv: Point2, d: Point3) -> Point2 {
-    let (_, su, sv) = surface.derivatives_at(uv.x, uv.y);
-    let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
-    let (r, s) = (su.dot(d), sv.dot(d));
-    let damp = (a + c) * 1e-14;
-    let det = (a + damp) * (c + damp) - b * b;
-    if det <= 0.0 || !det.is_finite() {
-        return Point2::ZERO;
-    }
-    Point2::new(
-        (r * (c + damp) - s * b) / det,
-        (s * (a + damp) - r * b) / det,
-    )
-}
-
-/// Whether `surface` folds at `uv`: its two directions there, neither
-/// of them nothing, run along each other (as where a line turned about
-/// an axis is nearest it). A curve in space that crosses such a place
-/// runs away in (u, v) there, as fast as it likes: which way it goes in
-/// (u, v) is not told by the way it goes in space.
-pub(crate) fn folds(surface: &NurbsSurface, uv: Point2) -> bool {
-    let (_, su, sv) = surface.derivatives_at(uv.x, uv.y);
-    let (a, c) = (su.length_squared(), sv.length_squared());
-    a > c * 1e-12 && c > a * 1e-12 && su.cross(sv).length_squared() < a * c * 1e-6
-}
-
-/// `nodes` (parameter, (u, v) and way on of each, for [`hermite`]) with
+/// `nodes` (parameter, (u, v) and way on of each, for [`NurbsCurve::hermite`]) with
 /// the way on at a node where `surface` folds and the curve runs away
 /// in (u, v) — many times faster than it goes from node to node there —
 /// taken from the nodes beside it instead: a cubic through it with the
@@ -69,7 +18,7 @@ pub(crate) fn unfold(surface: &NurbsSurface, nodes: &mut [(f64, Point2, Point2)]
     for i in 0..n {
         let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
         let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
-        if nodes[i].2.length() > chord.length() * 8.0 && folds(surface, nodes[i].1) {
+        if nodes[i].2.length() > chord.length() * 8.0 && surface.folds(nodes[i].1) {
             nodes[i].2 = chord;
         }
     }
@@ -174,7 +123,7 @@ pub(crate) fn fit(
     }
     unfold(surface, &mut nodes);
     let on = |uv: Point2| surface.point_at(uv.x, uv.y);
-    let mut curve = hermite(&nodes)?;
+    let mut curve = NurbsCurve::hermite(&nodes)?;
     // A curve that is not quite on the surface has feet that the
     // directions given do not quite follow; nothing is gained by
     // fitting them closer than a small part of how far off it is.
@@ -221,7 +170,7 @@ pub(crate) fn fit(
     };
     if loose {
         follow(&mut nodes);
-        curve = hermite(&nodes)?;
+        curve = NurbsCurve::hermite(&nodes)?;
     }
     // The nearest each stretch has been to its curve, and how many
     // times running it was then halved for nothing, by where it starts:
@@ -286,7 +235,7 @@ pub(crate) fn fit(
         nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
         follow(&mut nodes);
         unfold(surface, &mut nodes);
-        curve = hermite(&nodes)?;
+        curve = NurbsCurve::hermite(&nodes)?;
     }
     let mut off = 0.0_f64;
     for pair in nodes.windows(2) {
@@ -375,7 +324,7 @@ pub(crate) fn project(
                 uv = again;
             }
         }
-        (uv, pull(surface, uv, d))
+        (uv, surface.pull(uv, d))
     };
     fit(
         surface,

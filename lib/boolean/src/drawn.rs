@@ -17,7 +17,7 @@ use workpiece_core::world::topo::{Curve3, NurbsSurface};
 use crate::Refusal;
 use crate::bezier::Piece;
 use crate::model::{Solid, Walk};
-use crate::query::{self, FaceData, SolidData};
+use crate::query::{FaceData, SolidData};
 use crate::shown::{grid_lines, stops};
 use crate::solve::{Along, Over, contacts};
 
@@ -42,7 +42,7 @@ struct Run<'a> {
 /// How much `surface` faces along `d` at `uv`: nothing where the line
 /// of sight grazes it.
 fn facing(surface: &NurbsSurface, uv: Point2, d: Point3) -> f64 {
-    query::normal(surface, uv).dot(d)
+    surface.normal_at(uv).dot(d)
 }
 
 /// The outlines of a face seen along `d`: where its surface is grazed,
@@ -283,7 +283,7 @@ pub fn project(solid: &Solid, direction: Point3, tolerance: f64) -> Result<Drawn
             }
             let normal = |(f, l, s): (usize, usize, usize), t: f64| {
                 let face = &solid.faces[f];
-                let n = query::normal(&face.surface, face.loops[l][s].pcurve.point_at(t));
+                let n = face.surface.normal_at(face.loops[l][s].pcurve.point_at(t));
                 if face.outward { n } else { -n }
             };
             let smooth = [0.1, 0.3, 0.5, 0.7, 0.9].into_iter().all(|f| {

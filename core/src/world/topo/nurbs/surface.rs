@@ -139,6 +139,59 @@ impl NurbsSurface {
         acc / w
     }
 
+    /// The unit normal at (u, v), the way ∂u × ∂v points; where the
+    /// surface collapses to a point (a pole), what the normal comes to
+    /// there: from two places a little way in, carried back.
+    pub fn normal_at(&self, uv: crate::math::Point2) -> Point3 {
+        use crate::math::Point2;
+        let (_, du, dv) = self.derivatives_at(uv.x, uv.y);
+        let n = du.cross(dv);
+        let ((u0, u1), (v0, v1)) = self.domain();
+        let span = Point2::new(u1 - u0, v1 - v0);
+        let large = (du * span.x).length().max((dv * span.y).length());
+        if n.length() * span.x * span.y > 1e-9 * large * large {
+            return n.normalize();
+        }
+        let middle = Point2::new(u0 + u1, v0 + v1) / 2.0;
+        let at = |k: f64| {
+            let near = uv + (middle - uv) * (1e-5 * k);
+            let (_, du, dv) = self.derivatives_at(near.x, near.y);
+            du.cross(dv).normalize_or_zero()
+        };
+        (at(1.0) * 2.0 - at(2.0)).normalize_or_zero()
+    }
+
+    /// The (u, v) direction that moves the point at `uv` along `d` (as
+    /// nearly as the surface allows; where it collapses, the least
+    /// such).
+    pub fn pull(&self, uv: crate::math::Point2, d: Point3) -> crate::math::Point2 {
+        use crate::math::Point2;
+        let (_, su, sv) = self.derivatives_at(uv.x, uv.y);
+        let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
+        let (r, s) = (su.dot(d), sv.dot(d));
+        let damp = (a + c) * 1e-14;
+        let det = (a + damp) * (c + damp) - b * b;
+        if det <= 0.0 || !det.is_finite() {
+            return Point2::ZERO;
+        }
+        Point2::new(
+            (r * (c + damp) - s * b) / det,
+            (s * (a + damp) - r * b) / det,
+        )
+    }
+
+    /// Whether the surface folds at `uv`: its two directions there,
+    /// neither of them nothing, run along each other (as where a line
+    /// turned about an axis is nearest it). A curve in space that
+    /// crosses such a place runs away in (u, v) there, as fast as it
+    /// likes: which way it goes in (u, v) is not told by the way it
+    /// goes in space.
+    pub fn folds(&self, uv: crate::math::Point2) -> bool {
+        let (_, su, sv) = self.derivatives_at(uv.x, uv.y);
+        let (a, c) = (su.length_squared(), sv.length_squared());
+        a > c * 1e-12 && c > a * 1e-12 && su.cross(sv).length_squared() < a * c * 1e-6
+    }
+
     /// The surface along `u` between `from` and `to` at `v`: where its
     /// point and derivatives are asked for at many `u` of one `v`,
     /// what is the same for all of them is worked out once.

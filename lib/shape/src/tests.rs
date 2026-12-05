@@ -993,7 +993,7 @@ fn the_surface_off_a_spheroid_takes_few_control_points() -> anyhow::Result<()> {
                 v0 + (v1 - v0) * f64::from(j) / 10.0,
             );
             let uv = workpiece_core::math::Point2::new(u, v);
-            let moved = surface.point_at(u, v) - crate::thick::normal(surface, uv);
+            let moved = surface.point_at(u, v) - surface.normal_at(uv);
             assert!(far.point_at(u, v).distance(moved) < within * 4.0);
         }
     }

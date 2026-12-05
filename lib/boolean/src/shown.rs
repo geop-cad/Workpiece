@@ -18,7 +18,7 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::NurbsSurface;
 
 use crate::model::{Face, Solid, Walk};
-use crate::query::{self, FaceData, SolidData};
+use crate::query::{FaceData, SolidData};
 
 /// A face as triangles.
 #[derive(Debug, Clone, Default)]
@@ -603,7 +603,7 @@ fn shown_face(
         (fd.uv[0].0 + fd.uv[0].1) / 2.0,
         (fd.uv[1].0 + fd.uv[1].1) / 2.0,
     );
-    let up = query::normal(surface, middle);
+    let up = surface.normal_at(middle);
     let first = surface.control_point(0, 0);
     let (mut reach, mut rise) = (0.0_f64, 0.0_f64);
     for p in surface.control_points() {
@@ -771,7 +771,7 @@ fn shown_face(
                     let mut uv = corner.uv;
                     uv[axis] = (a[axis] + b[axis]) / 2.0;
                     shown.positions.push(corner.at);
-                    shown.normals.push(outward(query::normal(surface, uv)));
+                    shown.normals.push(outward(surface.normal_at(uv)));
                     shown.positions.len() - 1
                 }
                 _ => *placed.entry(t[n]).or_insert_with(|| {
@@ -779,7 +779,7 @@ fn shown_face(
                     let n = if flat {
                         up
                     } else {
-                        query::normal(surface, corner.uv)
+                        surface.normal_at(corner.uv)
                     };
                     shown.normals.push(outward(n));
                     shown.positions.len() - 1
@@ -815,7 +815,7 @@ fn bend(surface: &NurbsSurface, uv: Point2, across: Point3, n: Point3, step: f64
     if along.abs() < step * 0.1 {
         return None;
     }
-    let m = query::normal(surface, to);
+    let m = surface.normal_at(to);
     let m = if m.dot(n) < 0.0 { -m } else { m };
     Some(-(m - n).dot(across) / along)
 }
@@ -881,7 +881,7 @@ pub fn display(solid: &Solid, tolerance: f64) -> Shown {
                 let face = &solid.faces[f];
                 let step = &face.loops[l][s];
                 let uv = step.pcurve.point_at(t);
-                let n = query::normal(&face.surface, uv);
+                let n = face.surface.normal_at(uv);
                 let reversed = matches!(step.walk, Walk::Edge { reversed: true, .. });
                 let (_, along) = edge.curve.derivative_at(t);
                 let walk = if reversed { -along } else { along };

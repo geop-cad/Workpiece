@@ -349,7 +349,7 @@ fn past_face(
         .context("a face has an outline")?;
     let uv = workpiece_boolean::geometry::foot(&surface, at, start).0;
     let ((u0, u1), (v0, v1)) = surface.domain();
-    let facing = |p: Point2| crate::thick::normal(&surface, p).dot(away);
+    let facing = |p: Point2| surface.normal_at(p).dot(away);
     let sense = facing(uv).signum();
     ensure!(
         facing(uv).abs() > 0.5,

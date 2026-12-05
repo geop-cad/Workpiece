@@ -31,9 +31,9 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
 use crate::bezier::{Bounds, Piece, curve_pieces};
-use crate::fit::{project, pull, reparametrize};
+use crate::fit::{project, reparametrize};
 use crate::model::{Solid, Walk};
-use crate::query::{SolidData, normal};
+use crate::query::SolidData;
 use crate::solve::{Along, At, Over, contacts_on};
 use crate::trace::{Goal, Node, Stop, Tracer};
 use crate::{Op, Refusal};
@@ -1428,7 +1428,7 @@ impl<'a> Fuse<'a> {
                             // found in that stretch is that meeting.
                             let part = &self.parts[p];
                             let (_, along) = part.curve.derivative_at(c.a[0]);
-                            let across = normal(&face.surface, uv);
+                            let across = face.surface.normal_at(uv);
                             let grazing = along.normalize_or_zero().dot(across).abs() < 1e-3;
                             // (The meeting may be the edge's own end,
                             // come to rest in the face.)
@@ -1466,7 +1466,7 @@ impl<'a> Fuse<'a> {
                                                 let (foot, _) =
                                                     crate::geometry::foot(&face.surface, q, uv);
                                                 let off = q - face.surface.point_at(foot.x, foot.y);
-                                                off.dot(normal(&face.surface, foot))
+                                                off.dot(face.surface.normal_at(foot))
                                             };
                                             let (before, after) = (side(-1.0), side(1.0));
                                             let through = before * after < 0.0
@@ -1523,7 +1523,7 @@ impl<'a> Fuse<'a> {
                         // is as near as that.
                         let part = &self.parts[p];
                         let (_, along) = part.curve.derivative_at(c.a[0]);
-                        let across = normal(&self.solids[other].faces[f].surface, uv);
+                        let across = self.solids[other].faces[f].surface.normal_at(uv);
                         let grazing = along.normalize_or_zero().dot(across).abs() < 1e-3;
                         let at = c.point();
                         let nearby = grazing
@@ -1782,7 +1782,7 @@ impl<'a> Fuse<'a> {
     /// where the surface folds there and so many places in (u, v) lie
     /// on the vertex, the face's own place of it nearest `uv`.
     fn folded_at(&self, fid: usize, v: usize, surface: &NurbsSurface, uv: Point2) -> Point2 {
-        if !crate::fit::folds(surface, uv) {
+        if !surface.folds(uv) {
             return uv;
         }
         self.sites(fid, v)
@@ -1887,7 +1887,7 @@ impl<'a> Fuse<'a> {
         for site_a in self.sites(fa, v) {
             for site_b in self.sites(fb, v) {
                 let (ua, ub) = (site_a.uv(), site_b.uv());
-                let across = normal(&surface_a, ua).cross(normal(&surface_b, ub));
+                let across = surface_a.normal_at(ua).cross(surface_b.normal_at(ub));
                 // Where the faces touch and branches of their crossing
                 // meet, the ways out are the branches'; elsewhere, the
                 // two ways along the one crossing.
@@ -1925,8 +1925,8 @@ impl<'a> Fuse<'a> {
                 };
                 for tangent in ways {
                     let (da, db) = (
-                        pull(&surface_a, start.a, tangent),
-                        pull(&surface_b, start.b, tangent),
+                        surface_a.pull(start.a, tangent),
+                        surface_b.pull(start.b, tangent),
                     );
                     let (into_a, into_b) = (site_a.enters(da), site_b.enters(db));
                     if into_a == Some(false) || into_b == Some(false) {
@@ -2049,8 +2049,8 @@ impl<'a> Fuse<'a> {
                         Stop::Lost(_)
                             if site_a.at_pole()
                                 || site_b.at_pole()
-                                || crate::fit::folds(&surface_a, ua)
-                                || crate::fit::folds(&surface_b, ub) =>
+                                || surface_a.folds(ua)
+                                || surface_b.folds(ub) =>
                         {
                             continue;
                         }
@@ -2453,7 +2453,7 @@ impl<'a> Fuse<'a> {
                             &self.solids[0].faces[fa].surface,
                             &self.solids[1].faces[fb - na].surface,
                         );
-                        normal(sa, ua).cross(normal(sb, ub)).length()
+                        sa.normal_at(ua).cross(sb.normal_at(ub)).length()
                     };
                     if self.drawn(fa, fb, None, p, lean) {
                         continue;
@@ -2604,7 +2604,7 @@ fn through(
         return None;
     }
     let guess = Point2::new(c.b[0], c.b[1]);
-    let lean = along.dot(normal(surface, guess)).abs() / speed;
+    let lean = along.dot(surface.normal_at(guess)).abs() / speed;
     // (Squarely enough through it, the nearest pair is the place.)
     if lean >= 1e-3 {
         return None;
@@ -2614,7 +2614,7 @@ fn through(
     let side = |t: f64| {
         let q = curve.point_at(t);
         let (foot, _) = crate::geometry::foot(surface, q, guess);
-        (q - surface.point_at(foot.x, foot.y)).dot(normal(surface, foot))
+        (q - surface.point_at(foot.x, foot.y)).dot(surface.normal_at(foot))
     };
     // As far either way as the curve stays within the tolerance of the
     // surface, and a little farther.
@@ -2677,14 +2677,14 @@ fn grazed(
         return None;
     }
     let guess = Point2::new(c.b[0], c.b[1]);
-    if along.dot(normal(surface, guess)).abs() >= 1e-3 * speed {
+    if along.dot(surface.normal_at(guess)).abs() >= 1e-3 * speed {
         return None;
     }
     // The curve's turn against the surface's normal at its foot there.
     let lean = |t: f64| {
         let (q, d) = curve.derivative_at(t);
         let foot = sharp_foot(surface, q, guess);
-        d.normalize_or_zero().dot(normal(surface, foot))
+        d.normalize_or_zero().dot(surface.normal_at(foot))
     };
     let reach = (scale * 1e-5).max(tol * 100.0) / speed;
     let (mut a, mut b) = ((t - reach).max(range.0), (t + reach).min(range.1));
@@ -2751,7 +2751,7 @@ fn touching(
         let across = du.cross(dv);
         match across.try_normalize() {
             Some(n) if across.length() > 1e-9 * du.length().max(dv.length()).powi(2) => (p, n),
-            _ => (p, normal(s, q)),
+            _ => (p, s.normal_at(q)),
         }
     };
     let both = |z: [f64; 4]| (at(sa, [z[0], z[1]]), at(sb, [z[2], z[3]]));
@@ -2847,7 +2847,7 @@ fn touching(
     }
     let (a, b) = (Point2::new(z[0], z[1]), Point2::new(z[2], z[3]));
     let gap = sa.point_at(a.x, a.y).distance(sb.point_at(b.x, b.y));
-    let lean = normal(sa, a).cross(normal(sb, b)).length();
+    let lean = sa.normal_at(a).cross(sb.normal_at(b)).length();
     (gap <= tol && lean <= 1e-6).then_some((a, b))
 }
 
@@ -2863,12 +2863,12 @@ fn branches(
     ub: Point2,
     scale: f64,
 ) -> Vec<Point3> {
-    let n = normal(sa, ua);
+    let n = sa.normal_at(ua);
     let (e1, e2) = n.any_orthonormal_pair();
     let step = scale * 1e-4;
     // How a surface bends away from the plane along `d`.
     let bend = |s: &NurbsSurface, uv: Point2, d: Point3| {
-        let w = pull(s, uv, d) * step;
+        let w = s.pull(uv, d) * step;
         let at = |q: Point2| s.point_at(q.x, q.y);
         // Across a seam, where the surface closes on itself, it goes
         // on from its other side.

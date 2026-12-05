@@ -10,10 +10,10 @@
 //! many as it needs.
 
 use workpiece_core::math::{Point2, Point3};
+use workpiece_core::world::topo::nurbs::NurbsCurve;
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
-use crate::fit::{foot, hermite, pull, unfold};
-use crate::query::normal;
+use crate::fit::{foot, unfold};
 use crate::solve::solve;
 
 /// A point of the curve where two surfaces cross.
@@ -92,7 +92,7 @@ impl Tracer<'_> {
         let cur = nodes.last()?;
         let clear = nodes
             .iter()
-            .any(|n| normal(self.a, n.a).cross(normal(self.b, n.b)).length() >= 1e-3);
+            .any(|n| self.a.normal_at(n.a).cross(self.b.normal_at(n.b)).length() >= 1e-3);
         if !clear {
             return None;
         }
@@ -394,7 +394,7 @@ impl Tracer<'_> {
         if pa.distance(pb) > 1e-10 * self.scale {
             return None;
         }
-        let across = normal(self.a, a).cross(normal(self.b, b));
+        let across = self.a.normal_at(a).cross(self.b.normal_at(b));
         let tangent = if across.length() > 1e-7 {
             across.normalize()
         } else {
@@ -506,8 +506,8 @@ impl Tracer<'_> {
             }
             let stepped = [Some(go), short].into_iter().flatten().find_map(|go| {
                 let ahead = cur.p + cur.tangent * go;
-                let guess_a = cur.a + pull(self.a, cur.a, cur.tangent) * go;
-                let guess_b = cur.b + pull(self.b, cur.b, cur.tangent) * go;
+                let guess_a = cur.a + self.a.pull(cur.a, cur.tangent) * go;
+                let guess_b = cur.b + self.b.pull(cur.b, cur.tangent) * go;
                 // (Where a surface has no normal — its sides there run
                 // one way, as along the rim of a sheet a curve sweeps
                 // where the curve runs the way it is swept — the way in
@@ -583,7 +583,7 @@ impl Tracer<'_> {
                 let (ua, off_a) = foot(self.a, q, next.a);
                 let (ub, off_b) = foot(self.b, q, next.b);
                 let within = r + self.target * 2.0;
-                let flat = normal(self.a, ua).cross(normal(self.b, ub)).length() <= 1e-6;
+                let flat = self.a.normal_at(ua).cross(self.b.normal_at(ub)).length() <= 1e-6;
                 if flat && off_a <= within && off_b <= within {
                     nodes.push(Node {
                         p: q,
@@ -624,8 +624,8 @@ impl Tracer<'_> {
                 // beyond it.
                 let beyond = [1e-3, 3e-3, 1e-2].into_iter().find_map(|far| {
                     let far = self.scale * far;
-                    let guess_a = cur.a + pull(self.a, cur.a, cur.tangent) * far;
-                    let guess_b = cur.b + pull(self.b, cur.b, cur.tangent) * far;
+                    let guess_a = cur.a + self.a.pull(cur.a, cur.tangent) * far;
+                    let guess_b = cur.b + self.b.pull(cur.b, cur.tangent) * far;
                     let found =
                         self.correct(guess_a, guess_b, cur.p + cur.tangent * far, cur.tangent)?;
                     let onward = found.tangent.dot(cur.tangent);
@@ -676,7 +676,7 @@ impl Tracer<'_> {
             // carried to space: a straight section can be far from
             // straight there.
             let flat = |s: &NurbsSurface, from: Point2, to: Point2| {
-                let (d0, d1) = (pull(s, from, cur.tangent), pull(s, to, next.tangent));
+                let (d0, d1) = (s.pull(from, cur.tangent), s.pull(to, next.tangent));
                 let at = (from + to) / 2.0 + (d0 - d1) * (length / 8.0);
                 s.point_at(at.x, at.y).distance(middle)
             };
@@ -778,7 +778,8 @@ impl Tracer<'_> {
                         let (ua, off_a) = foot(self.a, q, cur.a);
                         let (ub, off_b) = foot(self.b, q, cur.b);
                         let within = r + self.target * 2.0;
-                        let shallow = normal(self.a, ua).cross(normal(self.b, ub)).length() <= 0.05;
+                        let shallow =
+                            self.a.normal_at(ua).cross(self.b.normal_at(ub)).length() <= 0.05;
                         (shallow && off_a <= within && off_b <= within).then_some((id, q, ua, ub))
                     })
                     .min_by(|x, y| cur.p.distance(x.1).total_cmp(&cur.p.distance(y.1)));
@@ -834,8 +835,8 @@ impl Tracer<'_> {
             let mut in_b = Vec::with_capacity(nodes.len());
             for (n, &t) in nodes.iter().zip(&at) {
                 let way = curve.derivative_at(t).1;
-                in_a.push((t, n.a, pull(self.a, n.a, way)));
-                in_b.push((t, n.b, pull(self.b, n.b, way)));
+                in_a.push((t, n.a, self.a.pull(n.a, way)));
+                in_b.push((t, n.b, self.b.pull(n.b, way)));
             }
             // In (u, v), exactly where that is plain: on a flat face,
             // or where the crossing is a straight line there (around a
@@ -858,7 +859,7 @@ impl Tracer<'_> {
             let filled = |surface: &NurbsSurface, uv: &[Point2]| -> Option<Curve2> {
                 let sample = |t: f64, here: Point2| {
                     let way = curve.derivative_at(t).1;
-                    (t, here, pull(surface, here, way))
+                    (t, here, surface.pull(here, way))
                 };
                 let mut all: Vec<(f64, Point2, Point2)> = at
                     .iter()
@@ -870,7 +871,7 @@ impl Tracer<'_> {
                 // two of them: many where it swings round in (u, v)
                 // within a short stretch (by a point the surface comes
                 // to), few along the rest.
-                let mut fitted = hermite(&all)?;
+                let mut fitted = NurbsCurve::hermite(&all)?;
                 for _ in 0..48 {
                     let mut more = Vec::with_capacity(all.len() * 2);
                     let mut added = false;
@@ -892,7 +893,7 @@ impl Tracer<'_> {
                         break;
                     }
                     all = more;
-                    fitted = hermite(&all)?;
+                    fitted = NurbsCurve::hermite(&all)?;
                 }
                 Some(fitted)
             };
@@ -952,17 +953,17 @@ impl Tracer<'_> {
                 t += step;
             }
             space.push((t, n.p, n.tangent));
-            in_a.push((t, n.a, pull(self.a, n.a, n.tangent)));
-            in_b.push((t, n.b, pull(self.b, n.b, n.tangent)));
+            in_a.push((t, n.a, self.a.pull(n.a, n.tangent)));
+            in_b.push((t, n.b, self.b.pull(n.b, n.tangent)));
         }
         // (Where a surface folds, the way on in its (u, v) is not told
         // by the way on in space.)
         unfold(self.a, &mut in_a);
         unfold(self.b, &mut in_b);
         let (curve, pa, pb) = (
-            hermite(&space)?,
-            held_within(self.a, hermite(&in_a)?)?,
-            held_within(self.b, hermite(&in_b)?)?,
+            NurbsCurve::hermite(&space)?,
+            held_within(self.a, NurbsCurve::hermite(&in_a)?)?,
+            held_within(self.b, NurbsCurve::hermite(&in_b)?)?,
         );
         let mut off = 0.0_f64;
         for pair in space.windows(2) {

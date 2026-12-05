@@ -15,7 +15,7 @@ use workpiece_core::math::Point2;
 use crate::bezier::curve_pieces;
 use crate::fuse::{Fuse, Half, Outcome};
 use crate::model::{Edge, Face, Solid, Use, Vertex, Walk};
-use crate::query::{Trim, inside, normal, on_face};
+use crate::query::{Trim, inside, on_face};
 use crate::{Op, Refusal};
 
 /// A piece of a face.
@@ -436,13 +436,13 @@ fn classify(fuse: &Fuse<'_>, cell: &Cell) -> Option<Class> {
     let mut lies: Option<Class> = None;
     'samples: for &uv in &cell.samples {
         let p = face.surface.point_at(uv.x, uv.y);
-        let n = normal(&face.surface, uv) * if face.outward { 1.0 } else { -1.0 };
+        let n = face.surface.normal_at(uv) * if face.outward { 1.0 } else { -1.0 };
         for (f, there) in solid.faces.iter().enumerate() {
             let tol = face.tolerance + there.tolerance + fuse.target * 4.0;
             let Some(at) = on_face(there, &data.faces[f], p, tol) else {
                 continue;
             };
-            let m = normal(&there.surface, at) * if there.outward { 1.0 } else { -1.0 };
+            let m = there.surface.normal_at(at) * if there.outward { 1.0 } else { -1.0 };
             // On a face only where the two face the same way or
             // opposite ways; a sliver thinner than the tolerances is
             // near a face across it without lying on it.
