@@ -1663,6 +1663,50 @@ fn blended_as(
                 corners[end][j] = work.vertices.len() - 1;
             }
         }
+        // (A rail that is one point all along, of an edge with ends: its
+        // two ends are the one vertex.)
+        for j in 0..2 {
+            let (keep, gone) = (corners[0][j], corners[1][j]);
+            if closed || !matches!(rails[j].1.walk, Walk::Pole { .. }) || keep == gone {
+                continue;
+            }
+            if mitred != [false; 2] || cornered != [false; 2] {
+                return None;
+            }
+            let apart = work.vertices[keep]
+                .point
+                .distance(work.vertices[gone].point);
+            if apart > tol * 16.0 {
+                return None;
+            }
+            for it in &mut work.edges {
+                for end in &mut it.ends {
+                    if *end == gone {
+                        *end = keep;
+                    }
+                }
+            }
+            for step in work
+                .faces
+                .iter_mut()
+                .flat_map(|f| f.loops.iter_mut().flatten())
+            {
+                if let Walk::Pole { vertex, .. } = &mut step.walk
+                    && *vertex == gone
+                {
+                    *vertex = keep;
+                }
+            }
+            for joint in joints.values_mut() {
+                for corner in &mut joint.0 {
+                    if *corner == gone {
+                        *corner = keep;
+                    }
+                }
+            }
+            corners[1][j] = keep;
+            dead_vertices.push(gone);
+        }
         // The blend's section at `station`, as a curve.
         let section_at = |station: &crate::roll::Station| -> Option<Curve3> {
             let (degree, knots, points) = rolled.section(station).ok()?;
@@ -2493,10 +2537,22 @@ fn blended_as(
                 // The face is gone, all of it within the edge: the
                 // blend's face comes to a point where its rail would be.
                 let steps: usize = work.faces[f].loops.iter().map(Vec::len).sum();
-                if steps != 1 || !closed {
-                    return None;
+                if closed {
+                    if steps != 1 {
+                        return None;
+                    }
+                    dead_faces.push(f);
+                } else {
+                    // (Of an edge with ends, the face stays: the edge
+                    // is gone from its border, which closes at the
+                    // point.)
+                    for lp in &mut work.faces[f].loops {
+                        lp.retain(
+                            |step| !matches!(step.walk, Walk::Edge { edge: e, .. } if e == edge),
+                        );
+                    }
+                    touched.push(f);
                 }
-                dead_faces.push(f);
                 continue;
             }
             // Another blend's rail in this face that this one's lies
