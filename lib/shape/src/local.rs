@@ -380,6 +380,24 @@ fn part(work: &mut Solid, e: usize, at: f64, vertex: usize) -> usize {
     made
 }
 
+/// `pcurve`, a curve over `range`, the other way around: at every
+/// parameter where it was at the one as far from the range's other
+/// end.
+fn turned(pcurve: &Curve2, range: (f64, f64)) -> Option<Curve2> {
+    let knots = pcurve.knots().iter().rev();
+    let points = pcurve.control_points().iter().rev().copied().collect();
+    let weights = pcurve
+        .is_rational()
+        .then(|| pcurve.weights().iter().rev().copied().collect());
+    Curve2::new(
+        pcurve.degree(),
+        knots.map(|k| range.0 + range.1 - k).collect(),
+        points,
+        weights,
+    )
+    .ok()
+}
+
 /// Brings the vertex `vertex` onto the border of `face`, where it lies
 /// on it (to within `held`): the edge it lies on is parted there — or,
 /// where that is at a vertex of the border, that vertex is the one,
@@ -1048,7 +1066,110 @@ fn blended_as(
             _ => rolled.range.1,
         };
         let (t0, t1) = (at_end(0), at_end(1));
-        if t1 - t0 <= (rolled.range.1 - rolled.range.0) * 1e-6 {
+        let slack = (rolled.range.1 - rolled.range.0) * 1e-6;
+        if cornered == [true; 2] && (t1 - t0).abs() <= slack {
+            // Nothing is left of it between the patches of the corners
+            // at its two ends: they meet, and close it between them —
+            // the side of the one towards it is the other's, and the
+            // edge is gone.
+            let (va, vb) = (rolled.vertices[0], rolled.vertices[1]);
+            let (pa, pb) = (&patches[&va], &patches[&vb]);
+            let near = tol * 16.0;
+            let same: Vec<(usize, usize)> = pa
+                .feet
+                .iter()
+                .filter_map(|(p, a)| {
+                    let theirs = pb.feet.iter().find(|(q, _)| q.distance(*p) <= near)?;
+                    Some((*a, theirs.1))
+                })
+                .collect();
+            let &[(a1, b1), (a2, b2)] = &same[..] else {
+                return None;
+            };
+            let side = |patch: &Patch, x: usize, y: usize| {
+                let side = patch.sides.iter().find(|s| s.1 == [x, y] || s.1 == [y, x]);
+                side.map(|s| s.0)
+            };
+            let (ea, eb) = (side(pa, a1, a2)?, side(pb, b1, b2)?);
+            let (ia, ib) = (work.edges[ea].clone(), work.edges[eb].clone());
+            let apart = |x: f64, y: f64| ia.point(x).distance(ib.point(y));
+            if apart(ia.middle(), ib.middle()) > near || ia.range != ib.range {
+                return None;
+            }
+            let along = apart(ia.range.0, ib.range.0) <= near;
+            if !along && apart(ia.range.0, ib.range.1) > near {
+                return None;
+            }
+            for it in &mut work.edges {
+                for end in &mut it.ends {
+                    if *end == b1 {
+                        *end = a1;
+                    } else if *end == b2 {
+                        *end = a2;
+                    }
+                }
+            }
+            for step in work
+                .faces
+                .iter_mut()
+                .flat_map(|f| f.loops.iter_mut().flatten())
+            {
+                let (e, reversed) = match &mut step.walk {
+                    Walk::Edge { edge, reversed } => (*edge, *reversed),
+                    // (A patch comes to a point at one of its corners.)
+                    Walk::Pole { vertex, .. } => {
+                        if *vertex == b1 {
+                            *vertex = a1;
+                        } else if *vertex == b2 {
+                            *vertex = a2;
+                        }
+                        continue;
+                    }
+                };
+                if e != eb {
+                    continue;
+                }
+                if along {
+                    step.walk = Walk::Edge { edge: ea, reversed };
+                } else {
+                    step.walk = Walk::Edge {
+                        edge: ea,
+                        reversed: !reversed,
+                    };
+                    step.pcurve = Arc::new(turned(&step.pcurve, ib.range)?);
+                }
+            }
+            let theirs = patches.get_mut(&vb)?;
+            for foot in &mut theirs.feet {
+                if foot.1 == b1 {
+                    foot.1 = a1;
+                } else if foot.1 == b2 {
+                    foot.1 = a2;
+                }
+            }
+            for side in &mut theirs.sides {
+                if side.0 == eb {
+                    side.0 = ea;
+                }
+                for end in &mut side.1 {
+                    if *end == b1 {
+                        *end = a1;
+                    } else if *end == b2 {
+                        *end = a2;
+                    }
+                }
+            }
+            for f in rolled.faces {
+                for lp in &mut work.faces[f].loops {
+                    lp.retain(|step| !matches!(step.walk, Walk::Edge { edge: e, .. } if e == edge));
+                }
+                touched.push(f);
+            }
+            dead_edges.extend([eb, edge]);
+            dead_vertices.extend([b1, b2, va, vb]);
+            continue;
+        }
+        if t1 - t0 <= slack {
             return None;
         }
         let (s0, s1) = (last(k, 0, t0), last(k, 1, t1));
@@ -2082,6 +2203,53 @@ fn blended_as(
                 dead_faces.push(f);
                 continue;
             }
+            // Another blend's rail in this face that this one's lies
+            // on, all along: the two blends take the face whole between
+            // them, and meet in that rail.
+            let close = tol * 16.0;
+            let shared = work.faces[f].loops.iter().flatten().find_map(|step| {
+                let Walk::Edge { edge: g, .. } = step.walk else {
+                    return None;
+                };
+                if g < solid.edges.len() {
+                    return None;
+                }
+                let it = &work.edges[g];
+                let mut seed = None;
+                for i in 0..=4 {
+                    let t = it.range.0 + (it.range.1 - it.range.0) * f64::from(i) / 4.0;
+                    let p = it.point(t);
+                    let hits = workpiece_boolean::geometry::on_curve(&whole, (a, b), p, close);
+                    let &[at] = &hits[..] else {
+                        return None;
+                    };
+                    if whole.point_at(at).distance(p) > close {
+                        return None;
+                    }
+                    if i == 2 {
+                        seed = Some((t, at));
+                    }
+                }
+                Some((g, seed?))
+            });
+            if let Some((g, (t, at))) = shared.filter(|_| whole_faces[j].is_none()) {
+                let it = &work.edges[g];
+                let (pcurve, strays) = workpiece_boolean::geometry::pcurve(
+                    &blend.surface,
+                    &it.curve,
+                    it.range,
+                    (t, rails[j].1.pcurve.point_at(at)),
+                    tol,
+                )?;
+                if strays > close {
+                    return None;
+                }
+                let against = it.curve.derivative_at(t).1.dot(whole.derivative_at(at).1) < 0.0;
+                laid[j] = (Arc::new(pcurve), against);
+                along[j] = g;
+                dead_faces.push(f);
+                continue;
+            }
             // The faces the rail is on, along it.
             const PLACES: usize = 32;
             // (Evenly along it, and hard by its two ends: it may be on
@@ -2490,18 +2658,7 @@ fn blended_as(
             let pcurve = if forward {
                 pcurve.clone()
             } else {
-                let knots = pcurve.knots().iter().rev();
-                let points = pcurve.control_points().iter().rev().copied().collect();
-                let weights = pcurve
-                    .is_rational()
-                    .then(|| pcurve.weights().iter().rev().copied().collect());
-                let turned = Curve2::new(
-                    pcurve.degree(),
-                    knots.map(|k| range.0 + range.1 - k).collect(),
-                    points,
-                    weights,
-                );
-                Arc::new(turned.ok()?)
+                Arc::new(turned(pcurve, range)?)
             };
             let walk = Walk::Pole {
                 vertex: corners[0][j],
@@ -2653,6 +2810,9 @@ fn blended_as(
     touched.sort_unstable();
     touched.dedup();
     for &f in &touched {
+        if dead_faces.contains(&f) {
+            continue;
+        }
         let face = &work.faces[f];
         for lp in &face.loops {
             for (s, step) in lp.iter().enumerate() {
