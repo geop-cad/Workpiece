@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The bearing catalogue has the thin-section 618 series, 61804 to 61810 (ISO 15).
 - Bearings of the catalogue in full detail (the Standard part tool's Detail, `detail="Full"`): both rings with their raceways, the balls, and a rubber seal at each side in a recess of the outer ring.
 - Spiral retaining rings in the catalogue: Smalley DNS for shafts (8 to 50) and DNH for bores (22 to 72), with the groove each sits in (DIN 471 and 472, `ring_groove`).
+- Seals in the catalogue: O-rings (ISO 3601-1, metric 10 × 1.5 to 120 × 3, with the groove for a face seal, `o_ring_groove`) and radial shaft seals with a dust lip (DIN 3760 form AS, 20 × 32 × 7 to 100 × 120 × 12, and the 84 × 94 × 5 Harmonic Drive asks for on an SHD-25): the rubber with its lips, and in full detail the garter spring. M2.5 socket head cap screws (6 to 25 long).
 - `cargo run --release -p workpiece-part --example interference -- folder assembly.wpc` says which placed parts of an assembly overlap, by how much, and which only touch.
 
 ### Removed

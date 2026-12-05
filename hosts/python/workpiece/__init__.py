@@ -1320,10 +1320,13 @@ class Part:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
         "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
         "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
-        grooves); size "M3".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806",
-        ..., a retaining ring its shaft's or bore's diameter "30", "42", ...); a screw's or a
-        pin's `length` (one it comes in). `detail="Full"` draws a bearing whole: raceways, balls
-        ("<id>/ball/<k>") and rubber seals ("<id>/seal/a", "/b"); else its two rings. Held as `add_part` holds a part: by `mates` — its seat,
+        grooves), "ORing" (ISO 3601-1), "ShaftSeal" (DIN 3760 AS radial shaft seal); size
+        "M2.5".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806", ..., a
+        retaining ring its shaft's or bore's diameter "30", "42", ..., an O-ring "66x2", a shaft
+        seal "84x94x5"); a screw's or a pin's `length` (one it comes in). `detail="Full"` draws a
+        bearing whole: raceways, balls ("<id>/ball/<k>") and rubber seals ("<id>/seal/a", "/b"),
+        else its two rings; a shaft seal with its garter spring ("<id>/spring"). A shaft seal's
+        seat is its back face, its lip opening up z; an O-ring lies on its seat, round. Held as `add_part` holds a part: by `mates` — its seat,
         `mate(onto=..., with_=seat(), constraint="Revolute")`, stands it on a face or a hole's rim —
         or fixed `at` a pose. Its bodies are named after the step: "<id>/head/start" is a screw's
         face under the head. Returns the step's id."""

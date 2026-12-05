@@ -1,5 +1,6 @@
-//! Standard parts: screws, nuts, washers, pins, bearings and retaining
-//! rings by their sizes in the standards, in millimetres. Each kind says where it
+//! Standard parts: screws, nuts, washers, pins, bearings, retaining
+//! rings, O-rings and shaft seals by their sizes in the standards, in
+//! millimetres. Each kind says where it
 //! naturally sits (its seat), and is placed by that at first: only what
 //! it goes onto is left to pick.
 
@@ -48,6 +49,13 @@ pub enum StandardKind {
     /// A spiral retaining ring for a bore (Smalley DNH), in the groove
     /// of DIN 472.
     HousingRing,
+    /// An O-ring (ISO 3601-1), by its inside diameter and its cord:
+    /// drawn round, as it is before it is squeezed.
+    ORing,
+    /// A radial shaft seal with a dust lip (DIN 3760 form AS), by its
+    /// bore, outside diameter and width: its rubber body and lips, and
+    /// in [`Detail::Full`] its garter spring as well.
+    ShaftSeal,
 }
 
 /// How much of a part is drawn.
@@ -59,7 +67,8 @@ pub enum Detail {
     /// two rings.
     #[default]
     Simple,
-    /// All of it: a bearing's raceways, its balls and its two seals.
+    /// All of it: a bearing's raceways, its balls and its two seals; a
+    /// shaft seal's garter spring.
     Full,
 }
 
@@ -72,6 +81,7 @@ type Thread = (&'static str, f64, f64, f64, f64, [f64; 3]);
 /// thread's; the head is as high as the thread is wide.
 fn socket_head(d: f64) -> f64 {
     match d {
+        d if d <= 2.5 => 4.5,
         d if d <= 3.0 => 5.5,
         d if d <= 4.0 => 7.0,
         d if d <= 5.0 => 8.5,
@@ -98,17 +108,20 @@ pub enum Family {
     Bearings,
     /// Retaining rings.
     Rings,
+    /// O-rings and shaft seals.
+    Seals,
 }
 
 impl Family {
     /// Every family.
-    pub const ALL: [Family; 6] = [
+    pub const ALL: [Family; 7] = [
         Family::Screws,
         Family::Nuts,
         Family::Washers,
         Family::Pins,
         Family::Bearings,
         Family::Rings,
+        Family::Seals,
     ];
 
     /// What it is called.
@@ -120,12 +133,14 @@ impl Family {
             Family::Pins => "Pins",
             Family::Bearings => "Bearings",
             Family::Rings => "Retaining rings",
+            Family::Seals => "Seals",
         }
     }
 }
 
 /// The thread sizes, as the standards have them.
-const THREADS: [Thread; 8] = [
+const THREADS: [Thread; 9] = [
+    ("M2.5", 2.5, 5.0, 1.7, 2.0, [2.7, 6.0, 0.5]),
     ("M3", 3.0, 5.5, 2.0, 2.4, [3.2, 7.0, 0.5]),
     ("M4", 4.0, 7.0, 2.8, 3.2, [4.3, 9.0, 0.8]),
     ("M5", 5.0, 8.0, 3.5, 4.7, [5.3, 10.0, 1.0]),
@@ -208,6 +223,95 @@ const HOUSING_RINGS: [RetainingRing; 13] = [
     ("72", 75.0, 2.65, 2.5, 4.5),
 ];
 
+/// O-rings: each one's name (`inside x cord`), its inside diameter and
+/// its cord (ISO 3601-1, the metric sizes stocked most).
+const O_RINGS: [(&str, f64, f64); 24] = [
+    ("10x1.5", 10.0, 1.5),
+    ("15x1.5", 15.0, 1.5),
+    ("20x1.5", 20.0, 1.5),
+    ("20x2", 20.0, 2.0),
+    ("25x2", 25.0, 2.0),
+    ("30x2", 30.0, 2.0),
+    ("35x2", 35.0, 2.0),
+    ("40x2", 40.0, 2.0),
+    ("45x2", 45.0, 2.0),
+    ("50x2", 50.0, 2.0),
+    ("56x2", 56.0, 2.0),
+    ("60x2", 60.0, 2.0),
+    ("63x2", 63.0, 2.0),
+    ("66x2", 66.0, 2.0),
+    ("70x2", 70.0, 2.0),
+    ("72x2", 72.0, 2.0),
+    ("75x2", 75.0, 2.0),
+    ("80x2", 80.0, 2.0),
+    ("80x2.5", 80.0, 2.5),
+    ("90x2.5", 90.0, 2.5),
+    ("100x2.5", 100.0, 2.5),
+    ("100x3", 100.0, 3.0),
+    ("110x3", 110.0, 3.0),
+    ("120x3", 120.0, 3.0),
+];
+
+/// The groove of an O-ring of cord `cord` sealing between two flat faces
+/// (ISO 3601-2, static axial): its depth and its width.
+fn face_groove(cord: f64) -> (f64, f64) {
+    // About three quarters of the cord deep (a quarter squeezed), and
+    // wide enough for what it swells to.
+    match cord {
+        c if c <= 1.5 => (1.1, 2.0),
+        c if c <= 2.0 => (1.5, 2.7),
+        c if c <= 2.5 => (1.9, 3.4),
+        _ => (2.3, 4.0),
+    }
+}
+
+/// The groove an O-ring of `size` sits in between two flat faces: its
+/// depth and its width (ISO 3601-2, static axial); the groove's inside
+/// diameter is the ring's.
+pub fn o_ring_groove(size: &str) -> Option<(f64, f64)> {
+    o_ring(size).ok().map(|(_, cord)| face_groove(cord))
+}
+
+/// An O-ring's inside diameter and cord.
+fn o_ring(size: &str) -> anyhow::Result<(f64, f64)> {
+    O_RINGS
+        .iter()
+        .find(|r| r.0 == size)
+        .map(|r| (r.1, r.2))
+        .with_context(|| format!("there is no O-ring {size:?}"))
+}
+
+/// Radial shaft seals: each one's name (`bore x outside x width`), its
+/// bore (the shaft it runs on), its outside diameter and its width (DIN
+/// 3760; 84x94x5 is the seal Harmonic Drive asks for on an SHD-25).
+const SHAFT_SEALS: [(&str, f64, f64, f64); 16] = [
+    ("20x32x7", 20.0, 32.0, 7.0),
+    ("25x35x7", 25.0, 35.0, 7.0),
+    ("25x40x7", 25.0, 40.0, 7.0),
+    ("30x42x7", 30.0, 42.0, 7.0),
+    ("35x47x7", 35.0, 47.0, 7.0),
+    ("40x52x7", 40.0, 52.0, 7.0),
+    ("45x62x8", 45.0, 62.0, 8.0),
+    ("50x65x8", 50.0, 65.0, 8.0),
+    ("55x70x8", 55.0, 70.0, 8.0),
+    ("60x75x8", 60.0, 75.0, 8.0),
+    ("65x85x10", 65.0, 85.0, 10.0),
+    ("70x90x10", 70.0, 90.0, 10.0),
+    ("75x95x10", 75.0, 95.0, 10.0),
+    ("80x100x10", 80.0, 100.0, 10.0),
+    ("84x94x5", 84.0, 94.0, 5.0),
+    ("100x120x12", 100.0, 120.0, 12.0),
+];
+
+/// A shaft seal's bore, outside diameter and width.
+fn shaft_seal(size: &str) -> anyhow::Result<(f64, f64, f64)> {
+    SHAFT_SEALS
+        .iter()
+        .find(|r| r.0 == size)
+        .map(|r| (r.1, r.2, r.3))
+        .with_context(|| format!("there is no shaft seal {size:?}"))
+}
+
 /// The groove a retaining ring of `kind` and `size` sits in: its
 /// diameter and its width, to cut into the shaft or the bore.
 pub fn ring_groove(kind: StandardKind, size: &str) -> Option<(f64, f64)> {
@@ -230,7 +334,7 @@ fn retaining_ring(kind: StandardKind, size: &str) -> anyhow::Result<RetainingRin
 
 impl StandardKind {
     /// Every kind.
-    pub const ALL: [StandardKind; 8] = [
+    pub const ALL: [StandardKind; 10] = [
         StandardKind::HexScrew,
         StandardKind::SocketScrew,
         StandardKind::HexNut,
@@ -239,6 +343,8 @@ impl StandardKind {
         StandardKind::Bearing,
         StandardKind::ShaftRing,
         StandardKind::HousingRing,
+        StandardKind::ORing,
+        StandardKind::ShaftSeal,
     ];
 
     /// What it is called.
@@ -252,6 +358,8 @@ impl StandardKind {
             StandardKind::Bearing => "Deep groove ball bearing",
             StandardKind::ShaftRing => "Spiral retaining ring for shafts",
             StandardKind::HousingRing => "Spiral retaining ring for bores",
+            StandardKind::ORing => "O-ring",
+            StandardKind::ShaftSeal => "Radial shaft seal",
         }
     }
 
@@ -266,6 +374,8 @@ impl StandardKind {
             StandardKind::Bearing => "ISO 15",
             StandardKind::ShaftRing => "Smalley DNS",
             StandardKind::HousingRing => "Smalley DNH",
+            StandardKind::ORing => "ISO 3601-1",
+            StandardKind::ShaftSeal => "DIN 3760 AS",
         }
     }
 
@@ -277,6 +387,14 @@ impl StandardKind {
             StandardKind::Bearing => format!("{} {size}", self.label()),
             StandardKind::ShaftRing | StandardKind::HousingRing => {
                 format!("{} {}-{size}", self.label(), self.norm())
+            }
+            StandardKind::ORing | StandardKind::ShaftSeal => {
+                format!(
+                    "{} {} {}",
+                    self.label(),
+                    self.norm(),
+                    size.replace('x', "×")
+                )
             }
             _ if self.long() => format!("{} {} {size}×{length}", self.label(), self.norm()),
             _ => format!("{} {} {size}", self.label(), self.norm()),
@@ -304,6 +422,7 @@ impl StandardKind {
             StandardKind::DowelPin => Family::Pins,
             StandardKind::Bearing => Family::Bearings,
             StandardKind::ShaftRing | StandardKind::HousingRing => Family::Rings,
+            StandardKind::ORing | StandardKind::ShaftSeal => Family::Seals,
         }
     }
 
@@ -320,6 +439,8 @@ impl StandardKind {
             StandardKind::DowelPin => PINS.iter().map(|p| p.0).collect(),
             StandardKind::ShaftRing => SHAFT_RINGS.iter().map(|r| r.0).collect(),
             StandardKind::HousingRing => HOUSING_RINGS.iter().map(|r| r.0).collect(),
+            StandardKind::ORing => O_RINGS.iter().map(|r| r.0).collect(),
+            StandardKind::ShaftSeal => SHAFT_SEALS.iter().map(|r| r.0).collect(),
             _ => THREADS.iter().map(|t| t.0).collect(),
         }
     }
@@ -327,7 +448,8 @@ impl StandardKind {
     /// Where it naturally sits, in its own coordinates: on its axis, z
     /// into it — a screw's or a bolt's bearing ring under its head, a
     /// nut's or a washer's face, a pin's end, a bearing's or a retaining
-    /// ring's side face. Put
+    /// ring's side face, an O-ring's flat side, a shaft seal's back (the
+    /// side its lip turns away from). Put
     /// against a face (or the rim of a hole in one) z along that face's
     /// normal, it stands on the face, concentric with the hole: a screw
     /// with its head on the face and its shank in the hole.
@@ -337,9 +459,12 @@ impl StandardKind {
             // is above it.
             Family::Screws => workpiece_core::Pose::IDENTITY,
             // A face, an end, a side: each stands on its xy plane.
-            Family::Nuts | Family::Washers | Family::Pins | Family::Bearings | Family::Rings => {
-                workpiece_core::Pose::IDENTITY
-            }
+            Family::Nuts
+            | Family::Washers
+            | Family::Pins
+            | Family::Bearings
+            | Family::Rings
+            | Family::Seals => workpiece_core::Pose::IDENTITY,
         }
     }
 
@@ -415,7 +540,8 @@ fn pin(size: &str) -> anyhow::Result<f64> {
 }
 
 /// The bodies of the part of `kind` and `size` (see [`standard`]), each
-/// with its name: one, called `id`; of a bearing, its outer ring `id`
+/// with its name: one, called `id` (of a shaft seal in [`Detail::Full`]
+/// its garter spring `id/spring` as well); of a bearing, its outer ring `id`
 /// and its inner ring `id/inner` (cut, each hatched its own way), and in
 /// [`Detail::Full`] its balls `id/ball/<k>` and its seals `id/seal/a`
 /// and `id/seal/b` as well.
@@ -426,6 +552,13 @@ pub fn bodies(
     length: f64,
     detail: Detail,
 ) -> anyhow::Result<Vec<(Solid, String)>> {
+    if kind == StandardKind::ShaftSeal && detail == Detail::Full {
+        let (bore, outside, width) = shaft_seal(size)?;
+        return Ok(vec![
+            (lip_seal(id, bore, outside, width)?, id.to_owned()),
+            garter_spring(id, bore, outside, width)?,
+        ]);
+    }
     if kind != StandardKind::Bearing {
         return Ok(vec![(standard(id, kind, size, length)?, id.to_owned())]);
     }
@@ -650,6 +783,58 @@ fn retaining(id: &str, kind: StandardKind, size: &str) -> anyhow::Result<Solid> 
     Ok(combine(Op::Cut, &body, &cutter)?.solid)
 }
 
+/// An O-ring of `inside` diameter and `cord`, round, lying on the xy
+/// plane about z.
+fn o_ring_solid(id: &str, inside: f64, cord: f64) -> anyhow::Result<Solid> {
+    let (centre, r) = ((inside + cord) / 2.0, cord / 2.0);
+    let p = Point2::new;
+    turned(
+        id,
+        &[
+            (p(centre, 0.0), Some((p(centre, r), true))),
+            (p(centre, cord), Some((p(centre, r), true))),
+        ],
+    )
+}
+
+/// A radial shaft seal's rubber body (DIN 3760 form AS), its back on
+/// the xy plane and its oil side up z: the outside rubber covered, the
+/// sealing lip touching the `bore` 0.62 of the width up, a dust lip at
+/// the back clear of it, and in front of the lip the recess its spring
+/// sits in.
+fn lip_seal(id: &str, bore: f64, outside: f64, width: f64) -> anyhow::Result<Solid> {
+    let (r, h, b) = (bore / 2.0, (outside - bore) / 2.0, width);
+    let p = |across: f64, up: f64| Point2::new(r + across * h, up * b);
+    turned(
+        id,
+        &[
+            (Point2::new(outside / 2.0, 0.0), None),
+            (Point2::new(outside / 2.0, b), None),
+            (p(0.72, 1.0), None),
+            (p(0.72, 0.45), None),
+            (p(0.42, 0.45), None),
+            (p(0.42, 0.80), None),
+            (p(0.20, 0.92), None),
+            (p(0.0, 0.62), None),
+            (p(0.18, 0.38), None),
+            (p(0.30, 0.30), None),
+            (p(0.12, 0.12), None),
+            (p(0.08, 0.0), None),
+        ],
+    )
+}
+
+/// A shaft seal's garter spring, `id/spring`: a coil drawn as the ring
+/// it makes, in the recess in front of the sealing lip.
+fn garter_spring(id: &str, bore: f64, outside: f64, width: f64) -> anyhow::Result<(Solid, String)> {
+    let h = (outside - bore) / 2.0;
+    let wire = 0.12 * h; // the coil's radius
+    let name = format!("{id}/spring");
+    let spring = o_ring_solid(&name, bore + 2.0 * 0.43 * h, 2.0 * wire)?;
+    let up = 0.65 * width - wire;
+    Ok((spring.moved(&|q| q + Point3::new(0.0, 0.0, up))?, name))
+}
+
 /// A bearing's bore, outside diameter and width.
 fn bearing(size: &str) -> anyhow::Result<(f64, f64, f64)> {
     let &(_, bore, outside, width) = BEARINGS
@@ -720,6 +905,14 @@ pub fn standard(id: &str, kind: StandardKind, size: &str, length: f64) -> anyhow
             ring(id, bore, outside, width)
         }
         StandardKind::ShaftRing | StandardKind::HousingRing => retaining(id, kind, size),
+        StandardKind::ORing => {
+            let (inside, cord) = o_ring(size)?;
+            o_ring_solid(id, inside, cord)
+        }
+        StandardKind::ShaftSeal => {
+            let (bore, outside, width) = shaft_seal(size)?;
+            lip_seal(id, bore, outside, width)
+        }
     }
 }
 
@@ -731,7 +924,8 @@ const LENGTHS: [f64; 24] = [
 
 /// The shortest and the longest screw of each thread size (ISO 4017;
 /// socket head cap screws come in these too).
-const LENGTH_RANGES: [(&str, f64, f64); 8] = [
+const LENGTH_RANGES: [(&str, f64, f64); 9] = [
+    ("M2.5", 6.0, 25.0),
     ("M3", 6.0, 30.0),
     ("M4", 8.0, 40.0),
     ("M5", 10.0, 50.0),
@@ -929,8 +1123,10 @@ impl Operation for StandardPartArgs {
         // its xy plane and its shank below.
         // Of steel, as fasteners and bearings are; called in a parts
         // list by its designation.
+        // (O-rings and shaft seals are rubber, but for a seal's spring.)
+        let rubber = args.kind.family() == Family::Seals;
         let mut world = workpiece_core::World {
-            material: Some("Steel".into()),
+            material: Some(if rubber { "Rubber" } else { "Steel" }.into()),
             designation: Some(args.kind.designation(&args.size, args.length)),
             sectioned: args.kind.sectioned(),
             ..workpiece_core::World::new()
@@ -938,11 +1134,18 @@ impl Operation for StandardPartArgs {
         for (solid, name) in bodies(id, args.kind, &args.size, args.length, args.detail)? {
             workpiece_boolean::write(&mut world.topo, &solid, &name)?;
             // (A bearing's seals are rubber.)
-            if name.contains("/seal/") {
+            let look = if name.contains("/seal/") {
+                Some("Rubber")
+            } else if name.ends_with("/spring") {
+                Some("Steel")
+            } else {
+                None
+            };
+            if let Some(material) = look {
                 world.looks.insert(
                     name,
                     workpiece_core::world::Look {
-                        material: Some("Rubber".into()),
+                        material: Some(material.into()),
                         colour: None,
                     },
                 );
@@ -981,7 +1184,7 @@ impl Operation for StandardPartArgs {
             .map(|field| field.map(Edit::state))
             .collect();
         all.push(catalogue_field(self, filter).map(Edit::args));
-        if self.kind == StandardKind::Bearing {
+        if matches!(self.kind, StandardKind::Bearing | StandardKind::ShaftSeal) {
             all.push(detail_field(self).map(Edit::args));
         }
         let seat = seat_mate(self.kind);
@@ -1060,6 +1263,7 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
                         "std-pin",
                         "std-bearing",
                         "std-ring",
+                        "std-seal",
                     ]
                     .map(Some)
                     .to_vec(),
@@ -1074,15 +1278,21 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
     ]
 }
 
-/// How much of a bearing is drawn: its two rings, or all of it.
+/// How much of a bearing or a shaft seal is drawn: a bearing's two
+/// rings or a seal's rubber, or all of it.
 fn detail_field(args: &StandardPartArgs) -> Widget<StandardPartArgs> {
+    let simple = if args.kind == StandardKind::Bearing {
+        "Rings"
+    } else {
+        "Rubber"
+    };
     let now = usize::from(args.detail == Detail::Full);
     let set = ui::set(args, |a, i: usize| {
         a.detail = if i == 1 { Detail::Full } else { Detail::Simple };
     });
     Choice::new(
         "Detail",
-        vec!["Rings".to_owned(), "Full".to_owned()],
+        vec![simple.to_owned(), "Full".to_owned()],
         now,
         set,
     )

@@ -565,8 +565,10 @@ print(report.mass_total)                                  # all of it (kg)
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the
   second mate's `id/2`), for `Drive` and `Mechanism`.
 - **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=..., detail=None)` — kinds
-  "HexScrew", "SocketScrew", "HexNut", "Washer", "DowelPin", "Bearing", "ShaftRing", "HousingRing"
-  (Smalley DNS / DNH spiral retaining rings, sized by the shaft or bore, in DIN 471 / 472 grooves:
+  "HexScrew", "SocketScrew", "HexNut", "Washer", "DowelPin", "Bearing", "ShaftRing", "HousingRing",
+  "ORing" (ISO 3601-1, size "inside x cord": "66x2"; drawn round, unsqueezed), "ShaftSeal" (DIN 3760 AS,
+  "bore x outside x width": "84x94x5"; its seat the back face, the lip opening up z; `detail="Full"`
+  adds the garter spring) (Smalley DNS / DNH spiral retaining rings, sized by the shaft or bore, in DIN 471 / 472 grooves:
   cut the groove yourself). `detail="Full"` draws a bearing whole: raceways, balls, rubber seals.
   Each has a seat, the frame `seat()` on its axis where it naturally sits, z into it (a screw's
   ring under its head, a nut's or a washer's face, a pin's end, a bearing's or a ring's side face): `mate(anchor(topo(top),

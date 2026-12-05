@@ -413,3 +413,68 @@ fn spiral_retaining_rings_sit_in_din_grooves() -> anyhow::Result<()> {
     assert!(ring_groove(StandardKind::Bearing, "608").is_none());
     Ok(())
 }
+
+#[test]
+fn o_rings_and_shaft_seals_are_rubber_of_their_sizes() -> anyhow::Result<()> {
+    use workpiece_ops_standard::{
+        Detail, StandardKind, StandardPart, StandardPartArgs, lengths, o_ring_groove, standard,
+    };
+    // An O-ring 66 × 2: a torus about a circle of 34 of a cord of 2.
+    let ring = standard("o", StandardKind::ORing, "66x2", 0.0)?;
+    close(
+        workpiece_boolean::measure(&ring).volume,
+        2.0 * PI * PI * 34.0 * 1.0,
+        1e-4,
+    );
+    assert_eq!(o_ring_groove("66x2"), Some((1.5, 2.7)));
+    assert_eq!(
+        StandardKind::ORing.designation("66x2", 0.0),
+        "O-ring ISO 3601-1 66×2"
+    );
+    // A seal 84 × 94 × 5: less than its plain ring by the recess in front
+    // of its lip, more than half of it.
+    let seal =
+        workpiece_boolean::measure(&standard("s", StandardKind::ShaftSeal, "84x94x5", 0.0)?).volume;
+    let plain = PI * (47.0_f64.powi(2) - 42.0_f64.powi(2)) * 5.0;
+    assert!(
+        seal < plain * 0.9 && seal > plain * 0.5,
+        "{seal} against {plain}"
+    );
+    assert_eq!(
+        StandardKind::ShaftSeal.designation("84x94x5", 0.0),
+        "Radial shaft seal DIN 3760 AS 84×94×5"
+    );
+    // In full: its spring too, clear of the rubber; the part is rubber,
+    // the spring steel.
+    let mut b = Standalone::new();
+    StandardPart {
+        id: "s".into(),
+        args: StandardPartArgs {
+            kind: StandardKind::ShaftSeal,
+            size: "40x52x7".into(),
+            detail: Detail::Full,
+            ..Default::default()
+        },
+    }
+    .apply(&mut b)?;
+    let part = &b.world.instances["s"].world;
+    assert_eq!(part.topo.validate(), Ok(()));
+    let body =
+        |name: &str| workpiece_boolean::read(&part.topo, part.topo.resolve(name).expect(name));
+    let met = workpiece_boolean::interference(&body("s")?, &body("s/spring")?)?;
+    assert!(met.volume < 1e-6, "{met:?}");
+    assert_eq!(part.material.as_deref(), Some("Rubber"));
+    assert_eq!(part.looks["s/spring"].material.as_deref(), Some("Steel"));
+    // M2.5 socket screws, 6 to 25 long.
+    assert_eq!(
+        lengths("M2.5"),
+        vec![6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0]
+    );
+    let screw = standard("m", StandardKind::SocketScrew, "M2.5", 20.0)?;
+    close(
+        workpiece_boolean::measure(&screw).volume,
+        PI * (2.25 * 2.25 * 2.5 + 1.25 * 1.25 * 20.0),
+        1e-6,
+    );
+    Ok(())
+}
