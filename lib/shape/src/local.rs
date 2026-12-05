@@ -1999,7 +1999,6 @@ fn blended_as(
     for (_, a) in found {
         if a.closed != (a.vertices[0] == a.vertices[1])
             || a.faces[0] == a.faces[1]
-            || a.swell.iter().any(Option::is_some)
             || a.on.iter().any(Option::is_some)
         {
             return None;
