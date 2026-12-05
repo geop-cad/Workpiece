@@ -1208,6 +1208,31 @@ fn blended_as(
             *fade = Some((stay, from, over));
         }
     }
+    // Where a blend comes to nothing at an end of its edge — both its
+    // rails at the vertex there, as a round that shrinks to no radius
+    // does: it ends in that point.
+    let mut vanish: Vec<[bool; 2]> = vec![[false; 2]; found.len()];
+    for (k, (_, rolled)) in found.iter().enumerate() {
+        for (end, gone) in vanish[k].iter_mut().enumerate() {
+            let v = rolled.vertices[end];
+            if rolled.closed
+                || kind(v) != Corner::None
+                || ending(v).len() != 1
+                || fades[k][end].is_some()
+            {
+                continue;
+            }
+            let t = if end == 0 {
+                rolled.range.0
+            } else {
+                rolled.range.1
+            };
+            let at = solid.vertices[v].point;
+            *gone = rolled
+                .station(t, None)
+                .is_ok_and(|s| s.rails.iter().all(|rail| rail.distance(at) <= tol * 16.0));
+        }
+    }
     // (The last place along the edge a blend has a section of its own,
     // towards an end: the end, or where its round starts to fade out.)
     let last = |k: usize, end: usize, at: f64| match fades[k][end] {
@@ -1245,6 +1270,7 @@ fn blended_as(
             on_past
                 && !rolled.closed
                 && fades[k][end].is_none()
+                && !vanish[k][end]
                 && match kind(rolled.vertices[end]) {
                     Corner::None => ending(rolled.vertices[end]).len() == 1,
                     Corner::Patch(_) => false,
@@ -1564,9 +1590,10 @@ fn blended_as(
         ];
         let fit = |rails: &[(Arc<Curve3>, &Use, (f64, f64)); 2]| {
             (0..2).all(|j| {
-                places
-                    .iter()
-                    .all(|(t, station)| rails[j].0.point_at(*t).distance(station.rails[j]) <= tol)
+                // (By their middles: a tool cut back to a face ends on
+                // it, not where the blend's own last section is.)
+                let (t, station) = &places[1];
+                rails[j].0.point_at(*t).distance(station.rails[j]) <= tol
             })
         };
         if !fit(&rails) {
@@ -1618,6 +1645,10 @@ fn blended_as(
                 continue;
             }
             if mitred[end] {
+                continue;
+            }
+            if vanish[k][end] {
+                corners[end] = [rolled.vertices[end]; 2];
                 continue;
             }
             if let Some((stay, _, over)) = fades[k][end] {
@@ -1818,6 +1849,11 @@ fn blended_as(
             // cut by the blend's section.
             for (end, station) in stations.iter().enumerate() {
                 let v = rolled.vertices[end];
+                if vanish[k][end] {
+                    // (Nothing to end in: both rails end at the vertex,
+                    // and nothing else there changes.)
+                    continue;
+                }
                 if let Some((stay, from, over)) = fades[k][end] {
                     // The round fades out: from where its rail reaches
                     // the rim of the face the ball leaves, the rim
@@ -3007,15 +3043,49 @@ fn blended_as(
         let ((p0, back0), (p1, back1)) = (&laid[0], &laid[1]);
         // An end's pieces, walked from the first rail to the second or
         // back.
-        let across_end = |end: usize, forward: bool| -> Vec<Use> {
+        let across_end = |end: usize, forward: bool| -> Option<Vec<Use>> {
+            if vanish[k][end] {
+                // (The blend's face stays at the point it comes to: as
+                // its tool's does, from the first rail to the second
+                // or back.)
+                let at = uv(0, ts[end][0]);
+                let (step, range) = blend
+                    .loops
+                    .iter()
+                    .flatten()
+                    .filter_map(|step| match step.walk {
+                        Walk::Pole { range, .. } => Some((step, range)),
+                        Walk::Edge { .. } => None,
+                    })
+                    .min_by(|x, y| {
+                        let far = |s: &(&Use, (f64, f64))| {
+                            let (a, b) = (s.0.pcurve.point_at(s.1.0), s.0.pcurve.point_at(s.1.1));
+                            a.distance(at).min(b.distance(at))
+                        };
+                        far(x).total_cmp(&far(y))
+                    })?;
+                let (a, b) = (step.pcurve.point_at(range.0), step.pcurve.point_at(range.1));
+                let from_first = a.distance(at) <= b.distance(at);
+                let pcurve = if from_first == forward {
+                    step.pcurve.clone()
+                } else {
+                    Arc::new(turned(&step.pcurve, range)?)
+                };
+                let walk = Walk::Pole {
+                    vertex: corners[end][0],
+                    range,
+                };
+                return Some(vec![Use { walk, pcurve }]);
+            }
             let mut all = vec![(sections[end], pcurves[end].clone(), flipped[end])];
             all.extend(more[end].iter().cloned());
             if !forward {
                 all.reverse();
             }
-            all.iter()
-                .map(|(edge, pcurve, against)| step(*edge, *against == forward, pcurve))
-                .collect()
+            let steps = all
+                .iter()
+                .map(|(edge, pcurve, against)| step(*edge, *against == forward, pcurve));
+            Some(steps.collect())
         };
         // A rail, walked the edge's way or against it — or, where
         // the rail is one point, the blend's face staying at it.
@@ -3049,13 +3119,13 @@ fn blended_as(
         let mut walk = Vec::new();
         if turn > 0.0 {
             walk.extend(rail_step(0, true)?);
-            walk.extend(across_end(1, true));
+            walk.extend(across_end(1, true)?);
             walk.extend(rail_step(1, false)?);
-            walk.extend(across_end(0, false));
+            walk.extend(across_end(0, false)?);
         } else {
-            walk.extend(across_end(0, true));
+            walk.extend(across_end(0, true)?);
             walk.extend(rail_step(1, true)?);
-            walk.extend(across_end(1, false));
+            walk.extend(across_end(1, false)?);
             walk.extend(rail_step(0, false)?);
         }
         // Its outside is where the body's is at the rails.
@@ -3078,8 +3148,8 @@ fn blended_as(
         dead_edges.push(edge);
         // (Not the vertex a round fades out at: it comes to nothing
         // there, and the vertex stays.)
-        for (fade, v) in fades[k].iter().zip(rolled.vertices) {
-            if fade.is_none() {
+        for (end, v) in rolled.vertices.into_iter().enumerate() {
+            if fades[k][end].is_none() && !vanish[k][end] {
                 dead_vertices.push(v);
             }
         }
