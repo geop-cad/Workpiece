@@ -281,24 +281,102 @@ impl<'a> Meets<'a> {
                 .max(self.blend.point_at(q[0], q[1]).distance(p))
                 .max(self.third.point_at(at[0], at[1]).distance(p))
         };
-        let how = crate::fit::How {
+        // (Smooth, if it can be: what a later blend rolls along. With
+        // kinks where it cannot — where the blend's surface or the face
+        // has a crease.)
+        let how = |kinks: bool| crate::fit::How {
             degree: 3,
             range: (0.0, 1.0),
             looked: &[0.21, 0.5, 0.79],
             apart: &apart,
             within: self.within,
             passes: 14,
-            most: 160,
-            // (Where the blend's surface or the face has a crease, the
-            // curve the two meet in has a kink.)
-            kinks: true,
+            most: if kinks { 160 } else { 400 },
+            kinks,
             settles: false,
         };
-        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
-        let made = crate::fit::sections(&how, knots, &mut section).ok()?;
+        // (Finer and finer towards its two ends: there it is to run the
+        // right way as closely as it is in the right place — a blend
+        // that fades out along it comes to nothing at its end, and goes
+        // by which way it runs there.)
+        let knots = || {
+            let near = [1e-5, 1e-4, 1e-3, 1e-2, 0.1];
+            let mut knots = vec![0.0; 4];
+            knots.extend(near);
+            knots.push(0.5);
+            knots.extend(near.iter().rev().map(|x| 1.0 - x));
+            knots.extend([1.0; 4]);
+            knots
+        };
+        let smooth = crate::fit::sections(&how(false), knots(), &mut section).ok();
+        let made = match smooth.filter(|made| made.within()) {
+            Some(made) => made,
+            None => crate::fit::sections(&how(true), knots(), &mut section).ok()?,
+        };
         if !made.within() {
             return None;
         }
+        // Laid out evenly along its length, if it can be had so: a
+        // later blend that rolls along it goes by its parameter. (Where
+        // along it each share of its length is, from a few places along
+        // it; in between, smoothly.)
+        let made = {
+            const PLACES: usize = 256;
+            let place = |x: f64| -> Point3 {
+                let n = made.knots.len() - 4;
+                let (first, values) = crate::fit::basis(3, &made.knots, x.clamp(0.0, 1.0));
+                let mut p = [0.0; 4];
+                for (value, section) in values.iter().zip(&made.control[first.min(n - 1)..]) {
+                    for (sum, c) in p.iter_mut().zip(section[0]) {
+                        *sum += value * c;
+                    }
+                }
+                crate::fit::point(&p)
+            };
+            let mut gone = vec![0.0; PLACES + 1];
+            for i in 1..=PLACES {
+                let (a, b) = (
+                    place((i - 1) as f64 / PLACES as f64),
+                    place(i as f64 / PLACES as f64),
+                );
+                gone[i] = gone[i - 1] + a.distance(b);
+            }
+            let long = gone[PLACES];
+            let even = gone.windows(2).all(|w| w[1] > w[0]);
+            let evenly = even.then(|| {
+                // (x as the length goes: through those places, never
+                // turning back.)
+                let s: Vec<f64> = gone.iter().map(|g| g / long).collect();
+                let x = |i: usize| i as f64 / PLACES as f64;
+                let rise: Vec<f64> = (0..PLACES)
+                    .map(|i| (x(i + 1) - x(i)) / (s[i + 1] - s[i]))
+                    .collect();
+                let mut slope = vec![0.0; PLACES + 1];
+                slope[0] = rise[0];
+                slope[PLACES] = rise[PLACES - 1];
+                for i in 1..PLACES {
+                    slope[i] = 2.0 * rise[i - 1] * rise[i] / (rise[i - 1] + rise[i]);
+                }
+                move |at: f64| -> f64 {
+                    let i = s.partition_point(|v| *v <= at).clamp(1, PLACES) - 1;
+                    let h = s[i + 1] - s[i];
+                    let t = ((at - s[i]) / h).clamp(0.0, 1.0);
+                    let (t2, t3) = (t * t, t * t * t);
+                    (2.0 * t3 - 3.0 * t2 + 1.0) * x(i)
+                        + (t3 - 2.0 * t2 + t) * h * slope[i]
+                        + (-2.0 * t3 + 3.0 * t2) * x(i + 1)
+                        + (t3 - t2) * h * slope[i + 1]
+                }
+            });
+            match evenly {
+                Some(along) => {
+                    let mut by_length = |at: f64| section(along(at).clamp(0.0, 1.0));
+                    let again = crate::fit::sections(&how(false), knots(), &mut by_length).ok();
+                    again.filter(|again| again.within()).unwrap_or(made)
+                }
+                None => made,
+            }
+        };
         let at = [self.at(shares.0)?.0, self.at(shares.1)?.0];
         let plane = |k: usize| -> Option<Curve2> {
             let points = made.control.iter().map(|c| Point2::new(c[k][0], c[k][1]));
@@ -396,6 +474,175 @@ fn turned(pcurve: &Curve2, range: (f64, f64)) -> Option<Curve2> {
         weights,
     )
     .ok()
+}
+
+/// `surface` — flat, laid out as a parallelogram over its (u, v) —
+/// laid out `by` farther on every side, every point of it at the (u, v)
+/// it was at: what a face's surface has to be for the face to come to
+/// lie where it did not reach, beside where it is. `None` if it is not
+/// laid out so.
+fn widened(surface: &NurbsSurface, by: f64) -> Option<NurbsSurface> {
+    if surface.degrees() != (1, 1) || surface.counts() != (2, 2) {
+        return None;
+    }
+    if surface.weights().iter().any(|w| (*w - 1.0).abs() > 1e-12) {
+        return None;
+    }
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let origin = surface.point_at(u0, v0);
+    let (along, across) = (
+        (surface.point_at(u1, v0) - origin) / (u1 - u0),
+        (surface.point_at(u0, v1) - origin) / (v1 - v0),
+    );
+    let place = |u: f64, v: f64| origin + along * (u - u0) + across * (v - v0);
+    let size = place(u1, v1).distance(origin);
+    if place(u1, v1).distance(surface.point_at(u1, v1)) > size * 1e-12 {
+        return None;
+    }
+    let (more_u, more_v) = (by / along.length(), by / across.length());
+    if !more_u.is_finite() || !more_v.is_finite() {
+        return None;
+    }
+    let (lo, hi) = (
+        Point2::new(u0 - more_u, v0 - more_v),
+        Point2::new(u1 + more_u, v1 + more_v),
+    );
+    NurbsSurface::new(
+        1,
+        1,
+        vec![lo.x, lo.x, hi.x, hi.x],
+        vec![lo.y, lo.y, hi.y, hi.y],
+        2,
+        2,
+        vec![
+            place(lo.x, lo.y),
+            place(lo.x, hi.y),
+            place(hi.x, lo.y),
+            place(hi.x, hi.y),
+        ],
+        None,
+    )
+    .ok()
+}
+
+/// The straight line `curve` is, laid out over `range` too — every
+/// point of it at the parameter it was at; `None` if it is not a
+/// straight line laid out evenly.
+fn longer3(curve: &Curve3, range: (f64, f64)) -> Option<Curve3> {
+    let &[a, b] = curve.control_points() else {
+        return None;
+    };
+    if curve.degree() != 1 || curve.is_rational() {
+        return None;
+    }
+    let (t0, t1) = curve.domain();
+    let at = |t: f64| a + (b - a) * ((t - t0) / (t1 - t0));
+    let (lo, hi) = (range.0.min(t0), range.1.max(t1));
+    Curve3::new(1, vec![lo, lo, hi, hi], vec![at(lo), at(hi)], None).ok()
+}
+
+/// [`longer3`], of a line in a face's (u, v).
+fn longer2(curve: &Curve2, range: (f64, f64)) -> Option<Curve2> {
+    let &[a, b] = curve.control_points() else {
+        return None;
+    };
+    if curve.degree() != 1 || curve.is_rational() {
+        return None;
+    }
+    let (t0, t1) = curve.domain();
+    let at = |t: f64| a + (b - a) * ((t - t0) / (t1 - t0));
+    let (lo, hi) = (range.0.min(t0), range.1.max(t1));
+    Curve2::new(1, vec![lo, lo, hi, hi], vec![at(lo), at(hi)], None).ok()
+}
+
+/// Where the surfaces `flat` (a flat one) and `other` meet, from the
+/// point `from` of both to the point `to` of both: the curve over 0 to
+/// 1, its line in each one's (u, v), and how far the three stray from
+/// each other. Looked for square to the straight line between the two
+/// points, in the flat surface; fitted to within `within`. (`seed` is
+/// where `from` is in the other's (u, v): of a surface that closes on
+/// itself, the curve is told where that is, not a turn away from it.)
+fn between_two(
+    flat: &NurbsSurface,
+    other: &NurbsSurface,
+    (from, to): (Point3, Point3),
+    seed: Point2,
+    within: f64,
+) -> Option<(Curve3, Curve2, Curve2, f64)> {
+    use workpiece_boolean::geometry::foot;
+    let middle = |s: &NurbsSurface| {
+        let ((u0, u1), (v0, v1)) = s.domain();
+        Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0)
+    };
+    let (in_flat, _) = foot(flat, from, middle(flat));
+    let way = to - from;
+    let across = flat.normal_at(in_flat).cross(way).try_normalize()?;
+    let guess = std::cell::Cell::new(seed);
+    let at = |share: f64| -> Option<(Point3, Point2, Point2)> {
+        let base = from + way * share;
+        let above = |by: f64| {
+            let x = base + across * by;
+            let (uv, _) = foot(other, x, guess.get());
+            guess.set(uv);
+            (
+                (x - other.point_at(uv.x, uv.y)).dot(other.normal_at(uv)),
+                uv,
+                x,
+            )
+        };
+        let (mut a, mut b) = (0.0, way.length() * 1e-3);
+        let (mut ha, ..) = above(a);
+        let (mut hb, mut uv, mut x) = above(b);
+        for _ in 0..48 {
+            if hb.abs() <= within * 0.05 {
+                break;
+            }
+            let slope = (hb - ha) / (b - a);
+            if !slope.is_finite() || slope == 0.0 {
+                return None;
+            }
+            let next = b - hb / slope;
+            (a, ha) = (b, hb);
+            b = next;
+            (hb, uv, x) = above(b);
+        }
+        (hb.abs() <= within).then(|| (x, foot(flat, x, in_flat).0, uv))
+    };
+    let lay = |q: Point2| [q.x, q.y, 0.0, 1.0];
+    let mut section = |share: f64| -> anyhow::Result<Vec<crate::fit::H>> {
+        let (x, a, b) = at(share).ok_or_else(|| anyhow::anyhow!("the two do not meet there"))?;
+        Ok(vec![[x.x, x.y, x.z, 1.0], lay(a), lay(b)])
+    };
+    let apart = |_: f64, truth: &[crate::fit::H], fitted: &[crate::fit::H]| {
+        let p = crate::fit::point(&fitted[0]);
+        let (a, b) = (fitted[1], fitted[2]);
+        p.distance(crate::fit::point(&truth[0]))
+            .max(flat.point_at(a[0], a[1]).distance(p))
+            .max(other.point_at(b[0], b[1]).distance(p))
+    };
+    let how = crate::fit::How {
+        degree: 3,
+        range: (0.0, 1.0),
+        looked: &[0.21, 0.5, 0.79],
+        apart: &apart,
+        within,
+        passes: 14,
+        most: 160,
+        kinks: true,
+        settles: false,
+    };
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let made = crate::fit::sections(&how, knots, &mut section).ok()?;
+    if !made.within() {
+        return None;
+    }
+    let plane = |k: usize| -> Option<Curve2> {
+        let points = made.control.iter().map(|c| Point2::new(c[k][0], c[k][1]));
+        Curve2::new(3, made.knots.clone(), points.collect(), None).ok()
+    };
+    let points = made.control.iter().map(|c| crate::fit::point(&c[0]));
+    let curve = Curve3::new(3, made.knots.clone(), points.collect(), None).ok()?;
+    Some((curve, plane(1)?, plane(2)?, made.off))
 }
 
 /// Brings the vertex `vertex` onto the border of `face`, where it lies
@@ -2306,21 +2553,20 @@ fn blended_as(
                             || theirs.contains(&on[j])
                             || theirs_on.contains(&on[j])
                         {
-                            // (But for a seam of that face that ends at
-                            // the vertex between the two: the rails meet
-                            // on it, and it ends there — else it would
-                            // be left out of the face's border with what
-                            // is between the two rails.)
+                            // (But for an edge of that face that ends at
+                            // the vertex between the two — a seam of it:
+                            // the rails meet on it, and it ends there.)
                             let seamed = (0..solid.edges.len()).any(|e| {
                                 work.edges[e].ends.contains(&v)
                                     && beside(&work, e) == [on[j], on[j]]
                             });
-                            if seamed {
-                                let there = lands(&mut work, on[j], corners[end][j], tol * 16.0)?;
-                                if there != corners[end][j] {
-                                    dead_vertices.push(corners[end][j]);
-                                    corners[end][j] = there;
-                                }
+                            if seamed
+                                && let Some(there) =
+                                    lands(&mut work, on[j], corners[end][j], tol * 16.0)
+                                && there != corners[end][j]
+                            {
+                                dead_vertices.push(corners[end][j]);
+                                corners[end][j] = there;
                             }
                             continue;
                         }
@@ -2388,15 +2634,38 @@ fn blended_as(
                                 rails[0].2.1.min(rails[1].2.1),
                             );
                             let end_at = if end == 0 { t0 } else { t1 };
-                            let found = Meets::new(
-                                &blend.surface,
-                                &uv,
-                                span,
-                                &work.faces[c].surface,
-                                (end_at, corner),
-                                tol * 4.0,
-                            )
-                            .curve((0.0, 1.0))?;
+                            let meet = |surface: &NurbsSurface| {
+                                Meets::new(
+                                    &blend.surface,
+                                    &uv,
+                                    span,
+                                    surface,
+                                    (end_at, corner),
+                                    tol * 4.0,
+                                )
+                                .curve((0.0, 1.0))
+                            };
+                            let found = match meet(&work.faces[c].surface.clone()) {
+                                Some(found) => found,
+                                // (A blend of an inside edge ends beside
+                                // the face, where the face is to come: a
+                                // flat face's surface is laid out that
+                                // far, where it does not reach — as far
+                                // as the blend reaches from its edge, and
+                                // as much again.)
+                                None if !rolled.convex => {
+                                    let reach = station
+                                        .rails
+                                        .iter()
+                                        .map(|rail| rail.distance(station.at))
+                                        .fold(0.0, f64::max);
+                                    let wider = widened(&work.faces[c].surface, reach * 4.0)?;
+                                    let found = meet(&wider)?;
+                                    work.faces[c].surface = Arc::new(wider);
+                                    found
+                                }
+                                None => return None,
+                            };
                             for j in 0..2 {
                                 ts[end][j] = found.at[j];
                                 let vertex = &mut work.vertices[corners[end][j]];
@@ -2408,12 +2677,117 @@ fn blended_as(
                         }
                     };
                     let held = tol.max(strays * 4.0) * 16.0;
-                    for corner in &mut corners[end] {
-                        let there = lands(&mut work, c, *corner, held)?;
-                        if there != *corner {
-                            dead_vertices.push(*corner);
-                            *corner = there;
+                    // (The edges laid where a face beside the end grows.)
+                    let mut grown: Vec<usize> = Vec::new();
+                    for j in 0..2 {
+                        if let Some(there) = lands(&mut work, c, corners[end][j], held) {
+                            if there != corners[end][j] {
+                                dead_vertices.push(corners[end][j]);
+                                corners[end][j] = there;
+                            }
+                            continue;
                         }
+                        // On no edge of the face's border: a blend of an
+                        // inside edge leaves the face its rail is in
+                        // larger at the end, past the vertex — there that
+                        // face and the one the blend ends on meet farther
+                        // on than they did, as far as the rail's end.
+                        let own = rolled.faces[j];
+                        if rolled.convex
+                            || on[j] != own
+                            || Flat::of(&work.faces[c].surface, tol).is_none()
+                        {
+                            return None;
+                        }
+                        let mut shared = (0..solid.edges.len()).filter(|&e| {
+                            let faces = beside(&work, e);
+                            !blended.contains(&e)
+                                && work.edges[e].ends.contains(&v)
+                                && faces.contains(&c)
+                                && faces.contains(&own)
+                        });
+                        let (Some(shared), None) = (shared.next(), shared.next()) else {
+                            return None;
+                        };
+                        // (The edge between the two that went on from
+                        // the vertex goes on from the rail's end instead,
+                        // all of it laid anew: one edge, as it was.)
+                        let it = work.edges[shared].clone();
+                        let starts = it.ends[0] == v;
+                        // (A straight one, in flat faces: itself, that
+                        // much longer.)
+                        let straight = (|| {
+                            let &[a, b] = it.curve.control_points() else {
+                                return None;
+                            };
+                            let (t0, t1) = it.curve.domain();
+                            let reached = work.vertices[corners[end][j]].point;
+                            let way = b - a;
+                            let at = t0 + (reached - a).dot(way) / way.length_squared() * (t1 - t0);
+                            let range = if starts {
+                                (at, it.range.1)
+                            } else {
+                                (it.range.0, at)
+                            };
+                            let curve = longer3(&it.curve, range)?;
+                            if curve.point_at(at).distance(reached) > held {
+                                return None;
+                            }
+                            let mut lines = Vec::new();
+                            for face in [c, own] {
+                                let (l, s) = step_of(&work, face, shared)?;
+                                let line = longer2(&work.faces[face].loops[l][s].pcurve, range)?;
+                                let uv = line.point_at(at);
+                                let there = work.faces[face].surface.point_at(uv.x, uv.y);
+                                if there.distance(reached) > held {
+                                    return None;
+                                }
+                                lines.push((face, l, s, line));
+                            }
+                            Some((curve, range, lines))
+                        })();
+                        if let Some((curve, range, lines)) = straight {
+                            // (From 0 to 1 over its length, as a line is
+                            // laid out anew.)
+                            let unit = vec![0.0, 0.0, 1.0, 1.0];
+                            let ends = vec![curve.point_at(range.0), curve.point_at(range.1)];
+                            let longer = &mut work.edges[shared];
+                            longer.curve = Arc::new(Curve3::new(1, unit.clone(), ends, None).ok()?);
+                            longer.range = (0.0, 1.0);
+                            longer.ends[usize::from(!starts)] = corners[end][j];
+                            for (face, l, s, line) in lines {
+                                let ends = vec![line.point_at(range.0), line.point_at(range.1)];
+                                let line = Curve2::new(1, unit.clone(), ends, None).ok()?;
+                                work.faces[face].loops[l][s].pcurve = Arc::new(line);
+                            }
+                            grown.push(shared);
+                            continue;
+                        }
+                        let (l, s) = step_of(&work, own, shared)?;
+                        let lay = &work.faces[own].loops[l][s].pcurve;
+                        let reached = work.vertices[corners[end][j]].point;
+                        let (ends, seed) = if starts {
+                            ((reached, it.point(it.range.1)), station.uv()[j])
+                        } else {
+                            ((it.point(it.range.0), reached), lay.point_at(it.range.0))
+                        };
+                        let (curve, in_end, in_own, off) = between_two(
+                            &work.faces[c].surface.clone(),
+                            &work.faces[own].surface.clone(),
+                            ends,
+                            seed,
+                            tol * 4.0,
+                        )?;
+                        let longer = &mut work.edges[shared];
+                        longer.curve = Arc::new(curve);
+                        longer.range = (0.0, 1.0);
+                        longer.ends[usize::from(!starts)] = corners[end][j];
+                        longer.tolerance = longer.tolerance.max(held.max(off * 1.5));
+                        for (face, pcurve) in [(c, in_end), (own, in_own)] {
+                            let (l, s) = step_of(&work, face, shared)?;
+                            work.faces[face].loops[l][s].pcurve = Arc::new(pcurve);
+                        }
+                        grown.push(shared);
                     }
                     work.edges.push(Edge {
                         curve: Arc::new(section),
@@ -2424,11 +2798,17 @@ fn blended_as(
                         also: Vec::new(),
                     });
                     sections[end] = work.edges.len() - 1;
+                    // (The stretch with the vertex — but not the one with
+                    // an edge that was laid on past it just now.)
                     chord(&mut work, c, sections[end], pcurve, &|work, steps| {
-                        Some(steps.iter().any(|step| {
-                            let (a, b) = work.ends(step);
-                            a == v || b == v
-                        }))
+                        let new = |step: &&Use| matches!(step.walk, Walk::Edge { edge, .. } if grown.contains(&edge));
+                        Some(
+                            !steps.iter().any(|step| new(step))
+                                && steps.iter().any(|step| {
+                                    let (a, b) = work.ends(step);
+                                    a == v || b == v
+                                }),
+                        )
                     })?;
                     touched.push(c);
                     parted[end] = true;
