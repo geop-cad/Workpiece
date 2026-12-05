@@ -407,8 +407,9 @@ fn lands(work: &mut Solid, face: usize, vertex: usize, held: f64) -> Option<usiz
     let point = work.vertices[vertex].point;
     let mut hits: Vec<(usize, f64)> = Vec::new();
     for step in work.faces[face].loops.iter().flatten() {
+        // (Not where the face comes to a point.)
         let Walk::Edge { edge: e, .. } = step.walk else {
-            return None;
+            continue;
         };
         let it = &work.edges[e];
         if it.ends.contains(&vertex) {
@@ -417,6 +418,9 @@ fn lands(work: &mut Solid, face: usize, vertex: usize, held: f64) -> Option<usiz
         let at = workpiece_boolean::geometry::on_curve(&it.curve, it.range, point, held);
         hits.extend(at.into_iter().map(|at| (e, at)));
     }
+    // (An edge the border walks both ways — a seam — is one edge.)
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    hits.dedup_by(|a, b| a.0 == b.0);
     let near = |v: usize| work.vertices[v].point.distance(point) <= held;
     let at_vertex = hits
         .iter()
@@ -2302,6 +2306,22 @@ fn blended_as(
                             || theirs.contains(&on[j])
                             || theirs_on.contains(&on[j])
                         {
+                            // (But for a seam of that face that ends at
+                            // the vertex between the two: the rails meet
+                            // on it, and it ends there — else it would
+                            // be left out of the face's border with what
+                            // is between the two rails.)
+                            let seamed = (0..solid.edges.len()).any(|e| {
+                                work.edges[e].ends.contains(&v)
+                                    && beside(&work, e) == [on[j], on[j]]
+                            });
+                            if seamed {
+                                let there = lands(&mut work, on[j], corners[end][j], tol * 16.0)?;
+                                if there != corners[end][j] {
+                                    dead_vertices.push(corners[end][j]);
+                                    corners[end][j] = there;
+                                }
+                            }
                             continue;
                         }
                         // (Wherever on that face's border the rail
