@@ -1188,6 +1188,252 @@ fn patch_at(
     })
 }
 
+/// The ball that closes the corner at vertex `v` of `solid` between the
+/// three rounds of `found` that end there — outside edges, rounded by
+/// one radius, straight or not: the ball of that radius that touches
+/// the corner's three faces. Its centre and radius, and for each of
+/// the three (as it is numbered in `found`) where along its edge its
+/// own ball is that ball: where it ends. `None` where there is no such
+/// corner or no such ball.
+#[allow(clippy::type_complexity)]
+fn corner_ball(
+    solid: &Solid,
+    v: usize,
+    found: &[(usize, Rolled)],
+    shape: &crate::blend::Shape,
+    size: f64,
+) -> Option<(Point3, f64, Vec<(usize, f64)>)> {
+    let crate::blend::Shape::Fillet {
+        by: crate::blend::By::Radius,
+        size: radius,
+        until: None,
+        section: crate::blend::Section::Circular,
+        second: None,
+        ..
+    } = *shape
+    else {
+        return None;
+    };
+    let here: Vec<usize> = (0..found.len())
+        .filter(|k| found[*k].1.vertices.contains(&v))
+        .collect();
+    let mut faces: Vec<usize> = here.iter().flat_map(|k| found[*k].1.faces).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    if here.len() != 3 || faces.len() != 3 || here.iter().any(|k| !found[*k].1.convex) {
+        return None;
+    }
+    let end = |k: usize| usize::from(found[k].1.vertices[0] != v);
+    // The centre: a radius inside each of the three faces, from the
+    // rounds' own balls where they end.
+    let mut centre = Point3::ZERO;
+    for &k in &here {
+        centre += found[k].1.end(end(k)).ok()?.centre? / 3.0;
+    }
+    let mut settled = false;
+    for _ in 0..40 {
+        let mut rows = [Point3::ZERO; 3];
+        let mut miss = [0.0; 3];
+        for (i, &f) in faces.iter().enumerate() {
+            let (foot, n) = crate::roll::face_foot(solid, f, centre);
+            rows[i] = n;
+            miss[i] = (centre - foot).dot(n) + radius;
+        }
+        if miss.iter().all(|m| m.abs() <= 1e-12 * size) {
+            settled = true;
+            break;
+        }
+        let det = rows[0].dot(rows[1].cross(rows[2]));
+        if det.abs() < 1e-9 {
+            return None;
+        }
+        centre += (rows[1].cross(rows[2]) * -miss[0]
+            + rows[2].cross(rows[0]) * -miss[1]
+            + rows[0].cross(rows[1]) * -miss[2])
+            / det;
+    }
+    if !settled {
+        return None;
+    }
+    // Where each round's ball is that ball.
+    let mut ends = Vec::new();
+    for &k in &here {
+        let rolled = &found[k].1;
+        let (a, b) = rolled.range;
+        let way = rolled.away(end(k));
+        let off = |t: f64| -> Option<f64> {
+            Some((rolled.station(t, None).ok()?.centre? - centre).dot(way))
+        };
+        let step = (b - a) * 1e-3;
+        let mut t0 = if end(k) == 0 { a } else { b };
+        let mut t1 = if end(k) == 0 { a + step } else { b - step };
+        let (mut f0, mut f1) = (off(t0)?, off(t1)?);
+        for _ in 0..40 {
+            if f1.abs() <= 1e-12 * size || f1 == f0 {
+                break;
+            }
+            let next = (t1 - f1 * (t1 - t0) / (f1 - f0)).clamp(a, b);
+            (t0, f0) = (t1, f1);
+            t1 = next;
+            f1 = off(t1)?;
+        }
+        let there = rolled.station(t1, None).ok()?.centre?;
+        if there.distance(centre) > 1e-7 * size || (t1 - a).min(b - t1) <= (b - a) * 1e-6 {
+            return None;
+        }
+        ends.push((k, t1));
+    }
+    Some((centre, radius, ends))
+}
+
+/// Lays the ball of [`corner_ball`] at vertex `v` into `work`: the piece
+/// of it between the three places it touches the corner's faces — its
+/// three sides the sections the three rounds end in.
+#[allow(clippy::too_many_arguments)]
+fn ball_at(
+    work: &mut Solid,
+    id: &str,
+    v: usize,
+    found: &[(usize, Rolled)],
+    (centre, radius): (Point3, f64),
+    ends: &[(usize, f64)],
+    tol: f64,
+) -> Option<Patch> {
+    use workpiece_boolean::geometry::foot;
+    let mut feet: Vec<(Point3, usize)> = Vec::new();
+    let mut sides: Vec<(usize, [usize; 2])> = Vec::new();
+    for &(k, t) in ends {
+        let rolled = &found[k].1;
+        let station = rolled.station(t, None).ok()?;
+        let (degree, knots, points) = rolled.section(&station).ok()?;
+        let section = Curve3::new(
+            degree,
+            knots,
+            points
+                .iter()
+                .map(|h| Point3::new(h[0], h[1], h[2]))
+                .collect(),
+            Some(points.iter().map(|h| h[3]).collect()),
+        )
+        .ok()?;
+        let mut at = [0usize; 2];
+        for (j, rail) in station.rails.into_iter().enumerate() {
+            at[j] = match feet.iter().find(|f| f.0.distance(rail) <= tol * 16.0) {
+                Some(f) => f.1,
+                None => {
+                    work.vertices.push(Vertex {
+                        point: rail,
+                        tolerance: tol * 4.0,
+                        name: None,
+                    });
+                    feet.push((rail, work.vertices.len() - 1));
+                    work.vertices.len() - 1
+                }
+            };
+        }
+        work.edges.push(Edge {
+            curve: Arc::new(section),
+            range: (0.0, 1.0),
+            ends: at,
+            tolerance: tol,
+            name: None,
+            also: Vec::new(),
+        });
+        sides.push((work.edges.len() - 1, at));
+    }
+    if feet.len() != 3 || sides.len() != 3 {
+        return None;
+    }
+    // The ball's surface, turned so that the piece is away from where
+    // it closes on itself and from the points it comes to.
+    let whole = crate::blend::ball("ball", centre, radius).ok()?;
+    let [round] = &whole.faces[..] else {
+        return None;
+    };
+    let ((u0, u1), (v0, v1)) = round.surface.domain();
+    let out = |u: f64, v: f64| (round.surface.point_at(u, v) - centre) / radius;
+    let (pole, seam) = if out(u0, v0).distance(out(u1, v0)) <= 1e-9 {
+        (out(u0, v0), out(u0, (v0 + v1) / 2.0))
+    } else if out(u0, v0).distance(out(u0, v1)) <= 1e-9 {
+        (out(u0, v0), out((u0 + u1) / 2.0, v0))
+    } else {
+        return None;
+    };
+    let middle = feet.iter().map(|f| f.0).sum::<Point3>() / 3.0;
+    let towards = (middle - centre).try_normalize()?;
+    let axis = towards.any_orthonormal_vector();
+    let third = pole.cross(seam);
+    let turn = move |p: Point3| {
+        let d = p - centre;
+        centre + axis * d.dot(pole) - towards * d.dot(seam) - axis.cross(towards) * d.dot(third)
+    };
+    let turned = whole.moved(&turn).ok()?;
+    let surface = turned.faces[0].surface.clone();
+    let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let mut lines = Vec::new();
+    for &(edge, _) in &sides {
+        let it = &work.edges[edge];
+        let (seed, _) = foot(&surface, it.point(0.5), guess);
+        let (line, strays) =
+            workpiece_boolean::geometry::pcurve(&surface, &it.curve, (0.0, 1.0), (0.5, seed), tol)?;
+        if strays > tol * 16.0 {
+            return None;
+        }
+        lines.push(Arc::new(line));
+    }
+    // Around it: each side going on from the one before; with the
+    // surface's normal up, the piece on the left.
+    let mut around: Vec<(usize, bool)> = vec![(0, false)];
+    let mut at = sides[0].1[1];
+    while around.len() < 3 {
+        let next =
+            (0..3).find(|i| !around.iter().any(|a| a.0 == *i) && sides[*i].1.contains(&at))?;
+        let back = sides[next].1[0] != at;
+        at = sides[next].1[usize::from(!back)];
+        around.push((next, back));
+    }
+    if at != sides[0].1[0] {
+        return None;
+    }
+    let start = |&(i, back): &(usize, bool)| lines[i].point_at(if back { 1.0 } else { 0.0 });
+    let (a, b, c) = (start(&around[0]), start(&around[1]), start(&around[2]));
+    if (b - a).perp_dot(c - a) < 0.0 {
+        around.reverse();
+        for step in &mut around {
+            step.1 = !step.1;
+        }
+    }
+    let walk = around
+        .iter()
+        .map(|&(i, back)| Use {
+            walk: Walk::Edge {
+                edge: sides[i].0,
+                reversed: back,
+            },
+            pcurve: lines[i].clone(),
+        })
+        .collect();
+    let (uv, _) = foot(&surface, centre + towards * radius, guess);
+    let facing = surface.normal_at(uv).dot(towards);
+    if facing == 0.0 {
+        return None;
+    }
+    work.faces.push(Face {
+        surface,
+        outward: facing > 0.0,
+        loops: vec![walk],
+        tolerance: tol,
+        name: Some(format!("{id}/v{v}/ball/side/e0")),
+        also: Vec::new(),
+        smooth: Vec::new(),
+    });
+    Some(Patch {
+        radius,
+        feet,
+        sides,
+    })
+}
+
 /// Lays the face a ball leaves as it turns about the end of the edge at
 /// vertex `v` of `solid` that is not rounded, between the two rounds of
 /// `found` that end there ([`crate::blend::turned`]), into `work`: the
@@ -1468,6 +1714,12 @@ fn blended_as(
     // their rails.
     let mut kinds: std::collections::BTreeMap<usize, Corner> = std::collections::BTreeMap::new();
     let mut turn_corners: Vec<usize> = Vec::new();
+    // (Corners a ball closes that is not an eighth of one: the ball,
+    // and where along its edge each round there ends at it.)
+    type Ball = (Point3, f64, Vec<(usize, f64)>);
+    let mut balls: std::collections::BTreeMap<usize, Ball> = std::collections::BTreeMap::new();
+    let mut ball_ends: std::collections::BTreeMap<(usize, usize), f64> =
+        std::collections::BTreeMap::new();
     for (_, a) in found {
         for v in a.vertices {
             if kinds.contains_key(&v) {
@@ -1514,7 +1766,21 @@ fn blended_as(
             let kind = match crate::blend::patched(solid, v, found, shape, size) {
                 _ if !corners => Corner::Mitre,
                 Ok(Some(patch)) => Corner::Patch(patch.radius),
-                Ok(None) => Corner::Flat,
+                // (Three outside rounds no patch of an eighth of a ball
+                // closes — not square to each other, or not all along
+                // straight edges: the ball that touches the three faces
+                // there, if there is one; each round ends where its own
+                // ball is that one.)
+                Ok(None) => match corner_ball(solid, v, found, shape, size) {
+                    Some((centre, radius, ends)) => {
+                        for &(k, t) in &ends {
+                            ball_ends.insert((v, k), t);
+                        }
+                        balls.insert(v, (centre, radius, ends));
+                        Corner::Patch(radius)
+                    }
+                    None => Corner::Flat,
+                },
                 Err(_) => return None,
             };
             kinds.insert(v, kind);
@@ -1602,6 +1868,9 @@ fn blended_as(
         let rolled = &found[k].1;
         let name = format!("{id}/e{k}");
         let at_end = |end: usize| match kind(rolled.vertices[end]) {
+            Corner::Patch(_) if ball_ends.contains_key(&(rolled.vertices[end], k)) => {
+                ball_ends[&(rolled.vertices[end], k)]
+            }
             Corner::Patch(radius) => rolled.inset(end, radius),
             _ if end == 0 => rolled.range.0,
             _ => rolled.range.1,
@@ -1729,7 +1998,9 @@ fn blended_as(
                 Corner::Flat | Corner::Mitre | Corner::Kink => return None,
                 Corner::Patch(_) => {
                     if let std::collections::btree_map::Entry::Vacant(entry) = patches.entry(v) {
-                        let patch = if turn_corners.contains(&v) {
+                        let patch = if let Some((centre, radius, ends)) = balls.get(&v) {
+                            ball_at(&mut work, id, v, found, (*centre, *radius), ends, tol)?
+                        } else if turn_corners.contains(&v) {
                             turn_at(solid, &mut work, id, v, found, (margin, size), tol)?
                         } else {
                             patch_at(solid, &mut work, id, v, found, shape, size, tol)?
@@ -1742,6 +2013,9 @@ fn blended_as(
             }
         }
         let at_end = |end: usize| match patches.get(&rolled.vertices[end]) {
+            Some(_) if ball_ends.contains_key(&(rolled.vertices[end], k)) => {
+                ball_ends[&(rolled.vertices[end], k)]
+            }
             Some(patch) if cornered[end] => rolled.inset(end, patch.radius),
             _ if end == 0 => rolled.range.0,
             _ => rolled.range.1,
