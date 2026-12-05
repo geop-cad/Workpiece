@@ -1258,90 +1258,98 @@ fn corner_ball(
     // Where each round's ball is that ball.
     let mut ends = Vec::new();
     for &k in &here {
-        let rolled = &found[k].1;
-        let (a, b) = rolled.range;
-        let way = rolled.away(end(k));
-        let off = |t: f64| -> Option<f64> {
-            Some((rolled.station(t, None).ok()?.centre? - centre).dot(way))
-        };
-        let step = (b - a) * 1e-3;
-        let mut t0 = if end(k) == 0 { a } else { b };
-        let mut t1 = if end(k) == 0 { a + step } else { b - step };
-        let (mut f0, mut f1) = (off(t0)?, off(t1)?);
-        for _ in 0..40 {
-            if f1.abs() <= 1e-12 * size || f1 == f0 {
-                break;
-            }
-            let next = (t1 - f1 * (t1 - t0) / (f1 - f0)).clamp(a, b);
-            (t0, f0) = (t1, f1);
-            t1 = next;
-            f1 = off(t1)?;
-        }
-        let there = rolled.station(t1, None).ok()?.centre?;
-        if there.distance(centre) > 1e-7 * size || (t1 - a).min(b - t1) <= (b - a) * 1e-6 {
-            return None;
-        }
-        ends.push((k, t1));
+        ends.push((k, ends_at(&found[k].1, end(k), centre, size)?));
     }
     Some((centre, radius, ends))
 }
 
-/// Lays the ball of [`corner_ball`] at vertex `v` into `work`: the piece
-/// of it between the three places it touches the corner's faces — its
-/// three sides the sections the three rounds end in.
-#[allow(clippy::too_many_arguments)]
-fn ball_at(
-    work: &mut Solid,
-    id: &str,
-    v: usize,
-    found: &[(usize, Rolled)],
-    (centre, radius): (Point3, f64),
-    ends: &[(usize, f64)],
-    tol: f64,
-) -> Option<Patch> {
-    use workpiece_boolean::geometry::foot;
-    let mut feet: Vec<(Point3, usize)> = Vec::new();
-    let mut sides: Vec<(usize, [usize; 2])> = Vec::new();
-    for &(k, t) in ends {
-        let rolled = &found[k].1;
-        let station = rolled.station(t, None).ok()?;
-        let (degree, knots, points) = rolled.section(&station).ok()?;
-        let section = Curve3::new(
-            degree,
-            knots,
-            points
-                .iter()
-                .map(|h| Point3::new(h[0], h[1], h[2]))
-                .collect(),
-            Some(points.iter().map(|h| h[3]).collect()),
-        )
-        .ok()?;
-        let mut at = [0usize; 2];
-        for (j, rail) in station.rails.into_iter().enumerate() {
-            at[j] = match feet.iter().find(|f| f.0.distance(rail) <= tol * 16.0) {
-                Some(f) => f.1,
-                None => {
-                    work.vertices.push(Vertex {
-                        point: rail,
-                        tolerance: tol * 4.0,
-                        name: None,
-                    });
-                    feet.push((rail, work.vertices.len() - 1));
-                    work.vertices.len() - 1
-                }
-            };
+/// Where along its edge the round `rolled`'s own ball is the ball
+/// around `centre`, looked for from its end `end`.
+fn ends_at(rolled: &Rolled, end: usize, centre: Point3, size: f64) -> Option<f64> {
+    let (a, b) = rolled.range;
+    let way = rolled.away(end);
+    let off =
+        |t: f64| -> Option<f64> { Some((rolled.station(t, None).ok()?.centre? - centre).dot(way)) };
+    let step = (b - a) * 1e-3;
+    let mut t0 = if end == 0 { a } else { b };
+    let mut t1 = if end == 0 { a + step } else { b - step };
+    let (mut f0, mut f1) = (off(t0)?, off(t1)?);
+    for _ in 0..40 {
+        if f1.abs() <= 1e-12 * size || f1 == f0 {
+            break;
         }
-        work.edges.push(Edge {
-            curve: Arc::new(section),
-            range: (0.0, 1.0),
-            ends: at,
-            tolerance: tol,
-            name: None,
-            also: Vec::new(),
-        });
-        sides.push((work.edges.len() - 1, at));
+        let next = (t1 - f1 * (t1 - t0) / (f1 - f0)).clamp(a, b);
+        (t0, f0) = (t1, f1);
+        t1 = next;
+        f1 = off(t1)?;
     }
-    if feet.len() != 3 || sides.len() != 3 {
+    let there = rolled.station(t1, None).ok()?.centre?;
+    if there.distance(centre) > 1e-7 * size || (t1 - a).min(b - t1) <= (b - a) * 1e-6 {
+        return None;
+    }
+    Some(t1)
+}
+
+/// The vertex of `work` at `p` among `feet`, made if it is not there.
+fn foot_at(work: &mut Solid, feet: &mut Vec<(Point3, usize)>, p: Point3, tol: f64) -> usize {
+    if let Some(f) = feet.iter().find(|f| f.0.distance(p) <= tol * 16.0) {
+        return f.1;
+    }
+    work.vertices.push(Vertex {
+        point: p,
+        tolerance: tol * 4.0,
+        name: None,
+    });
+    feet.push((p, work.vertices.len() - 1));
+    work.vertices.len() - 1
+}
+
+/// The section the round `rolled` ends in at `t` along its edge, as an
+/// edge of `work` between two of `feet`.
+fn round_side(
+    work: &mut Solid,
+    feet: &mut Vec<(Point3, usize)>,
+    rolled: &Rolled,
+    t: f64,
+    tol: f64,
+) -> Option<(usize, [usize; 2])> {
+    let station = rolled.station(t, None).ok()?;
+    let (degree, knots, points) = rolled.section(&station).ok()?;
+    let section = Curve3::new(
+        degree,
+        knots,
+        points
+            .iter()
+            .map(|h| Point3::new(h[0], h[1], h[2]))
+            .collect(),
+        Some(points.iter().map(|h| h[3]).collect()),
+    )
+    .ok()?;
+    let at = station.rails.map(|rail| foot_at(work, feet, rail, tol));
+    let range = section.domain();
+    work.edges.push(Edge {
+        curve: Arc::new(section),
+        range,
+        ends: at,
+        tolerance: tol,
+        name: None,
+        also: Vec::new(),
+    });
+    Some((work.edges.len() - 1, at))
+}
+
+/// Lays the piece of the ball of `radius` around `centre` between its
+/// three `sides` — edges of `work` on it, that go around — as a face
+/// of `work` named `name`.
+fn ball_face(
+    work: &mut Solid,
+    name: String,
+    (centre, radius): (Point3, f64),
+    sides: &[(usize, [usize; 2])],
+    tol: f64,
+) -> Option<()> {
+    use workpiece_boolean::geometry::foot;
+    if sides.len() != 3 {
         return None;
     }
     // The ball's surface, turned so that the piece is away from where
@@ -1359,7 +1367,11 @@ fn ball_at(
     } else {
         return None;
     };
-    let middle = feet.iter().map(|f| f.0).sum::<Point3>() / 3.0;
+    let middle = sides
+        .iter()
+        .map(|side| work.edges[side.0].point(0.5))
+        .sum::<Point3>()
+        / 3.0;
     let towards = (middle - centre).try_normalize()?;
     let axis = towards.any_orthonormal_vector();
     let third = pole.cross(seam);
@@ -1371,11 +1383,12 @@ fn ball_at(
     let surface = turned.faces[0].surface.clone();
     let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
     let mut lines = Vec::new();
-    for &(edge, _) in &sides {
+    for &(edge, _) in sides {
         let it = &work.edges[edge];
-        let (seed, _) = foot(&surface, it.point(0.5), guess);
+        let half = (it.range.0 + it.range.1) / 2.0;
+        let (seed, _) = foot(&surface, it.curve.point_at(half), guess);
         let (line, strays) =
-            workpiece_boolean::geometry::pcurve(&surface, &it.curve, (0.0, 1.0), (0.5, seed), tol)?;
+            workpiece_boolean::geometry::pcurve(&surface, &it.curve, it.range, (half, seed), tol)?;
         if strays > tol * 16.0 {
             return None;
         }
@@ -1395,7 +1408,10 @@ fn ball_at(
     if at != sides[0].1[0] {
         return None;
     }
-    let start = |&(i, back): &(usize, bool)| lines[i].point_at(if back { 1.0 } else { 0.0 });
+    let start = |&(i, back): &(usize, bool)| {
+        let range = work.edges[sides[i].0].range;
+        lines[i].point_at(if back { range.1 } else { range.0 })
+    };
     let (a, b, c) = (start(&around[0]), start(&around[1]), start(&around[2]));
     if (b - a).perp_dot(c - a) < 0.0 {
         around.reverse();
@@ -1423,15 +1439,323 @@ fn ball_at(
         outward: facing > 0.0,
         loops: vec![walk],
         tolerance: tol,
-        name: Some(format!("{id}/v{v}/ball/side/e0")),
+        name: Some(name),
         also: Vec::new(),
         smooth: Vec::new(),
     });
+    Some(())
+}
+
+/// Lays the ball of [`corner_ball`] at vertex `v` into `work`: the piece
+/// of it between the three places it touches the corner's faces — its
+/// three sides the sections the three rounds end in.
+fn ball_at(
+    work: &mut Solid,
+    id: &str,
+    v: usize,
+    found: &[(usize, Rolled)],
+    (centre, radius): (Point3, f64),
+    ends: &[(usize, f64)],
+    tol: f64,
+) -> Option<Patch> {
+    let mut feet: Vec<(Point3, usize)> = Vec::new();
+    let mut sides: Vec<(usize, [usize; 2])> = Vec::new();
+    for &(k, t) in ends {
+        sides.push(round_side(work, &mut feet, &found[k].1, t, tol)?);
+    }
+    if feet.len() != 3 {
+        return None;
+    }
+    let name = format!("{id}/v{v}/ball/side/e0");
+    ball_face(work, name, (centre, radius), &sides, tol)?;
     Some(Patch {
         radius,
         feet,
         sides,
     })
+}
+
+/// A corner where four or more flat faces meet, every edge between them
+/// rounded alike from outside, and no ball touches them all (a
+/// pyramid's apex over a rectangle): the faces each moved in by the
+/// radius meet in a ridge between points where three of them meet. A
+/// ball rolled along the ridge rounds it between the two faces it
+/// touches there, and at each of its ends the ball that also touches a
+/// third closes it; the rounds of the edges run into those.
+struct Ridge {
+    radius: f64,
+    /// The corner's faces, and each one's normal, outwards.
+    faces: Vec<(usize, Point3)>,
+    /// The balls at the ridge's ends: the centre of each, and the three
+    /// faces (as they are numbered in `faces`) it touches.
+    balls: Vec<(Point3, [usize; 3])>,
+    /// The rolls along the ridge: the two balls each is between, and
+    /// the two faces it touches.
+    rolls: Vec<([usize; 2], [usize; 2])>,
+    /// Each round here (as it is numbered in `found`): the ball it runs
+    /// into, and where along its edge it ends there.
+    ends: Vec<(usize, usize, f64)>,
+}
+
+/// The [`Ridge`] at vertex `v` of `solid`, if the corner is such a one.
+fn corner_ridge(
+    solid: &Solid,
+    v: usize,
+    found: &[(usize, Rolled)],
+    shape: &crate::blend::Shape,
+    size: f64,
+) -> Option<Ridge> {
+    let crate::blend::Shape::Fillet {
+        by: crate::blend::By::Radius,
+        size: radius,
+        until: None,
+        section: crate::blend::Section::Circular,
+        second: None,
+        ..
+    } = *shape
+    else {
+        return None;
+    };
+    let vertex = solid.vertices[v].point;
+    let here: Vec<usize> = (0..found.len())
+        .filter(|k| found[*k].1.vertices.contains(&v))
+        .collect();
+    let mut faces: Vec<usize> = here.iter().flat_map(|k| found[*k].1.faces).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    if faces.len() < 4 || faces.len() != here.len() || here.iter().any(|k| !found[*k].1.convex) {
+        return None;
+    }
+    let within = 1e-9 * size;
+    // Each face's plane, moved in by the radius.
+    let mut planes = Vec::new();
+    for &f in &faces {
+        let (_, n) = crate::roll::face_foot(solid, f, vertex);
+        let flat = solid.faces[f]
+            .surface
+            .control_points()
+            .iter()
+            .all(|c| (*c - vertex).dot(n).abs() <= within * 10.0);
+        if !flat || n == Point3::ZERO {
+            return None;
+        }
+        planes.push((n, n.dot(vertex) - radius));
+    }
+    let inside = |p: Point3| planes.iter().all(|(n, d)| n.dot(p) <= d + within);
+    let mut balls: Vec<(Point3, [usize; 3])> = Vec::new();
+    let count = planes.len();
+    for i in 0..count {
+        for j in i + 1..count {
+            for k in j + 1..count {
+                let (a, b, c) = (planes[i], planes[j], planes[k]);
+                let det = a.0.dot(b.0.cross(c.0));
+                if det.abs() < 1e-9 {
+                    continue;
+                }
+                let p = (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det;
+                if !inside(p) || p.distance(vertex) > radius * 20.0 {
+                    continue;
+                }
+                if balls.iter().any(|e| e.0.distance(p) <= within * 1e3) {
+                    return None;
+                }
+                balls.push((p, [i, j, k]));
+            }
+        }
+    }
+    if balls.len() < 2 {
+        return None;
+    }
+    let round_of = |i: usize, j: usize| {
+        here.iter().copied().find(|k| {
+            let of = found[*k].1.faces;
+            of.contains(&faces[i]) && of.contains(&faces[j])
+        })
+    };
+    let mut rolls = Vec::new();
+    let mut ends = Vec::new();
+    for a in 0..balls.len() {
+        let three = balls[a].1;
+        for (i, j) in [
+            (three[0], three[1]),
+            (three[1], three[2]),
+            (three[0], three[2]),
+        ] {
+            if let Some(k) = round_of(i, j) {
+                // (A round runs into one ball.)
+                if ends.iter().any(|e: &(usize, usize, f64)| e.0 == k) {
+                    return None;
+                }
+                let end = usize::from(found[k].1.vertices[0] != v);
+                ends.push((k, a, ends_at(&found[k].1, end, balls[a].0, size)?));
+                continue;
+            }
+            // A roll from here to the one other ball that touches the
+            // same two.
+            let mut others = (0..balls.len())
+                .filter(|b| *b != a && balls[*b].1.contains(&i) && balls[*b].1.contains(&j));
+            let (b, None) = (others.next()?, others.next()) else {
+                return None;
+            };
+            if a < b {
+                rolls.push(([a, b], [i, j]));
+            }
+        }
+    }
+    if ends.len() != here.len() || rolls.is_empty() {
+        return None;
+    }
+    Some(Ridge {
+        radius,
+        faces: faces.into_iter().zip(planes.iter().map(|p| p.0)).collect(),
+        balls,
+        rolls,
+        ends,
+    })
+}
+
+/// Lays the [`Ridge`] at vertex `v` into `work`: its balls' pieces and
+/// the rolls between them. With the patch, the edges the rolls touch
+/// the corner's faces in: of each the face, the edge and its two ends —
+/// for the face's border to go along between the rails that end there.
+#[allow(clippy::type_complexity)]
+fn ridge_at(
+    work: &mut Solid,
+    id: &str,
+    v: usize,
+    found: &[(usize, Rolled)],
+    ridge: &Ridge,
+    tol: f64,
+) -> Option<(Patch, Vec<(usize, usize, [usize; 2])>)> {
+    let radius = ridge.radius;
+    let mut feet: Vec<(Point3, usize)> = Vec::new();
+    let mut sides: Vec<(usize, [usize; 2])> = Vec::new();
+    let mut around: Vec<Vec<(usize, [usize; 2])>> = vec![Vec::new(); ridge.balls.len()];
+    for &(k, ball, t) in &ridge.ends {
+        let side = round_side(work, &mut feet, &found[k].1, t, tol)?;
+        sides.push(side);
+        around[ball].push(side);
+    }
+    let mut gaps = Vec::new();
+    for &([a, b], [i, j]) in &ridge.rolls {
+        let (ni, nj) = (ridge.faces[i].1, ridge.faces[j].1);
+        let across = (nj - ni * ni.dot(nj)).try_normalize()?;
+        let angle = libm::acos(ni.dot(nj).clamp(-1.0, 1.0));
+        let (form, knots) = crate::arcs::arc_form(angle);
+        // The arc each ball's piece ends in, from the one face to the
+        // other; and the roll between the two.
+        let mut arcs = [0usize; 2];
+        let mut at = [[0usize; 2]; 2];
+        let mut grid = vec![Point3::ZERO; form.len() * 2];
+        let mut weights = vec![1.0; form.len() * 2];
+        for (n, &ball) in [a, b].iter().enumerate() {
+            let centre = ridge.balls[ball].0;
+            let place = |p: Point2| centre + (ni * p.x + across * p.y) * radius;
+            for (m, (p, w)) in form.iter().enumerate() {
+                grid[m * 2 + n] = place(*p);
+                weights[m * 2 + n] = *w;
+            }
+            let arc = Curve3::new(
+                2,
+                knots.clone(),
+                form.iter().map(|(p, _)| place(*p)).collect(),
+                Some(form.iter().map(|(_, w)| *w).collect()),
+            )
+            .ok()?;
+            at[n] = [
+                foot_at(work, &mut feet, centre + ni * radius, tol),
+                foot_at(work, &mut feet, centre + nj * radius, tol),
+            ];
+            work.edges.push(Edge {
+                curve: Arc::new(arc),
+                range: (0.0, 1.0),
+                ends: at[n],
+                tolerance: tol,
+                name: None,
+                also: Vec::new(),
+            });
+            arcs[n] = work.edges.len() - 1;
+            around[ball].push((arcs[n], at[n]));
+        }
+        let surface = NurbsSurface::new(
+            2,
+            1,
+            knots.clone(),
+            vec![0.0, 0.0, 1.0, 1.0],
+            form.len(),
+            2,
+            grid,
+            Some(weights),
+        )
+        .ok()?;
+        // The lines it touches the two faces in.
+        let mut lines = [0usize; 2];
+        for (m, &face) in [i, j].iter().enumerate() {
+            let ends = [at[0][m], at[1][m]];
+            let line = Curve3::new(
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                vec![work.vertices[ends[0]].point, work.vertices[ends[1]].point],
+                None,
+            )
+            .ok()?;
+            work.edges.push(Edge {
+                curve: Arc::new(line),
+                range: (0.0, 1.0),
+                ends,
+                tolerance: tol,
+                name: None,
+                also: Vec::new(),
+            });
+            lines[m] = work.edges.len() - 1;
+            gaps.push((ridge.faces[face].0, lines[m], ends));
+        }
+        let step = |edge: usize, reversed: bool, from: (f64, f64), to: (f64, f64)| {
+            let pcurve = Curve2::new(
+                1,
+                vec![0.0, 0.0, 1.0, 1.0],
+                vec![Point2::new(from.0, from.1), Point2::new(to.0, to.1)],
+                None,
+            )
+            .ok()?;
+            Some(Use {
+                walk: Walk::Edge { edge, reversed },
+                pcurve: Arc::new(pcurve),
+            })
+        };
+        let border = vec![
+            step(arcs[0], false, (0.0, 0.0), (1.0, 0.0))?,
+            step(lines[1], false, (1.0, 0.0), (1.0, 1.0))?,
+            step(arcs[1], true, (0.0, 1.0), (1.0, 1.0))?,
+            step(lines[0], true, (0.0, 0.0), (0.0, 1.0))?,
+        ];
+        let out = surface.point_at(0.5, 0.5) - (ridge.balls[a].0 + ridge.balls[b].0) / 2.0;
+        let facing = surface.normal_at(Point2::new(0.5, 0.5)).dot(out);
+        if facing == 0.0 {
+            return None;
+        }
+        work.faces.push(Face {
+            surface: Arc::new(surface),
+            outward: facing > 0.0,
+            loops: vec![border],
+            tolerance: tol,
+            name: Some(format!("{id}/v{v}/r{a}{b}/rod/side/e1")),
+            also: Vec::new(),
+            smooth: Vec::new(),
+        });
+    }
+    for (k, ball) in ridge.balls.iter().enumerate() {
+        let name = format!("{id}/v{v}/c{k}/ball/side/e0");
+        ball_face(work, name, (ball.0, radius), &around[k], tol)?;
+    }
+    Some((
+        Patch {
+            radius,
+            feet,
+            sides,
+        },
+        gaps,
+    ))
 }
 
 /// Lays the face a ball leaves as it turns about the end of the edge at
@@ -1720,6 +2044,7 @@ fn blended_as(
     let mut balls: std::collections::BTreeMap<usize, Ball> = std::collections::BTreeMap::new();
     let mut ball_ends: std::collections::BTreeMap<(usize, usize), f64> =
         std::collections::BTreeMap::new();
+    let mut ridges: std::collections::BTreeMap<usize, Ridge> = std::collections::BTreeMap::new();
     for (_, a) in found {
         for v in a.vertices {
             if kinds.contains_key(&v) {
@@ -1779,7 +2104,18 @@ fn blended_as(
                         balls.insert(v, (centre, radius, ends));
                         Corner::Patch(radius)
                     }
-                    None => Corner::Flat,
+                    None => match corner_ridge(solid, v, found, shape, size) {
+                        // (Or the ridge the faces a radius in meet in.)
+                        Some(ridge) => {
+                            for &(k, _, t) in &ridge.ends {
+                                ball_ends.insert((v, k), t);
+                            }
+                            let radius = ridge.radius;
+                            ridges.insert(v, ridge);
+                            Corner::Patch(radius)
+                        }
+                        None => Corner::Flat,
+                    },
                 },
                 Err(_) => return None,
             };
@@ -1966,6 +2302,9 @@ fn blended_as(
     // (Flat faces whose surfaces were laid out wider, for a blend to
     // end beside them.)
     let mut wide: Vec<usize> = Vec::new();
+    // (Edges a face's border is to go along, between two of its
+    // vertices, when all else is laid: the face, the edge, its ends.)
+    let mut gaps: Vec<(usize, usize, [usize; 2])> = Vec::new();
     let mut dead_edges = Vec::new();
     let mut dead_faces: Vec<usize> = Vec::new();
     let mut dead_vertices = Vec::new();
@@ -2000,6 +2339,10 @@ fn blended_as(
                     if let std::collections::btree_map::Entry::Vacant(entry) = patches.entry(v) {
                         let patch = if let Some((centre, radius, ends)) = balls.get(&v) {
                             ball_at(&mut work, id, v, found, (*centre, *radius), ends, tol)?
+                        } else if let Some(ridge) = ridges.get(&v) {
+                            let (patch, more) = ridge_at(&mut work, id, v, found, ridge, tol)?;
+                            gaps.extend(more);
+                            patch
                         } else if turn_corners.contains(&v) {
                             turn_at(solid, &mut work, id, v, found, (margin, size), tol)?
                         } else {
@@ -4442,6 +4785,36 @@ fn blended_as(
             smooth: Vec::new(),
         });
         touched.push(work.faces.len() - 1);
+    }
+    // Where a roll along a ridge touches a face, the face's border goes
+    // along it, between the two rails that end there.
+    for (face, edge, ends) in gaps {
+        let line = work.edges[edge].curve.clone();
+        let flat = Flat::of(&work.faces[face].surface, tol)?;
+        let pcurve = flat.curve(&line)?;
+        let mut put = None;
+        for (l, walk) in work.faces[face].loops.iter().enumerate() {
+            for s in 0..walk.len() {
+                let (before, after) = (
+                    work.ends(&walk[s]).1,
+                    work.ends(&walk[(s + 1) % walk.len()]).0,
+                );
+                if before != after && (before, after) == (ends[0], ends[1]) {
+                    put = Some((l, s + 1, false));
+                } else if before != after && (before, after) == (ends[1], ends[0]) {
+                    put = Some((l, s + 1, true));
+                }
+            }
+        }
+        let (l, s, reversed) = put?;
+        work.faces[face].loops[l].insert(
+            s,
+            Use {
+                walk: Walk::Edge { edge, reversed },
+                pcurve: pcurve.clone(),
+            },
+        );
+        touched.push(face);
     }
     // Every step of what was touched lies in its face where its edge
     // is, and starts where the one before it ends.
