@@ -190,6 +190,10 @@ struct Meets<'a> {
     /// What was found last, to look from: the share, where along the
     /// edge, and where on the face.
     known: std::cell::RefCell<Vec<(f64, f64, Point2)>>,
+    /// Whether the two touch where they start to meet: there a point
+    /// as near the face as asked may be far along it from where the
+    /// two meet, and is looked for as closely as it can be had.
+    touch: bool,
 }
 
 impl<'a> Meets<'a> {
@@ -212,6 +216,7 @@ impl<'a> Meets<'a> {
             third,
             within,
             known: std::cell::RefCell::new(vec![(0.5, end_at, start)]),
+            touch: false,
         }
     }
 
@@ -227,7 +232,11 @@ impl<'a> Meets<'a> {
             let q = (self.uv)(0, t).lerp((self.uv)(1, t), share);
             let p = self.blend.point_at(q.x, q.y);
             let (at, _) = foot(self.third, p, guess);
-            let height = (p - self.third.point_at(at.x, at.y)).dot(self.third.normal_at(at));
+            // (As far as it is from the face, on the side of it that it
+            // is: beside the face, past its rim, it is not on it though
+            // it be level with it.)
+            let off = p - self.third.point_at(at.x, at.y);
+            let height = off.length().copysign(off.dot(self.third.normal_at(at)));
             (height, at, p, q)
         };
         let (_, mut a, guess) = *self
@@ -240,7 +249,7 @@ impl<'a> Meets<'a> {
         let (mut ha, ..) = above(a, guess);
         let (mut hb, mut at, mut p, mut q) = above(b, guess);
         for _ in 0..48 {
-            if hb.abs() <= self.within * 0.05 {
+            if hb.abs() <= self.within * if self.touch { 1e-9 } else { 0.05 } {
                 break;
             }
             let slope = (hb - ha) / (b - a);
@@ -1059,6 +1068,51 @@ fn crosses(meets: &Meets<'_>, next: &NurbsSurface, from: f64) -> Option<f64> {
     }
     let share = (lo.0 + hi.0) / 2.0;
     (share > from + 1e-9 && share < 1.0 - 1e-9).then_some(share)
+}
+
+/// Where the curves `a` and `b` (each with the stretch of it that is
+/// meant) cross, if they do within `within`.
+fn crossing(a: (&Curve3, (f64, f64)), b: (&Curve3, (f64, f64)), within: f64) -> Option<Point3> {
+    const PLACES: usize = 128;
+    let spots = |c: (&Curve3, (f64, f64))| -> Vec<(f64, Point3)> {
+        (0..=PLACES)
+            .map(|i| {
+                let t = c.1.0 + (c.1.1 - c.1.0) * i as f64 / PLACES as f64;
+                (t, c.0.point_at(t))
+            })
+            .collect()
+    };
+    let (of_a, of_b) = (spots(a), spots(b));
+    let mut best = (f64::INFINITY, 0.0, 0.0);
+    for (s, p) in &of_a {
+        for (t, q) in &of_b {
+            let apart = p.distance_squared(*q);
+            if apart < best.0 {
+                best = (apart, *s, *t);
+            }
+        }
+    }
+    let (_, mut s, mut t) = best;
+    // Nearer, until they are as near as they come: by the least squares
+    // of how far apart they stay as each is moved along.
+    for _ in 0..40 {
+        let ((p, da), (q, db)) = (a.0.derivative_at(s), b.0.derivative_at(t));
+        let apart = q - p;
+        let (aa, ab, bb) = (da.dot(da), -da.dot(db), db.dot(db));
+        let det = aa * bb - ab * ab;
+        if det.abs() <= 1e-300 {
+            return None;
+        }
+        let (ra, rb) = (da.dot(apart), -db.dot(apart));
+        let (ds, dt) = ((ra * bb - rb * ab) / det, (rb * aa - ra * ab) / det);
+        s = (s + ds).clamp(a.1.0, a.1.1);
+        t = (t + dt).clamp(b.1.0, b.1.1);
+        if ds.abs() <= (a.1.1 - a.1.0) * 1e-14 && dt.abs() <= (b.1.1 - b.1.0) * 1e-14 {
+            break;
+        }
+    }
+    let (p, q) = (a.0.point_at(s), b.0.point_at(t));
+    (p.distance(q) <= within).then(|| p.midpoint(q))
 }
 
 /// A corner's patch as it is laid into the body.
@@ -2264,11 +2318,42 @@ fn blended_as(
             rolled_on: [0, 1].map(|end| open(end).then(|| far * 2.0 + leans(end) * 1.5)),
             ..Stretch::default()
         };
-        let made = match rolled.tool(&name, margin, &run_on) {
-            Ok(tool) if run_on.rolled_on.iter().any(Option::is_some) => (tool, true),
-            _ => (rolled.tool(&name, margin, &Stretch::default()).ok()?, false),
-        };
-        Some(std::rc::Rc::new(made))
+        if run_on.rolled_on.iter().any(Option::is_some)
+            && let Ok(tool) = rolled.tool(&name, margin, &run_on)
+        {
+            return Some(std::rc::Rc::new((tool, true)));
+        }
+        if let Ok(tool) = rolled.tool(&name, margin, &Stretch::default()) {
+            return Some(std::rc::Rc::new((tool, false)));
+        }
+        // (A tool that cannot be closed at an end as it is — only its
+        // face along the edge is wanted of it, and that is the same
+        // wherever the tool ends: run on straight past that end.)
+        // (Rolled on still past the ends it is to be, if it can be.)
+        let ways = [[false, true], [true, false], [true, true]];
+        let rolled_too = ways.into_iter().find_map(|ends| {
+            let on = ends.map(|on| on.then_some(far));
+            let rolled_on = [0, 1].map(|end| run_on.rolled_on[end].filter(|_| !ends[end]));
+            rolled_on.iter().any(Option::is_some).then_some(())?;
+            let stretch = Stretch {
+                on,
+                rolled_on,
+                ..Stretch::default()
+            };
+            rolled.tool(&name, margin, &stretch).ok()
+        });
+        if let Some(tool) = rolled_too {
+            return Some(std::rc::Rc::new((tool, true)));
+        }
+        ways.into_iter()
+            .find_map(|ends| {
+                let straight = Stretch {
+                    on: ends.map(|on| on.then_some(far)),
+                    ..Stretch::default()
+                };
+                rolled.tool(&name, margin, &straight).ok()
+            })
+            .map(|tool| std::rc::Rc::new((tool, false)))
     };
     let tool_of = |k: usize| -> Tooled {
         if let Some(made) = tools.borrow().get(&k) {
@@ -3202,6 +3287,44 @@ fn blended_as(
                         // they share.)
                         let their_end = usize::from(other.vertices[0] != v);
                         let across = (other.away(their_end) - rolled.away(end)).try_normalize()?;
+                        let between = (0..solid.edges.len())
+                            .find(|&e| !blended.contains(&e) && solid.edges[e].ends.contains(&v));
+                        // (And through the edge between their other
+                        // faces, as it leaves the corner: that edge
+                        // ends where the two blends do.)
+                        let across = match between {
+                            Some(e) => {
+                                let it = &solid.edges[e];
+                                let t = if it.ends[0] == v {
+                                    it.range.0
+                                } else {
+                                    it.range.1
+                                };
+                                let along = it.curve.derivative_at(t).1.try_normalize()?;
+                                // (And through where the two's rails
+                                // cross in the face they share: cut
+                                // there, the two end in one curve though
+                                // they come to the corner at different
+                                // angles.)
+                                let crossed = || -> Option<Point3> {
+                                    let face = rolled.faces[shared];
+                                    let theirs = other.faces.iter().position(|f| *f == face)?;
+                                    let called = format!("{id}/e{n}/along/v{theirs}");
+                                    let named = |e: &&Edge| e.name.as_deref() == Some(&called);
+                                    let rail = tool.0.edges.iter().find(named)?;
+                                    let own = &rails[shared];
+                                    crossing((&own.0, own.2), (&rail.curve, rail.range), within)
+                                };
+                                let through = crossed()
+                                    .and_then(|p| along.cross(p - corner).try_normalize())
+                                    .filter(|n| n.dot(across).abs() > 0.5);
+                                match through {
+                                    Some(normal) => normal,
+                                    None => across.reject_from(along).try_normalize()?,
+                                }
+                            }
+                            None => across,
+                        };
                         let (u, w) = across.any_orthonormal_pair();
                         let at = |a: f64, b: f64| corner + (u * a + w * b) * size;
                         let halfway = NurbsSurface::new(
@@ -3225,8 +3348,6 @@ fn blended_as(
                         );
                         let (first, last) = (meets.at(0.0)?, meets.at(1.0)?);
                         ts[end] = [first.0, last.0];
-                        let between = (0..solid.edges.len())
-                            .find(|&e| !blended.contains(&e) && work.edges[e].ends.contains(&v));
                         for (j, point) in [(0, first.2), (1, last.2)] {
                             let known = if j == shared {
                                 mitre_feet.get(&(v, rolled.faces[j])).copied()
@@ -3257,24 +3378,63 @@ fn blended_as(
                         let (edge, pcurve) = match mitres.get(&key) {
                             Some((edge, pcurve)) => (*edge, pcurve.clone()),
                             None => {
-                                let found_curve = meets.curve((0.0, 1.0))?;
-                                // (And the other blend is there too: the
-                                // curve lies in it, where it is told.)
-                                let middle = found_curve.curve.point_at(0.5);
+                                // Where the two blends meet, looked
+                                // for from where this one is cut by the
+                                // plane: the same curve, where the two
+                                // come to the corner alike; else as near
+                                // it as they differ.
                                 let ((u0, u1), (v0, v1)) = third.domain();
                                 let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-                                let (seed, _) =
-                                    workpiece_boolean::geometry::foot(&third, middle, guess);
-                                let (in_theirs, strays) = workpiece_boolean::geometry::pcurve(
+                                let mut exact = Meets::new(
+                                    &blend.surface,
+                                    &uv,
+                                    span,
                                     &third,
-                                    &found_curve.curve,
-                                    (0.0, 1.0),
-                                    (0.5, seed),
-                                    tol,
-                                )?;
-                                if strays > held {
-                                    return None;
+                                    (end_at, corner),
+                                    within,
+                                );
+                                exact.touch = true;
+                                const SEEDS: usize = 64;
+                                for i in 0..=SEEDS {
+                                    let share = i as f64 / SEEDS as f64;
+                                    if let Some((t, _, p, _)) = meets.at(share) {
+                                        let (at, _) =
+                                            workpiece_boolean::geometry::foot(&third, p, guess);
+                                        exact.known.borrow_mut().push((share, t, at));
+                                    }
                                 }
+                                exact.known.borrow_mut().remove(0);
+                                let (found_curve, in_theirs) = match exact.curve((0.0, 1.0)) {
+                                    Some(mut both) => {
+                                        let in_theirs = std::mem::replace(
+                                            &mut both.in_face,
+                                            both.in_blend.clone(),
+                                        );
+                                        (both, in_theirs)
+                                    }
+                                    None => {
+                                        let cut = meets.curve((0.0, 1.0))?;
+                                        // (And the other blend is there
+                                        // too: the curve lies in it,
+                                        // where it is told.)
+                                        let middle = cut.curve.point_at(0.5);
+                                        let (seed, _) = workpiece_boolean::geometry::foot(
+                                            &third, middle, guess,
+                                        );
+                                        let (in_theirs, strays) =
+                                            workpiece_boolean::geometry::pcurve(
+                                                &third,
+                                                &cut.curve,
+                                                (0.0, 1.0),
+                                                (0.5, seed),
+                                                tol,
+                                            )?;
+                                        if strays > held {
+                                            return None;
+                                        }
+                                        (cut, in_theirs)
+                                    }
+                                };
                                 work.edges.push(Edge {
                                     curve: Arc::new(found_curve.curve),
                                     range: (0.0, 1.0),
