@@ -674,20 +674,55 @@ pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
         x.copy_from_slice(&start);
         // A joint held at a place along its travel starts there: turned
         // (or slid) to it, which the solve, going only a little way,
-        // would not find from far off.
+        // would not find from far off. What is joined to the part it
+        // moves starts moved with it, and a joint a mechanism ties to it
+        // starts where the mechanism takes it: else the solve starts far
+        // from them too, and leaves them behind.
+        let pose = |x: &[f64], body: Body| match body {
+            Body::Held(pose) => pose,
+            Body::Free(i) => {
+                let n = &x[i * 7..i * 7 + 7];
+                let q = glam::DQuat::from_xyzw(n[3], n[4], n[5], n[6]).normalize();
+                Pose::from_rotation_translation(q, Point3::new(n[0], n[1], n[2]))
+            }
+        };
+        // Of each part, how it was moved; of each joint, how far it was turned or slid.
+        let mut moved: Vec<Option<Pose>> = vec![None; index.len()];
+        let mut gone: Vec<(f64, f64)> = vec![(0.0, 0.0); world.joints.len()];
+        // Turns (and slides) joint `k` by `turn` (`shift`), moving the part of it that may move.
+        let move_joint =
+            |x: &mut Vec<f64>, moved: &mut Vec<Option<Pose>>, k: usize, turn: f64, shift: f64| {
+                let joint = &world.joints[k];
+                let (Some(a), Some(b)) = (body(&joint.a.instance), body(&joint.b.instance)) else {
+                    return false;
+                };
+                let fa = pose(x, a) * joint.a.frame;
+                let az = fa.rotation() * Point3::Z;
+                let through = fa.translation();
+                let by = Pose::from_translation(az * shift + through)
+                    * Pose::from_rotation(rotation(az, turn))
+                    * Pose::from_translation(-through);
+                match (a, b) {
+                    (_, Body::Free(i)) if moved[i].is_none() => {
+                        let now = by * pose(x, b);
+                        x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
+                        moved[i] = Some(by);
+                        true
+                    }
+                    (Body::Free(i), _) if moved[i].is_none() => {
+                        let now = by.inverse() * pose(x, a);
+                        x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
+                        moved[i] = Some(by.inverse());
+                        true
+                    }
+                    _ => false,
+                }
+            };
         for (k, joint) in world.joints.iter().enumerate() {
             let (Some(a), Some(b)) = (body(&joint.a.instance), body(&joint.b.instance)) else {
                 continue;
             };
             for held in &held[k] {
-                let pose = |x: &[f64], body: Body| match body {
-                    Body::Held(pose) => pose,
-                    Body::Free(i) => {
-                        let n = &x[i * 7..i * 7 + 7];
-                        let q = glam::DQuat::from_xyzw(n[3], n[4], n[5], n[6]).normalize();
-                        Pose::from_rotation_translation(q, Point3::new(n[0], n[1], n[2]))
-                    }
-                };
                 let (fa, fb) = (pose(&x, a) * joint.a.frame, pose(&x, b) * joint.b.frame);
                 let (ra, bx) = (fa.rotation(), fb.rotation() * Point3::X);
                 let (ax, ay, az) = (ra * Point3::X, ra * Point3::Y, ra * Point3::Z);
@@ -695,21 +730,68 @@ pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
                     Held::Angle(to) => (to - libm::atan2(bx.dot(ay), bx.dot(ax)), 0.0),
                     Held::Distance(to) => (0.0, to - (fb.translation() - fa.translation()).dot(az)),
                 };
-                let through = fa.translation();
-                let moved = Pose::from_translation(az * shift + through)
-                    * Pose::from_rotation(rotation(az, turn))
-                    * Pose::from_translation(-through);
-                match (a, b) {
-                    (_, Body::Free(i)) => {
-                        let now = moved * pose(&x, b);
-                        x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
-                    }
-                    (Body::Free(i), _) => {
-                        let now = moved.inverse() * pose(&x, a);
-                        x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
-                    }
-                    _ => {}
+                // (Two held at once on one part: the first moves it, the solve the rest.)
+                if move_joint(&mut x, &mut moved, k, turn, shift) {
+                    gone[k].0 += turn;
+                    gone[k].1 += shift;
                 }
+            }
+        }
+        for _ in 0..4 {
+            // What is joined to a part that moved, moved with it.
+            loop {
+                let mut more = false;
+                for joint in &world.joints {
+                    let (Some(Body::Free(i)), Some(Body::Free(j))) =
+                        (body(&joint.a.instance), body(&joint.b.instance))
+                    else {
+                        continue;
+                    };
+                    let (from, to) = match (moved[i], moved[j]) {
+                        (Some(_), None) => (i, j),
+                        (None, Some(_)) => (j, i),
+                        _ => continue,
+                    };
+                    let by = moved[from].unwrap_or(Pose::IDENTITY);
+                    let now = by * pose(&x, Body::Free(to));
+                    x[to * 7..to * 7 + 7].copy_from_slice(&numbers(&now));
+                    moved[to] = Some(by);
+                    more = true;
+                }
+                if !more {
+                    break;
+                }
+            }
+            // A joint a mechanism ties to one that went, gone as far as it takes it.
+            let mut more = false;
+            for coupling in &world.couplings {
+                let find = |name: &str| world.joints.iter().position(|j| j.name == name);
+                let (Some(first), Some(second)) = (find(&coupling.a), find(&coupling.b)) else {
+                    continue;
+                };
+                let (turns, rate) = (coupling.kind.turns(), coupling.kind.rate());
+                let from = if turns.0 {
+                    gone[first].0
+                } else {
+                    gone[first].1
+                };
+                let already = if turns.1 {
+                    gone[second].0
+                } else {
+                    gone[second].1
+                };
+                if from.abs() < 1e-12 || already.abs() > 1e-12 || !held[second].is_empty() {
+                    continue;
+                }
+                let to = from * rate;
+                let (turn, shift) = if turns.1 { (to, 0.0) } else { (0.0, to) };
+                if move_joint(&mut x, &mut moved, second, turn, shift) {
+                    gone[second] = (turn, shift);
+                    more = true;
+                }
+            }
+            if !more {
+                break;
             }
         }
         let mut pull = Pull::none(&x);
@@ -963,6 +1045,49 @@ mod tests {
             assert!(solved.converged, "{start}");
             assert!(tip.abs_diff_eq(Point3::Y, 1e-6), "{start}: {tip}");
         }
+    }
+
+    #[test]
+    fn a_driven_joint_takes_what_is_fastened_to_it_and_what_it_gears_along() {
+        use workpiece_core::world::{Coupling, CouplingKind};
+        // An input on a hinge, a pin fastened to it, an output on its own hinge geared to it 1 : 51
+        // (as a harmonic drive's): the input driven a quarter turn, at once.
+        let mut w = world(&[
+            ("base", Pose::IDENTITY, true),
+            ("input", Pose::IDENTITY, false),
+            ("pin", Pose::IDENTITY, false),
+            ("output", Pose::IDENTITY, false),
+        ]);
+        for (name, onto, kind) in [
+            ("input", "base", JointKind::Revolute),
+            ("pin", "input", JointKind::Fastened),
+            ("output", "base", JointKind::Revolute),
+        ] {
+            let mut j = joint(kind, (onto, Pose::IDENTITY), (name, Pose::IDENTITY));
+            j.name = name.into();
+            w.joints.push(j);
+        }
+        let at = 90.0_f64.to_radians();
+        w.joints[0].limits.angle = Some((at, at));
+        w.couplings.push(Coupling {
+            name: "gear".into(),
+            kind: CouplingKind::Gear { ratio: 1.0 / 51.0 },
+            a: "input".into(),
+            b: "output".into(),
+        });
+        let solved = solve(&w, None);
+        assert!(solved.converged && solved.unsolved.is_empty());
+        let angle = |name: &str| {
+            let x = solved.poses[name].axis(Axis::X);
+            libm::atan2(x.y, x.x).to_degrees()
+        };
+        assert!((angle("input") - 90.0).abs() < 1e-6, "{}", angle("input"));
+        assert!((angle("pin") - 90.0).abs() < 1e-6, "{}", angle("pin"));
+        assert!(
+            (angle("output") - 90.0 / 51.0).abs() < 1e-6,
+            "{}",
+            angle("output")
+        );
     }
 
     #[test]
