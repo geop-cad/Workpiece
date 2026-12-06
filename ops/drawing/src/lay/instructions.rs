@@ -205,3 +205,31 @@ fn picture(
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_of_nine_steps_four_a_page_are_three_and_one_pdf_has_them_all() {
+        let world = World::new();
+        let steps: Vec<StepPicture<'_>> = (0..9)
+            .map(|k| StepPicture {
+                caption: format!("{}   part", k + 1),
+                world: &world,
+                basis: crate::sheet::Side::IsometricFrontLeft.basis(),
+                key: None,
+                new: Vec::new(),
+            })
+            .collect();
+        let pages = pages("Test", &steps, 4, Style::Shaded, [297.0, 210.0]);
+        assert_eq!(pages.len(), 3);
+        // Each page: its frame, title and number; four cells (one on the last), each captioned.
+        let captions = |p: &Page| p.texts.iter().filter(|t| t.text.ends_with("part")).count();
+        assert_eq!(pages.iter().map(captions).collect::<Vec<_>>(), [4, 4, 1]);
+        let sheets: Vec<&Page> = pages.iter().collect();
+        let pdf = String::from_utf8_lossy(&super::super::pdf_pages(&sheets)).into_owned();
+        assert!(pdf.contains("/Count 3"), "{}", &pdf[..200]);
+        assert_eq!(pdf.matches("/Type /Page ").count(), 3);
+    }
+}
