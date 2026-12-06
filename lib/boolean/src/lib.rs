@@ -23,7 +23,10 @@
 //!   vertex: balls that meet are gathered into one that holds them all,
 //!   whatever order they come in, and curves between the same two
 //!   vertices that stay within those vertices' reach are one edge.
-//!   Nothing is ever taken wider than that to make a result come out.
+//!   Where solids cannot be combined so — they meet too closely to
+//!   tell, or a search gives up — they are tried again with all their
+//!   tolerances 4, 16 and 64 times wider, and the result is handed
+//!   back as narrow as the solids were.
 //! * **Up by dimension.** Vertices on vertices, then on edges, edges on
 //!   edges, vertices and edges on faces, and only then faces on faces,
 //!   whose crossings are followed from vertex to vertex (`trace`). Each
@@ -39,7 +42,7 @@
 //!   [`Refusal`] that says why, never a solid that is a little wrong.
 //!   A search that gives up (meets more places than it tells apart)
 //!   has not decided: no answer is read into it, and the solids are
-//!   refused.
+//!   refused unless they come out with wider tolerances.
 //!
 //! [`measure`] gives the volume and area of a solid from its surfaces
 //! and loops themselves (Green's theorem), which is what the benchmark

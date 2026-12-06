@@ -113,9 +113,11 @@ pass, 12 refused, 3 wrong, 0 crashed**. By category:
 - Every boolean of every file that imports passes.
 
 A boolean that cannot be done exactly is refused, not approximated. Solids are combined with the
-tolerances they have (what their vertices and edges need to hold what lies on them): nothing is retried
-with wider tolerances, and a search that gives up is a refusal, not "no contact". 2026-12-05: with the
-retries removed and give-ups refusing, the counts above are unchanged. Where four faces of a result come to
+tolerances they have (what their vertices and edges need to hold what lies on them); where that is
+refused because they meet too closely to tell, or a search gives up, they are tried again with all
+tolerances 4, 16 and 64 times wider. A search that gives up is never read as "no contact". 2026-12-06:
+the retries were removed on 2026-12-05 and put back, since brep-conformance lost 9 correct results
+without them; the counts above are the same either way. Where four faces of a result come to
 one edge, each two that bound the same material get a copy of the edge of their own, and the result is
 a valid solid. A result is tidied before it is handed back: faces side by side in one surface become one
 face, and edges end to end on one curve one edge. The boolean code has one path for every shape:

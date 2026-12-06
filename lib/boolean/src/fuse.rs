@@ -376,21 +376,79 @@ pub fn combine(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
     combine_here(op, a, b)
 }
 
-/// [`combine`], where the solids are, with the tolerances they are
-/// written with: things meet where they come within the sum of theirs,
-/// and nowhere else. Nothing is taken wider to make a result come out:
-/// what cannot be told at the tolerances the solids have is refused.
+/// How much wider than they are written the tolerances of vertices,
+/// edges and faces are taken when two solids could not be combined as
+/// they are written.
+///
+/// Things meet where they come within the sum of their tolerances. Two
+/// faces that lie within that of each other are one face there — but
+/// their edges are then up to √2 times as far apart (off by as much
+/// along two faces), and their corners up to √3 times (along three):
+/// with one width for all, the faces are found together and their
+/// corners apart, and what is one place is cut into pieces smaller
+/// than can be told apart. So edges are taken √2 and vertices √3 times
+/// as wide. And all of them a millionth wider still: what is made
+/// exactly a tolerance from something is, measured, a rounding to
+/// either side of it.
+const WIDER: [f64; 3] = [
+    1.732_050_807_568_877_2 * (1.0 + 1e-6),
+    std::f64::consts::SQRT_2 * (1.0 + 1e-6),
+    1.0 + 1e-6,
+];
+
+/// How many times wider again, one after the other, while the solids
+/// still meet too closely to tell apart: what cannot be told apart at
+/// one width is together at a wider one. No wider than this: farther
+/// apart than that, things are apart.
+const WIDEST: [f64; 4] = [1.0, 4.0, 16.0, 64.0];
+
+/// `solid` with its tolerances `by` times as wide: of its vertices, its
+/// edges and its faces.
+fn widened(solid: &Solid, by: [f64; 3]) -> Solid {
+    let mut solid = solid.clone();
+    for v in &mut solid.vertices {
+        v.tolerance *= by[0];
+    }
+    for e in &mut solid.edges {
+        e.tolerance *= by[1];
+    }
+    for f in &mut solid.faces {
+        f.tolerance *= by[2];
+    }
+    solid
+}
+
+/// [`combine`], where the solids are: as they are written, and where
+/// that is refused because they meet too closely (or a search gave
+/// up), with their tolerances taken wider (see [`WIDER`]). The result
+/// is as narrow as the solids were, but for what it needs to hold its
+/// own edges and vertices.
 ///
 /// A result in which things are closer together than its own
 /// tolerances tell apart — an edge between two vertices whose balls
 /// meet, as where the tolerance of one solid is wider than a wall of
-/// the other is thick — is no result either.
+/// the other is thick — is no result: they are taken wider too, which
+/// makes such things one, and refused if they are still apart.
 fn combine_here(op: Op, a: &Solid, b: &Solid) -> Result<Outcome, Refusal> {
-    let made = combine_as_written(op, a, b)?;
-    match made.solid.crowded() {
+    let apart = |made: Outcome| match made.solid.crowded() {
         Some(what) => Err(degenerate(what)),
         None => Ok(made),
+    };
+    let refused = match combine_as_written(op, a, b).and_then(apart) {
+        Err(why @ (Refusal::Degenerate(_) | Refusal::Open(_))) => why,
+        done => return done,
+    };
+    for times in WIDEST {
+        let by = WIDER.map(|w| w * times);
+        if let Ok(mut made) = combine_as_written(op, &widened(a, by), &widened(b, by)) {
+            made.solid = widened(&made.solid, by.map(|w| 1.0 / w));
+            made.solid.settle();
+            if let Ok(made) = apart(made) {
+                return Ok(made);
+            }
+        }
     }
+    Err(refused)
 }
 
 /// The faces of `a` and of `b` (solids or sheets, either of which may
@@ -464,7 +522,17 @@ fn cut_up(a: &Solid, b: &Solid, everywhere: bool, both: bool) -> Result<[Solid; 
             y.moved(&|p| p + by).unwrap_or(y.clone()),
         ]
     };
-    found(&a, &b).map(back)
+    let refused = match found(&a, &b) {
+        Ok(made) => return Ok(back(made)),
+        Err(why) => why,
+    };
+    for times in WIDEST {
+        let w = WIDER.map(|w| w * times);
+        if let Ok(made) = found(&widened(&a, w), &widened(&b, w)) {
+            return Ok(back(made.map(|s| widened(&s, w.map(|x| 1.0 / x)))));
+        }
+    }
+    Err(refused)
 }
 
 /// A curve, and the part of it that counts.
@@ -476,7 +544,8 @@ pub type Stretch = (Arc<Curve3>, (f64, f64));
 /// found is where their faces meet, nothing is kept or thrown away.
 /// Nothing, where they do not meet in a curve.
 pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
-    // (About the origin, as [`combine`] does.)
+    // (About the origin, as [`combine`] does, and wider where they meet
+    // too closely as written.)
     let by = crate::place::recentred(&[a, b]).unwrap_or(Point3::ZERO);
     let (a, b) = match (a.moved(&|p| p - by), b.moved(&|p| p - by)) {
         (Ok(a), Ok(b)) => (a, b),
@@ -504,7 +573,6 @@ pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
             .map(|p| (p.curve.clone(), p.range))
             .collect())
     };
-    let curves = found(&a, &b)?;
     let back = |c: &Arc<Curve3>| {
         let points = c.control_points().iter().map(|p| *p + by).collect();
         let moved = Curve3::new(c.degree(), c.knots().to_vec(), points, {
@@ -512,7 +580,24 @@ pub fn meeting_curves(a: &Solid, b: &Solid) -> Result<Vec<Stretch>, Refusal> {
         });
         moved.map(Arc::new).unwrap_or_else(|_| c.clone())
     };
-    Ok(curves.iter().map(|(c, r)| (back(c), *r)).collect())
+    let mut refused = None;
+    for times in std::iter::once(None).chain(WIDEST.map(Some)) {
+        let (wa, wb) = match times {
+            None => (a.clone(), b.clone()),
+            Some(times) => {
+                let by = WIDER.map(|w| w * times);
+                (widened(&a, by), widened(&b, by))
+            }
+        };
+        match found(&wa, &wb) {
+            Ok(curves) => return Ok(curves.iter().map(|(c, r)| (back(c), *r)).collect()),
+            Err(why @ (Refusal::Degenerate(_) | Refusal::Open(_))) => {
+                refused.get_or_insert(why);
+            }
+            Err(other) => return Err(other),
+        }
+    }
+    Err(refused.unwrap_or_else(|| degenerate("the faces meet too closely to tell")))
 }
 
 /// [`combine`], with the tolerances the solids are written with.
