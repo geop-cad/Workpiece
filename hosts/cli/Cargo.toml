@@ -1,0 +1,21 @@
+[package]
+name = "workpiece-cli"
+description = "The command line for scripts and agents: makes a part from a recipe, builds it, and says what came of it."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "workpiece"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+workpiece-make.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[book]
+title = "Workpiece"
+authors = ["The Workpiece authors"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/geop-cad/Workpiece"
+# Where the book is served from, as a path (https://workpiece.dev/docs/). The site workflow
+# (.github/workflows/site.yml) sets it from SITE_URL too.
+site-url = "/docs/"
+# The site's statistics (the site's privacy page says what they send).
+additional-js = ["statistics.js"]
+no-section-label = true

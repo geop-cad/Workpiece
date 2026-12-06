@@ -1,0 +1,29 @@
+[package]
+name = "workpiece-ops-blend"
+description = "Operations that blend edges: fillet and chamfer."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_blend"
+
+[dependencies]
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+workpiece-shape.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-testing.workspace = true
+workpiece-ops-bodies.workspace = true
+
+[lints]
+workspace = true

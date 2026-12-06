@@ -1,0 +1,104 @@
+[workspace]
+resolver = "3"
+members = [
+    "hosts/cli",
+    "core",
+    "core/derive",
+    "lib/solver",
+    "lib/notation",
+    "lib/boolean",
+    "lib/render",
+    "ops/sketch",
+    "ops/testing",
+    "ops/annotate",
+    "ops/drawing",
+    "ops/mesh",
+    "ops/appearance",
+    "ops/standard",
+    "ops/sheet-metal",
+    "ops/surface",
+    "ops/features",
+    "ops/bodies",
+    "ops/faces",
+    "ops/blend",
+    "ops/sweep",
+    "lib/shape",
+    "ops/datum",
+    "ops/instances",
+    "ops/step",
+    "cad/cad-part",
+    "cad/cad-rasterize",
+    "cad/cad-ui",
+    "cad/cad-make",
+    "hosts/app",
+    "bench/boolean",
+    "bench/conformance",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/geop-cad/Workpiece"
+homepage = "https://workpiece.dev/"
+# The newest minimum of the dependencies (egui 0.36 asks for 1.95).
+rust-version = "1.95"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.dependencies]
+anyhow = "1.0.104"
+# (Its "libm": its sines and the like are the libm crate's, as ours are.)
+glam = { version = "0.34.3", features = ["serde"] }
+# The sines, logarithms and powers, on every target the same: std's
+# follow the platform's C library, and so would a part's build (see
+# clippy.toml).
+libm = "0.2.16"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+thiserror = "2.0.21"
+workpiece-core = { path = "core" }
+workpiece-solver = { path = "lib/solver" }
+workpiece-notation = { path = "lib/notation" }
+workpiece-boolean = { path = "lib/boolean" }
+workpiece-render = { path = "lib/render" }
+workpiece-ops-sketch = { path = "ops/sketch" }
+workpiece-ops-testing = { path = "ops/testing" }
+workpiece-ops-annotate = { path = "ops/annotate" }
+workpiece-ops-drawing = { path = "ops/drawing" }
+workpiece-ops-mesh = { path = "ops/mesh" }
+workpiece-ops-appearance = { path = "ops/appearance" }
+workpiece-ops-standard = { path = "ops/standard" }
+workpiece-ops-sheet-metal = { path = "ops/sheet-metal" }
+workpiece-ops-surface = { path = "ops/surface" }
+workpiece-ops-features = { path = "ops/features" }
+workpiece-ops-bodies = { path = "ops/bodies" }
+workpiece-ops-faces = { path = "ops/faces" }
+workpiece-ops-blend = { path = "ops/blend" }
+workpiece-ops-sweep = { path = "ops/sweep" }
+workpiece-shape = { path = "lib/shape" }
+workpiece-ops-datum = { path = "ops/datum" }
+workpiece-ops-instances = { path = "ops/instances" }
+workpiece-ops-step = { path = "ops/step" }
+workpiece-part = { path = "cad/cad-part" }
+workpiece-rasterize = { path = "cad/cad-rasterize" }
+workpiece-ui = { path = "cad/cad-ui" }
+workpiece-make = { path = "cad/cad-make" }
+eframe = { version = "0.36.2", default-features = false }
+
+# The geometry is slow without the optimizer (a fillet takes seconds):
+# a development build optimizes it, and keeps its checks.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# The application for the browser (`hosts/website/frontend/app/build.sh`): optimized as a
+# release build, and linked as one unit, which makes the download smaller.
+[profile.web]
+inherits = "release"
+lto = true
+codegen-units = 1

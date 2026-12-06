@@ -1,0 +1,30 @@
+[package]
+name = "workpiece-ops-bodies"
+description = "Operations on whole bodies: combine, split, transform, pattern."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_bodies"
+
+[dependencies]
+libm.workspace = true
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+workpiece-shape.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-testing.workspace = true
+workpiece-ops-sweep.workspace = true
+
+[lints]
+workspace = true

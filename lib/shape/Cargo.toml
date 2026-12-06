@@ -1,0 +1,25 @@
+[package]
+name = "workpiece-shape"
+description = "The geometry that operations on bodies share: sweeps, blends, offsets, sheets, and how a tool is combined with the bodies there are."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_shape"
+
+[dependencies]
+libm.workspace = true
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

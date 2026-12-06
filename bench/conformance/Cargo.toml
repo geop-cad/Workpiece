@@ -1,0 +1,32 @@
+[package]
+name = "workpiece-conformance-adapter"
+description = "workpiece as an adapter for brep-conformance: one JSON request per line on stdin, one reply per line on stdout, each function answered by the kernel's one call for it."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "workpiece-adapter"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+libm.workspace = true
+workpiece-core.workspace = true
+workpiece-boolean.workspace = true
+workpiece-shape.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-sweep.workspace = true
+workpiece-ops-faces.workspace = true
+workpiece-ops-step.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+glam.workspace = true
+
+[lints]
+workspace = true

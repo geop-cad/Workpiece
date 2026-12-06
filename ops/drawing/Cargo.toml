@@ -1,0 +1,36 @@
+[package]
+name = "workpiece-ops-drawing"
+description = "Drawings of the model: sheets with views, and what is said of the model placed on them, laid out to ISO."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_drawing"
+
+[dependencies]
+workpiece-notation.workspace = true
+libm.workspace = true
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-core.workspace = true
+workpiece-ops-appearance.workspace = true
+workpiece-shape.workspace = true
+workpiece-ops-sketch.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+workpiece-ops-blend.workspace = true
+workpiece-ops-annotate.workspace = true
+workpiece-ops-testing.workspace = true
+workpiece-ops-features.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-sweep.workspace = true
+
+[lints]
+workspace = true

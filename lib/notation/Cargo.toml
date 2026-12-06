@@ -1,0 +1,18 @@
+[package]
+name = "workpiece-notation"
+description = "How sizes and their tolerances are written and held to: ISO 129-1 numbers, tolerances, ISO 286 fits."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_notation"
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

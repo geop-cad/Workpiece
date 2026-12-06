@@ -1,0 +1,33 @@
+[package]
+name = "workpiece-ops-surface"
+description = "Operations on surfaces and curves in space."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_surface"
+
+[dependencies]
+libm.workspace = true
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+workpiece-shape.workspace = true
+serde.workspace = true
+glam.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-testing.workspace = true
+workpiece-ops-sweep.workspace = true
+workpiece-ops-bodies.workspace = true
+workpiece-ops-blend.workspace = true
+
+[lints]
+workspace = true

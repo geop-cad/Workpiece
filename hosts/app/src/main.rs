@@ -1,0 +1,1393 @@
+//! The workpiece desktop application.
+//!
+//! Each frame derives a [`View`] from the [`Model`] and draws it: the menu
+//! and the ribbon at the top, the timeline and the part's contents on the
+//! left, the viewport in the centre, and the edit popup over it while a
+//! step is edited. What the user does becomes [`Message`]s, applied to the
+//! model once the frame is drawn, so the next frame shows their effect.
+//! Files are the host's job: it reads and writes part files in the working
+//! directory and tells the model.
+//!
+//! Every button has a hotkey, shown when the pointer rests on it; the
+//! view lists the keys that do something now
+//! ([`View::hotkeys`]), and the host presses what they stand for. Besides
+//! those: Tab cycles the candidates under the pointer; Ctrl+N makes a new
+//! part, Ctrl+O opens, Ctrl+S saves, Ctrl+Shift+S saves under another
+//! name, Ctrl+W closes; Ctrl+Y redoes, like Ctrl+Shift+Z; Escape first
+//! closes the context menu, stops picking, or clears the selection.
+//!
+//! With `WORKPIECE_DEMO=1` the app opens a small assembly instead of a new
+//! part; with `WORKPIECE_DEMO=edit` it also edits the pin of a placed part,
+//! with `WORKPIECE_DEMO=frame` its frame, with `WORKPIECE_DEMO=plane` a new plane
+//! on it; with `WORKPIECE_DEMO=sketch` it opens a plate with a sketch on it,
+//! being edited; with `WORKPIECE_DEMO=blends` a bracket with rounded and chamfered edges;
+//! with `WORKPIECE_DEMO=joints` an assembly with joints, its
+//! parts ready to be dragged.
+
+// A Windows release build is a window application: no console opens beside it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(target_arch = "wasm32")]
+mod assistant;
+mod demo;
+mod files;
+mod icons;
+#[cfg(target_arch = "wasm32")]
+mod kernel;
+mod render;
+mod theme;
+mod ui;
+#[cfg(target_arch = "wasm32")]
+mod web;
+
+use anyhow::Context;
+use eframe::egui;
+use workpiece_core::{Placement, Widget};
+use workpiece_ui::{Message, Model, View};
+
+use ui::file_dialog::{FileDialog, Purpose};
+use ui::viewport::ViewportPanel;
+
+/// What `--version` and `--help` print (on Windows a release build has no
+/// console to print to, so the Python launcher answers those itself).
+#[cfg(not(target_arch = "wasm32"))]
+fn about() -> bool {
+    match std::env::args().nth(1).as_deref() {
+        Some("--version" | "-V") => println!("Workpiece {}", env!("CARGO_PKG_VERSION")),
+        Some("--help" | "-h") => println!(
+            "Workpiece {}\n\nusage: workpiece-app [PART.wpc] [--look X,Y,Z,DISTANCE] [--from X,Y,Z] [--perspective]\n\nStarts the desktop application; a part file named is opened.",
+            env!("CARGO_PKG_VERSION")
+        ),
+        _ => return false,
+    }
+    true
+}
+
+/// The window's icon: the picture the Windows executable and the macOS bundle carry too.
+#[cfg(not(target_arch = "wasm32"))]
+fn icon() -> Option<egui::IconData> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(include_bytes!(
+        "../assets/workpiece.png"
+    )))
+    .read_info()
+    .ok()?;
+    let mut rgba = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut rgba).ok()?;
+    rgba.truncate(info.buffer_size());
+    Some(egui::IconData {
+        rgba,
+        width: info.width,
+        height: info.height,
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() -> anyhow::Result<()> {
+    if about() {
+        return Ok(());
+    }
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Workpiece")
+        // (As large as the screen; where nothing makes it so, wide
+        // enough for every ribbon to show all its tools — the mesh
+        // editor's is the widest, about 1580 — and still within a
+        // 1920 × 1080 screen.)
+        .with_inner_size([1680.0, 1000.0])
+        .with_maximized(true);
+    if let Some(icon) = icon() {
+        viewport = viewport.with_icon(icon);
+    }
+    let options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Glow,
+        depth_buffer: 24,
+        multisampling: 4,
+        viewport,
+        ..Default::default()
+    };
+    eframe::run_native("Workpiece", options, Box::new(create)).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// In a browser, the application starts in the page (see [`web`]); in
+/// a Web Worker (the assistant's, which runs scripts on the [`kernel`])
+/// there is no page, and nothing starts.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    if web_sys::window().is_some() {
+        web::start();
+    }
+}
+
+/// The application, as eframe makes it: on desktop and in a browser.
+fn create(
+    cc: &eframe::CreationContext<'_>,
+) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
+    theme::apply(&cc.egui_ctx);
+    egui_extras::install_image_loaders(&cc.egui_ctx);
+    Ok(Box::new(App::new(cc.gl.as_deref())?))
+}
+
+/// What the host does with files, after the frame's messages.
+enum FileAction {
+    /// Make a new part, named after the first free `untitled` file.
+    New,
+    /// Show the file dialog to open a part.
+    Browse,
+    /// Read the part at this path (and what it places) and open it.
+    Open(String),
+    /// Write the active part to its file, or ask for one.
+    Save,
+    /// Ask where to write the active part from now on.
+    SaveAsDialog,
+    /// Write the active part to this path from now on.
+    SaveAs(String),
+    /// Write the bodies shown to this path, for other programs: as STEP,
+    /// or (named `.stl`) as STL.
+    Export(String),
+    /// Read the part at this path (and what it places) and put it in the
+    /// edit dialog's file field at this widget path.
+    Choose(Vec<usize>, String),
+    /// Write a new, empty part to the file at this path, place it in the
+    /// focused part and focus it there.
+    NewPartHere(String),
+    /// Close the active part (asking first, if that loses work).
+    Close,
+}
+
+/// What waits for the user to say what becomes of the work that is not
+/// saved: Save all, Discard or Cancel.
+struct Asking {
+    /// What is done once they have said.
+    then: Then,
+    /// The parts whose work would be lost.
+    unsaved: Vec<String>,
+}
+
+/// What closes parts, and so asks first if that loses work.
+#[derive(Debug, Clone, PartialEq)]
+enum Then {
+    /// Close the active part.
+    Close,
+    /// Close it and open the part at this path.
+    Open(String),
+    /// Close it and make a new part.
+    New,
+    /// Quit the application (close the window; in a browser, close every
+    /// part).
+    Quit,
+}
+
+/// The application state handed to eframe.
+struct App {
+    model: Model,
+    viewport: ViewportPanel,
+    /// The drawing workbench.
+    board: ui::board::BoardPanel,
+    /// The picture workbench.
+    picture: ui::picture::PicturePanel,
+    /// The materials panel.
+    materials: ui::materials::MaterialsPanel,
+    /// The library of materials as its file has it.
+    library: workpiece_part::Library,
+    /// The properties panel.
+    properties: ui::properties::PropertiesPanel,
+    /// The sheet templates panel.
+    /// The sheet templates and the properties parts have, as their
+    /// files have them.
+    kept: (
+        std::collections::BTreeMap<String, serde_json::Value>,
+        workpiece_part::Schema,
+    ),
+    /// The settings as their file has them.
+    settings: workpiece_ui::model::Settings,
+    /// The view a camera view that is edited would be taken from, and
+    /// since when the view rests there.
+    rested: Option<(workpiece_ui::model::Camera, web_time::Instant)>,
+    /// Whether the view is still to be put onto all of the part just
+    /// opened, once that is built.
+    fit: bool,
+    /// `--from x,y,z` after the file: the direction the part is first
+    /// looked at from (towards the eye), once it is fitted.
+    from: Option<[f32; 3]>,
+    /// `--perspective` after the file: the view starts in perspective.
+    perspective: bool,
+    file_dialog: Option<FileDialog>,
+    /// The previews of part files, as the file dialog shows them.
+    previews: ui::previews::Previews,
+    /// The last file error, shown until dismissed.
+    error: Option<String>,
+    title: String,
+    /// The question what becomes of the work not saved, while it is
+    /// asked.
+    asking: Option<Asking>,
+    /// What waits for the active part to be saved under a name first.
+    after_save: Option<Then>,
+    /// Whether the window closes now, the question answered.
+    quitting: bool,
+}
+
+/// Has `model` build its parts beside the interface, on all but one of
+/// the machine's threads: the window stays alive while they do. (In a
+/// browser the threads are Web Workers, where the page may share its
+/// memory with them, see [`web::threads`]; where it may not, parts build
+/// as they are asked for.)
+fn threaded(model: &mut Model) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let threads = workpiece_core::HAS_THREADS.then(|| {
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+        threads.saturating_sub(1).max(1)
+    });
+    #[cfg(target_arch = "wasm32")]
+    let threads = web::threads();
+    if let Some(threads) = threads {
+        model.engine = workpiece_part::Engine::threaded(threads);
+        model.background = true;
+    }
+    // What took a while to build is kept in the working directory too:
+    // opened again, a part is read, not built (see `DISK_CACHE`).
+    if !workpiece_core::files::IN_MEMORY {
+        model.engine.keep_on_disk(Some(DISK_CACHE.into()));
+    }
+}
+
+/// Where the parts built are kept on disk, in the working directory.
+const DISK_CACHE: &str = ".workpiece/cache";
+
+impl App {
+    /// A new part (or the demo).
+    fn new(gl: Option<&eframe::glow::Context>) -> anyhow::Result<Self> {
+        let model = match std::env::var("WORKPIECE_DEMO").ok().as_deref() {
+            Some("edit") => demo::model(Some("pin"))?,
+            Some("frame") => demo::model(Some("top"))?,
+            Some("plane") => demo::model(Some("plane"))?,
+            Some("sketch") => demo::sketch()?,
+            Some("joints") => demo::joints()?,
+            Some("blends") => demo::blends()?,
+            Some(_) => demo::model(None)?,
+            // A file named on the command line is opened.
+            None => match std::env::args().nth(1) {
+                Some(path) => {
+                    // (Worked on in its folder, as if started there.)
+                    let path = files::enter_folder_of(&path)?;
+                    let parts = files::load(&path, &workpiece_part::Workspace::default())?;
+                    let mut model = Model::default();
+                    // (Built beside the interface from the start: a part
+                    // that takes long to build opens a window at once.)
+                    threaded(&mut model);
+                    // (Read from their files: they are saved as they are.)
+                    model.update(Message::Load {
+                        parts,
+                        open: Some(path),
+                    })?;
+                    model
+                }
+                // (In a browser, the start screen shows first.)
+                None if cfg!(target_arch = "wasm32") => Model::default(),
+                None => {
+                    let mut model = Model::default();
+                    model.update(Message::New(files::untitled(&model.workspace, "")))?;
+                    model
+                }
+            },
+        };
+        // `--look x,y,z,distance` after the file: what the camera looks
+        // at to begin with, and from how far.
+        let mut model = model;
+        let look: Vec<f32> = std::env::args()
+            .skip_while(|a| a != "--look")
+            .nth(1)
+            .map(|l| l.split(',').filter_map(|v| v.trim().parse().ok()).collect())
+            .unwrap_or_default();
+        // A part named is looked at whole, unless told where to look.
+        let flag = |name: &str| std::env::args().any(|a| a == name);
+        let from = std::env::args()
+            .skip_while(|a| a != "--from")
+            .nth(1)
+            .map(|l| {
+                l.split(',')
+                    .filter_map(|v| v.trim().parse().ok())
+                    .collect::<Vec<f32>>()
+            })
+            .and_then(|v| <[f32; 3]>::try_from(v).ok());
+        let perspective = flag("--perspective");
+        let fit = look.len() != 4 && std::env::args().nth(1).is_some();
+        if let &[x, y, z, distance] = &look[..] {
+            model.viewport.camera.target = [x, y, z].into();
+            model.viewport.camera.distance = distance;
+        }
+        let mut model = model;
+        if !model.background {
+            threaded(&mut model);
+        }
+        // `--edit step` after the file: the step that is edited to begin
+        // with (a drawing opens on its sheet).
+        if let Some(step) = std::env::args().skip_while(|a| a != "--edit").nth(1) {
+            // (What it is applied to is built first.)
+            while model.poll() {
+                std::thread::yield_now();
+            }
+            model.update(Message::Edit(vec![step]))?;
+        }
+        // The materials are those of the working directory's library.
+        let library = files::library()?;
+        model.workspace.library = library.clone();
+        // And its sheet templates, and the properties its parts have.
+        let kept = (files::shared()?, files::schema()?);
+        model.workspace.shared = kept.0.clone();
+        model.workspace.schema = kept.1.clone();
+        let settings = files::settings();
+        model.settings = settings.clone();
+        // (The file named on the command line is one opened recently.)
+        if std::env::var_os("WORKPIECE_DEMO").is_none()
+            && let Some(path) = model.active_part.clone()
+            && workpiece_core::files::exists(&path)
+        {
+            model.settings.remember(&path);
+        }
+        Ok(Self {
+            model,
+            settings,
+            viewport: ViewportPanel::new(gl),
+            board: ui::board::BoardPanel::default(),
+            picture: ui::picture::PicturePanel::default(),
+            materials: ui::materials::MaterialsPanel::default(),
+            library,
+            properties: ui::properties::PropertiesPanel::default(),
+            kept,
+            rested: None,
+            fit,
+            from,
+            perspective,
+            file_dialog: None,
+            previews: Default::default(),
+            error: None,
+            title: String::new(),
+            asking: None,
+            after_save: None,
+            quitting: false,
+        })
+    }
+
+    /// Applies `message`, reporting what fails.
+    fn apply(&mut self, message: Message) {
+        if let Err(e) = self.model.update(message) {
+            self.error = Some(format!("{e:#}"));
+        }
+    }
+
+    fn file(&mut self, action: FileAction) -> anyhow::Result<()> {
+        match action {
+            FileAction::New => self.closing(Then::New)?,
+            FileAction::Close => self.closing(Then::Close)?,
+            FileAction::Browse => self.file_dialog = Some(FileDialog::new(Purpose::Open, "")),
+            // A part of the workspace (one placed in the part worked
+            // on) is turned to: nothing closes.
+            FileAction::Open(path) if self.model.workspace.parts.contains_key(&path) => {
+                self.model.update(Message::Open(path))?;
+                self.fit = true;
+            }
+            FileAction::Open(path) => self.closing(Then::Open(path))?,
+            FileAction::Save => {
+                let Some(path) = self.model.active_part.clone() else {
+                    return Ok(());
+                };
+                if self.model.saved.contains_key(&path) {
+                    self.save_all(&path, false)?;
+                } else {
+                    self.file_dialog = Some(FileDialog::new(Purpose::SaveAs, &path));
+                }
+            }
+            FileAction::SaveAsDialog => {
+                let name = self.model.active_part.clone().unwrap_or_default();
+                self.file_dialog = Some(FileDialog::new(Purpose::SaveAs, &name));
+            }
+            FileAction::SaveAs(path) => {
+                self.model.update(Message::SaveAs(path.clone()))?;
+                self.save_all(&path, true)?;
+                // What waited for the part to have a name goes on.
+                if let Some(then) = self.after_save.take() {
+                    self.closing(then)?;
+                }
+            }
+            FileAction::NewPartHere(path) => {
+                let within = self.model.focused_part().context("no part to add it to")?;
+                // A placed part is always a file: the new one is written
+                // first, beside the part that places it (as named), and
+                // that one must have a file to be beside.
+                anyhow::ensure!(
+                    self.model.saved.contains_key(&within),
+                    "{within} has no file yet: save it first (File → Save as…), \
+                     then make the new part in it"
+                );
+                anyhow::ensure!(
+                    !workpiece_core::files::exists(&path),
+                    "there is a file {path} already: name the new part otherwise, \
+                     or place that file (Add part)"
+                );
+                anyhow::ensure!(
+                    !self.model.workspace.parts.contains_key(&path),
+                    "there is a part {path:?} already"
+                );
+                files::save(&path, &workpiece_part::Part::default())?;
+                self.model
+                    .update(Message::NewPartHere(Some(path.clone())))?;
+                self.model.update(Message::Saved(path))?;
+            }
+            FileAction::Export(path) => {
+                let world = self.model.viewport.shown.world.clone();
+                let topo = &world.topo;
+                let unit = self.model.unit();
+                if path.to_lowercase().ends_with(".png") {
+                    // The picture that is edited, traced in full beside
+                    // the interface and written once it is.
+                    anyhow::ensure!(
+                        workpiece_ui::view::View::new(&self.model).picture.is_some(),
+                        "a PNG file is a rendered picture: add a Render step (Properties) to save one"
+                    );
+                    self.picture.save(path);
+                } else if path.to_lowercase().ends_with(".stl") {
+                    files::export(&path, workpiece_rasterize::tessellate::stl(topo))?;
+                } else if workpiece_ops_step::is_iges(&path) {
+                    let mut bodies = Vec::new();
+                    for (id, _) in topo.bodies().iter() {
+                        if let Ok(solid) = workpiece_boolean::read(topo, id) {
+                            bodies.push((topo.name_of(id).unwrap_or("body").to_owned(), solid));
+                        }
+                    }
+                    let name = std::path::Path::new(&path)
+                        .file_stem()
+                        .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned());
+                    files::export(
+                        &path,
+                        workpiece_ops_step::export_iges(&name, &bodies, unit)?,
+                    )?;
+                } else if path.to_lowercase().ends_with(".tap") {
+                    // (With a tool 6 mm across in passes 2 mm deep, in
+                    // the part's own unit: what to start from.)
+                    let mm = 1.0 / unit.millimetres();
+                    let code =
+                        workpiece_ui::cam::mill_path(&world, unit, 600.0 * mm, 6.0 * mm, 2.0 * mm)?;
+                    files::export(&path, code)?;
+                } else if path.to_lowercase().ends_with(".nc") {
+                    // (At a feed to start from: a machine's own is set there.)
+                    files::export(&path, workpiece_ui::cam::cut_path(&world, unit, 1000.0)?)?;
+                } else if let Some(file) = board_export(&self.model, &path) {
+                    // The sheet that shows in place of the model, as
+                    // its step writes it.
+                    files::export(&path, file?)?;
+                } else if path.to_lowercase().ends_with(".dxf") {
+                    let mut drawing = workpiece_ops_drawing::quick::ThreeViews::of(
+                        &world,
+                        &stem_of(&path),
+                        None,
+                    )?;
+                    drawing.dimensions = sketch_dimensions(&self.model);
+                    files::export(&path, drawing.dxf(unit))?;
+                } else if path.to_lowercase().ends_with(".pdf") {
+                    let mut drawing = workpiece_ops_drawing::quick::ThreeViews::of(
+                        &world,
+                        &stem_of(&path),
+                        None,
+                    )?;
+                    drawing.dimensions = sketch_dimensions(&self.model);
+                    files::export(&path, drawing.pdf(unit))?;
+                } else if path.to_lowercase().ends_with(".3mf") {
+                    files::export(&path, workpiece_rasterize::tessellate::three_mf(topo, unit))?;
+                } else {
+                    let mut bodies = Vec::new();
+                    for (id, _) in topo.bodies().iter() {
+                        if let Ok(solid) = workpiece_boolean::read(topo, id) {
+                            let name = topo.name_of(id).unwrap_or("body").to_owned();
+                            bodies.push((name, solid));
+                        }
+                    }
+                    anyhow::ensure!(!bodies.is_empty(), "there is no solid body to export");
+                    let name = std::path::Path::new(&path)
+                        .file_stem()
+                        .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned());
+                    files::export(&path, workpiece_ops_step::export(&name, &bodies, unit)?)?;
+                }
+            }
+            FileAction::Choose(field, path) => {
+                let parts = files::load(&path, &self.model.workspace)?;
+                self.model.update(Message::Load { parts, open: None })?;
+                let view = View::new(&self.model);
+                let input = view
+                    .edit_dialog
+                    .as_ref()
+                    .and_then(|d| d.fields().at(&field));
+                if let Some(Widget::FileInput(input)) = input {
+                    self.model.update(input.set(path))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Saves the part at `path` with what it needs (see
+    /// [`files::save_all`]): each part written is saved, and a failure
+    /// says what was written and what not.
+    fn save_all(&mut self, path: &str, replace: bool) -> anyhow::Result<()> {
+        self.model.take_preview(path)?;
+        let (written, done) = files::save_all(&self.model, path, replace);
+        for path in written {
+            self.model.update(Message::Saved(path))?;
+        }
+        done
+    }
+
+    /// Does `then`, which closes parts: first asks what becomes of the
+    /// work it would lose, if it would lose any.
+    fn closing(&mut self, then: Then) -> anyhow::Result<()> {
+        let unsaved = match then {
+            Then::Quit => self.model.unsaved_all(),
+            _ => {
+                let closing = self.model.closing();
+                closing
+                    .into_iter()
+                    .filter(|p| self.model.would_lose(p))
+                    .collect()
+            }
+        };
+        if unsaved.is_empty() {
+            return self.close(then);
+        }
+        self.asking = Some(Asking { then, unsaved });
+        Ok(())
+    }
+
+    /// Makes the folder of `path` the working directory (if it is
+    /// another), with what is kept there: its materials, its sheet
+    /// templates and properties, the files opened there last. What the
+    /// file is called from there.
+    fn enter_folder_of(&mut self, path: &str) -> anyhow::Result<String> {
+        let before = std::env::current_dir().ok();
+        let path = files::enter_folder_of(path)?;
+        if std::env::current_dir().ok() != before {
+            self.model.workspace.library = files::library()?;
+            let kept = (files::shared()?, files::schema()?);
+            self.model.workspace.shared = kept.0;
+            self.model.workspace.schema = kept.1;
+            self.model.settings.recent = files::settings().recent;
+            self.settings = self.model.settings.clone();
+        }
+        Ok(path)
+    }
+
+    /// Does `then`, whatever is not saved.
+    fn close(&mut self, then: Then) -> anyhow::Result<()> {
+        match then {
+            Then::Close => self.model.update(Message::Close)?,
+            Then::Open(path) => {
+                self.model.update(Message::Close)?;
+                // A file elsewhere: its folder is worked in from now on.
+                let path = self.enter_folder_of(&path)?;
+                let parts = files::load(&path, &self.model.workspace)?;
+                self.model.update(Message::Load {
+                    parts,
+                    open: Some(path),
+                })?;
+                self.fit = true;
+            }
+            Then::New => {
+                self.model.update(Message::Close)?;
+                let name = files::untitled(&self.model.workspace, "");
+                self.model.update(Message::New(name))?;
+            }
+            Then::Quit => self.quitting = true,
+        }
+        Ok(())
+    }
+
+    /// Saves what `then` would lose, then does it. A part that has no
+    /// file yet is named first (Save as), and `then` waits for that.
+    fn save_then(&mut self, then: Then) -> anyhow::Result<()> {
+        let tops = match then {
+            Then::Quit => self.model.tops(),
+            _ => self.model.active_part.clone().into_iter().collect(),
+        };
+        for top in tops {
+            if !self
+                .model
+                .unsaved(&top)
+                .iter()
+                .any(|p| self.model.would_lose(p))
+            {
+                continue;
+            }
+            if !self.model.saved.contains_key(&top) {
+                if self.model.active_part.as_deref() != Some(&top) {
+                    self.model.update(Message::Open(top.clone()))?;
+                }
+                self.after_save = Some(then);
+                self.file_dialog = Some(FileDialog::new(Purpose::SaveAs, &top));
+                return Ok(());
+            }
+            self.save_all(&top, false)?;
+        }
+        self.closing(then)
+    }
+
+    /// Asks what becomes of the work not saved, while that is asked.
+    fn ask(&mut self, ctx: &egui::Context) {
+        let Some(asking) = &self.asking else {
+            return;
+        };
+        let mut answer = None;
+        let mut cancel = false;
+        let modal = egui::Modal::new(egui::Id::new("unsaved")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading(match asking.unsaved.len() {
+                1 => "A part is not saved",
+                _ => "Parts are not saved",
+            });
+            let these = match asking.unsaved.len() {
+                1 => "this part",
+                _ => "these parts",
+            };
+            ui.label(match asking.then {
+                Then::Quit => format!("Save the work in {these} before quitting?"),
+                Then::Close => format!("Save the work in {these} before closing?"),
+                Then::Open(_) | Then::New => {
+                    format!("Save the work in {these} before the part worked on closes?")
+                }
+            });
+            ui.add_space(4.0);
+            for path in &asking.unsaved {
+                let saved = self.model.saved.contains_key(path);
+                ui.horizontal(|ui| {
+                    ui.label(format!("• {path}"));
+                    if !saved {
+                        ui.weak("(no file yet)");
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let button =
+                    egui::Button::new(egui::RichText::new("Save all").color(egui::Color32::WHITE))
+                        .fill(theme::color::ACCENT);
+                if ui
+                    .add(button)
+                    .on_hover_text("Write each of them to its file, then go on")
+                    .clicked()
+                {
+                    answer = Some(true);
+                }
+                if ui
+                    .button("Discard")
+                    .on_hover_text("Go on without saving: what is not saved is lost")
+                    .clicked()
+                {
+                    answer = Some(false);
+                }
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+        if cancel || modal.should_close() {
+            self.asking = None;
+        }
+        if let Some(save) = answer
+            && let Some(asking) = self.asking.take()
+        {
+            let done = match save {
+                true => self.save_then(asking.then),
+                false => self.close(asking.then),
+            };
+            if let Err(e) = done {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        // What a build beside the interface made shows as soon as it is
+        // there; until then, look again shortly.
+        #[cfg(target_arch = "wasm32")]
+        self.web_frame(ui.ctx());
+        let building = self.model.poll();
+        let mut stop = false;
+        if building {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+            egui::Area::new(egui::Id::new("building"))
+                .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-14.0, -12.0))
+                .order(egui::Order::Foreground)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::new()
+                        .fill(theme::color::PANEL)
+                        .stroke(egui::Stroke::new(1.0, theme::color::BORDER))
+                        .corner_radius(theme::RADIUS)
+                        .inner_margin(egui::Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            building_status(ui, &self.model.build_activity(), &mut stop);
+                        });
+                });
+        }
+        let view = View::new(&self.model);
+        let mut actions = Vec::new();
+        let mut out = shortcuts(ui, &view, &mut actions);
+        if stop {
+            out.push(Message::StopBuild);
+        }
+        if self.fit && !building {
+            self.fit = false;
+            out.push(Message::Camera(workpiece_ui::CameraMove::Home));
+            if std::mem::take(&mut self.perspective) {
+                out.push(Message::Camera(workpiece_ui::CameraMove::ToggleProjection));
+            }
+            if let Some(back) = self.from.take() {
+                out.push(Message::Camera(workpiece_ui::CameraMove::LookFrom(back)));
+            }
+        }
+        let mut choose = None;
+
+        egui::Panel::top("ribbon")
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::color::PANEL)
+                    .inner_margin(egui::Margin::symmetric(10, 4)),
+            )
+            .show(ui, |ui| {
+                egui::MenuBar::new().ui(ui, |ui| {
+                    ui.menu_button("File", |ui| {
+                        let item = |label: &str, keys: &str| {
+                            egui::Button::new(label.to_owned()).shortcut_text(keys.to_owned())
+                        };
+                        if ui.add(item("New", "Ctrl+N")).clicked() {
+                            actions.push(FileAction::New);
+                            ui.close();
+                        }
+                        if ui.add(item("Open…", "Ctrl+O")).clicked() {
+                            self.file_dialog = Some(FileDialog::new(Purpose::Open, ""));
+                            ui.close();
+                        }
+                        // The files opened or saved last here, the latest
+                        // first; one that is gone shows greyed.
+                        let recent = &self.model.settings.recent;
+                        ui.add_enabled_ui(!recent.is_empty(), |ui| {
+                            ui.menu_button("Open recent", |ui| {
+                                for path in recent {
+                                    let there = workpiece_core::files::exists(path);
+                                    let button = ui
+                                        .add_enabled(there, egui::Button::new(path.as_str()))
+                                        .on_disabled_hover_text("The file is not there any more");
+                                    if button.clicked() {
+                                        actions.push(FileAction::Open(path.clone()));
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                        #[cfg(target_arch = "wasm32")]
+                        web::file_menu(ui);
+                        let open = view.document.is_some();
+                        if ui.add_enabled(open, item("Save", "Ctrl+S")).clicked() {
+                            actions.push(FileAction::Save);
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(open, item("Save as…", "Ctrl+Shift+S"))
+                            .clicked()
+                        {
+                            let name = view.document.as_ref().map_or("", |d| d.0.as_str());
+                            self.file_dialog = Some(FileDialog::new(Purpose::SaveAs, name));
+                            ui.close();
+                        }
+                        if ui.add_enabled(open, item("Export…", "")).clicked() {
+                            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+                            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                            let dialog = FileDialog::new(Purpose::Export, &format!("{stem}.step"));
+                            self.file_dialog = Some(dialog);
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.add_enabled(open, item("Close", "Ctrl+W")).clicked() {
+                            actions.push(FileAction::Close);
+                            ui.close();
+                        }
+                    });
+                    ui.separator();
+                    ui::ribbon::history(ui, &view.ribbon, &mut out);
+                    ui.separator();
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        assistant::button(ui);
+                        ui.separator();
+                    }
+                    if let Some((path, dirty)) = &view.document {
+                        ui.weak(if *dirty {
+                            format!("{path} •")
+                        } else {
+                            path.clone()
+                        });
+                        focus_crumbs(ui, &view.timeline.focus, &mut out);
+                    }
+                });
+                // A step that is a workbench of its own (a sketch) shows
+                // its tools in place of the ribbon's.
+                match &view.edit_dialog {
+                    Some(dialog) if dialog.placement != Placement::Popup => {
+                        ui::edit_dialog::show_ribbon(ui, dialog, &mut out, &mut choose);
+                    }
+                    _ => ui::ribbon::show(ui, &view.ribbon, &mut out),
+                }
+            });
+        egui::Panel::left("timeline")
+            .resizable(true)
+            .default_size(300.0)
+            .max_size(460.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::color::PANEL)
+                    .inner_margin(egui::Margin::same(8)),
+            )
+            .show(ui, |ui| {
+                let height = ui.available_height();
+                // The timeline above, and the part's contents below it.
+                let section =
+                    |ui: &mut egui::Ui, share: f32, show: &mut dyn FnMut(&mut egui::Ui)| {
+                        let size = egui::vec2(ui.available_width(), height * share);
+                        ui.allocate_ui(size, |ui| {
+                            ui.set_min_height(size.y);
+                            show(ui);
+                        });
+                    };
+                section(ui, 0.56, &mut |ui| {
+                    ui::timeline::show(ui, &view.timeline, &mut out)
+                });
+                ui.separator();
+                ui::overview::show(ui, &view.overview, &mut out);
+            });
+        // (The assistant's panel, at the right, in a browser.)
+        #[cfg(target_arch = "wasm32")]
+        assistant::show(ui, &mut self.model, &mut self.fit);
+        let area = egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::color::CANVAS))
+            .show(ui, |ui| {
+                if view.document.is_none() {
+                    #[cfg(target_arch = "wasm32")]
+                    web::start_screen(ui);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    ui.centered_and_justified(|ui| {
+                        ui.weak("Make or open a part from the File menu")
+                    });
+                    return ui.max_rect();
+                }
+                // (A step edited on a sheet of its own shows that in
+                // place of the model.)
+                let board = view
+                    .edit_dialog
+                    .as_ref()
+                    .and_then(|dialog| Some((dialog, dialog.board()?)));
+                match (board, &view.picture) {
+                    (Some((dialog, board)), _) => {
+                        self.board.show(ui, &dialog.title, board, &mut out);
+                        if let Some(kind) = self.board.export.take() {
+                            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+                            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                            let name = format!("{stem}.{kind}");
+                            self.file_dialog = Some(FileDialog::new(Purpose::Export, &name));
+                        }
+                    }
+                    (None, Some(picture)) => {
+                        let navigate = &mut self.viewport;
+                        self.picture
+                            .show(ui, picture, &view.viewport, navigate, &mut out);
+                    }
+                    (None, None) => self.viewport.show(ui, &view.viewport, &mut out),
+                }
+                ui.max_rect()
+            })
+            .inner;
+        // (What of the view is on the window: a ribbon wider than the
+        // window makes the view wider too, past its right edge — the
+        // dialogs stand inside the window all the same.)
+        let area = area.intersect(ui.ctx().content_rect());
+        if let Some(dialog) = &view.edit_dialog
+            && dialog.placement == Placement::Popup
+        {
+            ui::edit_dialog::show(ui.ctx(), area, dialog, &mut out, &mut choose);
+        }
+        // What is selected in a step whose tools are the ribbon (a
+        // sketch, also one drawn on a sheet): its panel at the side.
+        if let Some(dialog) = &view.edit_dialog
+            && dialog.placement != Placement::Popup
+        {
+            ui::edit_dialog::inspector(ui.ctx(), area, dialog, &mut out, &mut choose);
+        }
+        // The panels over the view: the materials, the parameters.
+        if let Some(materials) = &view.materials {
+            self.materials.show(ui.ctx(), materials, &mut out);
+        }
+        if let Some(properties) = &view.properties {
+            self.properties.show(ui.ctx(), properties, &mut out);
+        }
+        // A camera view that is edited is as the view is, once it
+        // rests.
+        let camera = view.viewport.camera;
+        if !view.viewport.takes_view
+            || view.viewport.animating
+            || ui.input(|i| i.pointer.any_down())
+        {
+            self.rested = None;
+        } else {
+            let now = web_time::Instant::now();
+            let since = match self.rested {
+                Some((was, since)) if was == camera => since,
+                _ => now,
+            };
+            self.rested = Some((camera, since));
+            let wait = std::time::Duration::from_millis(350);
+            if now.duration_since(since) >= wait {
+                out.push(Message::TakeView);
+                self.rested = None;
+            } else {
+                ui.ctx().request_repaint_after(wait);
+            }
+        }
+        if view.table_shows
+            && let Some(table) = &view.table
+        {
+            let mut open = true;
+            egui::Window::new("Parameters")
+                .open(&mut open)
+                .collapsible(false)
+                .default_pos(egui::pos2(340.0, 150.0))
+                .default_size(egui::vec2(420.0, 300.0))
+                .show(ui.ctx(), |ui| ui::table::show(ui, table, &mut out));
+            if !open {
+                out.push(Message::ShowPanel(None));
+            }
+        }
+        // The picture that is edited: saving it asks for a file.
+        if view.picture.is_none() {
+            self.picture.rest();
+        }
+        if std::mem::take(&mut self.picture.ask_file) {
+            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+            let id = view.picture.as_ref().map_or("render", |p| p.id.as_str());
+            let name = format!("{stem}-{id}.png");
+            self.file_dialog = Some(FileDialog::new(Purpose::Export, &name));
+        }
+        if let Some(error) = self.picture.error.take() {
+            self.error = Some(error);
+        }
+        // While the camera is on its way to a new view, time moves it.
+        if view.viewport.animating {
+            out.push(Message::Tick(ui.input(|i| i.stable_dt).min(0.1)));
+            ui.ctx().request_repaint();
+        }
+        if let Some(menu) = &view.context_menu {
+            context_menu(ui.ctx(), area, menu, &mut out);
+        }
+        if let Some(field) = choose {
+            self.file_dialog = Some(FileDialog::new(Purpose::Field(field), ""));
+        }
+        if let Some(dialog) = &mut self.file_dialog
+            && let Some(result) = dialog.show(ui.ctx(), &mut self.previews)
+        {
+            let purpose = dialog.purpose.clone();
+            self.file_dialog = None;
+            match (result, purpose) {
+                (None, _) => {}
+                (Some(path), Purpose::Open) => actions.push(FileAction::Open(path)),
+                (Some(path), Purpose::SaveAs) => actions.push(FileAction::SaveAs(path)),
+                (Some(path), Purpose::Export) => actions.push(FileAction::Export(path)),
+                (Some(path), Purpose::Field(field)) => {
+                    actions.push(FileAction::Choose(field, path));
+                }
+                (Some(path), Purpose::NewPart) => actions.push(FileAction::NewPartHere(path)),
+            }
+        }
+        if let Some(error) = self.error.clone() {
+            egui::Window::new("Error")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
+                .show(ui.ctx(), |ui| {
+                    ui.colored_label(theme::color::ERROR, error);
+                    if ui.button("OK").clicked() {
+                        self.error = None;
+                    }
+                });
+        }
+
+        for message in out {
+            // A new part needs a name first: the dialog sends it on.
+            // (It goes beside the part it is placed in.)
+            if matches!(message, Message::NewPartHere(_)) {
+                let within = self.model.focused_part().unwrap_or_default();
+                let folder = workpiece_part::file_set::folder_of(&within);
+                let name = files::untitled(&self.model.workspace, &folder);
+                self.file_dialog = Some(FileDialog::new(Purpose::NewPart, &name));
+                continue;
+            }
+            self.apply(message);
+        }
+        for action in actions {
+            if let Err(e) = self.file(action) {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+        // The library of materials is kept in its file as it changes.
+        if self.model.workspace.library != self.library {
+            self.library = self.model.workspace.library.clone();
+            if let Err(e) = files::save_library(&self.library) {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+        // So are the sheet templates and the properties parts have.
+        if self.model.workspace.shared != self.kept.0 {
+            self.kept.0 = self.model.workspace.shared.clone();
+            if let Err(e) = files::save_shared(&self.kept.0) {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+        if self.model.workspace.schema != self.kept.1 {
+            self.kept.1 = self.model.workspace.schema.clone();
+            if let Err(e) = files::save_schema(&self.kept.1) {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+        // And the user's settings.
+        if self.model.settings != self.settings {
+            self.settings = self.model.settings.clone();
+            if let Err(e) = files::save_settings(&self.settings) {
+                self.error = Some(format!("{e:#}"));
+            }
+        }
+        // Closing the window with work not saved asks first.
+        if ui.ctx().input(|i| i.viewport().close_requested()) && !self.quitting {
+            let unsaved = self.model.unsaved_all();
+            if !unsaved.is_empty() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                if self.asking.is_none() {
+                    self.asking = Some(Asking {
+                        then: Then::Quit,
+                        unsaved,
+                    });
+                }
+            }
+        }
+        self.ask(ui.ctx());
+        if self.quitting {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        #[cfg(target_arch = "wasm32")]
+        web::set_unsaved(!self.model.unsaved_all().is_empty());
+        let title = match View::new(&self.model).document {
+            Some((path, true)) => format!("{path} • — Workpiece"),
+            Some((path, false)) => format!("{path} — Workpiece"),
+            None => "Workpiece".to_owned(),
+        };
+        if title != self.title {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+}
+
+/// The menu at the pointer, open while the right (or middle) button that
+/// dragged it open is held: groups of items, apart, the one under the
+/// pointer lit. Letting go over an item chooses it; anywhere else, the
+/// menu just closes.
+fn context_menu(
+    ctx: &egui::Context,
+    area: egui::Rect,
+    menu: &workpiece_ui::view::ContextMenu,
+    out: &mut Vec<Message>,
+) {
+    const ROW: f32 = 28.0;
+    const WIDTH: f32 = 210.0;
+    const GAP: f32 = 7.0;
+    let [x, y] = menu.position;
+    let pointer = ctx.input(|i| i.pointer.latest_pos());
+    let held = ctx.input(|i| i.pointer.secondary_down() || i.pointer.middle_down());
+    let rows: usize = menu.groups.iter().map(Vec::len).sum();
+    let gaps = menu.groups.len().saturating_sub(1) as f32 * GAP;
+    let height = (rows.max(1) as f32) * ROW + gaps + 8.0;
+    // Beside where the drag started, so that nothing is under the
+    // pointer until it is moved there.
+    let mut min = area.min + egui::vec2(x + 14.0, y + 10.0);
+    min.x = min.x.min(area.right() - WIDTH - 4.0);
+    min.y = min.y.min(area.bottom() - height - 4.0);
+    let frame = egui::Rect::from_min_size(min, egui::vec2(WIDTH, height));
+    let mut chosen = None;
+    egui::Area::new(egui::Id::new("context-menu"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(min)
+        .interactable(false)
+        .show(ctx, |ui| {
+            ui.allocate_rect(frame, egui::Sense::hover());
+            let painter = ui.painter();
+            let color = theme::color::PANEL;
+            painter.rect_filled(frame.expand(1.0), 9.0, theme::color::BORDER);
+            painter.rect_filled(frame, 8.0, color);
+            let font = egui::FontId::proportional(13.0);
+            if menu.groups.is_empty() {
+                painter.text(
+                    frame.left_center() + egui::vec2(12.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    "Nothing fits the selection",
+                    font.clone(),
+                    theme::color::TEXT_WEAK,
+                );
+            }
+            let mut top = frame.top() + 4.0;
+            for (g, group) in menu.groups.iter().enumerate() {
+                if g > 0 {
+                    let y = top + GAP / 2.0;
+                    painter.line_segment(
+                        [
+                            egui::pos2(frame.left() + 8.0, y),
+                            egui::pos2(frame.right() - 8.0, y),
+                        ],
+                        egui::Stroke::new(1.0, theme::color::BORDER),
+                    );
+                    top += GAP;
+                }
+                for item in group {
+                    let row = egui::Rect::from_min_size(
+                        egui::pos2(frame.left() + 4.0, top),
+                        egui::vec2(WIDTH - 8.0, ROW),
+                    );
+                    top += ROW;
+                    let lit = item.enabled && pointer.is_some_and(|p| row.contains(p));
+                    let (ink, weak) = if lit {
+                        painter.rect_filled(row, 6.0, theme::color::ACCENT);
+                        (egui::Color32::WHITE, egui::Color32::WHITE)
+                    } else if item.enabled {
+                        (theme::color::TEXT, theme::color::TEXT_WEAK)
+                    } else {
+                        let faint = theme::color::TEXT_WEAK.gamma_multiply(0.5);
+                        (faint, faint)
+                    };
+                    if lit {
+                        chosen = Some(item.button.click());
+                    }
+                    let icon = egui::Rect::from_center_size(
+                        row.left_center() + egui::vec2(16.0, 0.0),
+                        egui::vec2(16.0, 16.0),
+                    );
+                    icons::widget(icons::image(item.icon), 16.0, ink).paint_at(ui, icon);
+                    painter.text(
+                        row.left_center() + egui::vec2(32.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        &item.button.label,
+                        font.clone(),
+                        ink,
+                    );
+                    if let Some(hotkey) = item.button.hotkey {
+                        painter.text(
+                            row.right_center() - egui::vec2(8.0, 0.0),
+                            egui::Align2::RIGHT_CENTER,
+                            hotkey.to_string(),
+                            egui::FontId::proportional(11.5),
+                            weak,
+                        );
+                    }
+                }
+            }
+        });
+    if held {
+        ctx.request_repaint();
+    } else {
+        // Let go: over an item, that is the choice.
+        out.extend(chosen);
+        out.push(Message::ContextMenu(None));
+    }
+}
+
+/// Where in the open part the work is, after its name in the top bar:
+/// each placed part focused into, the innermost in the accent; a click
+/// leads back out to it (the first `›`, to the part itself).
+fn focus_crumbs(ui: &mut egui::Ui, focus: &[String], out: &mut Vec<Message>) {
+    if focus.is_empty() {
+        return;
+    }
+    let back = ui
+        .add(egui::Button::new(egui::RichText::new("›").weak()).frame(false))
+        .on_hover_text("Back to the whole part");
+    if back.clicked() {
+        out.push(Message::Focus(Vec::new()));
+    }
+    for n in 1..=focus.len() {
+        if n > 1 {
+            ui.weak("›");
+        }
+        let current = n == focus.len();
+        let text = egui::RichText::new(&focus[n - 1]);
+        let text = if current {
+            text.color(theme::color::ACCENT)
+        } else {
+            text
+        };
+        if ui.add(egui::Button::new(text).frame(false)).clicked() && !current {
+            out.push(Message::Focus(focus[..n].to_vec()));
+        }
+    }
+}
+
+/// What a build is at, with a bar for how far: the part (the one that
+/// told last of those building side by side), its step, and a Stop.
+fn building_status(ui: &mut egui::Ui, activity: &[workpiece_core::Activity], stop: &mut bool) {
+    /// The width of what it says: the box keeps its size while the
+    /// names of the steps change (a longer one is cut short).
+    const WIDTH: f32 = 300.0;
+    let weak = |text: String| egui::RichText::new(text).color(theme::color::TEXT_WEAK);
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.vertical(|ui| {
+            ui.set_width(WIDTH);
+            let (text, share) = match activity.last() {
+                None => ("Building…".to_owned(), None),
+                Some(at) => {
+                    let part = std::path::Path::new(&at.part)
+                        .file_name()
+                        .map_or_else(|| at.part.clone(), |n| n.to_string_lossy().into_owned());
+                    let besides = match activity.len() - 1 {
+                        0 => String::new(),
+                        1 => " (and 1 more part)".to_owned(),
+                        n => format!(" (and {n} more parts)"),
+                    };
+                    let share = (at.done as f32 / at.of.max(1) as f32).clamp(0.0, 1.0);
+                    (
+                        format!(
+                            "Building {part}: {} ({} of {}){besides}",
+                            at.step,
+                            at.done + 1,
+                            at.of
+                        ),
+                        Some(share),
+                    )
+                }
+            };
+            ui.add(egui::Label::new(weak(text.clone())).truncate())
+                .on_hover_text(text);
+            ui.add(
+                egui::ProgressBar::new(share.unwrap_or(0.0))
+                    .desired_width(WIDTH)
+                    .desired_height(6.0)
+                    .fill(theme::color::ACCENT),
+            );
+        });
+        *stop = ui
+            .small_button("Stop")
+            .on_hover_text("Stop this build; the part stays as it was shown")
+            .clicked();
+    });
+}
+
+/// The messages and file actions of key presses.
+fn shortcuts(ui: &mut egui::Ui, view: &View, actions: &mut Vec<FileAction>) -> Vec<Message> {
+    use egui::{Key, Modifiers};
+    let mut browse = false;
+    let mut save_as = false;
+    // While a field has the keyboard, plain keys are typed into it.
+    let typing = ui.ctx().memory(|m| m.focused().is_some());
+    let mut hotkeys = view.hotkeys();
+    // Shift+R before R: a press with more modifiers also matches fewer.
+    hotkeys.sort_by_key(|(key, _)| std::cmp::Reverse(u8::from(key.ctrl) + u8::from(key.shift)));
+    let out = ui.input_mut(|i| {
+        let mut out = Vec::new();
+        if !typing && i.consume_key(Modifiers::NONE, Key::Tab) {
+            out.push(Message::Pointer(workpiece_ui::Pointer::Cycle));
+        }
+        // Escape backs out of the innermost thing first.
+        let picking = view
+            .edit_dialog
+            .as_ref()
+            .is_some_and(|d| d.picking.is_some());
+        let selected = view.edit_dialog.is_none() && !view.viewport.selected.is_empty();
+        if view.context_menu.is_some() && i.consume_key(Modifiers::NONE, Key::Escape) {
+            out.push(Message::ContextMenu(None));
+        } else if let Some(entry) = &view.viewport.entry
+            && i.consume_key(Modifiers::NONE, Key::Escape)
+        {
+            // A value being typed in the scene is dropped.
+            out.push(entry.cancel.clone());
+        } else if picking && i.consume_key(Modifiers::NONE, Key::Escape) {
+            out.push(Message::Pick(None));
+        } else if selected && !typing && i.consume_key(Modifiers::NONE, Key::Escape) {
+            out.push(Message::ClearSelection);
+        }
+        save_as = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+        if i.consume_key(Modifiers::COMMAND, Key::Y) {
+            out.push(Message::Redo);
+        }
+        if i.consume_key(Modifiers::COMMAND, Key::N) {
+            actions.push(FileAction::New);
+        }
+        if i.consume_key(Modifiers::COMMAND, Key::S) {
+            actions.push(FileAction::Save);
+        }
+        if i.consume_key(Modifiers::COMMAND, Key::W) {
+            actions.push(FileAction::Close);
+        }
+        browse = i.consume_key(Modifiers::COMMAND, Key::O);
+        if let Some(table) = &view.table {
+            if ui::pressed(i, ui::table::ADD_VARIANT) {
+                out.push(ui::table::with_variant(table));
+            } else if ui::pressed(i, ui::table::ADD_PARAMETER) {
+                out.push(ui::table::with_parameter(table));
+            }
+        }
+        for (hotkey, press) in &hotkeys {
+            if (typing && !hotkey.ctrl) || !ui::pressed(i, *hotkey) {
+                continue;
+            }
+            out.extend(view.press(press));
+        }
+        out
+    });
+    if browse {
+        actions.push(FileAction::Browse);
+    }
+    if save_as && view.document.is_some() {
+        actions.push(FileAction::SaveAsDialog);
+    }
+    out
+}
+
+/// The dimensions of the sketches of the part being worked on, as a
+/// drawing writes them: of each sketch its name and its dimensions.
+fn sketch_dimensions(model: &workpiece_ui::Model) -> Vec<(String, Vec<String>)> {
+    let Some(part) = model
+        .focused_part()
+        .and_then(|p| model.workspace.part(&p).ok())
+    else {
+        return Vec::new();
+    };
+    let sketches = part
+        .program
+        .iter()
+        .filter_map(|op| op.downcast_ref::<workpiece_ops_sketch::Sketch>());
+    sketches
+        .map(|s| (s.id.clone(), s.args.dimensions()))
+        .collect()
+}
+
+/// The name of the file at `path`, without what it ends in.
+fn stem_of(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_stem()
+        .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned())
+}
+
+/// The sheet the edited step shows in place of the model, written as
+/// the file `path` is by its extension, if the step writes such files.
+fn board_export(model: &Model, path: &str) -> Option<anyhow::Result<Vec<u8>>> {
+    let view = workpiece_ui::view::View::new(model);
+    let board = view.edit_dialog.as_ref()?.board()?;
+    let lower = path.to_lowercase();
+    let export = board
+        .exports
+        .iter()
+        .find(|e| lower.ends_with(&format!(".{}", e.extension)))?;
+    Some((export.write)())
+}

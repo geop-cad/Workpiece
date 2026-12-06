@@ -1,0 +1,97 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "body.wpc",
+          "variant": null
+        },
+        "id": "body"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Slider",
+                "onto": {
+                  "instance": [
+                    "body"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e16"
+                  }
+                },
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "jaw/side/e14"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "jaw.wpc",
+          "variant": null
+        },
+        "id": "jaw"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "jaw"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "seat/side/e2"
+                  }
+                },
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "screw/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "screw.wpc",
+          "variant": null
+        },
+        "id": "screw"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 8.0,
+          "joint": "jaw",
+          "slide": false
+        },
+        "id": "open"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "BENCH VISE"
+  }
+}

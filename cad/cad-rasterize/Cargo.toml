@@ -1,0 +1,24 @@
+[package]
+name = "workpiece-rasterize"
+description = "Turns built worlds and edit handles into triangle, line and vertex buffers for drawing and picking."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_rasterize"
+
+[dependencies]
+libm.workspace = true
+glam.workspace = true
+workpiece-core.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

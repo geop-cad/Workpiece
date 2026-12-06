@@ -1,0 +1,27 @@
+[package]
+name = "workpiece-ops-step"
+description = "Importing STEP files: a fast Part 21 reader and the bodies in it as NURBS B-reps."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_step"
+
+[dependencies]
+libm.workspace = true
+workpiece-core.workspace = true
+workpiece-boolean.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+miniz_oxide = "0.8.9"
+
+[dev-dependencies]
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

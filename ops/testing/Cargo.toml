@@ -1,0 +1,25 @@
+[package]
+name = "workpiece-ops-testing"
+description = "What the tests of the operations on bodies share."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "workpiece_ops_testing"
+
+[dependencies]
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-core.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-sweep.workspace = true
+workpiece-shape.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,30 @@
+[package]
+name = "workpiece-ops-standard"
+description = "Standard parts: screws, nuts, washers, bearings and retaining rings by their sizes."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_standard"
+
+[dependencies]
+anyhow.workspace = true
+libm.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+workpiece-ops-instances.workspace = true
+workpiece-shape.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,96 @@
+//! Combine: a boolean of two bodies.
+
+use anyhow::Context;
+use workpiece_boolean::{Op, combine, read};
+use workpiece_core::world::topo::BodyId;
+use workpiece_core::{Builder, Operation};
+
+use workpiece_shape::bodies::Combine;
+use workpiece_shape::ui;
+
+/// The two bodies and what to make of them.
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
+)]
+pub struct CombineArgs {
+    /// The body that is changed.
+    #[arg(label = "Body")]
+    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    /// How: joined, cut or intersected.
+    #[arg(among = "WAYS", label = "Operation")]
+    pub how: Combine,
+    /// The body it is changed with; it is used up.
+    #[arg(label = "With")]
+    pub tool: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+}
+
+impl Default for CombineArgs {
+    fn default() -> Self {
+        Self {
+            target: None,
+            tool: None,
+            how: Combine::Join,
+        }
+    }
+}
+
+/// Joins a body to another, cuts it out of it, or keeps what they share.
+/// The result has the first body's name; the second is gone.
+pub type CombineBodies = workpiece_core::Step<CombineArgs>;
+
+/// The ways two bodies combine.
+const WAYS: [Combine; 3] = [Combine::Join, Combine::Cut, Combine::Intersect];
+
+impl Operation for CombineArgs {
+    const KIND: &'static str = "CombineBodies";
+    type EditState = ();
+
+    fn make<'a>(
+        &'a self,
+        _id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        // (Nothing is changed here: the bodies it makes are written by
+        // the builder.)
+        let mut out = workpiece_shape::bodies::Out::default();
+        let topo = &builder.tracked().topo;
+        let body = |source: &Option<ui::BodyRef>, what: &str| {
+            let name = source
+                .as_ref()
+                .with_context(|| format!("pick {what}"))?
+                .name();
+            let id = topo
+                .resolve::<BodyId>(name)
+                .with_context(|| format!("there is no body {name:?}"))?;
+            anyhow::Ok((id, name.to_owned()))
+        };
+        let (target, name) = body(&self.target, "the body to change")?;
+        let (tool, _) = body(&self.tool, "the body to change it with")?;
+        anyhow::ensure!(target != tool, "a body cannot be combined with itself");
+        let op = match self.how {
+            Combine::Cut => Op::Cut,
+            Combine::Intersect => Op::Intersect,
+            Combine::Join | Combine::NewBody => Op::Union,
+        };
+        let outcome = combine(op, &read(topo, target)?, &read(topo, tool)?)?;
+        out.remove(topo, target);
+        out.remove(topo, tool);
+        if !outcome.solid.is_empty() {
+            out.write(&outcome.solid, &name);
+        }
+        Ok(out.made)
+    }
+
+    fn summary(&self) -> String {
+        let op = self;
+        let name = |s: &Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>| {
+            s.as_ref().map_or("(not picked)", |s| s.name()).to_owned()
+        };
+        format!(
+            "{} {} with {}",
+            op.how.label().to_lowercase(),
+            name(&op.target),
+            name(&op.tool)
+        )
+    }
+}

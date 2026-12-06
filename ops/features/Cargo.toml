@@ -1,0 +1,32 @@
+[package]
+name = "workpiece-ops-features"
+description = "Features cut into bodies: holes and threads."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_features"
+
+[dependencies]
+workpiece-notation.workspace = true
+libm.workspace = true
+anyhow.workspace = true
+workpiece-boolean.workspace = true
+workpiece-core.workspace = true
+workpiece-ops-sweep.workspace = true
+workpiece-shape.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-rasterize.workspace = true
+workpiece-ops-datum.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

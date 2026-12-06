@@ -1,0 +1,28 @@
+[package]
+name = "workpiece-ops-instances"
+description = "Operations that place other parts' worlds as instances."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_instances"
+
+[dependencies]
+libm.workspace = true
+anyhow.workspace = true
+workpiece-core.workspace = true
+workpiece-boolean.workspace = true
+workpiece-solver.workspace = true
+workpiece-shape.workspace = true
+glam.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+[package]
+name = "workpiece-ops-mesh"
+description = "Polygon meshes and subdivision surfaces: a control mesh edited by its vertices, edges and faces, made a body of flat faces or of the smooth NURBS surface it controls."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_mesh"
+
+[dependencies]
+libm.workspace = true
+anyhow.workspace = true
+workpiece-core.workspace = true
+workpiece-boolean.workspace = true
+glam.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+workpiece-ops-testing.workspace = true
+workpiece-shape.workspace = true
+
+[lints]
+workspace = true

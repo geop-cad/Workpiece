@@ -1,0 +1,26 @@
+[package]
+name = "workpiece-core"
+description = "The modelling core: world (topology, datums, profiles), references and operations."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_core"
+
+[dependencies]
+miniz_oxide = "0.8.9"
+libm.workspace = true
+anyhow.workspace = true
+workpiece-derive = { path = "derive" }
+workpiece-notation.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
