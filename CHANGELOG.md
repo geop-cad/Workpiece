@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A body's vertices show only while they are hovered or selected.
 - The explode and motion sliders look like sliders. What an assembly measures as a whole moved from the contents panel to the Mass properties button's tip (worked out only while the Properties tab shows). The part's name above the timeline is gone; the focus inside an assembly is in the top bar, beside the file's name.
 - A STEP file with solids that cannot be read is read without them, each left out with a warning that says why; only a file with none that can be read is refused.
+- The focus button of the part that is focused releases the focus (back to the whole), and says so.
 - The box that says what is building keeps its width while the names of the steps change.
 - Dimensions of a sketch made by a recipe or the Python layer have their texts laid where they keep clear of the curves and of each other (`workpiece_ops_sketch::layout::spread`), not each in the middle of what it measures.
 - A drawing's sheet is moved and zoomed without being laid out and tessellated again: its lines are one mesh, made again once the zoom rests; the pointer moving over it no longer lays out the whole sheet again.

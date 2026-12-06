@@ -327,8 +327,14 @@ fn row(
             };
             icons::widget(icons::image(Icon::Focus), 16.0, tint).paint_at(ui, button.shrink(2.0));
         }
-        if focus.on_hover_text("Focus this part").clicked() {
-            out.push(Message::Focus(step.path.clone()));
+        // (Clicked again, the focus goes back to the whole.)
+        let (hint, to) = if step.focused {
+            ("Release the focus", Vec::new())
+        } else {
+            ("Focus this part", step.path.clone())
+        };
+        if focus.on_hover_text(hint).clicked() {
+            out.push(Message::Focus(to));
         }
         right -= 22.0;
     }
