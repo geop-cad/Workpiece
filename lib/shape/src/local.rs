@@ -194,6 +194,9 @@ struct Meets<'a> {
     /// as near the face as asked may be far along it from where the
     /// two meet, and is looked for as closely as it can be had.
     touch: bool,
+    /// Whether the first of `known` is only where to look from, not
+    /// yet a place the two meet.
+    unfound: std::cell::Cell<bool>,
 }
 
 impl<'a> Meets<'a> {
@@ -217,6 +220,7 @@ impl<'a> Meets<'a> {
             within,
             known: std::cell::RefCell::new(vec![(0.5, end_at, start)]),
             touch: false,
+            unfound: std::cell::Cell::new(true),
         }
     }
 
@@ -239,6 +243,63 @@ impl<'a> Meets<'a> {
             let height = off.length().copysign(off.dot(self.third.normal_at(at)));
             (height, at, p, q)
         };
+        // Where the two touch at an end of the curve they meet in, the
+        // blend's points near there are on the face twice, close
+        // together, along the edge: the one that is meant is between
+        // where the two were found to meet to either side of this
+        // share — looked for between those, and nowhere else.
+        if self.touch && !self.unfound.get() {
+            let known = self.known.borrow();
+            let nearest = |below: bool| {
+                known
+                    .iter()
+                    .filter(|k| if below { k.0 < share } else { k.0 > share })
+                    .min_by(|x, y| (x.0 - share).abs().total_cmp(&(y.0 - share).abs()))
+                    .copied()
+            };
+            let between = nearest(true).zip(nearest(false));
+            drop(known);
+            if let Some(((_, mut lo, guess), (_, mut hi, _))) = between {
+                let (mut hl, ..) = above(lo, guess);
+                let (mut hh, mut at, mut p, mut q) = above(hi, guess);
+                if hl != 0.0 && hh != 0.0 && (hl > 0.0) != (hh > 0.0) {
+                    let mut t = hi;
+                    for turn in 0..96 {
+                        if (hi - lo).abs() <= (span.1 - span.0) * 1e-13 {
+                            break;
+                        }
+                        // (By the chord and by halves in turn: the one
+                        // is quick, the other sure.)
+                        let next = if turn % 2 == 0 {
+                            lo - hl * (hi - lo) / (hh - hl)
+                        } else {
+                            (lo + hi) / 2.0
+                        };
+                        let (h, at_next, p_next, q_next) = above(next, at);
+                        t = next;
+                        (at, p, q) = (at_next, p_next, q_next);
+                        if (h > 0.0) == (hl > 0.0) {
+                            (lo, hl) = (next, h);
+                        } else {
+                            (hi, hh) = (next, h);
+                        }
+                        if h.abs() <= self.within * 1e-9 {
+                            hh = h;
+                            break;
+                        }
+                    }
+                    let (h, at, p, q) = if t == hi {
+                        (hh, at, p, q)
+                    } else {
+                        above(t, at)
+                    };
+                    if h.abs() <= self.within {
+                        self.known.borrow_mut().push((share, t, at));
+                        return Some((t, at, p, q));
+                    }
+                }
+            }
+        }
         let (_, mut a, guess) = *self
             .known
             .borrow()
@@ -254,7 +315,8 @@ impl<'a> Meets<'a> {
             }
             let slope = (hb - ha) / (b - a);
             if !slope.is_finite() || slope == 0.0 {
-                return None;
+                // (No nearer to be had: as near as it is.)
+                break;
             }
             let next = (b - hb / slope).clamp(span.0, span.1);
             (a, ha) = (b, hb);
@@ -265,7 +327,11 @@ impl<'a> Meets<'a> {
             }
         }
         (hb.abs() <= self.within).then(|| {
-            self.known.borrow_mut().push((share, b, at));
+            let mut known = self.known.borrow_mut();
+            if self.touch && self.unfound.replace(false) {
+                known.clear();
+            }
+            known.push((share, b, at));
             (b, at, p, q)
         })
     }
@@ -3415,6 +3481,7 @@ fn blended_as(
                                     }
                                 }
                                 exact.known.borrow_mut().remove(0);
+                                exact.unfound.set(false);
                                 let (found_curve, in_theirs) = match exact.curve((0.0, 1.0)) {
                                     Some(mut both) => {
                                         let in_theirs = std::mem::replace(
@@ -3496,7 +3563,18 @@ fn blended_as(
                     let meets: Vec<Meets<'_>> = theirs
                         .iter()
                         .map(|third| {
-                            Meets::new(&blend.surface, &uv, span, third, (end_at, corner), within)
+                            let mut meets = Meets::new(
+                                &blend.surface,
+                                &uv,
+                                span,
+                                third,
+                                (end_at, corner),
+                                within,
+                            );
+                            // (Two rounds touch where their rails cross
+                            // in the face they share.)
+                            meets.touch = true;
+                            meets
                         })
                         .collect();
                     let held = within * 16.0;
@@ -4564,11 +4642,50 @@ fn blended_as(
             (rails[0].1.pcurve.clone(), false),
             (rails[1].1.pcurve.clone(), false),
         ];
+        // (A rail nothing is left of: its two ends are one point.)
+        let mut short = [false; 2];
         for j in 0..2 {
             let f = rolled.faces[j];
             let walked = step_of(&work, f, edge);
             let whole = rails[j].0.clone();
             let (a, b) = (ts[0][j], ts[1][j]);
+            if (b - a).abs() <= (t1 - t0) * 1e-6 && mitred == [true; 2] {
+                // Nothing is left of the rail between the blends it
+                // meets at its two ends: they are as wide together as
+                // the face. Its two ends are one point, and the face
+                // gives up the edge with nothing in its place.
+                let [keep, gone] = [corners[0][j], corners[1][j]];
+                let apart = work.vertices[keep]
+                    .point
+                    .distance(work.vertices[gone].point);
+                if apart > tol * 256.0 {
+                    return None;
+                }
+                if keep != gone {
+                    for it in &mut work.edges {
+                        for end in &mut it.ends {
+                            if *end == gone {
+                                *end = keep;
+                            }
+                        }
+                    }
+                    for at in mitre_feet.values_mut() {
+                        if *at == gone {
+                            *at = keep;
+                        }
+                    }
+                    let reach = work.vertices[gone].tolerance + apart;
+                    let kept = &mut work.vertices[keep];
+                    kept.tolerance = kept.tolerance.max(reach);
+                    corners[1][j] = keep;
+                }
+                for lp in &mut work.faces[f].loops {
+                    lp.retain(|step| !matches!(step.walk, Walk::Edge { edge: e, .. } if e == edge));
+                }
+                touched.push(f);
+                short[j] = true;
+                continue;
+            }
             if b - a <= (t1 - t0) * 1e-6 {
                 return None;
             }
@@ -5096,6 +5213,9 @@ fn blended_as(
         // the rail is one point, the blend's face staying at it.
         let rail_step = |j: usize, forward: bool| -> Option<Vec<Use>> {
             let (pcurve, back) = if j == 0 { (p0, back0) } else { (p1, back1) };
+            if short[j] {
+                return Some(Vec::new());
+            }
             if !chains[j].is_empty() {
                 // (Its pieces one after the other, or back.)
                 let mut pieces = chains[j].clone();
