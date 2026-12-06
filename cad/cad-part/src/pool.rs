@@ -209,8 +209,14 @@ impl Drop for Pool {
             let _queued = lock(&self.shared.queued);
             self.shared.wake.notify_all();
         }
+        // The last owner may be a task on one of the pool's own threads
+        // (a write to the disk cache that outlives its engine): that
+        // thread ends by itself once the task returns.
+        let me = std::thread::current().id();
         for worker in self.workers.drain(..) {
-            let _ = worker.join();
+            if worker.thread().id() != me {
+                let _ = worker.join();
+            }
         }
     }
 }
