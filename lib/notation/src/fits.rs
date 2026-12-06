@@ -153,6 +153,22 @@ const PRESS: [(char, [f64; 22]); 2] = [
     ),
 ];
 
+/// The upper ends of the ranges the fundamental deviation of shafts u
+/// (and holes U) is tabled by: the finer ranges, split at 24 and 40 too
+/// (ISO 286-1, table 3).
+const U_RANGES: [f64; 24] = [
+    3.0, 6.0, 10.0, 18.0, 24.0, 30.0, 40.0, 50.0, 65.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0,
+    200.0, 225.0, 250.0, 280.0, 315.0, 355.0, 400.0, 450.0, 500.0,
+];
+
+/// The fundamental deviation of shafts u by [`U_RANGES`]: how far above
+/// the nominal size their lower limit is, in micrometres (ISO 286-1,
+/// table 3). A stator pressed into an aluminium housing (U6).
+const U: [f64; 24] = [
+    18., 23., 28., 33., 41., 48., 60., 70., 87., 102., 124., 144., 170., 190., 210., 236., 258.,
+    284., 315., 350., 390., 435., 490., 540.,
+];
+
 /// The upper deviations of holes J6, J7 and J8 by range, in
 /// micrometres (ISO 286-2, table 7): not from a fundamental deviation.
 const J: [(u32, [f64; 13]); 3] = [
@@ -174,7 +190,7 @@ const J: [(u32, [f64; 13]); 3] = [
 
 /// The tolerance classes a table has, holes first: what a dialog
 /// offers and an error names.
-pub const CLASSES: &str = "holes D E F G H J (6 to 8) JS K M N P R S, shafts d e f g h js k m n p r s; \
+pub const CLASSES: &str = "holes D E F G H J (6 to 8) JS K M N P R S U, shafts d e f g h js k m n p r s u; \
                            grades 5 to 14 (4 for shafts and H); sizes to 500 mm";
 
 /// The upper and the lower deviation, in millimetres, of the nominal
@@ -187,8 +203,8 @@ pub fn limits(class: &str, size: f64) -> Result<(f64, f64), String> {
     let unknown = || format!("there is no ISO 286 class {class:?} ({CLASSES})");
     let grade: u32 = class[letters.len()..].parse().map_err(|_| unknown())?;
     let hole = match letters {
-        "D" | "E" | "F" | "G" | "H" | "J" | "JS" | "K" | "M" | "N" | "P" | "R" | "S" => true,
-        "d" | "e" | "f" | "g" | "h" | "js" | "k" | "m" | "n" | "p" | "r" | "s" => false,
+        "D" | "E" | "F" | "G" | "H" | "J" | "JS" | "K" | "M" | "N" | "P" | "R" | "S" | "U" => true,
+        "d" | "e" | "f" | "g" | "h" | "js" | "k" | "m" | "n" | "p" | "r" | "s" | "u" => false,
         _ => return Err(unknown()),
     };
     let range = RANGES
@@ -209,6 +225,14 @@ pub fn limits(class: &str, size: f64) -> Result<(f64, f64), String> {
             .iter()
             .find(|row| lowest.starts_with(row.0))
             .map(|row| row.1[fine])
+    };
+    // (Of u, by its own ranges.)
+    let u = || {
+        U_RANGES
+            .iter()
+            .position(|r| size <= *r + 1e-9)
+            .map(|k| U[k])
+            .unwrap_or(0.0)
     };
     let table = |of: &[(char, [f64; 13])]| {
         of.iter()
@@ -236,6 +260,7 @@ pub fn limits(class: &str, size: f64) -> Result<(f64, f64), String> {
                 let ei = press().unwrap_or(0.0);
                 (ei + width, ei)
             }
+            "u" => (u() + width, u()),
             _ => {
                 let es = -table(&CLEARANCE).unwrap_or(0.0);
                 (es, es - width)
@@ -264,6 +289,8 @@ pub fn limits(class: &str, size: f64) -> Result<(f64, f64), String> {
                 .ok_or_else(unknown)?,
             "R" | "S" if grade <= 7 => -press().unwrap_or(0.0) + delta()?,
             "R" | "S" => -press().unwrap_or(0.0),
+            "U" if grade <= 7 => -u() + delta()?,
+            "U" => -u(),
             "JS" => width / 2.0,
             "K" if grade <= 8 && range > 0 => -ei() + delta()?,
             "K" => 0.0,
@@ -309,6 +336,11 @@ mod tests {
     fn classes_have_the_limits_of_iso_286() {
         // The brief's three, and the usual neighbours.
         assert_eq!(um("H7", 20.0), (21, 0));
+        // u and U, by their own ranges: U7 at 69 mm, as ISO 286-2 tables it; a stator's U6.
+        assert_eq!(um("u6", 69.0), (121, 102));
+        assert_eq!(um("U7", 69.0), (-91, -121));
+        assert_eq!(um("U6", 69.0), (-96, -115));
+        assert_eq!(um("u7", 25.0), (69, 48));
         assert_eq!(um("k6", 20.0), (15, 2));
         assert_eq!(um("N9", 6.0), (0, -30));
         assert_eq!(um("H7", 10.0), (15, 0));

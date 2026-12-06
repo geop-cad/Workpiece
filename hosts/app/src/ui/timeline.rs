@@ -15,6 +15,8 @@ use super::tip;
 use crate::icons;
 use crate::theme::color;
 
+/// How near the top or the bottom of the list a dragged step makes it scroll, in points.
+const SCROLL_EDGE: f32 = 28.0;
 const ROW_HEIGHT: f32 = 26.0;
 const INDENT: f32 = 16.0;
 
@@ -117,6 +119,21 @@ fn rows(
     if let (Some((from, dropped)), Some(pointer)) = (moved, pointer) {
         state.clicked = None;
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        // Near the top or the bottom of the list, it scrolls that way while the step is held
+        // there (faster the nearer the edge), so a step goes anywhere in a long program.
+        if !dropped {
+            let shown = ui.clip_rect();
+            let into_top = shown.top() + SCROLL_EDGE - pointer.y;
+            let into_bottom = pointer.y - (shown.bottom() - SCROLL_EDGE);
+            let speed = |into: f32| 2.0 + 14.0 * (into / SCROLL_EDGE).clamp(0.0, 1.5);
+            if into_top > 0.0 {
+                ui.scroll_with_delta(egui::vec2(0.0, speed(into_top)));
+                ui.ctx().request_repaint();
+            } else if into_bottom > 0.0 {
+                ui.scroll_with_delta(egui::vec2(0.0, -speed(into_bottom)));
+                ui.ctx().request_repaint();
+            }
+        }
         let boundary = |k: usize| match rects.get(k) {
             Some(r) => r.top(),
             None => all.bottom(),

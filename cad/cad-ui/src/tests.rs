@@ -5268,3 +5268,59 @@ fn measuring_says_what_the_picked_things_measure() -> anyhow::Result<()> {
     assert_eq!(said(&m), None);
     Ok(())
 }
+
+/// Scrubbed back with a section shown, the ghost of what the later steps add is cut by the same
+/// plane as what shows.
+#[test]
+fn the_ghost_of_later_steps_is_cut_open_too() -> anyhow::Result<()> {
+    use workpiece_ops_drawing::{Along, Section, SectionArgs};
+    let section: AnyOperation = Section {
+        id: "across".into(),
+        args: SectionArgs {
+            along: Along::Plane,
+            plane: Some(workpiece_core::Reference::frame_axis("origin", Axis::X)),
+            offset: workpiece_core::Measure::new(0.0),
+            ..SectionArgs::default()
+        },
+    }
+    .into();
+    // A small block, then a long bar the scrubber leaves for later.
+    let program = [
+        block("small", "origin", [2.0, 2.0, 2.0]),
+        block("long", "origin", [20.0, 2.0, 2.0]),
+        vec![section],
+    ]
+    .concat();
+    let small_steps = block("small", "origin", [2.0, 2.0, 2.0]).len();
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([(
+        "p".into(),
+        Part::new(program),
+    )]))));
+    m.update(Message::Open("p".into()))?;
+    m.update(Message::Scrub(Some(small_steps)))?;
+    let reach = |d: &workpiece_rasterize::Drawing| {
+        let xs = d.items.iter().flat_map(|item| {
+            let pose = item.pose;
+            item.scene
+                .triangles
+                .triangles
+                .iter()
+                .flat_map(move |t| t.positions.map(|p| pose.transform_point(p.as_dvec3()).x))
+        });
+        xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
+        })
+    };
+    let whole = reach(&m.viewport.shown.ghosts);
+    assert!(whole.1 - whole.0 > 15.0, "the bar's ghost: {whole:?}");
+    m.update(Message::SetDisplay(Display {
+        cut: Some("across".into()),
+        ..Display::default()
+    }))?;
+    let cut = reach(&m.viewport.shown.ghosts);
+    assert!(
+        cut.1 - cut.0 < whole.1 - whole.0 - 5.0,
+        "cut {cut:?}, whole {whole:?}"
+    );
+    Ok(())
+}

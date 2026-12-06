@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - What is selected in the view is marked in the timeline: the step that made it, or — collapsed — the step that places its part, scrolled to. The step under the pointer in the timeline shows what it made (or the part it places) highlighted in the view.
 
 - What took a while to build is kept on disk, in `.workpiece/cache` of the working directory: a part opened again is read, not built (the first harmonic drive actuator of the robot arm: 91 s, then 2 s). Kept by the program that wrote it only (another build of it clears it away), the oldest files going past 2000 (`Engine::keep_on_disk`, `workpiece_core::world::store`: a world and the worlds placed in it as text, each once, what an operation keeps for itself written where it says how — a sketch's dimensions keep it). JSON numbers are read back exactly (`float_roundtrip`).
+- ISO 286 classes u and U (a stator pressed into its housing: U6), by their own finer ranges.
 - Measure (the view's Analysis menu): one or two faces, edges or points clicked, their distance (with Δx, Δy, Δz), angle, diameter, radius or length, as a Dimension step would measure them, without adding one (`workpiece_ops_annotate::measure`).
 - The Python layer's `material()` takes how a material looks — `metallic`, `roughness`, `texture`, or `like=` a material of the library — not only its colour.
 - Warnings: what goes wrong without failing a step is kept in the world by the step (`Made::warnings`, `World::warnings`), marked ⚠ on the step's row of the timeline (and on the row placing a part that has some), said on hover, and written by the command line (`warning <step>: …`, `warnings` in the report) and the Python layer.
@@ -39,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A body's vertices show only while they are hovered or selected.
 - The explode and motion sliders look like sliders. What an assembly measures as a whole moved from the contents panel to the Mass properties button's tip (worked out only while the Properties tab shows). The part's name above the timeline is gone; the focus inside an assembly is in the top bar, beside the file's name.
 - A STEP file with solids that cannot be read is read without them, each left out with a warning that says why; only a file with none that can be read is refused.
+- A step dragged near the top or the bottom of the timeline scrolls it that way, faster the nearer the edge.
 - The focus button of the part that is focused releases the focus (back to the whole), and says so.
 - The box that says what is building keeps its width while the names of the steps change.
 - Dimensions of a sketch made by a recipe or the Python layer have their texts laid where they keep clear of the curves and of each other (`workpiece_ops_sketch::layout::spread`), not each in the middle of what it measures.
@@ -49,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - STEP import takes each solid's tolerance from the context of the representation it is in, not the least the file declares anywhere (a model put together of parts from many places declares one for each); an edge's point is on a face's surface within it, and a loop's ends meet within it (Synapticon's Circulo 7: 57 of its 58 solids read, against 56).
+- The section shown in the view cut neither the ghost of the later steps (scrubbed back, or a step edited) nor, before the Section step, the model itself; and the parts around a focused part only by a section of their own. All are cut by it now, wherever the scrubber is.
 - With a section shown in the view, the pointer on a cut face went through it to what is behind: the face the cut leaves on a body is that body's, and in front.
 - A build pool dropped on one of its own threads waited for that thread to end, which aborted the program.
 - A thread was drawn whole in a section shown in the view, on the side the section takes away too (`World::cut_away`).

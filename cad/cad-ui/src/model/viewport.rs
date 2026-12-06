@@ -240,25 +240,6 @@ pub(crate) fn shown(
         .as_deref()
         .filter(|_| !located.contexts.is_empty())
         .and_then(around);
-    for context in &located.contexts {
-        let placing = context.steps;
-        match engine.build(workspace, &context.part, None, &|i| i != placing, cancel) {
-            Ok(built) => {
-                // (Cut as the focused part is, by the same plane.)
-                let world = match &outer {
-                    Some(cutting) => super::display::Display {
-                        plane: Some(cutting.moved(context.pose.inverse() * located.pose)),
-                        ..super::display::Display::default()
-                    }
-                    .of(&built.world),
-                    None => built.world,
-                };
-                ghost(&mut ghosts, &world, context.pose, &Visibility::ALL);
-            }
-            Err(e) => errors.push(format!("{e:#}")),
-        }
-    }
-
     let program = workspace
         .part(&located.part)
         .map(|p| &p.program[..])
@@ -295,6 +276,44 @@ pub(crate) fn shown(
         }
         _ => before.clone(),
     };
+    // What the view is cut open by, in the focused part's frame: the plane a sketch is drawn on, a
+    // section of the focused part, or one of a part around it. The ghosts are cut by it too.
+    let named = display
+        .cut
+        .as_ref()
+        .and_then(|name| after.sections.get(name))
+        .cloned();
+    // (A section the steps shown have not made yet — scrubbed back, or a step before it edited —
+    // still cuts, as the part's later step makes it; else one of a part around it.)
+    let later = display
+        .cut
+        .as_deref()
+        .filter(|name| !after.sections.contains_key(*name))
+        .and_then(|name| {
+            let built = engine.build(workspace, &located.part, variant, &|_| true, cancel);
+            built.ok()?.world.sections.get(name).cloned()
+        });
+    let fallback = later.or_else(|| outer.clone());
+    let focus_cut = display.plane.clone().or(named).or_else(|| fallback.clone());
+    let cut_open = |world: Arc<World>, into: workpiece_core::Pose| match &focus_cut {
+        Some(cutting) => super::display::Display {
+            plane: Some(cutting.moved(into)),
+            ..super::display::Display::default()
+        }
+        .of(&world),
+        None => world,
+    };
+    for context in &located.contexts {
+        let placing = context.steps;
+        match engine.build(workspace, &context.part, None, &|i| i != placing, cancel) {
+            Ok(built) => {
+                // (Cut as the focused part is, by the same plane, in this part's frame.)
+                let world = cut_open(built.world, context.pose.inverse() * located.pose);
+                ghost(&mut ghosts, &world, context.pose, &Visibility::ALL);
+            }
+            Err(e) => errors.push(format!("{e:#}")),
+        }
+    }
     // The steps after what is shown, as ghosts of what they add.
     let shown_steps = edited.map_or(steps, |step| step + 1);
     if shown_steps < program.len() && preview {
@@ -302,7 +321,11 @@ pub(crate) fn shown(
             .build(workspace, &located.part, variant, &|_| true, cancel)
             .map(|b| b.world)
         {
-            Ok(end) => ghost(&mut ghosts, &end, located.pose, &Visibility::of(&after)),
+            Ok(end) => {
+                // (Cut open as what shows is.)
+                let end = cut_open(end, workpiece_core::Pose::IDENTITY);
+                ghost(&mut ghosts, &end, located.pose, &Visibility::of(&after));
+            }
             Err(e) => errors.push(format!("{e:#}")),
         }
     }
@@ -335,9 +358,9 @@ pub(crate) fn shown(
             cut: Some(id.to_owned()),
             ..display.clone()
         },
-        // (A section the focused part does not have, but a part around
-        // it does: that one's plane, in this part's frame.)
-        None => match outer.filter(|_| {
+        // (A section the shown steps do not have, but a later step or a
+        // part around it does: that one's plane, in this part's frame.)
+        None => match fallback.filter(|_| {
             display.plane.is_none()
                 && !display
                     .cut
