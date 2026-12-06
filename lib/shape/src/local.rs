@@ -2323,6 +2323,17 @@ fn blended_as(
         {
             return Some(std::rc::Rc::new((tool, true)));
         }
+        // (Or run on straight, where the ball cannot be rolled on past
+        // an end — against faces it would only touch there: as far.)
+        let straight = Stretch {
+            on: run_on.rolled_on,
+            ..Stretch::default()
+        };
+        if run_on.rolled_on.iter().any(Option::is_some)
+            && let Ok(tool) = rolled.tool(&name, margin, &straight)
+        {
+            return Some(std::rc::Rc::new((tool, true)));
+        }
         if let Ok(tool) = rolled.tool(&name, margin, &Stretch::default()) {
             return Some(std::rc::Rc::new((tool, false)));
         }
@@ -3949,13 +3960,317 @@ fn blended_as(
                         .iter()
                         .map(|rail| rail.distance(station.at))
                         .fold(0.0, f64::max);
-                    let surface = Arc::new(stretched(&work.faces[c0].surface, reach * 4.0)?);
                     let uv = |j: usize, t: f64| rails[j].1.pcurve.point_at(t);
                     let span = (
                         rails[0].2.0.max(rails[1].2.0),
                         rails[0].2.1.min(rails[1].2.1),
                     );
                     let end_at = if end == 0 { t0 } else { t1 };
+                    // Two flat faces that meet at an angle there: what
+                    // the blend adds is cut back to the planes of both —
+                    // it ends in the first, which grows as far, and
+                    // then in the second's plane beside that face, in a
+                    // wall of its own; the two meet in a straight edge
+                    // from the vertex, and the wall and the face the
+                    // second rail is in, in an edge from the vertex to
+                    // that rail's end. The vertex stays.
+                    let flats = (
+                        widened(&work.faces[c0].surface, reach * 4.0),
+                        widened(&work.faces[c1].surface, reach * 4.0),
+                    );
+                    if let (Some(plane0), Some(plane1)) = flats {
+                        let shared = meets_at(c0, c1)?;
+                        let within = tol * 4.0;
+                        let meets0 = Meets::new(
+                            &blend.surface,
+                            &uv,
+                            span,
+                            &plane0,
+                            (end_at, corner),
+                            within,
+                        );
+                        let level = crosses(&meets0, &plane1, 0.0);
+                        // (Level with the first face where it ends —
+                        // the edge ends where its other face touches
+                        // that one: the blend meets the first face as
+                        // far across as its last section does, and
+                        // never comes to the second's plane as it is.
+                        // It ends in that section then: the wall is in
+                        // the plane square to the edge.)
+                        let (plane1, out1) = match level {
+                            Some(_) => (plane1, work.faces[c1].outward),
+                            None => {
+                                let away = rolled.away(end);
+                                let (u, w) = away.any_orthonormal_pair();
+                                let at = |a: f64, b: f64| corner + (u * a + w * b) * reach * 4.0;
+                                let square = NurbsSurface::new(
+                                    1,
+                                    1,
+                                    vec![0.0, 0.0, 1.0, 1.0],
+                                    vec![0.0, 0.0, 1.0, 1.0],
+                                    2,
+                                    2,
+                                    vec![
+                                        at(-1.0, -1.0),
+                                        at(-1.0, 1.0),
+                                        at(1.0, -1.0),
+                                        at(1.0, 1.0),
+                                    ],
+                                    None,
+                                )
+                                .ok()?;
+                                let out = Flat::of(&square, tol)?.normal.dot(away) < 0.0;
+                                (square, out)
+                            }
+                        };
+                        let meets1 = Meets::new(
+                            &blend.surface,
+                            &uv,
+                            span,
+                            &plane1,
+                            (end_at, corner),
+                            within,
+                        );
+                        let (a, over) = match level {
+                            Some(over) => (meets0.curve((0.0, over))?, over),
+                            None => {
+                                let reaches = |share: f64| meets0.at(share).is_some();
+                                if !reaches(0.0) || reaches(1.0) {
+                                    return None;
+                                }
+                                let (mut lo, mut hi) = (0.0, 1.0);
+                                for _ in 0..40 {
+                                    let middle = (lo + hi) / 2.0;
+                                    if reaches(middle) {
+                                        lo = middle;
+                                    } else {
+                                        hi = middle;
+                                    }
+                                }
+                                // (That cut touches the last section
+                                // where it leaves it: it is followed
+                                // along the edge — at each place along,
+                                // how far across the blend it is — not
+                                // across.)
+                                let (from, start, ..) = meets0.at(0.0)?;
+                                let followed = |to: f64, seed: f64| -> Option<Ending> {
+                                    let across = |j: usize, share: f64| {
+                                        let t = if j == 0 { from } else { to };
+                                        uv(0, t).lerp(uv(1, t), share)
+                                    };
+                                    // (Which is the blend's own (u, v)
+                                    // only where its sections lie in
+                                    // that evenly along the edge.)
+                                    for (x, share) in [(0.3, 0.2), (0.6, 0.7)] {
+                                        let t = from + (to - from) * x;
+                                        let truly = uv(0, t).lerp(uv(1, t), share);
+                                        let said = across(0, share).lerp(across(1, share), x);
+                                        if truly.distance(said) > 1e-9 * (1.0 + truly.length()) {
+                                            return None;
+                                        }
+                                    }
+                                    let along = Meets::new(
+                                        &blend.surface,
+                                        &across,
+                                        (0.0, 1.0),
+                                        &plane0,
+                                        (seed, corner),
+                                        within,
+                                    );
+                                    *along.known.borrow_mut() =
+                                        vec![(0.0, 0.0, start), (1.0, seed, start)];
+                                    along.curve((0.0, 1.0))
+                                };
+                                let mut cut = followed(end_at, lo)?;
+                                let lo = cut.at[1];
+                                cut.at = [from, end_at];
+                                (cut, lo)
+                            }
+                        };
+                        let b = meets1.curve((over, 1.0))?;
+                        let strays = a.off.max(b.off);
+                        let held = tol.max(strays * 4.0) * 16.0;
+                        // (Ended in its last section, the second rail
+                        // ends where the edge does.)
+                        ts[end] = [a.at[0], if level.is_some() { b.at[1] } else { end_at }];
+                        let (first, last) = (corners[end][0], corners[end][1]);
+                        for (at, point) in [
+                            (first, a.curve.point_at(0.0)),
+                            (last, b.curve.point_at(1.0)),
+                        ] {
+                            let vertex = &mut work.vertices[at];
+                            vertex.point = point;
+                            vertex.tolerance = vertex.tolerance.max(strays * 4.0);
+                        }
+                        // (Where the end turns from the one plane into
+                        // the other: in both.)
+                        let mut turn = a.curve.point_at(1.0);
+                        for _ in 0..4 {
+                            for plane in [&plane0, &plane1] {
+                                let flat = Flat::of(plane, tol)?;
+                                turn -= flat.normal * (turn - flat.origin).dot(flat.normal);
+                            }
+                        }
+                        work.vertices.push(Vertex {
+                            point: turn,
+                            tolerance: held,
+                            name: None,
+                        });
+                        let middle = work.vertices.len() - 1;
+                        // The first face, laid out as far; its border
+                        // parted where the first rail ends.
+                        work.faces[c0].surface = Arc::new(plane0);
+                        wide.push(c0);
+                        if lands(&mut work, c0, first, held)? != first {
+                            return None;
+                        }
+                        // The edge the two planes meet in, from the
+                        // vertex to where the end turns.
+                        let line =
+                            Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![corner, turn], None)
+                                .ok()?;
+                        // (As nearly in them as the vertex is.)
+                        let near = held.max(work.vertices[v].tolerance);
+                        let in_first = Flat::of(&work.faces[c0].surface, near)?.curve(&line)?;
+                        let in_wall = Flat::of(&plane1, near)?.curve(&line)?;
+                        work.edges.push(Edge {
+                            curve: Arc::new(line),
+                            range: (0.0, 1.0),
+                            ends: [v, middle],
+                            tolerance: held,
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        let seam = work.edges.len() - 1;
+                        let (l, s) = step_of(&work, c0, shared)?;
+                        let leaves = work.ends(&work.faces[c0].loops[l][s]).0 == v;
+                        let walk = Walk::Edge {
+                            edge: seam,
+                            reversed: leaves,
+                        };
+                        let at = if leaves { s } else { s + 1 };
+                        work.faces[c0].loops[l].insert(
+                            at,
+                            Use {
+                                walk,
+                                pcurve: in_first,
+                            },
+                        );
+                        // The end's first piece, in the first face.
+                        work.edges.push(Edge {
+                            curve: Arc::new(a.curve),
+                            range: (0.0, 1.0),
+                            ends: [first, middle],
+                            tolerance: tol.max(strays * 1.5),
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        sections[end] = work.edges.len() - 1;
+                        blend_ends[end] = Some(Arc::new(a.in_blend));
+                        chord(
+                            &mut work,
+                            c0,
+                            sections[end],
+                            Arc::new(a.in_face),
+                            &|work, steps| {
+                                let new = |step: &&Use| matches!(step.walk, Walk::Edge { edge, .. } if edge == seam);
+                                Some(
+                                    !steps.iter().any(new)
+                                        && steps.iter().any(|step| {
+                                            let (a, b) = work.ends(step);
+                                            a == v || b == v
+                                        }),
+                                )
+                            },
+                        )?;
+                        // Its second piece, in the wall.
+                        work.edges.push(Edge {
+                            curve: Arc::new(b.curve),
+                            range: (0.0, 1.0),
+                            ends: [middle, last],
+                            tolerance: tol.max(strays * 1.5),
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        let second = work.edges.len() - 1;
+                        more[end].push((second, Arc::new(b.in_blend), false));
+                        // The wall's edge with the face the second rail
+                        // is in, from the vertex to that rail's end.
+                        let own = rolled.faces[1];
+                        let reached = work.vertices[last].point;
+                        let (curve, wall_side, in_own, off) = between_two(
+                            &plane1,
+                            &work.faces[own].surface.clone(),
+                            (corner, reached),
+                            station.uv()[1],
+                            within,
+                        )?;
+                        work.edges.push(Edge {
+                            curve: Arc::new(curve),
+                            range: (0.0, 1.0),
+                            ends: [v, last],
+                            tolerance: held.max(off * 1.5),
+                            name: None,
+                            also: Vec::new(),
+                        });
+                        let side = work.edges.len() - 1;
+                        let (l, s) = step_of(&work, own, edge)?;
+                        let comes = work.ends(&work.faces[own].loops[l][s]).1 == v;
+                        let walk = Walk::Edge {
+                            edge: side,
+                            reversed: comes,
+                        };
+                        let at = if comes { s + 1 } else { s };
+                        work.faces[own].loops[l].insert(
+                            at,
+                            Use {
+                                walk,
+                                pcurve: Arc::new(in_own),
+                            },
+                        );
+                        // Around the wall: with its plane's normal up, the
+                        // wall on the left.
+                        let (p, q, r) = (
+                            b.in_face.point_at(0.0),
+                            b.in_face.point_at(1.0),
+                            wall_side.point_at(0.0),
+                        );
+                        let step = |edge: usize, reversed: bool, pcurve: Arc<Curve2>| Use {
+                            walk: Walk::Edge { edge, reversed },
+                            pcurve,
+                        };
+                        let (across, down, back) =
+                            (Arc::new(b.in_face), Arc::new(wall_side), in_wall);
+                        let border = if (q - p).perp_dot(r - p) > 0.0 {
+                            vec![
+                                step(second, false, across),
+                                step(side, true, down),
+                                step(seam, false, back),
+                            ]
+                        } else {
+                            vec![
+                                step(second, true, across),
+                                step(seam, true, back),
+                                step(side, false, down),
+                            ]
+                        };
+                        let like = &work.faces[c1];
+                        let wall = Face {
+                            surface: Arc::new(plane1),
+                            outward: out1,
+                            loops: vec![border],
+                            tolerance: like.tolerance.max(held),
+                            name: Some(format!("{name}/past{end}/0/side/e3")),
+                            also: Vec::new(),
+                            smooth: Vec::new(),
+                        };
+                        work.faces.push(wall);
+                        touched.extend([c0, own, work.faces.len() - 1]);
+                        stay.push(v);
+                        parted[end] = true;
+                        continue;
+                    }
+                    let surface = Arc::new(stretched(&work.faces[c0].surface, reach * 4.0)?);
                     let found = Meets::new(
                         &blend.surface,
                         &uv,
