@@ -231,9 +231,47 @@ pub fn instruction_steps(world: &World, facts: &Facts) -> Vec<InstructionStep> {
     out
 }
 
+/// How many solid bodies `world` has, its own and those of what it
+/// places: the count a picture of it numbers its bodies by.
+fn solids(world: &World) -> usize {
+    let own = world
+        .topo
+        .bodies()
+        .iter()
+        .filter(|(_, b)| b.kind == workpiece_core::world::topo::BodyKind::Solid)
+        .count();
+    own + world
+        .instances
+        .values()
+        .map(|i| solids(&i.world))
+        .sum::<usize>()
+}
+
+/// Of the bodies a picture of `world` meets, those of the placed parts
+/// `new` (as ranges of their numbers): its own bodies first, then each
+/// placed part's in the order of their names.
+fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
+    let mut at = world
+        .topo
+        .bodies()
+        .iter()
+        .filter(|(_, b)| b.kind == workpiece_core::world::topo::BodyKind::Solid)
+        .count();
+    let mut out = Vec::new();
+    for (name, instance) in &world.instances {
+        let n = solids(&instance.world);
+        if new.contains(name) {
+            out.push(at..at + n);
+        }
+        at += n;
+    }
+    out
+}
+
 /// What step `k` (from 1) of the instructions says it puts in: each kind
-/// of part once, by what the parts list calls it, with how many.
-fn caption(k: usize, step: &InstructionStep, facts: &Facts) -> String {
+/// of part once, by what the parts list calls it (a standard part by its
+/// designation), with how many.
+fn caption(k: usize, step: &InstructionStep, facts: &Facts, world: &World) -> String {
     let mut kinds: Vec<(String, usize)> = Vec::new();
     let first = &step.placed[0];
     let call = |name: &String| {
@@ -241,6 +279,12 @@ fn caption(k: usize, step: &InstructionStep, facts: &Facts) -> String {
             .placed
             .get(name)
             .cloned()
+            .or_else(|| {
+                world
+                    .instances
+                    .get(name)
+                    .and_then(|i| i.world.designation.clone())
+            })
             .unwrap_or_else(|| name.clone())
     };
     for name in &step.placed {
@@ -248,7 +292,7 @@ fn caption(k: usize, step: &InstructionStep, facts: &Facts) -> String {
         let called = match facts.placed.get(name) {
             Some(called) => called.clone(),
             None if name.contains('/') => call(first),
-            None => name.clone(),
+            None => call(name),
         };
         match kinds.iter_mut().find(|(c, _)| *c == called) {
             Some((_, n)) => *n += 1,
@@ -294,10 +338,11 @@ impl InstructionsArgs {
                     .find(|c| step.steps.contains(&c.step))
                     .map_or(self.camera, |c| c.side);
                 StepPicture {
-                    caption: caption(k + 1, step, facts),
+                    caption: caption(k + 1, step, facts, world),
                     world: after,
                     basis: side.basis(),
                     key: Some(format!("{}:{}", k, step.steps[0])),
+                    new: bodies_of(after, &step.placed),
                 }
             })
             .collect();
@@ -439,7 +484,7 @@ mod tests {
             3,
             "the screw and its pattern's copies"
         );
-        assert_eq!(caption(3, &steps[2], &facts), "3   3 × cover_screw");
+        assert_eq!(caption(3, &steps[2], &facts, &world), "3   3 × cover_screw");
         // The pages: four steps on one page of four.
         let pages = InstructionsArgs::default().pages(&world, &facts);
         assert_eq!(pages.len(), 1);

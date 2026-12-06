@@ -31,6 +31,10 @@ pub struct StepPicture<'a> {
     /// A name for what the picture is of, to keep what it sees by
     /// (with the world's stamp); `None` keeps nothing.
     pub key: Option<String>,
+    /// The bodies the step puts in, drawn in a colour of their own: as
+    /// ranges of the how manyth solid the picture meets (see
+    /// [`Seen::face_owners`](super::Seen::face_owners)).
+    pub new: Vec<std::ops::Range<usize>>,
 }
 
 /// A page of the instructions, laid out.
@@ -66,7 +70,7 @@ pub fn pages(
         frame(&mut laid, lo, hi, Pen::Frame);
         laid.texts.push(text(
             Point2::new(lo.x + 2.0, hi.y + 3.0),
-            format!("{title} — assembly instructions"),
+            format!("{title} – assembly instructions"),
             3.5,
             [0.0, 0.0],
         ));
@@ -166,12 +170,23 @@ fn picture(
     let middle = (room.0 + room.1) / 2.0;
     let at = |p: Point2| middle + (p - (lo + hi) / 2.0) * scale;
     if shaded {
-        for (corners, light) in &seen.faces {
-            // (Grey by how brightly each face is lit, light on the side the light comes from.)
-            let g = (110.0 + 130.0 * light.clamp(0.0, 1.0)) as u8;
+        for (k, (corners, light)) in seen.faces.iter().enumerate() {
+            // (Grey by how brightly each face is lit; what the step puts in, blue.)
+            let light = light.clamp(0.0, 1.0);
+            let owner = seen.face_owners.get(k).copied().unwrap_or(usize::MAX);
+            let colour = if step.new.iter().any(|r| r.contains(&owner)) {
+                [
+                    (40.0 + 80.0 * light) as u8,
+                    (90.0 + 100.0 * light) as u8,
+                    (170.0 + 80.0 * light) as u8,
+                ]
+            } else {
+                let g = (110.0 + 130.0 * light) as u8;
+                [g, g, g.saturating_add(6)]
+            };
             laid.fills.push(Fill {
                 corners: corners.map(at),
-                colour: [g, g, g.saturating_add(6)],
+                colour,
             });
         }
     }

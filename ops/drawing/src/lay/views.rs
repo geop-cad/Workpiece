@@ -25,6 +25,10 @@ pub struct Seen {
     /// Its faces as triangles, the farthest first, each with how
     /// brightly it is lit (0 to 1).
     pub faces: Vec<([Point2; 3], f64)>,
+    /// Of each face's triangle, the body it is of: the how manyth solid
+    /// [`shape`] met (the world's own, then each placed part's, by name).
+    #[serde(default)]
+    pub face_owners: Vec<usize>,
     /// Where a section cuts the model: triangles, to be hatched, each
     /// with the how manyth body it is of (each body is hatched its own
     /// way).
@@ -1345,14 +1349,15 @@ pub(super) fn see(
     // the view, at a fine raster: what tells a face behind from one in
     // front.)
     let nearest = shaded.then(|| Nearest::of(&shape_of.triangles, &flat, towards));
-    let mut faces: Vec<(f64, [Point2; 3], f64)> = shape_of
+    let mut faces: Vec<(f64, [Point2; 3], f64, usize)> = shape_of
         .triangles
         .iter()
-        .filter(|(p, _)| shaded && (p[1] - p[0]).cross(p[2] - p[0]).length() > 0.0)
+        .zip(shape_of.owners.iter().copied().chain(std::iter::repeat(0)))
+        .filter(|((p, _), _)| shaded && (p[1] - p[0]).cross(p[2] - p[0]).length() > 0.0)
         // (Not one hidden all over — at its corners and its middle — by
         // others: drawn by how far off it is, a sliver of a face behind
         // would show through the face in front.)
-        .filter(|(p, _)| {
+        .filter(|((p, _), _)| {
             let Some(nearest) = &nearest else {
                 return true;
             };
@@ -1366,7 +1371,7 @@ pub(super) fn see(
             .iter()
             .any(|q| nearest.in_front(flat(*q), q.dot(towards), reach * 5e-3))
         })
-        .map(|(p, n)| {
+        .map(|((p, n), owner)| {
             let normal = (n[0] + n[1] + n[2]).normalize_or_zero();
             // (Where the normals at its corners are far off how the
             // triangle itself lies — a corner where the face's normal is
@@ -1385,11 +1390,17 @@ pub(super) fn see(
                 normal
             };
             let depth = (p[0] + p[1] + p[2]).dot(towards) / 3.0;
-            (depth, p.map(flat), 0.35 + 0.65 * normal.dot(light).max(0.0))
+            (
+                depth,
+                p.map(flat),
+                0.35 + 0.65 * normal.dot(light).max(0.0),
+                owner,
+            )
         })
         .collect();
     faces.sort_by(|a, b| a.0.total_cmp(&b.0));
-    seen.faces = faces.into_iter().map(|(_, p, lit)| (p, lit)).collect();
+    seen.face_owners = faces.iter().map(|f| f.3).collect();
+    seen.faces = faces.into_iter().map(|(_, p, lit, _)| (p, lit)).collect();
     // Where it is cut: the triangles that lie in a piece of the
     // cutting line, between that piece's ends (the first and the last
     // run on).
