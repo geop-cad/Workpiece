@@ -41,6 +41,9 @@ pub struct Display {
     pub explode: f64,
     /// What the faces are painted to show.
     pub analysis: Analysis,
+    /// Whether what is selected is measured (one or two things, a click
+    /// adding to the selection): nothing of how the model is drawn.
+    pub measure: bool,
     /// A joint run along its travel: which of the joints that have
     /// limits (as [`drivable`] lists them), and how far from its low
     /// limit to its high one (0 to 1). The parts are drawn where that

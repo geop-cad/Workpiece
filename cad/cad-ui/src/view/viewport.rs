@@ -52,6 +52,9 @@ pub struct Viewport {
     pub analysis: crate::model::display::Analysis,
     /// How the model is displayed: cut open, analysed, its parts apart.
     pub display: crate::model::display::Display,
+    /// While measuring: what the selection measures, in a few words, or
+    /// why it measures nothing.
+    pub measured: Option<Result<String, String>>,
     /// The sections the part that shows has, by name: what it can be
     /// shown cut open by.
     pub sections: Vec<String>,
@@ -136,6 +139,7 @@ impl Viewport {
             selected: model.selection.iter().map(Pick::from).collect(),
             analysis: model.display.analysis,
             display: model.display.clone(),
+            measured: model.display.measure.then(|| measured(model)),
             sections: v.shown.world.sections.keys().cloned().collect(),
             sketch_section: model.settings.sketch_section,
             views: v.shown.world.views.keys().cloned().collect(),
@@ -560,4 +564,46 @@ pub struct NoteShown {
     /// The corners of the box of its text: what is pointed at and
     /// dragged.
     pub grip: [glam::Vec3; 4],
+}
+
+/// What the selection of `model` measures, as a dimension of it would:
+/// in a few words, or why it measures nothing.
+fn measured(model: &crate::Model) -> Result<String, String> {
+    use workpiece_core::world::Measured;
+    let of: Vec<workpiece_core::Source> = model
+        .selection
+        .iter()
+        .filter_map(|c| match c {
+            crate::Candidate::Reference { instance, source } => {
+                Some(workpiece_core::Source::placed(instance, source.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    if of.is_empty() {
+        return Err("Pick one or two faces, edges or points".to_owned());
+    }
+    let world = &model.viewport.shown.world;
+    let (measured, value) =
+        workpiece_ops_annotate::measure(world, &of).map_err(|e| format!("{e:#}"))?;
+    Ok(match measured {
+        Measured::Length {
+            from,
+            to,
+            along: None,
+        } => {
+            let d = to - from;
+            format!(
+                "Distance {value:.3} mm   (Δx {:.3}, Δy {:.3}, Δz {:.3})",
+                d.x, d.y, d.z
+            )
+        }
+        Measured::Length { .. } => format!("Distance {value:.3} mm"),
+        Measured::Radial { inner, outer, .. } => {
+            format!("Radial distance {value:.3} mm   (R{inner:.3} to R{outer:.3})")
+        }
+        Measured::Diameter { .. } => format!("Diameter Ø{value:.3} mm"),
+        Measured::Radius { .. } => format!("Radius R{value:.3} mm"),
+        Measured::Angle { .. } => format!("Angle {value:.3}°"),
+    })
 }

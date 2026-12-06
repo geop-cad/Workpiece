@@ -231,16 +231,29 @@ def _hold(mates, fixed) -> dict:
     return hold
 
 
-def material(folder: str, name: str, density: float, colour=(180, 180, 186)) -> None:
+def material(folder: str, name: str, density: float, colour=(180, 180, 186), metallic: float = 0.0,
+             roughness: float = 0.5, texture: str = "Plain", like: str | None = None) -> None:
     """Adds the material `name` (density in kg/m³) to the materials of `folder` (its
     `materials.json`, which the app reads too; the built-in ones if it has none yet), so that
-    `Part(material=name)` saved there weighs what it is made of."""
+    `Part(material=name)` saved there weighs what it is made of. How it looks: `colour` (sRGB),
+    `metallic` (0 a plastic or a coat, 1 bare metal), `roughness` (0 a mirror, 1 matt) and
+    `texture` ("Plain", "Brushed", "Speckle", "Ribbed", "Wood", "Weave"); or `like` a material of
+    the library, its look taken over (and `colour`, if given, over that)."""
     done = _backend.run(["materials", "--in", folder])
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip() or done.stdout.strip())
     library = json.loads(done.stdout)
+    entry = {"name": name, "density": float(density), "colour": list(colour), "texture": texture,
+             "scale": 1.0, "roughness": float(roughness), "metallic": float(metallic), "transparency": 0.0}
+    if like is not None:
+        base = next((m for m in library["materials"] if m["name"] == like), None)
+        if base is None:
+            raise ValueError(f"no material {like!r} in the library of {folder}")
+        entry = dict(base, name=name, density=float(density))
+        if colour != (180, 180, 186):
+            entry["colour"] = list(colour)
     library["materials"] = [m for m in library["materials"] if m["name"] != name]
-    library["materials"].append({"name": name, "density": float(density), "colour": list(colour)})
+    library["materials"].append(entry)
     with open(os.path.join(folder, "materials.json"), "w") as f:
         json.dump(library, f, indent=2)
 

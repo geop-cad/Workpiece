@@ -12,7 +12,7 @@ mod mass;
 mod texture;
 
 pub use datum::{DatumFeature, DatumFeatureArgs};
-pub use dimension::{Bend, Dimension, DimensionArgs, DimensionKind};
+pub use dimension::{Bend, Dimension, DimensionArgs, DimensionKind, measure};
 pub use geometric::{GeometricTolerance, GeometricToleranceArgs, Of};
 pub use mass::{MassProperties, MassPropertiesArgs, Weighed, weighed};
 pub use texture::{Process, SurfaceTexture, SurfaceTextureArgs};

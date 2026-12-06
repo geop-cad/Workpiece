@@ -510,6 +510,9 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
     }
     notes(ui, &painter, rect, view, out);
     display_bar(ui, rect, view, out);
+    if let Some(measured) = &view.measured {
+        measure_box(ui, rect, measured);
+    }
     let area = cube_area(rect);
     cube(
         ui,
@@ -741,6 +744,32 @@ fn notes(
     }
 }
 
+/// What the selection measures, in a box at the bottom left of the view.
+fn measure_box(ui: &mut egui::Ui, rect: egui::Rect, measured: &Result<String, String>) {
+    let at = rect.left_bottom() + egui::vec2(12.0, -12.0);
+    egui::Area::new(egui::Id::new("measure-box"))
+        .fixed_pos(at)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(color::PANEL)
+                .stroke(egui::Stroke::new(1.0, color::BORDER))
+                .corner_radius(crate::theme::RADIUS)
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    let (text, tint) = match measured {
+                        Ok(text) => (text.as_str(), color::TEXT),
+                        Err(why) => (why.as_str(), color::TEXT_WEAK),
+                    };
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(text).size(13.0).color(tint)).extend(),
+                    );
+                });
+        });
+}
+
 /// How the model is displayed, along the top of the view: cut open
 /// square to an axis (and where), and what its faces are painted to
 /// show.
@@ -826,17 +855,23 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
                 (Analysis::Draft, "Draft", "The faces' draft from a pull along z: green with draft, yellow under 3°, red none or undercut"),
             ];
             let now = ways.iter().find(|(way, ..)| *way == display.analysis);
-            let on = display.analysis != Analysis::None;
+            let painted = display.analysis != Analysis::None;
+            let on = painted || display.measure;
             let text = match now {
-                Some((_, label, _)) if on => (*label).to_owned(),
+                Some((_, label, _)) if painted => (*label).to_owned(),
+                _ if display.measure => "Measure".to_owned(),
                 _ => "Analysis".to_owned(),
             };
-            let hint = "Paint the faces to show how they run: zebra stripes, curvature, draft";
+            let hint = "Paint the faces to show how they run (zebra stripes, curvature, draft), or measure what is picked";
             drop(ui, "bar-analysis", on, &text, hint, &mut |ui| {
                 for (way, label, hint) in ways {
                     ui.selectable_value(&mut display.analysis, way, label)
                         .on_hover_text(hint);
                 }
+                ui.separator();
+                ui.checkbox(&mut display.measure, "Measure").on_hover_text(
+                    "Click one or two faces, edges or points: their distance, angle, diameter or length",
+                );
             });
         });
     });

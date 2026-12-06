@@ -5224,3 +5224,47 @@ fn the_timeline_marks_what_the_selection_comes_from_and_its_hovered_step_shows()
     assert!(m.made_by_hovered_step().is_empty());
     Ok(())
 }
+
+/// Measuring: a click adds to what is measured (the last two kept), and
+/// the view says what they measure.
+#[test]
+fn measuring_says_what_the_picked_things_measure() -> anyhow::Result<()> {
+    let mut m = model();
+    m.update(Message::Open("bolt".into()))?;
+    m.update(Message::Camera(CameraMove::LookFrom([0.3, -0.2, 1.0])))?;
+    m.update(Message::Tick(1.0))?;
+    add_box(&mut m)?;
+    m.update(Message::FinishEdit)?;
+    let on = Display {
+        measure: true,
+        ..m.display.clone()
+    };
+    m.update(Message::SetDisplay(on))?;
+    let said = |m: &Model| View::new(m).viewport.measured.clone();
+    assert!(matches!(said(&m), Some(Err(_))), "nothing picked yet");
+    let face = |which: &str| Candidate::Reference {
+        instance: Vec::new(),
+        source: Source::Topology(side("box1", which)),
+    };
+    hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
+    assert_eq!(m.viewport.hovered(), Some(&face("top")));
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    // (The bottom, as a second click would add it.)
+    m.selection.push(face("bottom"));
+    let text = said(&m).expect("measuring").expect("a distance");
+    assert!(text.starts_with("Distance "), "{text}");
+    // A third click drops the first.
+    hover(&mut m, Vec3::new(0.2, 0.15, 0.5))?;
+    m.selection.retain(|c| *c != face("top"));
+    m.selection.insert(0, face("left"));
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(m.selection, [face("bottom"), face("top")]);
+    // Off, nothing is measured.
+    let off = Display {
+        measure: false,
+        ..m.display.clone()
+    };
+    m.update(Message::SetDisplay(off))?;
+    assert_eq!(said(&m), None);
+    Ok(())
+}

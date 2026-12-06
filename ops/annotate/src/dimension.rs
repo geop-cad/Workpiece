@@ -669,6 +669,18 @@ fn lies_any(world: &World, source: &Source, fallback: Point3) -> Point3 {
         .unwrap_or(fallback)
 }
 
+/// What `of` measures in `world` as a dimension of it picked so would
+/// (a round face its diameter or radius, an edge its length, two things
+/// their distance or angle), and its value — in degrees for an angle:
+/// to measure without adding a step.
+pub fn measure(world: &World, of: &[Source]) -> anyhow::Result<(Measured, f64)> {
+    let args = DimensionArgs {
+        of: of.iter().cloned().map(Reference::new).collect(),
+        ..DimensionArgs::default()
+    };
+    measured(world, &args)
+}
+
 /// What the dimension measures in `world`, and its value.
 fn measured(world: &World, args: &DimensionArgs) -> anyhow::Result<(Measured, f64)> {
     let of = &args.of;

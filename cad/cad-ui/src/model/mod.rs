@@ -3193,6 +3193,20 @@ impl Model {
         }
         if self.editing().is_empty() {
             let hovered = hovered.filter(|p| matches!(p, Candidate::Reference { .. }));
+            // Measuring: a click adds to what is measured, the last two
+            // kept (a click on nothing starts again).
+            let measuring = self.display.measure;
+            let add = add || (measuring && hovered.is_some());
+            if measuring
+                && add
+                && hovered
+                    .as_ref()
+                    .is_some_and(|c| !self.selection.contains(c))
+            {
+                while self.selection.len() >= 2 {
+                    self.selection.remove(0);
+                }
+            }
             match (hovered, add) {
                 (Some(c), true) => {
                     if let Some(i) = self.selection.iter().position(|s| *s == c) {
