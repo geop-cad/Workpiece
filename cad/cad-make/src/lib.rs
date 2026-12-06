@@ -800,6 +800,15 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         }
     }
     args.solve();
+    // A recipe says nothing of where a dimension's text goes: each is
+    // laid clear of the curves and of the others.
+    let dimensions: Vec<u32> = args
+        .constraints
+        .iter()
+        .filter(|(_, c)| c.dimension.is_some())
+        .map(|(id, _)| *id)
+        .collect();
+    workpiece_ops_sketch::layout::spread(args, &dimensions);
     let back =
         |named: BTreeMap<String, u32>| named.into_iter().map(|(name, id)| (id, name)).collect();
     Ok((sketch, (back(points), back(curves), constraints, on_sheet)))

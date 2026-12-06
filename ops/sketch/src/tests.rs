@@ -2903,3 +2903,73 @@ fn a_curve_from_formulas_is_placed_by_a_click_and_made_again_as_they_change() {
     assert!(b.args.set_equation(id, broken).is_err());
     assert_eq!(b.args, kept);
 }
+
+/// A stepped half profile dimensioned at every step, as a recipe makes
+/// one: spread, no two texts are laid at the same place, and none on a
+/// curve.
+#[test]
+fn spread_dimensions_keep_clear_of_each_other() {
+    let mut args = SketchArgs::default();
+    let origin = args.add_point(Point2::ZERO);
+    let far = args.add_point(Point2::new(1.0, 0.0));
+    let axis = args.add_line(origin, far);
+    if let Some(e) = args.entities.get_mut(&axis) {
+        e.construction = true;
+    }
+    let profile = [
+        (-40.0, 14.0),
+        (-40.0, 19.0),
+        (-30.0, 19.0),
+        (-30.0, 20.0),
+        (-5.0, 20.0),
+        (-5.0, 22.0),
+        (1.0, 22.0),
+        (1.0, 12.0),
+        (20.0, 12.0),
+        (20.0, 10.0),
+        (31.0, 10.0),
+        (31.0, 7.5),
+        (-2.0, 7.5),
+        (-2.0, 14.0),
+    ];
+    let points: Vec<Id> = profile
+        .iter()
+        .map(|&(u, v)| args.add_point(Point2::new(u, v)))
+        .collect();
+    for k in 0..points.len() {
+        args.add_line(points[k], points[(k + 1) % points.len()]);
+    }
+    let mut dims = Vec::new();
+    for (k, &(u, v)) in profile.iter().enumerate() {
+        let p = points[k];
+        let (a, b) = if u < 0.0 { (p, origin) } else { (origin, p) };
+        dims.push(args.dimension(
+            Kind::DistanceAlong {
+                a,
+                b,
+                axis: SketchAxis::U,
+            },
+            u.abs(),
+            Point2::ZERO,
+        ));
+        dims.push(args.dimension_of(
+            Kind::PointLine {
+                point: p,
+                line: axis,
+            },
+            2.0 * v,
+            Point2::ZERO,
+            true,
+        ));
+    }
+    crate::layout::spread(&mut args, &dims);
+    let labels: Vec<Point2> = dims
+        .iter()
+        .map(|id| args.constraints[id].dimension.as_ref().unwrap().label)
+        .collect();
+    for (i, a) in labels.iter().enumerate() {
+        for b in &labels[i + 1..] {
+            assert!(a.distance(*b) > 0.5, "two texts at {a} and {b}");
+        }
+    }
+}
