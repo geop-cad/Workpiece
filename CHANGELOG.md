@@ -52,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - STEP import takes each solid's tolerance from the context of the representation it is in, not the least the file declares anywhere (a model put together of parts from many places declares one for each); an edge's point is on a face's surface within it, and a loop's ends meet within it (Synapticon's Circulo 7: 57 of its 58 solids read, against 56).
+- The file dialog grew taller every frame (the separator beside its places took the row's height, and the dialog grew to hold it): the row is as high as three rows of cards now.
 - A joint driven to a place (a Drive step, the Motion slider) took only its own part along: what is fastened to it, and the joints a mechanism ties to it, stayed where they were (the solve started too far from them). They start moved with it now: an input turned 90° turns a 1 : 51 output 1.76°.
 - The section shown in the view cut neither the ghost of the later steps (scrubbed back, or a step edited) nor, before the Section step, the model itself; and the parts around a focused part only by a section of their own. All are cut by it now, wherever the scrubber is.
 - With a section shown in the view, the pointer on a cut face went through it to what is behind: the face the cut leaves on a body is that body's, and in front.

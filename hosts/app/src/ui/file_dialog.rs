@@ -228,13 +228,18 @@ impl FileDialog {
             }
             go = go.take().or(self.browse(ui));
             ui.separator();
+            // (The row as high as three rows of cards: a separator in it takes the row's height,
+            // and a modal grows to what it holds — sized by what is in it, the two would grow each
+            // other a little every frame.)
+            let high = 3.0 * (CARD.y + 6.0);
             ui.horizontal_top(|ui| {
+                ui.set_height(high);
                 if self.dir.is_some() {
                     go = go.take().or(self.sidebar(ui));
-                    ui.separator();
+                    ui.add_sized([8.0, high], egui::Separator::default().vertical());
                 }
                 egui::ScrollArea::vertical()
-                    .max_height(3.0 * (CARD.y + 6.0))
+                    .max_height(high)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         if self.files.is_empty() && self.folders.is_empty() {
