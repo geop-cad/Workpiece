@@ -1316,7 +1316,36 @@ fn said(
     if placed_any {
         files::write(path, part.to_file(path)?)?;
     }
-    let mut all = json!({ "part": path, "failed_steps": failed, "steps": steps, "lint": lint, "drawings": drawings });
+    // The assembly instructions: their pages, written as one PDF.
+    let mut instructions = Vec::new();
+    for n in 0..ids.len() {
+        let Some(step) = part.program[n].downcast_ref::<workpiece_ops_drawing::Instructions>()
+        else {
+            continue;
+        };
+        let Ok(world) = build_steps(n + 1) else {
+            continue;
+        };
+        let facts = workspace.facts(path);
+        let count = workpiece_ops_drawing::instruction_steps(&world, &facts).len();
+        let pages = step.args.pages(&world, &facts);
+        let mut one = json!({ "id": ids[n], "steps": count, "pages": pages.len() });
+        if let Some(dir) = &render {
+            let pdf = format!("{dir}/{}.pdf", ids[n]);
+            let sheets: Vec<&workpiece_ops_drawing::lay::Page> = pages.iter().collect();
+            files::write(&pdf, workpiece_ops_drawing::lay::pdf_pages(&sheets))?;
+            one["pdf"] = json!(pdf);
+        }
+        say!(
+            say,
+            "instructions {}: {count} steps on {} pages",
+            ids[n],
+            pages.len()
+        );
+        instructions.push(one);
+    }
+    let mut all = json!({ "part": path, "failed_steps": failed, "steps": steps, "lint": lint, "drawings": drawings,
+                          "instructions": instructions });
     if let Some(world) = &last {
         timed("lint and drawings");
         all["bodies"] = bodies(world, workpiece_core::Pose::IDENTITY);

@@ -1014,7 +1014,7 @@ fn turns_along(
     out
 }
 
-fn see(
+pub(super) fn see(
     world: &World,
     basis: [Point3; 3],
     middle: Point3,
@@ -1906,7 +1906,7 @@ fn world_reach(world: &World) -> f64 {
 }
 
 /// The middle of the box around the solid bodies of `world`.
-fn world_middle(world: &World) -> Point3 {
+pub(super) fn world_middle(world: &World) -> Point3 {
     let mut shape_of = Shape::default();
     shape(world, workpiece_core::Pose::IDENTITY, &mut shape_of);
     let all = shape_of.runs.iter().flatten();

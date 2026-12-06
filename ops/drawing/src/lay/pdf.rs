@@ -71,6 +71,11 @@ fn latin(text: &str) -> String {
 impl Laid {
     /// The sheet as a PDF file.
     pub fn pdf(&self) -> Vec<u8> {
+        pdf_pages(&[self])
+    }
+
+    /// What the sheet's page draws: its content stream.
+    fn page(&self) -> String {
         let at = |p: Point2| (p.x * POINTS, p.y * POINTS);
         let mut page = String::from("1 j 1 J 0.15 w\n");
         // (The colour set only where it changes; corners to a hundredth
@@ -169,33 +174,48 @@ impl Laid {
                 latin(&text.text)
             );
         }
-        let [w, h] = self.size.map(|s| s * POINTS);
-        let objects = [
-            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
-            ),
-            format!("<< /Length {} >>\nstream\n{page}endstream", page.len()),
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-                .to_owned(),
-        ];
-        let mut out = String::from("%PDF-1.4\n");
-        let mut starts = Vec::new();
-        for (k, object) in objects.iter().enumerate() {
-            starts.push(out.len());
-            let _ = write!(out, "{} 0 obj\n{object}\nendobj\n", k + 1);
-        }
-        let table = out.len();
-        let _ = write!(out, "xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
-        for start in starts {
-            let _ = writeln!(out, "{start:010} 00000 n ");
-        }
-        let _ = write!(
-            out,
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n",
-            objects.len() + 1
-        );
-        out.into_bytes()
+        page
     }
+}
+
+/// Sheets as the pages of one PDF file, in order, each its own size.
+pub fn pdf_pages(sheets: &[&Laid]) -> Vec<u8> {
+    // Objects: the catalogue, the page tree, the font, then a page and its content per sheet.
+    let n = sheets.len();
+    let kids: Vec<String> = (0..n).map(|k| format!("{} 0 R", 4 + 2 * k)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_owned(),
+    ];
+    for (k, sheet) in sheets.iter().enumerate() {
+        let [w, h] = sheet.size.map(|s| s * POINTS);
+        let page = sheet.page();
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>",
+            5 + 2 * k
+        ));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{page}endstream",
+            page.len()
+        ));
+    }
+    let mut out = String::from("%PDF-1.4\n");
+    let mut starts = Vec::new();
+    for (k, object) in objects.iter().enumerate() {
+        starts.push(out.len());
+        let _ = write!(out, "{} 0 obj\n{object}\nendobj\n", k + 1);
+    }
+    let table = out.len();
+    let _ = write!(out, "xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    for start in starts {
+        let _ = writeln!(out, "{start:010} 00000 n ");
+    }
+    let _ = write!(
+        out,
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n",
+        objects.len() + 1
+    );
+    out.into_bytes()
 }

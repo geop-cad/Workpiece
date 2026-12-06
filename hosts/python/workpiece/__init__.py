@@ -1015,6 +1015,23 @@ class Part:
         ref = axis(base) if isinstance(base, str) and len(base) == 1 else base
         return self.op("AddPlane", id, mode="Offset", distance=float(distance), references=[ref])
 
+    def instructions(self, title: str = "", per_page: int = 4, drawn: str = "Shaded",
+                     camera: str = "IsometricFrontLeft", cameras=None, format: str = "A4",
+                     id: str | None = None) -> str:
+        """Assembly instructions of this assembly: a picture of it after each step that puts parts
+        in (a part's pattern and screws of the same name go with it: `hd_screw`, `hd_screws`),
+        `per_page` (1, 4 or 9) to a page of `format` (lying), each saying what goes in. drawn:
+        "Shaded", "Lines" (the edges in view) or "Wireframe" (every edge, hidden ones dashed);
+        `camera` the side the pictures look from (as `view(...)` names them), `cameras` {step id:
+        side} a step's own. Built with render=True it is written as one PDF
+        (`<part>.views/<id>.pdf`), each page as a PNG beside it."""
+        per = {1: "One", 4: "Four", 9: "Nine"}
+        if per_page not in per:
+            raise ValueError("per_page: 1, 4 or 9")
+        return self.op("Instructions", id or self._fresh("instructions"), title=title, per_page=per[per_page],
+                       drawn=drawn, camera=camera, format=format,
+                       cameras=[{"step": k, "side": v} for k, v in (cameras or {}).items()])
+
     def drawing(self, views=None, scale=(1, 1), format: str = "A3", upright: bool = False,
                 projection: str = "ThirdAngle", dimensions: bool = True, id: str | None = None,
                 notes=None, decimals: int | None = None, leading_zero: bool | None = None,
@@ -1442,6 +1459,14 @@ class Part:
                         seconds[k] += float(m[1])
             with open(report) as f:
                 raw = json.load(f)
+            # Instructions: each page as a picture too.
+            for made in raw.get("instructions", []):
+                if "pdf" in made and workpiece_images.poppler_available():
+                    stem = made["pdf"][:-4]
+                    subprocess.run(["pdftoppm", "-png", "-r", "60", made["pdf"], stem], capture_output=True)
+                    made["pngs"] = sorted(f for f in (os.path.join(os.path.dirname(stem), n)
+                                                      for n in os.listdir(os.path.dirname(stem)))
+                                          if f.startswith(stem + "-") and f.endswith(".png"))
             views = {}
             # A drawing's PDF also as a picture to look at, and one image per view.
             many = len(raw.get("drawings", [])) > 1

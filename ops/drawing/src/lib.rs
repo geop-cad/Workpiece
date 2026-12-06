@@ -9,6 +9,7 @@
 pub mod bench;
 mod camera;
 mod drawing;
+mod instructions;
 pub mod lay;
 pub mod quick;
 mod section;
@@ -17,6 +18,7 @@ pub mod template;
 
 pub use camera::{CameraView, CameraViewArgs, Looking};
 pub use drawing::Drawing;
+pub use instructions::{Drawn, InstructionStep, Instructions, InstructionsArgs, PerPage, StepCamera, instruction_steps};
 pub use section::{Along, Section, SectionArgs, opened};
 pub use sheet::Sheet;
 pub use template::{Template, Templates};
@@ -47,6 +49,23 @@ pub fn register(r: &mut workpiece_core::Registry) {
             Drawing {
                 args: Sheet::of(cx.world, cx.unit, &id, &like),
                 id,
+            }
+            .into()
+        },
+    });
+    r.kind::<Instructions>("instructions");
+    r.tool(Tool {
+        tab: "Annotate",
+        group: "Drawing",
+        label: "Instructions",
+        icon: "instructions",
+        key: 'I',
+        hint: "Assembly instructions: a picture of the assembly after each step that puts parts in, one, four or nine to a page, each saying what goes in — shaded or as lines, each step from where it is best seen; written as one PDF",
+        small: true,
+        make: |cx| {
+            Instructions {
+                id: (cx.fresh_id)("instructions"),
+                args: InstructionsArgs::default(),
             }
             .into()
         },
@@ -86,6 +105,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.icon("drawing", include_str!("../icons/drawing.svg"));
+    r.icon("instructions", include_str!("../icons/instructions.svg"));
     r.icon("camera-view", include_str!("../icons/camera-view.svg"));
     r.icon("section", include_str!("../icons/section.svg"));
     // (Of the panels that stand beside these tools.)

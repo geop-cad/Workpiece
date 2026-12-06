@@ -319,6 +319,11 @@ impl Bench {
     }
 }
 
+/// What `laid` is drawn with on a board (see [`paint::ink`]).
+pub(crate) fn ink_of(laid: &Laid) -> Vec<workpiece_core::handles::Ink> {
+    paint::ink(laid)
+}
+
 /// The files `laid` can be written as, true to size.
 fn exports(laid: &Rc<Laid>) -> Vec<Export> {
     let (pdf, dxf, svg) = (laid.clone(), laid.clone(), laid.clone());

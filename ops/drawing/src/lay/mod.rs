@@ -10,7 +10,10 @@ mod frame;
 mod lines;
 mod notes;
 pub mod parts;
+mod instructions;
 mod pdf;
+pub use instructions::{Page, StepPicture, Style as PictureStyle, pages};
+pub use pdf::pdf_pages;
 pub(crate) mod threads;
 mod views;
 
