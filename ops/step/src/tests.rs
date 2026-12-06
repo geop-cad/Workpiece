@@ -71,6 +71,24 @@ fn the_operation_adds_a_files_solids_as_bodies() -> anyhow::Result<()> {
         "{:?}",
         found.refused
     );
+    // As a step: a file with nothing that can be read is refused, saying
+    // why.
+    let file = std::env::temp_dir().join(format!("workpiece-broken-{}.step", std::process::id()));
+    std::fs::write(&file, &broken)?;
+    let op = ImportStep {
+        id: "broken".into(),
+        args: ImportStepArgs {
+            path: file.to_string_lossy().into_owned(),
+        },
+    };
+    let refused = op
+        .apply(&mut Standalone::new())
+        .expect_err("a broken solid");
+    std::fs::remove_file(&file)?;
+    assert!(
+        format!("{refused:#}").contains("do not join two faces"),
+        "{refused:#}"
+    );
     Ok(())
 }
 

@@ -39,6 +39,9 @@ pub struct ProgramStep {
     /// or — collapsed — it places the part that has it. (Expanded, the
     /// step inside that made it is marked instead.)
     pub lit: bool,
+    /// What went wrong without failing it: of the step itself, or of
+    /// the part it places (a solid of a STEP file left out).
+    pub warnings: Vec<String>,
     /// Whether it is in the focused part's program (where the scrubber
     /// runs).
     pub in_focus: bool,
@@ -137,6 +140,30 @@ impl Tree<'_> {
         })
     }
 
+    /// The world of the part at the step path `prefix` as it shows: the
+    /// focused part's, or one placed in it (none for a part outside the
+    /// focus).
+    fn world_at(&self, prefix: &[String]) -> Option<&workpiece_core::world::World> {
+        let below = prefix.strip_prefix(self.model.focus.as_slice())?;
+        let mut world: &workpiece_core::world::World = &self.model.viewport.shown.world;
+        for step in below {
+            world = &world.instances.get(step)?.world;
+        }
+        Some(world)
+    }
+
+    /// What went wrong without failing `op`, the step after `prefix`.
+    fn warnings(&self, op: &AnyOperation, prefix: &[String]) -> Vec<String> {
+        let Some(world) = self.world_at(prefix) else {
+            return Vec::new();
+        };
+        let mut said = world.warnings.get(op.id()).cloned().unwrap_or_default();
+        if let Some(placed) = world.instances.get(op.id()) {
+            said.extend(placed.world.warnings.values().flatten().cloned());
+        }
+        said
+    }
+
     fn steps(&self, part: &Part, prefix: &[String]) -> Vec<ProgramStep> {
         let in_focus = prefix == self.model.focus.as_slice();
         part.program
@@ -171,6 +198,7 @@ impl Tree<'_> {
                     editing: self.model.editing() == path,
                     selected: self.model.step.as_ref() == Some(&path),
                     lit: self.lit(op, prefix, expanded),
+                    warnings: self.warnings(op, prefix),
                     in_focus,
                     focused: !self.model.focus.is_empty() && self.model.focus == path,
                     rolled_back: in_focus && index >= self.cut,

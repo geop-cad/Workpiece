@@ -30,11 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - What is selected in the view is marked in the timeline: the step that made it, or — collapsed — the step that places its part, scrolled to. The step under the pointer in the timeline shows what it made (or the part it places) highlighted in the view.
 
 - What took a while to build is kept on disk, in `.workpiece/cache` of the working directory: a part opened again is read, not built (the first harmonic drive actuator of the robot arm: 91 s, then 2 s). Kept by the program that wrote it only (another build of it clears it away), the oldest files going past 2000 (`Engine::keep_on_disk`, `workpiece_core::world::store`: a world and the worlds placed in it as text, each once, what an operation keeps for itself written where it says how — a sketch's dimensions keep it). JSON numbers are read back exactly (`float_roundtrip`).
+- Warnings: what goes wrong without failing a step is kept in the world by the step (`Made::warnings`, `World::warnings`), marked ⚠ on the step's row of the timeline (and on the row placing a part that has some), said on hover, and written by the command line (`warning <step>: …`, `warnings` in the report) and the Python layer.
 - What an operation works out while it is edited and takes long can be kept on disk as well, beside what is built (`workpiece_core::kept`, by a key naming what it is made from). A drawing's views keep what they see of the model there: a drawing opened again after the program was closed is laid out from it (the harmonic drive actuator's assembly sheet: 15 s, then 2 s).
 
 ### Changed
 - A body's vertices show only while they are hovered or selected.
 - The explode and motion sliders look like sliders. What an assembly measures as a whole moved from the contents panel to the Mass properties button's tip (worked out only while the Properties tab shows). The part's name above the timeline is gone; the focus inside an assembly is in the top bar, beside the file's name.
+- A STEP file with solids that cannot be read is read without them, each left out with a warning that says why; only a file with none that can be read is refused.
 - The box that says what is building keeps its width while the names of the steps change.
 - Dimensions of a sketch made by a recipe or the Python layer have their texts laid where they keep clear of the curves and of each other (`workpiece_ops_sketch::layout::spread`), not each in the middle of what it measures.
 - A drawing's sheet is moved and zoomed without being laid out and tessellated again: its lines are one mesh, made again once the zoom rests; the pointer moving over it no longer lays out the whole sheet again.
@@ -43,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
 
 ### Fixed
+- STEP import takes each solid's tolerance from the context of the representation it is in, not the least the file declares anywhere (a model put together of parts from many places declares one for each); an edge's point is on a face's surface within it, and a loop's ends meet within it (Synapticon's Circulo 7: 57 of its 58 solids read, against 56).
 - With a section shown in the view, the pointer on a cut face went through it to what is behind: the face the cut leaves on a body is that body's, and in front.
 - A build pool dropped on one of its own threads waited for that thread to end, which aborted the program.
 - A thread was drawn whole in a section shown in the view, on the side the section takes away too (`World::cut_away`).

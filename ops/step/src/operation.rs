@@ -22,8 +22,8 @@ pub struct ImportStepArgs {
 /// Adds the solids of a STEP file: the first is the body `{id}`, the
 /// others `{id}/body2`, `{id}/body3`, …; their faces, edges and vertices
 /// are named after their body. Lengths are in millimetres, whatever
-/// unit the file uses. A file with a solid that cannot be read is
-/// refused, with the reason.
+/// unit the file uses. A solid that cannot be read is left out, with a
+/// warning that says why; a file with none that can be read is refused.
 pub type ImportStep = workpiece_core::Step<ImportStepArgs>;
 
 impl Operation for ImportStepArgs {
@@ -86,13 +86,23 @@ impl Operation for ImportStepArgs {
             return Ok(out.made);
         }
         let found = crate::import(&bytes).with_context(|| format!("reading {path}"))?;
-        if let Some(why) = found.refused.first() {
-            anyhow::bail!(
-                "{path}: {} of its solids cannot be read: {why}",
-                found.refused.len()
-            );
+        // What cannot be read is left out, and said.
+        let file = std::path::Path::new(path)
+            .file_name()
+            .map_or_else(|| path.to_owned(), |f| f.to_string_lossy().into_owned());
+        for why in &found.refused {
+            out.made
+                .warnings
+                .push((id.to_owned(), format!("{file}: left out {why}")));
         }
-        anyhow::ensure!(!found.bodies.is_empty(), "{path} has no solids");
+        anyhow::ensure!(
+            !found.bodies.is_empty(),
+            "{path} has no solids that can be read{}",
+            found
+                .refused
+                .first()
+                .map_or_else(String::new, |why| format!(": {why}"))
+        );
         for (k, body) in found.bodies.iter().enumerate() {
             let name = if k == 0 {
                 id.to_owned()

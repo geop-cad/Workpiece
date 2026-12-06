@@ -803,8 +803,13 @@ pub(crate) struct Reader<'a> {
     pub length: f64,
     pub angle: f64,
     /// How near two points of the file are one, as it declares (its
-    /// uncertainty of length, in millimetres), or nothing.
+    /// uncertainty of length, in millimetres), or nothing: the least it
+    /// declares anywhere.
     pub closeness: f64,
+    /// The same, of what a representation holds, by the items it holds
+    /// (a solid): what the representation's own context declares. A file
+    /// put together of parts from many places declares one for each.
+    pub near: std::collections::HashMap<u32, f64>,
 }
 
 impl<'a> Reader<'a> {
@@ -816,6 +821,7 @@ impl<'a> Reader<'a> {
             length: 1.0,
             angle: 1.0,
             closeness: 0.0,
+            near: std::collections::HashMap::new(),
         };
         let prefix = |si: Arguments<'_>| match si.at(0) {
             Some(Value::Enum("MILLI")) => 1e-3,
@@ -875,7 +881,46 @@ impl<'a> Reader<'a> {
         if declared.is_finite() {
             reader.closeness = declared * reader.length;
         }
+        // Each representation's own: the least its context declares.
+        let declares = |context: u32| -> Option<f64> {
+            let context = file.get(context)?;
+            let said = context.arguments("GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT")?;
+            let mut least = f64::INFINITY;
+            for v in said.values() {
+                let Value::List(l) = v else {
+                    continue;
+                };
+                for measure in l.values().filter_map(|v| file.get(v.reference()?)) {
+                    if let Some(x) = measure.own().real(0).filter(|x| x.is_finite() && *x > 0.0) {
+                        least = least.min(x);
+                    }
+                }
+            }
+            least.is_finite().then_some(least * reader.length)
+        };
+        for representation in file.instances() {
+            if !representation.name().ends_with("SHAPE_REPRESENTATION") {
+                continue;
+            }
+            let args = representation.own();
+            let (Some(Value::List(items)), Some(context)) = (args.at(1), args.reference(2)) else {
+                continue;
+            };
+            let Some(near) = declares(context) else {
+                continue;
+            };
+            for item in items.values().filter_map(|v| v.reference()) {
+                reader.near.insert(item, near);
+            }
+        }
         reader
+    }
+
+    /// How near two points of `item` (a solid) are one: what the context
+    /// of the representation it is in declares, or else the least the
+    /// file declares.
+    pub(crate) fn closeness_of(&self, item: u32) -> f64 {
+        self.near.get(&item).copied().unwrap_or(self.closeness)
     }
 
     pub(crate) fn get(&self, id: u32) -> anyhow::Result<Instance<'a>> {

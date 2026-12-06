@@ -874,6 +874,19 @@ fn said(
                     step["says"] = json!(said.text());
                 }
                 say!(say, "ok      {id}");
+                // What went wrong without failing it: of the step, or
+                // of the part it places.
+                let mut warnings: Vec<String> =
+                    world.warnings.get(id.as_str()).cloned().unwrap_or_default();
+                if let Some(placed) = world.instances.get(id.as_str()) {
+                    warnings.extend(placed.world.warnings.values().flatten().cloned());
+                }
+                for warning in &warnings {
+                    say!(say, "warning {id}: {warning}");
+                }
+                if !warnings.is_empty() {
+                    step["warnings"] = json!(warnings);
+                }
                 last = Some(world);
             }
             Err(error) => {

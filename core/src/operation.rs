@@ -393,6 +393,9 @@ pub struct Made<'a> {
     pub sections: Vec<(String, crate::world::Cutting)>,
     /// Mass properties asked for, by the names they get.
     pub masses: Vec<(String, crate::world::MassProperties)>,
+    /// What went wrong without failing the step (a solid of a file left
+    /// out, as it cannot be read): by the step it is of, what it says.
+    pub warnings: Vec<(String, String)>,
 }
 
 impl<'a> Made<'a> {
@@ -470,6 +473,9 @@ impl<'a> Made<'a> {
         world.views.extend(made.views);
         world.sections.extend(made.sections);
         world.masses.extend(made.masses);
+        for (step, warning) in made.warnings {
+            world.warnings.entry(step).or_default().push(warning);
+        }
         for (step, entries) in made.kept {
             cache.replace(&step, entries);
         }

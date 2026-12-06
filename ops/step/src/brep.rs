@@ -182,6 +182,9 @@ struct Builder<'r, 'a> {
     corners: Vec<Point3>,
     size: f64,
     tol: f64,
+    /// How near two points of the body are one, as the file declares
+    /// for it (see [`Reader::closeness_of`]).
+    closeness: f64,
     vertices: Vec<Vertex>,
     vmap: HashMap<u32, usize>,
     rims: Vec<Rim>,
@@ -189,6 +192,15 @@ struct Builder<'r, 'a> {
     /// The vertex at each place one has been read at.
     places: HashMap<[u64; 3], usize>,
     edges: Vec<Edge>,
+}
+
+impl Builder<'_, '_> {
+    /// How far a point of an edge may be off a face's surface and be on
+    /// it: a small part of the body's size, or what the file declares is
+    /// one point for the body — no more than a larger part of its size.
+    fn on_surface(&self) -> f64 {
+        (self.size * 1e-4).max(self.closeness.min(self.size * 1e-3))
+    }
 }
 
 /// `raw`, moved by whole turns to be nearest to `near`.
@@ -297,7 +309,7 @@ impl<'r, 'a> Builder<'r, 'a> {
             .iter()
             .map(|v| self.vertices[*v].tolerance)
             .fold(self.tol, f64::max)
-            .max(self.r.closeness.min(self.size * 1e-3));
+            .max(self.closeness.min(self.size * 1e-3));
         let (curve, range) = edge_curve(
             &kind,
             self.vertices[ends[0]].point,
@@ -355,8 +367,8 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let near = self.tol * 16.0;
                 let short = if r.ends[0] == r.ends[1] {
                     (self.size * 1e-6).max(near)
-                } else if self.r.closeness > 0.0 {
-                    self.r.closeness.clamp(self.tol * 2.0, near)
+                } else if self.closeness > 0.0 {
+                    self.closeness.clamp(self.tol * 2.0, near)
                 } else {
                     near
                 };
@@ -825,7 +837,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                 // about a body its size: edges that near the seam are
                 // on it, and are found a hair to either side.)
                 let slack =
-                    (1e-6 + 16.0 * self.r.closeness / self.size.max(f64::MIN_POSITIVE)).min(1e-4);
+                    (1e-6 + 16.0 * self.closeness / self.size.max(f64::MIN_POSITIVE)).min(1e-4);
                 let base = TAU * ((lo + slack) / TAU).floor();
                 ensure!(
                     hi <= base + TAU + slack,
@@ -1234,14 +1246,14 @@ impl<'r, 'a> Builder<'r, 'a> {
                     // On a surface that does not close, where a quick
                     // look finds the point is where it is.
                     None if matches!(plan.kind, SurfaceKind::Spline(_))
-                        && near(&surface, p, self.size * 1e-4).is_some() =>
+                        && near(&surface, p, self.on_surface()).is_some() =>
                     {
-                        near(&surface, p, self.size * 1e-4).unwrap_or_default()
+                        near(&surface, p, self.on_surface()).unwrap_or_default()
                     }
                     None => {
                         // Anywhere on the surface: the place nearest
                         // to where the loop last was.
-                        let found = locate(&surface, p, self.size * 1e-4);
+                        let found = locate(&surface, p, self.on_surface());
                         let near = last.unwrap_or(Point2::ZERO);
                         found
                             .into_iter()
@@ -1415,12 +1427,15 @@ impl<'r, 'a> Builder<'r, 'a> {
                     (here.x - there.x) / (u1 - u0),
                     (here.y - there.y) / (v1 - v0),
                 );
+                // (What the file says is one point, a small part of the
+                // body's size.)
+                let same = self.closeness.min(self.size * 2e-3);
                 ensure!(
                     // (A small face of a file whose edges are off
                     // its surface is a good part of its surface
                     // across; a step across a seam is all of it.)
                     gap <= self.size * 2e-3
-                        && (apart <= 0.05 || (gap <= self.size * 1e-4 && apart <= 0.4)),
+                        && (apart <= 0.05 || (gap <= (self.size * 1e-4).max(same) && apart <= 0.4)),
                     "a loop of face #{} does not close on its surface: {gap:.3e} apart, \
                      {apart:.3} of the surface in (u, v)",
                     plan.id
@@ -1741,6 +1756,7 @@ fn faces_of(r: &Reader<'_>, root: u32) -> anyhow::Result<Solid> {
         corners: Vec::new(),
         size: 1.0,
         tol: 1e-7,
+        closeness: r.closeness_of(root),
         vertices: Vec::new(),
         vmap: HashMap::new(),
         rims: Vec::new(),

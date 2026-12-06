@@ -75,6 +75,9 @@ pub struct World {
     pub cut_away: Vec<Cutting>,
     /// The mass properties steps ask for, by name.
     pub masses: BTreeMap<String, MassProperties>,
+    /// What went wrong without failing a step, by the step it is of.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub warnings: BTreeMap<String, Vec<String>>,
     /// What the part is made of, where nothing else is said: a
     /// material, by its name in the library.
     pub material: Option<String>,
@@ -106,6 +109,7 @@ impl Default for World {
             views: BTreeMap::new(),
             sections: BTreeMap::new(),
             masses: BTreeMap::new(),
+            warnings: BTreeMap::new(),
             material: None,
             designation: None,
             sectioned: Sectioned::Cut,

@@ -263,6 +263,19 @@ fn row(
                 "Not saved as it is: File → Save writes it, with the part worked on",
             );
         }
+        // What went wrong without failing it: a mark, said on hover.
+        if !step.warnings.is_empty() {
+            let mark = painter.text(
+                egui::pos2(after + 5.0, center_y),
+                egui::Align2::LEFT_CENTER,
+                "⚠",
+                egui::FontId::proportional(13.0),
+                color::WARNING,
+            );
+            after = mark.right();
+            let hint = ui.interact(mark, response.id.with("warnings"), egui::Sense::hover());
+            hint.on_hover_text(step.warnings.join("\n"));
+        }
         painter.text(
             egui::pos2(after + 8.0, center_y),
             egui::Align2::LEFT_CENTER,

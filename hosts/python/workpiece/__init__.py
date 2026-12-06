@@ -1417,6 +1417,9 @@ class Part:
                 raise RuntimeError(done.stderr.strip() or done.stdout.strip())
             seconds = {"steps": 0.0, "drawings and lint": 0.0, "pictures": 0.0}
             for line in done.stdout.splitlines():
+                # What went wrong without failing a step is said as it is built.
+                if line.startswith("warning "):
+                    print(f"{os.path.basename(path)}: {line}")
                 m = re.match(r"time\s+([\d.]+) s\s+(.*)", line)
                 if m:
                     what = m[2]
@@ -1661,6 +1664,8 @@ class Report:
             if not s["ok"]:
                 line += f"  {s['error']}"
             print(line)
+            for warning in s.get("warnings", []):
+                print(f"       warning: {warning}")
         for b in self.bodies:
             print(f"body {b['name']}: volume {b['volume']:.6g}, centre {[round(c, 4) for c in b['centre']]}")
         for p in self.placed:

@@ -28,6 +28,8 @@ pub mod color {
     pub const ACCENT: Color32 = Color32::from_rgb(47, 111, 228);
     /// Errors.
     pub const ERROR: Color32 = Color32::from_rgb(200, 60, 55);
+    /// What went wrong without failing: a warning.
+    pub const WARNING: Color32 = Color32::from_rgb(214, 150, 20);
 }
 
 /// Installs the light style. Call once at startup.
