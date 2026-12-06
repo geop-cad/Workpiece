@@ -2300,3 +2300,41 @@ fn three_chamfers_close_their_corner_where_they_are() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn three_chamfers_of_very_different_sizes_close_their_corner() -> anyhow::Result<()> {
+    // (From brep-conformance's chamfers/three-distances-at-a-corner.)
+    for (sides, sizes) in [
+        // (The largest reaches the third face, between the other two.)
+        (
+            [9.094711502157457, 9.390958107838326, 11.284726848764965],
+            [0.8012914931778322, 1.0931903498282247, 2.556824604748112],
+        ),
+        // (The three meet in a point hard by the largest's rail.)
+        (
+            [9.742895294944468, 11.080245948979984, 10.154771467378945],
+            [2.1981660791154427, 0.8852050578486604, 1.4277271255644457],
+        ),
+    ] {
+        let solid = block(
+            "box",
+            Point3::ZERO,
+            [Point3::X, Point3::Y, Point3::Z],
+            sides,
+        )?;
+        let mut blends = Vec::new();
+        for axis in 0..3 {
+            let mut middle = Point3::from_array(sides);
+            middle[axis] /= 2.0;
+            let d = sizes[axis];
+            blends.push((edge_at(&solid, middle), Shape::chamfer(d, d)));
+        }
+        let made = crate::blend_each(&solid, "chamfer", &blends)?;
+        assert_eq!(faults(&made), Vec::<String>::new());
+        // What the three planes cut off: by counting.
+        let full: f64 = sides.iter().product();
+        let volume = measure(&made).volume;
+        assert!(volume < full && volume > full * 0.9, "{volume}");
+    }
+    Ok(())
+}
