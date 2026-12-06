@@ -16,7 +16,7 @@ use crate::quick::{Shape, hidden, shape};
 /// What a view sees of a model, in the view's own coordinates: the
 /// model's lengths, across and up from where the model's middle is
 /// seen.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Seen {
     /// Its lines — the edges, and the outlines of round faces — each
     /// with whether the model hides it, and whether it is a smooth

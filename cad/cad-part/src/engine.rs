@@ -138,6 +138,7 @@ impl Engine {
     /// there: a part opened again is not built again. `None` keeps it
     /// in memory only.
     pub fn keep_on_disk(&self, folder: Option<std::path::PathBuf>) {
+        crate::disk::keep_edits_in(folder.as_deref());
         *lock(&self.inner.disk) = folder.map(|f| (f, 0.3));
     }
 
@@ -145,6 +146,7 @@ impl Engine {
     /// than `seconds` to build (what is made again in an instant is not
     /// worth keeping; by default, a third of a second).
     pub fn keep_on_disk_after(&self, folder: std::path::PathBuf, seconds: f64) {
+        crate::disk::keep_edits_in(Some(&folder));
         *lock(&self.inner.disk) = Some((folder, seconds));
     }
 

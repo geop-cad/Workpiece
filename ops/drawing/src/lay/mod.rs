@@ -663,35 +663,75 @@ impl Kept {
         self.len() == 0
     }
 
-    /// Whether something is kept as `key`.
+    /// Whether something is kept as `key`: here, or on disk (then it
+    /// is here from now on).
     fn has(&self, key: &str) -> bool {
-        self.0
+        if self
+            .0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .contains_key(key)
+        {
+            return true;
+        }
+        match on_disk(key) {
+            Some(seen) => {
+                self.keep(key.to_owned(), seen);
+                true
+            }
+            None => false,
+        }
     }
 
-    /// Keeps `seen` as `key`.
-    fn put(&self, key: String, seen: Seen) {
+    fn keep(&self, key: String, seen: Arc<Seen>) {
         let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.len() > 64 {
-            kept.clear();
-        }
-        kept.insert(key, Arc::new(seen));
-    }
-
-    fn seen(&self, key: String, make: impl FnOnce() -> Seen) -> Arc<Seen> {
-        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(seen) = kept.get(&key) {
-            return seen.clone();
-        }
         // (No more than a sheet or two has.)
         if kept.len() > 64 {
             kept.clear();
         }
+        kept.insert(key, seen);
+    }
+
+    /// Keeps `seen` as `key` (on disk too, where that is kept).
+    fn put(&self, key: String, seen: Seen) {
+        let seen = Arc::new(seen);
+        to_disk(&key, &seen);
+        self.keep(key, seen);
+    }
+
+    fn seen(&self, key: String, make: impl FnOnce() -> Seen) -> Arc<Seen> {
+        let here = self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .cloned();
+        if let Some(seen) = here {
+            return seen;
+        }
+        if let Some(seen) = on_disk(&key) {
+            self.keep(key, seen.clone());
+            return seen;
+        }
         let seen = Arc::new(make());
-        kept.insert(key, seen.clone());
+        to_disk(&key, &seen);
+        self.keep(key, seen.clone());
         seen
+    }
+}
+
+/// What a view saw, as it is kept on disk by `key` (see
+/// [`workpiece_core::kept`]): of a world with a stamp only.
+fn on_disk(key: &str) -> Option<Arc<Seen>> {
+    if key.starts_with("0/") {
+        return None;
+    }
+    workpiece_core::kept::read::<Seen>(&format!("drawing/{key}")).map(Arc::new)
+}
+
+fn to_disk(key: &str, seen: &Arc<Seen>) {
+    if !key.starts_with("0/") {
+        workpiece_core::kept::write(&format!("drawing/{key}"), seen.clone());
     }
 }
 

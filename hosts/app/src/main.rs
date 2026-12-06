@@ -1236,40 +1236,46 @@ fn focus_crumbs(ui: &mut egui::Ui, focus: &[String], out: &mut Vec<Message>) {
 /// What a build is at, with a bar for how far: the part (the one that
 /// told last of those building side by side), its step, and a Stop.
 fn building_status(ui: &mut egui::Ui, activity: &[workpiece_core::Activity], stop: &mut bool) {
+    /// The width of what it says: the box keeps its size while the
+    /// names of the steps change (a longer one is cut short).
+    const WIDTH: f32 = 300.0;
     let weak = |text: String| egui::RichText::new(text).color(theme::color::TEXT_WEAK);
     ui.horizontal(|ui| {
         ui.spinner();
-        match activity.last() {
-            None => {
-                ui.label(weak("Building…".to_owned()));
-            }
-            Some(at) => {
-                let part = std::path::Path::new(&at.part)
-                    .file_name()
-                    .map_or_else(|| at.part.clone(), |n| n.to_string_lossy().into_owned());
-                ui.vertical(|ui| {
-                    let others = activity.len() - 1;
-                    let besides = match others {
+        ui.vertical(|ui| {
+            ui.set_width(WIDTH);
+            let (text, share) = match activity.last() {
+                None => ("Building…".to_owned(), None),
+                Some(at) => {
+                    let part = std::path::Path::new(&at.part)
+                        .file_name()
+                        .map_or_else(|| at.part.clone(), |n| n.to_string_lossy().into_owned());
+                    let besides = match activity.len() - 1 {
                         0 => String::new(),
                         1 => " (and 1 more part)".to_owned(),
                         n => format!(" (and {n} more parts)"),
                     };
-                    ui.label(weak(format!(
-                        "Building {part}: {} ({} of {}){besides}",
-                        at.step,
-                        at.done + 1,
-                        at.of
-                    )));
                     let share = (at.done as f32 / at.of.max(1) as f32).clamp(0.0, 1.0);
-                    ui.add(
-                        egui::ProgressBar::new(share)
-                            .desired_width(260.0)
-                            .desired_height(6.0)
-                            .fill(theme::color::ACCENT),
-                    );
-                });
-            }
-        }
+                    (
+                        format!(
+                            "Building {part}: {} ({} of {}){besides}",
+                            at.step,
+                            at.done + 1,
+                            at.of
+                        ),
+                        Some(share),
+                    )
+                }
+            };
+            ui.add(egui::Label::new(weak(text.clone())).truncate())
+                .on_hover_text(text);
+            ui.add(
+                egui::ProgressBar::new(share.unwrap_or(0.0))
+                    .desired_width(WIDTH)
+                    .desired_height(6.0)
+                    .fill(theme::color::ACCENT),
+            );
+        });
         *stop = ui
             .small_button("Stop")
             .on_hover_text("Stop this build; the part stays as it was shown")

@@ -22,6 +22,7 @@ pub mod cancel;
 pub mod files;
 pub mod handles;
 pub mod hotkey;
+pub mod kept;
 pub mod math;
 pub mod measure;
 pub mod operation;

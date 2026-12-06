@@ -18,7 +18,7 @@ use super::{Laid, Pen};
 use crate::sheet::Style;
 
 /// What a view sees of the threads, in the view's own coordinates.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Threads {
     /// The lines along the roots of threads seen from the side, each
     /// with whether the model hides it.

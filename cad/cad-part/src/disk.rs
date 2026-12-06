@@ -45,6 +45,13 @@ struct Header {
     repaired: Vec<crate::naming::Repair>,
 }
 
+/// Keeps what operations work out while they are edited
+/// ([`workpiece_core::kept`]) beside what is built in `root`, in this
+/// build's folder; `None`, nowhere.
+pub(crate) fn keep_edits_in(root: Option<&Path>) {
+    workpiece_core::kept::keep_in(root.map(|root| root.join(this_build()).join("edits")));
+}
+
 /// The file of `key` in the folder `root`.
 fn file(root: &Path, key: Key) -> PathBuf {
     root.join(this_build()).join(format!("{key:016x}.wpk"))

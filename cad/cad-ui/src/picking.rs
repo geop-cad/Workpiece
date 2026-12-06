@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, HashMap};
 use workpiece_core::handles::shape::Shape;
 use workpiece_core::handles::{GizmoPart, Handle};
 use workpiece_core::math::{Axis, Point2, Point3};
-use workpiece_core::world::topo::EntityId;
+use workpiece_core::world::topo::{BodyKind, EntityId};
 use workpiece_core::world::visibility::shown_topology;
 use workpiece_core::world::{Cutting, Datum, Visibility, World};
 use workpiece_core::{Pose, Ray, ReferenceKind, Source};
@@ -420,6 +420,58 @@ pub(crate) fn place(ray: &Ray, pose: Pose) -> Option<Ray> {
     )
 }
 
+/// Where `ray` first meets the face `cut` leaves on the solid of
+/// `triangles` (closed): a point on the cut's surface, kept, inside
+/// the solid (an odd number of its triangles beyond it along the ray).
+fn cut_face(ray: &Ray, cut: &Cutting, triangles: &[&[Point3; 3]]) -> Option<f64> {
+    if triangles.is_empty() {
+        return None;
+    }
+    let normal = cut.x.cross(cut.y);
+    let pieces = cut.path.len().saturating_sub(1);
+    let mut found: Option<f64> = None;
+    for (k, w) in cut.path.windows(2).enumerate() {
+        // The piece's plane: through its line, square to the cut's plane.
+        let along = w[1] - w[0];
+        let a = cut.origin + cut.x * w[0].x + cut.y * w[0].y;
+        let d = (cut.x * along.x + cut.y * along.y).normalize_or_zero();
+        let n = d.cross(normal);
+        let facing = ray.direction().dot(n);
+        if facing.abs() < 1e-12 {
+            continue;
+        }
+        let t = (a - ray.start()).dot(n) / facing;
+        if t < 0.0 || found.is_some_and(|f| f <= t) {
+            continue;
+        }
+        let p = ray.at(t);
+        // On the piece (the first and the last run on, unless bounded).
+        let s = (p - a).dot(d) / along.length().max(1e-300);
+        let lo = if k == 0 && !cut.bounded {
+            f64::NEG_INFINITY
+        } else {
+            0.0
+        };
+        let hi = if k + 1 == pieces && !cut.bounded {
+            f64::INFINITY
+        } else {
+            1.0
+        };
+        if !(lo..=hi).contains(&s) {
+            continue;
+        }
+        let beyond = triangles
+            .iter()
+            .filter_map(|[a, b, c]| ray.hit_triangle(*a, *b, *c))
+            .filter(|&h| h > t)
+            .count();
+        if beyond % 2 == 1 {
+            found = Some(t);
+        }
+    }
+    found
+}
+
 /// Whether the point `t` along `ray` is there to pick: not cut away by
 /// `cut`.
 fn kept(ray: &Ray, cut: Option<&Cutting>, t: f64) -> bool {
@@ -522,6 +574,30 @@ fn collect(
             .filter(|&t| kept(ray, cut, t))
             .min_by(f64::total_cmp);
         hits.add(candidate, false, FACE, t);
+    }
+    // Where the cut opens a solid body, its cut face: drawn, and in
+    // front of what is behind it, though the world has no face there.
+    // It is the body's.
+    if let Some(cut) = cut {
+        for body in topo.bodies().ids() {
+            let Some(name) = topo.name_of(body) else {
+                continue;
+            };
+            if visibility.bodies.contains(name)
+                || topo.body(body).is_none_or(|b| b.kind != BodyKind::Solid)
+            {
+                continue;
+            }
+            let triangles: Vec<&[Point3; 3]> = topo
+                .body_faces(body)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|face| sampled.faces.get(&face))
+                .flatten()
+                .collect();
+            let t = cut_face(ray, cut, &triangles);
+            hits.add(reference(Source::Topology(name.to_owned())), false, FACE, t);
+        }
     }
 
     for (name, inst) in world.shown_instances(visibility) {
@@ -762,7 +838,8 @@ mod tests {
             "{hits:?}"
         );
         // Cut open across its middle, the top half away: the top is not
-        // there to pick, nor what is cut away of its sides.
+        // there to pick, nor what is cut away of its sides. The face the
+        // cut leaves is the box's, and in front of the bottom.
         let middle = (lo + hi) / 2.0;
         let cut = Cutting::plane(middle, Point3::Z);
         let hits = references(
@@ -773,7 +850,17 @@ mod tests {
             &down(0.0, 0.0),
             &[],
         );
-        assert_eq!(hits, [face("bottom")]);
+        assert_eq!(hits, [topology("box"), face("bottom")]);
+        // Beside the box, the cut leaves nothing to pick.
+        let hits = references(
+            &world,
+            Pose::IDENTITY,
+            &bare,
+            Some(&cut),
+            &down(3.0, 0.0),
+            &[],
+        );
+        assert!(hits.is_empty(), "{hits:?}");
         Ok(())
     }
 }
