@@ -1,7 +1,16 @@
 /target
 playground
 # The owner's own projects, kept out of the repository
-/projects/
+/projects/*
+# The bought-parts actuator's script and notes are kept (not its makers' STEP files, which are not
+# ours to give out, nor what the script writes).
+!/projects/robot-arm/
+/projects/robot-arm/*
+!/projects/robot-arm/hd_actuator/
+/projects/robot-arm/hd_actuator/*
+!/projects/robot-arm/hd_actuator/actuator.py
+!/projects/robot-arm/hd_actuator/README.md
+!/projects/robot-arm/hd_actuator/materials.json
 
 # Python
 __pycache__/

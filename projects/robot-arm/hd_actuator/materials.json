@@ -1,0 +1,592 @@
+{
+  "materials": [
+    {
+      "name": "Steel",
+      "density": 7850.0,
+      "colour": [
+        150,
+        154,
+        160
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.35,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Stainless steel",
+      "density": 8000.0,
+      "colour": [
+        188,
+        190,
+        194
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Polished steel",
+      "density": 7850.0,
+      "colour": [
+        200,
+        202,
+        206
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.06,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Cast iron",
+      "density": 7200.0,
+      "colour": [
+        92,
+        94,
+        98
+      ],
+      "texture": "Speckle",
+      "scale": 0.5,
+      "roughness": 0.7,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Aluminium",
+      "density": 2700.0,
+      "colour": [
+        202,
+        205,
+        210
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Brass",
+      "density": 8500.0,
+      "colour": [
+        201,
+        170,
+        92
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.25,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Copper",
+      "density": 8960.0,
+      "colour": [
+        196,
+        118,
+        82
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.25,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Gold",
+      "density": 19300.0,
+      "colour": [
+        230,
+        190,
+        95
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.12,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Titanium",
+      "density": 4500.0,
+      "colour": [
+        140,
+        138,
+        134
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "ABS",
+      "density": 1050.0,
+      "colour": [
+        228,
+        226,
+        218
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.45,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "ABS, black",
+      "density": 1050.0,
+      "colour": [
+        28,
+        28,
+        30
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "ABS, red",
+      "density": 1050.0,
+      "colour": [
+        190,
+        32,
+        30
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Nylon (PA6)",
+      "density": 1140.0,
+      "colour": [
+        236,
+        232,
+        220
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Polycarbonate",
+      "density": 1200.0,
+      "colour": [
+        214,
+        228,
+        236
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.05,
+      "metallic": 0.0,
+      "transparency": 0.85
+    },
+    {
+      "name": "Glass",
+      "density": 2500.0,
+      "colour": [
+        236,
+        244,
+        240
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.0,
+      "metallic": 0.0,
+      "transparency": 0.95
+    },
+    {
+      "name": "Rubber",
+      "density": 1100.0,
+      "colour": [
+        38,
+        38,
+        40
+      ],
+      "texture": "Ribbed",
+      "scale": 2.0,
+      "roughness": 0.9,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Oak",
+      "density": 750.0,
+      "colour": [
+        170,
+        126,
+        76
+      ],
+      "texture": "Wood",
+      "scale": 20.0,
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Carbon fibre",
+      "density": 1600.0,
+      "colour": [
+        36,
+        38,
+        42
+      ],
+      "texture": "Weave",
+      "scale": 4.0,
+      "roughness": 0.25,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Concrete",
+      "density": 2400.0,
+      "colour": [
+        158,
+        156,
+        150
+      ],
+      "texture": "Speckle",
+      "scale": 2.0,
+      "roughness": 0.95,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "PCB",
+      "density": 1150.0,
+      "colour": [
+        40,
+        120,
+        60
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "NdFeB",
+      "density": 7500.0,
+      "colour": [
+        90,
+        92,
+        100
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "El. steel",
+      "density": 7650.0,
+      "colour": [
+        110,
+        112,
+        118
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-6082 T6, black anodized",
+      "density": 2700.0,
+      "colour": [
+        38,
+        38,
+        42
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.45,
+      "metallic": 0.3,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-7075 T6, clear anodized",
+      "density": 2810.0,
+      "colour": [
+        202,
+        205,
+        210
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-7075 T6, hard anodized",
+      "density": 2810.0,
+      "colour": [
+        74,
+        70,
+        62
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.25,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-6082, pink anodized (Circulo 7)",
+      "density": 2700.0,
+      "colour": [
+        214,
+        47,
+        100
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.45,
+      "metallic": 0.35,
+      "transparency": 0.0
+    },
+    {
+      "name": "Circulo ring, inner",
+      "density": 7199.0,
+      "colour": [
+        30,
+        30,
+        34
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.5,
+      "transparency": 0.0
+    },
+    {
+      "name": "Circulo ring, outer",
+      "density": 6743.0,
+      "colour": [
+        30,
+        30,
+        34
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.5,
+      "transparency": 0.0
+    },
+    {
+      "name": "ILM70x10 stator",
+      "density": 5899.0,
+      "colour": [
+        168,
+        104,
+        58
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.6,
+      "transparency": 0.0
+    },
+    {
+      "name": "ILM70x10 rotor",
+      "density": 5328.0,
+      "colour": [
+        96,
+        98,
+        106
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.35,
+      "metallic": 0.8,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-6082 T6",
+      "density": 2700.0,
+      "colour": [
+        202,
+        205,
+        210
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "EN AW-7075 T6",
+      "density": 2810.0,
+      "colour": [
+        202,
+        205,
+        210
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "42CrMo4 +QT",
+      "density": 7850.0,
+      "colour": [
+        150,
+        154,
+        160
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.35,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "1.4301",
+      "density": 8000.0,
+      "colour": [
+        188,
+        190,
+        194
+      ],
+      "texture": "Brushed",
+      "scale": 1.0,
+      "roughness": 0.3,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "SHD-25 unit (as modelled, solid)",
+      "density": 5532.0,
+      "colour": [
+        150,
+        154,
+        160
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.35,
+      "metallic": 1.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "ILM-E70x10 stator",
+      "density": 5243.0,
+      "colour": [
+        168,
+        104,
+        58
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.6,
+      "transparency": 0.0
+    },
+    {
+      "name": "ILM-E70x10 rotor",
+      "density": 6532.0,
+      "colour": [
+        96,
+        98,
+        106
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.35,
+      "metallic": 0.8,
+      "transparency": 0.0
+    },
+    {
+      "name": "FR4",
+      "density": 1850.0,
+      "colour": [
+        30,
+        96,
+        52
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "FR4, heavy copper",
+      "density": 2500.0,
+      "colour": [
+        24,
+        22,
+        26
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Electronic parts (Circulo 7)",
+      "density": 7634.0,
+      "colour": [
+        34,
+        34,
+        38
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.1,
+      "transparency": 0.0
+    },
+    {
+      "name": "C7 ring, inner",
+      "density": 7199.0,
+      "colour": [
+        30,
+        30,
+        34
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.5,
+      "transparency": 0.0
+    },
+    {
+      "name": "C7 ring, outer",
+      "density": 6743.0,
+      "colour": [
+        30,
+        30,
+        34
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.4,
+      "metallic": 0.5,
+      "transparency": 0.0
+    }
+  ]
+}
