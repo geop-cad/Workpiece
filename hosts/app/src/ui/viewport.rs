@@ -265,7 +265,7 @@ impl ViewportPanel {
         let dragging = response.dragged_by(egui::PointerButton::Primary);
         let over = pointer.is_some_and(|p| rect.contains(p))
             && !cube_area(rect).contains(pointer.unwrap_or_default())
-            && !view_buttons(rect, view).contains(pointer.unwrap_or_default());
+            && !view_buttons(rect, view, ui.spacing()).contains(pointer.unwrap_or_default());
         // While the view is being turned nothing is looked for under the
         // pointer: that is found again when the view rests.
         let turning = matches!(self.held, Some(Hold::Turning));
@@ -462,15 +462,22 @@ fn id_of(scene: &Scene, pick: Option<&Pick>) -> f32 {
         .map_or(-1.0, |id| id as f32)
 }
 
+/// How big the icons of the buttons under the orientation cube are.
+const VIEW_ICON: f32 = 18.0;
+
 /// Where the buttons under the orientation cube are: under its middle,
-/// but not past the view's edge.
-fn view_buttons(rect: egui::Rect, view: &Viewport) -> egui::Rect {
+/// but not past the view's edge. Measured with the spacing they are laid
+/// out with, so the row is as wide as its buttons are.
+fn view_buttons(rect: egui::Rect, view: &Viewport, spacing: &egui::style::Spacing) -> egui::Rect {
     let area = cube_area(rect);
-    let width = if view.normal.is_some() { 136.0 } else { 102.0 };
+    // Home, the projection and the turntable, and facing the sketch.
+    let count = if view.normal.is_some() { 4.0 } else { 3.0 };
+    let button = egui::Vec2::splat(VIEW_ICON) + 2.0 * spacing.button_padding;
+    let width = count * button.x + (count - 1.0) * spacing.item_spacing.x;
     let left = (area.center().x - width / 2.0).min(rect.right() - 6.0 - width);
     egui::Rect::from_min_size(
         egui::pos2(left, area.top() + CUBE_AREA + 2.0),
-        egui::vec2(width, 28.0),
+        egui::vec2(width, button.y),
     )
 }
 
@@ -537,11 +544,11 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
     );
     // Home, the projection and how the view turns, as icons under the
     // cube.
-    let buttons = view_buttons(rect, view);
+    let buttons = view_buttons(rect, view, ui.spacing());
     ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
         ui.horizontal(|ui| {
             let button = |icon| {
-                egui::Button::image(icons::widget(icon, 18.0, color::TEXT))
+                egui::Button::image(icons::widget(icon, VIEW_ICON, color::TEXT))
                     .fill(color::PANEL)
                     .stroke(egui::Stroke::new(1.0, color::BORDER))
             };
@@ -581,7 +588,7 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
             } else {
                 (color::TEXT, "Trackball: dragging turns the view freely. Click to turn it like a turntable, about z, keeping it upright")
             };
-            let toggle = egui::Button::image(icons::widget(icons::TURNTABLE, 18.0, tint))
+            let toggle = egui::Button::image(icons::widget(icons::TURNTABLE, VIEW_ICON, tint))
                 .fill(color::PANEL)
                 .stroke(egui::Stroke::new(1.0, if view.turntable { color::ACCENT } else { color::BORDER }));
             if ui.add(toggle).on_hover_text(hint).clicked() {
