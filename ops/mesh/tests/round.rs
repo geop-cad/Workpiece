@@ -136,20 +136,25 @@ fn the_seams_between_patches_are_smooth_through_a_shell() {
 }
 
 #[test]
-fn a_round_of_the_rim_that_cannot_end_says_where_and_why() {
-    // The rim's edge along one side of the opening, and the seam it runs
-    // on into smoothly at one end (as a tangent chain takes it): at the
-    // other end, where the rim turns, four faces meet.
+fn a_round_of_the_rim_is_made_on_up_to_a_face_that_runs_on_from_its_own() {
+    // The rim's edge along one side of the opening, which ends at a
+    // corner of the box where four faces meet: its own two, the side of
+    // the opening beyond, and the patch its outer face runs on into
+    // smoothly across a seam. The round is made on past its end, as far
+    // as the faces there lean away from it but that patch (which it
+    // runs on into, and meets nowhere), and so far it gets to that
+    // corner; it does not yet end there (its rail would cross the seam
+    // onto that patch), and says so.
     let hollow = opened();
-    let edges = [
-        edge(&hollow, "subd1/edge[f1.2+f3.2]"),
-        edge(&hollow, "subd1/edge[f1.1+f3.3]"),
-    ];
+    let edges = [edge(&hollow, "subd1/edge[f1.2+f3.2]")];
     let refused = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
         .expect_err("not made yet");
     let said = format!("{refused:#}");
     assert!(
-        said.contains("cannot end at the corner at (2.500, 13.000, 2.500), where 4 faces meet"),
+        said.contains(
+            "cannot end at the corner at (2.500, 13.000, 2.500), where 4 faces meet: a face \
+             there runs on almost smoothly from one of its faces"
+        ),
         "{said}"
     );
 }

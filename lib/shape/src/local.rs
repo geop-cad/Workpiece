@@ -2420,9 +2420,14 @@ fn blended_as(
         };
         // (And as much farther as the faces there lean away from the
         // blend's last section: a rail a way off the edge meets a face
-        // that slants that much later than the edge does.)
+        // that slants that much later than the edge does. Not a face
+        // that runs on smoothly from one of the blend's own there: the
+        // rail runs on into it, and meets it nowhere.)
         let leans = |end: usize| -> f64 {
             let (v, station) = (rolled.vertices[end], &stations[end]);
+            let corner = solid.vertices[v].point;
+            let normal_at = |f: usize| crate::roll::face_foot(solid, f, corner).1;
+            let own = rolled.faces.map(normal_at);
             let mut most = 0.0_f64;
             for (f, face) in solid.faces.iter().enumerate() {
                 let here = face.loops.iter().flatten().any(|step| {
@@ -2430,6 +2435,10 @@ fn blended_as(
                     a == v || b == v
                 });
                 if rolled.faces.contains(&f) || !here {
+                    continue;
+                }
+                let n = normal_at(f);
+                if own.iter().any(|m| n.cross(*m).length() <= 1e-6) {
                     continue;
                 }
                 let ((u0, u1), (v0, v1)) = face.surface.domain();
@@ -4750,7 +4759,8 @@ fn blended_as(
                                 .any(|&g| normal(f).cross(normal(g)).length() <= 1e-6)
                         });
                         cannot(if tangent {
-                            "a face there runs on almost smoothly from one of its faces (as a                              seam between the patches of a subdivided surface does)"
+                            "a face there runs on almost smoothly from one of its faces (as a \
+                             seam between the patches of a subdivided surface does)"
                         } else {
                             "its end cannot be laid across the faces there"
                         })
