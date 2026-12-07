@@ -649,6 +649,59 @@ fn used_datums_hide_until_shown() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_part_placed_opens_in_a_tab_of_its_own() -> anyhow::Result<()> {
+    let mut m = Model::default();
+    let nut = Part {
+        program: vec![frame("g", 1.0)],
+        ..Default::default()
+    };
+    let bolt = Part::new(vec![place("nut1", "nut.wpc")]).placing("nut1", &along(1.0));
+    m.update(Message::Load {
+        parts: BTreeMap::from([
+            ("bolt.wpc".into(), bolt),
+            ("nut.wpc".into(), nut),
+            ("washer.wpc".into(), Part::default()),
+        ]),
+        open: Some("bolt.wpc".into()),
+    })?;
+    assert_eq!(m.tabs, ["bolt.wpc"]);
+    // The placed part opens beside the part placing it, which keeps its
+    // tab; one open already is only turned to.
+    m.update(Message::Open("washer.wpc".into()))?;
+    m.update(Message::Open("bolt.wpc".into()))?;
+    m.update(Message::Open("nut.wpc".into()))?;
+    assert_eq!(m.tabs, ["bolt.wpc", "nut.wpc", "washer.wpc"]);
+    m.update(Message::Open("bolt.wpc".into()))?;
+    assert_eq!(m.tabs, ["bolt.wpc", "nut.wpc", "washer.wpc"]);
+    let view = View::new(&m);
+    let active: Vec<_> = view
+        .tabs
+        .iter()
+        .filter(|t| t.active)
+        .map(|t| &t.path)
+        .collect();
+    assert_eq!(active, ["bolt.wpc"]);
+    // Closing the nut's tab keeps the nut, which the bolt places, and
+    // turns to the tab that took its place.
+    m.update(Message::Open("nut.wpc".into()))?;
+    assert!(m.closing().is_empty(), "the bolt still places it");
+    m.update(Message::Close)?;
+    assert!(m.workspace.parts.contains_key("nut.wpc"));
+    assert_eq!(m.tabs, ["bolt.wpc", "washer.wpc"]);
+    assert_eq!(m.active_part.as_deref(), Some("washer.wpc"));
+    // Saved as another file, a tab shows the new one.
+    m.update(Message::SaveAs("ring.wpc".into()))?;
+    assert_eq!(m.tabs, ["bolt.wpc", "ring.wpc"]);
+    // The last tab closed, the one before it is worked on.
+    m.update(Message::Close)?;
+    assert_eq!(m.tabs, ["bolt.wpc"]);
+    assert_eq!(m.active_part.as_deref(), Some("bolt.wpc"));
+    m.update(Message::Close)?;
+    assert!(m.tabs.is_empty() && m.active_part.is_none());
+    Ok(())
+}
+
+#[test]
 fn files_load_save_and_close() -> anyhow::Result<()> {
     let mut m = Model::default();
     let nut = Part {

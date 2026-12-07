@@ -98,6 +98,9 @@ pub struct Model {
     pub workspace: Workspace,
     /// The path of the part being worked on; `None` when none is.
     pub active_part: Option<String>,
+    /// The parts opened, each a tab, in the order the tabs show: the
+    /// active part is one of them.
+    pub tabs: Vec<String>,
     /// The step being edited and what lives while it is; `None` when no
     /// step is.
     pub edit: Option<EditSession>,
@@ -275,9 +278,19 @@ impl Model {
             }
             Message::Open(path) => {
                 self.workspace.part(&path)?;
+                // A part not open yet gets a tab of its own, beside the
+                // one worked on; one open already is turned to.
+                let mut tabs = std::mem::take(&mut self.tabs);
+                if !tabs.contains(&path) {
+                    let beside = (self.active_part.as_ref())
+                        .and_then(|active| tabs.iter().position(|t| t == active))
+                        .map_or(tabs.len(), |at| at + 1);
+                    tabs.insert(beside, path.clone());
+                }
                 *self = Self {
                     workspace: std::mem::take(&mut self.workspace),
                     active_part: Some(path),
+                    tabs,
                     history: std::mem::take(&mut self.history),
                     user_hidden: std::mem::take(&mut self.user_hidden),
                     user_shown: std::mem::take(&mut self.user_shown),
@@ -348,14 +361,24 @@ impl Model {
                     self.workspace.parts.remove(&path);
                     self.saved.remove(&path);
                 }
-                if self.active_part.take().is_none() {
+                let Some(closed) = self.active_part.take() else {
                     return Ok(());
-                }
+                };
+                // Its tab goes, and those of the parts that went with it.
+                let at = self.tabs.iter().position(|t| *t == closed);
+                let parts = &self.workspace.parts;
+                self.tabs.retain(|t| *t != closed && parts.contains_key(t));
                 self.history = History::default();
                 self.finish_edit();
                 self.focus.clear();
                 self.scrub = None;
                 self.selection.clear();
+                // The tab that took its place is worked on next, or the
+                // one before it if it was the last.
+                let next = at.map_or(0, |at| at.min(self.tabs.len().saturating_sub(1)));
+                if let Some(next) = self.tabs.get(next).cloned() {
+                    return self.update(Message::Open(next));
+                }
                 true
             }
             Message::Saved(path) => {
@@ -396,6 +419,7 @@ impl Model {
                     for part in self.workspace.parts.values_mut() {
                         *part = std::mem::take(part).placing_moved(from, to);
                     }
+                    self.rename_tab(from, to);
                 }
                 let part = self.workspace.part(&old)?.clone();
                 let placed = self
@@ -407,6 +431,9 @@ impl Model {
                     self.workspace.parts.remove(&old);
                 }
                 self.workspace.parts.insert(path.clone(), part);
+                // (Its tab is the new file's now; the old file, if a part
+                // still places it, has none until it is opened again.)
+                self.rename_tab(&old, &path);
                 self.active_part = Some(path);
                 self.history = History::default();
                 true
@@ -1105,6 +1132,19 @@ impl Model {
     pub fn unsaved_all(&self) -> Vec<String> {
         let parts = self.workspace.parts.keys();
         parts.filter(|p| self.would_lose(p)).cloned().collect()
+    }
+
+    /// The tab of the part at `from`, if it has one, shows the part at
+    /// `to` in its place.
+    fn rename_tab(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        // (A tab `to` had already goes: one part, one tab.)
+        self.tabs.retain(|t| t != to);
+        if let Some(at) = self.tabs.iter().position(|t| t == from) {
+            self.tabs[at] = to.to_owned();
+        }
     }
 
     /// The parts of the workspace no other part places: what it is

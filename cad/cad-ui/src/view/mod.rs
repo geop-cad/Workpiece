@@ -32,6 +32,18 @@ use workpiece_core::{Hotkey, Placement, Widget};
 
 use crate::{Message, Model};
 
+/// A part opened, as its tab shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentTab {
+    /// Its path.
+    pub path: String,
+    /// Whether it, or a part it places, differs from its file (or has
+    /// none).
+    pub dirty: bool,
+    /// Whether it is the part worked on.
+    pub active: bool,
+}
+
 /// What the application shows, derived from a [`Model`]. Its widgets
 /// produce [`Message`](crate::Message)s for
 /// [`Model::update`](crate::Model::update); afterwards the view is derived
@@ -46,6 +58,8 @@ pub struct View {
     /// The active part's path, and whether it — or a part it places, in
     /// turn — differs from its file (or has none): what saving it writes.
     pub document: Option<(String, bool)>,
+    /// The parts opened, each a tab, in the order they show.
+    pub tabs: Vec<DocumentTab>,
     /// The popup editing a step, while one is edited.
     pub edit_dialog: Option<EditDialog>,
     /// The menu at the pointer, while it is open.
@@ -94,6 +108,14 @@ impl View {
                 let dirty = !model.unsaved(&p).is_empty();
                 (p, dirty)
             }),
+            tabs: (model.tabs.iter())
+                .filter(|path| model.workspace.parts.contains_key(*path))
+                .map(|path| DocumentTab {
+                    path: path.clone(),
+                    dirty: !model.unsaved(path).is_empty(),
+                    active: model.active_part.as_ref() == Some(path),
+                })
+                .collect(),
             edit_dialog: EditDialog::new(model),
             context_menu: ContextMenu::new(model),
             table: Table::new(model),

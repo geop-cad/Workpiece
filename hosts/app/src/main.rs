@@ -151,6 +151,9 @@ enum FileAction {
     NewPartHere(String),
     /// Close the active part (asking first, if that loses work).
     Close,
+    /// Close the tab of the part at this path: as Close, once it is the
+    /// active part.
+    CloseTab(String),
 }
 
 /// What waits for the user to say what becomes of the work that is not
@@ -378,6 +381,20 @@ impl App {
         match action {
             FileAction::New => self.closing(Then::New)?,
             FileAction::Close => self.closing(Then::Close)?,
+            FileAction::CloseTab(path) => {
+                let was = (self.model.active_part.clone()).filter(|active| *active != path);
+                if was.is_some() {
+                    self.model.update(Message::Open(path))?;
+                }
+                self.closing(Then::Close)?;
+                // Closed without asking: back to the part worked on.
+                if self.asking.is_none()
+                    && let Some(was) = was
+                    && self.model.workspace.parts.contains_key(&was)
+                {
+                    self.model.update(Message::Open(was))?;
+                }
+            }
             FileAction::Browse => self.file_dialog = Some(FileDialog::new(Purpose::Open, "")),
             // A part of the workspace (one placed in the part worked
             // on) is turned to: nothing closes.
@@ -816,12 +833,8 @@ impl eframe::App for App {
                         assistant::button(ui);
                         ui.separator();
                     }
-                    if let Some((path, dirty)) = &view.document {
-                        ui.weak(if *dirty {
-                            format!("{path} •")
-                        } else {
-                            path.clone()
-                        });
+                    document_tabs(ui, &view.tabs, &mut actions);
+                    if view.document.is_some() {
                         focus_crumbs(ui, &view.timeline.focus, &mut out);
                     }
                 });
@@ -1200,6 +1213,54 @@ fn context_menu(
         // Let go: over an item, that is the choice.
         out.extend(chosen);
         out.push(Message::ContextMenu(None));
+    }
+}
+
+/// The parts opened, as tabs in the top bar: the one worked on stands
+/// out, one not saved has a dot. A click turns to a tab; its ×, or a
+/// middle click, closes it (asking first, if that loses work).
+fn document_tabs(
+    ui: &mut egui::Ui,
+    tabs: &[workpiece_ui::view::DocumentTab],
+    actions: &mut Vec<FileAction>,
+) {
+    use theme::color;
+    for tab in tabs {
+        let (fill, stroke, text) = if tab.active {
+            (color::PANEL, color::BORDER, color::TEXT)
+        } else {
+            (
+                egui::Color32::TRANSPARENT,
+                egui::Color32::TRANSPARENT,
+                color::TEXT_WEAK,
+            )
+        };
+        let frame = egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, stroke))
+            .corner_radius(theme::RADIUS)
+            .inner_margin(egui::Margin::symmetric(6, 1));
+        frame.show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let name = if tab.dirty {
+                format!("{} •", tab.path)
+            } else {
+                tab.path.clone()
+            };
+            let label =
+                ui.add(egui::Button::new(egui::RichText::new(name).color(text)).frame(false));
+            let close = ui
+                .add(
+                    egui::Button::new(egui::RichText::new("×").color(color::TEXT_WEAK))
+                        .frame(false),
+                )
+                .on_hover_text(format!("Close {}", tab.path));
+            if close.clicked() || label.middle_clicked() {
+                actions.push(FileAction::CloseTab(tab.path.clone()));
+            } else if label.clicked() && !tab.active {
+                actions.push(FileAction::Open(tab.path.clone()));
+            }
+        });
     }
 }
 

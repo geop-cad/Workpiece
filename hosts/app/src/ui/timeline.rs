@@ -355,8 +355,8 @@ fn row(
         }
         right -= 22.0;
     }
-    // And opened on its own: worked on, saved, saved as like any part
-    // (what is open stays, File → Open goes back to it).
+    // And opened on its own, in a tab of its own: worked on, saved,
+    // saved as like any part, while the part placing it keeps its tab.
     if let Some((file, _)) = &step.placed {
         let button =
             egui::Rect::from_center_size(egui::pos2(right, center_y), egui::vec2(20.0, 20.0));
@@ -369,7 +369,7 @@ fn row(
             icons::widget(icons::FOLDER, 16.0, tint).paint_at(ui, button.shrink(2.0));
         }
         if open
-            .on_hover_text(format!("Open {file} on its own"))
+            .on_hover_text(format!("Open {file} in a new tab"))
             .clicked()
         {
             out.push(Message::Open(file.clone()));
