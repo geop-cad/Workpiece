@@ -56,6 +56,7 @@ fn square_face(t: &mut Topo, s: Square) -> Result<FaceId, TopoError> {
             start: v[i],
             end: v[j],
             tolerance: TOL,
+            smooth: false,
         })?;
         let pcurve =
             (!s.no_pcurves).then(|| t.add_pcurve(Curve2::line(uv[i], uv[j]).expect("valid")));
@@ -131,6 +132,7 @@ fn edge_ends_must_be_inside_their_vertices() -> Result<()> {
         start: a,
         end: b,
         tolerance: TOL,
+        smooth: false,
     });
     assert!(matches!(invalid(r), V::EdgeEndOutsideVertex { vertex, .. } if vertex == a));
     // An edge looser than its vertices does not fit inside them either.
@@ -143,6 +145,7 @@ fn edge_ends_must_be_inside_their_vertices() -> Result<()> {
         start: a,
         end: b,
         tolerance: 10.0 * TOL,
+        smooth: false,
     });
     assert!(matches!(invalid(r), V::EdgeEndOutsideVertex { .. }));
     Ok(())
@@ -167,6 +170,7 @@ fn pcurves_must_cover_the_edge_range() -> Result<()> {
         start: a,
         end: b,
         tolerance: TOL,
+        smooth: false,
     })?;
     let pcurve = Some(t.add_pcurve(Curve2::line(Point2::ZERO, Point2::X)?)); // domain [0, 1]
     let r = t.add_coedge(Coedge::edge(edge, Orientation::Forward, pcurve));
@@ -301,6 +305,7 @@ fn edges_must_have_length() -> Result<()> {
         start: a,
         end: b,
         tolerance: 0.0,
+        smooth: false,
     });
     assert!(matches!(invalid(r), V::ZeroLengthEdge { .. }));
     // Closed edge that never leaves its vertex.
@@ -313,6 +318,7 @@ fn edges_must_have_length() -> Result<()> {
         start: a,
         end: a,
         tolerance: TOL,
+        smooth: false,
     });
     assert!(matches!(invalid(r), V::ZeroLengthEdge { .. }));
     // A real closed edge (out to x = 1 and back) is fine.
@@ -330,6 +336,7 @@ fn edges_must_have_length() -> Result<()> {
         start: a,
         end: a,
         tolerance: TOL,
+        smooth: false,
     })?;
     Ok(())
 }
@@ -351,6 +358,7 @@ fn apex_face(t: &mut Topo, pole_uv: [Point2; 2]) -> Result<FaceId, TopoError> {
             start: from.0,
             end: to.0,
             tolerance: TOL,
+            smooth: false,
         })?;
         let pcurve = t.add_pcurve(Curve2::line(from.2, to.2).expect("valid"));
         t.add_coedge(Coedge::edge(e, Orientation::Forward, Some(pcurve)))

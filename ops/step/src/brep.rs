@@ -1081,6 +1081,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                     tolerance: self.tol,
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
                 from = to;
             }
@@ -1508,6 +1509,7 @@ impl<'r, 'a> Builder<'r, 'a> {
             tolerance: self.tol,
             name: None,
             also: Vec::new(),
+            smooth: false,
         });
         let line = |a: Point2, b: Point2, range: (f64, f64)| -> anyhow::Result<Arc<Curve2>> {
             Ok(Arc::new(Curve2::new(

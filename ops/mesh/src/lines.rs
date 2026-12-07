@@ -161,6 +161,7 @@ impl workpiece_core::Shape for Wire {
                 start,
                 end,
                 tolerance,
+                smooth: false,
             })?;
             topo.set_name(edge, format!("{name}/e{k}"))?;
             edges.push(edge);

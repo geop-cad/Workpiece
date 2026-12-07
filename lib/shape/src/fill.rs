@@ -276,6 +276,7 @@ pub fn flat_over(sides: &[Side<'_>], id: &str) -> anyhow::Result<Option<Solid>> 
             tolerance,
             name: side.name.clone(),
             also: Vec::new(),
+            smooth: false,
         });
         walk.push(Use {
             walk: Walk::Edge {
@@ -545,6 +546,7 @@ pub fn filled_over(sides: &[Side<'_>], id: &str) -> anyhow::Result<Solid> {
             tolerance,
             name: side.name.clone(),
             also: Vec::new(),
+            smooth: false,
         });
         let (a, b) = side.range;
         let pcurve = Curve2::new(1, vec![a, a, b, b], vec![start, stop], None)?;

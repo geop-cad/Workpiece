@@ -87,6 +87,7 @@ fn read_as(topo: &Topo, body: BodyId, kind: BodyKind) -> Result<Solid, Refusal> 
                                         .into_iter()
                                         .map(str::to_owned)
                                         .collect(),
+                                    smooth: e.smooth,
                                 });
                                 solid.edges.len() - 1
                             }
@@ -266,6 +267,7 @@ fn write_all(
                 start: vertices[e.ends[0]],
                 end: vertices[e.ends[1]],
                 tolerance: edge_tolerances[k],
+                smooth: e.smooth,
             })
             .map_err(failed)?;
         keep(id.into());

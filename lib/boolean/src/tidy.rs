@@ -688,6 +688,9 @@ fn join_two(solid: &mut Solid, gone_faces: &[bool], a: usize, b: usize, v: usize
         [far_a, far_b]
     };
     edge.tolerance = ea.tolerance.max(eb.tolerance);
+    // (One edge of two runs smoothly between its faces only where both
+    // did.)
+    edge.smooth = ea.smooth && eb.smooth;
     if edge.name.is_none() {
         edge.name = eb.name.clone();
     }

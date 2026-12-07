@@ -1275,6 +1275,7 @@ fn patch_at(
                     tolerance: tol,
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
                 sides.push((work.edges.len() - 1, ends));
                 Walk::Edge {
@@ -1468,6 +1469,7 @@ fn round_side(
         tolerance: tol,
         name: None,
         also: Vec::new(),
+        smooth: false,
     });
     Some((work.edges.len() - 1, at))
 }
@@ -1807,6 +1809,7 @@ fn ridge_at(
                 tolerance: tol,
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
             arcs[n] = work.edges.len() - 1;
             around[ball].push((arcs[n], at[n]));
@@ -1840,6 +1843,7 @@ fn ridge_at(
                 tolerance: tol,
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
             lines[m] = work.edges.len() - 1;
             gaps.push((ridge.faces[face].0, lines[m], ends));
@@ -1967,6 +1971,7 @@ fn turn_at(
                     tolerance: tol,
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
                 sides.push((work.edges.len() - 1, ends));
                 Walk::Edge {
@@ -3047,6 +3052,7 @@ fn blended_as(
                 tolerance: tol,
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
             sections = [work.edges.len() - 1; 2];
         } else {
@@ -3199,6 +3205,7 @@ fn blended_as(
                                     tolerance: tol.max(off * 1.5),
                                     name: None,
                                     also: Vec::new(),
+                                    smooth: false,
                                 });
                                 let new = work.edges.len() - 1;
                                 // (Into the face's border beside the
@@ -3222,6 +3229,7 @@ fn blended_as(
                         tolerance: tol,
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     sections[end] = work.edges.len() - 1;
                     // Around the wall: the section from the first rail to
@@ -3322,6 +3330,7 @@ fn blended_as(
                         tolerance: it.tolerance,
                         name: None,
                         also: Vec::new(),
+                        smooth: it.smooth,
                     });
                     let piece = work.edges.len() - 1;
                     // In the faces the rim borders besides, the piece is
@@ -3587,6 +3596,7 @@ fn blended_as(
                                     tolerance: held.max(found_curve.off * 1.5),
                                     name: None,
                                     also: Vec::new(),
+                                    smooth: false,
                                 });
                                 let edge = work.edges.len() - 1;
                                 mitres.insert(key, (edge, Arc::new(in_theirs)));
@@ -3794,6 +3804,7 @@ fn blended_as(
                                     tolerance: held.max(found.off * 1.5),
                                     name: None,
                                     also: Vec::new(),
+                                    smooth: false,
                                 });
                                 let edge = work.edges.len() - 1;
                                 gaps.push((third?, edge, ends, Some(Arc::new(found.in_face))));
@@ -3812,6 +3823,7 @@ fn blended_as(
                                             tolerance: held.max(found.off * 1.5),
                                             name: None,
                                             also: Vec::new(),
+                                            smooth: false,
                                         });
                                         let edge = work.edges.len() - 1;
                                         mitres.insert(key, (edge, Arc::new(found.in_face)));
@@ -3870,6 +3882,7 @@ fn blended_as(
                         tolerance: held,
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     sections[end] = work.edges.len() - 1;
                     blend_ends[end] = Some(Arc::new(pcurve));
@@ -3965,6 +3978,7 @@ fn blended_as(
                         tolerance: tol,
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     sections[end] = work.edges.len() - 1;
                     let at = [station.rails[0], station.rails[1], middle];
@@ -4173,6 +4187,7 @@ fn blended_as(
                         tolerance: tol.max(strays * 1.5),
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     sections[end] = work.edges.len() - 1;
                     // (The stretch with the vertex — but not the one with
@@ -4408,6 +4423,7 @@ fn blended_as(
                             tolerance: held,
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         let seam = work.edges.len() - 1;
                         let (l, s) = step_of(&work, c0, shared)?;
@@ -4432,6 +4448,7 @@ fn blended_as(
                             tolerance: tol.max(strays * 1.5),
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         sections[end] = work.edges.len() - 1;
                         blend_ends[end] = Some(Arc::new(a.in_blend));
@@ -4459,6 +4476,7 @@ fn blended_as(
                             tolerance: tol.max(strays * 1.5),
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         let second = work.edges.len() - 1;
                         more[end].push((second, Arc::new(b.in_blend), false));
@@ -4480,6 +4498,7 @@ fn blended_as(
                             tolerance: held.max(off * 1.5),
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         let side = work.edges.len() - 1;
                         let (l, s) = step_of(&work, own, edge)?;
@@ -4576,6 +4595,7 @@ fn blended_as(
                         tolerance: tol.max(found.off * 1.5),
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     let across = work.edges.len() - 1;
                     sections[end] = across;
@@ -4814,6 +4834,7 @@ fn blended_as(
                             tolerance: tol.max(strays * 1.5),
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         let made = work.edges.len() - 1;
                         let in_blend = Arc::new(piece.in_blend);
@@ -5146,6 +5167,7 @@ fn blended_as(
                         tolerance: tol.max(strays * 1.5),
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     let piece = work.edges.len() - 1;
                     // (Having left the edge's own face and come back
@@ -5332,6 +5354,7 @@ fn blended_as(
                 tolerance: tol.max(strays * 1.5),
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
             along[j] = work.edges.len() - 1;
             let (l, s) = walked?;

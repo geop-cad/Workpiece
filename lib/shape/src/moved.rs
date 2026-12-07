@@ -2705,6 +2705,7 @@ fn piece(
                                 tolerance: e.tolerance,
                                 name: e.name.clone(),
                                 also: Vec::new(),
+                                smooth: false,
                             });
                             uses.push(Use {
                                 walk: Walk::Edge {
@@ -2745,6 +2746,7 @@ fn piece(
                             tolerance: near,
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         uses.push(Use {
                             walk: Walk::Edge {

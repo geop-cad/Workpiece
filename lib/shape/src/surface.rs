@@ -119,6 +119,7 @@ pub fn ruled(
             tolerance,
             name: Some(format!("{id}/{name}")),
             also: Vec::new(),
+            smooth: false,
         });
         out.edges.len() - 1
     };
@@ -275,6 +276,7 @@ pub fn revolved(
             tolerance,
             name: Some(format!("{id}/{name}")),
             also: Vec::new(),
+            smooth: false,
         });
         out.edges.len() - 1
     };
@@ -498,6 +500,7 @@ pub fn whole(
             tolerance,
             name: Some(format!("{id}/{name}")),
             also: Vec::new(),
+            smooth: false,
         });
         edge_of[k] = Some(out.edges.len() - 1);
     }

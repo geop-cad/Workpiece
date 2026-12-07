@@ -1441,6 +1441,7 @@ pub fn write_wire(topo: &mut Topo, name: &str, curves: &[Piece]) -> anyhow::Resu
             start,
             end,
             tolerance,
+            smooth: false,
         })?;
         topo.set_name(edge, format!("{name}/e{k}"))?;
         edges.push(edge);

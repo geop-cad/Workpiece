@@ -36,6 +36,11 @@ pub struct Edge {
     /// The names it is known by besides: those of the edges that were
     /// made one with it.
     pub also: Vec<String>,
+    /// Whether its faces run on into each other smoothly across it, as
+    /// what made it knows (a seam between the patches of a subdivision
+    /// surface): no edge to round or bevel, though the two may not
+    /// quite share a tangent plane along it.
+    pub smooth: bool,
 }
 
 impl Edge {

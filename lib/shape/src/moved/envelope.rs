@@ -1647,6 +1647,7 @@ impl Region {
                             tolerance,
                             name: None,
                             also: Vec::new(),
+                            smooth: false,
                         });
                         walk.push(Use {
                             walk: Walk::Edge {
@@ -1704,6 +1705,7 @@ impl Region {
                                             tolerance,
                                             name: None,
                                             also: Vec::new(),
+                                            smooth: false,
                                         });
                                         let e = out.edges.len() - 1;
                                         if seam {

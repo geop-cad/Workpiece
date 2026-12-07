@@ -890,6 +890,7 @@ fn face(surface: NurbsSurface, loops: &[Vec<Piece>], id: &str) -> anyhow::Result
                         tolerance: near,
                         name: Some(format!("{id}/l{k}e{i}")),
                         also: Vec::new(),
+                        smooth: false,
                     });
                     around.extend((0..8).map(|s| {
                         pcurve.point_at(range.0 + (range.1 - range.0) * f64::from(s) / 8.0)

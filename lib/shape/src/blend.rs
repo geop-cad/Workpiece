@@ -497,9 +497,16 @@ pub fn apple_part(
 }
 
 /// Whether the edge `edge` of `solid` is one to blend: between two
-/// faces that meet at an angle.
+/// faces that meet at an angle, and not a seam where what made them
+/// has them run on into each other smoothly ([`Edge::smooth`]), however
+/// nearly they do.
+///
+/// [`Edge::smooth`]: workpiece_boolean::model::Edge::smooth
 fn sharp(solid: &Solid, edge: usize) -> bool {
     let e = &solid.edges[edge];
+    if e.smooth {
+        return false;
+    }
     let t = e.middle();
     let (_, d) = e.curve.derivative_at(t);
     let mut normals = Vec::new();
@@ -1021,7 +1028,12 @@ pub(crate) fn turned(
 /// edge reached from one of them through a vertex where it leaves the
 /// way the last one arrived — the next piece of the same smooth run (a
 /// rounded outline's lines and arcs, the halves of a rim that was cut
-/// in two). An edge that is only a face's seam is no part of a chain.
+/// in two). An edge that is only a face's seam is no part of a chain,
+/// nor one its faces run on smoothly across ([`Edge::smooth`]: the
+/// seams between a subdivision surface's patches) unless it is among
+/// `edges`.
+///
+/// [`Edge::smooth`]: workpiece_boolean::model::Edge::smooth
 pub fn chain(solid: &Solid, edges: &[usize]) -> Vec<usize> {
     // The faces along each edge: a seam has one, twice.
     let mut faces: Vec<Vec<usize>> = vec![Vec::new(); solid.edges.len()];
@@ -1058,7 +1070,7 @@ pub fn chain(solid: &Solid, edges: &[usize]) -> Vec<usize> {
             // (Arriving is leaving, turned round.)
             let arrives = -leaves(e, end);
             for (other, candidate) in solid.edges.iter().enumerate() {
-                if all.contains(&other) || !between(other) {
+                if all.contains(&other) || !between(other) || candidate.smooth {
                     continue;
                 }
                 for (far, &their) in candidate.ends.iter().enumerate() {

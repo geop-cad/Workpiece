@@ -90,6 +90,7 @@ pub fn block(
                         tolerance,
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     edges.len() - 1
                 }
@@ -186,6 +187,7 @@ pub fn faceted(
                     tolerance,
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
             }
             walked[usize::from(reversed)] += 1;
@@ -356,6 +358,7 @@ pub fn under(
                 tolerance,
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
         }
     }
@@ -368,6 +371,7 @@ pub fn under(
             tolerance,
             name: None,
             also: Vec::new(),
+            smooth: false,
         });
     }
     // A straight line in (u, v) over the parameters `range`.

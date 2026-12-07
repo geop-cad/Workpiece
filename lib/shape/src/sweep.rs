@@ -341,6 +341,7 @@ impl<'a> Maker<'a> {
             start: ends.0,
             end: ends.1,
             tolerance,
+            smooth: false,
         })?;
         self.name(id, name)?;
         Ok(id)

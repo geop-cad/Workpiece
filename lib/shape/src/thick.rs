@@ -1043,6 +1043,7 @@ fn closed_over(solid: &Solid, distance: f64, id: &str) -> Option<Solid> {
             tolerance: within * 4.0,
             name: Some(format!("{id}/seam")),
             also: Vec::new(),
+            smooth: false,
         });
         let line = |from: (f64, f64), to: (f64, f64), range: (f64, f64)| {
             let uv = |x: (f64, f64)| {
@@ -1539,6 +1540,7 @@ fn wedge_to(
                     tolerance,
                     name: Some(format!("{id}/up{}", out.edges.len())),
                     also: Vec::new(),
+                    smooth: false,
                 });
                 ups.insert(v, out.edges.len() - 1);
                 Ok(out.edges.len() - 1)
@@ -1588,6 +1590,7 @@ fn wedge_to(
                             tolerance: e.tolerance.max(within * 2.0),
                             name: Some(format!("{id}/axis{}", on_curve.len())),
                             also: Vec::new(),
+                            smooth: false,
                         });
                         on_curve.insert(key, out.edges.len() - 1);
                         Use {
@@ -1753,6 +1756,7 @@ fn fan_to(solid: &Solid, face: usize, tip: Point3, off: f64, id: &str) -> anyhow
                     tolerance,
                     name: Some(format!("{id}/up{}", out.edges.len())),
                     also: Vec::new(),
+                    smooth: false,
                 });
                 ups.insert(v, out.edges.len() - 1);
                 Ok(out.edges.len() - 1)
@@ -1923,6 +1927,7 @@ fn slab_between(
                 tolerance,
                 name: Some(format!("{id}/up{}", out.edges.len())),
                 also: Vec::new(),
+                smooth: false,
             });
             twin.insert(v, (upper, out.edges.len() - 1));
         }
@@ -1958,6 +1963,7 @@ fn slab_between(
                 tolerance: e.tolerance.max(within),
                 name: e.name.clone(),
                 also: Vec::new(),
+                smooth: false,
             });
             made.insert(edge, (lower, lower));
             continue;
@@ -1969,6 +1975,7 @@ fn slab_between(
             tolerance: e.tolerance.max(within),
             name: e.name.clone(),
             also: Vec::new(),
+            smooth: false,
         });
         // (A rim moved all onto one point — a frustum's small rim onto
         // the tip of the cone it is moved to — has a point for its
@@ -1989,6 +1996,7 @@ fn slab_between(
                 tolerance: e.tolerance.max(within * 2.0),
                 name: Some(format!("{id}/far{}", made.len())),
                 also: Vec::new(),
+                smooth: false,
             });
             made.insert(edge, (lower, lower + 1));
         }
@@ -2127,6 +2135,7 @@ fn slab_between(
             tolerance: tolerance.max(within * 2.0),
             name: Some(format!("{id}/apex{}", rings.len())),
             also: Vec::new(),
+            smooth: false,
         });
         let around = out.edges.len() - 1;
         rings.insert(vertex, around);
@@ -2138,6 +2147,7 @@ fn slab_between(
                 tolerance,
                 name: Some(format!("{id}/up{}", out.edges.len())),
                 also: Vec::new(),
+                smooth: false,
             });
             twin.insert(vertex, (upper, out.edges.len() - 1));
         }
@@ -3440,6 +3450,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                     tolerance: e.tolerance.max(within * 2.0),
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
                 let way = out.edges.len() - 1;
                 let (first, last) = if reversed { (t1, t0) } else { (t0, t1) };
@@ -3523,6 +3534,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                 tolerance: e.tolerance.max(within * 2.0),
                 name: None,
                 also: Vec::new(),
+                smooth: false,
             });
             let far_edge = out.edges.len() - 1;
             // (Where the face's surface does not close along it — a
@@ -3567,6 +3579,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                     tolerance: e.tolerance.max(within * 2.0),
                     name: Some("thick/way".to_owned()),
                     also: Vec::new(),
+                    smooth: false,
                 });
                 ways[k] = out.edges.len() - 1;
             }
@@ -3735,6 +3748,7 @@ fn run_on_here(solid: &Solid, face: usize, far: &[(usize, f64)]) -> anyhow::Resu
                         tolerance: within * 4.0,
                         name: None,
                         also: Vec::new(),
+                        smooth: false,
                     });
                     Ok(Use {
                         walk: Walk::Edge {
@@ -5366,9 +5380,13 @@ impl<'a> Network<'a> {
                 }
                 let edge = &solid.edges[e];
                 let ends = edge.ends.map(|v| vertices[&v]);
+                // (A seam between two walls stays one; where a wall ends
+                // the edge is between it and something else.)
+                let smooth = edge.smooth && at.len() == 2;
                 out.edges.push(if d == 0.0 {
                     Edge {
                         ends,
+                        smooth,
                         ..edge.clone()
                     }
                 } else {
@@ -5381,6 +5399,7 @@ impl<'a> Network<'a> {
                         tolerance: edge.tolerance.max(within * 2.0),
                         name: Some(format!("{id}/far/e{e}")),
                         also: Vec::new(),
+                        smooth,
                     }
                 });
                 edges.insert(e, out.edges.len() - 1);
@@ -5486,6 +5505,7 @@ impl<'a> Network<'a> {
                         tolerance: within * 4.0,
                         name: Some(format!("{id}/up/v{v}")),
                         also: Vec::new(),
+                        smooth: false,
                     });
                     up.insert(v, out.edges.len() - 1);
                 }

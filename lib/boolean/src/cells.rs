@@ -617,6 +617,9 @@ pub(crate) fn assemble(fuse: &mut Fuse<'_>, op: Op) -> Result<Outcome, Refusal> 
                                 also: part.owner.map_or_else(Vec::new, |(s, e)| {
                                     fuse.solids[s].edges[e].also.clone()
                                 }),
+                                smooth: part
+                                    .owner
+                                    .is_some_and(|(s, e)| fuse.solids[s].edges[e].smooth),
                             });
                             solid.edges.len() - 1
                         });
@@ -788,6 +791,9 @@ pub(crate) fn pieces(fuse: &Fuse<'_>, both: bool) -> Result<[Solid; 2], Refusal>
                                     tolerance: part.tol,
                                     name: part.name.clone(),
                                     also: Vec::new(),
+                                    smooth: part
+                                        .owner
+                                        .is_some_and(|(o, of)| fuse.solids[o].edges[of].smooth),
                                 });
                                 solid.edges.len() - 1
                             });

@@ -124,6 +124,11 @@ pub struct Edge {
     pub end: VertexId,
     /// Radius of the tube around the curve that the true edge lies in.
     pub tolerance: f64,
+    /// Whether its faces run on into each other smoothly across it, as
+    /// what made it knows (a seam between the patches of a subdivision
+    /// surface): no edge to round or bevel.
+    #[serde(default)]
+    pub smooth: bool,
 }
 
 impl Edge {

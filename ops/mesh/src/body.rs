@@ -86,6 +86,9 @@ struct Maker<'a> {
     edges: BTreeMap<(usize, usize), usize>,
     /// How often each edge is walked, each way.
     walked: Vec<[usize; 2]>,
+    /// Of a smooth body, the edges that stay sharp (creases); `None`
+    /// for a flat-faced body, all of whose edges are.
+    creases: Option<std::collections::BTreeSet<crate::poly::Edge>>,
 }
 
 impl Maker<'_> {
@@ -125,6 +128,7 @@ impl Maker<'_> {
                     tolerance: self.tolerance,
                     name: None,
                     also: Vec::new(),
+                    smooth: false,
                 });
                 self.walked.push([0, 0]);
                 self.edges.insert(key, self.solid.edges.len() - 1);
@@ -164,10 +168,15 @@ impl Maker<'_> {
             "more than two faces of the mesh meet in an edge, or two beside each other face opposite ways: a body cannot be made of it"
         );
         let closed = self.walked.iter().all(|w| *w == [1, 1]);
-        Ok(Piece {
-            solid: self.solid,
-            closed,
-        })
+        let mut solid = self.solid;
+        // Of a smooth body, each edge between two patches but a crease
+        // is a seam the surface runs on smoothly across.
+        if let Some(creases) = &self.creases {
+            for (key, &e) in &self.edges {
+                solid.edges[e].smooth = self.walked[e] == [1, 1] && !creases.contains(key);
+            }
+        }
+        Ok(Piece { solid, closed })
     }
 }
 
@@ -180,6 +189,7 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
         vertices: BTreeMap::new(),
         edges: BTreeMap::new(),
         walked: Vec::new(),
+        creases: None,
     };
     for &f in piece {
         let ring = &poly.faces[f];
@@ -251,9 +261,14 @@ fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Res
         vertices: BTreeMap::new(),
         edges: BTreeMap::new(),
         walked: Vec::new(),
+        creases: None,
     };
     let coarse = subd::patches(poly);
     let (finer, middle_of) = subd::refined_with(poly);
+    // (The points of `poly` keep their numbers in `finer`, and each edge
+    // of `finer` has a point of its own: an edge of either is a crease
+    // if it is one of its own.)
+    maker.creases = Some(poly.creases.union(&finer.creases).copied().collect());
     let fine = subd::patches(&finer);
     let plain = subd::regular(poly);
     let whole = |f: usize| poly.faces[f].iter().all(|&v| plain[v]);

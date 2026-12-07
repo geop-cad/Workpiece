@@ -37,6 +37,7 @@ pub(crate) fn square() -> Result<(Topo, BodyId, [EdgeId; 4])> {
             start: v[i],
             end: v[j],
             tolerance: TOL,
+            smooth: false,
         })?;
         let pc = t.add_pcurve(Curve2::line(uv[i], uv[j])?);
         coedges.push(t.add_coedge(Coedge::edge(e, Orientation::Forward, Some(pc)))?);
