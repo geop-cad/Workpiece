@@ -204,7 +204,7 @@ float hash2(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-float noise2(vec2 p) {
+float value_noise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
@@ -217,12 +217,12 @@ float noise2(vec2 p) {
 float pattern(float kind, vec2 p) {
     if (kind < 1.5) {
         // Brushed: fine streaks one way.
-        return 0.94 + 0.12 * noise2(vec2(p.x * 3.0, p.y * 160.0));
+        return 0.94 + 0.12 * value_noise(vec2(p.x * 3.0, p.y * 160.0));
     } else if (kind < 2.5) {
         // Wood: rings, wavering, and a fine grain along them.
-        float rings = fract(p.y * 6.0 + 0.6 * noise2(p * vec2(1.5, 4.0)));
+        float rings = fract(p.y * 6.0 + 0.6 * value_noise(p * vec2(1.5, 4.0)));
         return 0.80 + 0.22 * smoothstep(0.0, 0.7, rings) * (1.0 - smoothstep(0.85, 1.0, rings))
-            + 0.05 * noise2(vec2(p.x * 80.0, p.y * 8.0));
+            + 0.05 * value_noise(vec2(p.x * 80.0, p.y * 8.0));
     } else if (kind < 3.5) {
         // Weave: tows over and under each other.
         vec2 cell = floor(p * 4.0);
@@ -236,7 +236,7 @@ float pattern(float kind, vec2 p) {
         return mod(cell.x + cell.y, 2.0) > 0.5 ? 1.08 : 0.80;
     } else if (kind < 5.5) {
         // Speckle.
-        return 0.86 + 0.24 * noise2(p * 40.0) * noise2(p * 13.0 + 7.0);
+        return 0.86 + 0.24 * value_noise(p * 40.0) * value_noise(p * 13.0 + 7.0);
     }
     // Ribbed.
     return 0.82 + 0.22 * smoothstep(0.2, 0.5, abs(fract(p.x * 4.0) - 0.5) * 2.0);
