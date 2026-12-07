@@ -26,6 +26,9 @@ use crate::theme::color;
 
 /// Size of the orientation cube's area, in points.
 const CUBE_AREA: f32 = 96.0;
+/// How far the orientation cube and the buttons under it keep from the
+/// view's top right corner.
+const EDGE: f32 = 8.0;
 
 /// The vertex data of the scenes drawn, each made once: kept by the
 /// scene itself, and let go when a frame no longer draws it.
@@ -265,7 +268,7 @@ impl ViewportPanel {
         let dragging = response.dragged_by(egui::PointerButton::Primary);
         let over = pointer.is_some_and(|p| rect.contains(p))
             && !cube_area(rect).contains(pointer.unwrap_or_default())
-            && !view_buttons(rect, view, ui.spacing()).contains(pointer.unwrap_or_default());
+            && !view_buttons(rect, view, ui).contains(pointer.unwrap_or_default());
         // While the view is being turned nothing is looked for under the
         // pointer: that is found again when the view rests.
         let turning = matches!(self.held, Some(Hold::Turning));
@@ -466,24 +469,48 @@ fn id_of(scene: &Scene, pick: Option<&Pick>) -> f32 {
 const VIEW_ICON: f32 = 18.0;
 
 /// Where the buttons under the orientation cube are: under its middle,
-/// but not past the view's edge. Measured with the spacing they are laid
-/// out with, so the row is as wide as its buttons are.
-fn view_buttons(rect: egui::Rect, view: &Viewport, spacing: &egui::style::Spacing) -> egui::Rect {
+/// but kept [`EDGE`] from the view's right edge, as the cube is. The row
+/// is as big as it was last laid out ([`view_buttons_laid`]); before
+/// that, as the spacing makes it at the least.
+fn view_buttons(rect: egui::Rect, view: &Viewport, ui: &egui::Ui) -> egui::Rect {
     let area = cube_area(rect);
-    // Home, the projection and the turntable, and facing the sketch.
-    let count = if view.normal.is_some() { 4.0 } else { 3.0 };
-    let button = egui::Vec2::splat(VIEW_ICON) + 2.0 * spacing.button_padding;
-    let width = count * button.x + (count - 1.0) * spacing.item_spacing.x;
-    let left = (area.center().x - width / 2.0).min(rect.right() - 6.0 - width);
-    egui::Rect::from_min_size(
-        egui::pos2(left, area.top() + CUBE_AREA + 2.0),
-        egui::vec2(width, button.y),
-    )
+    let size = ui
+        .ctx()
+        .data(|d| d.get_temp(view_buttons_id(view)))
+        .unwrap_or_else(|| {
+            // Home, the projection and the turntable, and facing the sketch.
+            let count = if view.normal.is_some() { 4.0 } else { 3.0 };
+            let spacing = ui.spacing();
+            let button = egui::Vec2::splat(VIEW_ICON) + 2.0 * spacing.button_padding;
+            egui::vec2(
+                count * button.x + (count - 1.0) * spacing.item_spacing.x,
+                button.y,
+            )
+        });
+    let left = (area.center().x - size.x / 2.0).min(rect.right() - EDGE - size.x);
+    egui::Rect::from_min_size(egui::pos2(left, area.top() + CUBE_AREA + 2.0), size)
+}
+
+/// Keeps how big the row of buttons under the cube came out, for
+/// [`view_buttons`] to place it by; if that changed, it is drawn again.
+fn view_buttons_laid(ui: &egui::Ui, view: &Viewport, size: egui::Vec2) {
+    let id = view_buttons_id(view);
+    let before: Option<egui::Vec2> = ui.ctx().data(|d| d.get_temp(id));
+    if before != Some(size) {
+        ui.ctx().data_mut(|d| d.insert_temp(id, size));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Under what the size of the row of buttons under the cube is kept: one
+/// for each number of buttons it can have.
+fn view_buttons_id(view: &Viewport) -> egui::Id {
+    egui::Id::new(("view buttons", view.normal.is_some()))
 }
 
 fn cube_area(rect: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(
-        egui::pos2(rect.right() - CUBE_AREA - 8.0, rect.top() + 8.0),
+        egui::pos2(rect.right() - CUBE_AREA - EDGE, rect.top() + EDGE),
         egui::vec2(CUBE_AREA, CUBE_AREA + 30.0),
     )
 }
@@ -544,8 +571,8 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
     );
     // Home, the projection and how the view turns, as icons under the
     // cube.
-    let buttons = view_buttons(rect, view, ui.spacing());
-    ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
+    let buttons = view_buttons(rect, view, ui);
+    let row = ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
         ui.horizontal(|ui| {
             let button = |icon| {
                 egui::Button::image(icons::widget(icon, VIEW_ICON, color::TEXT))
@@ -594,8 +621,11 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
             if ui.add(toggle).on_hover_text(hint).clicked() {
                 out.push(Message::SetTurntable(!view.turntable));
             }
-        });
+        })
+        .response
+        .rect
     });
+    view_buttons_laid(ui, view, row.inner.size());
 }
 
 /// What is said of the model on it, drawn as a drawing has it (ISO
