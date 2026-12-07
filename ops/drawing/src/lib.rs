@@ -18,7 +18,10 @@ pub mod template;
 
 pub use camera::{CameraView, CameraViewArgs, Looking};
 pub use drawing::Drawing;
-pub use instructions::{Drawn, InstructionStep, Instructions, InstructionsArgs, PerPage, StepCamera, instruction_steps};
+pub use instructions::{
+    Drawn, InstructionStep, Instructions, InstructionsArgs, PerPage, StepCamera, StepNote,
+    instruction_steps, shown_steps,
+};
 pub use section::{Along, Section, SectionArgs, opened};
 pub use sheet::Sheet;
 pub use template::{Template, Templates};

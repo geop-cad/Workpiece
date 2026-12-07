@@ -53,6 +53,13 @@ impl Workspace {
     /// [`workpiece_core::operation::Facts`]): what a sheet's title block
     /// writes, what a parts list names.
     pub fn facts(&self, path: &str) -> workpiece_core::operation::Facts {
+        self.facts_within(path, 0)
+    }
+
+    /// The facts of the part at `path`, `depth` subassemblies down: its
+    /// own subassemblies' facts with them, as far as eight down (a part
+    /// that places itself goes no further than that).
+    fn facts_within(&self, path: &str, depth: usize) -> workpiece_core::operation::Facts {
         let Ok(part) = self.part(path) else {
             return workpiece_core::operation::Facts::default();
         };
@@ -95,6 +102,22 @@ impl Workspace {
                 .iter()
                 .map(|op| (op.kind(), op.id().to_owned()))
                 .collect(),
+            parts: if depth < 8 {
+                part.program
+                    .iter()
+                    .filter_map(|op| {
+                        let (file, _) = op.placed()?;
+                        let placed = self.part(file).ok()?;
+                        placed
+                            .program
+                            .iter()
+                            .any(|o| o.placed().is_some())
+                            .then(|| (op.id().to_owned(), self.facts_within(file, depth + 1)))
+                    })
+                    .collect()
+            } else {
+                BTreeMap::new()
+            },
             shared: self.shared.clone(),
         }
     }

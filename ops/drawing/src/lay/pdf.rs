@@ -74,14 +74,30 @@ impl Laid {
         pdf_pages(&[self])
     }
 
-    /// What the sheet's page draws: its content stream.
+    /// What the sheet's page draws: its content stream. Its pictures
+    /// (see [`Laid::pictures`]) are the images `/Im0`, `/Im1`, … in their
+    /// order, drawn first; what they are made of is not drawn again.
     fn page(&self) -> String {
         let at = |p: Point2| (p.x * POINTS, p.y * POINTS);
         let mut page = String::from("1 j 1 J 0.15 w\n");
+        for (k, picture) in self.pictures.iter().enumerate() {
+            let (x, y) = at(picture.lo);
+            let (w, h) = at(picture.hi - picture.lo);
+            let _ = writeln!(page, "q {w:.3} 0 0 {h:.3} {x:.3} {y:.3} cm /Im{k} Do Q");
+        }
+        let pictured =
+            |k: usize, of: fn(&super::raster::LaidPicture) -> &std::ops::Range<usize>| {
+                self.pictures.iter().any(|p| of(p).contains(&k))
+            };
         // (The colour set only where it changes; corners to a hundredth
         // of a point: a shaded view is many triangles.)
         let mut colour = None;
-        for fill in self.fills.iter().filter(|f| f.colour != super::PREVIEW) {
+        for (_, fill) in self
+            .fills
+            .iter()
+            .enumerate()
+            .filter(|(k, f)| f.colour != super::PREVIEW && !pictured(*k, |p| &p.fills))
+        {
             if colour != Some(fill.colour) {
                 let [r, g, b] = fill.colour.map(|c| f64::from(c) / 255.0);
                 let _ = writeln!(page, "{r:.3} {g:.3} {b:.3} rg {r:.3} {g:.3} {b:.3} RG");
@@ -128,7 +144,12 @@ impl Laid {
             );
             let mut any = false;
             // (Joined where they meet: a dashed curve dashed along.)
-            let strokes = self.strokes.iter().filter(|s| s.pen == pen && !s.preview);
+            let strokes = self
+                .strokes
+                .iter()
+                .enumerate()
+                .filter(|(k, s)| s.pen == pen && !s.preview && !pictured(*k, |p| &p.strokes))
+                .map(|(_, s)| s);
             for run in super::chains(strokes) {
                 // (A chain line's long dashes fitted to its length.)
                 if matches!(pen, Pen::Chain | Pen::ChainWide | Pen::Phantom) {
@@ -178,44 +199,67 @@ impl Laid {
     }
 }
 
-/// Sheets as the pages of one PDF file, in order, each its own size.
+/// Sheets as the pages of one PDF file, in order, each its own size:
+/// their pictures as images (see [`Laid::pictures`]).
 pub fn pdf_pages(sheets: &[&Laid]) -> Vec<u8> {
-    // Objects: the catalogue, the page tree, the font, then a page and its content per sheet.
-    let n = sheets.len();
-    let kids: Vec<String> = (0..n).map(|k| format!("{} 0 R", 4 + 2 * k)).collect();
-    let mut objects = vec![
-        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-        format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")),
-        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-            .to_owned(),
-    ];
-    for (k, sheet) in sheets.iter().enumerate() {
+    // Objects: the catalogue, the page tree, the font; then of each sheet
+    // its page, its content and its images. (Numbered from 1.)
+    let mut objects: Vec<Vec<u8>> = vec![Vec::new(), Vec::new(), Vec::new()];
+    let mut kids = Vec::new();
+    for sheet in sheets {
         let [w, h] = sheet.size.map(|s| s * POINTS);
         let page = sheet.page();
-        objects.push(format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>",
-            5 + 2 * k
-        ));
-        objects.push(format!(
-            "<< /Length {} >>\nstream\n{page}endstream",
-            page.len()
-        ));
+        let at = objects.len() + 1;
+        kids.push(format!("{at} 0 R"));
+        let images: Vec<String> = (0..sheet.pictures.len())
+            .map(|k| format!("/Im{k} {} 0 R", at + 2 + k))
+            .collect();
+        objects.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> /XObject << {} >> >> >>",
+                at + 1,
+                images.join(" ")
+            )
+            .into_bytes(),
+        );
+        objects.push(format!("<< /Length {} >>\nstream\n{page}endstream", page.len()).into_bytes());
+        for picture in &sheet.pictures {
+            let (dictionary, data) =
+                super::raster::pdf_stream(&super::raster::image(sheet, picture));
+            let mut object = format!("<< {dictionary} >>\nstream\n").into_bytes();
+            object.extend_from_slice(&data);
+            object.extend_from_slice(b"\nendstream");
+            objects.push(object);
+        }
     }
-    let mut out = String::from("%PDF-1.4\n");
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>".to_vec();
+    objects[1] = format!(
+        "<< /Type /Pages /Kids [{}] /Count {} >>",
+        kids.join(" "),
+        sheets.len()
+    )
+    .into_bytes();
+    objects[2] =
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec();
+    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut starts = Vec::new();
     for (k, object) in objects.iter().enumerate() {
         starts.push(out.len());
-        let _ = write!(out, "{} 0 obj\n{object}\nendobj\n", k + 1);
+        out.extend_from_slice(format!("{} 0 obj\n", k + 1).as_bytes());
+        out.extend_from_slice(object);
+        out.extend_from_slice(b"\nendobj\n");
     }
     let table = out.len();
-    let _ = write!(out, "xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    let mut tail = format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
     for start in starts {
-        let _ = writeln!(out, "{start:010} 00000 n ");
+        let _ = writeln!(tail, "{start:010} 00000 n ");
     }
     let _ = write!(
-        out,
+        tail,
         "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n",
         objects.len() + 1
     );
-    out.into_bytes()
+    out.extend_from_slice(tail.as_bytes());
+    out
 }

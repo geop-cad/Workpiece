@@ -1017,19 +1017,32 @@ class Part:
 
     def instructions(self, title: str = "", per_page: int = 4, drawn: str = "Shaded",
                      camera: str = "IsometricFrontLeft", cameras=None, format: str = "A4",
-                     id: str | None = None) -> str:
+                     id: str | None = None, section: str = "", notes=None,
+                     subassemblies: bool = True, dpi: float = 200.0) -> str:
         """Assembly instructions of this assembly: a picture of it after each step that puts parts
-        in (a part's pattern and screws of the same name go with it: `hd_screw`, `hd_screws`),
-        `per_page` (1, 4 or 9) to a page of `format` (lying), each saying what goes in. drawn:
-        "Shaded", "Lines" (the edges in view) or "Wireframe" (every edge, hidden ones dashed);
-        `camera` the side the pictures look from (as `view(...)` names them), `cameras` {step id:
-        side} a step's own. Built with render=True it is written as one PDF
-        (`<part>.views/<id>.pdf`), each page as a PNG beside it."""
+        in (a part's pattern and screws of the same name go with it: `hd_screw`, `hd_screws`,
+        `bulk_screw`, `bulk_screw_1`), `per_page` (1, 4 or 9) to a page of `format` (lying),
+        each saying what goes in. drawn: "Shaded", "Lines" (the edges in view) or "Wireframe"
+        (every edge, hidden ones dashed); `camera` the side the pictures look from (as
+        `view(...)` names them), `cameras` {step id: side} a step's own. `section`: the id of a
+        Section step; each step is shown cut open by it as well, beside its picture.
+        `subassemblies`: the steps of each subassembly it places first, numbered under the step
+        that places it (5.1, 5.2, then 5). `notes` {step id: text, or a list of texts}: what is
+        said under a step's caption of how it is done; a subassembly's step by the id of the step
+        that places it, then its own ("housing_asm/stator"), as for `cameras`. `dpi`: a PDF of
+        it writes each picture as an image of so many dots an inch (0: as its triangles and
+        lines, hundreds of megabytes of a large assembly). Built with render=True it is written
+        as one PDF (`<part>.views/<id>.pdf`), each page as a PNG beside it."""
         per = {1: "One", 4: "Four", 9: "Nine"}
         if per_page not in per:
             raise ValueError("per_page: 1, 4 or 9")
+        said = []
+        for step, texts in (notes or {}).items():
+            for text in ([texts] if isinstance(texts, str) else texts):
+                said.append({"step": step, "text": text})
         return self.op("Instructions", id or self._fresh("instructions"), title=title, per_page=per[per_page],
-                       drawn=drawn, camera=camera, format=format,
+                       drawn=drawn, camera=camera, format=format, section=section,
+                       subassemblies=bool(subassemblies), dpi=float(dpi), notes=said,
                        cameras=[{"step": k, "side": v} for k, v in (cameras or {}).items()])
 
     def drawing(self, views=None, scale=(1, 1), format: str = "A3", upright: bool = False,

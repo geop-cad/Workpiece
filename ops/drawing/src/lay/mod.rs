@@ -7,12 +7,13 @@
 mod drawn;
 mod export;
 mod frame;
+mod instructions;
 mod lines;
 mod notes;
 pub mod parts;
-mod instructions;
 mod pdf;
-pub use instructions::{Page, StepPicture, Style as PictureStyle, pages};
+pub mod raster;
+pub use instructions::{Page, StepPicture, StepSection, Style as PictureStyle, pages};
 pub use pdf::pdf_pages;
 pub(crate) mod threads;
 mod views;
@@ -31,6 +32,7 @@ pub use frame::{Weight, mass_text, solid_bodies, weight};
 pub use notes::on_model;
 pub use threads::Threads;
 pub use views::Seen;
+pub(crate) use views::world_reach;
 
 /// The colour of what is not on the sheet yet, shown as what it would
 /// be.
@@ -478,6 +480,9 @@ pub struct Laid {
     pub missing: Vec<String>,
     /// What could not be drawn, and why.
     pub problems: Vec<String>,
+    /// The parts of it that a PDF of it writes as images, not as their
+    /// fills and lines (see [`raster`]).
+    pub pictures: Vec<raster::LaidPicture>,
 }
 
 impl Laid {

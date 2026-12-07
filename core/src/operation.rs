@@ -68,6 +68,11 @@ pub struct Facts {
     pub densities: BTreeMap<String, f64>,
     /// Its steps, in order: the kind and the id of each.
     pub steps: Vec<(&'static str, String)>,
+    /// What the parts it places that place parts themselves (its
+    /// subassemblies) say of themselves, by the id of the step that
+    /// places each: how they are put together, for instructions that go
+    /// into them.
+    pub parts: BTreeMap<String, Facts>,
     /// What the steps of a kind share across the workspace, by kind (see
     /// [`Edit::shared`]): the templates of drawings.
     pub shared: BTreeMap<String, serde_json::Value>,

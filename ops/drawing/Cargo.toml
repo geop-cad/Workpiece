@@ -23,6 +23,7 @@ workpiece-shape.workspace = true
 workpiece-ops-sketch.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+miniz_oxide = "0.8.9"
 
 [dev-dependencies]
 workpiece-ops-blend.workspace = true

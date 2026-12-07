@@ -24,6 +24,9 @@ pub enum Style {
 pub struct StepPicture<'a> {
     /// What it says over the picture: `3  Seal carrier assembly, 12 × screw M4 × 40`.
     pub caption: String,
+    /// What it says under the caption of how the step is done: each a
+    /// paragraph of its own.
+    pub notes: Vec<String>,
     /// The assembly as the step leaves it.
     pub world: &'a World,
     /// Looked at along this (right, up, towards the eye).
@@ -35,24 +38,66 @@ pub struct StepPicture<'a> {
     /// ranges of the how manyth solid the picture meets (see
     /// [`Seen::face_owners`](super::Seen::face_owners)).
     pub new: Vec<std::ops::Range<usize>>,
+    /// The same, cut open, shown beside it: where it is in the whole.
+    pub section: Option<StepSection<'a>>,
+}
+
+/// A step's section: the assembly as the step leaves it, cut open
+/// already, looked at square to the cut.
+pub struct StepSection<'a> {
+    /// The assembly as the step leaves it, cut open.
+    pub world: &'a World,
+    /// Looked at along this (right, up, towards the eye).
+    pub basis: [Point3; 3],
+    /// The bodies the step puts in, as ranges of the how manyth solid
+    /// the cut world's picture meets.
+    pub new: Vec<std::ops::Range<usize>>,
 }
 
 /// A page of the instructions, laid out.
 pub type Page = Laid;
 
 /// The pages: `per_page` pictures to a page of `size` (mm), titled
-/// `title`, in a grid (1, 2 × 2, 3 × 3).
+/// `title`, in a grid (1, 2 × 2, 3 × 3). With `per_mm` pixels a
+/// millimetre, a PDF of them writes each picture as an image; with
+/// none, as its triangles and lines.
 pub fn pages(
     title: &str,
     steps: &[StepPicture<'_>],
     per_page: usize,
     style: Style,
     size: [f64; 2],
+    per_mm: Option<f64>,
 ) -> Vec<Page> {
     let side = (per_page.max(1) as f64).sqrt().ceil() as usize;
     let per_page = side * side;
     let count = steps.len().div_ceil(per_page).max(1);
     let kept = super::kept();
+    // What each picture sees, worked out first: the step's, then its
+    // section's, each step in turn.
+    let shots: Vec<(Shot<'_>, Option<&str>)> = steps
+        .iter()
+        .flat_map(|step| {
+            let key = step.key.as_deref();
+            let own = Shot {
+                world: step.world,
+                basis: step.basis,
+                new: &step.new[..],
+                cut: false,
+            };
+            std::iter::once((own, key)).chain(step.section.as_ref().map(|section| {
+                let cut = Shot {
+                    world: section.world,
+                    basis: section.basis,
+                    new: &section.new[..],
+                    cut: true,
+                };
+                (cut, key)
+            }))
+        })
+        .collect();
+    let seen = all_seen(&shots, &kept, style == Style::Shaded);
+    let mut seen = shots.iter().zip(seen);
     let margin = 10.0;
     let header = 12.0;
     let mut out = Vec::new();
@@ -94,21 +139,100 @@ pub fn pages(
             let cell_hi = cell_lo + Point2::new(w, h);
             frame(&mut laid, cell_lo, cell_hi, Pen::Narrow);
             let letters = if side >= 3 { 2.5 } else { 3.5 };
-            laid.texts.push(text(
-                Point2::new(cell_lo.x + 3.0, cell_hi.y - 3.0 - letters),
-                step.caption.clone(),
-                letters,
-                [0.0, 0.0],
-            ));
+            let mut y = cell_hi.y - 3.0 - letters;
+            for line in wrap(&step.caption, w - 6.0, letters) {
+                laid.texts.push(text(
+                    Point2::new(cell_lo.x + 3.0, y),
+                    line,
+                    letters,
+                    [0.0, 0.0],
+                ));
+                y -= letters * 1.5;
+            }
+            // Its notes under it, smaller.
+            let small = letters * 0.75;
+            for note in &step.notes {
+                for line in wrap(note, w - 6.0, small) {
+                    laid.texts.push(text(
+                        Point2::new(cell_lo.x + 3.0, y),
+                        line,
+                        small,
+                        [0.0, 0.0],
+                    ));
+                    y -= small * 1.5;
+                }
+            }
             let room = (
                 cell_lo + Point2::new(4.0, 4.0),
-                cell_hi - Point2::new(4.0, 6.0 + letters * 1.5),
+                Point2::new(cell_hi.x - 4.0, y),
             );
-            picture(&mut laid, step, style, room, &kept);
+            if room.1.y - room.0.y < 5.0 {
+                // (No room for its pictures: what they see is passed by.)
+                seen.next();
+                if step.section.is_some() {
+                    seen.next();
+                }
+                continue;
+            }
+            match &step.section {
+                // The picture on the left, the section on the right.
+                Some(_) => {
+                    let middle = (room.0.x + room.1.x) / 2.0;
+                    if let Some(((shot, _), seen)) = seen.next() {
+                        let left = (room.0, Point2::new(middle - 2.0, room.1.y));
+                        picture(&mut laid, &seen, shot.new, style, left, per_mm);
+                    }
+                    if let Some(((shot, _), seen)) = seen.next() {
+                        let right = (Point2::new(middle + 2.0, room.0.y), room.1);
+                        picture(&mut laid, &seen, shot.new, style, right, per_mm);
+                    }
+                }
+                None => {
+                    if let Some(((shot, _), seen)) = seen.next() {
+                        picture(&mut laid, &seen, shot.new, style, room, per_mm);
+                    }
+                }
+            }
         }
         out.push(laid);
     }
     out
+}
+
+/// `text` in lines no wider than `width` (mm) at letters `height` high:
+/// broken between words.
+fn wrap(text: &str, width: f64, height: f64) -> Vec<String> {
+    // (Helvetica's capitals are 0.718 of its size high.)
+    let size = height / 0.718;
+    let wide = |s: &str| s.chars().map(super::pdf::advance).sum::<f64>() / 1000.0 * size;
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split(' ').filter(|w| !w.is_empty()) {
+        let longer = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        if wide(&longer) > width && !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+            line = word.to_owned();
+        } else {
+            line = longer;
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// What a picture is of: a world from where, what of it is new, and
+/// whether it is cut open already.
+struct Shot<'a> {
+    world: &'a World,
+    basis: [Point3; 3],
+    new: &'a [std::ops::Range<usize>],
+    cut: bool,
 }
 
 fn text(at: Point2, text: String, height: f64, anchor: [f64; 2]) -> Text {
@@ -134,32 +258,77 @@ fn frame(laid: &mut Laid, lo: Point2, hi: Point2, pen: Pen) {
     }
 }
 
-/// The step's picture, as large as fits in `room` (its lower left and
-/// upper right corners), in the middle of it.
+/// What `shots` see (each with the key to keep it by), worked out as
+/// many at a time as there are cores, up to four: in their order.
+fn all_seen(
+    shots: &[(Shot<'_>, Option<&str>)],
+    kept: &super::Kept,
+    shaded: bool,
+) -> Vec<std::sync::Arc<super::Seen>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let one = |(shot, key): &(Shot<'_>, Option<&str>)| {
+        let make = || {
+            see(
+                shot.world,
+                shot.basis,
+                world_middle(shot.world),
+                None,
+                shaded,
+            )
+        };
+        match (key, shot.world.stamp) {
+            (Some(key), stamp) if stamp != 0 => kept.seen(
+                format!(
+                    "{stamp}/instructions/{key}/{:?}/{shaded}/{}",
+                    shot.basis, shot.cut
+                ),
+                make,
+            ),
+            _ => std::sync::Arc::new(make()),
+        }
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .clamp(1, 4)
+        .min(shots.len().max(1));
+    let next = AtomicUsize::new(0);
+    let out: Vec<std::sync::Mutex<Option<std::sync::Arc<super::Seen>>>> =
+        shots.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(shot) = shots.get(k) else {
+                        break;
+                    };
+                    let seen = one(shot);
+                    *out[k].lock().unwrap_or_else(|e| e.into_inner()) = Some(seen);
+                }
+            });
+        }
+    });
+    out.into_iter()
+        .map(|m| {
+            m.into_inner()
+                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// What `seen` sees, as large as fits in `room` (its lower left and
+/// upper right corners), in the middle of it, the bodies `new` blue;
+/// with `per_mm`, an image of so many pixels a millimetre in a PDF.
 fn picture(
     laid: &mut Laid,
-    step: &StepPicture<'_>,
+    seen: &super::Seen,
+    new: &[std::ops::Range<usize>],
     style: Style,
     room: (Point2, Point2),
-    kept: &super::Kept,
+    per_mm: Option<f64>,
 ) {
     let shaded = style == Style::Shaded;
-    let make = || {
-        see(
-            step.world,
-            step.basis,
-            world_middle(step.world),
-            None,
-            shaded,
-        )
-    };
-    let seen = match (&step.key, step.world.stamp) {
-        (Some(key), stamp) if stamp != 0 => kept.seen(
-            format!("{stamp}/instructions/{key}/{:?}/{shaded}", step.basis),
-            make,
-        ),
-        _ => std::sync::Arc::new(make()),
-    };
     let (lo, hi) = (seen.lo, seen.hi);
     let span = hi - lo;
     if !(span.x > 1e-9 && span.y > 1e-9) {
@@ -169,12 +338,13 @@ fn picture(
     let scale = (size.x / span.x).min(size.y / span.y);
     let middle = (room.0 + room.1) / 2.0;
     let at = |p: Point2| middle + (p - (lo + hi) / 2.0) * scale;
+    let (fills, strokes) = (laid.fills.len(), laid.strokes.len());
     if shaded {
         for (k, (corners, light)) in seen.faces.iter().enumerate() {
             // (Grey by how brightly each face is lit; what the step puts in, blue.)
             let light = light.clamp(0.0, 1.0);
             let owner = seen.face_owners.get(k).copied().unwrap_or(usize::MAX);
-            let colour = if step.new.iter().any(|r| r.contains(&owner)) {
+            let colour = if new.iter().any(|r| r.contains(&owner)) {
                 [
                     (40.0 + 80.0 * light) as u8,
                     (90.0 + 100.0 * light) as u8,
@@ -204,6 +374,17 @@ fn picture(
             preview: false,
         });
     }
+    if let Some(per_mm) = per_mm {
+        // (Just round what is drawn, a little more for the lines' width.)
+        let drawn = (span * scale) / 2.0 + Point2::new(1.0, 1.0);
+        laid.pictures.push(super::raster::LaidPicture {
+            lo: middle - drawn,
+            hi: middle + drawn,
+            fills: fills..laid.fills.len(),
+            strokes: strokes..laid.strokes.len(),
+            per_mm,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -216,13 +397,15 @@ mod tests {
         let steps: Vec<StepPicture<'_>> = (0..9)
             .map(|k| StepPicture {
                 caption: format!("{}   part", k + 1),
+                notes: vec!["Loctite 243".into()],
                 world: &world,
                 basis: crate::sheet::Side::IsometricFrontLeft.basis(),
                 key: None,
                 new: Vec::new(),
+                section: None,
             })
             .collect();
-        let pages = pages("Test", &steps, 4, Style::Shaded, [297.0, 210.0]);
+        let pages = pages("Test", &steps, 4, Style::Shaded, [297.0, 210.0], Some(8.0));
         assert_eq!(pages.len(), 3);
         // Each page: its frame, title and number; four cells (one on the last), each captioned.
         let captions = |p: &Page| p.texts.iter().filter(|t| t.text.ends_with("part")).count();

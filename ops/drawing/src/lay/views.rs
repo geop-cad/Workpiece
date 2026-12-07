@@ -1906,7 +1906,7 @@ fn names(world: &World, name: &str) -> bool {
 }
 
 /// How far the solid bodies of `world` reach from its origin.
-fn world_reach(world: &World) -> f64 {
+pub(crate) fn world_reach(world: &World) -> f64 {
     let mut shape_of = Shape::default();
     shape(world, workpiece_core::Pose::IDENTITY, &mut shape_of);
     shape_of

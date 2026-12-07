@@ -8,14 +8,15 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use workpiece_core::handles::{Board, Export};
+use workpiece_core::math::Point3;
 use workpiece_core::operation::Facts;
 use workpiece_core::widgets::{Button, HBox, Label, Mood, VBox, Widget};
-use workpiece_core::world::World;
+use workpiece_core::world::{Cutting, World};
 use workpiece_core::{
     Builder, Choices, Edit, EditContext, EditVisualization, Made, Operation, Placement,
 };
 
-use crate::lay::{self, PictureStyle, StepPicture};
+use crate::lay::{self, PictureStyle, StepPicture, StepSection};
 use crate::sheet::{Format, Side};
 
 /// How many steps a page shows.
@@ -122,6 +123,24 @@ pub struct StepCamera {
     pub side: Side,
 }
 
+/// What is said under a step's caption of how it is done.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct StepNote {
+    /// The step, by its id; a step of a subassembly by the id of the
+    /// step that places it, then its own (`housing_asm/stator`).
+    pub step: String,
+    /// What it says.
+    pub text: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn dots() -> f64 {
+    200.0
+}
+
 /// The instructions' pages: how many steps each shows, how they are
 /// drawn, from where, on what paper.
 #[derive(
@@ -150,6 +169,28 @@ pub struct InstructionsArgs {
     /// The paper, lying.
     #[arg(choice, label = "Paper")]
     pub format: Format,
+    /// The Section step (by its id) whose cut each step is shown in as
+    /// well, beside its picture: where it is in the whole. None where
+    /// empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[arg(label = "Section")]
+    pub section: String,
+    /// Whether the steps of the subassemblies it places come first, each
+    /// before the step that places it (numbered under it: 5.1, 5.2, then
+    /// 5), and theirs before them.
+    #[serde(default = "yes")]
+    #[arg(label = "Subassemblies")]
+    pub subassemblies: bool,
+    /// How finely a PDF of them writes each picture, as an image of so
+    /// many dots an inch; 0 writes its triangles and lines (as large as
+    /// the model is detailed: hundreds of megabytes of a large one).
+    #[serde(default = "dots")]
+    #[arg(label = "Pictures (dpi)")]
+    pub dpi: f64,
+    /// What is said under the steps' captions of how they are done.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(hidden)]
+    pub notes: Vec<StepNote>,
 }
 
 impl Default for InstructionsArgs {
@@ -161,6 +202,10 @@ impl Default for InstructionsArgs {
             camera: Side::IsometricFrontLeft,
             cameras: Vec::new(),
             format: Format::A4,
+            section: String::new(),
+            subassemblies: true,
+            dpi: dots(),
+            notes: Vec::new(),
         }
     }
 }
@@ -271,7 +316,7 @@ fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
 /// What step `k` (from 1) of the instructions says it puts in: each kind
 /// of part once, by what the parts list calls it (a standard part by its
 /// designation), with how many.
-fn caption(k: usize, step: &InstructionStep, facts: &Facts, world: &World) -> String {
+fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> String {
     let mut kinds: Vec<(String, usize)> = Vec::new();
     let first = &step.placed[0];
     let call = |name: &String| {
@@ -309,41 +354,141 @@ fn caption(k: usize, step: &InstructionStep, facts: &Facts, world: &World) -> St
     format!("{k}   {}", said.join(", "))
 }
 
+/// A step as the instructions show it: its number, what it says, the
+/// assembly (or the subassembly) as it leaves it, and that cut open.
+struct Shown {
+    number: String,
+    caption: String,
+    notes: Vec<String>,
+    world: World,
+    new: Vec<std::ops::Range<usize>>,
+    side: Side,
+    key: String,
+    section: Option<(World, [Point3; 3], Vec<std::ops::Range<usize>>)>,
+}
+
+/// From where a section is looked at: square to its cut, from the side
+/// it keeps, what is nearest the model's z up (as a section view by
+/// itself on a drawing).
+fn section_basis(cut: &Cutting) -> [Point3; 3] {
+    let towards = cut.towards();
+    let d = (cut.path[1] - cut.path[0]).normalize_or_zero();
+    let d3 = cut.x * d.x + cut.y * d.y;
+    let normal = cut.x.cross(cut.y);
+    let up = if normal.z.abs() >= d3.z.abs() {
+        normal * if normal.z < 0.0 { -1.0 } else { 1.0 }
+    } else {
+        d3 * d3.z.signum()
+    };
+    [up.cross(towards), up, towards]
+}
+
 impl InstructionsArgs {
+    /// The steps of `world` (an assembly, or a subassembly `within` it:
+    /// `housing_asm/`), as `facts` has them, numbered after `number`
+    /// (`5.`): each subassembly's steps before the step that places it;
+    /// cut by `cut` where there is one.
+    fn shown(
+        &self,
+        world: &World,
+        facts: &Facts,
+        number: &str,
+        within: &str,
+        cut: Option<&Cutting>,
+        out: &mut Vec<Shown>,
+    ) {
+        let steps = instruction_steps(world, facts);
+        // (Cut open once: each step's section the cut parts it shows.)
+        let opened = cut.map(|cut| {
+            let far = lay::world_reach(world) * 4.0 + cut.origin.length() + 1.0;
+            crate::section::opened(world, cut, far)
+        });
+        let mut shown: Vec<&str> = Vec::new();
+        for (k, step) in steps.iter().enumerate() {
+            let at = format!("{number}{}", k + 1);
+            let first = &step.steps[0];
+            if self.subassemblies {
+                let sub = facts.parts.get(first);
+                let placed = world.instances.get(&step.placed[0]);
+                if let (Some(sub), Some(placed)) = (sub, placed)
+                    && !placed.world.instances.is_empty()
+                {
+                    let inner = cut.map(|c| c.moved(placed.pose.inverse()));
+                    self.shown(
+                        &placed.world,
+                        sub,
+                        &format!("{at}."),
+                        &format!("{within}{first}/"),
+                        inner.as_ref(),
+                        out,
+                    );
+                }
+            }
+            shown.extend(step.placed.iter().map(String::as_str));
+            let after = |world: &World| {
+                let mut after = world.clone();
+                after
+                    .instances
+                    .retain(|name, _| shown.contains(&name.as_str()));
+                after.joints.clear();
+                after.couplings.clear();
+                after
+            };
+            let said = |id: &String| step.steps.iter().any(|s| *id == format!("{within}{s}"));
+            let world_after = after(world);
+            let new = bodies_of(&world_after, &step.placed);
+            let section = opened.as_ref().zip(cut).map(|(opened, cut)| {
+                let cut_after = after(opened);
+                let new = bodies_of(&cut_after, &step.placed);
+                (cut_after, section_basis(cut), new)
+            });
+            out.push(Shown {
+                caption: caption(&at, step, facts, world),
+                number: at,
+                notes: self
+                    .notes
+                    .iter()
+                    .filter(|n| said(&n.step))
+                    .map(|n| n.text.clone())
+                    .collect(),
+                world: world_after,
+                new,
+                side: self
+                    .cameras
+                    .iter()
+                    .find(|c| said(&c.step))
+                    .map_or(self.camera, |c| c.side),
+                key: format!("{within}{first}"),
+                section,
+            });
+        }
+    }
+
     /// The pages, laid out: of `world` (the assembly as the steps
     /// before this one leave it), its steps as `facts` says.
     pub fn pages(&self, world: &World, facts: &Facts) -> Vec<lay::Page> {
-        let steps = instruction_steps(world, facts);
-        // The assembly after each step: what the steps up to it put in.
-        let mut worlds: Vec<World> = Vec::new();
-        let mut shown: Vec<&str> = Vec::new();
-        for step in &steps {
-            shown.extend(step.placed.iter().map(String::as_str));
-            let mut after = world.clone();
-            after
-                .instances
-                .retain(|name, _| shown.contains(&name.as_str()));
-            after.joints.clear();
-            after.couplings.clear();
-            worlds.push(after);
-        }
+        let cut = (!self.section.is_empty())
+            .then(|| world.sections.get(&self.section))
+            .flatten();
+        let mut steps = Vec::new();
+        self.shown(world, facts, "", "", cut, &mut steps);
         let pictures: Vec<StepPicture<'_>> = steps
             .iter()
-            .zip(&worlds)
-            .enumerate()
-            .map(|(k, (step, after))| {
-                let side = self
-                    .cameras
-                    .iter()
-                    .find(|c| step.steps.contains(&c.step))
-                    .map_or(self.camera, |c| c.side);
-                StepPicture {
-                    caption: caption(k + 1, step, facts, world),
-                    world: after,
-                    basis: side.basis(),
-                    key: Some(format!("{}:{}", k, step.steps[0])),
-                    new: bodies_of(after, &step.placed),
-                }
+            .map(|step| StepPicture {
+                caption: step.caption.clone(),
+                notes: step.notes.clone(),
+                world: &step.world,
+                basis: step.side.basis(),
+                key: Some(format!("{}:{}", step.number, step.key)),
+                new: step.new.clone(),
+                section: step
+                    .section
+                    .as_ref()
+                    .map(|(world, basis, new)| StepSection {
+                        world,
+                        basis: *basis,
+                        new: new.clone(),
+                    }),
             })
             .collect();
         let title = if self.title.is_empty() {
@@ -363,8 +508,18 @@ impl InstructionsArgs {
             self.per_page.count(),
             style,
             [long, short],
+            (self.dpi > 0.0).then(|| self.dpi / 25.4),
         )
     }
+}
+
+/// How many steps the instructions of `world` show, as `args` has them:
+/// the subassemblies' with them.
+pub fn shown_steps(args: &InstructionsArgs, world: &World, facts: &Facts) -> usize {
+    let mut steps = Vec::new();
+    // (Counted without cutting: the section changes no count.)
+    args.shown(world, facts, "", "", None, &mut steps);
+    steps.len()
 }
 
 impl Operation for InstructionsArgs {
@@ -484,9 +639,83 @@ mod tests {
             3,
             "the screw and its pattern's copies"
         );
-        assert_eq!(caption(3, &steps[2], &facts, &world), "3   3 × cover_screw");
+        assert_eq!(
+            caption("3", &steps[2], &facts, &world),
+            "3   3 × cover_screw"
+        );
         // The pages: four steps on one page of four.
         let pages = InstructionsArgs::default().pages(&world, &facts);
         assert_eq!(pages.len(), 1);
+    }
+
+    #[test]
+    fn a_subassemblys_steps_come_before_the_step_that_places_it_numbered_under_it() {
+        let part = Arc::new(World::new());
+        let instance = |world: Arc<World>| Instance {
+            pose: workpiece_core::Pose::IDENTITY,
+            world,
+            fixed: true,
+        };
+        // The housing assembly: the housing, the stator pressed in.
+        let mut sub = World::new();
+        for name in ["housing", "stator"] {
+            sub.instances.insert(name.into(), instance(part.clone()));
+        }
+        let sub_facts = Facts {
+            steps: ["housing", "stator"]
+                .map(|id| ("AddPart", id.to_owned()))
+                .to_vec(),
+            ..Facts::default()
+        };
+        // The drive unit: the bulkhead, the housing assembly over it, its screws.
+        let mut world = World::new();
+        world
+            .instances
+            .insert("bulkhead".into(), instance(part.clone()));
+        world
+            .instances
+            .insert("housing_asm".into(), instance(Arc::new(sub)));
+        world
+            .instances
+            .insert("screw".into(), instance(part.clone()));
+        let facts = Facts {
+            steps: ["bulkhead", "housing_asm", "screw"]
+                .map(|id| ("AddPart", id.to_owned()))
+                .to_vec(),
+            parts: [("housing_asm".to_owned(), sub_facts)].into(),
+            ..Facts::default()
+        };
+        let args = InstructionsArgs {
+            notes: vec![StepNote {
+                step: "housing_asm/stator".into(),
+                text: "Heat the housing to 100 °C.".into(),
+            }],
+            cameras: vec![StepCamera {
+                step: "housing_asm/stator".into(),
+                side: Side::IsometricBelowFrontLeft,
+            }],
+            ..InstructionsArgs::default()
+        };
+        let mut shown = Vec::new();
+        args.shown(&world, &facts, "", "", None, &mut shown);
+        let numbers: Vec<&str> = shown.iter().map(|s| s.number.as_str()).collect();
+        assert_eq!(numbers, ["1", "2.1", "2.2", "2", "3"]);
+        assert_eq!(shown[2].notes, ["Heat the housing to 100 °C."]);
+        assert_eq!(shown[2].side, Side::IsometricBelowFrontLeft);
+        assert_eq!(
+            shown[2].world.instances.len(),
+            2,
+            "the subassembly, both its parts"
+        );
+        assert!(
+            shown[3].notes.is_empty(),
+            "a note of the subassembly's step is its own"
+        );
+        assert_eq!(shown_steps(&args, &world, &facts), 5);
+        let flat = InstructionsArgs {
+            subassemblies: false,
+            ..args
+        };
+        assert_eq!(shown_steps(&flat, &world, &facts), 3);
     }
 }

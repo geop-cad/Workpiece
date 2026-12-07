@@ -1327,7 +1327,7 @@ fn said(
             continue;
         };
         let facts = workspace.facts(path);
-        let count = workpiece_ops_drawing::instruction_steps(&world, &facts).len();
+        let count = workpiece_ops_drawing::shown_steps(&step.args, &world, &facts);
         let pages = step.args.pages(&world, &facts);
         let mut one = json!({ "id": ids[n], "steps": count, "pages": pages.len() });
         if let Some(dir) = &render {
