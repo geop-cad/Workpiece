@@ -673,3 +673,26 @@ fn a_sheet_that_crosses_itself_cuts_through_an_edge_it_shares() -> anyhow::Resul
     }
     Ok(())
 }
+
+#[test]
+fn faces_of_a_block_are_as_far_apart_as_its_sides_are_long() -> anyhow::Result<()> {
+    let axes = [Point3::X, Point3::Y, Point3::Z];
+    let solid = crate::block("box", Point3::ZERO, axes, [2.0, 3.0, 4.0])?;
+    let at = |p: Point3| {
+        (0..solid.faces.len())
+            .find(|&f| crate::lies_on(&solid, f, p, 1e-9))
+            .expect("a face there")
+    };
+    let [left, right] = [0.0, 2.0].map(|x| at(Point3::new(x, 1.5, 2.0)));
+    let [front, back] = [0.0, 3.0].map(|y| at(Point3::new(1.0, y, 2.0)));
+    let [bottom, top] = [0.0, 4.0].map(|z| at(Point3::new(1.0, 1.5, z)));
+    // Across the block, its sides apart; beside each other, nothing.
+    let pairs = [(left, right), (front, back), (top, bottom), (left, top)];
+    for (got, wanted) in crate::face_gaps(&solid, &pairs)
+        .into_iter()
+        .zip([2.0, 3.0, 4.0, 0.0])
+    {
+        close(got, wanted, 1e-9);
+    }
+    Ok(())
+}

@@ -360,6 +360,103 @@ fn a_long_rod_with_a_blind_hole_at_its_far_end_is_shelled() -> anyhow::Result<()
 }
 
 #[test]
+fn a_rod_rounded_where_a_drum_cuts_it_off_is_shelled_where_it_is() -> anyhow::Result<()> {
+    use std::f64::consts::PI;
+    use workpiece_boolean::{Op, combine};
+    // A rod 6.657 across along y, from -5 to 5, cut off by a drum 13.03
+    // across it (along x, its axis 9.089 behind the rod's), rounded where
+    // the two meet by 1.483 with a section whose curvature runs on: the
+    // round is fitted to the faces beside it, and runs on into them only
+    // as nearly as it is fitted. Hollowed from the rod's flat end to walls
+    // 0.2 thick, every wall is moved in where it is, the round's rails
+    // with it. (They are neither lines nor circles, and were refused:
+    // the walls were then taken in one by one as slabs, which met too
+    // closely to tell apart where the round's two halves meet — after
+    // three minutes of trying.)
+    let r = 6.657;
+    let rod = turned(
+        "rod",
+        (0.0, 0.0),
+        &[
+            ((r, 0.0), None),
+            ((r, 10.0), None),
+            ((0.0, 10.0), None),
+            ((0.0, 0.0), None),
+        ],
+    )?
+    .moved(&|p: Point3| Point3::new(p.x, p.z - 5.0, -p.y))?;
+    let drum = turned(
+        "drum",
+        (0.0, -10.0),
+        &[
+            ((13.03, -10.0), None),
+            ((13.03, 10.0), None),
+            ((0.0, 10.0), None),
+            ((0.0, -10.0), None),
+        ],
+    )?
+    .moved(&|p: Point3| Point3::new(p.z, p.x - 9.089, p.y))?;
+    let cut = combine(Op::Intersect, &rod, &drum)?.solid;
+    let rim = (0..cut.edges.len())
+        .find(|&e| {
+            cut.edges[e].curve.degree() > 1 && cut.edges[e].point(cut.edges[e].middle()).y > 0.0
+        })
+        .expect("where the drum cuts the rod");
+    let round = Shape::Fillet {
+        by: crate::blend::By::Radius,
+        size: 1.483,
+        until: None,
+        section: crate::blend::Section::Curvature,
+        rho: 0.5,
+        second: None,
+    };
+    let solid = crate::blend_each(&cut, "round", &[(rim, round)])?;
+    let end = (0..solid.faces.len())
+        .find(|&f| workpiece_boolean::lies_on(&solid, f, Point3::new(0.0, -5.0, 0.0), 1e-9))
+        .expect("the rod's flat end");
+    let t = 0.2;
+    let shell = crate::thick::shelled(&solid, t, &[end])?;
+    assert_eq!(faults(&shell), Vec::<String>::new());
+    // Each wall inside is the face it is of, moved in by the thickness.
+    for face in &shell.faces {
+        let Some(of) = face.name.as_deref().and_then(|n| {
+            n.strip_prefix("thick/f")?
+                .strip_suffix("/far")?
+                .parse::<usize>()
+                .ok()
+        }) else {
+            continue;
+        };
+        let was = &solid.faces[of].surface;
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        for (i, j) in (0..=6).flat_map(|i| (0..=6).map(move |j| (i, j))) {
+            let uv = workpiece_core::math::Point2::new(
+                u0 + (u1 - u0) * f64::from(i) / 6.0,
+                v0 + (v1 - v0) * f64::from(j) / 6.0,
+            );
+            let p = face.surface.point_at(uv.x, uv.y);
+            let foot = workpiece_boolean::geometry::foot(was, p, uv).0;
+            let d = was.point_at(foot.x, foot.y).distance(p);
+            assert!((d - t).abs() < 1e-6, "{:?}: {d}", face.name);
+        }
+    }
+    // As much as a wall that thick holds between the faces outside
+    // (all but the end) and those inside (all but those and the ring
+    // the end is left as).
+    let outside = measure(&solid).area - PI * r * r;
+    let inside = measure(&shell).area - outside - PI * (r * r - (r - t) * (r - t));
+    let volume = measure(&shell).volume;
+    assert!(near(volume, t * (outside + inside) / 2.0, 1e3), "{volume}");
+    // The round runs on into the faces beside it only as nearly as it is
+    // fitted: the walls moved off it part by as little, and its edges
+    // and their ends inside are placed as near as that.
+    let placed = shell.edges.iter().map(|e| e.tolerance);
+    let placed = placed.chain(shell.vertices.iter().map(|v| v.tolerance));
+    assert!(placed.fold(0.0, f64::max) < t * 1e-3);
+    Ok(())
+}
+
+#[test]
 fn a_shell_too_thick_to_hollow_is_the_body_as_it_was() -> anyhow::Result<()> {
     // A block 4 × 3 × 2 opened at its top, with walls 1.5 thick: the
     // sides alone take all of it across its width, and nothing is left

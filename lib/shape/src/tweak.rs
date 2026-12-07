@@ -638,6 +638,124 @@ fn past_end(knots: &[f64], low: bool) -> f64 {
     }
 }
 
+/// How far apart the normals of two faces may be along an edge they run
+/// on smoothly into each other at (radians). Those made to (a round,
+/// fitted to the faces it runs between) do so only so nearly: a blend
+/// calls an edge sharp past a ten-thousandth at its middle, and a round
+/// of curvature that runs on, fitted along a long curve, strays to a few
+/// times that here and there along it. Past this the edge is a crease.
+const KINK: f64 = 1e-3;
+
+/// The two faces of `solid` along edge `e`, each with its step along it.
+fn sides_of(solid: &Solid, e: usize) -> Option<[(&Face, &Use); 2]> {
+    let mut sides = solid.faces.iter().flat_map(|face| {
+        face.loops
+            .iter()
+            .flatten()
+            .filter(move |s| matches!(s.walk, Walk::Edge { edge, .. } if edge == e))
+            .map(move |step| (face, step))
+    });
+    match (sides.next(), sides.next(), sides.next()) {
+        (Some(a), Some(b), None) => Some([a, b]),
+        _ => None,
+    }
+}
+
+/// The normal out of the body of the face `side` is, at the point of
+/// edge parameter `t` in it.
+fn out_of((face, step): (&Face, &Use), t: f64) -> Point3 {
+    let n = face.surface.normal_at(step.pcurve.point_at(t));
+    if face.outward { n } else { -n }
+}
+
+/// The places along edge `e` of `solid` it is looked at: in each span
+/// of its curve's knots within its range, its ends and seven between.
+fn along(solid: &Solid, e: usize) -> Vec<f64> {
+    let edge = &solid.edges[e];
+    let (t0, t1) = edge.range;
+    let mut cuts: Vec<f64> = (edge.curve.knots().iter().copied())
+        .filter(|k| *k > t0 && *k < t1)
+        .collect();
+    cuts.insert(0, t0);
+    cuts.push(t1);
+    cuts.dedup();
+    let mut at = vec![t0];
+    for w in cuts.windows(2) {
+        at.extend((1..=8).map(|i| w[0] + (w[1] - w[0]) * f64::from(i) / 8.0));
+    }
+    at
+}
+
+/// How nearly the two faces along edge `e` of `solid` run on into each
+/// other there: the tangent of half the angle between their normals,
+/// at most, along it — what a point moved off it by some distance along
+/// the normal halfway between theirs is, times that distance, from
+/// either face moved off by as much. `None` where the edge is not
+/// between two faces, or is a crease ([`KINK`]).
+fn kink(solid: &Solid, e: usize) -> Option<f64> {
+    let [a, b] = sides_of(solid, e)?;
+    let limit = libm::tan(KINK / 2.0);
+    along(solid, e).into_iter().try_fold(0.0_f64, |worst, t| {
+        let (na, nb) = (out_of(a, t), out_of(b, t));
+        let half = na.cross(nb).length() / (1.0 + na.dot(nb));
+        (half <= limit).then_some(worst.max(half))
+    })
+}
+
+/// Edge `e` of `solid` carried along with the two faces it lies between,
+/// both moved off themselves by `by` (out of the body for more than
+/// nothing), where they run on smoothly into each other ([`kink`]): each
+/// point of it moved that far along the normal halfway between theirs.
+/// Laid over the edge's own range, with its parameters, so that its ends
+/// and its curves in the faces stay where they are along it: a spline of
+/// the curve's degree on its knots within that range (as many times
+/// each: where the curve is pieced together only so smoothly, so is the
+/// one carried), more of them where it strays from the points so moved
+/// by more than `within`. `None` if none comes that close.
+fn carried(solid: &Solid, e: usize, by: f64, within: f64) -> Option<Curve3> {
+    let edge = &solid.edges[e];
+    let (t0, t1) = edge.range;
+    let [a, b] = sides_of(solid, e)?;
+    let moved = |t: f64| -> Option<Point3> {
+        let shared = (out_of(a, t) + out_of(b, t)).try_normalize()?;
+        Some(edge.point(t) + shared * by)
+    };
+    let degree = edge.curve.degree().max(1);
+    let mut inner: Vec<f64> = (edge.curve.knots().iter().copied())
+        .filter(|k| *k > t0 && *k < t1)
+        .collect();
+    for _ in 0..8 {
+        let mut knots = vec![t0; degree + 1];
+        knots.extend(&inner);
+        knots.extend(std::iter::repeat_n(t1, degree + 1));
+        let wanted: Option<Vec<Vec<[f64; 4]>>> = crate::fit::sites(degree, &knots)
+            .into_iter()
+            .map(|t| moved(t).map(|p| vec![[p.x, p.y, p.z, 1.0]]))
+            .collect();
+        let rows = crate::fit::through(crate::fit::at_sites(degree, &knots), wanted?)?;
+        let points = rows.iter().map(|r| Point3::new(r[0][0], r[0][1], r[0][2]));
+        let curve = Curve3::new(degree, knots.clone(), points.collect(), None).ok()?;
+        // Looked at within every span; halved where it strays.
+        let mut finer = inner.clone();
+        for (lo, hi, _) in crate::fit::checks(degree, &knots) {
+            let worst = (1..8)
+                .map(|i| lo + (hi - lo) * f64::from(i) / 8.0)
+                .try_fold(0.0_f64, |worst, t| {
+                    Some(worst.max(moved(t)?.distance(curve.point_at(t))))
+                })?;
+            if worst > within {
+                finer.push((lo + hi) / 2.0);
+            }
+        }
+        if finer.len() == inner.len() {
+            return Some(curve);
+        }
+        finer.sort_by(f64::total_cmp);
+        inner = finer;
+    }
+    None
+}
+
 /// `curve` run on past the low end of its parameters (or, without
 /// `low`, the high end) to `to`, as it itself goes on: a circle around.
 fn run_on_curve(curve: &Curve3, low: bool, to: f64) -> Option<Curve3> {
@@ -805,6 +923,19 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
     if beside.iter().any(|b| b.len() != 2) {
         return None;
     }
+    // Along an edge where two faces moved alike run on smoothly into
+    // each other ([`kink`]), how far apart they stand moved off: as near
+    // as they ran on into each other, times how far they are moved.
+    // Their edge and its ends are placed no nearer than that.
+    let smooth: Vec<Option<f64>> = (0..solid.edges.len())
+        .map(|e| match beside[e][..] {
+            [f, g] if f != g && changed(f) && off[f] == off[g] => {
+                kink(solid, e).map(|k| k * off[f].abs())
+            }
+            _ => None,
+        })
+        .collect();
+    let slack: Vec<f64> = smooth.iter().map(|s| s.unwrap_or(0.0)).collect();
     // The surfaces, moved. (One that comes to a point where its
     // outline stays is moved only as a flat one is: point and all.)
     let mut surfaces: Vec<Arc<NurbsSurface>> = Vec::with_capacity(nf);
@@ -972,18 +1103,29 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
             }
         }
     }
-    // (Every corner on every surface around it, as they are now.)
+    // (Every corner on every surface around it, as they are now: as near
+    // as it was placed, and as the faces moved off a smooth edge at it
+    // stand apart — it is placed as near as it is.)
     for (v, faces) in around.iter().enumerate() {
         if !moved[v] {
             continue;
         }
+        let apart = (0..solid.edges.len())
+            .filter(|&e| solid.edges[e].ends.contains(&v))
+            .map(|e| slack[e])
+            .fold(0.0, f64::max);
+        let placed = tol.max(solid.vertices[v].tolerance);
+        let mut worst = 0.0_f64;
         for (f, guess) in faces {
             let s = &surfaces[*f];
             let (uv, _) = workpiece_boolean::geometry::foot(s, points[v], *guess);
-            if s.point_at(uv.x, uv.y).distance(points[v]) > tol {
+            let off = s.point_at(uv.x, uv.y).distance(points[v]);
+            if off.is_nan() || off > placed + apart {
                 return None;
             }
+            worst = worst.max(off);
         }
+        out.vertices[v].tolerance = out.vertices[v].tolerance.max(worst);
     }
     for (face, surface) in out.faces.iter_mut().zip(&surfaces) {
         face.surface = surface.clone();
@@ -998,6 +1140,8 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
             continue;
         }
         redone[e] = true;
+        // (Placed no nearer than the faces moved off it stand apart.)
+        out.edges[e].tolerance += slack[e];
         let (a, b) = (edge.point(edge.range.0), edge.point(edge.range.1));
         let (na, nb) = (points[va], points[vb]);
         let d = b - a;
@@ -1027,8 +1171,7 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 return None;
             }
             Box::new(move |p: Point3| na + nd * ((p - a).dot(d) / d.length_squared()))
-        } else {
-            let (centre, axis, radius) = circle_of(&edge.curve, edge.range, tol)?;
+        } else if let Some((centre, axis, radius)) = circle_of(&edge.curve, edge.range, tol) {
             let now = centre + axis * (na - centre).dot(axis);
             // (Not through its axis, nor come to nothing.)
             let grown = (na - now).dot(a - centre) / (radius * radius);
@@ -1040,6 +1183,16 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 return None;
             }
             Box::new(to)
+        } else {
+            // A curve of any other kind, between two faces moved alike
+            // that run on smoothly into each other along it (a round's
+            // rail): carried with them.
+            smooth[e]?;
+            let within = tol.max(edge.tolerance) * 0.1;
+            let curve = carried(solid, e, off[beside[e][0]], within)?;
+            out.edges[e].curve = Arc::new(curve);
+            out.edges[e].tolerance += within;
+            continue;
         };
         let curve = Curve3::new(
             edge.curve.degree(),
@@ -1073,12 +1226,15 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
                 if t1 <= t0 {
                     return None;
                 }
+                // (As near as the edge is placed: no nearer than the
+                // body says it is.)
+                let near = tol.max(it.tolerance);
                 let lies = |made: &Curve2| {
                     (0..=8).all(|i| {
                         let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
                         let uv = made.point_at(t);
                         let off = surface.point_at(uv.x, uv.y).distance(it.point(t));
-                        !off.is_nan() && off <= tol
+                        !off.is_nan() && off <= near
                     })
                 };
                 let old = &step.pcurve;
@@ -1204,14 +1360,40 @@ pub(crate) fn offset_same(solid: &Solid, off: &[f64], size: f64, check: bool) ->
     let was: Vec<Arc<NurbsSurface>> = solid.faces.iter().map(|f| f.surface.clone()).collect();
     let (hulls_were, _, ways_were) = hulls(solid, &was, tol)?;
     let (hulls, corners, ways) = hulls(&out, &surfaces, tol)?;
+    let mut unsure: Vec<(usize, usize)> = Vec::new();
     for f in 0..nf {
         for g in f + 1..nf {
             if !(touched[f] || touched[g]) || corners[f].iter().any(|v| corners[g].contains(v)) {
                 continue;
             }
             if apart(&hulls_were, &ways_were, f, g, tol) && !apart(&hulls, &ways, f, g, tol) {
-                return None;
+                unsure.push((f, g));
             }
+        }
+    }
+    // Two that wrap around each other (a ring of wall beside a ring of
+    // the face beyond a round) are apart along no one way even where
+    // they are far apart. Those are as far apart as they were, less how
+    // far each has gone: no point of a face goes farther than the face
+    // is moved, or its corners — what runs between them goes no farther
+    // than they do, along a line or around a circle, or as far as the
+    // face along an edge carried with it.
+    if !unsure.is_empty() {
+        let went: Vec<f64> = (0..nf)
+            .map(|f| {
+                corners[f]
+                    .iter()
+                    .map(|&v| points[v].distance(solid.vertices[v].point))
+                    .fold(off[f].abs(), f64::max)
+            })
+            .collect();
+        let gaps = workpiece_boolean::face_gaps(solid, &unsure);
+        if unsure
+            .iter()
+            .zip(gaps)
+            .any(|(&(f, g), gap)| gap.is_nan() || gap - went[f] - went[g] <= tol)
+        {
+            return None;
         }
     }
     out.settle();

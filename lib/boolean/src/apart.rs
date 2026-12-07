@@ -182,6 +182,58 @@ fn gap_over(
     best
 }
 
+/// For each pair of faces of `solid` in `pairs`, the least distance
+/// between them, each with its edges and corners: searched as [`gap`]
+/// searches two solids' boundaries. Two that share an edge or a corner
+/// are nothing apart.
+pub fn face_gaps(solid: &Solid, pairs: &[(usize, usize)]) -> Vec<f64> {
+    let data = SolidData::new(solid);
+    let all = elements(solid, &data);
+    let (nv, ne) = (solid.vertices.len(), solid.edges.len());
+    // (The elements of a face: its corners, its edges, itself — as
+    // [`elements`] lists them, vertices first.)
+    let of = |f: usize| -> Vec<usize> {
+        let mut own = vec![nv + ne + f];
+        for step in solid.faces[f].loops.iter().flatten() {
+            let (more, ends) = match step.walk {
+                crate::model::Walk::Edge { edge, .. } => (Some(nv + edge), solid.edges[edge].ends),
+                crate::model::Walk::Pole { vertex, .. } => (None, [vertex; 2]),
+            };
+            own.extend(more);
+            own.extend(ends);
+        }
+        own.sort_unstable();
+        own.dedup();
+        own
+    };
+    pairs
+        .iter()
+        .map(|&(f, g)| {
+            let (a, b) = (of(f), of(g));
+            if a.iter().any(|x| b.contains(x)) {
+                return 0.0;
+            }
+            let mut near: Vec<(f64, usize, usize)> = a
+                .iter()
+                .flat_map(|&i| b.iter().map(move |&j| (i, j)))
+                .map(|(i, j)| (boxes_apart(&all[i].bounds, &all[j].bounds), i, j))
+                .collect();
+            near.sort_by(|p, q| p.0.total_cmp(&q.0));
+            let mut best = f64::INFINITY;
+            for (least, i, j) in near {
+                if least >= best {
+                    break;
+                }
+                checkpoint();
+                if let Some(found) = nearest(&all[i], &all[j], best, true) {
+                    best = best.min(found);
+                }
+            }
+            best
+        })
+        .collect()
+}
+
 /// A few places over the parameters of `shape`, each with its point.
 fn places(shape: &dyn Shape) -> Vec<([f64; 2], Point3)> {
     let domain = shape.domain();

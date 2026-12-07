@@ -75,7 +75,7 @@ mod trace;
 #[cfg(test)]
 mod tests;
 
-pub use apart::{Meeting, distance, interference};
+pub use apart::{Meeting, distance, face_gaps, interference};
 pub use drawn::{Drawn, project};
 pub use fuse::{Outcome, combine, cut_apart, cut_by, meeting_curves};
 pub use inertia::spread;
