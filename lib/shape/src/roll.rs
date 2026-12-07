@@ -93,19 +93,23 @@ fn wrap_of(surface: &NurbsSurface) -> Option<(bool, [bool; 2])> {
     None
 }
 
-/// `surface` run on past its rim, where that is certain: a flat
-/// surface laid out evenly (a parallelogram) goes on as its plane does,
-/// the same places at the same (u, v), by its own size each way. A
-/// ball rolled along an edge that leans rests on the faces beside the
-/// edge's ends a little past where the faces end: on their planes,
-/// which a face's own piece of them need not reach. Any other surface
-/// is run on past each side of it that is a rim — not where it closes
-/// on itself, nor where it comes to a point — as it itself goes on
-/// there ([`crate::thick::run_on_surface`]: a cylinder around, a sweep
-/// straight on), by its last piece's length there.
-fn run_on(surface: &Arc<NurbsSurface>) -> Arc<NurbsSurface> {
+/// `surface` run on past its rim, where that is certain, at least `far`
+/// in space: a flat surface laid out evenly (a parallelogram) goes on as
+/// its plane does, the same places at the same (u, v), by its own size
+/// each way (or `far`, if that is more). A ball rolled along an edge
+/// that leans rests on the faces beside the edge's ends a little past
+/// where the faces end: on their planes, which a face's own piece of
+/// them need not reach. Any other surface is run on past each side of
+/// it that is a rim — not where it closes on itself, nor where it comes
+/// to a point — as it itself goes on there
+/// ([`crate::thick::run_on_surface`]: a cylinder around, a sweep
+/// straight on), by its last piece's length there or as far as reaches
+/// `far`, at most by the whole of it: how far the ball rests past the
+/// face is a distance in space, which how finely the surface is told
+/// near its rim has nothing to do with.
+fn run_on(surface: &Arc<NurbsSurface>, far: f64) -> Arc<NurbsSurface> {
     if surface.degrees() != (1, 1) || surface.counts() != (2, 2) {
-        return run_on_curved(surface);
+        return run_on_curved(surface, far);
     }
     let w = surface.weights();
     if w.iter().any(|x| (x - w[0]).abs() > 1e-12 * w[0].abs()) {
@@ -119,27 +123,40 @@ fn run_on(surface: &Arc<NurbsSurface>) -> Arc<NurbsSurface> {
     }
     let ((u0, u1), (v0, v1)) = surface.domain();
     let (du, dv) = (u1 - u0, v1 - v0);
+    // (How many times its own size each way: once, or as many as reach
+    // `far`.)
+    let times = |along: Point3| (far / along.length()).max(1.0);
+    let (ku, kv) = (times(along_u), times(along_v));
     let corner = |i: f64, j: f64| c[0] + along_u * i + along_v * j;
     let wider = NurbsSurface::new(
         1,
         1,
-        vec![u0 - du, u0 - du, u1 + du, u1 + du],
-        vec![v0 - dv, v0 - dv, v1 + dv, v1 + dv],
+        vec![u0 - du * ku, u0 - du * ku, u1 + du * ku, u1 + du * ku],
+        vec![v0 - dv * kv, v0 - dv * kv, v1 + dv * kv, v1 + dv * kv],
         2,
         2,
         vec![
-            corner(-1.0, -1.0),
-            corner(-1.0, 2.0),
-            corner(2.0, -1.0),
-            corner(2.0, 2.0),
+            corner(-ku, -kv),
+            corner(-ku, 1.0 + kv),
+            corner(1.0 + ku, -kv),
+            corner(1.0 + ku, 1.0 + kv),
         ],
         None,
     );
     wider.map_or_else(|_| surface.clone(), Arc::new)
 }
 
+/// How far in space the faces beside a blend of `shape` are run on past
+/// their rims ([`run_on`]): twice as far as the blend reaches from its
+/// edge. Its ball touches them within that reach of the edge in each
+/// section, so by an end of the edge it rests at most about as far past
+/// a face that ends there.
+fn run_on_far(shape: &Shape) -> f64 {
+    2.0 * shape.reach()
+}
+
 /// [`run_on`] of a surface that is not a parallelogram.
-fn run_on_curved(surface: &Arc<NurbsSurface>) -> Arc<NurbsSurface> {
+fn run_on_curved(surface: &Arc<NurbsSurface>, far: f64) -> Arc<NurbsSurface> {
     let (nu, nv) = surface.counts();
     let c = surface.control_points();
     let size = {
@@ -179,7 +196,8 @@ fn run_on_curved(surface: &Arc<NurbsSurface>) -> Arc<NurbsSurface> {
             let ((u0, u1), (v0, v1)) = out.domain();
             let (a, b) = if v { (v0, v1) } else { (u0, u1) };
             let knots = if v { out.knots().1 } else { out.knots().0 };
-            // (Its last piece's length there, at most the whole.)
+            // (Its last piece's length there, or as much as reaches
+            // `far` where the rim goes slowest — at most the whole.)
             let piece = if low {
                 knots.iter().find(|k| **k > a).map_or(b - a, |k| k - a)
             } else {
@@ -189,7 +207,24 @@ fn run_on_curved(surface: &Arc<NurbsSurface>) -> Arc<NurbsSurface> {
                     .find(|k| **k < b)
                     .map_or(b - a, |k| b - k)
             };
-            let piece = piece.min(b - a);
+            let rim = if low { a } else { b };
+            let ((u0, u1), (v0, v1)) = out.domain();
+            let slowest = (0..=8)
+                .map(|i| {
+                    let s = f64::from(i) / 8.0;
+                    if v {
+                        out.derivatives_at(u0 + (u1 - u0) * s, rim).2.length()
+                    } else {
+                        out.derivatives_at(rim, v0 + (v1 - v0) * s).1.length()
+                    }
+                })
+                .fold(f64::INFINITY, f64::min);
+            let reaching = if slowest > 0.0 && slowest.is_finite() {
+                far / slowest
+            } else {
+                0.0
+            };
+            let piece = piece.max(reaching).min(b - a);
             let to = if low { a - piece } else { b + piece };
             match crate::thick::run_on_surface(&out, v, low, to) {
                 // (Where its weights stay positive: else it does not
@@ -1173,13 +1208,14 @@ fn run_on_curve(curve: &Curve3, range: (f64, f64)) -> Curve3 {
 /// faces it runs on into smoothly across another of its edges (tangent
 /// to it there), each as a [`Side`] of the blend along `curve` over
 /// `range`: where a ball rolled along the edge that leaves the face
-/// touches next.
+/// touches next. Each run on past its rims at least `far` ([`run_on`]).
 fn smoothly_on(
     solid: &Solid,
     edge: usize,
     faces: [usize; 2],
     curve: &Curve3,
     range: (f64, f64),
+    far: f64,
 ) -> ([Vec<Side>; 2], [Vec<usize>; 2]) {
     let normal = |f: usize, uv: Point2| {
         let face = &solid.faces[f];
@@ -1229,7 +1265,7 @@ fn smoothly_on(
             found[k].push(g);
             sides[k].push(Side {
                 wrap: wrap_of(&face.surface),
-                surface: run_on(&face.surface),
+                surface: run_on(&face.surface, far),
                 along,
                 outward: face.outward,
                 reversed: false,
@@ -1407,7 +1443,7 @@ impl Rolled {
                         f,
                         Side {
                             wrap: wrap_of(&face.surface),
-                            surface: run_on(&face.surface),
+                            surface: run_on(&face.surface, run_on_far(shape)),
                             along: (0..=SAMPLES)
                                 .map(|k| {
                                     let t = e.range.0
@@ -1695,7 +1731,14 @@ impl Rolled {
             Arc::new(run_on_curve(&curve, range))
         };
         let e_point = |t: f64| curve.point_at(t);
-        let (next, next_faces) = smoothly_on(solid, edge, [first.0, second.0], &curve, range);
+        let (next, next_faces) = smoothly_on(
+            solid,
+            edge,
+            [first.0, second.0],
+            &curve,
+            range,
+            run_on_far(shape),
+        );
         let mut rolled = Rolled {
             curve: curve.clone(),
             onward,
@@ -2170,6 +2213,11 @@ impl Rolled {
         // (Ahead along the line, and into the face, not back out of it.)
         let (q, _) = side.at(uv);
         ((q - p).dot(way) > 0.0 && (q - at).dot(into[other]) > 0.0).then_some(uv)
+    }
+
+    /// The edge's point at `t` (as [`Rolled::station`] has `t`).
+    pub fn point_at(&self, t: f64) -> Point3 {
+        self.curve.point_at(t)
     }
 
     /// The blend at `t`; `near` is a station close by, to look from.

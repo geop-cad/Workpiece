@@ -288,6 +288,125 @@ fn edges_that_lean_are_rounded_past_where_their_faces_end() -> anyhow::Result<()
     Ok(())
 }
 
+/// `surface`, bilinear, as the same surface of degree three each way
+/// over `knots` (inner ones, the ends being `[0, 1]`'s): each control
+/// point the surface's point at its Greville abscissae, which a spline
+/// of a bilinear surface is exactly. The same places at the same
+/// (u, v), told by other control points.
+fn as_cubic(
+    surface: &workpiece_core::world::topo::nurbs::NurbsSurface,
+    inner: &[f64],
+) -> anyhow::Result<workpiece_core::world::topo::nurbs::NurbsSurface> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let knots = |a: f64, b: f64| -> Vec<f64> {
+        let mut k = vec![a; 4];
+        k.extend(inner.iter().map(|x| a + (b - a) * x));
+        k.extend([b; 4]);
+        k
+    };
+    let (ku, kv) = (knots(u0, u1), knots(v0, v1));
+    let greville = |k: &[f64]| -> Vec<f64> {
+        (0..k.len() - 4)
+            .map(|i| (k[i + 1] + k[i + 2] + k[i + 3]) / 3.0)
+            .collect()
+    };
+    let (gu, gv) = (greville(&ku), greville(&kv));
+    let points = gu
+        .iter()
+        .flat_map(|&u| gv.iter().map(move |&v| surface.point_at(u, v)))
+        .collect();
+    Ok(workpiece_core::world::topo::nurbs::NurbsSurface::new(
+        3,
+        3,
+        ku,
+        kv,
+        gu.len(),
+        gv.len(),
+        points,
+        None,
+    )?)
+}
+
+#[test]
+fn edges_that_lean_are_rounded_past_faces_that_end_in_a_short_span() -> anyhow::Result<()> {
+    use crate::blend::{By, Section};
+    // The leant block of the test above, its sides the same planes
+    // but told by splines of degree three whose last span each way is
+    // a sixty-fourth of the side: the ball rests past where the sides
+    // end as far as before, farther than their last spans run on.
+    let solid = block(
+        "box",
+        Point3::ZERO,
+        [Point3::X, Point3::Y, Point3::Z],
+        [12.0, 14.0, 2.0],
+    )?;
+    let at_side = |solid: &Solid, p: Point3| {
+        (0..solid.faces.len())
+            .find(|&f| workpiece_boolean::lies_on(solid, f, p, 1e-9))
+            .expect("a side")
+    };
+    let middles = [
+        Point3::new(0.0, 7.0, 1.0),
+        Point3::new(12.0, 7.0, 1.0),
+        Point3::new(6.0, 0.0, 1.0),
+        Point3::new(6.0, 14.0, 1.0),
+    ];
+    let sides: Vec<usize> = middles.iter().map(|p| at_side(&solid, *p)).collect();
+    let lean = 10.0_f64.to_radians();
+    let leant = crate::thick::drafted(&solid, &sides, Point3::Z, Point3::ZERO, lean, false)?;
+    let mut fine = leant.clone();
+    for f in 0..fine.faces.len() {
+        let ((u0, u1), (v0, v1)) = fine.faces[f].surface.domain();
+        let middle = workpiece_core::math::Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        // (The sides: not the top or the bottom.)
+        if fine.faces[f].surface.normal_at(middle).z.abs() < 0.5 {
+            let cubic = as_cubic(&fine.faces[f].surface, &[1.0 / 64.0, 0.5, 63.0 / 64.0])?;
+            fine.faces[f].surface = std::sync::Arc::new(cubic);
+        }
+    }
+    let off = libm::tan(lean);
+    let corners = |solid: &Solid| -> Vec<usize> {
+        [
+            (off, off),
+            (12.0 - off, off),
+            (off, 14.0 - off),
+            (12.0 - off, 14.0 - off),
+        ]
+        .into_iter()
+        .map(|(x, y)| edge_at(solid, Point3::new(x, y, 1.0)))
+        .collect()
+    };
+    let shape = Shape::Fillet {
+        by: By::Radius,
+        size: 2.0,
+        until: None,
+        section: Section::Circular,
+        rho: 0.5,
+        second: None,
+    };
+    let wanted = measure(&crate::blend_chains(
+        &leant,
+        "round",
+        &corners(&leant),
+        &shape,
+        true,
+    )?)
+    .volume;
+    let got = measure(&crate::blend_chains(
+        &fine,
+        "round",
+        &corners(&fine),
+        &shape,
+        true,
+    )?)
+    .volume;
+    assert!(
+        (got - wanted).abs() <= wanted * 1e-6,
+        "{got} against {wanted}"
+    );
+    Ok(())
+}
+
 #[test]
 fn the_walls_of_a_shell_meet_sharply_inside_an_inside_edge() -> anyhow::Result<()> {
     use workpiece_boolean::{Op, combine};

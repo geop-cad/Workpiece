@@ -2084,12 +2084,27 @@ fn turn_at(
     })
 }
 
+/// Why [`blended_as`] made nothing, where that is known: what was said
+/// last before it gave up.
+type Why = std::cell::RefCell<Option<String>>;
+
+/// Says `why` (into `said`) and makes nothing: where [`blended_as`]
+/// gives up for a reason the one who asked for the blend can act on.
+fn refused<T>(said: &Why, why: String) -> Option<T> {
+    *said.borrow_mut() = Some(why);
+    None
+}
+
+/// A place as a blend's refusal tells it.
+fn place(p: Point3) -> String {
+    format!("({:.3}, {:.3}, {:.3})", p.x, p.y, p.z)
+}
+
 /// `solid` with the edges of `found` blended, each with its own tool's
 /// blend face (named as the tools of `id` are; the new edges have no
 /// names of their own, as those a tool leaves have none), if every one
-/// of them
-/// can be made where it is (`size` is how large the body is); `None` if not — nothing is wrong then, the
-/// blend is only not one of these.
+/// of them can be made where it is (`size` is how large the body is).
+/// Else an error that says why, where that is known.
 pub(crate) fn blended(
     solid: &Solid,
     id: &str,
@@ -2097,7 +2112,7 @@ pub(crate) fn blended(
     shape: &crate::blend::Shape,
     (corners, turns): (bool, bool),
     (margin, size): (f64, f64),
-) -> Option<Solid> {
+) -> anyhow::Result<Solid> {
     // Each blend ending in its own section, where the faces its edge
     // ends on hold that; else made on past its ends and ended where it
     // meets them.
@@ -2106,12 +2121,27 @@ pub(crate) fn blended(
     // find it for themselves where they come to it.)
     let fresh = || found.to_vec();
     let how = (corners, turns);
-    blended_as(solid, id, &fresh(), shape, how, (margin, size), false)
-        .or_else(|| blended_as(solid, id, &fresh(), shape, how, (margin, size), true))
+    let (own, past) = (Why::default(), Why::default());
+    if let Some(made) = blended_as(solid, id, &fresh(), shape, how, (margin, size), false, &own) {
+        return Ok(made);
+    }
+    if let Some(made) = blended_as(solid, id, &fresh(), shape, how, (margin, size), true, &past) {
+        return Ok(made);
+    }
+    // (What the second way, made on past the ends, came to is the
+    // nearer: it is tried because the first could not end them.)
+    match past.into_inner().or(own.into_inner()) {
+        Some(why) => Err(anyhow::anyhow!(why)),
+        None => Err(anyhow::anyhow!(
+            "its faces cannot be joined up with the faces around it"
+        )),
+    }
 }
 
 /// [`blended`], the blends made on past their open ends if `on_past`:
 /// what an end on a face that does not hold the blend's section takes.
+/// Why it makes nothing, where that is known, is said into `why`.
+#[allow(clippy::too_many_arguments)]
 fn blended_as(
     solid: &Solid,
     id: &str,
@@ -2120,6 +2150,7 @@ fn blended_as(
     (corners, turns): (bool, bool),
     (margin, size): (f64, f64),
     on_past: bool,
+    why: &Why,
 ) -> Option<Solid> {
     let tol = size * 1e-9;
     // Two of them that end together run on into each other there
@@ -2250,7 +2281,10 @@ fn blended_as(
                         None => Corner::Flat,
                     },
                 },
-                Err(_) => return None,
+                Err(e) => {
+                    let at = place(solid.vertices[v].point);
+                    return refused(why, format!("the corner at {at} cannot be closed: {e:#}"));
+                }
             };
             kinds.insert(v, kind);
         }
@@ -2285,13 +2319,19 @@ fn blended_as(
                 }
                 Ok(None) => None,
                 Err(_) if rolled.station(t, None).is_ok() => None,
-                Err(_) => return None,
+                Err(e) => {
+                    let at = place(solid.vertices[v].point);
+                    return refused(why, format!("it cannot end at {at}: {e:#}"));
+                }
             };
             let Some(over) = over else {
-                if rolled.station(t, None).is_ok() {
-                    continue;
+                match rolled.station(t, None) {
+                    Ok(_) => continue,
+                    Err(e) => {
+                        let at = place(solid.vertices[v].point);
+                        return refused(why, format!("it cannot end at {at}: {e:#}"));
+                    }
                 }
-                return None;
             };
             let (stay, from) = rolled.fades(end)?;
             *fade = Some((stay, from, over));
@@ -2345,11 +2385,15 @@ fn blended_as(
             _ => rolled.range.1,
         };
         let (t0, t1) = (last(k, 0, at_end(0)), last(k, 1, at_end(1)));
-        let stations = [
-            rolled.station(t0, None).ok()?,
-            rolled.station(t1, None).ok()?,
-        ];
-        let middle = rolled.station((t0 + t1) / 2.0, None).ok()?;
+        let station = |t: f64| match rolled.station(t, None) {
+            Ok(station) => Some(station),
+            Err(e) => {
+                let at = place(rolled.point_at(t));
+                refused(why, format!("it cannot be made at {at}: {e:#}"))
+            }
+        };
+        let stations = [station(t0)?, station(t1)?];
+        let middle = station((t0 + t1) / 2.0)?;
         // Where an end may be on a face that does not hold the blend's
         // section there, the blend is made a little on past it, to be
         // ended where it meets that face: as far on as it reaches from
@@ -2414,9 +2458,12 @@ fn blended_as(
         {
             return Some(std::rc::Rc::new((tool, true)));
         }
-        if let Ok(tool) = rolled.tool(&name, margin, &Stretch::default()) {
-            return Some(std::rc::Rc::new((tool, false)));
-        }
+        // (Why the tool as it is cannot be made, if no other can be
+        // either.)
+        let plain = match rolled.tool(&name, margin, &Stretch::default()) {
+            Ok(tool) => return Some(std::rc::Rc::new((tool, false))),
+            Err(e) => e,
+        };
         // (A tool that cannot be closed at an end as it is — only its
         // face along the edge is wanted of it, and that is the same
         // wherever the tool ends: run on straight past that end.)
@@ -2445,6 +2492,7 @@ fn blended_as(
                 rolled.tool(&name, margin, &straight).ok()
             })
             .map(|tool| std::rc::Rc::new((tool, false)))
+            .or_else(|| refused(why, format!("its tool cannot be made: {plain:#}")))
     };
     let tool_of = |k: usize| -> Tooled {
         if let Some(made) = tools.borrow().get(&k) {
@@ -4609,10 +4657,19 @@ fn blended_as(
                     // between its own two, one after the other, each
                     // from the edge it shares with the one before to the
                     // edge it shares with the next.
-                    if !ran_on {
-                        return None;
-                    }
                     let corner = solid.vertices[v].point;
+                    let cannot = |because: &str| {
+                        let (at, n) = (place(corner), others.len() + 1);
+                        refused::<Solid>(
+                            why,
+                            format!(
+                                "it cannot end at the corner at {at}, where {n} faces meet: {because}"
+                            ),
+                        )
+                    };
+                    if !ran_on {
+                        return cannot("it cannot be made on past its end there");
+                    }
                     // The faces around the corner from the first of the
                     // blend's own to the second, and the edges between.
                     let mut fan_edges: Vec<usize> = Vec::new();
@@ -4660,16 +4717,40 @@ fn blended_as(
                     // Where across the blend its end goes from each face
                     // to the next: where the curve in the one comes to
                     // lie on the other.
+                    // (Where that cannot be found, the likeliest why: a
+                    // face there that runs on all but smoothly from one
+                    // of the blend's own, which the blend's surface then
+                    // only grazes.)
+                    let grazed = || {
+                        let normal = |f: usize| crate::roll::face_foot(&work, f, corner).1;
+                        let tangent = fan_faces.iter().any(|&f| {
+                            rolled
+                                .faces
+                                .iter()
+                                .any(|&g| normal(f).cross(normal(g)).length() <= 1e-6)
+                        });
+                        cannot(if tangent {
+                            "a face there runs on almost smoothly from one of its faces (as a                              seam between the patches of a subdivided surface does)"
+                        } else {
+                            "its end cannot be laid across the faces there"
+                        })
+                    };
                     let m = fan_faces.len();
                     let mut shares = vec![0.0];
                     for i in 0..m - 1 {
-                        let share = crosses(&meets[i], &surfaces[i + 1], *shares.last()?)?;
+                        let from = *shares.last()?;
+                        let Some(share) = crosses(&meets[i], &surfaces[i + 1], from) else {
+                            return grazed();
+                        };
                         shares.push(share);
                     }
                     shares.push(1.0);
                     let mut pieces = Vec::new();
                     for i in 0..m {
-                        pieces.push(meets[i].curve((shares[i], shares[i + 1]))?);
+                        let Some(piece) = meets[i].curve((shares[i], shares[i + 1])) else {
+                            return grazed();
+                        };
+                        pieces.push(piece);
                     }
                     let strays = pieces.iter().map(|p| p.off).fold(0.0, f64::max);
                     let held = tol.max(strays * 4.0) * 16.0;
