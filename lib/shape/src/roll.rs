@@ -51,6 +51,12 @@ struct Side {
     /// at an end the other way (a sphere): whether that way is v, and
     /// at which ends it comes to a point ([`Side::over`]).
     wrap: Option<(bool, [bool; 2])>,
+    /// For a face run on into across a seam between patches whose two
+    /// sides bend apart there a little (as a subdivided surface's moved
+    /// in may, by a degree or so): the ball does not roll across such a
+    /// seam smoothly, and touches the face only where it is asked to
+    /// ([`Rolled::over_bent`]).
+    bent: bool,
 }
 
 /// Whether `surface` closes on itself one way (u with the first value
@@ -519,10 +525,13 @@ impl Side {
             });
             let (i, _) = near?;
             let last = self.along.len() - 1;
+            let way = self.along[(i + 1).min(last)].1 - self.along[i.saturating_sub(1)].1;
             // (Off the face's own piece beside the middle of the edge,
-            // not its ends, is past its far side: going along a curved
-            // edge may seem to lead back onto it, but the ball has rolled
-            // off it, onto what is beyond.)
+            // not its ends, across the edge rather than along it, is past
+            // its far side: going along a curved edge may seem to lead
+            // back onto it, but the ball has rolled off it, onto what is
+            // beyond. Along it, it is past the side the edge ends on, as
+            // near an end that the edge comes to aslant.)
             // (Not just past it, as where the ball is on the seam to the
             // next patch: by a thousandth of the surface.)
             if !self.owns(on) && i != 0 && i != last {
@@ -531,11 +540,14 @@ impl Side {
                     self.surface.point_at(on.x, on.y),
                     self.surface.point_at(inside.x, inside.y),
                 );
-                if p.distance(q) > size * 1e-3 {
+                let along = (du * way.x + dv * way.y).normalize_or_zero();
+                let off = p - q;
+                if p.distance(q) > size * 1e-3
+                    && off.reject_from(along).length() > off.dot(along).abs()
+                {
                     return None;
                 }
             }
-            let way = self.along[(i + 1).min(last)].1 - self.along[i.saturating_sub(1)].1;
             // Where the line through it along the edge is within the
             // face's own (u, v): between these two shares of `way`.
             let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
@@ -861,6 +873,12 @@ pub struct Rolled {
     /// it does so alike in every piece, else two pieces' sections
     /// would not be one where they meet.
     run_out_beside: std::cell::RefCell<Vec<RunOut>>,
+    /// Of each side, the faces it runs on into across seams between
+    /// patches that bend apart a little, with those faces of the solid:
+    /// not touched unless asked for ([`Rolled::over_bent`]).
+    bent: [Vec<(Side, usize)>; 2],
+    /// Past which ends the faces kept aside there are touched.
+    bent_ends: [bool; 2],
 }
 
 /// A tool's sections swept along its edge: the degree and knots along
@@ -1464,6 +1482,10 @@ fn own_piece(solid: &Solid, f: usize) -> [(f64, f64); 2] {
     if !(lo.x < hi.x && lo.y < hi.y) || face.loops.is_empty() {
         return [du, dv];
     }
+    // (And a hair more, as closely as the border is known: a ball that
+    // rests on the face's edge, by a millionth, rests on the face.)
+    let give = (hi - lo) * 1e-6;
+    let (lo, hi) = (lo - give, hi + give);
     [
         (lo.x.max(du.0), hi.x.min(du.1)),
         (lo.y.max(dv.0), hi.y.min(dv.1)),
@@ -1541,7 +1563,11 @@ fn smoothly_on(
                 // smoothly across: patches of a subdivided surface, a face
                 // filled in between them.)
                 let seam = solid.edges[e].smooth && n.cross(m).length() <= 1e-3;
-                if n.dot(m) <= 0.0 || (n.cross(m).length() > 1e-6 && !seam) {
+                // (Or, from the face beside the edge itself, across one
+                // whose sides bend apart a little: kept aside.)
+                let bent =
+                    f == faces[k] && solid.edges[e].smooth && !seam && n.cross(m).length() <= 0.05;
+                if n.dot(m) <= 0.0 || (n.cross(m).length() > 1e-6 && !seam && !bent) {
                     continue;
                 }
                 let face = &solid.faces[g];
@@ -1573,8 +1599,10 @@ fn smoothly_on(
                     outward: face.outward,
                     reversed: false,
                     own: Some(own_piece(solid, g)),
+                    bent,
                 });
-                if solid.edges[e].smooth && queue.len() < 8 && near_edge(g) <= far {
+                // (Not on past one across a seam that bends apart.)
+                if solid.edges[e].smooth && !bent && queue.len() < 8 && near_edge(g) <= far {
                     queue.push(g);
                 }
             }
@@ -1733,6 +1761,38 @@ impl Rolled {
         changed.then_some(out)
     }
 
+    /// The same, the ball rolled on across seams between patches whose
+    /// two sides bend apart a little (by a degree or so, as a subdivided
+    /// surface moved in may) onto the patches beyond that come to the
+    /// edge's ends `ends`, where it would touch the face beside the edge
+    /// run on past its own piece: past such an end, the faces two blends
+    /// that run on into each other rest on are then the same. `None`
+    /// where there are no such patches.
+    pub fn over_bent(&self, solid: &Solid, ends: [bool; 2]) -> Option<Rolled> {
+        let at_end = |f: usize| {
+            solid.faces[f].loops.iter().flatten().any(|step| {
+                let (a, b) = solid.ends(step);
+                (0..2).any(|end| ends[end] && (a == self.vertices[end] || b == self.vertices[end]))
+            })
+        };
+        if self.closed || !self.bent.iter().flatten().any(|(_, f)| at_end(*f)) {
+            return None;
+        }
+        let mut out = self.clone();
+        out.bent_ends = ends;
+        for k in 0..2 {
+            for (side, face) in std::mem::take(&mut out.bent[k]) {
+                if at_end(face) {
+                    out.next[k].push(side);
+                    out.next_faces[k].push(face);
+                }
+            }
+        }
+        out.seen.borrow_mut().clear();
+        out.moved.borrow_mut().clear();
+        Some(out)
+    }
+
     /// The same, with its edge run on straight past its ends
     /// ([`run_on_curve_straight`]) where it is run on as it goes on: an
     /// edge that turns, run on as it turns, may curl round past an end,
@@ -1798,6 +1858,7 @@ impl Rolled {
                             outward: face.outward,
                             reversed,
                             own: Some(own_piece(solid, f)),
+                            bent: false,
                         },
                     ));
                 }
@@ -1923,6 +1984,7 @@ impl Rolled {
             outward: solid.faces[faces[0]].outward,
             reversed,
             own: None,
+            bent: false,
         };
         // The second face, as it is beside the same places.
         let surface = solid.faces[faces[1]].surface.clone();
@@ -1942,6 +2004,7 @@ impl Rolled {
             outward: solid.faces[faces[1]].outward,
             reversed: !reversed,
             own: None,
+            bent: false,
         };
         // Where the two would meet, in the plane square to the edge at
         // each place: a point of both, each run on straight past its
@@ -2072,7 +2135,7 @@ impl Rolled {
             Arc::new(run_on_curve(&curve, range))
         };
         let e_point = |t: f64| curve.point_at(t);
-        let (next, next_faces) = smoothly_on(
+        let (all, all_faces) = smoothly_on(
             solid,
             edge,
             [first.0, second.0],
@@ -2080,6 +2143,20 @@ impl Rolled {
             range,
             run_on_far(shape),
         );
+        // (Those across seams that bend apart a little kept aside.)
+        let mut next: [Vec<Side>; 2] = [Vec::new(), Vec::new()];
+        let mut next_faces: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
+        let mut bent: [Vec<(Side, usize)>; 2] = [Vec::new(), Vec::new()];
+        for (k, (sides, faces)) in all.into_iter().zip(all_faces).enumerate() {
+            for (side, face) in sides.into_iter().zip(faces) {
+                if side.bent {
+                    bent[k].push((side, face));
+                } else {
+                    next[k].push(side);
+                    next_faces[k].push(face);
+                }
+            }
+        }
         let mut rolled = Rolled {
             curve: curve.clone(),
             onward,
@@ -2107,6 +2184,8 @@ impl Rolled {
             cut_back: std::cell::Cell::new([false; 2]),
             run_out: std::cell::RefCell::new([None, None]),
             run_out_beside: std::cell::RefCell::new(Vec::new()),
+            bent,
+            bent_ends: [false; 2],
         };
         // An outside edge where going into one face leads behind the
         // other.
@@ -2327,7 +2406,7 @@ impl Rolled {
         let mut past: Option<Touch> = None;
         let mut best: Option<usize> = None;
         for on in tries {
-            if seen.contains(&on) {
+            if seen.contains(&on) || !self.touches(on, frame.0) {
                 continue;
             }
             seen.push(on);
@@ -2365,6 +2444,22 @@ impl Rolled {
             }
         }
         past
+    }
+
+    /// Whether the ball at `t` along the edge may touch the faces `on`
+    /// (as [`Rolled::side`] has them): a face across a seam that bends
+    /// apart a little only past an end where that is asked for
+    /// ([`Rolled::over_bent`]).
+    fn touches(&self, on: [usize; 2], t: f64) -> bool {
+        let past = if t < self.range.0 {
+            Some(0)
+        } else if t > self.range.1 {
+            Some(1)
+        } else {
+            None
+        };
+        past.is_some_and(|end| self.bent_ends[end] && !self.closed)
+            || (0..2).all(|k| !self.side(k, on[k]).bent)
     }
 
     /// Side `k`, or with `on` more than nothing the face it runs on into
@@ -3109,7 +3204,8 @@ impl Rolled {
             let mut best: Option<Station> = None;
             let mut seen = Vec::new();
             for on in tries {
-                if seen.contains(&on) {
+                // (Not across a seam that bends apart: within the edge.)
+                if seen.contains(&on) || self.side(k, on).bent {
                     continue;
                 }
                 seen.push(on);
@@ -4497,6 +4593,34 @@ impl<'a> Chain<'a> {
             closed,
             joints,
         )
+    }
+}
+
+#[cfg(test)]
+impl Rolled {
+    /// Whether the ball may rest at `p` on the face beside the edge on
+    /// side `k` ([`Side::within_by`], strictly): `None` where `p` is not
+    /// on that face's surface (as run on past it) at all.
+    pub(crate) fn rests_on(&self, k: usize, p: Point3) -> Option<bool> {
+        let side = &self.sides[k];
+        let ((u0, u1), (v0, v1)) = side.surface.domain();
+        let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        let (uv, _) = workpiece_boolean::geometry::foot(&side.surface, p, guess);
+        if side.surface.point_at(uv.x, uv.y).distance(p) > 1e-7 {
+            return None;
+        }
+        Some(side.within_by(uv, false).is_some())
+    }
+
+    /// Of the faces of `solid` the faces beside the edge run on into
+    /// smoothly on side `k`, each with whether the ball rolls onto its
+    /// surface run on past the face (not just the face's own surface).
+    pub(crate) fn run_on_into(&self, solid: &Solid, k: usize) -> Vec<(usize, bool)> {
+        self.next[k]
+            .iter()
+            .zip(&self.next_faces[k])
+            .map(|(side, &f)| (f, side.surface.domain() != solid.faces[f].surface.domain()))
+            .collect()
     }
 }
 

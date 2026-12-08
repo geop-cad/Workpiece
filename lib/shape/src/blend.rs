@@ -1206,25 +1206,32 @@ fn staged(
         chain(&staged, &left)
             .into_iter()
             .filter(|&e| {
-                // (All along it, not where it only crosses one.)
-                let edge = &staged.edges[e];
-                let (a, b) = edge.range;
-                let places = [0.25, 0.5, 0.75].map(|s| edge.point(a + (b - a) * s));
                 left.contains(&e)
-                    || !unpicked.iter().any(|was| {
-                        places.iter().all(|p| {
-                            !workpiece_boolean::geometry::on_curve(
-                                &was.curve, was.range, *p, within,
-                            )
-                            .is_empty()
-                        })
-                    })
+                    || !unpicked
+                        .iter()
+                        .any(|was| lies_along(&staged.edges[e], was, within))
             })
             .collect()
     } else {
         left
     };
     blend_with(&staged, id, &left, shape, corners, chains)
+}
+
+/// Whether `edge` lies along `was` all the way, within `within`: at a
+/// quarter, half and three quarters of the way along it — not where it
+/// only crosses `was`, as an edge of what a blend made may cross an
+/// edge that was not to be blended at its middle.
+fn lies_along(
+    edge: &workpiece_boolean::model::Edge,
+    was: &workpiece_boolean::model::Edge,
+    within: f64,
+) -> bool {
+    let (a, b) = edge.range;
+    [0.25, 0.5, 0.75].into_iter().all(|s| {
+        let p = edge.point(a + (b - a) * s);
+        !workpiece_boolean::geometry::on_curve(&was.curve, was.range, p, within).is_empty()
+    })
 }
 
 /// `solid` with its edges `edges` blended to `shape`. With `corners`, a
@@ -3836,6 +3843,160 @@ mod tests {
                 .any(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/over"))),
             "no face over the corner"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn an_edge_is_left_out_of_a_later_stage_only_where_it_lies_along_one_not_picked()
+    -> anyhow::Result<()> {
+        // An edge not picked runs from (0, 0, 0) to (10, 0, 0). An edge
+        // along a piece of it lies along it; one that crosses it at its
+        // middle, or that lies along it only near one end, does not:
+        // those are taken on along their chains.
+        use std::sync::Arc;
+
+        use workpiece_core::world::topo::Curve3;
+        let edge = |from: Point3, to: Point3| -> anyhow::Result<workpiece_boolean::model::Edge> {
+            Ok(workpiece_boolean::model::Edge {
+                curve: Arc::new(Curve3::new(
+                    1,
+                    vec![0.0, 0.0, 1.0, 1.0],
+                    vec![from, to],
+                    None,
+                )?),
+                range: (0.0, 1.0),
+                ends: [0, 1],
+                tolerance: 1e-9,
+                name: None,
+                also: Vec::new(),
+                smooth: false,
+            })
+        };
+        let was = edge(Point3::ZERO, Point3::new(10.0, 0.0, 0.0))?;
+        let within = 1e-7;
+        let along = edge(Point3::new(2.0, 0.0, 0.0), Point3::new(6.0, 0.0, 0.0))?;
+        assert!(lies_along(&along, &was, within));
+        let across = edge(Point3::new(5.0, -2.0, 0.0), Point3::new(5.0, 2.0, 0.0))?;
+        assert!(!lies_along(&across, &was, within));
+        let partly = edge(Point3::new(8.0, 0.0, 0.0), Point3::new(14.0, 0.0, 0.0))?;
+        assert!(!lies_along(&partly, &was, within));
+        Ok(())
+    }
+
+    #[test]
+    fn a_ball_beside_an_edge_s_middle_does_not_rest_on_what_its_face_was_trimmed_of()
+    -> anyhow::Result<()> {
+        // A block whose top is rounded along its far side, then blended
+        // along its near top edge, which runs aslant: the top's surface
+        // still goes on under the round, past the top's own piece of it.
+        // Beside the middle of the near edge the ball rests on the top,
+        // but not on what it was trimmed of under the round, though
+        // going on aslant along the edge from there leads back onto the
+        // top's own piece: it is past the top's far side. Beside an end,
+        // run on past the top's own piece, it may.
+        let p = Point2::new;
+        let (long, wide, h, r0) = (10.0, 5.0, 3.0, 1.0);
+        let block = prism(&[p(0.0, 0.0), p(long, 2.0), p(long, wide), p(0.0, wide)], h);
+        let far = edges_at(&block, &[Point3::new(long / 2.0, wide, h)]);
+        let block = blend_solid(&block, "round", &far, &round(r0), true)?;
+        let near = edges_at(&block, &[Point3::new(long / 2.0, 1.0, h)]);
+        let rolled = Rolled::of(&block, near[0], &round(0.5))?;
+        let top = (0..2)
+            .find(|&k| {
+                rolled
+                    .rests_on(k, Point3::new(long / 2.0, 2.0, h))
+                    .is_some()
+            })
+            .expect("the top beside the edge");
+        assert_eq!(
+            rolled.rests_on(top, Point3::new(long / 2.0, 2.5, h)),
+            Some(true)
+        );
+        let under = Point3::new(long / 2.0, wide - r0 * 0.4, h);
+        assert_eq!(rolled.rests_on(top, under), Some(false), "under the round");
+        assert_eq!(
+            rolled.rests_on(top, Point3::new(-0.2, 1.5, h)),
+            Some(true),
+            "past an end"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_ball_rolls_onto_patches_past_the_next_but_not_onto_them_run_on() -> anyhow::Result<()> {
+        // A rim of the hole in the patched plate's top: the ball rolls
+        // on across the seams beside the rim's patch onto the patches
+        // there, each run on past its border (the ball may roll on past
+        // it), and on across their seams onto the patches beyond, as
+        // they are — past those the ball rolls onto the patch they run
+        // on into.
+        let solid = patched_plate()?;
+        let rim = edges_at(&solid, &[Point3::new(5.0, 3.0, 2.0)]);
+        let rolled = Rolled::of(&solid, rim[0], &round(0.47))?;
+        let beside = |f: usize, g: usize| {
+            let edges = |f: usize| -> Vec<usize> {
+                solid.faces[f]
+                    .loops
+                    .iter()
+                    .flatten()
+                    .filter_map(|step| match step.walk {
+                        Walk::Edge { edge, .. } => Some(edge),
+                        Walk::Pole { .. } => None,
+                    })
+                    .collect()
+            };
+            edges(f).iter().any(|e| edges(g).contains(e))
+        };
+        let (mut next, mut past) = (0, 0);
+        for k in 0..2 {
+            for (f, run_on) in rolled.run_on_into(&solid, k) {
+                if beside(rolled.faces[k], f) {
+                    assert!(run_on, "face {f} beside the rim's own is run on");
+                    next += 1;
+                } else {
+                    assert!(!run_on, "face {f} past the next is not run on");
+                    past += 1;
+                }
+            }
+        }
+        assert!(next > 0 && past > 0, "{next} next, {past} past the next");
+        Ok(())
+    }
+
+    #[test]
+    fn two_rims_of_different_sizes_meet_at_a_hole_s_corner() -> anyhow::Result<()> {
+        // Two rims of the hole that meet at its corner, rounded to 0.47
+        // and 0.4: the two run on past the corner and are cut back to
+        // the plane halfway between them, but their sections do not
+        // meet there — the larger comes farther down the edge up the
+        // corner. Each ends in its own cut, and a flat face in that
+        // plane closes the step between the two, from where their
+        // rails cross on the top down the edge up the corner. On a top
+        // in one face and on one in patches alike.
+        for solid in [holed_plate()?, patched_plate()?] {
+            let before = sound(&solid);
+            let rims = edges_at(
+                &solid,
+                &[Point3::new(5.0, 3.0, 2.0), Point3::new(3.0, 5.0, 2.0)],
+            );
+            let made = blend_each(
+                &solid,
+                "round",
+                &[(rims[0], round(0.47)), (rims[1], round(0.4))],
+            )?;
+            let taken = before - sound(&made);
+            let (least, most) = (
+                squarely(0.47, 4.0) + squarely(0.4, 4.0),
+                squarely(0.47, 4.47) + squarely(0.4, 4.47),
+            );
+            assert!(taken > least && taken < most, "{taken}");
+            assert!(
+                made.faces
+                    .iter()
+                    .any(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/step"))),
+                "no step between the two"
+            );
+        }
         Ok(())
     }
 }

@@ -2881,6 +2881,207 @@ fn turn_at(
     })
 }
 
+/// Where two blends round a kink each end in their own cut, at the
+/// second of them: the edge `between` of `work` between their other
+/// faces (as it was before either was made: `was`), already ending at
+/// the first one's tip `tips.0`, parted between that and the second's
+/// tip `tips.1`. The piece between the two tips is an edge between the
+/// face of the blend whose tip is nearer the corner and the step
+/// between the two cuts; the face `wall` (the second blend's other
+/// face) takes it where it does. Hands back that piece.
+fn stepped_up(
+    work: &mut Solid,
+    was: &Edge,
+    between: usize,
+    tips: (usize, usize),
+    wall: usize,
+    within: f64,
+) -> Option<usize> {
+    let (first, second) = tips;
+    let it = &work.edges[between];
+    let p = work.vertices[second].point;
+    let &[at] = &workpiece_boolean::geometry::on_curve(&was.curve, was.range, p, within)[..] else {
+        return None;
+    };
+    let toward_first = usize::from(it.ends[1] == first);
+    if it.ends[toward_first] != first || it.ends[1 - toward_first] == first {
+        return None;
+    }
+    let (lo, hi) = it.range;
+    let slack = (was.range.1 - was.range.0) * 1e-6;
+    let tip_at = if toward_first == 1 { hi } else { lo };
+    if (at - tip_at).abs() <= slack {
+        return None;
+    }
+    if at > lo + slack && at < hi - slack {
+        // Short of the first one's tip: this one takes more of the
+        // wall the edge leaves. The edge parted there, the piece out
+        // to the first tip is no edge of this one's other face.
+        let rest = part(work, between, at, second);
+        let up = if work.edges[rest].ends.contains(&first) {
+            rest
+        } else {
+            between
+        };
+        for lp in &mut work.faces[wall].loops {
+            lp.retain(|step| !matches!(step.walk, Walk::Edge { edge, .. } if edge == up));
+        }
+        return Some(up);
+    }
+    // Past the first one's tip, towards the corner: the piece of the
+    // edge from there to here is a new edge, walked by this one's
+    // other face with the rest of it.
+    let beyond = if toward_first == 1 { at > hi } else { at < lo };
+    if !beyond {
+        return None;
+    }
+    let mut up = it.clone();
+    (up.range, up.ends) = if toward_first == 1 {
+        ((hi, at), [first, second])
+    } else {
+        ((at, lo), [second, first])
+    };
+    up.name = None;
+    up.also = Vec::new();
+    work.edges.push(up);
+    let made = work.edges.len() - 1;
+    for lp in &mut work.faces[wall].loops {
+        let Some(s) = lp
+            .iter()
+            .position(|step| matches!(step.walk, Walk::Edge { edge, .. } if edge == between))
+        else {
+            continue;
+        };
+        let Walk::Edge { reversed, .. } = lp[s].walk else {
+            continue;
+        };
+        let pcurve = lp[s].pcurve.clone();
+        // (Walked on from the first tip where the loop comes to it
+        // along the edge; else to it, before the edge.)
+        let comes = (work.edges[between].ends[1] == first) != reversed;
+        let walk = Walk::Edge {
+            edge: made,
+            reversed: work.edges[made].ends[0] != if comes { first } else { second },
+        };
+        lp.insert(if comes { s + 1 } else { s }, Use { walk, pcurve });
+        return Some(made);
+    }
+    None
+}
+
+/// The flat face that closes the step between two blends round a kink
+/// that each end in their own cut by the plane `plane`: around it the
+/// edges `edges` of `work` (the first one's cut, the piece of the edge
+/// between their other faces between the two tips, the second one's
+/// cut), its outside towards `out`. Unnamed. `None` where the two cuts
+/// cross, or are not laid in the plane so closely.
+fn mitre_step(
+    work: &Solid,
+    plane: &NurbsSurface,
+    edges: [usize; 3],
+    out: Point3,
+    within: f64,
+) -> Option<Face> {
+    let ((u0, u1), (v0, v1)) = plane.domain();
+    let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let mut lines = Vec::new();
+    let mut tolerance = within;
+    for e in edges {
+        let it = &work.edges[e];
+        let t = it.middle();
+        let (seed, _) = workpiece_boolean::geometry::foot(plane, it.point(t), guess);
+        let (line, off) =
+            workpiece_boolean::geometry::pcurve(plane, &it.curve, it.range, (t, seed), within)?;
+        if off > it.tolerance.max(within) * 16.0 {
+            return None;
+        }
+        tolerance = tolerance.max(off);
+        lines.push(Arc::new(line));
+    }
+    // Around: each edge on from where the one before came to.
+    let [a, b] = work.edges[edges[0]].ends;
+    let mut at = if work.edges[edges[1]].ends.contains(&b) {
+        a
+    } else {
+        b
+    };
+    let mut border = Vec::new();
+    for (e, line) in edges.into_iter().zip(lines) {
+        let it = &work.edges[e];
+        if !it.ends.contains(&at) {
+            return None;
+        }
+        let reversed = it.ends[0] != at;
+        at = it.ends[usize::from(!reversed)];
+        border.push(Use {
+            walk: Walk::Edge { edge: e, reversed },
+            pcurve: line,
+        });
+    }
+    if at != work.edges[edges[0]].ends[0] && at != work.edges[edges[0]].ends[1] {
+        return None;
+    }
+    // (By points along it in the plane's (u, v): which way it goes
+    // around, and that the cuts do not cross.)
+    let mut around: Vec<Point2> = Vec::new();
+    for step in &border {
+        let Walk::Edge { edge, reversed } = step.walk else {
+            return None;
+        };
+        let (t0, t1) = work.edges[edge].range;
+        for i in 0..32 {
+            let share = f64::from(i) / 32.0;
+            let t = if reversed {
+                t1 - (t1 - t0) * share
+            } else {
+                t0 + (t1 - t0) * share
+            };
+            around.push(step.pcurve.point_at(t));
+        }
+    }
+    let n = around.len();
+    let crosses = |a: Point2, b: Point2, c: Point2, d: Point2| {
+        let side = |p: Point2, q: Point2, r: Point2| (q - p).perp_dot(r - p);
+        side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+    };
+    for i in 0..n {
+        for j in i + 2..n {
+            if (j + 1) % n == i {
+                continue;
+            }
+            if crosses(
+                around[i],
+                around[(i + 1) % n],
+                around[j],
+                around[(j + 1) % n],
+            ) {
+                return None;
+            }
+        }
+    }
+    let area: f64 = (0..n)
+        .map(|i| around[i].perp_dot(around[(i + 1) % n]))
+        .sum();
+    if area < 0.0 {
+        border.reverse();
+        for step in &mut border {
+            if let Walk::Edge { reversed, .. } = &mut step.walk {
+                *reversed = !*reversed;
+            }
+        }
+    }
+    let outward = plane.normal_at(guess).dot(out) > 0.0;
+    Some(Face {
+        surface: Arc::new(plane.clone()),
+        outward,
+        loops: vec![border],
+        tolerance,
+        name: None,
+        also: Vec::new(),
+        smooth: Vec::new(),
+    })
+}
+
 /// Why [`blended_as`] made nothing, where that is known: what was said
 /// last before it gave up.
 type Why = std::cell::RefCell<Option<String>>;
@@ -2940,6 +3141,66 @@ pub(crate) fn blended(
             &straight,
             shape,
             how,
+            (margin, size),
+            true,
+            &Why::default(),
+        )
+    {
+        return Ok(made);
+    }
+    // (Or rolled on, past an end where another ends too, over seams
+    // between patches that bend apart a little there, onto the patches
+    // beyond: two blends that run on past their ends into each other,
+    // each against the face beside it run on past its own piece, rest
+    // on different surfaces there and do not meet.)
+    let shared_end = |k: usize, end: usize| {
+        let v = found[k].1.vertices[end];
+        (0..found.len()).any(|n| n != k && found[n].1.vertices.contains(&v))
+    };
+    let bent: Vec<Option<Rolled>> = (0..found.len())
+        .map(|k| {
+            found[k]
+                .1
+                .over_bent(solid, [shared_end(k, 0), shared_end(k, 1)])
+        })
+        .collect();
+    if bent.iter().any(Option::is_some) {
+        let bent: Vec<(usize, Rolled)> = found
+            .iter()
+            .zip(bent)
+            .map(|((e, rolled), bent)| (*e, bent.unwrap_or_else(|| rolled.clone())))
+            .collect();
+        // (With their edges run on straight past their ends too, as
+        // above.)
+        let straight: Vec<(usize, Rolled)> = bent
+            .iter()
+            .map(|(e, rolled)| (*e, rolled.edge_straight().unwrap_or_else(|| rolled.clone())))
+            .collect();
+        for bent in [bent, straight] {
+            if let Some(made) = blended_as(
+                solid,
+                id,
+                &bent,
+                shape,
+                how,
+                (margin, size),
+                true,
+                &Why::default(),
+            ) {
+                return Ok(made);
+            }
+        }
+    }
+    // (Or, where the ball cannot turn about the edge two rounds end at
+    // from the one to the other — they do not come to it alike — the
+    // two run on and cut each other off, as at a kink.)
+    if turns
+        && let Some(made) = blended_as(
+            solid,
+            id,
+            &fresh(),
+            shape,
+            (corners, false),
             (margin, size),
             true,
             &Why::default(),
@@ -3511,6 +3772,13 @@ fn blended_as(
     let mut reach_feet: std::collections::BTreeMap<(usize, usize), usize> = Default::default();
     type Mitres = std::collections::BTreeMap<(usize, usize, usize), (usize, Arc<Curve2>)>;
     let mut mitres: Mitres = Default::default();
+    // (Of two round a kink that each end in their own cut, with a flat
+    // step between the two: the first one's blend, its end, its tip on
+    // the edge between their other faces, and the plane both are cut
+    // by.)
+    type MitreStep = (usize, usize, usize, Arc<NurbsSurface>);
+    let mut mitre_steps: std::collections::BTreeMap<(usize, usize, usize), MitreStep> =
+        Default::default();
     // (Vertices a blend's edge ended at that stay: a face laid there
     // comes to them.)
     let mut stay: Vec<usize> = Vec::new();
@@ -4434,8 +4702,13 @@ fn blended_as(
                         // they share.)
                         let their_end = usize::from(other.vertices[0] != v);
                         let across = (other.away(their_end) - rolled.away(end)).try_normalize()?;
-                        let between = (0..solid.edges.len())
-                            .find(|&e| !blended.contains(&e) && solid.edges[e].ends.contains(&v));
+                        // (Not a seam between patches that goes off
+                        // from the corner: no edge of it.)
+                        let between = (0..solid.edges.len()).find(|&e| {
+                            !blended.contains(&e)
+                                && !solid.edges[e].smooth
+                                && solid.edges[e].ends.contains(&v)
+                        });
                         // (And through the edge between their other
                         // faces, as it leaves the corner: that edge
                         // ends where the two blends do.)
@@ -4495,9 +4768,84 @@ fn blended_as(
                         );
                         let (first, last) = (meets.at(0.0)?, meets.at(1.0)?);
                         ts[end] = [first.0, last.0];
+                        let key = (v, k.min(n), k.max(n));
+                        // How the two meet: in one curve both end in,
+                        // found by the first of the two; or, where they
+                        // do not come to the corner alike (not the same
+                        // size there, or their faces bending away
+                        // differently) and no curve of both is to be
+                        // had, each in its own cut by the plane, and a
+                        // flat step between the two cuts.
+                        let shared_edge = mitres.get(&key).cloned();
+                        let mut upper: Option<usize> = None;
+                        let stepped = mitre_steps.get(&key).cloned();
+                        let mut met: Option<(Ending, Curve2)> = None;
+                        let mut own_cut: Option<Ending> = None;
+                        if shared_edge.is_none() && stepped.is_some() {
+                            own_cut = Some(meets.curve((0.0, 1.0))?);
+                        } else if shared_edge.is_none() {
+                            // Where the two blends meet, looked for from
+                            // where this one is cut by the plane: the
+                            // same curve, where the two come to the
+                            // corner alike; else as near it as they
+                            // differ.
+                            let ((u0, u1), (v0, v1)) = third.domain();
+                            let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+                            let mut exact = Meets::new(
+                                &blend.surface,
+                                &uv,
+                                span,
+                                &third,
+                                (end_at, corner),
+                                within,
+                            );
+                            exact.touch = true;
+                            const SEEDS: usize = 64;
+                            for i in 0..=SEEDS {
+                                let share = i as f64 / SEEDS as f64;
+                                if let Some((t, _, p, _)) = meets.at(share) {
+                                    let (at, _) =
+                                        workpiece_boolean::geometry::foot(&third, p, guess);
+                                    exact.known.borrow_mut().push((share, t, at));
+                                }
+                            }
+                            exact.known.borrow_mut().remove(0);
+                            exact.unfound.set(false);
+                            match exact.curve((0.0, 1.0)) {
+                                Some(mut both) => {
+                                    let in_theirs =
+                                        std::mem::replace(&mut both.in_face, both.in_blend.clone());
+                                    met = Some((both, in_theirs));
+                                }
+                                None => {
+                                    let cut = meets.curve((0.0, 1.0))?;
+                                    // (And the other blend is there too:
+                                    // the curve lies in it, where it is
+                                    // told.)
+                                    let middle = cut.curve.point_at(0.5);
+                                    let (seed, _) =
+                                        workpiece_boolean::geometry::foot(&third, middle, guess);
+                                    let theirs = workpiece_boolean::geometry::pcurve(
+                                        &third,
+                                        &cut.curve,
+                                        (0.0, 1.0),
+                                        (0.5, seed),
+                                        tol,
+                                    );
+                                    match theirs {
+                                        Some((in_theirs, strays)) if strays <= held => {
+                                            met = Some((cut, in_theirs));
+                                        }
+                                        _ => own_cut = Some(cut),
+                                    }
+                                }
+                            }
+                        }
                         for (j, point) in [(0, first.2), (1, last.2)] {
                             let known = if j == shared {
                                 mitre_feet.get(&foot_key).copied()
+                            } else if own_cut.is_some() {
+                                None
                             } else {
                                 mitre_tips.get(&v).copied()
                             };
@@ -4512,77 +4860,35 @@ fn blended_as(
                                     let at = work.vertices.len() - 1;
                                     if j == shared {
                                         mitre_feet.insert(foot_key, at);
+                                    } else if let Some(step) = &stepped {
+                                        // (The second of two that step:
+                                        // the edge between their other
+                                        // faces is parted between its
+                                        // two tips.)
+                                        let wall = rolled.faces[1 - shared];
+                                        let up = stepped_up(
+                                            &mut work,
+                                            &solid.edges[between?],
+                                            between?,
+                                            (step.2, at),
+                                            wall,
+                                            held,
+                                        )?;
+                                        upper = Some(up);
                                     } else {
                                         shorten(&mut work, between?, v, at, (point, held))?;
-                                        mitre_tips.insert(v, at);
+                                        if own_cut.is_none() {
+                                            mitre_tips.insert(v, at);
+                                        }
                                     }
                                     at
                                 }
                             };
                             corners[end][j] = at;
                         }
-                        let key = (v, k.min(n), k.max(n));
-                        let (edge, pcurve) = match mitres.get(&key) {
-                            Some((edge, pcurve)) => (*edge, pcurve.clone()),
-                            None => {
-                                // Where the two blends meet, looked
-                                // for from where this one is cut by the
-                                // plane: the same curve, where the two
-                                // come to the corner alike; else as near
-                                // it as they differ.
-                                let ((u0, u1), (v0, v1)) = third.domain();
-                                let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-                                let mut exact = Meets::new(
-                                    &blend.surface,
-                                    &uv,
-                                    span,
-                                    &third,
-                                    (end_at, corner),
-                                    within,
-                                );
-                                exact.touch = true;
-                                const SEEDS: usize = 64;
-                                for i in 0..=SEEDS {
-                                    let share = i as f64 / SEEDS as f64;
-                                    if let Some((t, _, p, _)) = meets.at(share) {
-                                        let (at, _) =
-                                            workpiece_boolean::geometry::foot(&third, p, guess);
-                                        exact.known.borrow_mut().push((share, t, at));
-                                    }
-                                }
-                                exact.known.borrow_mut().remove(0);
-                                exact.unfound.set(false);
-                                let (found_curve, in_theirs) = match exact.curve((0.0, 1.0)) {
-                                    Some(mut both) => {
-                                        let in_theirs = std::mem::replace(
-                                            &mut both.in_face,
-                                            both.in_blend.clone(),
-                                        );
-                                        (both, in_theirs)
-                                    }
-                                    None => {
-                                        let cut = meets.curve((0.0, 1.0))?;
-                                        // (And the other blend is there
-                                        // too: the curve lies in it,
-                                        // where it is told.)
-                                        let middle = cut.curve.point_at(0.5);
-                                        let (seed, _) = workpiece_boolean::geometry::foot(
-                                            &third, middle, guess,
-                                        );
-                                        let (in_theirs, strays) =
-                                            workpiece_boolean::geometry::pcurve(
-                                                &third,
-                                                &cut.curve,
-                                                (0.0, 1.0),
-                                                (0.5, seed),
-                                                tol,
-                                            )?;
-                                        if strays > held {
-                                            return None;
-                                        }
-                                        (cut, in_theirs)
-                                    }
-                                };
+                        let (edge, pcurve) = match (shared_edge, met, own_cut) {
+                            (Some((edge, pcurve)), _, _) => (edge, pcurve),
+                            (None, Some((found_curve, in_theirs)), _) => {
                                 work.edges.push(Edge {
                                     curve: Arc::new(found_curve.curve),
                                     range: (0.0, 1.0),
@@ -4596,6 +4902,58 @@ fn blended_as(
                                 mitres.insert(key, (edge, Arc::new(in_theirs)));
                                 (edge, Arc::new(found_curve.in_blend))
                             }
+                            (None, None, Some(cut)) => {
+                                work.edges.push(Edge {
+                                    curve: Arc::new(cut.curve),
+                                    range: (0.0, 1.0),
+                                    ends: corners[end],
+                                    tolerance: held.max(cut.off * 1.5),
+                                    name: None,
+                                    also: Vec::new(),
+                                    smooth: false,
+                                });
+                                let edge = work.edges.len() - 1;
+                                let tip = corners[end][1 - shared];
+                                match &stepped {
+                                    None => {
+                                        let plane = Arc::new(halfway.clone());
+                                        mitre_steps.insert(key, (k, edge, tip, plane));
+                                    }
+                                    Some(step) => {
+                                        // The step: in the plane, from
+                                        // the one's cut to the other's
+                                        // round the piece of the edge
+                                        // between their tips. Its
+                                        // outside is towards the blend
+                                        // whose tip is the farther from
+                                        // the corner: that one takes
+                                        // more of what is in the plane.
+                                        let corner_at = work.vertices[v].point;
+                                        let far =
+                                            |x: usize| work.vertices[x].point.distance(corner_at);
+                                        let theirs_away = other.away(their_end);
+                                        let out = if far(step.2) > far(tip) {
+                                            theirs_away
+                                        } else {
+                                            rolled.away(end)
+                                        };
+                                        let face = mitre_step(
+                                            &work,
+                                            &step.3,
+                                            [step.1, upper?, edge],
+                                            out,
+                                            within,
+                                        )?;
+                                        work.faces.push(Face {
+                                            name: Some(format!("{id}/v{v}/step")),
+                                            ..face
+                                        });
+                                        touched.push(work.faces.len() - 1);
+                                    }
+                                }
+                                (edge, Arc::new(cut.in_blend))
+                            }
+                            (None, None, None) => return None,
                         };
                         sections[end] = edge;
                         blend_ends[end] = Some(pcurve);
