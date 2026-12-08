@@ -136,25 +136,22 @@ fn the_seams_between_patches_are_smooth_through_a_shell() {
 }
 
 #[test]
-fn a_round_of_the_rim_is_made_on_up_to_a_face_that_runs_on_from_its_own() {
+fn a_round_of_the_rim_ends_at_a_corner_where_a_face_runs_on_from_its_own() {
     // The rim's edge along one side of the opening, which ends at a
     // corner of the box where four faces meet: its own two, the side of
     // the opening beyond, and the patch its outer face runs on into
-    // smoothly across a seam. The round is made on past its end, as far
-    // as the faces there lean away from it but that patch (which it
-    // runs on into, and meets nowhere), and so far it gets to that
-    // corner; it does not yet end there (its rail would cross the seam
-    // onto that patch), and says so.
+    // smoothly across a seam. The round runs on into that patch, and
+    // ends in the side of the opening beyond, which grows over its end.
     let hollow = opened();
     let edges = [edge(&hollow, "subd1/edge[f1.2+f3.2]")];
-    let refused = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
-        .expect_err("not made yet");
-    let said = format!("{refused:#}");
-    assert!(
-        said.contains(
-            "cannot end at the corner at (2.500, 13.000, 2.500), where 4 faces meet: a face \
-             there runs on almost smoothly from one of its faces"
-        ),
-        "{said}"
-    );
+    let made =
+        workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true).expect("made");
+    let taken =
+        workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
+    // (Less than a round along a straight edge as long as the rim's
+    // chord and the reach past its ends would take.)
+    let rim = &hollow.edges[edges[0]];
+    let chord = rim.point(rim.range.0).distance(rim.point(rim.range.1));
+    let most = (1.0 - std::f64::consts::FRAC_PI_4) * 0.47 * 0.47 * (chord + 2.0 * 0.47);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
 }

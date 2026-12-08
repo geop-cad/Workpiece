@@ -107,7 +107,7 @@ fn wrap_of(surface: &NurbsSurface) -> Option<(bool, [bool; 2])> {
 /// `far`, at most by the whole of it: how far the ball rests past the
 /// face is a distance in space, which how finely the surface is told
 /// near its rim has nothing to do with.
-fn run_on(surface: &Arc<NurbsSurface>, far: f64) -> Arc<NurbsSurface> {
+pub(crate) fn run_on(surface: &Arc<NurbsSurface>, far: f64) -> Arc<NurbsSurface> {
     if surface.degrees() != (1, 1) || surface.counts() != (2, 2) {
         return run_on_curved(surface, far);
     }
@@ -144,6 +144,119 @@ fn run_on(surface: &Arc<NurbsSurface>, far: f64) -> Arc<NurbsSurface> {
         None,
     );
     wider.map_or_else(|_| surface.clone(), Arc::new)
+}
+
+/// `surface` run on straight past each side of it that is a rim, as
+/// far as [`run_on`] would have it: on along its tangent there, each
+/// line across the side going on as the straight line it starts out
+/// as, the same places at the same (u, v) on its own piece. Where the
+/// surface bends near its rim, as it itself goes on curls ever more
+/// sharply the farther it is taken (a cubic's last piece, a short one,
+/// taken on many times its own length); this does not. `None` where it
+/// is weighted.
+pub(crate) fn run_on_straight(surface: &NurbsSurface, far: f64) -> Option<NurbsSurface> {
+    let w = surface.weights();
+    if w.iter().any(|x| (x - w[0]).abs() > 1e-12 * w[0].abs()) {
+        return None;
+    }
+    let (mut p, mut q) = surface.degrees();
+    let (mut nu, mut nv) = surface.counts();
+    let (ku, kv) = surface.knots();
+    let (mut ku, mut kv) = (ku.to_vec(), kv.to_vec());
+    let mut c = surface.control_points().to_vec();
+    let size = {
+        let (mut lo, mut hi) = (c[0], c[0]);
+        for x in &c {
+            (lo, hi) = (lo.min(*x), hi.max(*x));
+        }
+        (hi - lo).length()
+    };
+    if size <= 0.0 || !size.is_finite() {
+        return None;
+    }
+    let near = size * 1e-9;
+    // (Done along u; along v by turning the net about.)
+    let turned = |c: &[Point3], nu: usize, nv: usize| -> Vec<Point3> {
+        (0..nv)
+            .flat_map(|j| (0..nu).map(move |i| c[i * nv + j]))
+            .collect()
+    };
+    for _ in 0..2 {
+        let row = |c: &[Point3], i: usize| -> Vec<Point3> { c[i * nv..(i + 1) * nv].to_vec() };
+        let (first, last) = (row(&c, 0), row(&c, nu - 1));
+        let closes = first.iter().zip(&last).all(|(a, b)| a.distance(*b) <= near);
+        if !closes {
+            for low in [true, false] {
+                let side = if low { &first } else { &last };
+                if side.iter().all(|x| x.distance(side[0]) <= near) {
+                    continue;
+                }
+                let (a, b) = (ku[p], ku[ku.len() - 1 - p]);
+                // (The first or last piece is clamped: its end knot
+                // is there `p + 1` times.)
+                let clamped = |k: &[f64]| k[..=p].iter().all(|x| *x == k[0]);
+                let mirrored: Vec<f64> = ku.iter().rev().map(|k| -k).collect();
+                if !clamped(if low { &ku } else { &mirrored }) || p == 0 {
+                    continue;
+                }
+                let piece = if low {
+                    ku.iter().find(|k| **k > a).map_or(b - a, |k| k - a)
+                } else {
+                    ku.iter().rev().find(|k| **k < b).map_or(b - a, |k| b - k)
+                };
+                // How fast it goes away from the rim, at its slowest.
+                let (i0, i1, k1) = if low {
+                    (0, 1, ku[p + 1] - a)
+                } else {
+                    (nu - 1, nu - 2, b - ku[ku.len() - 2 - p])
+                };
+                let speed = |j: usize| (c[i0 * nv + j] - c[i1 * nv + j]).length() * p as f64 / k1;
+                let slowest = (0..nv).map(speed).fold(f64::INFINITY, f64::min);
+                let reaching = if slowest > 0.0 && slowest.is_finite() {
+                    far / slowest
+                } else {
+                    0.0
+                };
+                let l = piece.max(reaching).min(b - a);
+                let mut out = Vec::with_capacity((nu + p) * nv);
+                let new_rows: Vec<Vec<Point3>> = (0..p)
+                    .map(|k| {
+                        let share = 1.0 - k as f64 / p as f64;
+                        (0..nv)
+                            .map(|j| {
+                                let (end, next) = (c[i0 * nv + j], c[i1 * nv + j]);
+                                end + (end - next) * (p as f64 / k1) * l * share
+                            })
+                            .collect()
+                    })
+                    .collect();
+                if low {
+                    for r in &new_rows {
+                        out.extend(r);
+                    }
+                    out.extend(&c);
+                    let mut knots = vec![a - l; p + 1];
+                    knots.extend(&ku[1..]);
+                    ku = knots;
+                } else {
+                    out.extend(&c);
+                    for r in new_rows.iter().rev() {
+                        out.extend(r);
+                    }
+                    let mut knots = ku[..ku.len() - 1].to_vec();
+                    knots.extend(vec![b + l; p + 1]);
+                    ku = knots;
+                }
+                c = out;
+                nu += p;
+            }
+        }
+        c = turned(&c, nu, nv);
+        (nu, nv) = (nv, nu);
+        (p, q) = (q, p);
+        (ku, kv) = (kv, ku);
+    }
+    NurbsSurface::new(p, q, ku, kv, nu, nv, c, None).ok()
 }
 
 /// How far in space the faces beside a blend of `shape` are run on past
@@ -1405,6 +1518,30 @@ fn solve<const N: usize>(
 }
 
 impl Rolled {
+    /// The same edge, its two faces run on past their rims straight
+    /// ([`run_on_straight`]) rather than as they themselves go on:
+    /// for rolling the ball on past an end of the edge where a face
+    /// that bends near its rim, run on as itself, soon curls away from
+    /// where the ball could rest. `None` where neither face is run on
+    /// any other way so.
+    pub fn run_straight(&self, solid: &Solid) -> Option<Rolled> {
+        let mut out = self.clone();
+        let mut changed = false;
+        for k in 0..2 {
+            let surface = &solid.faces[self.faces[k]].surface;
+            if surface.degrees() == (1, 1) && surface.counts() == (2, 2) {
+                continue;
+            }
+            if let Some(straight) = run_on_straight(surface, run_on_far(&self.shape)) {
+                out.sides[k].surface = Arc::new(straight);
+                changed = true;
+            }
+        }
+        out.seen.borrow_mut().clear();
+        out.moved.borrow_mut().clear();
+        changed.then_some(out)
+    }
+
     /// What is to be known of the edge `edge` of `solid`, blended to
     /// `shape`.
     pub fn of(solid: &Solid, edge: usize, shape: &Shape) -> anyhow::Result<Rolled> {
@@ -2089,13 +2226,15 @@ impl Rolled {
             let (b, _) = past(1, Point2::new(x[2], x[3]));
             [(a - at).dot(along), (b - at).dot(along)]
         };
-        let x = solve(
-            &f,
-            Some(&lean),
-            [start[0].x, start[0].y, start[1].x, start[1].y],
-            [sa.x, sa.y, sb.x, sb.y],
-            1e-12 * (1.0 + self.size),
-        );
+        let from = [start[0].x, start[0].y, start[1].x, start[1].y];
+        let steps = [sa.x, sa.y, sb.x, sb.y];
+        // (Where a face bends at a knot, its normal not quite going on
+        // the same — as patches of a subdivided surface do, by a few
+        // hundred-thousandths — the ball may not touch both exactly
+        // with the touch on either side of it: then as near as the
+        // kink lets it, a ten-thousandth of the radius.)
+        let x = solve(&f, Some(&lean), from, steps, 1e-12 * (1.0 + self.size))
+            .or_else(|| solve(&f, Some(&lean), from, steps, radius * 1e-7));
         let x = x?;
         // (From a station too far along, a ball that touches a face
         // all along a curve is left touching it out of this plane.)
@@ -3719,14 +3858,39 @@ impl Rolled {
         let taken = |f: usize, planes: &[(usize, Point3)], curved: &[(usize, Point3, bool)]| {
             planes.iter().any(|p| p.0 == f) || curved.iter().any(|c| c.0 == f)
         };
+        // The faces at the vertex that one of the edge's own runs on
+        // into across seams of one smooth surface that end there (edges
+        // marked smooth), one after the other.
+        let mut sheet: Vec<usize> = self.faces.to_vec();
+        loop {
+            let more = (0..solid.faces.len()).find(|f| {
+                !sheet.contains(f)
+                    && edges_at(*f).iter().any(|e| {
+                        solid.edges[*e].smooth && sheet.iter().any(|g| edges_at(*g).contains(e))
+                    })
+            });
+            match more {
+                Some(f) => sheet.push(f),
+                None => break,
+            }
+        }
         for f in 0..solid.faces.len() {
             if self.faces.contains(&f) || taken(f, &planes, &curved) {
                 continue;
             }
+            // (Across seams of one smooth surface from one of the edge's
+            // own — which two faces need not quite share a tangent plane
+            // along — it runs on from that face.)
+            let seamed = sheet.contains(&f);
             for n in normals_at(f) {
                 let square = n.cross(way).length() <= 1e-6;
                 let runs_on = beside.iter().any(|m| n.cross(*m).length() <= 1e-6);
                 if square || taken(f, &planes, &curved) {
+                    continue;
+                }
+                if seamed && !runs_on {
+                    goes_on = true;
+                    on_from.push((f, n));
                     continue;
                 }
                 let flat = crate::tweak::flat_way(&solid.faces[f].surface, within).is_some();
@@ -4094,5 +4258,50 @@ impl<'a> Chain<'a> {
             closed,
             joints,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bent_surface_runs_on_straight_past_its_rims() {
+        // A sheet bent along u (a cubic arch, its first piece short),
+        // straight along v.
+        let arch = [(0.0, 0.0), (0.2, 0.3), (1.0, 0.6), (2.0, 0.6), (3.0, 0.0)];
+        let mut points = Vec::new();
+        for (x, z) in arch {
+            for y in [0.0, 2.0] {
+                points.push(Point3::new(x, y, z));
+            }
+        }
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 0.1, 1.0, 1.0, 1.0, 1.0];
+        let sheet = NurbsSurface::new(3, 1, knots, vec![0.0, 0.0, 1.0, 1.0], 5, 2, points, None)
+            .expect("a sheet");
+        let longer = run_on_straight(&sheet, 1.0).expect("run on");
+        let ((u0, u1), (v0, v1)) = longer.domain();
+        assert!(u0 < 0.0 && u1 > 1.0 && v0 < 0.0 && v1 > 1.0);
+        // Its own piece as it was.
+        for (u, v) in [(0.0, 0.0), (0.05, 0.5), (0.5, 0.25), (1.0, 1.0)] {
+            assert!(longer.point_at(u, v).distance(sheet.point_at(u, v)) < 1e-12);
+        }
+        // Past it, on along the tangent at the rim, to the first order
+        // the same there.
+        for v in [0.0, 0.5, 1.0] {
+            let (p, du, _) = sheet.derivatives_at(0.0, v);
+            for d in [0.01, 0.05, -u0] {
+                let off = longer.point_at(-d, v).distance(p - du * d);
+                assert!(off < 1e-9 * (1.0 + d), "{v} {d}: {off}");
+            }
+            let (q, dq, _) = longer.derivatives_at(-1e-9, v);
+            assert!(q.distance(p) < 1e-6 && (dq - du).length() < 1e-5 * du.length());
+        }
+        let (p, du, _) = sheet.derivatives_at(1.0, 0.5);
+        let off = longer.point_at(u1, 0.5).distance(p + du * (u1 - 1.0));
+        assert!(off < 1e-9, "{off}");
+        let (p, _, dv) = sheet.derivatives_at(0.5, 1.0);
+        let off = longer.point_at(0.5, 1.5).distance(p + dv * 0.5);
+        assert!(off < 1e-9, "{off}");
     }
 }

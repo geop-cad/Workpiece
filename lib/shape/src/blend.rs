@@ -2252,6 +2252,161 @@ mod tests {
             .collect()
     }
 
+    /// `solid` with the flat face that the straight line from `from` to
+    /// `to` (two points of its border) crosses parted along that line:
+    /// a seam between two faces that run on into each other smoothly
+    /// (as patches of a subdivided surface do), or — of a line between
+    /// two of the face's loops — one loop of the two. Each end is a
+    /// vertex of the border, or parts the edge of it it is on; neither
+    /// may be on the face's border twice.
+    fn seamed(solid: &Solid, from: Point3, to: Point3) -> Solid {
+        use std::sync::Arc;
+
+        use workpiece_boolean::model::{Edge, Use, Vertex};
+        use workpiece_core::world::topo::Curve3;
+        let mut s = solid.clone();
+        let near = 1e-7;
+        let middle = (from + to) / 2.0;
+        let f = (0..s.faces.len())
+            .find(|&f| {
+                workpiece_boolean::lies_on(&s, f, middle, near)
+                    && crate::tweak::flat_way(&s.faces[f].surface, near).is_some()
+            })
+            .expect("a flat face the line crosses");
+        // Each end: the vertex there, or one that parts the edge there.
+        let at = |s: &mut Solid, p: Point3| -> usize {
+            if let Some(v) = s.vertices.iter().position(|v| v.point.distance(p) <= near) {
+                return v;
+            }
+            let (e, t) = s.faces[f]
+                .loops
+                .iter()
+                .flatten()
+                .find_map(|step| {
+                    let Walk::Edge { edge, .. } = step.walk else {
+                        return None;
+                    };
+                    let it = &s.edges[edge];
+                    let hits = workpiece_boolean::geometry::on_curve(&it.curve, it.range, p, near);
+                    hits.first().map(|t| (edge, *t))
+                })
+                .expect("on the face's border");
+            s.vertices.push(Vertex {
+                point: p,
+                tolerance: near,
+                name: None,
+            });
+            let v = s.vertices.len() - 1;
+            let mut rest = s.edges[e].clone();
+            rest.range.0 = t;
+            rest.ends[0] = v;
+            s.edges[e].range.1 = t;
+            s.edges[e].ends[1] = v;
+            s.edges.push(rest);
+            let made = s.edges.len() - 1;
+            for lp in s.faces.iter_mut().flat_map(|f| f.loops.iter_mut()) {
+                let mut i = 0;
+                while i < lp.len() {
+                    match lp[i].walk {
+                        Walk::Edge { edge, reversed } if edge == e => {
+                            let step = Use {
+                                walk: Walk::Edge {
+                                    edge: made,
+                                    reversed,
+                                },
+                                pcurve: lp[i].pcurve.clone(),
+                            };
+                            lp.insert(if reversed { i } else { i + 1 }, step);
+                            i += 2;
+                        }
+                        _ => i += 1,
+                    }
+                }
+            }
+            v
+        };
+        let (a, b) = (at(&mut s, from), at(&mut s, to));
+        let surface = s.faces[f].surface.clone();
+        let uv = |p: Point3| {
+            let ((u0, u1), (v0, v1)) = surface.domain();
+            let guess = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+            workpiece_boolean::geometry::foot(&surface, p, guess).0
+        };
+        let line = Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![from, to], None).expect("a line");
+        let pcurve = Arc::new(Curve2::line(uv(from), uv(to)).expect("a line"));
+        s.edges.push(Edge {
+            curve: Arc::new(line),
+            range: (0.0, 1.0),
+            ends: [a, b],
+            tolerance: near,
+            name: None,
+            also: Vec::new(),
+            smooth: true,
+        });
+        let seam = s.edges.len() - 1;
+        let step = |reversed: bool| Use {
+            walk: Walk::Edge {
+                edge: seam,
+                reversed,
+            },
+            pcurve: pcurve.clone(),
+        };
+        // Where in which loop each end is: the step that starts there.
+        let place = |s: &Solid, x: usize| -> (usize, usize) {
+            let mut found = Vec::new();
+            for (l, lp) in s.faces[f].loops.iter().enumerate() {
+                for (i, it) in lp.iter().enumerate() {
+                    if s.ends(it).0 == x {
+                        found.push((l, i));
+                    }
+                }
+            }
+            assert_eq!(found.len(), 1, "on the face's border once");
+            found[0]
+        };
+        let ((la, ia), (lb, ib)) = (place(&s, a), place(&s, b));
+        let face = &mut s.faces[f];
+        let around = |lp: &Vec<Use>, from: usize, to: usize| -> Vec<Use> {
+            let n = lp.len();
+            let mut out = Vec::new();
+            let mut i = from;
+            while i != to || out.is_empty() {
+                out.push(lp[i].clone());
+                i = (i + 1) % n;
+                if i == from {
+                    break;
+                }
+            }
+            out
+        };
+        if la == lb {
+            let lp = face.loops[la].clone();
+            let mut first = around(&lp, ia, ib);
+            first.push(step(true));
+            let mut second = around(&lp, ib, ia);
+            second.push(step(false));
+            face.loops[la] = first;
+            let mut other = face.clone();
+            other.loops = vec![second];
+            other.name = other.name.map(|n| format!("{n}/seamed"));
+            // (Of the face's other loops, each with whichever of the two
+            // it is inside.)
+            face.loops.truncate(la + 1);
+            face.loops.swap(0, la);
+            face.loops.truncate(1);
+            s.faces.push(other);
+        } else {
+            let (one, two) = (face.loops[la].clone(), face.loops[lb].clone());
+            let mut merged = around(&one, ia, ia);
+            merged.push(step(false));
+            merged.extend(around(&two, ib, ib));
+            merged.push(step(true));
+            face.loops[la] = merged;
+            face.loops.remove(lb);
+        }
+        s
+    }
+
     fn round(radius: f64) -> Shape {
         Shape::Fillet {
             by: By::Radius,
@@ -3450,6 +3605,106 @@ mod tests {
         });
         let theirs = blend_solid(&theirs, "foot", &toe, &round(2.0), true)?;
         assert!((measure(&theirs).volume - after).abs() < 1e-6 * before);
+        Ok(())
+    }
+
+    /// A plate 10 by 10 by 2 with a square hole through it, 4 across,
+    /// from (3, 3) to (7, 7).
+    fn holed_plate() -> anyhow::Result<Solid> {
+        let axes = [Point3::X, Point3::Y, Point3::Z];
+        let plate = workpiece_boolean::block("plate", Point3::ZERO, axes, [10.0, 10.0, 2.0])?;
+        let hole = workpiece_boolean::block("hole", Point3::new(3.0, 3.0, -1.0), axes, [4.0; 3])?;
+        Ok(combine(Op::Cut, &plate, &hole)?.solid)
+    }
+
+    /// [`holed_plate`] with its top in patches, as a subdivided
+    /// surface's are: seams from the hole's corners out to the plate's
+    /// sides, some of them going on along the hole's rims.
+    fn patched_plate() -> anyhow::Result<Solid> {
+        let p = |x: f64, y: f64| Point3::new(x, y, 2.0);
+        let mut solid = holed_plate()?;
+        for (a, b) in [
+            (p(3.0, 3.0), p(0.0, 3.0)),
+            (p(7.0, 3.0), p(7.0, 0.0)),
+            (p(3.0, 3.0), p(3.0, 0.0)),
+            (p(7.0, 3.0), p(10.0, 3.0)),
+            (p(3.0, 7.0), p(0.0, 7.0)),
+            (p(3.0, 7.0), p(3.0, 10.0)),
+            (p(7.0, 7.0), p(10.0, 10.0)),
+        ] {
+            solid = seamed(&solid, a, b);
+        }
+        Ok(solid)
+    }
+
+    /// What a round of radius `r` takes off (or adds) along a straight
+    /// square edge `length` long.
+    fn squarely(r: f64, length: f64) -> f64 {
+        (1.0 - std::f64::consts::FRAC_PI_4) * r * r * length
+    }
+
+    #[test]
+    fn a_round_of_a_hole_s_rim_ends_where_the_next_wall_grows_over_it() -> anyhow::Result<()> {
+        // The rim of a hole ends at the hole's corners, where the next
+        // wall turns in: that wall grows over each end of the round.
+        let solid = holed_plate()?;
+        let before = sound(&solid);
+        for z in [2.0, 0.0] {
+            let rim = edges_at(&solid, &[Point3::new(5.0, 3.0, z)]);
+            let made = blend_solid(&solid, "round", &rim, &round(0.47), true)?;
+            let taken = before - sound(&made);
+            assert!((taken - squarely(0.47, 4.0)).abs() < 1e-9, "{taken}");
+        }
+        // Two rims that meet at a corner: each grows over the other's end
+        // as far as the other leaves of it, the two meeting in a corner
+        // of a round turned about it.
+        let rims = edges_at(
+            &solid,
+            &[Point3::new(5.0, 3.0, 2.0), Point3::new(3.0, 5.0, 2.0)],
+        );
+        let made = blend_solid(&solid, "round", &rims, &round(0.47), true)?;
+        let taken = before - sound(&made);
+        assert!(
+            taken > 2.0 * squarely(0.47, 4.0) && taken < 2.0 * squarely(0.47, 4.47),
+            "{taken}"
+        );
+        // On a top in patches, the seam that carries a rim on past the
+        // corner is no edge to end on: the same.
+        let patched = patched_plate()?;
+        let before = sound(&patched);
+        let rim = edges_at(&patched, &[Point3::new(5.0, 3.0, 2.0)]);
+        let made = blend_solid(&patched, "round", &rim, &round(0.47), true)?;
+        let taken = before - sound(&made);
+        assert!((taken - squarely(0.47, 4.0)).abs() < 1e-9, "{taken}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_of_a_hole_s_corner_ends_over_the_patches_around_it() -> anyhow::Result<()> {
+        // Up a corner of the hole, ending at the top and the bottom.
+        let solid = holed_plate()?;
+        let before = sound(&solid);
+        let corner = edges_at(&solid, &[Point3::new(3.0, 3.0, 1.0)]);
+        let made = blend_solid(&solid, "round", &corner, &round(0.47), true)?;
+        let added = sound(&made) - before;
+        assert!((added - squarely(0.47, 2.0)).abs() < 1e-9, "{added}");
+        // Where the top is in patches around the corner, seams between
+        // them going off from it each way, the top has nothing over the
+        // hole's corner to grow: the round ends at the top in a face of
+        // its own, filled in over the corner smoothly from the two
+        // patches its rails end on.
+        let patched = patched_plate()?;
+        let before = sound(&patched);
+        let corner = edges_at(&patched, &[Point3::new(3.0, 3.0, 1.0)]);
+        let made = blend_solid(&patched, "round", &corner, &round(0.47), true)?;
+        let added = sound(&made) - before;
+        assert!((added - squarely(0.47, 2.0)).abs() < 1e-5, "{added}");
+        assert!(
+            made.faces
+                .iter()
+                .any(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/over"))),
+            "no face over the corner"
+        );
         Ok(())
     }
 }
