@@ -70,11 +70,17 @@ fn edge(solid: &Solid, name: &str) -> usize {
 }
 
 fn round(size: f64) -> BlendShape {
+    rounded_as(size, Section::Circular)
+}
+
+/// A round to the radius `size`, its section `section` (a conic's or a
+/// centred curve's `rho` a half).
+fn rounded_as(size: f64, section: Section) -> BlendShape {
     BlendShape::Fillet {
         by: By::Radius,
         size,
         until: None,
-        section: Section::Circular,
+        section,
         rho: 0.5,
         second: None,
     }
@@ -228,12 +234,12 @@ fn a_corner_of_the_opening_is_rounded_set_back_with_its_rims() {
     assert!(taken > 0.0 && taken < most, "{taken} {most}");
 }
 
-#[test]
-fn all_the_edges_of_the_opening_are_rounded_at_once() {
-    // Its eight rims and the four edges up its corners: at each of the
-    // eight corners two rims and an edge up it meet, and a seam between
-    // patches goes off; each is closed by a patch over the rounds' ends,
-    // set back from it.
+/// All twelve edges of the opening rounded to 0.47 with the section
+/// `section`: its eight rims and the four edges up its corners. What
+/// that takes off; the eight corners where two rims and an edge up it
+/// meet (a seam between patches going off) are each closed by a patch
+/// over the rounds' ends, set back from it.
+fn all_the_edges_of_the_opening(section: Section) -> f64 {
     let hollow = opened();
     let mut names = Vec::new();
     for e in ["e21", "e36", "e37", "e38"] {
@@ -246,18 +252,46 @@ fn all_the_edges_of_the_opening_are_rounded_at_once() {
         names.push(format!("thick/up/{v}"));
     }
     let edges: Vec<usize> = names.iter().map(|name| edge(&hollow, name)).collect();
-    let made = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
-        .unwrap_or_else(|e| panic!("{e:#}"));
+    let made =
+        workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &rounded_as(0.47, section), true)
+            .unwrap_or_else(|e| panic!("{section:?}: {e:#}"));
     let corners = made
         .faces
         .iter()
         .filter(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/corner")))
         .count();
-    assert_eq!(corners, 8);
+    assert_eq!(corners, 8, "{section:?}");
     let taken =
         workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
     let most = straightly(&hollow, &edges[..8]);
-    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+    assert!(taken > 0.0 && taken < most, "{section:?}: {taken} {most}");
+    taken
+}
+
+#[test]
+fn all_the_edges_of_the_opening_are_rounded_at_once() {
+    all_the_edges_of_the_opening(Section::Circular);
+}
+
+#[test]
+fn all_the_edges_of_the_opening_are_rounded_at_once_as_conics() {
+    // A conic of rho a half (a parabola) is fuller than the circle:
+    // it takes off less.
+    let circular = all_the_edges_of_the_opening(Section::Circular);
+    let conic = all_the_edges_of_the_opening(Section::Conic);
+    assert!(conic < circular, "{conic} {circular}");
+}
+
+#[test]
+fn all_the_edges_of_the_opening_are_rounded_at_once_with_continuous_curvature() {
+    // A round of continuous curvature takes off what the circle would.
+    let circular = all_the_edges_of_the_opening(Section::Circular);
+    let curvature = all_the_edges_of_the_opening(Section::Curvature);
+    assert!(
+        (curvature - circular).abs() < 0.05 * circular,
+        "{curvature} {circular}"
+    );
+    all_the_edges_of_the_opening(Section::Centred);
 }
 
 #[test]
