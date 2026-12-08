@@ -3086,6 +3086,812 @@ fn mitre_step(
 /// last before it gave up.
 type Why = std::cell::RefCell<Option<String>>;
 
+/// Where each of the rounds `ks` of `found` that end together at
+/// vertex `v` of `solid` (and seams between patches that go off from
+/// it) ends, set back from the corner: by the round (as it is
+/// numbered in `found`), where along its edge, and how far from the
+/// corner that is. Of two rounds beside one face, whose rails there
+/// would cross near the corner, the one whose edge that crossing takes
+/// the less of ends half as far again past it, the other as far as it;
+/// each at least half its radius back, and no more than nearly half its
+/// edge. `None` where that cannot be: rounds not two to a face around
+/// the corner, or an edge too short.
+fn corner_setback(
+    solid: &Solid,
+    v: usize,
+    found: &[(usize, Rolled)],
+    ks: &[usize],
+) -> Option<Vec<(usize, f64, f64)>> {
+    // Each round's end here: the way along its edge away from the
+    // corner, its rails and the faces they are on, and its radius.
+    type End = (usize, Point3, [Point3; 2], [usize; 2], f64);
+    let mut ends: Vec<End> = Vec::new();
+    for &k in ks {
+        let rolled = &found[k].1;
+        let end = usize::from(rolled.vertices[0] != v);
+        let t = if end == 0 {
+            rolled.range.0
+        } else {
+            rolled.range.1
+        };
+        let station = rolled.station(t, None).ok()?;
+        station.centre?;
+        ends.push((
+            end,
+            rolled.away(end),
+            station.rails,
+            station.faces(rolled),
+            station.radius,
+        ));
+    }
+    let mut need = vec![0.0f64; ks.len()];
+    // (And how far along its edge each comes to a crossing at all.)
+    let mut reach = vec![0.0f64; ks.len()];
+    let mut pairs = 0;
+    for i in 0..ks.len() {
+        for j in i + 1..ks.len() {
+            for a in 0..2 {
+                for b in 0..2 {
+                    let (f, g) = (ends[i].3[a], ends[j].3[b]);
+                    if f != g && !patched_round(solid, v, f, g) {
+                        continue;
+                    }
+                    pairs += 1;
+                    // Where the two rails, run on straight from the
+                    // corner, come nearest: so far along each.
+                    let (p, u) = (ends[i].2[a], ends[i].1);
+                    let (q, w) = (ends[j].2[b], ends[j].1);
+                    let d = q - p;
+                    let (uu, uw, ww) = (u.dot(u), u.dot(w), w.dot(w));
+                    let det = uw * uw - uu * ww;
+                    if det.abs() <= 1e-12 {
+                        continue;
+                    }
+                    let (du, dw) = (d.dot(u), d.dot(w));
+                    let along_i = (-du * ww + uw * dw) / det;
+                    let along_j = (uu * dw - uw * du) / det;
+                    if along_i <= 0.0 || along_j <= 0.0 {
+                        continue;
+                    }
+                    // (By how much of its edge it takes.)
+                    let (li, lj) = (found[ks[i]].1.length, found[ks[j]].1.length);
+                    let (ri, rj) = (along_i / li, along_j / lj);
+                    if ri <= rj * (1.0 + 1e-3) {
+                        need[i] = need[i].max(along_i);
+                    }
+                    if rj <= ri * (1.0 + 1e-3) {
+                        need[j] = need[j].max(along_j);
+                    }
+                    reach[i] = reach[i].max(along_i);
+                    reach[j] = reach[j].max(along_j);
+                }
+            }
+        }
+    }
+    if pairs != ks.len() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for (n, &k) in ks.iter().enumerate() {
+        let rolled = &found[k].1;
+        let most = rolled.length * 0.45;
+        if need[n] * 1.05 > most {
+            return None;
+        }
+        let far = if need[n] > 0.0 {
+            need[n] * 1.5
+        } else {
+            reach[n]
+        };
+        let far = far.max(ends[n].4 * 0.5).min(most);
+        out.push((k, rolled.inset(ends[n].0, far), far));
+    }
+    Some(out)
+}
+
+/// The seams between patches that go off from vertex `v` of `work`
+/// across which the face `f` runs on into `g`, one after the other:
+/// each, and the face beyond it. `None` where there are no such.
+fn seam_path(work: &Solid, v: usize, f: usize, g: usize) -> Option<Vec<(usize, usize)>> {
+    // (Each face reached, and the seam and face it was reached from.)
+    let mut reached: Vec<(usize, Option<(usize, usize)>)> = vec![(f, None)];
+    let mut i = 0;
+    while i < reached.len() {
+        let at = reached[i].0;
+        if at == g {
+            let mut path = Vec::new();
+            let mut k = i;
+            while let Some((seam, before)) = reached[k].1 {
+                path.push((seam, reached[k].0));
+                k = reached.iter().position(|r| r.0 == before)?;
+            }
+            path.reverse();
+            return Some(path);
+        }
+        i += 1;
+        for (e, edge) in work.edges.iter().enumerate() {
+            if !edge.smooth || !edge.ends.contains(&v) {
+                continue;
+            }
+            let faces = beside(work, e);
+            if faces.len() == 2 && faces.contains(&at) {
+                let next = if faces[0] == at { faces[1] } else { faces[0] };
+                if !reached.iter().any(|r| r.0 == next) {
+                    reached.push((next, Some((e, at))));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The (u, v) of the point of the surface of `face` of `work` nearest
+/// `p`, looked for from the nearest of its border's ends.
+fn uv_in(work: &Solid, face: usize, p: Point3) -> Point2 {
+    let it = &work.faces[face];
+    let start = it
+        .loops
+        .iter()
+        .flatten()
+        .map(|step| step.pcurve.point_at(work.span(step).0))
+        .min_by(|a, b| {
+            let d = |uv: &Point2| it.surface.point_at(uv.x, uv.y).distance(p);
+            d(a).total_cmp(&d(b))
+        })
+        .unwrap_or(Point2::ZERO);
+    workpiece_boolean::geometry::foot(&it.surface, p, start).0
+}
+
+/// A curve to lay into a face between two of its vertices, when all
+/// else is laid: the face, the edge, its ends, and its line in the face
+/// (or none: a line in a flat face).
+type Gap = (usize, usize, [usize; 2], Option<Arc<Curve2>>);
+
+/// A corner's patch where the rounds end set back from it: the patch,
+/// the edges it has with the corner's faces (each to be laid into its
+/// face between the two rails it joins), the edges that are gone (the
+/// pieces of seams between the corner and the patch), and the faces
+/// it changed.
+struct SetBack {
+    patch: Patch,
+    gaps: Vec<Gap>,
+    dead: Vec<usize>,
+    touched: Vec<usize>,
+}
+
+/// Lays the patch that closes the corner at vertex `v` of `work`, where
+/// the rounds of `found` end set back from it (`ends`: each, as it is
+/// numbered in `found`, and where along its edge): their end sections,
+/// and between each two of them beside one face a curve in that face
+/// from the one's rail to the other's — across a seam between patches
+/// that goes off from the corner, a curve in each, the seam parted
+/// where they meet and its piece towards the corner gone. The patch is
+/// filled over all of them, leaving each as the round or the face
+/// beside it does.
+fn setback_at(
+    work: &mut Solid,
+    id: &str,
+    v: usize,
+    found: &[(usize, Rolled)],
+    ends: &[(usize, f64)],
+    tol: f64,
+) -> Option<SetBack> {
+    let mut feet: Vec<(Point3, usize)> = Vec::new();
+    let mut sides: Vec<(usize, [usize; 2])> = Vec::new();
+    // Each foot: the round (as numbered in `ends`), its vertex, and the
+    // face it is on.
+    let mut at: Vec<(usize, usize, usize)> = Vec::new();
+    // Each end section, its ball's centre, and the way to the corner.
+    let mut arcs: Vec<(usize, Point3, Point3)> = Vec::new();
+    // (And the way along each round's edge, away from the corner.)
+    let mut ways: Vec<Point3> = Vec::new();
+    for (n, &(k, t)) in ends.iter().enumerate() {
+        let rolled = &found[k].1;
+        let station = rolled.station(t, None).ok()?;
+        let centre = station.centre?;
+        let side = round_side(work, &mut feet, rolled, t, tol)?;
+        let faces = station.faces(rolled);
+        for (&foot, &face) in side.1.iter().zip(&faces) {
+            at.push((n, foot, face));
+        }
+        let end = usize::from(rolled.vertices[0] != v);
+        ways.push(rolled.away(end));
+        arcs.push((side.0, centre, -rolled.away(end)));
+        sides.push(side);
+    }
+    if feet.len() != at.len() {
+        return None;
+    }
+    // Each foot with the foot of another round beside the same face, or
+    // a face one surface with it but for seams from the corner.
+    let mut partner: Vec<Option<usize>> = vec![None; at.len()];
+    for same in [true, false] {
+        for i in 0..at.len() {
+            if partner[i].is_some() {
+                continue;
+            }
+            let j = (0..at.len()).find(|&j| {
+                at[j].0 != at[i].0
+                    && partner[j].is_none()
+                    && if same {
+                        at[j].2 == at[i].2
+                    } else {
+                        patched_round(work, v, at[i].2, at[j].2)
+                    }
+            });
+            if let Some(j) = j {
+                partner[i] = Some(j);
+                partner[j] = Some(i);
+            }
+        }
+    }
+    if partner.iter().any(Option::is_none) {
+        return None;
+    }
+    let mut gaps = Vec::new();
+    let mut dead = Vec::new();
+    let mut touched = Vec::new();
+    // A curve in `face` from the vertex `a` to `b`: in its (u, v), from
+    // theirs straight, or bent towards the place `via`.
+    let gap = |work: &mut Solid,
+               face: usize,
+               a: usize,
+               b: usize,
+               via: Option<Point3>|
+     -> Option<(usize, Arc<Curve2>)> {
+        let (pa, pb) = (work.vertices[a].point, work.vertices[b].point);
+        let (ua, ub) = (uv_in(work, face, pa), uv_in(work, face, pb));
+        let line = match via {
+            Some(c) => Curve2::new(
+                2,
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                vec![ua, uv_in(work, face, c), ub],
+                None,
+            )
+            .ok()?,
+            None => Curve2::line(ua, ub).ok()?,
+        };
+        let surface = work.faces[face].surface.clone();
+        let mut section = |share: f64| -> anyhow::Result<Vec<crate::fit::H>> {
+            let uv = line.point_at(share);
+            let p = surface.point_at(uv.x, uv.y);
+            Ok(vec![[p.x, p.y, p.z, 1.0]])
+        };
+        let apart = |_: f64, truth: &[crate::fit::H], fitted: &[crate::fit::H]| {
+            crate::fit::point(&fitted[0]).distance(crate::fit::point(&truth[0]))
+        };
+        let how = crate::fit::How {
+            degree: 3,
+            range: (0.0, 1.0),
+            looked: &[0.21, 0.5, 0.79],
+            apart: &apart,
+            within: tol,
+            passes: 14,
+            most: 160,
+            kinks: false,
+            settles: false,
+        };
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let made = crate::fit::sections(&how, knots, &mut section).ok()?;
+        let points = made.control.iter().map(|c| crate::fit::point(&c[0]));
+        let curve = Curve3::new(3, made.knots.clone(), points.collect(), None).ok()?;
+        let strays = [0.0, 1.0]
+            .map(|s| {
+                let uv = line.point_at(s);
+                surface
+                    .point_at(uv.x, uv.y)
+                    .distance(if s == 0.0 { pa } else { pb })
+            })
+            .into_iter()
+            .fold(made.off, f64::max);
+        work.edges.push(Edge {
+            curve: Arc::new(curve),
+            range: (0.0, 1.0),
+            ends: [a, b],
+            tolerance: tol.max(strays * 2.0),
+            name: None,
+            also: Vec::new(),
+            smooth: false,
+        });
+        Some((work.edges.len() - 1, Arc::new(line)))
+    };
+    // (Each curve laid in a face: its edge, the face, its line in the
+    // face, and whether the face walks it as its curve runs.)
+    let mut lines: Vec<(usize, usize, Arc<Curve2>, bool)> = Vec::new();
+    // (And the two rounds, as numbered in `ends`, each curve is between.)
+    let mut between: Vec<(usize, [usize; 2])> = Vec::new();
+    // Whether the face `face` walks its border into the corner along
+    // the edge `edge`.
+    let arrives = |work: &Solid, face: usize, edge: usize| -> Option<bool> {
+        work.faces[face]
+            .loops
+            .iter()
+            .flatten()
+            .find_map(|step| match step.walk {
+                Walk::Edge { edge: e, .. } if e == edge => Some(work.ends(step).1 == v),
+                _ => None,
+            })
+    };
+    for i in 0..at.len() {
+        let j = partner[i]?;
+        if j < i {
+            continue;
+        }
+        let ((ni, a, f), (nj, b, g)) = (at[i], at[j]);
+        // (The faces walk the curves from the round whose edge they
+        // come into the corner along to the other's.)
+        let (ei, ej) = (found[ends[ni].0].0, found[ends[nj].0].0);
+        let forward = arrives(work, f, ei).or_else(|| arrives(work, g, ej).map(|x| !x))?;
+        let (pa, pb) = (work.vertices[a].point, work.vertices[b].point);
+        // (Where the two rails, run on towards the corner, cross behind
+        // both ends — a face that goes around the corner — the curve
+        // bends towards where they cross; else it goes straight across.)
+        let via = {
+            let (u, w) = (-ways[ni], -ways[nj]);
+            let d = pb - pa;
+            let (uu, uw, ww) = (u.dot(u), u.dot(w), w.dot(w));
+            let det = uw * uw - uu * ww;
+            let (du, dw) = (d.dot(u), d.dot(w));
+            let (s0, s1) = ((-du * ww + uw * dw) / det, (uu * dw - uw * du) / det);
+            let c = pa + u * s0;
+            (det.abs() > 1e-12
+                && s0 > 0.0
+                && s1 > 0.0
+                && c.distance(pb + w * s1) <= pa.distance(pb))
+            .then_some(c)
+        };
+        // (The curve from `from` to `to` of the way along: its middle
+        // control place, where it is bent.)
+        let piece = |from: f64, to: f64| {
+            via.map(|c| {
+                let (x, y) = (1.0 - from, 1.0 - to);
+                pa * (x * y) + c * (x * to + from * y) + pb * (from * to)
+            })
+        };
+        let path = |share: f64| match via {
+            Some(c) => {
+                let x = 1.0 - share;
+                pa * (x * x) + c * (2.0 * x * share) + pb * (share * share)
+            }
+            None => pa + (pb - pa) * share,
+        };
+        if f == g {
+            let (e, line) = gap(work, f, a, b, via)?;
+            gaps.push((f, e, [a, b], Some(line.clone())));
+            lines.push((e, f, line, forward));
+            between.push((e, [ni, nj]));
+            continue;
+        }
+        // The seams between the two faces that go off from the corner,
+        // from the one's to the other's, and where on each the curve
+        // crosses it: parted there, its piece towards the corner gone.
+        let mut crossings: Vec<(f64, usize, usize)> = Vec::new();
+        for (seam, next) in seam_path(work, v, f, g)? {
+            let it = work.edges[seam].clone();
+            // (How near the seam at `t` comes to the curve, and where
+            // along that it is.)
+            let nearest = |t: f64| {
+                let p = it.point(t);
+                let mut best = (0.0, f64::INFINITY);
+                for m in 0..=64 {
+                    let share = f64::from(m) / 64.0;
+                    let d = p.distance(path(share));
+                    if d < best.1 {
+                        best = (share, d);
+                    }
+                }
+                let (mut x0, mut x1) = (
+                    (best.0 - 1.0 / 64.0).max(0.0),
+                    (best.0 + 1.0 / 64.0).min(1.0),
+                );
+                for _ in 0..40 {
+                    let (m0, m1) = (x0 + (x1 - x0) / 3.0, x1 - (x1 - x0) / 3.0);
+                    if p.distance(path(m0)) < p.distance(path(m1)) {
+                        x1 = m1;
+                    } else {
+                        x0 = m0;
+                    }
+                }
+                let share = (x0 + x1) / 2.0;
+                (share, p.distance(path(share)))
+            };
+            const N: usize = 256;
+            let (lo, hi) = it.range;
+            let mut best = (lo, f64::INFINITY);
+            for m in 0..=N {
+                let t = lo + (hi - lo) * m as f64 / N as f64;
+                let off = nearest(t).1;
+                if off < best.1 {
+                    best = (t, off);
+                }
+            }
+            let step = (hi - lo) / N as f64;
+            let (mut x0, mut x1) = ((best.0 - step).max(lo), (best.0 + step).min(hi));
+            for _ in 0..60 {
+                let (m0, m1) = (x0 + (x1 - x0) / 3.0, x1 - (x1 - x0) / 3.0);
+                if nearest(m0).1 < nearest(m1).1 {
+                    x1 = m1;
+                } else {
+                    x0 = m0;
+                }
+            }
+            let t = (x0 + x1) / 2.0;
+            let slack = (hi - lo) * 1e-6;
+            if t <= lo + slack || t >= hi - slack {
+                return None;
+            }
+            let share = nearest(t).0;
+            work.vertices.push(Vertex {
+                point: it.point(t),
+                tolerance: it.tolerance.max(tol * 4.0),
+                name: None,
+            });
+            let x = work.vertices.len() - 1;
+            let made = part(work, seam, t, x);
+            let towards = if work.edges[seam].ends[0] == v {
+                seam
+            } else {
+                made
+            };
+            for face in beside(work, towards) {
+                for lp in &mut work.faces[face].loops {
+                    lp.retain(
+                        |step| !matches!(step.walk, Walk::Edge { edge, .. } if edge == towards),
+                    );
+                }
+                touched.push(face);
+            }
+            dead.push(towards);
+            crossings.push((share, x, next));
+        }
+        // (In the order the curve crosses them.)
+        if crossings.windows(2).any(|w| w[1].0 <= w[0].0) {
+            return None;
+        }
+        let (mut from, mut x, mut face) = (0.0, a, f);
+        crossings.push((1.0, b, g));
+        for (to, y, next) in crossings {
+            let (e, line) = gap(work, face, x, y, piece(from, to))?;
+            gaps.push((face, e, [x, y], Some(line.clone())));
+            lines.push((e, face, line, forward));
+            between.push((e, [ni, nj]));
+            (from, x, face) = (to, y, next);
+        }
+    }
+    // How the patch leaves each side: as the round there goes on
+    // towards the corner, or the face there.
+    type Leaving = Box<dyn Fn(f64) -> crate::fill::Across>;
+    let mut leaving: Vec<(usize, Leaving)> = Vec::new();
+    for &(e, centre, towards) in &arcs {
+        let curve = work.edges[e].curve.clone();
+        leaving.push((
+            e,
+            Box::new(move |u: f64| {
+                let (p, d) = curve.derivative_at(u);
+                let normal = (p - centre).normalize_or_zero();
+                let mut away = normal.cross(d).normalize_or_zero();
+                if away.dot(towards) < 0.0 {
+                    away = -away;
+                }
+                crate::fill::Across {
+                    away,
+                    normal,
+                    bend: 0.0,
+                }
+            }),
+        ));
+    }
+    for (e, face, line, forward) in &lines {
+        let curve = work.edges[*e].curve.clone();
+        let surface = work.faces[*face].surface.clone();
+        let line = line.clone();
+        // (The face is on the left of the way it walks the curve, its
+        // surface's normal up: the patch on the right.)
+        let sign = if *forward { 1.0 } else { -1.0 };
+        leaving.push((
+            *e,
+            Box::new(move |s: f64| {
+                let uv = line.point_at(s);
+                let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
+                let normal = du.cross(dv).normalize_or_zero();
+                let d = curve.derivative_at(s).1;
+                let away = d.cross(normal).normalize_or_zero() * sign;
+                crate::fill::Across {
+                    away,
+                    normal,
+                    bend: 0.0,
+                }
+            }),
+        ));
+    }
+    // The patch is filled over four sides: the curves between the two
+    // rounds of a kind (or, of three alike, the longest way between
+    // two), the end of each of those two, and the rest — the curves on
+    // to the third round from each, and its end — as one side. Each
+    // side of more than one curve is fitted as one; the patch's edges
+    // are the curves themselves.
+    // (Each curve with its ends, in turn around the hole.)
+    let ends_of = |e: usize| work.edges[e].ends;
+    let mut ring: Vec<(usize, bool)> = vec![(leaving[0].0, false)];
+    while ring.len() < leaving.len() {
+        let &(last, back) = ring.last()?;
+        let at = ends_of(last)[usize::from(!back)];
+        let next = leaving
+            .iter()
+            .map(|l| l.0)
+            .find(|&e| !ring.iter().any(|r| r.0 == e) && ends_of(e).contains(&at))?;
+        ring.push((next, ends_of(next)[0] != at));
+    }
+    let (first, back) = ring[0];
+    let (last, last_back) = *ring.last()?;
+    if ends_of(last)[usize::from(!last_back)] != ends_of(first)[usize::from(back)] {
+        return None;
+    }
+    let round_of = |e: usize| arcs.iter().position(|a| a.0 == e);
+    let pair_of = |e: usize| between.iter().find(|b| b.0 == e).map(|b| b.1);
+    // (Turned so that it starts with the first curve of the top.)
+    let convex = |n: usize| found[ends[n].0].1.convex;
+    let length = |e: usize| {
+        let it = &work.edges[e];
+        (0..16)
+            .map(|i| {
+                let t = |i: usize| it.range.0 + (it.range.1 - it.range.0) * i as f64 / 16.0;
+                it.point(t(i)).distance(it.point(t(i + 1)))
+            })
+            .sum::<f64>()
+    };
+    let chains: Vec<(usize, [usize; 2], f64)> = (0..ring.len())
+        .filter(|&i| {
+            let before = ring[(i + ring.len() - 1) % ring.len()].0;
+            pair_of(ring[i].0).is_some() && round_of(before).is_some()
+        })
+        .map(|i| {
+            let pair = pair_of(ring[i].0).expect("a curve between two");
+            let long: f64 = (0..ring.len())
+                .map(|k| ring[(i + k) % ring.len()].0)
+                .take_while(|&e| pair_of(e).is_some())
+                .map(length)
+                .sum();
+            (i, pair, long)
+        })
+        .collect();
+    let alike = |pair: [usize; 2]| {
+        convex(pair[0]) == convex(pair[1])
+            && (0..ends.len()).any(|n| !pair.contains(&n) && convex(n) != convex(pair[0]))
+    };
+    let top = chains
+        .iter()
+        .find(|c| alike(c.1))
+        .or_else(|| chains.iter().max_by(|a, b| a.2.total_cmp(&b.2)))?
+        .0;
+    let ring: Vec<(usize, bool)> = (0..ring.len())
+        .map(|k| ring[(top + k) % ring.len()])
+        .collect();
+    // The four sides: runs of the ring.
+    let tops = ring.iter().take_while(|r| pair_of(r.0).is_some()).count();
+    if tops == 0 || tops + 2 > ring.len() - 1 {
+        return None;
+    }
+    let runs: [Vec<(usize, bool)>; 4] = [
+        ring[..tops].to_vec(),
+        ring[tops..tops + 1].to_vec(),
+        ring[tops + 1..ring.len() - 1].to_vec(),
+        ring[ring.len() - 1..].to_vec(),
+    ];
+    if round_of(runs[1][0].0).is_none() || round_of(runs[3][0].0).is_none() {
+        return None;
+    }
+    let by = |e: usize| leaving.iter().find(|l| l.0 == e).map(|l| l.1.as_ref());
+    // Each side: its curve (each of more than one curve fitted through
+    // them, the k-th over k to k + 1 of its parameter), its range, and
+    // how the patch leaves it there.
+    let mut curves: Vec<(Arc<Curve3>, (f64, f64))> = Vec::new();
+    let mut across: Vec<Box<dyn Fn(f64) -> crate::fill::Across + '_>> = Vec::new();
+    // (Where each curve of a side of more than one is along it.)
+    let mut spans: Vec<Vec<f64>> = Vec::new();
+    for run in &runs {
+        if let [(e, false)] = run[..] {
+            curves.push((work.edges[e].curve.clone(), work.edges[e].range));
+            let by = by(e)?;
+            across.push(Box::new(by));
+            spans.push(Vec::new());
+            continue;
+        }
+        // (Each curve over as much of the side's parameter as it is
+        // long, so that the side goes on evenly from one to the next;
+        // and where along which curve the side's parameter `s` is.)
+        let mut breaks = vec![0.0];
+        for &(e, _) in run {
+            breaks.push(breaks.last()? + length(e));
+        }
+        let which = |s: f64| {
+            (0..run.len())
+                .find(|&k| s <= breaks[k + 1])
+                .unwrap_or(run.len() - 1)
+        };
+        let place = |s: f64| -> Option<(usize, f64)> {
+            let k = which(s);
+            let (e, back) = run[k];
+            let (a, b) = work.edges[e].range;
+            let f = ((s - breaks[k]) / (breaks[k + 1] - breaks[k])).clamp(0.0, 1.0);
+            Some((
+                e,
+                if back {
+                    b - (b - a) * f
+                } else {
+                    a + (b - a) * f
+                },
+            ))
+        };
+        let m = *breaks.last()?;
+        let mut section = |s: f64| -> anyhow::Result<Vec<crate::fit::H>> {
+            let (e, t) = anyhow::Context::context(place(s), "on the side")?;
+            let p = work.edges[e].point(t);
+            Ok(vec![[p.x, p.y, p.z, 1.0]])
+        };
+        let apart = |_: f64, truth: &[crate::fit::H], fitted: &[crate::fit::H]| {
+            crate::fit::point(&fitted[0]).distance(crate::fit::point(&truth[0]))
+        };
+        let how = crate::fit::How {
+            degree: 3,
+            range: (0.0, m),
+            looked: &[0.21, 0.5, 0.79],
+            apart: &apart,
+            within: tol,
+            passes: 14,
+            most: 400,
+            kinks: false,
+            settles: true,
+        };
+        let mut knots = vec![0.0; 4];
+        for &at in &breaks[1..run.len()] {
+            knots.extend([at; 3]);
+        }
+        knots.extend([m; 4]);
+        let made = crate::fit::sections(&how, knots, &mut section).ok()?;
+        let points = made.control.iter().map(|c| crate::fit::point(&c[0]));
+        curves.push((
+            Arc::new(Curve3::new(3, made.knots.clone(), points.collect(), None).ok()?),
+            (0.0, m),
+        ));
+        type Piece<'a> = (usize, bool, &'a dyn Fn(f64) -> crate::fill::Across);
+        let pieces: Vec<Piece<'_>> = run
+            .iter()
+            .map(|&(e, back)| Some((e, back, by(e)?)))
+            .collect::<Option<_>>()?;
+        let ranges: Vec<(f64, f64)> = run.iter().map(|r| work.edges[r.0].range).collect();
+        let cuts = breaks.clone();
+        across.push(Box::new(move |s: f64| {
+            let k = (0..pieces.len())
+                .find(|&k| s <= cuts[k + 1])
+                .unwrap_or(pieces.len() - 1);
+            let (_, back, by) = pieces[k];
+            let (a, b) = ranges[k];
+            let f = ((s - cuts[k]) / (cuts[k + 1] - cuts[k])).clamp(0.0, 1.0);
+            by(if back {
+                b - (b - a) * f
+            } else {
+                a + (b - a) * f
+            })
+        }));
+        spans.push(breaks);
+    }
+    let around: Vec<crate::fill::Side<'_>> = (0..4)
+        .map(|k| crate::fill::Side {
+            curve: curves[k].0.clone(),
+            range: curves[k].1,
+            across: Some((across[k].as_ref(), false)),
+            name: None,
+        })
+        .collect();
+    let sheet = crate::fill::filled_over(&around, "corner").ok()?;
+    drop(around);
+    let filled = sheet.faces.first()?;
+    let mut border = Vec::new();
+    for step in filled.loops.first()? {
+        let Walk::Edge { edge, reversed } = step.walk else {
+            return None;
+        };
+        let theirs = &sheet.edges[edge];
+        let k = (0..4).find(|&k| Arc::ptr_eq(&curves[k].0, &theirs.curve))?;
+        // Each curve of the side, along its piece of the side's line.
+        let run = &runs[k];
+        let order: Vec<usize> = if reversed {
+            (0..run.len()).rev().collect()
+        } else {
+            (0..run.len()).collect()
+        };
+        for i in order {
+            let (e, back) = run[i];
+            let it = &work.edges[e];
+            let (a, b) = it.range;
+            let (s0, s1) = if run.len() == 1 && !back {
+                (a, b)
+            } else if back {
+                (spans[k][i + 1], spans[k][i])
+            } else {
+                (spans[k][i], spans[k][i + 1])
+            };
+            let pcurve = Curve2::new(
+                1,
+                vec![a, a, b, b],
+                vec![step.pcurve.point_at(s0), step.pcurve.point_at(s1)],
+                None,
+            )
+            .ok()?;
+            work.edges[e].tolerance = work.edges[e].tolerance.max(theirs.tolerance);
+            border.push(Use {
+                walk: Walk::Edge {
+                    edge: e,
+                    reversed: reversed != back,
+                },
+                pcurve: Arc::new(pcurve),
+            });
+        }
+    }
+    // (Going around with its surface's normal up.)
+    let mut ring = Vec::new();
+    for step in &border {
+        let Walk::Edge { edge, reversed } = step.walk else {
+            return None;
+        };
+        let (a, b) = work.edges[edge].range;
+        for k in 0..16 {
+            let f = f64::from(k) / 16.0;
+            let f = if reversed { 1.0 - f } else { f };
+            ring.push(step.pcurve.point_at(a + (b - a) * f));
+        }
+    }
+    let area: f64 = (0..ring.len())
+        .map(|i| ring[i].perp_dot(ring[(i + 1) % ring.len()]))
+        .sum();
+    if area < 0.0 {
+        border.reverse();
+        for step in &mut border {
+            if let Walk::Edge { reversed, .. } = &mut step.walk {
+                *reversed = !*reversed;
+            }
+        }
+    }
+    // Its outside the way the faces' it leaves are: at each of its
+    // sides, where it leaves the face there as that does.
+    let mut facing = 0.0;
+    for (e, face, _, _) in &lines {
+        let t = work.edges[*e].middle();
+        let p = work.edges[*e].point(t);
+        let step = border
+            .iter()
+            .find(|step| matches!(step.walk, Walk::Edge { edge, .. } if edge == *e))?;
+        let mine = filled.surface.normal_at(step.pcurve.point_at(t));
+        let like = &work.faces[*face];
+        let theirs = like.surface.normal_at(uv_in(work, *face, p));
+        let theirs = if like.outward { theirs } else { -theirs };
+        facing += mine.dot(theirs).signum();
+    }
+    if facing == 0.0 || !facing.is_finite() {
+        return None;
+    }
+    work.faces.push(Face {
+        surface: filled.surface.clone(),
+        outward: facing > 0.0,
+        loops: vec![border],
+        tolerance: filled.tolerance.max(tol),
+        name: Some(format!("{id}/v{v}/corner")),
+        also: Vec::new(),
+        smooth: Vec::new(),
+    });
+    Some(SetBack {
+        patch: Patch {
+            radius: 0.0,
+            feet,
+            sides,
+        },
+        gaps,
+        dead,
+        touched,
+    })
+}
+
 /// Says `why` (into `said`) and makes nothing: where [`blended_as`]
 /// gives up for a reason the one who asked for the blend can act on.
 fn refused<T>(said: &Why, why: String) -> Option<T> {
@@ -3164,7 +3970,8 @@ pub(crate) fn blended(
                 .over_bent(solid, [shared_end(k, 0), shared_end(k, 1)])
         })
         .collect();
-    if bent.iter().any(Option::is_some) {
+    let any_bent = bent.iter().any(Option::is_some);
+    if any_bent {
         let bent: Vec<(usize, Rolled)> = found
             .iter()
             .zip(bent)
@@ -3189,6 +3996,114 @@ pub(crate) fn blended(
             ) {
                 return Ok(made);
             }
+        }
+    }
+    // (Or each corner where two of them end together as the two there
+    // are made alone: rolled on over seams that bend apart there or
+    // not, their edges run on straight past it or as they go on. One
+    // corner takes the one, another the other.)
+    let corners_of: Vec<usize> = {
+        let mut at: Vec<usize> = found
+            .iter()
+            .flat_map(|(_, rolled)| rolled.vertices)
+            .filter(|&v| {
+                found
+                    .iter()
+                    .filter(|(_, r)| r.vertices.contains(&v))
+                    .count()
+                    == 2
+            })
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at
+    };
+    // (Of those of `of`, each made at each corner as `how_at` says:
+    // rolled on over seams that bend apart there, its edge run on
+    // straight. None where they are to be rolled on so somewhere but
+    // none has such seams there.)
+    let varied =
+        |of: &[usize], how_at: &dyn Fn(usize) -> (bool, bool)| -> Option<Vec<(usize, Rolled)>> {
+            let (mut wants, mut bends) = (false, false);
+            let out = of
+                .iter()
+                .map(|&k| {
+                    let (e, rolled) = &found[k];
+                    let mut at = rolled.vertices.map(how_at);
+                    // (An end where no other ends is run on as the other
+                    // end is: straight or as it goes on.)
+                    for end in 0..2 {
+                        let v = rolled.vertices[end];
+                        if !found
+                            .iter()
+                            .enumerate()
+                            .any(|(n, (_, r))| n != k && r.vertices.contains(&v))
+                        {
+                            at[end] = (false, at[1 - end].1);
+                        }
+                    }
+                    wants |= at.iter().any(|h| h.0);
+                    let bent = rolled.over_bent(solid, at.map(|h| h.0));
+                    bends |= bent.is_some();
+                    let bent = bent.unwrap_or_else(|| rolled.clone());
+                    let straight = if at.iter().any(|h| h.1) {
+                        bent.edge_straight_at(at.map(|h| h.1))
+                    } else {
+                        None
+                    };
+                    (*e, straight.unwrap_or(bent))
+                })
+                .collect();
+            (!wants || bends).then_some(out)
+        };
+    if corners_of.len() > 1 && !found.iter().any(|(_, rolled)| rolled.closed) {
+        const WAYS: [(bool, bool); 4] =
+            [(false, false), (false, true), (true, false), (true, true)];
+        let mut ways: std::collections::BTreeMap<usize, (bool, bool)> = Default::default();
+        for &v in &corners_of {
+            let pair: Vec<usize> = (0..found.len())
+                .filter(|&k| found[k].1.vertices.contains(&v))
+                .collect();
+            let way = WAYS.into_iter().find(|&way| {
+                varied(&pair, &|_| way).is_some_and(|pair| {
+                    blended_as(
+                        solid,
+                        id,
+                        &pair,
+                        shape,
+                        how,
+                        (margin, size),
+                        true,
+                        &Why::default(),
+                    )
+                    .is_some()
+                })
+            });
+            match way {
+                Some(way) => {
+                    ways.insert(v, way);
+                }
+                None => break,
+            }
+        }
+        let alike = ways.values().all(|w| *w == ways[&corners_of[0]]);
+        if ways.len() == corners_of.len()
+            && !alike
+            && let Some(varied) = varied(&(0..found.len()).collect::<Vec<_>>(), &|u| {
+                ways.get(&u).copied().unwrap_or((false, false))
+            })
+            && let Some(made) = blended_as(
+                solid,
+                id,
+                &varied,
+                shape,
+                how,
+                (margin, size),
+                true,
+                &Why::default(),
+            )
+        {
+            return Ok(made);
         }
     }
     // (Or, where the ball cannot turn about the edge two rounds end at
@@ -3254,8 +4169,15 @@ fn blended_as(
                 return None;
             }
             // (Where more than two of them end together, every edge
-            // there is one of them: the corner is theirs alone.)
-            let all = solid.edges.iter().filter(|e| e.ends.contains(&v)).count();
+            // there is one of them: the corner is theirs alone — but
+            // for seams between patches that go off from it, which a
+            // setback corner closes over.)
+            let all = (0..solid.edges.len())
+                .filter(|&e| {
+                    let edge = &solid.edges[e];
+                    edge.ends.contains(&v) && (!edge.smooth || found.iter().any(|f| f.0 == e))
+                })
+                .count();
             if n >= 3 && n != all {
                 return None;
             }
@@ -3289,6 +4211,9 @@ fn blended_as(
     let mut ball_ends: std::collections::BTreeMap<(usize, usize), f64> =
         std::collections::BTreeMap::new();
     let mut ridges: std::collections::BTreeMap<usize, Ridge> = std::collections::BTreeMap::new();
+    // (Corners the rounds end set back from: where along its edge each
+    // ends.)
+    let mut setbacks: std::collections::BTreeMap<usize, Vec<(usize, f64)>> = Default::default();
     for (_, a) in found {
         for v in a.vertices {
             if kinds.contains_key(&v) {
@@ -3346,6 +4271,30 @@ fn blended_as(
                 continue;
             }
             if ending(v).len() < 3 {
+                continue;
+            }
+            // (Where seams between patches go off from the corner, the
+            // rounds end set back from it, a patch filled over between
+            // them.)
+            let seamed = solid
+                .edges
+                .iter()
+                .enumerate()
+                .any(|(e, edge)| edge.ends.contains(&v) && !blended.contains(&e));
+            if seamed {
+                if !corners {
+                    return None;
+                }
+                let Some(ends) = corner_setback(solid, v, found, &ending(v)) else {
+                    let at = place(solid.vertices[v].point);
+                    return refused(why, format!("the corner at {at} cannot be set back"));
+                };
+                let most = ends.iter().map(|e| e.2).fold(0.0, f64::max);
+                for &(k, t, _) in &ends {
+                    ball_ends.insert((v, k), t);
+                }
+                setbacks.insert(v, ends.iter().map(|e| (e.0, e.1)).collect());
+                kinds.insert(v, Corner::Patch(most));
                 continue;
             }
             let kind = match crate::blend::patched(solid, v, found, shape, size) {
@@ -3838,9 +4787,7 @@ fn blended_as(
     // end beside them.)
     let mut wide: Vec<usize> = Vec::new();
     // (Edges a face's border is to go along, between two of its
-    // vertices, when all else is laid: the face, the edge, its ends.)
-    // (… and its line in the face, where that is known.)
-    type Gap = (usize, usize, [usize; 2], Option<Arc<Curve2>>);
+    // vertices, when all else is laid.)
     let mut gaps: Vec<Gap> = Vec::new();
     let mut dead_edges = Vec::new();
     let mut dead_faces: Vec<usize> = Vec::new();
@@ -3884,6 +4831,12 @@ fn blended_as(
                             let (patch, more) = ridge_at(&mut work, id, v, found, ridge, tol)?;
                             gaps.extend(more.into_iter().map(|(f, e, ends)| (f, e, ends, None)));
                             patch
+                        } else if let Some(ends) = setbacks.get(&v) {
+                            let set = setback_at(&mut work, id, v, found, ends, tol)?;
+                            gaps.extend(set.gaps);
+                            dead_edges.extend(set.dead);
+                            touched.extend(set.touched);
+                            set.patch
                         } else if turn_corners.contains(&v) {
                             turn_at(solid, &mut work, id, v, found, (margin, size), tol)?
                         } else {
@@ -7064,6 +8017,10 @@ fn blended_as(
                 let Some((t, far)) = rolled.beside(p) else {
                     return false;
                 };
+                // (Past an end at a corner's patch, the patch has it.)
+                if (t < t0 && cornered[0]) || (t > t1 && cornered[1]) {
+                    return false;
+                }
                 if t < t0 || t > t1 {
                     return rolled.takes(j, p);
                 }

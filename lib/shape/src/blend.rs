@@ -3777,6 +3777,34 @@ mod tests {
     }
 
     #[test]
+    fn a_hole_s_corner_on_a_top_in_patches_is_rounded_set_back() -> anyhow::Result<()> {
+        // At the hole's corner where a seam between the top's patches
+        // goes off from it (across the corner), the two rims and the
+        // edge up the corner, rounded all at once: each round ends set
+        // back from the corner, and a patch is filled over between them.
+        let solid = patched_plate()?;
+        let before = sound(&solid);
+        let edges = edges_at(
+            &solid,
+            &[
+                Point3::new(5.0, 7.0, 2.0),
+                Point3::new(7.0, 5.0, 2.0),
+                Point3::new(7.0, 7.0, 1.0),
+            ],
+        );
+        let made = blend_solid(&solid, "round", &edges, &round(0.47), true)?;
+        assert!(
+            made.faces
+                .iter()
+                .any(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/corner")))
+        );
+        let change = before - sound(&made);
+        let along = 2.0 * squarely(0.47, 4.0) - squarely(0.47, 2.0);
+        assert!((change - along).abs() < 0.1 * along, "{change} {along}");
+        Ok(())
+    }
+
+    #[test]
     fn the_edges_up_a_hole_s_corners_are_rounded_at_once() -> anyhow::Result<()> {
         // Four rounds of inside edges, each ending over the patches
         // around its ends: what one of them adds to the faces does not

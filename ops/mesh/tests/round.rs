@@ -166,15 +166,21 @@ fn rounded_together(names: &[&str]) -> (f64, f64) {
         .unwrap_or_else(|e| panic!("{names:?}: {e:#}"));
     let taken =
         workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
-    let most: f64 = edges
+    (taken, straightly(&hollow, &edges))
+}
+
+/// How much a round to 0.47 of each of `edges` of `hollow` along a
+/// straight edge as long as its chord and the reach past both its ends
+/// would take, all told.
+fn straightly(hollow: &Solid, edges: &[usize]) -> f64 {
+    edges
         .iter()
         .map(|&e| {
             let rim = &hollow.edges[e];
             let chord = rim.point(rim.range.0).distance(rim.point(rim.range.1));
             (1.0 - std::f64::consts::FRAC_PI_4) * 0.47 * 0.47 * (chord + 2.0 * 0.47)
         })
-        .sum();
-    (taken, most)
+        .sum()
 }
 
 #[test]
@@ -194,5 +200,72 @@ fn two_rims_that_meet_at_a_sharp_corner_inside_the_opening_are_rounded_together(
     // The same on the inside of the shell, where the edge up the corner
     // leaves the two rims' meeting.
     let (taken, most) = rounded_together(&["thick/far/e21", "thick/far/e38"]);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+}
+
+#[test]
+fn a_corner_of_the_opening_is_rounded_set_back_with_its_rims() {
+    // The two rims inside the shell at one corner of the opening and
+    // the edge up the corner between them, at once: a seam between the
+    // shell's inner patches goes off from the corner, and the rounds
+    // end set back from it, a patch filled over between them.
+    let hollow = opened();
+    let names = ["thick/far/e21", "thick/far/e38", "thick/up/v15"];
+    let edges: Vec<usize> = names.iter().map(|name| edge(&hollow, name)).collect();
+    let made = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
+        .unwrap_or_else(|e| panic!("{e:#}"));
+    let corners = made
+        .faces
+        .iter()
+        .filter(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/corner")))
+        .count();
+    assert_eq!(corners, 1);
+    let taken =
+        workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
+    // (The two rims' rounds take off less than along straight edges as
+    // long; the round up the corner gives some of it back.)
+    let most = straightly(&hollow, &edges[..2]);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+}
+
+#[test]
+fn all_the_edges_of_the_opening_are_rounded_at_once() {
+    // Its eight rims and the four edges up its corners: at each of the
+    // eight corners two rims and an edge up it meet, and a seam between
+    // patches goes off; each is closed by a patch over the rounds' ends,
+    // set back from it.
+    let hollow = opened();
+    let mut names = Vec::new();
+    for e in ["e21", "e36", "e37", "e38"] {
+        names.push(format!("thick/far/{e}"));
+    }
+    for e in ["f1.2+f3.2", "f3.1+f3.2", "f3.2+f3.3", "f3.2+f5.2"] {
+        names.push(format!("subd1/edge[{e}]"));
+    }
+    for v in ["v14", "v15", "v21", "v23"] {
+        names.push(format!("thick/up/{v}"));
+    }
+    let edges: Vec<usize> = names.iter().map(|name| edge(&hollow, name)).collect();
+    let made = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
+        .unwrap_or_else(|e| panic!("{e:#}"));
+    let corners = made
+        .faces
+        .iter()
+        .filter(|f| f.name.as_deref().is_some_and(|n| n.ends_with("/corner")))
+        .count();
+    assert_eq!(corners, 8);
+    let taken =
+        workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
+    let most = straightly(&hollow, &edges[..8]);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+}
+
+#[test]
+fn three_rims_inside_the_opening_meet_at_two_corners_each_as_it_takes() {
+    // Of the rims inside the opening, one and the two it meets: at the
+    // one corner the two rounds come together with their edges run on
+    // straight past it, at the other rolled on over seams that bend
+    // apart there too. Each corner is made as its two would be alone.
+    let (taken, most) = rounded_together(&["thick/far/e21", "thick/far/e36", "thick/far/e38"]);
     assert!(taken > 0.0 && taken < most, "{taken} {most}");
 }

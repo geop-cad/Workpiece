@@ -1413,7 +1413,7 @@ fn turned_evenly(curve: &Curve3, t: f64, along: Point3) -> Point3 {
 /// piece is short and bent, as it itself goes on ([`run_on_curve`])
 /// soon curls back on itself; this does not. A weighted curve (an arc,
 /// which goes on around well enough) is run on as itself.
-fn run_on_curve_straight(curve: &Curve3, range: (f64, f64)) -> Curve3 {
+fn run_on_curve_straight(curve: &Curve3, range: (f64, f64), ends: [bool; 2]) -> Curve3 {
     let w = curve.weights();
     let p = curve.degree();
     if p == 0 || w.iter().any(|x| (x - w[0]).abs() > 1e-12 * w[0].abs()) {
@@ -1427,6 +1427,9 @@ fn run_on_curve_straight(curve: &Curve3, range: (f64, f64)) -> Curve3 {
     let clamped = |k: &[f64]| k[..=p].iter().all(|x| *x == k[0]);
     for low in [true, false] {
         if (low && range.0 > lo + slack) || (!low && range.1 < hi - slack) || long <= 0.0 {
+            continue;
+        }
+        if !ends[usize::from(!low)] {
             continue;
         }
         // (Done at the low end; the high end turned about.)
@@ -1799,11 +1802,24 @@ impl Rolled {
     /// and the ball rolled on along it with it, off the faces it is to
     /// stay against. None for a closed edge.
     pub fn edge_straight(&self) -> Option<Rolled> {
+        self.edge_straight_at([true; 2])
+    }
+
+    /// [`Rolled::edge_straight`] past the ends `ends` only; past the
+    /// others its edge is run on as it goes on.
+    pub fn edge_straight_at(&self, ends: [bool; 2]) -> Option<Rolled> {
         if self.closed {
             return None;
         }
         let mut out = self.clone();
-        out.onward = Arc::new(run_on_curve_straight(&self.curve, self.range));
+        let straight = run_on_curve_straight(&self.curve, self.range, ends);
+        // (The others run on as the edge goes on: what is not run on
+        // straight touches the range still.)
+        out.onward = Arc::new(if ends == [true; 2] {
+            straight
+        } else {
+            run_on_curve(&straight, self.range)
+        });
         out.seen.borrow_mut().clear();
         out.moved.borrow_mut().clear();
         Some(out)
@@ -4662,7 +4678,7 @@ mod tests {
             .to_vec();
         let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
         let arch = Curve3::new(3, knots, points, None).unwrap();
-        let on = run_on_curve_straight(&arch, (0.0, 1.0));
+        let on = run_on_curve_straight(&arch, (0.0, 1.0), [true; 2]);
         for t in [0.0, 0.3, 0.7, 1.0] {
             assert!(on.point_at(t).distance(arch.point_at(t)) < 1e-12, "{t}");
         }
