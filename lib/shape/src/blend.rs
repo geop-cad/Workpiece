@@ -1035,6 +1035,10 @@ pub(crate) fn turned(
 ///
 /// [`Edge::smooth`]: workpiece_boolean::model::Edge::smooth
 pub fn chain(solid: &Solid, edges: &[usize]) -> Vec<usize> {
+    // (Leaving as it arrived within what a fitted edge keeps of the way
+    // it is to go: a rail of a round that ends on the edge it runs on
+    // from turns that way within a few ten-thousandths of a radian.)
+    const TANGENT: f64 = 1e-6;
     // The faces along each edge: a seam has one, twice.
     let mut faces: Vec<Vec<usize>> = vec![Vec::new(); solid.edges.len()];
     for (f, face) in solid.faces.iter().enumerate() {
@@ -1075,7 +1079,7 @@ pub fn chain(solid: &Solid, edges: &[usize]) -> Vec<usize> {
                 }
                 for (far, &their) in candidate.ends.iter().enumerate() {
                     if their == vertex
-                        && arrives.dot(leaves(other, far)) > 1.0 - 1e-8
+                        && arrives.dot(leaves(other, far)) > 1.0 - TANGENT
                         && !all.contains(&other)
                     {
                         all.push(other);
@@ -1202,14 +1206,18 @@ fn staged(
         chain(&staged, &left)
             .into_iter()
             .filter(|&e| {
+                // (All along it, not where it only crosses one.)
                 let edge = &staged.edges[e];
-                let middle = edge.point(edge.middle());
+                let (a, b) = edge.range;
+                let places = [0.25, 0.5, 0.75].map(|s| edge.point(a + (b - a) * s));
                 left.contains(&e)
                     || !unpicked.iter().any(|was| {
-                        !workpiece_boolean::geometry::on_curve(
-                            &was.curve, was.range, middle, within,
-                        )
-                        .is_empty()
+                        places.iter().all(|p| {
+                            !workpiece_boolean::geometry::on_curve(
+                                &was.curve, was.range, *p, within,
+                            )
+                            .is_empty()
+                        })
                     })
             })
             .collect()

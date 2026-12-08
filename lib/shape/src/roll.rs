@@ -519,6 +519,22 @@ impl Side {
             });
             let (i, _) = near?;
             let last = self.along.len() - 1;
+            // (Off the face's own piece beside the middle of the edge,
+            // not its ends, is past its far side: going along a curved
+            // edge may seem to lead back onto it, but the ball has rolled
+            // off it, onto what is beyond.)
+            // (Not just past it, as where the ball is on the seam to the
+            // next patch: by a thousandth of the surface.)
+            if !self.owns(on) && i != 0 && i != last {
+                let inside = Point2::new(on.x.clamp(a0, a1), on.y.clamp(b0, b1));
+                let (p, q) = (
+                    self.surface.point_at(on.x, on.y),
+                    self.surface.point_at(inside.x, inside.y),
+                );
+                if p.distance(q) > size * 1e-3 {
+                    return None;
+                }
+            }
             let way = self.along[(i + 1).min(last)].1 - self.along[i.saturating_sub(1)].1;
             // Where the line through it along the edge is within the
             // face's own (u, v): between these two shares of `way`.
@@ -1419,6 +1435,41 @@ fn run_on_curve_straight(curve: &Curve3, range: (f64, f64)) -> Curve3 {
     Curve3::new(p, knots, points, None).unwrap_or_else(|_| run_on_curve(curve, range))
 }
 
+/// The (u, v) the face `f` of `solid` takes up of its surface: as far
+/// as its border goes each way, within the surface's own. A face may be
+/// a small piece of a surface that goes on past it — a blend's, made on
+/// past its ends and cut back.
+fn own_piece(solid: &Solid, f: usize) -> [(f64, f64); 2] {
+    let face = &solid.faces[f];
+    let (du, dv) = face.surface.domain();
+    let (mut lo, mut hi) = (
+        Point2::splat(f64::INFINITY),
+        Point2::splat(f64::NEG_INFINITY),
+    );
+    for step in face.loops.iter().flatten() {
+        let range = match step.walk {
+            Walk::Edge { edge, .. } => solid.edges[edge].range,
+            Walk::Pole { range, .. } => range,
+        };
+        for i in 0..=16 {
+            let uv = step
+                .pcurve
+                .point_at(range.0 + (range.1 - range.0) * f64::from(i) / 16.0);
+            lo = lo.min(uv);
+            hi = hi.max(uv);
+        }
+    }
+    // (A border that goes round a seam or a pole takes the surface's
+    // whole way across.)
+    if !(lo.x < hi.x && lo.y < hi.y) || face.loops.is_empty() {
+        return [du, dv];
+    }
+    [
+        (lo.x.max(du.0), hi.x.min(du.1)),
+        (lo.y.max(dv.0), hi.y.min(dv.1)),
+    ]
+}
+
 /// Of each of the faces `faces` of `solid` beside its edge `edge`, the
 /// faces it runs on into smoothly across another of its edges (tangent
 /// to it there), each as a [`Side`] of the blend along `curve` over
@@ -1440,55 +1491,93 @@ fn smoothly_on(
     };
     let mut sides: [Vec<Side>; 2] = [Vec::new(), Vec::new()];
     let mut found: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
+    // (How near the edge a face comes: its nearest to a few of the
+    // edge's places.)
+    let near_edge = |g: usize| {
+        let surface = &solid.faces[g].surface;
+        let ((u0, u1), (v0, v1)) = surface.domain();
+        let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        (0..=8)
+            .map(|i| {
+                let p = curve.point_at(range.0 + (range.1 - range.0) * f64::from(i) / 8.0);
+                let (uv, _) = workpiece_boolean::geometry::foot(surface, p, middle);
+                surface.point_at(uv.x, uv.y).distance(p)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
     for k in 0..2 {
-        let f = faces[k];
-        for step in solid.faces[f].loops.iter().flatten() {
-            let Walk::Edge { edge: e, .. } = step.walk else {
-                continue;
-            };
-            if e == edge {
-                continue;
-            }
-            let (t0, t1) = solid.edges[e].range;
-            let mid = (t0 + t1) / 2.0;
-            let other = solid.faces.iter().enumerate().find_map(|(g, face)| {
-                if g == f || faces.contains(&g) || found[k].contains(&g) {
-                    return None;
+        // From the face itself, and on from a face reached across a seam
+        // its faces run on smoothly across, while that is within reach
+        // of the edge: on a surface in patches, past a small face, the
+        // ball may touch a patch beyond the one beside it.
+        let mut queue = vec![faces[k]];
+        let mut next_in = 0;
+        while next_in < queue.len() {
+            let f = queue[next_in];
+            next_in += 1;
+            for step in solid.faces[f].loops.iter().flatten() {
+                let Walk::Edge { edge: e, .. } = step.walk else {
+                    continue;
+                };
+                if e == edge {
+                    continue;
                 }
-                face.loops.iter().flatten().find_map(|s| match s.walk {
-                    Walk::Edge { edge: x, .. } if x == e => Some((g, s.pcurve.point_at(mid))),
-                    _ => None,
-                })
-            });
-            let Some((g, at)) = other else {
-                continue;
-            };
-            let (n, m) = (normal(f, step.pcurve.point_at(mid)), normal(g, at));
-            if n.dot(m) <= 0.0 || n.cross(m).length() > 1e-6 {
-                continue;
+                let (t0, t1) = solid.edges[e].range;
+                let mid = (t0 + t1) / 2.0;
+                let other = solid.faces.iter().enumerate().find_map(|(g, face)| {
+                    if g == f || faces.contains(&g) || found[k].contains(&g) {
+                        return None;
+                    }
+                    face.loops.iter().flatten().find_map(|s| match s.walk {
+                        Walk::Edge { edge: x, .. } if x == e => Some((g, s.pcurve.point_at(mid))),
+                        _ => None,
+                    })
+                });
+                let Some((g, at)) = other else {
+                    continue;
+                };
+                let (n, m) = (normal(f, step.pcurve.point_at(mid)), normal(g, at));
+                // (Tangent there; or nearly, across a seam its faces run on
+                // smoothly across: patches of a subdivided surface, a face
+                // filled in between them.)
+                let seam = solid.edges[e].smooth && n.cross(m).length() <= 1e-3;
+                if n.dot(m) <= 0.0 || (n.cross(m).length() > 1e-6 && !seam) {
+                    continue;
+                }
+                let face = &solid.faces[g];
+                let mut near = at;
+                let along = (0..=SAMPLES)
+                    .map(|i| {
+                        let t = range.0 + (range.1 - range.0) * i as f64 / SAMPLES as f64;
+                        near = workpiece_boolean::geometry::foot(
+                            &face.surface,
+                            curve.point_at(t),
+                            near,
+                        )
+                        .0;
+                        (t, near)
+                    })
+                    .collect();
+                found[k].push(g);
+                sides[k].push(Side {
+                    wrap: wrap_of(&face.surface),
+                    // (A patch beyond the one beside the edge is touched
+                    // on itself, not run on: past it is the patch it runs
+                    // on into.)
+                    surface: if f == faces[k] {
+                        run_on(&face.surface, far)
+                    } else {
+                        Arc::new(face.surface.as_ref().clone())
+                    },
+                    along,
+                    outward: face.outward,
+                    reversed: false,
+                    own: Some(own_piece(solid, g)),
+                });
+                if solid.edges[e].smooth && queue.len() < 8 && near_edge(g) <= far {
+                    queue.push(g);
+                }
             }
-            let face = &solid.faces[g];
-            let mut near = at;
-            let along = (0..=SAMPLES)
-                .map(|i| {
-                    let t = range.0 + (range.1 - range.0) * i as f64 / SAMPLES as f64;
-                    near =
-                        workpiece_boolean::geometry::foot(&face.surface, curve.point_at(t), near).0;
-                    (t, near)
-                })
-                .collect();
-            found[k].push(g);
-            sides[k].push(Side {
-                wrap: wrap_of(&face.surface),
-                surface: run_on(&face.surface, far),
-                along,
-                outward: face.outward,
-                reversed: false,
-                own: {
-                    let (u, v) = face.surface.domain();
-                    Some([u, v])
-                },
-            });
         }
     }
     (sides, found)
@@ -1708,10 +1797,7 @@ impl Rolled {
                                 .collect(),
                             outward: face.outward,
                             reversed,
-                            own: {
-                                let (u, v) = face.surface.domain();
-                                Some([u, v])
-                            },
+                            own: Some(own_piece(solid, f)),
                         },
                     ));
                 }
