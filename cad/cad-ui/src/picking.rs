@@ -199,7 +199,15 @@ pub fn references(
     let Some(local) = place(ray, pose.inverse()) else {
         return Vec::new();
     };
-    collect(&mut hits, world, &local, visibility, cut, &mut Vec::new());
+    collect(
+        &mut hits,
+        world,
+        &local,
+        visibility,
+        cut,
+        &mut Vec::new(),
+        &mut HashMap::new(),
+    );
     if accepted.contains(&ReferenceKind::Profile) {
         profiles(&mut hits, world, &local, visibility);
     }
@@ -327,34 +335,202 @@ fn contains(ring: &[Point2], p: Point2) -> bool {
     inside
 }
 
+/// A box: its least and greatest corner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Bounds {
+    pub(crate) lo: Point3,
+    pub(crate) hi: Point3,
+}
+
+impl Bounds {
+    /// Around `points`; `None` of none.
+    fn of<'a>(points: impl IntoIterator<Item = &'a Point3>) -> Option<Self> {
+        points.into_iter().fold(None, |b: Option<Self>, &p| {
+            Some(b.map_or(Self { lo: p, hi: p }, |b| Self {
+                lo: b.lo.min(p),
+                hi: b.hi.max(p),
+            }))
+        })
+    }
+
+    fn join(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(Self {
+                lo: a.lo.min(b.lo),
+                hi: a.hi.max(b.hi),
+            }),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Around this box as `pose` places it.
+    fn placed(&self, pose: Pose) -> Self {
+        let (lo, hi) = (self.lo, self.hi);
+        let corners = (0..8).map(|k| {
+            pose.transform_point(Point3::new(
+                if k & 1 == 0 { lo.x } else { hi.x },
+                if k & 2 == 0 { lo.y } else { hi.y },
+                if k & 4 == 0 { lo.z } else { hi.z },
+            ))
+        });
+        let corners: Vec<Point3> = corners.collect();
+        Self::of(&corners).unwrap_or(*self)
+    }
+
+    /// Whether `ray` could hit anything in the box: whether it passes
+    /// through it grown by the pick radius (at the box's far corner,
+    /// where a cone is widest).
+    pub(crate) fn near(&self, ray: &Ray) -> bool {
+        let (s, d) = (ray.start(), ray.direction());
+        let far = (self.lo - s).abs().max((self.hi - s).abs()).length();
+        let r = ray.radius_at(far);
+        let (lo, hi) = (self.lo - Point3::splat(r), self.hi + Point3::splat(r));
+        let (mut t0, mut t1) = (0.0_f64, f64::INFINITY);
+        for k in 0..3 {
+            if d[k].abs() < 1e-300 {
+                if s[k] < lo[k] || s[k] > hi[k] {
+                    return false;
+                }
+                continue;
+            }
+            let (a, b) = ((lo[k] - s[k]) / d[k], (hi[k] - s[k]) / d[k]);
+            t0 = t0.max(a.min(b));
+            t1 = t1.min(a.max(b));
+            if t0 > t1 {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// How many triangles of a face a box is kept around: a ray tries the
+/// triangles of the boxes it passes through only.
+const CHUNK: usize = 32;
+
 /// What a ray is tried against of a world's topology: every edge as
-/// points along it, every face as triangles. Made once for a world as
-/// it was built (told apart by its [stamp](World::stamp)) and kept:
-/// pointing at a part does not sample its faces again with every move
-/// of the pointer.
+/// points along it, every face as triangles, each with a box around it
+/// (and a face's triangles in boxes of a few), and a box around them
+/// all. Made once for a world as it was built (told apart by its
+/// [stamp](World::stamp)) and kept: pointing at a part does not sample
+/// its faces again with every move of the pointer, and a ray tries only
+/// what it passes near.
 #[derive(Default)]
 pub(crate) struct Sampled {
     pub(crate) edges: HashMap<workpiece_core::world::topo::EdgeId, Vec<Point3>>,
     pub(crate) faces: HashMap<workpiece_core::world::topo::FaceId, Vec<[Point3; 3]>>,
+    edge_bounds: HashMap<workpiece_core::world::topo::EdgeId, Bounds>,
+    face_bounds: HashMap<workpiece_core::world::topo::FaceId, (Bounds, Vec<(Bounds, usize)>)>,
+    /// Around all the world's own topology (not what it places).
+    bounds: Option<Bounds>,
+    /// What of it shows with no body hidden (as a placed part's shows).
+    shown: std::sync::OnceLock<workpiece_core::world::visibility::Shown>,
+    /// How many triangles it holds, to keep no more than so many.
+    triangles: usize,
+}
+
+impl Sampled {
+    /// Where `ray` first meets the face `id`, if anywhere.
+    fn hit_face(
+        &self,
+        ray: &Ray,
+        id: workpiece_core::world::topo::FaceId,
+        cut: Option<&Cutting>,
+    ) -> Option<f64> {
+        let (whole, chunks) = self.face_bounds.get(&id)?;
+        if !whole.near(ray) {
+            return None;
+        }
+        let triangles = self.faces.get(&id)?;
+        chunks
+            .iter()
+            .filter(|(b, _)| b.near(ray))
+            .flat_map(|&(_, at)| &triangles[at..(at + CHUNK).min(triangles.len())])
+            .filter_map(|[a, b, c]| ray.hit_triangle(*a, *b, *c))
+            .filter(|&t| kept(ray, cut, t))
+            .min_by(f64::total_cmp)
+    }
+
+    /// Where `ray` comes nearest the edge `id`, if it passes within the
+    /// pick radius.
+    fn hit_edge(
+        &self,
+        ray: &Ray,
+        id: workpiece_core::world::topo::EdgeId,
+        cut: Option<&Cutting>,
+    ) -> Option<f64> {
+        if !self.edge_bounds.get(&id)?.near(ray) {
+            return None;
+        }
+        self.edges
+            .get(&id)?
+            .windows(2)
+            .filter_map(|p| ray.hit_segment(p[0], p[1]))
+            .filter(|&t| kept(ray, cut, t))
+            .min_by(f64::total_cmp)
+    }
+
+    /// The topology of `world` shown under `visibility`: kept, where no
+    /// body is hidden.
+    fn shown<'a>(
+        &'a self,
+        world: &World,
+        visibility: &Visibility,
+    ) -> std::borrow::Cow<'a, workpiece_core::world::visibility::Shown> {
+        if visibility.bodies.is_empty() {
+            std::borrow::Cow::Borrowed(
+                self.shown
+                    .get_or_init(|| shown_topology(&world.topo, visibility)),
+            )
+        } else {
+            std::borrow::Cow::Owned(shown_topology(&world.topo, visibility))
+        }
+    }
 }
 
 pub(crate) fn sampled(world: &World) -> std::sync::Arc<Sampled> {
     use std::sync::{Arc, Mutex};
-    static KEPT: Mutex<Vec<(u64, Arc<Sampled>)>> = Mutex::new(Vec::new());
+    // (Kept: as many worlds as an assembly of many parts has, up to
+    // some millions of triangles in all.)
+    const TRIANGLES: usize = 24_000_000;
+    // (By stamp: when each was used last, and it.)
+    type Kept = Option<HashMap<u64, (u64, Arc<Sampled>)>>;
+    static KEPT: Mutex<Kept> = Mutex::new(None);
+    static USE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let make = || {
         let topo = &world.topo;
         let mut out = Sampled::default();
         for (id, edge) in topo.edges().iter() {
             if let Some(curve) = topo.curve(edge.curve) {
-                out.edges.insert(id, curve.polyline(edge.t0, edge.t1));
+                let points = curve.polyline(edge.t0, edge.t1);
+                if let Some(b) = Bounds::of(&points) {
+                    out.edge_bounds.insert(id, b);
+                    out.bounds = Bounds::join(out.bounds, Some(b));
+                }
+                out.edges.insert(id, points);
             }
         }
         for id in topo.faces().ids() {
             if let Some(mesh) = tessellate::face(topo, id) {
-                out.faces
-                    .insert(id, mesh.triangles.iter().map(|t| t.0).collect());
+                let triangles: Vec<[Point3; 3]> = mesh.triangles.iter().map(|t| t.0).collect();
+                let chunks: Vec<(Bounds, usize)> = (0..triangles.len())
+                    .step_by(CHUNK)
+                    .filter_map(|at| {
+                        let end = (at + CHUNK).min(triangles.len());
+                        Bounds::of(triangles[at..end].iter().flatten()).map(|b| (b, at))
+                    })
+                    .collect();
+                let whole = chunks.iter().fold(None, |b, c| Bounds::join(b, Some(c.0)));
+                if let Some(whole) = whole {
+                    out.face_bounds.insert(id, (whole, chunks));
+                    out.bounds = Bounds::join(out.bounds, Some(whole));
+                }
+                out.triangles += triangles.len();
+                out.faces.insert(id, triangles);
             }
         }
+        let points: Vec<Point3> = topo.vertices().iter().map(|(_, v)| v.point).collect();
+        out.bounds = Bounds::join(out.bounds, Bounds::of(&points));
         Arc::new(out)
     };
     // A world that was not built by the engine has no stamp to know it
@@ -362,18 +538,51 @@ pub(crate) fn sampled(world: &World) -> std::sync::Arc<Sampled> {
     if world.stamp == 0 {
         return make();
     }
-    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(at) = kept.iter().position(|k| k.0 == world.stamp) {
-        let found = kept.remove(at);
-        kept.push(found.clone());
-        return found.1;
+    let now = USE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    {
+        let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(found) = kept.get_or_insert_with(HashMap::new).get_mut(&world.stamp) {
+            found.0 = now;
+            return found.1.clone();
+        }
     }
+    // (Made without holding the others up: another thread may be picking.)
     let made = make();
-    kept.push((world.stamp, made.clone()));
-    if kept.len() > 64 {
-        kept.remove(0);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let kept = kept.get_or_insert_with(HashMap::new);
+    kept.insert(world.stamp, (now, made.clone()));
+    let mut held: usize = kept.values().map(|k| k.1.triangles).sum();
+    while held > TRIANGLES && kept.len() > 1 {
+        // The one used longest ago goes.
+        let Some((&oldest, _)) = kept
+            .iter()
+            .filter(|(stamp, _)| **stamp != world.stamp)
+            .min_by_key(|(_, k)| k.0)
+        else {
+            break;
+        };
+        if let Some(gone) = kept.remove(&oldest) {
+            held -= gone.1.triangles;
+        }
     }
     made
+}
+
+/// A box around what `world` shows of its own and of what it places
+/// (each as its pose places it): what a ray must pass near to hit any
+/// of it. Each world once a pick (`known`, by where it is).
+fn extent(world: &World, known: &mut HashMap<*const World, Option<Bounds>>) -> Option<Bounds> {
+    let key = std::ptr::from_ref(world);
+    if let Some(found) = known.get(&key) {
+        return *found;
+    }
+    let mut out = sampled(world).bounds;
+    for inst in world.instances.values() {
+        let inner = extent(&inst.world, known).map(|b| b.placed(inst.pose));
+        out = Bounds::join(out, inner);
+    }
+    known.insert(key, out);
+    out
 }
 
 /// The shown, named bodies of `world` that `ray` hits, by their faces
@@ -398,10 +607,7 @@ fn bodies(
             .body_faces(body)
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|face| sampled.faces.get(&face))
-            .flatten()
-            .filter_map(|[a, b, c]| ray.hit_triangle(*a, *b, *c))
-            .filter(|&t| kept(ray, cut, t))
+            .filter_map(|face| sampled.hit_face(ray, face, cut))
             .min_by(f64::total_cmp);
         let candidate = || Candidate::Reference {
             instance: Vec::new(),
@@ -487,6 +693,7 @@ fn collect(
     visibility: &Visibility,
     cut: Option<&Cutting>,
     instance: &mut Vec<String>,
+    known: &mut HashMap<*const World, Option<Bounds>>,
 ) {
     let reference = |source: Source| {
         let instance = instance.clone();
@@ -541,8 +748,14 @@ fn collect(
     }
 
     let topo = &world.topo;
-    let shown = shown_topology(topo, visibility);
     let sampled = sampled(world);
+    // (Of a world the ray passes far from, nothing of its own.)
+    let near = sampled.bounds.is_some_and(|b| b.near(ray));
+    let shown = if near {
+        sampled.shown(world, visibility)
+    } else {
+        std::borrow::Cow::Owned(workpiece_core::world::visibility::Shown::default())
+    };
     let named = |id: workpiece_core::world::topo::EntityId| {
         topo.name_of(id)
             .map(|n| reference(Source::Topology(n.to_owned())))
@@ -554,31 +767,23 @@ fn collect(
         }
     }
     for &id in &shown.edges {
-        let (Some(candidate), Some(points)) = (named(id.into()), sampled.edges.get(&id)) else {
-            continue;
-        };
-        let t = points
-            .windows(2)
-            .filter_map(|p| ray.hit_segment(p[0], p[1]))
-            .filter(|&t| kept(ray, cut, t))
-            .min_by(f64::total_cmp);
-        hits.add(candidate, false, EDGE, t);
+        if let Some(t) = sampled.hit_edge(ray, id, cut)
+            && let Some(candidate) = named(id.into())
+        {
+            hits.add(candidate, false, EDGE, Some(t));
+        }
     }
     for &id in &shown.faces {
-        let (Some(candidate), Some(triangles)) = (named(id.into()), sampled.faces.get(&id)) else {
-            continue;
-        };
-        let t = triangles
-            .iter()
-            .filter_map(|[a, b, c]| ray.hit_triangle(*a, *b, *c))
-            .filter(|&t| kept(ray, cut, t))
-            .min_by(f64::total_cmp);
-        hits.add(candidate, false, FACE, t);
+        if let Some(t) = sampled.hit_face(ray, id, cut)
+            && let Some(candidate) = named(id.into())
+        {
+            hits.add(candidate, false, FACE, Some(t));
+        }
     }
     // Where the cut opens a solid body, its cut face: drawn, and in
     // front of what is behind it, though the world has no face there.
     // It is the body's.
-    if let Some(cut) = cut {
+    if let Some(cut) = cut.filter(|_| near) {
         for body in topo.bodies().ids() {
             let Some(name) = topo.name_of(body) else {
                 continue;
@@ -604,6 +809,10 @@ fn collect(
         let Some(inner) = place(ray, inst.pose.inverse()) else {
             continue;
         };
+        // (Of a placed part the ray passes far from, nothing.)
+        if !extent(&inst.world, known).is_some_and(|b| b.near(&inner)) {
+            continue;
+        }
         // Cut as it is drawn: in its own coordinates, unless the cut
         // leaves it whole (a screw, not sectioned).
         let cut = cut.and_then(|cut| {
@@ -625,6 +834,7 @@ fn collect(
             &Visibility::placed(&inst.world, &workpiece_core::world::Shades::new()),
             cut.as_ref(),
             instance,
+            known,
         );
         instance.pop();
     }
@@ -862,5 +1072,28 @@ mod tests {
         );
         assert!(hits.is_empty(), "{hits:?}");
         Ok(())
+    }
+
+    #[test]
+    fn a_ray_passes_near_a_box_within_its_pick_radius_only() {
+        use workpiece_core::Projection;
+        let b = Bounds {
+            lo: Point3::new(-1.0, -1.0, -1.0),
+            hi: Point3::new(1.0, 1.0, 1.0),
+        };
+        let ray = |x: f64, projection| {
+            Ray::new(Point3::new(x, 0.0, -10.0), Point3::Z, projection).expect("a ray")
+        };
+        let ortho = Projection::Orthographic { radius: 0.5 };
+        assert!(b.near(&ray(0.0, ortho)));
+        assert!(b.near(&ray(1.4, ortho)));
+        assert!(!b.near(&ray(1.6, ortho)));
+        // (A cone is widest at the far corner: 0.05 a unit, 11 away.)
+        let cone = Projection::Perspective { slope: 0.05 };
+        assert!(b.near(&ray(1.5, cone)));
+        assert!(!b.near(&ray(1.7, cone)));
+        // Behind where the ray starts, nothing.
+        let away = Ray::new(Point3::new(0.0, 0.0, 10.0), Point3::Z, ortho).expect("a ray");
+        assert!(!b.near(&away));
     }
 }

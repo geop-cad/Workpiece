@@ -449,6 +449,201 @@ pub fn keep(cache: &mut workpiece_core::Cache, world: &World, moved: &BTreeMap<S
 /// Solves the joints of `world` from where its instances are, pulling
 /// `drag` if there is one.
 pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
+    match rigid(world) {
+        Some(groups) => solve_rigid(world, drag, &groups),
+        None => solve_each(world, drag),
+    }
+}
+
+/// The parts that are fastened to each other where they are — a link
+/// with its screws, its pins and the drive unit bolted to it — by the
+/// part each moves with: one of them stands for all (a fixed one, if
+/// one is fixed). `None` where no two parts are so fastened.
+fn rigid(world: &World) -> Option<BTreeMap<String, String>> {
+    let names: Vec<&String> = world.instances.keys().collect();
+    let at: BTreeMap<&str, usize> = names
+        .iter()
+        .enumerate()
+        .map(|(k, n)| (n.as_str(), k))
+        .collect();
+    let mut parent: Vec<usize> = (0..names.len()).collect();
+    fn root(parent: &mut [usize], mut k: usize) -> usize {
+        while parent[k] != k {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        k
+    }
+    let scale = world.instances.values().fold(1.0_f64, |m, i| {
+        m.max(i.pose.translation().abs().max_element())
+    });
+    let mut joined = false;
+    for joint in &world.joints {
+        if joint.kind != JointKind::Fastened {
+            continue;
+        }
+        let (Some(a), Some(b)) = (joint.a.instance.as_deref(), joint.b.instance.as_deref()) else {
+            continue;
+        };
+        let (Some(&ka), Some(&kb)) = (at.get(a), at.get(b)) else {
+            continue;
+        };
+        // (Only where they hold already, to a micrometre at a metre: a
+        // part not yet where its mates put it is solved for.)
+        let fa = world.instances[a].pose * joint.a.frame;
+        let fb = world.instances[b].pose * joint.b.frame;
+        let apart = fa.translation().distance(fb.translation());
+        let turned = fa
+            .rotation()
+            .normalize()
+            .dot(fb.rotation().normalize())
+            .abs();
+        if apart > 1e-6 * scale || turned < 1.0 - 1e-12 {
+            continue;
+        }
+        let (ra, rb) = (root(&mut parent, ka), root(&mut parent, kb));
+        if ra != rb {
+            // (A fixed part stands for its group.)
+            let fixed = |k: usize| world.instances[names[k]].fixed;
+            if fixed(rb) && !fixed(ra) {
+                parent[ra] = rb;
+            } else {
+                parent[rb] = ra;
+            }
+            joined = true;
+        }
+    }
+    if !joined {
+        return None;
+    }
+    // (A part in a group with a fixed one stands for the group.)
+    let mut by: BTreeMap<String, String> = BTreeMap::new();
+    let mut fixed_of: BTreeMap<usize, usize> = BTreeMap::new();
+    for (k, name) in names.iter().enumerate() {
+        if world.instances[*name].fixed {
+            let r = root(&mut parent, k);
+            fixed_of.entry(r).or_insert(k);
+        }
+    }
+    for (k, name) in names.iter().enumerate() {
+        let r = root(&mut parent, k);
+        let stands = fixed_of.get(&r).copied().unwrap_or(r);
+        by.insert((*name).clone(), names[stands].clone());
+    }
+    Some(by)
+}
+
+/// [`solve_each`] of the assembly with each group of parts fastened to
+/// each other (`groups`, see [`rigid`]) as one part: far fewer numbers
+/// to solve for, where a large assembly's links each carry tens of screws.
+fn solve_rigid(world: &World, drag: Option<&Drag>, groups: &BTreeMap<String, String>) -> Solved {
+    fn stands<'a>(groups: &'a BTreeMap<String, String>, name: &'a str) -> &'a str {
+        groups.get(name).map_or(name, String::as_str)
+    }
+    let stands = |name: &'_ str| -> String { stands(groups, name).to_owned() };
+    let pose = |name: &str| world.instances[name].pose;
+    // A member's connector as one on the part that stands for it.
+    let carried = |c: &workpiece_core::world::Connector| match c.instance.as_deref() {
+        Some(name) if world.instances.contains_key(name) => {
+            let to = stands(name);
+            workpiece_core::world::Connector {
+                frame: pose(&to).inverse() * pose(name) * c.frame,
+                instance: Some(to),
+            }
+        }
+        _ => c.clone(),
+    };
+    let mut fewer = World {
+        instances: BTreeMap::new(),
+        joints: Vec::new(),
+        couplings: world.couplings.clone(),
+        ..World::new()
+    };
+    for (name, inst) in &world.instances {
+        if stands(name) == *name {
+            let mut inst = inst.clone();
+            // (A group with a fixed part is fixed.)
+            inst.fixed = groups
+                .iter()
+                .any(|(member, to)| to == name && world.instances[member].fixed);
+            fewer.instances.insert(name.clone(), inst);
+        }
+    }
+    for joint in &world.joints {
+        let (a, b) = (carried(&joint.a), carried(&joint.b));
+        // (Within a group, nothing to solve.)
+        if a.instance.is_some() && a.instance == b.instance {
+            continue;
+        }
+        fewer.joints.push(Joint {
+            a,
+            b,
+            ..joint.clone()
+        });
+    }
+    let drag = drag
+        .filter(|d| world.instances.contains_key(&d.instance))
+        .map(|d| {
+            let to = stands(&d.instance);
+            Drag {
+                local: (pose(&to).inverse() * pose(&d.instance)).transform_point(d.local),
+                instance: to,
+                target: d.target,
+            }
+        });
+    let mut solved = solve_each(&fewer, drag.as_ref());
+    // Each member where the part standing for it took it.
+    let mut poses = BTreeMap::new();
+    for (member, to) in groups {
+        if let Some(now) = solved.poses.get(to) {
+            let moved = *now * pose(to).inverse() * pose(member);
+            // (Kept a turn, not a turn and a stretch, move after move.)
+            let moved =
+                Pose::from_rotation_translation(moved.rotation().normalize(), moved.translation());
+            poses.insert(member.clone(), moved);
+        }
+    }
+    for (name, now) in std::mem::take(&mut solved.poses) {
+        poses.entry(name).or_insert(now);
+    }
+    // (And, as [`solve_each`] has it, every part that may move and that
+    // a joint holds, where it is if its group stays.)
+    for joint in &world.joints {
+        for name in [&joint.a.instance, &joint.b.instance].into_iter().flatten() {
+            if let Some(inst) = world.instances.get(name)
+                && !inst.fixed
+            {
+                poses.entry(name.clone()).or_insert(inst.pose);
+            }
+        }
+    }
+    solved.poses = poses;
+    solved
+}
+
+/// Solves the assembly with every part that may move as a body of its
+/// own (see [`solve`]).
+fn solve_each(world: &World, drag: Option<&Drag>) -> Solved {
+    let solved = solve_pulled(world, drag, 1e9);
+    if solved.converged || drag.is_none() {
+        return solved;
+    }
+    // Where the pointer cannot be followed as it is — a stretched arm
+    // pulled along itself, where its joints move it nowhere at first —
+    // pulled softer: as near as the joints let it, which a few moves on
+    // takes out of where it was stuck.
+    for weight in [1e4, 1e1] {
+        let softer = solve_pulled(world, drag, weight);
+        if softer.converged {
+            return softer;
+        }
+    }
+    solved
+}
+
+/// [`solve_each`], the point held pulled to the pointer by `weight`
+/// (against where the parts are, by one).
+fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
     // The bodies: the instances that may move and that something acts on.
     let mut index: BTreeMap<&str, usize> = BTreeMap::new();
     for joint in &world.joints {
@@ -807,7 +1002,7 @@ pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
             // far as the joints let it.
             for (k, v) in drag.target.to_array().into_iter().enumerate() {
                 pull.target[index.len() * 7 + k] = v;
-                pull.weight[index.len() * 7 + k] = 1e9;
+                pull.weight[index.len() * 7 + k] = weight;
             }
         }
         let report = workpiece_solver::solve(&system, &mut x, &pull, tolerance);
@@ -906,6 +1101,64 @@ mod tests {
 
     fn at(x: f64, y: f64, z: f64) -> Pose {
         Pose::from_translation(Point3::new(x, y, z))
+    }
+
+    #[test]
+    fn parts_fastened_where_they_are_move_as_one_with_what_they_are_on() {
+        // An arm hinged on a fixed base about z, with a screw fastened to
+        // it where it is (2 along it) and a second screw on the first:
+        // dragged round a tenth of a right angle, all three turn
+        // together, and the screws stay where they are on the arm.
+        let mut w = world(&[
+            ("base", at(0.0, 0.0, 0.0), true),
+            ("arm", at(0.0, 0.0, 0.0), false),
+            ("screw", at(2.0, 0.0, 0.0), false),
+            ("nut", at(2.0, 0.0, 1.0), false),
+        ]);
+        w.joints.push(joint(
+            JointKind::Revolute,
+            ("base", Pose::IDENTITY),
+            ("arm", Pose::IDENTITY),
+        ));
+        w.joints.push(joint(
+            JointKind::Fastened,
+            ("arm", at(2.0, 0.0, 0.0)),
+            ("screw", Pose::IDENTITY),
+        ));
+        w.joints.push(joint(
+            JointKind::Fastened,
+            ("screw", at(0.0, 0.0, 1.0)),
+            ("nut", Pose::IDENTITY),
+        ));
+        assert_eq!(
+            rigid(&w).map(|g| g.values().collect::<std::collections::BTreeSet<_>>().len()),
+            Some(2)
+        );
+        let turn = 9.0_f64.to_radians();
+        let there = Point3::new(2.0 * turn.cos(), 2.0 * turn.sin(), 0.0);
+        let drag = Drag {
+            instance: "screw".into(),
+            local: Point3::ZERO,
+            target: there,
+        };
+        let solved = solve(&w, Some(&drag));
+        assert!(solved.converged);
+        // (The pointer followed nearly: the screw's mate holds it on
+        // the arm, which turns on its hinge.)
+        let arm = solved.poses["arm"].transform_point(Point3::new(2.0, 0.0, 0.0));
+        assert!(arm.distance(there) < 0.01, "{arm:?}");
+        for (name, to) in [("screw", arm), ("nut", arm + Point3::Z)] {
+            let at = solved.poses[name].transform_point(Point3::ZERO);
+            assert!(at.abs_diff_eq(to, 1e-9), "{name}: {at:?}");
+        }
+        // A screw that is not where its mate puts it yet is no part of
+        // the arm: it is solved onto it.
+        w.instances.get_mut("screw").expect("the screw").pose = at(5.0, 5.0, 0.0);
+        let solved = solve(&w, None);
+        assert!(solved.converged);
+        let screw = solved.poses["screw"].transform_point(Point3::ZERO);
+        let on = solved.poses["arm"].transform_point(Point3::new(2.0, 0.0, 0.0));
+        assert!(screw.abs_diff_eq(on, 1e-6), "{screw:?}");
     }
 
     #[test]

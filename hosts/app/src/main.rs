@@ -724,6 +724,12 @@ impl eframe::App for App {
         #[cfg(target_arch = "wasm32")]
         self.web_frame(ui.ctx());
         let building = self.model.poll();
+        // What is under the pointer is found beside the interface: look
+        // again shortly for the answer.
+        if self.model.pointing() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(4));
+        }
         let mut stop = false;
         if building {
             ui.ctx()

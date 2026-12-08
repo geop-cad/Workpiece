@@ -42,6 +42,9 @@ pub type Key = u64;
 
 /// How many worlds are kept.
 const KEPT: usize = 512;
+/// How many whole parts' worlds are kept (besides [`KEPT`] of their
+/// steps').
+const WHOLES: usize = 2048;
 
 pub use workpiece_core::{Cancel, Cancelled};
 
@@ -72,8 +75,13 @@ const WAYS: usize = 8;
 
 struct Memo {
     kept: HashMap<Key, Built>,
-    /// The keys kept, oldest first.
+    /// The keys kept of the worlds after a part's steps, used longest
+    /// ago first.
     order: VecDeque<Key>,
+    /// The same of whole parts, kept apart: a large assembly's parts'
+    /// steps would otherwise push out the parts it places, and every
+    /// change of where they are built them all again.
+    wholes: VecDeque<Key>,
     /// The parts being built by some thread, by the key of their last
     /// step.
     running: HashSet<Key>,
@@ -122,6 +130,7 @@ impl Engine {
                 memo: Mutex::new(Memo {
                     kept: HashMap::new(),
                     order: VecDeque::new(),
+                    wholes: VecDeque::new(),
                     running: HashSet::new(),
                     effects: HashMap::new(),
                     effect_order: VecDeque::new(),
@@ -376,16 +385,48 @@ impl Run {
     }
 
     fn kept(&self, key: Key) -> Option<Built> {
-        lock(&self.inner.memo).kept.get(&key).cloned()
+        let mut memo = lock(&self.inner.memo);
+        let found = memo.kept.get(&key).cloned()?;
+        // (Used now: the last to go.)
+        let memo = &mut *memo;
+        for order in [&mut memo.order, &mut memo.wholes] {
+            if let Some(at) = order.iter().rposition(|k| *k == key) {
+                order.remove(at);
+                order.push_back(key);
+            }
+        }
+        Some(found)
     }
 
+    /// Keeps `built` by `key`, the world after some of a part's steps.
     fn keep(&self, key: Key, built: &Built) {
+        self.keep_as(key, built, false);
+    }
+
+    /// Keeps `built` by `key`, a whole part's world (see
+    /// [`Memo::wholes`]).
+    fn keep_whole(&self, key: Key, built: &Built) {
+        self.keep_as(key, built, true);
+    }
+
+    fn keep_as(&self, key: Key, built: &Built, whole: bool) {
         let mut memo = lock(&self.inner.memo);
-        if memo.kept.insert(key, built.clone()).is_none() {
-            memo.order.push_back(key);
+        let memo = &mut *memo;
+        let fresh = memo.kept.insert(key, built.clone()).is_none();
+        let (order, other, most) = if whole {
+            (&mut memo.wholes, &mut memo.order, WHOLES)
+        } else {
+            (&mut memo.order, &mut memo.wholes, KEPT)
+        };
+        if fresh {
+            order.push_back(key);
+        } else if whole && let Some(at) = other.iter().position(|k| *k == key) {
+            // (A step's world that is the whole part's too: kept as that.)
+            other.remove(at);
+            order.push_back(key);
         }
-        while memo.order.len() > KEPT {
-            if let Some(old) = memo.order.pop_front() {
+        while order.len() > most {
+            if let Some(old) = order.pop_front() {
                 memo.kept.remove(&old);
             }
         }
@@ -488,8 +529,8 @@ impl Run {
             cache,
             repaired: steps.repaired.clone(),
         };
-        self.keep(key, &built);
-        self.keep(settled_from(&built.cache), &built);
+        self.keep_whole(key, &built);
+        self.keep_whole(settled_from(&built.cache), &built);
         Ok(built)
     }
 
@@ -531,7 +572,7 @@ impl Run {
         // Built before, and kept on disk: as it was.
         let disk = lock(&self.inner.disk).clone();
         if let Some(built) = disk.as_ref().and_then(|(d, _)| crate::disk::read(d, last)) {
-            self.keep(last, &built);
+            self.keep_whole(last, &built);
             return Ok(built);
         }
         let started = std::time::Instant::now();
@@ -736,7 +777,7 @@ impl Run {
             repaired,
         };
         {
-            self.keep(last, &built);
+            self.keep_whole(last, &built);
             // The same steps, started from what they just worked out,
             // make the same world: the next build asks for that.
             let mut above = self.stack.clone();
@@ -745,7 +786,7 @@ impl Run {
                 self.step_keys(path, &part, &parameters, &built.cache, keep, &mut above)
                 && let Some((_, key)) = again.last()
             {
-                self.keep(*key, &built);
+                self.keep_whole(*key, &built);
                 keys.insert(0, *key);
             }
             // On disk too, where that is asked for: what took a while to

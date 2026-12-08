@@ -1165,6 +1165,22 @@ impl Operation for StandardPartArgs {
                 args.kind.seat(),
             )?),
         );
+        // Known by what it is (and the names its id gives its bodies),
+        // as a part an engine builds is by its stamp: what is drawn and
+        // picked of it is kept, not made again for every screw of an
+        // assembly with every frame.
+        {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (
+                "standard part",
+                id,
+                args.kind.designation(&args.size, args.length),
+                format!("{:?}", args.detail),
+            )
+                .hash(&mut h);
+            world.stamp = h.finish().max(1);
+        }
         let mut made = workpiece_core::Made::default();
         workpiece_ops_instances::placing::place(
             &mut made,

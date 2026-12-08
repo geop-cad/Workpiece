@@ -42,6 +42,131 @@ use focus::locate;
 use history::{EditKey, History};
 use viewport::PointerAt;
 
+/// What is under the pointer, found beside the interface: on a thread
+/// of its own, so that pointing at a large assembly never holds up a
+/// frame. Only the last pointer position asked about counts; an answer
+/// for an earlier one is dropped.
+#[derive(Debug, Clone, Default)]
+struct Hovering {
+    /// The thread, once one was asked.
+    worker: Option<std::sync::Arc<HoverWorker>>,
+    /// The number of the last question, and the pointer it was for.
+    asked: u64,
+    at: Option<PointerAt>,
+    /// The number of the question whose answer shows.
+    answered: u64,
+}
+
+/// What a hover worker is asked: the ray, in what world.
+struct HoverAsk {
+    world: std::sync::Arc<workpiece_core::World>,
+    pose: workpiece_core::Pose,
+    visibility: workpiece_core::world::Visibility,
+    cut: Option<workpiece_core::world::Cutting>,
+    ray: Ray,
+}
+
+/// What the drag worker is asked: where the assembly a part is dragged
+/// in leaves its parts, the part's point held at the pointer.
+struct DragAsk {
+    world: std::sync::Arc<World>,
+    drag: workpiece_ops_instances::assembly::Drag,
+}
+
+/// A thread that answers questions beside the interface, numbered: of
+/// those asked while it was busy, only the last (the others are
+/// overtaken). It ends with the worker.
+struct Beside<Q, A> {
+    ask: std::sync::Mutex<std::sync::mpsc::Sender<(u64, Q)>>,
+    answers: std::sync::Mutex<std::sync::mpsc::Receiver<(u64, A)>>,
+}
+
+impl<Q, A> std::fmt::Debug for Beside<Q, A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Beside")
+    }
+}
+
+impl<Q: Send + 'static, A: Send + 'static> Beside<Q, A> {
+    fn start(name: &str, answer: impl Fn(Q) -> A + Send + 'static) -> Option<Self> {
+        let (ask, questions) = std::sync::mpsc::channel::<(u64, Q)>();
+        let (tell, answers) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                while let Ok(mut question) = questions.recv() {
+                    while let Ok(later) = questions.try_recv() {
+                        question = later;
+                    }
+                    let (number, question) = question;
+                    if tell.send((number, answer(question))).is_err() {
+                        return;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            ask: std::sync::Mutex::new(ask),
+            answers: std::sync::Mutex::new(answers),
+        })
+    }
+
+    /// Asks question `number`: whether it could.
+    fn put(&self, number: u64, question: Q) -> bool {
+        self.ask
+            .lock()
+            .is_ok_and(|ask| ask.send((number, question)).is_ok())
+    }
+
+    /// The last answer there is, if any.
+    fn last(&self) -> Option<(u64, A)> {
+        let answers = self.answers.lock().ok()?;
+        let mut last = None;
+        while let Ok(answer) = answers.try_recv() {
+            last = Some(answer);
+        }
+        last
+    }
+
+    /// The answer to question `number`, waited for (as long as `within`).
+    fn wait(&self, number: u64, within: std::time::Duration) -> Option<A> {
+        let answers = self.answers.lock().ok()?;
+        let until = std::time::Instant::now() + within;
+        loop {
+            let left = until.checked_duration_since(std::time::Instant::now())?;
+            match answers.recv_timeout(left) {
+                Ok((n, answer)) if n == number => return Some(answer),
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+type HoverWorker = Beside<HoverAsk, Vec<Candidate>>;
+
+impl HoverWorker {
+    fn hover() -> Option<Self> {
+        Self::start("hover", |q: HoverAsk| {
+            picking::references(&q.world, q.pose, &q.visibility, q.cut.as_ref(), &q.ray, &[])
+        })
+    }
+}
+
+/// Parts dragged beside the interface: the solve of the assembly with
+/// each move of the pointer, on a thread of its own, so that a solve
+/// that takes long (the pointer far past where a large assembly reaches) holds
+/// up no frame.
+#[derive(Debug, Clone, Default)]
+struct Dragging {
+    worker: Option<std::sync::Arc<Beside<DragAsk, workpiece_ops_instances::assembly::Solved>>>,
+    /// The last question, and what it was of: the part moved, and the
+    /// world of the assembly it is in.
+    asked: u64,
+    of: Option<(viewport::Moving, std::sync::Arc<World>)>,
+    answered: u64,
+}
+
 /// A build running on the engine's threads.
 #[derive(Debug, Clone)]
 struct Pending {
@@ -166,6 +291,13 @@ pub struct Model {
     pub background: bool,
     /// The build running beside the interface.
     pending: Option<Pending>,
+    /// What is under the pointer, being found beside the interface.
+    hovering: Hovering,
+    /// Where parts dragged go, being found beside the interface.
+    dragging: Dragging,
+    /// Whether parts were moved by the pointer and shown where they went,
+    /// not built there yet (see [`Model::show_moved`]).
+    moved_unbuilt: bool,
     /// What is drawn of each world, kept while the world is the same.
     pub scenes: std::sync::Arc<workpiece_rasterize::Scenes>,
     /// The viewport.
@@ -1840,6 +1972,10 @@ impl Model {
     /// one is still running (so that whoever draws the model looks
     /// again).
     pub fn poll(&mut self) -> bool {
+        self.take_hovered();
+        if let Err(e) = self.take_dragged(false) {
+            self.notice = Some(format!("{e:#}"));
+        }
         let Some(pending) = &self.pending else {
             return false;
         };
@@ -2641,6 +2777,9 @@ impl Model {
     fn pointer(&mut self, pointer: Pointer) -> anyhow::Result<()> {
         match pointer {
             Pointer::Moved { position, size } => {
+                // (What was asked for where the pointer was is no answer
+                // now.)
+                self.forget_hover();
                 self.viewport.size = size;
                 let at = PointerAt { position, size };
                 let from = self.viewport.pointer.replace(at);
@@ -2671,14 +2810,17 @@ impl Model {
                 self.hover(at);
             }
             Pointer::Left => {
+                self.forget_hover();
                 self.viewport.pointer = None;
                 self.viewport.candidates.clear();
             }
             Pointer::Cycle => {
+                self.settle_hover();
                 let n = self.viewport.candidates.len().max(1);
                 self.viewport.candidate = (self.viewport.candidate + 1) % n;
             }
             Pointer::Click { add } => {
+                self.settle_hover();
                 // The pointer is at work in the scene, not the timeline.
                 self.step = None;
                 if let Some(at) = self.viewport.pointer
@@ -2695,6 +2837,7 @@ impl Model {
                 }
             }
             Pointer::Press => {
+                self.settle_hover();
                 if let (Some(name), Some(at), false) =
                     (self.canvas_name(), self.viewport.pointer, self.on_grip())
                 {
@@ -2779,6 +2922,12 @@ impl Model {
             }
             Pointer::DragEnd => {
                 self.viewport.snapped = None;
+                // Where the last move of the pointer took the parts it
+                // drags, then built there.
+                self.take_dragged(true)?;
+                if std::mem::take(&mut self.moved_unbuilt) {
+                    self.rebuild();
+                }
                 let was = std::mem::take(&mut self.viewport.gesture);
                 if let (Gesture::Handle { .. }, Some(at)) = (&was, self.viewport.pointer) {
                     // (Still part of the drag's change.)
@@ -2901,6 +3050,7 @@ impl Model {
                 let Some(pose) = solved.poses.get(name) else {
                     continue;
                 };
+
                 let off = |p: Point3| {
                     pose.transform_point(p)
                         .distance(placed.pose.transform_point(p))
@@ -3010,7 +3160,87 @@ impl Model {
             local: moving.local,
             target: pose.inverse().transform_point(ray.at(t)),
         };
+        if self.drag_beside(&moving, &world, &drag) {
+            return Ok(());
+        }
         let solved = workpiece_ops_instances::assembly::solve(&world, Some(&drag));
+        self.moved_to(&moving, &world, &solved)
+    }
+
+    /// Asks the drag thread where the parts go, where parts are built
+    /// beside the interface and no step is edited: says whether it was
+    /// asked. (What it answers shows when [`poll`](Self::poll) finds it.)
+    fn drag_beside(
+        &mut self,
+        moving: &viewport::Moving,
+        world: &std::sync::Arc<World>,
+        drag: &workpiece_ops_instances::assembly::Drag,
+    ) -> bool {
+        if cfg!(target_arch = "wasm32") || !self.background || self.session().is_some() {
+            return false;
+        }
+        if self.dragging.worker.is_none() {
+            self.dragging.worker = Beside::start("drag", |q: DragAsk| {
+                workpiece_ops_instances::assembly::solve(&q.world, Some(&q.drag))
+            })
+            .map(std::sync::Arc::new);
+        }
+        let Some(worker) = &self.dragging.worker else {
+            return false;
+        };
+        let question = DragAsk {
+            world: world.clone(),
+            drag: drag.clone(),
+        };
+        if !worker.put(self.dragging.asked + 1, question) {
+            self.dragging.worker = None;
+            return false;
+        }
+        self.dragging.asked += 1;
+        self.dragging.of = Some((moving.clone(), world.clone()));
+        true
+    }
+
+    /// Shows where the drag thread put the dragged parts, if it answered
+    /// the last question: with `wait`, waited for (the drag ends).
+    fn take_dragged(&mut self, wait: bool) -> anyhow::Result<()> {
+        let Some(worker) = self.dragging.worker.clone() else {
+            return Ok(());
+        };
+        if self.dragging.answered == self.dragging.asked {
+            return Ok(());
+        }
+        let asked = self.dragging.asked;
+        let answer = if wait {
+            worker.wait(asked, std::time::Duration::from_secs(10))
+        } else {
+            worker.last().filter(|(n, _)| *n == asked).map(|(_, a)| a)
+        };
+        let Some(solved) = answer else {
+            if wait {
+                self.dragging.answered = asked;
+            }
+            return Ok(());
+        };
+        self.dragging.answered = asked;
+        // (Only while that part is still dragged.)
+        let Some((moving, world)) = self.dragging.of.clone() else {
+            return Ok(());
+        };
+        if self.viewport.moving() != Some(&moving) {
+            return Ok(());
+        }
+        self.moved_to(&moving, &world, &solved)
+    }
+
+    /// The parts of the assembly `world` that `moving` drags, where
+    /// `solved` puts them: kept with the part, and shown.
+    fn moved_to(
+        &mut self,
+        moving: &viewport::Moving,
+        world: &std::sync::Arc<World>,
+        solved: &workpiece_ops_instances::assembly::Solved,
+    ) -> anyhow::Result<()> {
         if solved.poses.is_empty() {
             return Ok(());
         }
@@ -3022,20 +3252,172 @@ impl Model {
                 .iter()
                 .map(|(name, pose)| (name.clone(), *pose))
                 .collect();
-            workpiece_ops_instances::assembly::keep(&mut part.cache, &world, &put);
+            workpiece_ops_instances::assembly::keep(&mut part.cache, world, &put);
             Ok(())
         })?;
-        // At once: every step and every scene is kept, only where the
-        // parts are is new.
-        self.rebuild_now();
+        // At once: where the parts are now, put into the world shown
+        // and drawn from the scenes kept of every part; the part is built
+        // again (to the same) when the drag ends. (Building it now, a step
+        // at a time, takes some tens of milliseconds a move of a machine
+        // arm's: the pointer would run ahead.) While a step is edited, it
+        // is built now, which the edit needs.
+        if self.session().is_some() || !self.show_moved(&moving.within, &solved.poses) {
+            self.rebuild_now();
+        }
         Ok(())
+    }
+
+    /// Shows the parts of the assembly at `within` (instances from the
+    /// shown world down) where `poses` put them, in the world shown and
+    /// its scene, without building it: says whether it could.
+    fn show_moved(
+        &mut self,
+        within: &[String],
+        poses: &BTreeMap<String, workpiece_core::Pose>,
+    ) -> bool {
+        fn moved(
+            world: &World,
+            within: &[String],
+            poses: &BTreeMap<String, workpiece_core::Pose>,
+        ) -> Option<World> {
+            let mut world = world.clone();
+            match within.split_first() {
+                None => {
+                    for (name, pose) in poses {
+                        world.instances.get_mut(name)?.pose = *pose;
+                    }
+                }
+                Some((first, rest)) => {
+                    let placed = world.instances.get_mut(first)?;
+                    placed.world = std::sync::Arc::new(moved(&placed.world, rest, poses)?);
+                }
+            }
+            Some(world)
+        }
+        let shown = &self.viewport.shown;
+        let Some(world) = moved(&shown.world, within, poses) else {
+            return false;
+        };
+        let world = std::sync::Arc::new(world);
+        let scene = self.scenes.draw(
+            &self.display.of(&world),
+            shown.pose,
+            workpiece_rasterize::Style::Normal,
+            &shown.visibility,
+        );
+        let shown = &mut self.viewport.shown;
+        if std::sync::Arc::ptr_eq(&shown.before, &shown.world) {
+            shown.before = world.clone();
+        }
+        shown.world = world;
+        shown.scene = std::sync::Arc::new(scene);
+        self.moved_unbuilt = true;
+        true
+    }
+
+    /// Whether what is under the pointer is still being found beside
+    /// the interface (so that whoever draws looks again shortly; see
+    /// [`poll`](Self::poll), which shows it when it is found).
+    pub fn pointing(&self) -> bool {
+        self.hovering.answered != self.hovering.asked
+            || self.dragging.answered != self.dragging.asked
+    }
+
+    /// Shows what the hover thread found under the pointer, if it is an
+    /// answer to the last question.
+    fn take_hovered(&mut self) {
+        let Some(worker) = &self.hovering.worker else {
+            return;
+        };
+        let last = worker.last();
+        // (Only while it is still the question: the pointer where it
+        // was, resting, and nothing edited since.)
+        let current = self.viewport.pointer == self.hovering.at
+            && matches!(self.viewport.gesture, Gesture::Idle)
+            && self.session().is_none();
+        if let Some((number, found)) = last
+            && number == self.hovering.asked
+            && self.hovering.answered != number
+        {
+            self.hovering.answered = number;
+            if current {
+                self.viewport.candidate = 0;
+                self.viewport.candidates = found;
+            }
+        }
+    }
+
+    /// Forgets the question the hover thread is answering: its answer is
+    /// not shown.
+    fn forget_hover(&mut self) {
+        self.hovering.asked += 1;
+        self.hovering.answered = self.hovering.asked;
+    }
+
+    /// What is under the pointer, found now, where the hover thread has
+    /// not answered for where it is yet: what a click or a press acts on
+    /// is what the pointer is at.
+    fn settle_hover(&mut self) {
+        self.take_hovered();
+        if self.pointing() {
+            let at = self.hovering.at;
+            self.forget_hover();
+            if let Some(at) = at.or(self.viewport.pointer) {
+                self.hover_now(at);
+            }
+        }
+    }
+
+    /// Asks the hover thread what is under the pointer, where that is
+    /// any reference of the shown model (nothing is edited) and parts
+    /// are built beside the interface: says whether it was asked. (The
+    /// candidates shown stay until it answers.)
+    fn hover_beside(&mut self, at: PointerAt, ray: Ray) -> bool {
+        if cfg!(target_arch = "wasm32") || !self.background || self.session().is_some() {
+            return false;
+        }
+        if self.hovering.worker.is_none() {
+            self.hovering.worker = HoverWorker::hover().map(std::sync::Arc::new);
+        }
+        let Some(worker) = &self.hovering.worker else {
+            return false;
+        };
+        let shown = &self.viewport.shown;
+        let question = HoverAsk {
+            world: shown.world.clone(),
+            pose: shown.pose,
+            visibility: shown.visibility.clone(),
+            cut: shown.cut.clone(),
+            ray,
+        };
+        if !worker.put(self.hovering.asked + 1, question) {
+            // (The thread is gone: found here from now on.)
+            self.hovering.worker = None;
+            return false;
+        }
+        self.hovering.asked += 1;
+        self.hovering.at = Some(at);
+        true
+    }
+
+    /// Finds the candidates under the pointer, on the model — beside the
+    /// interface, where it can (see [`hover_beside`](Self::hover_beside)).
+    fn hover(&mut self, at: PointerAt) {
+        let Some(ray) = self.ray(at) else {
+            return;
+        };
+        if self.hover_beside(at, ray) {
+            return;
+        }
+        self.forget_hover();
+        self.hover_now(at);
     }
 
     /// Finds the candidates under the pointer, on the model: the edited
     /// step's handles, then what the reference field being picked takes;
     /// or (not editing) any reference. Moving starts again at the first
     /// candidate: what cycling chose holds only while the pointer rests.
-    fn hover(&mut self, at: PointerAt) {
+    fn hover_now(&mut self, at: PointerAt) {
         let Some(ray) = self.ray(at) else {
             return;
         };
