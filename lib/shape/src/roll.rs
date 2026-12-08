@@ -2677,7 +2677,16 @@ impl Rolled {
         if let Some(seen) = self.seen.borrow().iter().find(|s| s.0 == key) {
             return Ok(seen.1.clone());
         }
-        let found = self.station_at(t, None)?;
+        // (Past an end, where the ball is not found from the edge itself
+        // — on faces run on that lean away from it, it rests a long way
+        // from where it would between flat ones — rolled on there from
+        // the end.)
+        let past = !self.closed && !(self.range.0..=self.range.1).contains(&t);
+        let found = match self.station_at(t, None) {
+            Ok(found) => found,
+            Err(e) if past => self.reached(t).map_err(|_| e)?,
+            Err(e) => return Err(e),
+        };
         self.seen.borrow_mut().push((key, found.clone()));
         Ok(found)
     }
@@ -3730,6 +3739,22 @@ impl Rolled {
                 Ok(station) => station,
                 Err(_) if outside && !self.closed => self.reached(t)?,
                 Err(e) => return Err(e),
+            };
+            // (Found from one before that is too far off to look from,
+            // the ball may come to rest somewhere else altogether, on
+            // the far side of the edge: rolled on there from the end,
+            // in short steps, instead.)
+            let jumped = |station: &Station| -> anyhow::Result<bool> {
+                let end = self.end(usize::from(t > self.range.1))?;
+                let gone = station.at.distance(end.at);
+                let wide = end.rails[0].distance(end.rails[1]);
+                Ok((0..2)
+                    .any(|k| station.rails[k].distance(end.rails[k]) > gone * 2.0 + wide * 0.25))
+            };
+            let station = if outside && !self.closed && jumped(&station)? {
+                self.reached(t).unwrap_or(station)
+            } else {
+                station
             };
             // Rolled on past an end: the ball rolls on from where it is
             // at the end, not off to some other place it may rest.

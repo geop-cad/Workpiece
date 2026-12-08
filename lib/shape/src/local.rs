@@ -3467,7 +3467,7 @@ fn blended_as(
     // The tool of each blend (and whether it is made on past its
     // ends): made once, for the blend itself and for those that end
     // where they meet it.
-    type Tooled = Option<std::rc::Rc<(Solid, bool)>>;
+    type Tooled = Option<std::rc::Rc<(Solid, bool, Option<Rolled>)>>;
     let tools: std::cell::RefCell<std::collections::BTreeMap<usize, Tooled>> = Default::default();
     let tool_for = |k: usize| -> Tooled {
         let rolled = &found[k].1;
@@ -3596,11 +3596,14 @@ fn blended_as(
         if run_on.rolled_on.iter().any(Option::is_some)
             && let Ok(tool) = beside_edge(rolled.tool(&name, margin, &run_on))
         {
-            return Some(std::rc::Rc::new((tool, true)));
+            return Some(std::rc::Rc::new((tool, true, None)));
         }
         // (Or, past an end where it is cut back to where it meets
         // another blend round a kink, as far as its rails go on to
         // there, and a little: that is all of it that is kept.)
+        // (Its faces run on straight past its ends, where they are not
+        // so already.)
+        let straight = rolled.run_straight(solid);
         let to_meet = |end: usize| -> Option<f64> {
             let v = rolled.vertices[end];
             if kind(v) != Corner::Kink || !open(end) {
@@ -3617,7 +3620,48 @@ fn blended_as(
                 .iter()
                 .map(|rail| (*rail - corner).dot(across).abs() / rate)
                 .fold(0.0, f64::max);
-            Some(most * 1.5 + far * 0.25)
+            // (As far as the ball, rolled on, takes its rails across
+            // the plane halfway between the two, where it can be told:
+            // where the faces past the end bend, the rails do not go on
+            // straight, and come to that plane farther on than going on
+            // straight would. Against the faces run on straight there
+            // where they curl away from the ball, as the tool is.)
+            let crosses = |rolling: &Rolled| -> Option<f64> {
+                let (r0, r1) = rolling.range;
+                let (from, step) = if end == 0 {
+                    (r0, -(r1 - r0) / 40.0)
+                } else {
+                    (r1, (r1 - r0) / 40.0)
+                };
+                let start = rolling.point_at(from);
+                let mut near: Option<crate::roll::Station> = None;
+                for i in 1..=40 {
+                    let t = from + step * f64::from(i);
+                    let station = rolling.station(t, near.as_ref()).ok()?;
+                    if station
+                        .rails
+                        .iter()
+                        .all(|rail| (*rail - corner).dot(across) >= 0.0)
+                    {
+                        return Some(station.at.distance(start));
+                    }
+                    near = Some(station);
+                }
+                None
+            };
+            let rolled_far = crosses(rolled)
+                .or_else(|| straight.as_ref().and_then(crosses))
+                .or_else(|| {
+                    straight
+                        .as_ref()
+                        .and_then(|s| s.edge_straight())
+                        .as_ref()
+                        .and_then(crosses)
+                });
+            Some(match rolled_far {
+                Some(reach) => reach * 1.05,
+                None => most * 1.5 + far * 0.25,
+            })
         };
         let meeting = Stretch {
             rolled_on: [0, 1]
@@ -3626,7 +3670,7 @@ fn blended_as(
         };
         let meets_other = (0..2).any(|end| to_meet(end).is_some());
         if meets_other && let Ok(tool) = beside_edge(rolled.tool(&name, margin, &meeting)) {
-            return Some(std::rc::Rc::new((tool, true)));
+            return Some(std::rc::Rc::new((tool, true, None)));
         }
         // (Rolled on less far — as far as the faces lean, and a little
         // — where the ball cannot be rolled on that far: run on past an
@@ -3639,19 +3683,23 @@ fn blended_as(
         if near.rolled_on.iter().any(Option::is_some)
             && let Ok(tool) = beside_edge(rolled.tool(&name, margin, &near))
         {
-            return Some(std::rc::Rc::new((tool, true)));
+            return Some(std::rc::Rc::new((tool, true, None)));
         }
         // (Rolled on past its ends against faces run on straight there,
         // where those faces, run on as they go on, curl away from the
         // ball.)
-        let straight = rolled.run_straight(solid);
         if let Some(straight) = &straight {
-            for stretch in [&run_on, &meeting, &near] {
+            let order = if meets_other {
+                [&meeting, &run_on, &near]
+            } else {
+                [&run_on, &meeting, &near]
+            };
+            for stretch in order {
                 if stretch.rolled_on.iter().any(Option::is_some)
                     && (meets_other || !std::ptr::eq(stretch, &meeting))
                     && let Ok(tool) = beside_edge(straight.tool(&name, margin, stretch))
                 {
-                    return Some(std::rc::Rc::new((tool, true)));
+                    return Some(std::rc::Rc::new((tool, true, Some(straight.clone()))));
                 }
             }
         }
@@ -3671,7 +3719,11 @@ fn blended_as(
             }
             for rolling in std::iter::once(rolled).chain(straight.as_ref()) {
                 if let Ok(tool) = beside_edge(rolling.tool(&name, margin, &shorter)) {
-                    return Some(std::rc::Rc::new((tool, true)));
+                    return Some(std::rc::Rc::new((
+                        tool,
+                        true,
+                        (!std::ptr::eq(rolling, rolled)).then(|| rolling.clone()),
+                    )));
                 }
             }
         }
@@ -3689,7 +3741,7 @@ fn blended_as(
                     ..Stretch::default()
                 };
                 if let Ok(tool) = beside_edge(rolled.tool(&name, margin, &stretch)) {
-                    return Some(std::rc::Rc::new((tool, true)));
+                    return Some(std::rc::Rc::new((tool, true, None)));
                 }
             }
         }
@@ -3702,12 +3754,12 @@ fn blended_as(
         if run_on.rolled_on.iter().any(Option::is_some)
             && let Ok(tool) = rolled.tool(&name, margin, &straight)
         {
-            return Some(std::rc::Rc::new((tool, true)));
+            return Some(std::rc::Rc::new((tool, true, None)));
         }
         // (Why the tool as it is cannot be made, if no other can be
         // either.)
         let plain = match rolled.tool(&name, margin, &Stretch::default()) {
-            Ok(tool) => return Some(std::rc::Rc::new((tool, false))),
+            Ok(tool) => return Some(std::rc::Rc::new((tool, false, None))),
             Err(e) => e,
         };
         // (A tool that cannot be closed at an end as it is — only its
@@ -3727,7 +3779,7 @@ fn blended_as(
             rolled.tool(&name, margin, &stretch).ok()
         });
         if let Some(tool) = rolled_too {
-            return Some(std::rc::Rc::new((tool, true)));
+            return Some(std::rc::Rc::new((tool, true, None)));
         }
         ways.into_iter()
             .find_map(|ends| {
@@ -3737,7 +3789,7 @@ fn blended_as(
                 };
                 rolled.tool(&name, margin, &straight).ok()
             })
-            .map(|tool| std::rc::Rc::new((tool, false)))
+            .map(|tool| std::rc::Rc::new((tool, false, None)))
             .or_else(|| refused(why, format!("its tool cannot be made: {plain:#}")))
     };
     let tool_of = |k: usize| -> Tooled {
@@ -3796,6 +3848,10 @@ fn blended_as(
     let mut touched: Vec<usize> = Vec::new();
     for (k, (edge, rolled)) in found.iter().enumerate() {
         workpiece_core::cancel::checkpoint();
+        // (Where its tool is made against its faces run on straight past
+        // its ends, the blend is so too.)
+        let ran_straight = tool_of(k).and_then(|tool| tool.2.clone());
+        let rolled = ran_straight.as_ref().unwrap_or(rolled);
         let edge = *edge;
         if rolled.edge != edge || rolled.vertices.iter().any(|v| poles.contains(v)) {
             return None;
@@ -4876,7 +4932,24 @@ fn blended_as(
                                         )?;
                                         upper = Some(up);
                                     } else {
-                                        shorten(&mut work, between?, v, at, (point, held))?;
+                                        // (Where the faces are run on
+                                        // straight past the corner, the
+                                        // rail comes to the edge up it
+                                        // only as nearly as those are
+                                        // to the faces themselves there:
+                                        // within a hundred-thousandth of
+                                        // the body. The tip's tolerance
+                                        // takes in how far off it is.)
+                                        let up = between?;
+                                        shorten(&mut work, up, v, at, (point, size * 1e-5))?;
+                                        let it = &work.edges[up];
+                                        let tip = it.point(if it.ends[0] == at {
+                                            it.range.0
+                                        } else {
+                                            it.range.1
+                                        });
+                                        work.vertices[at].tolerance =
+                                            held.max(tip.distance(point) * 1.5);
                                         if own_cut.is_none() {
                                             mitre_tips.insert(v, at);
                                         }
@@ -6977,7 +7050,12 @@ fn blended_as(
                 ))
             };
             let at = [quarter(1.0)?, quarter(2.0)?, quarter(3.0)?];
-            let (pcurve, strays) = in_face(&work.faces[f], &curve, (a, b), at, tol)?;
+            // (As closely as the face holds it, or as the blend's tool is
+            // made: as a piece of it is, above.)
+            let laid = |within: f64| in_face(&work.faces[f], &curve, (a, b), at, within);
+            let (pcurve, strays) = laid(tol)
+                .or_else(|| laid(size * 1e-7 / 16.0))
+                .or_else(|| laid(size * 2e-6 / 16.0))?;
             // Whether the blend takes the point `p` of the face: by its
             // rail, which is where the blend leaves the face all along
             // (as [`Rolled::takes`] has it, without a station of its
@@ -7014,6 +7092,17 @@ fn blended_as(
                 }
                 let it = &work.edges[e];
                 for i in 0..=16 {
+                    // (Not where it ends at one of the rail's own ends —
+                    // a tip on the edge up a corner where two meet — which
+                    // is on the rail as nearly as it was put there.)
+                    let end = match i {
+                        0 => Some(it.ends[0]),
+                        16 => Some(it.ends[1]),
+                        _ => None,
+                    };
+                    if end.is_some_and(|x| corners.iter().any(|c| c[j] == x)) {
+                        continue;
+                    }
                     let t = it.range.0 + (it.range.1 - it.range.0) * f64::from(i) / 16.0;
                     let p = it.point(t);
                     if near(p) && takes(p) {

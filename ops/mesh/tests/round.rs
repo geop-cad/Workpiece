@@ -155,3 +155,44 @@ fn a_round_of_the_rim_ends_at_a_corner_where_a_face_runs_on_from_its_own() {
     let most = (1.0 - std::f64::consts::FRAC_PI_4) * 0.47 * 0.47 * (chord + 2.0 * 0.47);
     assert!(taken > 0.0 && taken < most, "{taken} {most}");
 }
+
+/// What rounding `names` of [`opened`] to 0.47 at once takes off, and
+/// how much a round of each along a straight edge as long as its chord
+/// and the reach past both its ends would take, all told.
+fn rounded_together(names: &[&str]) -> (f64, f64) {
+    let hollow = opened();
+    let edges: Vec<usize> = names.iter().map(|name| edge(&hollow, name)).collect();
+    let made = workpiece_shape::blend_solid(&hollow, "fillet1", &edges, &round(0.47), true)
+        .unwrap_or_else(|e| panic!("{names:?}: {e:#}"));
+    let taken =
+        workpiece_boolean::measure(&hollow).volume - workpiece_boolean::measure(&made).volume;
+    let most: f64 = edges
+        .iter()
+        .map(|&e| {
+            let rim = &hollow.edges[e];
+            let chord = rim.point(rim.range.0).distance(rim.point(rim.range.1));
+            (1.0 - std::f64::consts::FRAC_PI_4) * 0.47 * 0.47 * (chord + 2.0 * 0.47)
+        })
+        .sum();
+    (taken, most)
+}
+
+#[test]
+fn two_rims_that_meet_at_a_sharp_corner_of_the_opening_are_rounded_together() {
+    // The two rims of the opening's outside that meet at one of its
+    // corners, where they come in some forty degrees apart: each round
+    // runs on past the corner until it meets the other, over the patch
+    // beyond and the side of the opening run on straight, its edge too
+    // (both, run on as they themselves go on, soon curl away), and the
+    // two are cut back to the plane halfway between them.
+    let (taken, most) = rounded_together(&["subd1/edge[f1.2+f3.2]", "subd1/edge[f3.2+f5.2]"]);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+}
+
+#[test]
+fn two_rims_that_meet_at_a_sharp_corner_inside_the_opening_are_rounded_together() {
+    // The same on the inside of the shell, where the edge up the corner
+    // leaves the two rims' meeting.
+    let (taken, most) = rounded_together(&["thick/far/e21", "thick/far/e38"]);
+    assert!(taken > 0.0 && taken < most, "{taken} {most}");
+}
