@@ -326,7 +326,7 @@ pub(crate) fn project(
         }
         (uv, surface.pull(uv, d))
     };
-    fit(
+    let whole = fit(
         surface,
         &|t| curve.point_at(t),
         &at,
@@ -334,7 +334,158 @@ pub(crate) fn project(
         range,
         &corners(curve),
         target,
-    )
+    )?;
+    if whole.off <= target {
+        return Some(whole);
+    }
+    // Where the surface's own parameters turn a corner (a knot of it as
+    // many times over as its degree: a surface smooth in space, as the
+    // patches of a subdivided one are, need not be so in its (u, v)),
+    // the curve under it does too, where it crosses that line: the fit
+    // is made in pieces between those places, which meet there.
+    let lines = surface_corners(surface);
+    let crossings = crossings(surface, curve, &whole.curve, range, &lines);
+    if crossings.is_empty() {
+        return Some(whole);
+    }
+    let mut stops = vec![range.0];
+    stops.extend(crossings);
+    stops.push(range.1);
+    let mut pieces: Vec<Fitted> = Vec::new();
+    for pair in stops.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let middle = (a + b) / 2.0;
+        let near = whole.curve.point_at(middle);
+        let seed = (middle, foot(surface, curve.point_at(middle), near).0);
+        // (At its ends, which way it goes as it leaves them into the
+        // piece: on the line itself the surface goes the way of the
+        // piece on one side of it only.)
+        let inside = (b - a) * 1e-7;
+        let within = |t: f64, near: Point2| {
+            let (uv, _) = at(t, near);
+            let from = if t <= a {
+                Some(a + inside)
+            } else if t >= b {
+                Some(b - inside)
+            } else {
+                None
+            };
+            match from {
+                Some(from) => (uv, at(from, uv).1),
+                None => at(t, near),
+            }
+        };
+        pieces.push(fit(
+            surface,
+            &|t| curve.point_at(t),
+            &within,
+            seed,
+            (a, b),
+            &corners(curve),
+            target,
+        )?);
+    }
+    let joined = joined(&pieces)?;
+    (joined.off < whole.off).then_some(joined).or(Some(whole))
+}
+
+/// The lines of `surface` along which its parameters may turn a
+/// corner: each knot inside it that is there as many times over as the
+/// surface's degree that way, or more — `(false, u)` for a line of the
+/// same u, `(true, v)` for one of the same v.
+fn surface_corners(surface: &NurbsSurface) -> Vec<(bool, f64)> {
+    let (p, q) = surface.degrees();
+    let (ku, kv) = surface.knots();
+    let mut out = Vec::new();
+    for (along_v, degree, knots) in [(false, p, ku), (true, q, kv)] {
+        let (lo, hi) = (knots[0], knots[knots.len() - 1]);
+        let mut k = 0;
+        while k < knots.len() {
+            let same = knots[k..].iter().take_while(|x| **x == knots[k]).count();
+            if same >= degree && knots[k] > lo && knots[k] < hi {
+                out.push((along_v, knots[k]));
+            }
+            k += same;
+        }
+    }
+    out
+}
+
+/// Where along `range` the feet of `curve` on `surface` cross the
+/// lines `lines` ([`surface_corners`]), in order: found about where
+/// the fit `rough` crosses them, then where the feet themselves do.
+fn crossings(
+    surface: &NurbsSurface,
+    curve: &Curve3,
+    rough: &Curve2,
+    range: (f64, f64),
+    lines: &[(bool, f64)],
+) -> Vec<f64> {
+    const SAMPLES: usize = 256;
+    let which = |uv: Point2, along_v: bool| if along_v { uv.y } else { uv.x };
+    let mut out = Vec::new();
+    for &(along_v, k) in lines {
+        let side = |t: f64, near: Point2| {
+            let uv = foot(surface, curve.point_at(t), near).0;
+            (which(uv, along_v) - k, uv)
+        };
+        let mut before = (range.0, which(rough.point_at(range.0), along_v) - k);
+        for i in 1..=SAMPLES {
+            let t = range.0 + (range.1 - range.0) * i as f64 / SAMPLES as f64;
+            let now = which(rough.point_at(t), along_v) - k;
+            if (before.1 > 0.0) != (now > 0.0) && before.1 != 0.0 {
+                // (Halved down to where the feet cross it.)
+                let (mut lo, mut hi) = (before.0, t);
+                let (mut at_lo, _) = side(lo, rough.point_at(lo));
+                for _ in 0..60 {
+                    let mid = (lo + hi) / 2.0;
+                    let (at_mid, _) = side(mid, rough.point_at(mid));
+                    if (at_mid > 0.0) == (at_lo > 0.0) {
+                        (lo, at_lo) = (mid, at_mid);
+                    } else {
+                        hi = mid;
+                    }
+                }
+                let t = (lo + hi) / 2.0;
+                let span = range.1 - range.0;
+                if t > range.0 + span * 1e-6 && t < range.1 - span * 1e-6 {
+                    out.push(t);
+                }
+            }
+            before = (t, now);
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() <= (range.1 - range.0) * 1e-9);
+    out
+}
+
+/// Fits of pieces of a curve, one after the other, as one curve: they
+/// meet (at the shared place) where one ends and the next starts.
+/// `None` if they are not all polynomials of one degree.
+fn joined(pieces: &[Fitted]) -> Option<Fitted> {
+    let first = &pieces.first()?.curve;
+    let p = first.degree();
+    if pieces
+        .iter()
+        .any(|f| f.curve.degree() != p || f.curve.is_rational())
+    {
+        return None;
+    }
+    let mut knots = first.knots().to_vec();
+    let mut points = first.control_points().to_vec();
+    for piece in &pieces[1..] {
+        let (k, c) = (piece.curve.knots(), piece.curve.control_points());
+        // (The two ends meet halfway between where each puts it.)
+        let last = points.last_mut()?;
+        *last = (*last + c[0]) / 2.0;
+        knots.pop();
+        knots.extend(&k[p + 1..]);
+        points.extend(&c[1..]);
+    }
+    let off = pieces.iter().map(|f| f.off).fold(0.0, f64::max);
+    let curve = NurbsCurve::new(p, knots, points, None).ok()?;
+    Some(Fitted { curve, off })
 }
 
 /// The straight line in (u, v) from `from` to `to`, with the parameters
@@ -507,6 +658,36 @@ pub(crate) fn reparametrize(
 mod tests {
     use super::*;
     use std::f64::consts::FRAC_1_SQRT_2;
+
+    #[test]
+    fn a_curve_onto_a_surface_whose_parameters_turn_a_corner_is_fitted_in_pieces() {
+        // A flat sheet, z = 0, in two pieces along u that meet at
+        // u = 0.5 (a knot there three times over): the first takes x
+        // from 0 to 1, the second from 1 to 3 — smooth in space, its u
+        // going half as fast past x = 1.
+        let xs = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 5.0 / 3.0, 7.0 / 3.0, 3.0];
+        let mut points = Vec::new();
+        for x in xs {
+            for y in [0.0, 1.0] {
+                points.push(Point3::new(x, y, 0.0));
+            }
+        }
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0];
+        let sheet = NurbsSurface::new(3, 1, knots, vec![0.0, 0.0, 1.0, 1.0], 7, 2, points, None)
+            .expect("a sheet");
+        // A line across it, over the corner: in (u, v) it bends there.
+        let (a, b) = (Point3::new(0.2, 0.1, 0.0), Point3::new(2.8, 0.9, 0.0));
+        let line = Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, b], None).expect("a line");
+        let seed = foot(&sheet, a, Point2::new(0.5, 0.5)).0;
+        let made = project(&sheet, &line, (0.0, 1.0), (0.0, seed), 1e-9).expect("fitted");
+        assert!(made.off <= 1e-9, "{}", made.off);
+        for k in 0..=1000 {
+            let t = f64::from(k) / 1000.0;
+            let uv = made.curve.point_at(t);
+            let off = sheet.point_at(uv.x, uv.y).distance(line.point_at(t));
+            assert!(off <= 1e-8, "{t}: {off}");
+        }
+    }
 
     #[test]
     fn a_curve_onto_where_a_surface_folds_stays_between_its_ends() {
