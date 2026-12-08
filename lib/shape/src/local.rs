@@ -2777,6 +2777,28 @@ pub(crate) fn blended(
     if let Some(made) = blended_as(solid, id, &fresh(), shape, how, (margin, size), true, &past) {
         return Ok(made);
     }
+    // (Or with their edges run on straight past their ends, where the
+    // blends are made on past them: an edge that turns, run on as it
+    // turns, can curl round, and the ball rolled on along it off the
+    // faces.)
+    let straight: Vec<(usize, Rolled)> = found
+        .iter()
+        .map(|(e, rolled)| (*e, rolled.edge_straight().unwrap_or_else(|| rolled.clone())))
+        .collect();
+    if found.iter().any(|(_, rolled)| !rolled.closed)
+        && let Some(made) = blended_as(
+            solid,
+            id,
+            &straight,
+            shape,
+            how,
+            (margin, size),
+            true,
+            &Why::default(),
+        )
+    {
+        return Ok(made);
+    }
     // (What the second way, made on past the ends, came to is the
     // nearer: it is tried because the first could not end them.)
     match past.into_inner().or(own.into_inner()) {
@@ -3124,11 +3146,32 @@ fn blended_as(
         // (Rolled on past its ends against faces run on straight there,
         // where those faces, run on as they go on, curl away from the
         // ball.)
-        if let Some(straight) = rolled.run_straight(solid) {
+        let straight = rolled.run_straight(solid);
+        if let Some(straight) = &straight {
             for stretch in [&run_on, &near] {
                 if stretch.rolled_on.iter().any(Option::is_some)
                     && let Ok(tool) = straight.tool(&name, margin, stretch)
                 {
+                    return Some(std::rc::Rc::new((tool, true)));
+                }
+            }
+        }
+        // (Rolled on a half or a quarter as far, where the ball cannot be
+        // rolled on as far as the faces lean: where a wall leans far
+        // past the end, the ball rests against it beyond where the
+        // faces it is cut back to are met, and runs out of room
+        // farther on than it need go. How far is far enough is told
+        // where the blend is cut back.)
+        for share in [0.5, 0.25] {
+            let shorter = Stretch {
+                rolled_on: near.rolled_on.map(|on| on.map(|on| on * share)),
+                ..Stretch::default()
+            };
+            if shorter.rolled_on.iter().all(Option::is_none) {
+                break;
+            }
+            for rolling in std::iter::once(rolled).chain(straight.as_ref()) {
+                if let Ok(tool) = rolling.tool(&name, margin, &shorter) {
                     return Some(std::rc::Rc::new((tool, true)));
                 }
             }
@@ -4868,7 +4911,7 @@ fn blended_as(
                         if on[j] != own || Flat::of(&work.faces[c].surface, tol).is_none() {
                             return None;
                         }
-                        let mut shared = (0..solid.edges.len()).filter(|&e| {
+                        let mut shared = (0..work.edges.len()).filter(|&e| {
                             let faces = beside(&work, e);
                             !blended.contains(&e)
                                 && work.edges[e].ends.contains(&v)
@@ -5049,7 +5092,7 @@ fn blended_as(
                     // in and the two edges that met at the vertex, as far
                     // as its rails. The vertex stays.
                     let meets_at = |f: usize, g: usize| -> Option<usize> {
-                        let mut found = (0..solid.edges.len()).filter(|&e| {
+                        let mut found = (0..work.edges.len()).filter(|&e| {
                             let faces = beside(&work, e);
                             !blended.contains(&e)
                                 && work.edges[e].ends.contains(&v)

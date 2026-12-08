@@ -1317,6 +1317,108 @@ fn run_on_curve(curve: &Curve3, range: (f64, f64)) -> Curve3 {
     out
 }
 
+/// The direction `along` of `curve` at `t`, but where the curve turns
+/// a little at a knot as many times over as its degree (an edge between
+/// patches of a subdivided surface, which only nearly share a tangent
+/// there), turning that way evenly over the half of the pieces to each
+/// side nearest the knot instead: a blend's sections are square to
+/// the edge, and turned at once, they would jump along the faces by as
+/// much as the blend is wide times the turn, and its rails with them.
+/// Where it turns more (a corner the edge has), as it is.
+fn turned_evenly(curve: &Curve3, t: f64, along: Point3) -> Point3 {
+    const SLIGHT: f64 = 0.05;
+    let p = curve.degree();
+    let knots = curve.knots();
+    let (lo, hi) = curve.domain();
+    let mut out = along;
+    let mut k = 0;
+    while k < knots.len() {
+        let knot = knots[k];
+        let same = knots[k..].iter().take_while(|x| **x == knot).count();
+        let (before, after) = (
+            knots[..k].iter().rev().find(|x| **x < knot).copied(),
+            knots[k + same..].first().copied(),
+        );
+        k += same;
+        let (Some(before), Some(after)) = (before, after) else {
+            continue;
+        };
+        if same < p || knot <= lo || knot >= hi {
+            continue;
+        }
+        let reach = (knot - before).min(after - knot) / 2.0;
+        if (t - knot).abs() >= reach {
+            continue;
+        }
+        let tiny = (after - before) * 1e-9;
+        let into = curve.derivative_at(knot - tiny).1.normalize_or_zero();
+        let from = curve.derivative_at(knot + tiny).1.normalize_or_zero();
+        let turn = angle_between(into, from);
+        if !(turn > 0.0 && turn <= SLIGHT) {
+            continue;
+        }
+        // (The turn taken away where it is, and put back a share at a
+        // time across the knot.)
+        let share = (t - (knot - reach)) / (2.0 * reach);
+        // (At the knot itself, whichever side its direction was taken
+        // from.)
+        let taken = if t > knot || (t == knot && along.distance(from) < along.distance(into)) {
+            1.0
+        } else {
+            0.0
+        };
+        out = (out + (from - into) * (share - taken)).normalize_or_zero();
+    }
+    out
+}
+
+/// `curve` run on straight past each end of its domain that `range`
+/// reaches, along its tangent there, by as much as `range` is long in
+/// its parameter: the same places at the same parameters on its own
+/// piece, and on past it as fast as it goes at its end. Where its last
+/// piece is short and bent, as it itself goes on ([`run_on_curve`])
+/// soon curls back on itself; this does not. A weighted curve (an arc,
+/// which goes on around well enough) is run on as itself.
+fn run_on_curve_straight(curve: &Curve3, range: (f64, f64)) -> Curve3 {
+    let w = curve.weights();
+    let p = curve.degree();
+    if p == 0 || w.iter().any(|x| (x - w[0]).abs() > 1e-12 * w[0].abs()) {
+        return run_on_curve(curve, range);
+    }
+    let (lo, hi) = curve.domain();
+    let long = range.1 - range.0;
+    let slack = (hi - lo) * 1e-12;
+    let mut knots = curve.knots().to_vec();
+    let mut points = curve.control_points().to_vec();
+    let clamped = |k: &[f64]| k[..=p].iter().all(|x| *x == k[0]);
+    for low in [true, false] {
+        if (low && range.0 > lo + slack) || (!low && range.1 < hi - slack) || long <= 0.0 {
+            continue;
+        }
+        // (Done at the low end; the high end turned about.)
+        if !low {
+            knots = knots.iter().rev().map(|k| -k).collect();
+            points.reverse();
+        }
+        if clamped(&knots) && points.len() > 1 && knots[p + 1] > knots[0] {
+            let a = knots[0];
+            let along = (points[0] - points[1]) * (p as f64 / (knots[p + 1] - a));
+            let mut longer: Vec<Point3> = (0..p)
+                .map(|k| points[0] + along * long * (1.0 - k as f64 / p as f64))
+                .collect();
+            longer.extend(&points);
+            let mut more = vec![a - long; p + 1];
+            more.extend(&knots[1..]);
+            (knots, points) = (more, longer);
+        }
+        if !low {
+            knots = knots.iter().rev().map(|k| -k).collect();
+            points.reverse();
+        }
+    }
+    Curve3::new(p, knots, points, None).unwrap_or_else(|_| run_on_curve(curve, range))
+}
+
 /// Of each of the faces `faces` of `solid` beside its edge `edge`, the
 /// faces it runs on into smoothly across another of its edges (tangent
 /// to it there), each as a [`Side`] of the blend along `curve` over
@@ -1540,6 +1642,22 @@ impl Rolled {
         out.seen.borrow_mut().clear();
         out.moved.borrow_mut().clear();
         changed.then_some(out)
+    }
+
+    /// The same, with its edge run on straight past its ends
+    /// ([`run_on_curve_straight`]) where it is run on as it goes on: an
+    /// edge that turns, run on as it turns, may curl round past an end,
+    /// and the ball rolled on along it with it, off the faces it is to
+    /// stay against. None for a closed edge.
+    pub fn edge_straight(&self) -> Option<Rolled> {
+        if self.closed {
+            return None;
+        }
+        let mut out = self.clone();
+        out.onward = Arc::new(run_on_curve_straight(&self.curve, self.range));
+        out.seen.borrow_mut().clear();
+        out.moved.borrow_mut().clear();
+        Some(out)
     }
 
     /// What is to be known of the edge `edge` of `solid`, blended to
@@ -1967,8 +2085,9 @@ impl Rolled {
     /// the way into it across the edge and the normal out of the body,
     /// both square to the edge.
     fn frame(&self, t: f64) -> (Point3, Point3, [Point3; 2], [Point3; 2]) {
-        let (at, d) = self.curve_at(t).derivative_at(t);
-        let along = d.normalize_or_zero();
+        let curve = self.curve_at(t);
+        let (at, d) = curve.derivative_at(t);
+        let along = turned_evenly(curve, t, d.normalize_or_zero());
         let mut into = [Point3::ZERO; 2];
         let mut outs = [Point3::ZERO; 2];
         for (k, side) in self.sides.iter().enumerate() {
@@ -2237,9 +2356,15 @@ impl Rolled {
             .or_else(|| solve(&f, Some(&lean), from, steps, radius * 1e-7));
         let x = x?;
         // (From a station too far along, a ball that touches a face
-        // all along a curve is left touching it out of this plane.)
+        // all along a curve is left touching it out of this plane. Not
+        // so past the edge's ends: there the faces are run on past
+        // their rims, each line of them on as it leaves, and a face
+        // whose lines leave its rim at different slants (a wall between
+        // two rims that are not alike) leans along the edge as it goes,
+        // and the ball touches it out of the plane as far as it leans.)
+        let past_ends = !self.closed && (t < self.range.0 || t > self.range.1);
         let askew = lean(&x).iter().any(|off| off.abs() > 0.1 * radius);
-        if askew && guess.is_some() {
+        if askew && guess.is_some() && !past_ends {
             return None;
         }
         // (And a ball that came to rest far from the edge rests against
@@ -3232,6 +3357,27 @@ impl Rolled {
     /// least `margin`, and enough to hold the faces between the edge
     /// and the rails where they bend away from the straight way there —
     /// and a few stations along the stretch.
+    /// The station at `t`, found from the edge itself; past an end of
+    /// an edge that does not close, rolled on there from that end in
+    /// short steps, each looked for from the one before. From the edge
+    /// alone, the ball is looked for where it rests between flat faces
+    /// at this angle; far past an end, on faces run on that lean away
+    /// from the edge, it rests a long way from there, and is not found.
+    fn reached(&self, t: f64) -> anyhow::Result<Station> {
+        let (a, b) = self.range;
+        if self.closed || (a..=b).contains(&t) {
+            return self.station(t, None);
+        }
+        let end = if t < a { a } else { b };
+        const STEPS: usize = 16;
+        let mut last = self.station(end, None)?;
+        for k in 1..=STEPS {
+            let at = end + (t - end) * k as f64 / STEPS as f64;
+            last = self.station(at, Some(&last))?;
+        }
+        Ok(last)
+    }
+
     fn held(&self, margin: f64, from: f64, to: f64) -> anyhow::Result<(f64, Vec<Station>)> {
         let probes: Vec<Station> = {
             let mut out: Vec<Station> = Vec::new();
@@ -3241,7 +3387,7 @@ impl Rolled {
                 // before, a quarter of the way back along an edge that
                 // closes on itself, the ball may be found across the
                 // circle from where it is.)
-                out.push(self.station(t, None)?);
+                out.push(self.reached(t)?);
             }
             out
         };
@@ -3395,7 +3541,14 @@ impl Rolled {
                     })
                     .collect());
             }
-            let station = self.station(t, last.borrow().as_ref())?;
+            // (Past an end, where it is not found from the one before
+            // — none, or one far off — rolled on there from the end.)
+            let outside = t < self.range.0 || t > self.range.1;
+            let station = match self.station(t, last.borrow().as_ref()) {
+                Ok(station) => station,
+                Err(_) if outside && !self.closed => self.reached(t)?,
+                Err(e) => return Err(e),
+            };
             // Rolled on past an end: the ball rolls on from where it is
             // at the end, not off to some other place it may rest.
             if t < self.range.0 || t > self.range.1 {
@@ -4264,6 +4417,67 @@ impl<'a> Chain<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bent_edge_runs_on_straight_past_its_ends() {
+        // A cubic arch: past each end it goes on along the line it
+        // leaves that end along, at the pace it leaves it at.
+        let points = [(0.0, 0.0), (1.0, 1.0), (2.0, 1.0), (3.0, 0.0)]
+            .map(|(x, z)| Point3::new(x, 0.0, z))
+            .to_vec();
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let arch = Curve3::new(3, knots, points, None).unwrap();
+        let on = run_on_curve_straight(&arch, (0.0, 1.0));
+        for t in [0.0, 0.3, 0.7, 1.0] {
+            assert!(on.point_at(t).distance(arch.point_at(t)) < 1e-12, "{t}");
+        }
+        for (end, past) in [(0.0, -0.5), (1.0, 1.5)] {
+            let (at, d) = arch.derivative_at(end);
+            let there = at + d * (past - end);
+            assert!(on.point_at(past).distance(there) < 1e-9, "{past}");
+            assert!(on.derivative_at(past).1.distance(d) < 1e-9, "{past}");
+        }
+    }
+
+    #[test]
+    fn an_edge_that_turns_a_little_at_a_knot_turns_evenly_about_it() {
+        // Two cubic pieces that meet at t = 1 turned 0.01 apart (as
+        // the edges between a subdivided surface's patches nearly do):
+        // the blend's way along turns evenly over the half of each
+        // piece nearest the knot, not at once, and is the curve's own
+        // beyond.
+        let turn = 0.01_f64;
+        let d1 = Point3::new(libm::cos(turn), libm::sin(turn), 0.0);
+        let points = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0 / 3.0, 0.0, 0.0),
+            Point3::new(2.0 / 3.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0) + d1 / 3.0,
+            Point3::new(1.0, 0.0, 0.0) + d1 * 2.0 / 3.0,
+            Point3::new(1.0, 0.0, 0.0) + d1,
+        ];
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0];
+        let edge = Curve3::new(3, knots, points, None).unwrap();
+        let way = |t: f64| {
+            let d = edge.derivative_at(t).1.normalize();
+            turned_evenly(&edge, t, d)
+        };
+        let angle = |t: f64| libm::atan2(way(t).y, way(t).x);
+        // On each side of the knot, the same.
+        assert!((angle(1.0 - 1e-9) - angle(1.0 + 1e-9)).abs() < 1e-6);
+        assert!((angle(1.0) - turn / 2.0).abs() < 1e-6, "{}", angle(1.0));
+        // Turning evenly between.
+        assert!((angle(0.75) - turn / 4.0).abs() < 1e-6, "{}", angle(0.75));
+        assert!(
+            (angle(1.25) - 3.0 * turn / 4.0).abs() < 1e-6,
+            "{}",
+            angle(1.25)
+        );
+        // The curve's own beyond.
+        assert!(angle(0.25).abs() < 1e-12);
+        assert!((angle(1.75) - turn).abs() < 1e-12);
+    }
 
     #[test]
     fn a_bent_surface_runs_on_straight_past_its_rims() {

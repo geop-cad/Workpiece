@@ -1150,7 +1150,23 @@ pub fn blend_chains(
     if first.is_empty() || first.len() == all.len() {
         return blend_with(solid, id, &all, shape, corners, true);
     }
-    let staged = blend_with(solid, &format!("{id}/first"), &first, shape, corners, true)?;
+    staged(solid, id, (&all, &first), shape, corners, true)
+}
+
+/// `solid` with its edges `all` blended to `shape` in two goes: the
+/// edges `first` ([`leads`]: those of one kind where outside and inside
+/// edges meet at a corner), then the rest along what that made of them
+/// — with `chains`, each of those along its whole tangent chain there,
+/// which runs on over the first ones' blends.
+fn staged(
+    solid: &Solid,
+    id: &str,
+    (all, first): (&[usize], &[usize]),
+    shape: &Shape,
+    corners: bool,
+    chains: bool,
+) -> anyhow::Result<Solid> {
+    let staged = blend_with(solid, &format!("{id}/first"), first, shape, corners, chains)?;
     // What is left of the other edges: the edges that lie along them.
     let within = {
         let (lo, hi) = solid.extent();
@@ -1176,7 +1192,31 @@ pub fn blend_chains(
         !left.is_empty(),
         "nothing is left of the other edges to blend"
     );
-    blend_with(&staged, id, &chain(&staged, &left), shape, corners, true)
+    // (On along their chains over what the first ones made, but not
+    // onto what is left of an edge that was not to be blended.)
+    let left = if chains {
+        let unpicked: Vec<&workpiece_boolean::model::Edge> = (0..solid.edges.len())
+            .filter(|e| !all.contains(e))
+            .map(|e| &solid.edges[e])
+            .collect();
+        chain(&staged, &left)
+            .into_iter()
+            .filter(|&e| {
+                let edge = &staged.edges[e];
+                let middle = edge.point(edge.middle());
+                left.contains(&e)
+                    || !unpicked.iter().any(|was| {
+                        !workpiece_boolean::geometry::on_curve(
+                            &was.curve, was.range, middle, within,
+                        )
+                        .is_empty()
+                    })
+            })
+            .collect()
+    } else {
+        left
+    };
+    blend_with(&staged, id, &left, shape, corners, chains)
 }
 
 /// `solid` with its edges `edges` blended to `shape`. With `corners`, a
@@ -1193,7 +1233,21 @@ pub fn blend_solid(
     shape: &Shape,
     corners: bool,
 ) -> anyhow::Result<Solid> {
-    blend_with(solid, id, edges, shape, corners, corners)
+    let refused = match blend_with(solid, id, edges, shape, corners, corners) {
+        Ok(made) => return Ok(made),
+        Err(e) => e,
+    };
+    // Where outside and inside edges meet at corners, and the corners
+    // cannot be made all at once (a hole's rims and the edges up its
+    // corners, each corner of it where two rims and an edge up the
+    // corner meet, and seams between patches go off too): those of the
+    // one kind blended first, then the others along what that made of
+    // them, as [`blend_chains`] does.
+    let first = leads(solid, edges, shape);
+    if first.is_empty() || first.len() == edges.len() {
+        return Err(refused);
+    }
+    staged(solid, id, (edges, &first), shape, corners, corners).map_err(|_| refused)
 }
 
 /// `solid` with each of `blends` — an edge, with all of its tangent
@@ -3676,6 +3730,51 @@ mod tests {
         let made = blend_solid(&patched, "round", &rim, &round(0.47), true)?;
         let taken = before - sound(&made);
         assert!((taken - squarely(0.47, 4.0)).abs() < 1e-9, "{taken}");
+        Ok(())
+    }
+
+    #[test]
+    fn all_the_edges_of_a_hole_are_rounded_at_once() -> anyhow::Result<()> {
+        // The hole's eight rims and four edges up its corners, all in
+        // one: at each of its corners two rims meet an edge up it, and
+        // the corners cannot be made all at once. The edges up the
+        // corners are rounded first, then the rims along what that made
+        // of them, over those rounds.
+        let solid = holed_plate()?;
+        let mut at = Vec::new();
+        for z in [0.0, 2.0] {
+            for p in [(5.0, 3.0), (5.0, 7.0), (3.0, 5.0), (7.0, 5.0)] {
+                at.push(Point3::new(p.0, p.1, z));
+            }
+        }
+        for p in [(3.0, 3.0), (7.0, 3.0), (3.0, 7.0), (7.0, 7.0)] {
+            at.push(Point3::new(p.0, p.1, 1.0));
+        }
+        let edges = edges_at(&solid, &at);
+        let made = blend_solid(&solid, "round", &edges, &round(0.47), true)?;
+        // As much as the rounds along the rims take off and those up
+        // the corners add, near enough: what the corners make of them
+        // is small beside that.
+        let change = sound(&solid) - sound(&made);
+        let along = 8.0 * squarely(0.47, 4.0) - 4.0 * squarely(0.47, 2.0);
+        assert!((change - along).abs() < 0.03 * along, "{change} {along}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_edges_up_a_hole_s_corners_are_rounded_at_once() -> anyhow::Result<()> {
+        // Four rounds of inside edges, each ending over the patches
+        // around its ends: what one of them adds to the faces does not
+        // hide from another where it ends.
+        for solid in [holed_plate()?, patched_plate()?] {
+            let ups = [(3.0, 3.0), (7.0, 3.0), (3.0, 7.0), (7.0, 7.0)]
+                .map(|p| Point3::new(p.0, p.1, 1.0));
+            let edges = edges_at(&solid, &ups);
+            let made = blend_solid(&solid, "round", &edges, &round(0.47), true)?;
+            let added = sound(&made) - sound(&solid);
+            let along = 4.0 * squarely(0.47, 2.0);
+            assert!((added - along).abs() < 0.03 * along, "{added} {along}");
+        }
         Ok(())
     }
 
