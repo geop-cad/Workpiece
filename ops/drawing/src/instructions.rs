@@ -467,6 +467,17 @@ impl InstructionsArgs {
     /// The pages, laid out: of `world` (the assembly as the steps
     /// before this one leave it), its steps as `facts` says.
     pub fn pages(&self, world: &World, facts: &Facts) -> Vec<lay::Page> {
+        self.laid(world, facts, false)
+    }
+
+    /// The pages, to be written as a PDF: their pictures images already,
+    /// what those are made of let go of page by page (the pages of a big
+    /// assembly would otherwise fill memory first).
+    pub fn pages_to_write(&self, world: &World, facts: &Facts) -> Vec<lay::Page> {
+        self.laid(world, facts, true)
+    }
+
+    fn laid(&self, world: &World, facts: &Facts, pictured: bool) -> Vec<lay::Page> {
         let cut = (!self.section.is_empty())
             .then(|| world.sections.get(&self.section))
             .flatten();
@@ -509,6 +520,7 @@ impl InstructionsArgs {
             style,
             [long, short],
             (self.dpi > 0.0).then(|| self.dpi / 25.4),
+            pictured,
         )
     }
 }

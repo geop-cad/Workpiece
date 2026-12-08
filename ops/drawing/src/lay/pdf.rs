@@ -224,10 +224,16 @@ pub fn pdf_pages(sheets: &[&Laid]) -> Vec<u8> {
         );
         objects.push(format!("<< /Length {} >>\nstream\n{page}endstream", page.len()).into_bytes());
         for picture in &sheet.pictures {
-            let (dictionary, data) =
-                super::raster::pdf_stream(&super::raster::image(sheet, picture));
+            let made;
+            let (dictionary, data) = match &picture.made {
+                Some(made) => (&made.0, &made.1),
+                None => {
+                    made = super::raster::pdf_stream(&super::raster::image(sheet, picture));
+                    (&made.0, &made.1)
+                }
+            };
             let mut object = format!("<< {dictionary} >>\nstream\n").into_bytes();
-            object.extend_from_slice(&data);
+            object.extend_from_slice(data);
             object.extend_from_slice(b"\nendstream");
             objects.push(object);
         }

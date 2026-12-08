@@ -78,11 +78,33 @@ pub struct Shape {
     /// Of each body, how a section treats the part it is of, and where
     /// that part is.
     pub sectioned: Vec<(workpiece_core::world::Sectioned, workpiece_core::Pose)>,
+    /// How coarsely its faces are cut into triangles (see
+    /// [`tessellate::face_by`]): 0 until `shape` decides it by how many
+    /// faces the model has.
+    pub coarse: usize,
+}
+
+/// Of a model with more faces than this (its parts' too), the faces are
+/// drawn of coarser triangles: a whole machine's fine triangles — several
+/// million of an drive unit alone — would not fit in memory.
+const MANY_FACES: usize = 30_000;
+
+/// How many faces `world` has, with those of what is placed in it.
+fn faces_in(world: &World) -> usize {
+    world.topo.faces().len()
+        + world
+            .instances
+            .values()
+            .map(|i| faces_in(&i.world))
+            .sum::<usize>()
 }
 
 /// The solid bodies of `world` (and of what is placed in it, where
 /// `pose` puts it), as what is drawn of them.
 pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
+    if out.coarse == 0 {
+        out.coarse = if faces_in(world) > MANY_FACES { 4 } else { 1 };
+    }
     let topo = &world.topo;
     for (id, body) in topo.bodies().iter() {
         if body.kind != BodyKind::Solid {
@@ -98,9 +120,12 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
         // at its middle.)
         let mut normals: Vec<Vec<Point3>> = vec![Vec::new(); solid.edges.len()];
         let mut bends: Vec<Vec<f64>> = vec![Vec::new(); solid.edges.len()];
-        // (How many pieces each edge is drawn of: 48, more of one that
-        // turns much — a large circle — so that it is drawn round, not
-        // as a polygon: no piece turns by more than about 2°.)
+        // (How many pieces each edge is drawn of: so many that no piece
+        // turns by more than about 2° — a large circle is drawn round,
+        // not as a polygon — 6 at least (what tells an arc), but one of
+        // a straight edge: a big assembly has hundreds of thousands of
+        // them, and what hides a long one is looked for a short stretch
+        // at a time anyway.)
         let steps: Vec<usize> = solid
             .edges
             .iter()
@@ -118,7 +143,11 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
                         }
                     })
                     .sum();
-                ((turn / 0.035).ceil() as usize).clamp(48, 240)
+                if turn <= 1e-6 {
+                    1
+                } else {
+                    ((turn / 0.035).ceil() as usize).clamp(6, 240)
+                }
             })
             .collect();
         // (And the sum of them at each of its points.)
@@ -263,7 +292,7 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
                 continue;
             }
             done.push(face_use.face);
-            let Some(mesh) = tessellate::face(topo, face_use.face) else {
+            let Some(mesh) = tessellate::face_by(topo, face_use.face, out.coarse) else {
                 continue;
             };
             let forward = matches!(
@@ -303,7 +332,33 @@ pub fn hidden(
     towards: Point3,
     near: f64,
 ) -> bool {
-    triangles.iter().any(|([a, b, c], _)| {
+    triangles.iter().any(|t| hides(t, from, towards, near))
+}
+
+/// [`hidden`] by those of `triangles` whose numbers `among` gives.
+pub fn hidden_among(
+    triangles: &[([Point3; 3], [Point3; 3])],
+    among: &[u32],
+    from: Point3,
+    towards: Point3,
+    near: f64,
+) -> bool {
+    among.iter().any(|&k| {
+        triangles
+            .get(k as usize)
+            .is_some_and(|t| hides(t, from, towards, near))
+    })
+}
+
+/// Whether the triangle is between `from` and whoever looks at it from
+/// far along `towards`, more than `near` in front of it.
+fn hides(
+    ([a, b, c], _): &([Point3; 3], [Point3; 3]),
+    from: Point3,
+    towards: Point3,
+    near: f64,
+) -> bool {
+    {
         let (e1, e2) = (*b - *a, *c - *a);
         let p = towards.cross(e2);
         let det = e1.dot(p);
@@ -318,7 +373,7 @@ pub fn hidden(
         let q = s.cross(e1);
         let v = towards.dot(q) / det;
         u >= 0.0 && v >= 0.0 && u + v <= 1.0 && e2.dot(q) / det > near
-    })
+    }
 }
 
 impl ThreeViews {

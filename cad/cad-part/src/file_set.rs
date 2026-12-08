@@ -5,12 +5,14 @@
 //! In a part file, a part it places is named relative to the folder
 //! that file is in. So a folder of parts opens the same wherever it is
 //! and whatever the working directory: in the app and on the command
-//! line. [`Part::from_file`] and [`Part::to_file`] turn the one into the
+//! line. A file a part imports (a STEP file) is named so too.
+//! [`Part::from_file`] and [`Part::to_file`] turn the one into the
 //! other; [`read`] reads a part file and, in turn, what it places.
 
 use std::collections::BTreeMap;
 
 use workpiece_ops_instances::AddPart;
+use workpiece_ops_step::ImportStep;
 
 use crate::Part;
 
@@ -113,11 +115,16 @@ pub fn relative_to(placing: &str, path: &str) -> String {
 }
 
 impl Part {
-    /// The part with what it places named by `name` from what it was.
+    /// The part with what it places, and the files it imports, named by
+    /// `name` from what they were.
     fn renamed_placed(mut self, name: impl Fn(&str) -> String) -> Self {
         for op in &mut self.program {
             if let Some(add) = op.downcast_mut::<AddPart>() {
                 add.args.part = name(&add.args.part);
+            } else if let Some(import) = op.downcast_mut::<ImportStep>()
+                && !import.args.path.trim().is_empty()
+            {
+                import.args.path = name(&import.args.path);
             }
         }
         self
@@ -245,5 +252,29 @@ mod tests {
         }
         assert_eq!(relative_to("p/top.wpc", "p/gear.wpc"), "gear.wpc");
         assert_eq!(relative_to("p/sub/top.wpc", "p/gear.wpc"), "../gear.wpc");
+    }
+
+    #[test]
+    fn a_file_a_part_imports_is_named_beside_it_too() -> anyhow::Result<()> {
+        use workpiece_ops_step::ImportStepArgs;
+        let part = Part::new(vec![
+            ImportStep {
+                id: "step".into(),
+                args: ImportStepArgs {
+                    path: "../vendor/gear.stp".into(),
+                },
+            }
+            .into(),
+        ]);
+        let read = Part::from_file("p/sub/top.wpc", &part.to_text()?)?;
+        let path = |p: &Part| {
+            p.program[0]
+                .downcast_ref::<ImportStep>()
+                .map(|i| i.args.path.clone())
+        };
+        assert_eq!(path(&read).as_deref(), Some("p/vendor/gear.stp"));
+        let written = Part::from_text(&read.to_file("p/sub/top.wpc")?)?;
+        assert_eq!(path(&written).as_deref(), Some("../vendor/gear.stp"));
+        Ok(())
     }
 }

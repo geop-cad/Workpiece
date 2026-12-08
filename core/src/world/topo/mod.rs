@@ -619,46 +619,168 @@ impl Topo {
         self.resume(watched);
     }
 
+    /// Takes out the bodies `bodies` and everything of them that nothing
+    /// else uses: [`Self::remove_body`] of each, in one pass over what
+    /// else there is.
+    pub fn remove_bodies(&mut self, bodies: &[BodyId]) {
+        let watched = self.pause();
+        self.remove_bodies_unwatched(bodies);
+        self.resume(watched);
+    }
+
     fn remove_body_unwatched(&mut self, body: BodyId) {
-        let mut ids: Vec<EntityId> = vec![body.into()];
-        let mut later: [Vec<EntityId>; 10] = Default::default();
-        if let Some(b) = self.body(body) {
-            for &l in &b.lumps {
-                later[0].push(l.into());
-                for &s in self.lump(l).map_or(&[][..], |l| &l.shells) {
-                    later[1].push(s.into());
-                    for u in self.shell(s).map_or(&[][..], |s| &s.faces) {
-                        later[2].push(u.face.into());
-                        let Some(face) = self.face(u.face) else {
-                            continue;
-                        };
-                        later[9].push(face.surface.into());
-                        for &l in &face.loops {
-                            later[3].push(l.into());
-                            for &c in self.loop_(l).map_or(&[][..], |l| &l.coedges) {
-                                later[4].push(c.into());
-                                let Some(coedge) = self.coedge(c) else {
-                                    continue;
-                                };
-                                later[5].extend(coedge.pcurve.map(EntityId::from));
-                                let (a, b) = self.coedge_ends(coedge);
-                                later[8].extend::<[EntityId; 2]>([a.into(), b.into()]);
-                                if let Some(e) = coedge.edge_id() {
-                                    later[6].push(e.into());
-                                    later[7].extend(self.edge(e).map(|e| EntityId::from(e.curve)));
-                                }
-                            }
-                        }
+        self.remove_bodies_unwatched(&[body]);
+    }
+
+    /// What `id` refers to directly.
+    fn refers_to(&self, id: EntityId, out: &mut Vec<EntityId>) {
+        match id {
+            EntityId::Body(b) => {
+                if let Some(b) = self.bodies.get(b) {
+                    out.extend(b.lumps.iter().map(|&l| EntityId::from(l)));
+                    out.extend(b.free_edges.iter().map(|&e| EntityId::from(e)));
+                    out.extend(b.free_vertices.iter().map(|&v| EntityId::from(v)));
+                }
+            }
+            EntityId::Lump(l) => {
+                out.extend(
+                    self.lumps
+                        .get(l)
+                        .into_iter()
+                        .flat_map(|l| &l.shells)
+                        .map(|&s| EntityId::from(s)),
+                );
+            }
+            EntityId::Shell(s) => {
+                out.extend(
+                    self.shells
+                        .get(s)
+                        .into_iter()
+                        .flat_map(|s| &s.faces)
+                        .map(|u| EntityId::from(u.face)),
+                );
+            }
+            EntityId::Face(f) => {
+                if let Some(f) = self.faces.get(f) {
+                    out.push(f.surface.into());
+                    out.extend(f.loops.iter().map(|&l| EntityId::from(l)));
+                }
+            }
+            EntityId::Loop(l) => {
+                out.extend(
+                    self.loops
+                        .get(l)
+                        .into_iter()
+                        .flat_map(|l| &l.coedges)
+                        .map(|&c| EntityId::from(c)),
+                );
+            }
+            EntityId::Coedge(c) => {
+                if let Some(c) = self.coedges.get(c) {
+                    out.extend(c.pcurve.map(EntityId::from));
+                    match c.kind {
+                        CoedgeKind::Edge { edge, .. } => out.push(edge.into()),
+                        CoedgeKind::Pole { vertex, .. } => out.push(vertex.into()),
                     }
                 }
             }
+            EntityId::Edge(e) => {
+                if let Some(e) = self.edges.get(e) {
+                    out.extend([EntityId::from(e.curve), e.start.into(), e.end.into()]);
+                }
+            }
+            EntityId::Vertex(_)
+            | EntityId::Curve(_)
+            | EntityId::PCurve(_)
+            | EntityId::Surface(_) => {}
         }
-        ids.extend(later.into_iter().flatten());
-        let mut seen = std::collections::BTreeSet::new();
+    }
+
+    fn remove_bodies_unwatched(&mut self, bodies: &[BodyId]) {
+        // Everything of the bodies, top down.
+        let mut ids: Vec<EntityId> = Vec::new();
+        let mut gone = std::collections::HashSet::new();
+        let mut todo: Vec<EntityId> = bodies.iter().map(|&b| EntityId::from(b)).collect();
+        let mut next = Vec::new();
+        while let Some(id) = todo.pop() {
+            if !self.contains(id) || !gone.insert(id) {
+                continue;
+            }
+            ids.push(id);
+            next.clear();
+            self.refers_to(id, &mut next);
+            todo.extend(next.iter().copied());
+        }
+        // What stays uses what it refers to: all that is not going, and
+        // (in turn) what of it is used so.
+        let mut kept = std::collections::HashSet::new();
+        let mut used = Vec::new();
+        let note = |used: &mut Vec<EntityId>, id: EntityId| {
+            if gone.contains(&id) {
+                used.push(id);
+            }
+        };
+        for (i, b) in self.bodies.iter() {
+            if gone.contains(&EntityId::from(i)) {
+                continue;
+            }
+            b.lumps.iter().for_each(|&l| note(&mut used, l.into()));
+            b.free_edges.iter().for_each(|&e| note(&mut used, e.into()));
+            b.free_vertices
+                .iter()
+                .for_each(|&v| note(&mut used, v.into()));
+        }
+        for (i, l) in self.lumps.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                l.shells.iter().for_each(|&s| note(&mut used, s.into()));
+            }
+        }
+        for (i, s) in self.shells.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                s.faces.iter().for_each(|u| note(&mut used, u.face.into()));
+            }
+        }
+        for (i, f) in self.faces.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                note(&mut used, f.surface.into());
+                f.loops.iter().for_each(|&l| note(&mut used, l.into()));
+            }
+        }
+        for (i, l) in self.loops.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                l.coedges.iter().for_each(|&c| note(&mut used, c.into()));
+            }
+        }
+        for (i, c) in self.coedges.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                if let Some(p) = c.pcurve {
+                    note(&mut used, p.into());
+                }
+                match c.kind {
+                    CoedgeKind::Edge { edge, .. } => note(&mut used, edge.into()),
+                    CoedgeKind::Pole { vertex, .. } => note(&mut used, vertex.into()),
+                }
+            }
+        }
+        for (i, e) in self.edges.iter() {
+            if !gone.contains(&EntityId::from(i)) {
+                note(&mut used, e.curve.into());
+                note(&mut used, e.start.into());
+                note(&mut used, e.end.into());
+            }
+        }
+        // (A body is never used by anything: the bodies asked for go.)
+        used.retain(|id| !matches!(id, EntityId::Body(_)));
+        while let Some(id) = used.pop() {
+            if kept.insert(id) {
+                next.clear();
+                self.refers_to(id, &mut next);
+                used.extend(next.iter().copied().filter(|id| gone.contains(id)));
+            }
+        }
         for id in ids {
-            if seen.insert(id) {
-                // What something else still uses stays.
-                let _ = self.remove(id);
+            if !kept.contains(&id) {
+                self.discard(id);
             }
         }
     }

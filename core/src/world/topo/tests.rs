@@ -164,3 +164,55 @@ fn duplicate_names_are_refused() -> Result<()> {
     assert_eq!(t.lookup("square/edge/0"), None);
     Ok(())
 }
+
+#[test]
+fn removing_bodies_keeps_what_another_body_still_uses() -> Result<()> {
+    let (mut t, b, edges) = square()?;
+    // A second sheet on the same surface, through the same four edges.
+    let e: Vec<Edge> = edges
+        .iter()
+        .map(|&e| t.edge(e).copied().context("edge"))
+        .collect::<Result<_>>()?;
+    let surface = t
+        .face(t.body_faces(b).context("faces")?[0])
+        .context("face")?
+        .surface;
+    let uv = [Point2::ZERO, Point2::X, Point2::ONE, Point2::Y];
+    let mut coedges = Vec::new();
+    for i in 0..4 {
+        let pc = t.add_pcurve(Curve2::line(uv[i], uv[(i + 1) % 4])?);
+        coedges.push(t.add_coedge(Coedge::edge(edges[i], Orientation::Forward, Some(pc)))?);
+    }
+    let l = t.add_loop(Loop { coedges })?;
+    let f = t.add_face(Face {
+        surface,
+        loops: vec![l],
+        tolerance: TOL,
+    })?;
+    let s = t.add_shell(Shell {
+        faces: vec![FaceUse {
+            face: f,
+            orientation: Orientation::Forward,
+        }],
+    })?;
+    let lump = t.add_lump(Lump { shells: vec![s] })?;
+    let other = t.add_body(Body {
+        kind: BodyKind::Sheet,
+        lumps: vec![lump],
+        ..Default::default()
+    })?;
+    t.remove_bodies(&[b]);
+    assert!(!t.contains(b));
+    assert!(t.contains(other) && t.contains(f) && t.contains(surface));
+    // The shared edges, their curves and vertices stay, with their names.
+    for (k, edge) in edges.iter().enumerate() {
+        assert!(t.contains(*edge) && t.contains(e[k].curve) && t.contains(e[k].start));
+        assert_eq!(t.name_of(*edge), Some(format!("square/edge/{k}").as_str()));
+    }
+    assert_eq!(t.lookup("square/face"), None);
+    t.validate().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    t.remove_bodies(&[other]);
+    assert!(!t.contains(edges[0]) && !t.contains(e[0].curve) && !t.contains(surface));
+    assert_eq!(t.names().len(), 0);
+    Ok(())
+}

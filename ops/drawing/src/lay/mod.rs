@@ -693,8 +693,13 @@ impl Kept {
 
     fn keep(&self, key: String, seen: Arc<Seen>) {
         let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        // (No more than a sheet or two has.)
-        if kept.len() > 64 {
+        // (No more than a sheet or two has; and of a big assembly — the
+        // pictures of its instructions, each with every face of it — no
+        // more than a few million faces and lines in all.)
+        let size = |seen: &Seen| seen.faces.len() + seen.lines.len();
+        if kept.len() > 64
+            || kept.values().map(|s| size(s)).sum::<usize>() + size(&seen) > 4_000_000
+        {
             kept.clear();
         }
         kept.insert(key, seen);

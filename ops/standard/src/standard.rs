@@ -165,8 +165,8 @@ const PINS: [(&str, f64, f64, f64); 8] = [
 ];
 
 /// The bearings: each one's name, bore, outside diameter and width
-/// (ISO 15: the 60, 62 and the thin-section 618 series).
-const BEARINGS: [(&str, f64, f64, f64); 15] = [
+/// (ISO 15: the 60, 62 and the thin-section 618 and 619 series).
+const BEARINGS: [(&str, f64, f64, f64); 17] = [
     ("608", 8.0, 22.0, 7.0),
     ("6000", 10.0, 26.0, 8.0),
     ("6001", 12.0, 28.0, 8.0),
@@ -175,6 +175,7 @@ const BEARINGS: [(&str, f64, f64, f64); 15] = [
     ("6202", 15.0, 35.0, 11.0),
     ("6204", 20.0, 47.0, 14.0),
     ("6205", 25.0, 52.0, 15.0),
+    ("61801", 12.0, 21.0, 5.0),
     ("61804", 20.0, 32.0, 7.0),
     ("61805", 25.0, 37.0, 7.0),
     ("61806", 30.0, 42.0, 7.0),
@@ -182,6 +183,7 @@ const BEARINGS: [(&str, f64, f64, f64); 15] = [
     ("61808", 40.0, 52.0, 7.0),
     ("61809", 45.0, 58.0, 7.0),
     ("61810", 50.0, 65.0, 7.0),
+    ("61905", 25.0, 42.0, 9.0),
 ];
 
 /// A retaining ring: its name (the shaft's or the bore's diameter), the
@@ -225,7 +227,7 @@ const HOUSING_RINGS: [RetainingRing; 13] = [
 
 /// O-rings: each one's name (`inside x cord`), its inside diameter and
 /// its cord (ISO 3601-1, the metric sizes stocked most).
-const O_RINGS: [(&str, f64, f64); 24] = [
+const O_RINGS: [(&str, f64, f64); 25] = [
     ("10x1.5", 10.0, 1.5),
     ("15x1.5", 15.0, 1.5),
     ("20x1.5", 20.0, 1.5),
@@ -246,6 +248,7 @@ const O_RINGS: [(&str, f64, f64); 24] = [
     ("80x2", 80.0, 2.0),
     ("80x2.5", 80.0, 2.5),
     ("90x2.5", 90.0, 2.5),
+    ("95x2.5", 95.0, 2.5),
     ("100x2.5", 100.0, 2.5),
     ("100x3", 100.0, 3.0),
     ("110x3", 110.0, 3.0),
@@ -283,8 +286,9 @@ fn o_ring(size: &str) -> anyhow::Result<(f64, f64)> {
 
 /// Radial shaft seals: each one's name (`bore x outside x width`), its
 /// bore (the shaft it runs on), its outside diameter and its width (DIN
-/// 3760; 84x94x5 is the seal the maker asks for on an size 25).
-const SHAFT_SEALS: [(&str, f64, f64, f64); 16] = [
+/// 3760; 59x68x5, 84x94x5 and 110x122x6 are the seals the maker asks
+/// for on an size 17, -25 and -32).
+const SHAFT_SEALS: [(&str, f64, f64, f64); 18] = [
     ("20x32x7", 20.0, 32.0, 7.0),
     ("25x35x7", 25.0, 35.0, 7.0),
     ("25x40x7", 25.0, 40.0, 7.0),
@@ -294,6 +298,7 @@ const SHAFT_SEALS: [(&str, f64, f64, f64); 16] = [
     ("45x62x8", 45.0, 62.0, 8.0),
     ("50x65x8", 50.0, 65.0, 8.0),
     ("55x70x8", 55.0, 70.0, 8.0),
+    ("59x68x5", 59.0, 68.0, 5.0),
     ("60x75x8", 60.0, 75.0, 8.0),
     ("65x85x10", 65.0, 85.0, 10.0),
     ("70x90x10", 70.0, 90.0, 10.0),
@@ -301,6 +306,7 @@ const SHAFT_SEALS: [(&str, f64, f64, f64); 16] = [
     ("80x100x10", 80.0, 100.0, 10.0),
     ("84x94x5", 84.0, 94.0, 5.0),
     ("100x120x12", 100.0, 120.0, 12.0),
+    ("110x122x6", 110.0, 122.0, 6.0),
 ];
 
 /// A shaft seal's bore, outside diameter and width.

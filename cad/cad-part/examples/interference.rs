@@ -1,8 +1,11 @@
 //! Says which placed parts of an assembly run into each other, and by
 //! how much: `cargo run --release -p workpiece-part --example
-//! interference -- folder assembly.wpc` (every `.wpc` of the folder is
-//! read as the parts it may place). Each pair of solids of different
-//! placed parts whose boxes meet is intersected.
+//! interference -- folder assembly.wpc [--between] [--skip a,b]` (the assembly read
+//! with the parts it places, each beside the file that places it). Each
+//! pair of solids of different placed parts whose boxes meet is
+//! intersected; with `--between`, only those of different parts placed
+//! by the assembly itself (not within one of its subassemblies); with
+//! `--skip`, none whose name has one of those in it (what is shut in).
 
 use std::collections::BTreeMap;
 
@@ -14,18 +17,29 @@ use workpiece_part::{Part, Workspace};
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let (folder, top) = (args.next().expect("folder"), args.next().expect("assembly"));
-    std::env::set_current_dir(&folder)?;
-    let mut parts = BTreeMap::new();
-    for entry in std::fs::read_dir(".")? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|e| e == "wpc") {
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            parts.insert(name, Part::from_text(&std::fs::read_to_string(&path)?)?);
+    let (mut between, mut skip) = (false, Vec::new());
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--between" => between = true,
+            "--skip" => skip.extend(
+                args.next()
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(str::to_owned),
+            ),
+            other => anyhow::bail!("what is {other}?"),
         }
     }
+    std::env::set_current_dir(&folder)?;
+    let parts: BTreeMap<String, Part> = workpiece_part::file_set::read(&top, &|_| false)?;
     let world = Workspace::new(parts).build(&top)?;
     let mut solids: Vec<(String, Solid)> = Vec::new();
     collect(&world, Pose::IDENTITY, "", &mut solids);
+    solids.retain(|(name, _)| {
+        !skip
+            .iter()
+            .any(|s| !s.is_empty() && name.contains(s.as_str()))
+    });
     println!("{} solids", solids.len());
     let mut hits = 0;
     for i in 0..solids.len() {
@@ -33,6 +47,10 @@ fn main() -> anyhow::Result<()> {
             let ((a, sa), (b, sb)) = (&solids[i], &solids[j]);
             if a.split('#').next() == b.split('#').next() {
                 continue; // bodies of one placed part
+            }
+            let first = |n: &str| n.split(['/', '#']).next().unwrap_or_default().to_owned();
+            if between && first(a) == first(b) {
+                continue; // within one subassembly
             }
             match workpiece_boolean::interference(sa, sb) {
                 Ok(m) if m.volume > 1e-6 => {

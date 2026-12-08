@@ -434,11 +434,12 @@ impl<'a> Made<'a> {
         }
         // (Writing is no reading of what is there.)
         let watched = world.topo.pause();
-        for name in &made.removed {
-            if let Some(body) = world.topo.resolve(name) {
-                world.topo.remove_body(body);
-            }
-        }
+        let removed: Vec<_> = made
+            .removed
+            .iter()
+            .filter_map(|name| world.topo.resolve(name))
+            .collect();
+        world.topo.remove_bodies(&removed);
         let written = made
             .bodies
             .iter()

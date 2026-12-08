@@ -68,6 +68,7 @@ pub fn pages(
     style: Style,
     size: [f64; 2],
     per_mm: Option<f64>,
+    pictured: bool,
 ) -> Vec<Page> {
     let side = (per_page.max(1) as f64).sqrt().ceil() as usize;
     let per_page = side * side;
@@ -96,12 +97,23 @@ pub fn pages(
             }))
         })
         .collect();
-    let seen = all_seen(&shots, &kept, style == Style::Shaded);
-    let mut seen = shots.iter().zip(seen);
+    // (Which of them each step's are: a step's picture, and its section's.)
+    let mut first = Vec::with_capacity(steps.len() + 1);
+    first.push(0usize);
+    for step in steps {
+        first.push(first.last().copied().unwrap_or(0) + 1 + usize::from(step.section.is_some()));
+    }
     let margin = 10.0;
     let header = 12.0;
     let mut out = Vec::new();
     for page in 0..count {
+        // What this page's pictures see, worked out for the page (and let
+        // go of with it: of a big model, all of them at once fill memory).
+        let from = first[(page * per_page).min(steps.len())];
+        let to = first[((page + 1) * per_page).min(steps.len())];
+        let page_shots = &shots[from..to];
+        let seen = all_seen(page_shots, &kept, style == Style::Shaded);
+        let mut seen = page_shots.iter().zip(seen);
         let mut laid = Laid {
             size,
             wide: 0.5,
@@ -193,6 +205,11 @@ pub fn pages(
                     }
                 }
             }
+        }
+        // (To be written as a PDF: its pictures made into images now, and
+        // what they are made of let go of, page by page.)
+        if pictured {
+            laid.pictured();
         }
         out.push(laid);
     }
@@ -287,8 +304,7 @@ fn all_seen(
             _ => std::sync::Arc::new(make()),
         }
     };
-    let threads = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
+    let threads = workpiece_core::threads()
         .clamp(1, 4)
         .min(shots.len().max(1));
     let next = AtomicUsize::new(0);
@@ -378,6 +394,7 @@ fn picture(
         // (Just round what is drawn, a little more for the lines' width.)
         let drawn = (span * scale) / 2.0 + Point2::new(1.0, 1.0);
         laid.pictures.push(super::raster::LaidPicture {
+            made: None,
             lo: middle - drawn,
             hi: middle + drawn,
             fills: fills..laid.fills.len(),
@@ -405,7 +422,15 @@ mod tests {
                 section: None,
             })
             .collect();
-        let pages = pages("Test", &steps, 4, Style::Shaded, [297.0, 210.0], Some(8.0));
+        let pages = pages(
+            "Test",
+            &steps,
+            4,
+            Style::Shaded,
+            [297.0, 210.0],
+            Some(8.0),
+            false,
+        );
         assert_eq!(pages.len(), 3);
         // Each page: its frame, title and number; four cells (one on the last), each captioned.
         let captions = |p: &Page| p.texts.iter().filter(|t| t.text.ends_with("part")).count();

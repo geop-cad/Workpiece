@@ -11,7 +11,7 @@ use workpiece_core::world::{Cutting, World};
 
 use super::notes::Outline;
 use super::{Fill, Kept, Laid, LaidView, Pen, Subject, millimetres, scale_text};
-use crate::quick::{Shape, hidden, shape};
+use crate::quick::{Shape, hidden_among, shape};
 
 /// What a view sees of a model, in the view's own coordinates: the
 /// model's lengths, across and up from where the model's middle is
@@ -805,53 +805,80 @@ fn once(lines: Vec<(Point2, Point2, bool, bool)>, near: f64) -> Vec<(Point2, Poi
         lo = lo.min(a.min(*b));
         hi = hi.max(a.max(*b));
     }
-    // (What is drawn so far, by where it is: in squares.)
-    const SQUARES: usize = 64;
+    // (What is drawn so far, by where it is: in squares — as many as
+    // keep a few lines in each, 64 a side at least, and each line in
+    // the squares it runs through, not all of its box: a whole
+    // machine's drawing has many lines, and a long slanted one's box
+    // many squares.)
     let span = (hi - lo).max(Point2::splat(near.max(1e-12)));
+    let wanted = (lines.len() / 4).clamp(64 * 64, 1024 * 1024) as f64;
+    let side = (span.x * span.y / wanted)
+        .sqrt()
+        .max(span.max_element() / 1024.0);
+    let count = |length: f64| ((length / side).ceil() as usize).clamp(1, 1024);
+    let (across, down) = (count(span.x), count(span.y));
     let square = |p: Point2| {
-        let at = (p - lo) / span * SQUARES as f64;
-        let clamp = |x: f64| (x.max(0.0) as usize).min(SQUARES - 1);
-        (clamp(at.x), clamp(at.y))
+        let at = (p - lo) / span * Point2::new(across as f64, down as f64);
+        let clamp = |x: f64, n: usize| (x.max(0.0) as usize).min(n - 1);
+        (clamp(at.x, across), clamp(at.y, down))
     };
-    let mut grid: Vec<Vec<usize>> = vec![Vec::new(); SQUARES * SQUARES];
+    let cell = (span.x / across as f64).max(span.y / down as f64);
+    // (The squares within `pad` of a line: from points along it half a
+    // square apart, each a quarter square more.)
+    let squares_along = |a: Point2, b: Point2, pad: f64, out: &mut Vec<usize>| {
+        out.clear();
+        let steps = ((a.distance(b) / (cell * 0.5)).ceil() as usize).clamp(1, 4 * 1024);
+        let pad = Point2::splat(pad + cell * 0.25);
+        for k in 0..=steps {
+            let p = a.lerp(b, k as f64 / steps as f64);
+            let (sa, sb) = (square(p - pad), square(p + pad));
+            for i in sa.0..=sb.0 {
+                for j in sa.1..=sb.1 {
+                    out.push(i * down + j);
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+    };
+    let mut grid: Vec<Vec<usize>> = vec![Vec::new(); across * down];
     let mut kept: Vec<(Point2, Point2, bool, bool)> = Vec::with_capacity(lines.len());
+    // (Which line looked at each kept one last: each once a line.)
+    let mut looked_by: Vec<usize> = Vec::with_capacity(lines.len());
+    let mut squares: Vec<usize> = Vec::new();
     // In view first, then hidden; edges before smooth edges (an outline
     // over a tangent edge is the outline); each in the order it came.
     let order = [(false, false), (false, true), (true, false), (true, true)]
         .into_iter()
         .flat_map(|kind| lines.iter().filter(move |l| (l.2, l.3) == kind));
-    for &(a, b, behind, smooth) in order {
+    for (n, &(a, b, behind, smooth)) in order.enumerate() {
         let length = a.distance(b);
         if length <= near {
             kept.push((a, b, behind, smooth));
+            looked_by.push(usize::MAX);
             continue;
         }
         let way = (b - a) / length;
         // The shares of it that lie over what is drawn already.
         let mut over: Vec<(f64, f64)> = Vec::new();
-        let (sa, sb) = (
-            square(a.min(b) - Point2::splat(near)),
-            square(a.max(b) + Point2::splat(near)),
-        );
-        let mut seen_before = std::collections::BTreeSet::new();
-        for i in sa.0..=sb.0 {
-            for j in sa.1..=sb.1 {
-                for &k in &grid[i * SQUARES + j] {
-                    if !seen_before.insert(k) {
-                        continue;
-                    }
-                    let (p, q, _, _) = kept[k];
-                    // (Over it only along it: both its ends on this
-                    // line.)
-                    let off = |x: Point2| (x - a).perp_dot(way).abs();
-                    if off(p) > near || off(q) > near {
-                        continue;
-                    }
-                    let (s, t) = ((p - a).dot(way), (q - a).dot(way));
-                    let (s, t) = (s.min(t).max(0.0), s.max(t).min(length));
-                    if t - s > near {
-                        over.push((s, t));
-                    }
+        squares_along(a, b, near, &mut squares);
+        for &at in &squares {
+            for &k in &grid[at] {
+                if looked_by[k] == n {
+                    continue;
+                }
+                looked_by[k] = n;
+                let (p, q, _, _) = kept[k];
+                // (Over it only along it: both its ends on this
+                // line.)
+                let off = |x: Point2| (x - a).perp_dot(way).abs();
+                if off(p) > near || off(q) > near {
+                    continue;
+                }
+                let (s, t) = ((p - a).dot(way), (q - a).dot(way));
+                let (s, t) = (s.min(t).max(0.0), s.max(t).min(length));
+                if t - s > near {
+                    over.push((s, t));
                 }
             }
         }
@@ -872,11 +899,10 @@ fn once(lines: Vec<(Point2, Point2, bool, bool)>, near: f64) -> Vec<(Point2, Poi
             let (p, q) = (a + way * s, a + way * t);
             let k = kept.len();
             kept.push((p, q, behind, smooth));
-            let (lo, hi) = (square(p.min(q)), square(p.max(q)));
-            for i in lo.0..=hi.0 {
-                for j in lo.1..=hi.1 {
-                    grid[i * SQUARES + j].push(k);
-                }
+            looked_by.push(usize::MAX);
+            squares_along(p, q, 0.0, &mut squares);
+            for &at in &squares {
+                grid[at].push(k);
             }
         }
     }
@@ -1189,8 +1215,10 @@ pub(super) fn see(
         ..Seen::default()
     };
     // The triangles by where they are seen, in a grid: what could hide
-    // a point is what is seen in the same square.
-    const SQUARES: usize = 96;
+    // a point is what is seen in the same square. (Squares, as many as
+    // keep a few triangles in each — 96 a side at least, 1024 at most:
+    // a whole machine's many small parts would otherwise put thousands
+    // of triangles in a square, each looked at for every piece there.)
     let (mut glo, mut ghi) = (
         Point2::splat(f64::INFINITY),
         Point2::splat(f64::NEG_INFINITY),
@@ -1202,22 +1230,33 @@ pub(super) fn see(
         }
     }
     let span = (ghi - glo).max(Point2::splat(1e-12));
+    let wanted = (shape_of.triangles.len() / 8).clamp(96 * 96, 1024 * 1024) as f64;
+    let side = (span.x * span.y / wanted).sqrt().max(1e-300);
+    let count = |length: f64| ((length / side).ceil() as usize).clamp(1, 1024);
+    let (across, down) = (count(span.x), count(span.y));
     let square = |p: Point2| {
-        let at = (p - glo) / span * SQUARES as f64;
-        let clamp = |x: f64| (x.max(0.0) as usize).min(SQUARES - 1);
-        (clamp(at.x), clamp(at.y))
+        let at = (p - glo) / span * Point2::new(across as f64, down as f64);
+        let clamp = |x: f64, n: usize| (x.max(0.0) as usize).min(n - 1);
+        (clamp(at.x, across), clamp(at.y, down))
     };
-    let mut grid: Vec<Vec<([Point3; 3], [Point3; 3])>> = vec![Vec::new(); SQUARES * SQUARES];
-    for triangle in &shape_of.triangles {
+    // (Each square holds the triangles' numbers, not the triangles: a
+    // big face's triangles reach over many squares.)
+    let mut grid: Vec<Vec<u32>> = vec![Vec::new(); across * down];
+    for (k, triangle) in shape_of.triangles.iter().enumerate() {
         let corners = triangle.0.map(flat);
         let lo = square(corners[0].min(corners[1]).min(corners[2]));
         let hi = square(corners[0].max(corners[1]).max(corners[2]));
+        let k = u32::try_from(k).unwrap_or(u32::MAX);
         for i in lo.0..=hi.0 {
             for j in lo.1..=hi.1 {
-                grid[i * SQUARES + j].push(*triangle);
+                grid[i * down + j].push(k);
             }
         }
     }
+    let triangles = &shape_of.triangles;
+    let hidden = |at: &[u32], from: Point3, towards: Point3, near: f64| {
+        hidden_among(triangles, at, from, towards, near)
+    };
     // Of an offset section, what lies where the cut turns or steps
     // aside is not drawn (ISO 128-3): the cut shows as if it were one
     // plane.
@@ -1278,7 +1317,7 @@ pub(super) fn see(
         // of flat pieces — hides nothing: it is the face the line is
         // on.)
         let at = square(flat(from));
-        let behind = hidden(&grid[at.0 * SQUARES + at.1], from, towards, reach * 2e-3);
+        let behind = hidden(&grid[at.0 * down + at.1], from, towards, reach * 2e-3);
         looked.push((fa, fb, behind, smooth));
     }
     steady(&mut looked, reach * 1e-9, reach * 2e-2);
@@ -1470,14 +1509,25 @@ pub(super) fn see(
                 + (side * libm::cos(a) + other * libm::sin(a)) * radius
                 + towards * (reach * 4e-3);
             let q = square(flat(p));
-            !hidden(&grid[q.0 * SQUARES + q.1], p, towards, reach * 2e-3)
+            !hidden(&grid[q.0 * down + q.1], p, towards, reach * 2e-3)
         })
+    };
+    // (Of an assembly seen whole, the centre lines of what is in view
+    // only: else of every screw and bore inside it, which its covers
+    // hide.)
+    let assembly = cut.is_none() && !uncut.instances.is_empty();
+    // (Of a circle seen from the side: whether its nearest point is.)
+    let side_in_view = |at: Point3, axis: Point3, radius: f64| {
+        let out = (towards - axis * axis.dot(towards)).normalize_or_zero();
+        let p = at + out * radius + towards * (reach * 4e-3);
+        let q = square(flat(p));
+        !hidden(&grid[q.0 * down + q.1], p, towards, reach * 2e-3)
     };
     let mut along: Vec<(Point3, Point3, f64, f64)> = Vec::new();
     for (at, axis, radius, _) in &whole {
         let facing = axis.dot(towards).abs();
         if facing > 1.0 - 1e-9 {
-            if cut.is_some() && !in_view(*at, *axis, *radius) {
+            if (cut.is_some() || assembly) && !in_view(*at, *axis, *radius) {
                 continue;
             }
             let at = flat(*at);
@@ -1489,6 +1539,9 @@ pub(super) fn see(
                 seen.rounds.push((at, *radius));
             }
         } else if facing < 1e-9 {
+            if assembly && !side_in_view(*at, *axis, *radius) {
+                continue;
+            }
             // (Circles about one line are of one axis: from the first
             // to the last of them.)
             let axis = if axis.dot(right + up * 0.5 + towards * 0.25) < 0.0 {
@@ -1537,7 +1590,8 @@ pub(super) fn see(
             }
         }
     }
-    if !along.is_empty() {
+    // (Of an assembly seen whole, over what is in view of it only.)
+    if !along.is_empty() && !assembly {
         let rounds = super::lines::rounds(uncut);
         for (foot, axis, from, to) in &mut along {
             for r in rounds.iter() {
@@ -1571,7 +1625,7 @@ pub(super) fn see(
     if !said.is_empty() {
         let behind = |p: Point3| {
             let at = square(flat(p));
-            hidden(&grid[at.0 * SQUARES + at.1], p, towards, reach * 2e-3)
+            hidden(&grid[at.0 * down + at.1], p, towards, reach * 2e-3)
         };
         seen.threads = super::threads::see(said, towards, &flat, &behind, cut, reach);
         let threads = &seen.threads;
@@ -1580,14 +1634,47 @@ pub(super) fn see(
     seen
 }
 
+/// The cells (of a grid of squares `cell` wide) that the segment `a`
+/// to `b`, widened by `pad` (less than a cell) either way, passes
+/// through: along it, not its whole box (a long slanted line's box is
+/// many cells it is nowhere near).
+fn cells_along(a: Point2, b: Point2, cell: f64, pad: f64) -> Vec<(i64, i64)> {
+    let key = |p: Point2| ((p.x / cell).floor() as i64, (p.y / cell).floor() as i64);
+    let length = a.distance(b);
+    // (A line longer than 2^16 cells — or not finite — is in none: as
+    // when cells were taken by a line's box, which then held too many.)
+    let cells = length / cell;
+    if !cells.is_finite() || cells > f64::from(1u32 << 16) {
+        return Vec::new();
+    }
+    let steps = ((length / (cell * 0.5)).ceil() as usize).max(1);
+    let mut out = Vec::with_capacity(steps * 4);
+    for k in 0..=steps {
+        let p = a.lerp(b, k as f64 / steps as f64);
+        let (lo, hi) = (key(p - Point2::splat(pad)), key(p + Point2::splat(pad)));
+        for i in lo.0..=hi.0 {
+            for j in lo.1..=hi.1 {
+                out.push((i, j));
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// `lines`, each stretch of a line that runs within `near` of one
 /// before it (nearly along it: within 10°) left out.
 fn alongside(
     lines: Vec<(Point2, Point2, bool, bool)>,
     near: f64,
 ) -> Vec<(Point2, Point2, bool, bool)> {
-    let cell = (near * 8.0).max(1e-6);
-    let key = |p: Point2| ((p.x / cell).floor() as i64, (p.y / cell).floor() as i64);
+    // (Nothing is near anything at no width: a sheet laid with no pen
+    // width, which would make every cell a speck.)
+    if near <= 1e-6 {
+        return lines;
+    }
+    let cell = near * 8.0;
     let mut grid: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
     let mut kept: Vec<(Point2, Point2, bool, bool)> = Vec::with_capacity(lines.len());
     let slant = libm::sin((10.0_f64).to_radians());
@@ -1597,15 +1684,11 @@ fn alongside(
             continue;
         }
         let way = (b - a) / length;
-        let (lo, hi) = (
-            key(a.min(b) - Point2::splat(near)),
-            key(a.max(b) + Point2::splat(near)),
-        );
         let mut over: Vec<(f64, f64)> = Vec::new();
         let mut looked = std::collections::BTreeSet::new();
-        if (hi.0 - lo.0 + 1) * (hi.1 - lo.1 + 1) <= 1 << 16 {
-            for i in lo.0..=hi.0 {
-                for j in lo.1..=hi.1 {
+        {
+            for (i, j) in cells_along(a, b, cell, near) {
+                {
                     for &k in grid.get(&(i, j)).into_iter().flatten() {
                         if !looked.insert(k) {
                             continue;
@@ -1670,14 +1753,8 @@ fn alongside(
             let (p, q) = (a + way * s, a + way * t);
             let k = kept.len();
             kept.push((p, q, behind, smooth));
-            let (lo, hi) = (key(p.min(q)), key(p.max(q)));
-            if (hi.0 - lo.0 + 1) * (hi.1 - lo.1 + 1) > 1 << 16 {
-                continue;
-            }
-            for i in lo.0..=hi.0 {
-                for j in lo.1..=hi.1 {
-                    grid.entry((i, j)).or_default().push(k);
-                }
+            for cell_at in cells_along(p, q, cell, near) {
+                grid.entry(cell_at).or_default().push(k);
             }
         }
     }
@@ -1715,17 +1792,8 @@ fn one_outline(strokes: &mut Vec<super::Stroke>, from: usize, wide: f64) {
         .chain(others.iter().map(|s| (s.a, s.b)))
         .collect();
     for (k, (a, b)) in all.iter().enumerate() {
-        let (lo, hi) = (
-            key(a.min(*b) - Point2::splat(near)),
-            key(a.max(*b) + Point2::splat(near)),
-        );
-        if (hi.0 - lo.0 + 1) * (hi.1 - lo.1 + 1) > 4096 {
-            continue;
-        }
-        for i in lo.0..=hi.0 {
-            for j in lo.1..=hi.1 {
-                grid.entry((i, j)).or_default().push(k);
-            }
+        for cell_at in cells_along(*a, *b, cell, near) {
+            grid.entry(cell_at).or_default().push(k);
         }
     }
     // (The lines at `p`, but `k`.)
@@ -1968,25 +2036,27 @@ pub(crate) fn see_all(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept) {
         return;
     }
     let world = subject.world;
+    // (As many at once as there are threads to give them: each holds what
+    // it sees of the whole model.)
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = workpiece_core::threads().clamp(1, jobs.len());
     std::thread::scope(|scope| {
-        let handles: Vec<_> = jobs
-            .iter()
-            .map(|job| {
-                scope.spawn(move || {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(job) = jobs.get(k) else {
+                        break;
+                    };
                     let seen = if job.bodies.is_empty() {
                         see(world, job.basis, job.middle, job.cut.as_ref(), job.shaded)
                     } else {
                         let only = named(world, &job.bodies);
                         see(&only, job.basis, job.middle, job.cut.as_ref(), job.shaded)
                     };
-                    (job.key.clone(), seen)
-                })
-            })
-            .collect();
-        for handle in handles {
-            if let Ok((key, seen)) = handle.join() {
-                kept.put(key, seen);
-            }
+                    kept.put(job.key.clone(), seen);
+                }
+            });
         }
     });
 }

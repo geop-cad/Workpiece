@@ -10,7 +10,7 @@
 //!
 //! The map is a bijection: one name per id, one id per name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::entity::EntityId;
 
@@ -49,6 +49,10 @@ pub struct NameMap {
     /// The names an entity is known by besides its own: those of what
     /// was made one with it (two faces in one plane, joined).
     also: BTreeMap<String, EntityId>,
+    /// `also` by entity: what each is also known by (made again from
+    /// `also`, never written), so that forgetting an entity does not
+    /// look through every name.
+    also_by_id: BTreeMap<EntityId, BTreeSet<String>>,
 }
 
 /// A [`NameMap`] as it is written.
@@ -76,6 +80,15 @@ impl From<WrittenNames> for NameMap {
                 .map(|(n, id)| (*id, n.clone()))
                 .collect(),
             by_name: written.names.into_iter().collect(),
+            also_by_id: written
+                .also
+                .iter()
+                .fold(BTreeMap::new(), |mut by, (n, id)| {
+                    by.entry(*id)
+                        .or_insert_with(BTreeSet::new)
+                        .insert(n.clone());
+                    by
+                }),
             also: written.also.into_iter().collect(),
         }
     }
@@ -158,26 +171,26 @@ impl NameMap {
     /// by it already, or it is empty).
     pub fn also(&mut self, id: impl Into<EntityId>, name: impl Into<String>) {
         let name = name.into();
-        if !name.is_empty() && !self.by_name.contains_key(&name) {
-            self.also.entry(name).or_insert_with(|| id.into());
+        if !name.is_empty() && !self.by_name.contains_key(&name) && !self.also.contains_key(&name) {
+            let id = id.into();
+            self.also_by_id.entry(id).or_default().insert(name.clone());
+            self.also.insert(name, id);
         }
     }
 
     /// The names `id` is known by besides its own, in name order.
     pub fn also_of(&self, id: impl Into<EntityId>) -> Vec<&str> {
-        let id = id.into();
-        self.also
-            .iter()
-            .filter(|(_, owner)| **owner == id)
-            .map(|(name, _)| name.as_str())
-            .collect()
+        self.also_by_id
+            .get(&id.into())
+            .map(|names| names.iter().map(String::as_str).collect())
+            .unwrap_or_default()
     }
 
     /// Forgets the name of `id` (and what else it is known by),
     /// returning it.
     pub fn remove_id(&mut self, id: impl Into<EntityId>) -> Option<String> {
         let id = id.into();
-        self.also.retain(|_, owner| *owner != id);
+        self.forget_also(id);
         let name = self.by_id.remove(&id)?;
         self.by_name.remove(&name);
         Some(name)
@@ -187,8 +200,15 @@ impl NameMap {
     pub fn remove_name(&mut self, name: &str) -> Option<EntityId> {
         let id = self.by_name.remove(name)?;
         self.by_id.remove(&id);
-        self.also.retain(|_, owner| *owner != id);
+        self.forget_also(id);
         Some(id)
+    }
+
+    /// Forgets what else `id` is known by.
+    fn forget_also(&mut self, id: EntityId) {
+        for name in self.also_by_id.remove(&id).unwrap_or_default() {
+            self.also.remove(&name);
+        }
     }
 
     /// All `(name, id)` pairs in name order.
@@ -239,6 +259,30 @@ mod tests {
         assert_eq!(m.id_of("b"), Some(v(0)));
         assert_eq!(m.name_of(v(0)), Some("b"));
         assert_eq!(m.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn what_else_an_entity_is_known_by_goes_with_it() -> anyhow::Result<()> {
+        let mut m = NameMap::new();
+        m.insert(v(0), "a")?;
+        m.insert(v(1), "b")?;
+        m.also(v(0), "a2");
+        m.also(v(0), "a3");
+        m.also(v(1), "a2");
+        m.also(v(1), "b2");
+        assert_eq!(m.also_of(v(0)), ["a2", "a3"]);
+        assert_eq!(m.also_of(v(1)), ["b2"]);
+        assert_eq!(m.known("a3"), Some(v(0)));
+        m.remove_id(v(0));
+        assert_eq!(m.known("a3"), None);
+        assert!(m.also_of(v(0)).is_empty());
+        m.also(v(1), "a3");
+        let again: NameMap = serde_json::from_str(&serde_json::to_string(&m)?)?;
+        assert_eq!(again, m);
+        assert_eq!(again.also_of(v(1)), ["a3", "b2"]);
+        m.remove_name("b");
+        assert_eq!(m.known("b2"), None);
         Ok(())
     }
 

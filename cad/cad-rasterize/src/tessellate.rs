@@ -28,7 +28,17 @@ const FINEST: usize = 2 * SEGMENTS_PER_SPAN;
 /// side, shared among its spans (each gets two at least).
 const GENTLEST: usize = 48;
 
+#[cfg(test)]
 fn samples(surface: &NurbsSurface, along_v: bool) -> Vec<f64> {
+    samples_by(surface, along_v, 1)
+}
+
+/// As [`samples`], `coarse` times as few steps where the surface turns
+/// (two to a span at least).
+fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> {
+    let coarse = coarse.max(1);
+    let finest = (FINEST / coarse).max(2);
+    let gentlest = (GENTLEST / coarse).max(4);
     let (du, dv) = surface.degrees();
     let (ku, kv) = surface.knots();
     let (degree, knots, across_degree, across) = if along_v {
@@ -94,12 +104,17 @@ fn samples(surface: &NurbsSurface, along_v: bool) -> Vec<f64> {
         // (Below a thousandth of a radian the turning is the rounding of
         // a flat face's angles.) One that only twists gets a step for
         // each 192nd of a turn its normal turns.
-        let step = std::f64::consts::TAU / (8 * FINEST) as f64;
+        let step = std::f64::consts::TAU / (8 * finest) as f64;
         let per_span = if bends > 1e-3 {
-            let least = (GENTLEST / (distinct.len() - 1)).max(2);
-            ((bends.max(twists) / step).ceil() as usize).clamp(least, FINEST.max(least))
+            // (Coarsely: as many as it turns, one at least.)
+            let least = if coarse > 1 {
+                1
+            } else {
+                (gentlest / (distinct.len() - 1)).max(2)
+            };
+            ((bends.max(twists) / step).ceil() as usize).clamp(least, finest.max(least))
         } else if twists > 1e-3 {
-            ((twists / step).ceil() as usize).clamp(2, FINEST)
+            ((twists / step).ceil() as usize).clamp(if coarse > 1 { 1 } else { 2 }, finest)
         } else {
             1
         };
@@ -554,21 +569,30 @@ fn slice(triangles: Vec<[Point2; 3]>, axis: usize, values: &[f64]) -> Vec<[Point
 /// an imported model while a fillet beside it is edited — is not sampled
 /// again.
 pub fn face(topo: &Topo, id: FaceId) -> Option<Arc<FaceMesh>> {
+    face_by(topo, id, 1)
+}
+
+/// `face` sampled `coarse` times as coarsely where it turns (see
+/// [`face`]): for a picture of so many faces — a whole machine — that
+/// the fine triangles of all of them would not fit in memory.
+pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> {
     static KEPT: Mutex<Kept> = Mutex::new(Kept {
         meshes: None,
         triangles: 0,
     });
-    let key = made_of(topo, id)?;
+    let coarse = coarse.max(1);
+    let key = made_of(topo, id)? ^ (coarse as u128 - 1);
     {
         let kept = crate::drawing::held(&KEPT);
         if let Some(mesh) = kept.meshes.as_ref().and_then(|m| m.get(&key)) {
             return Some(mesh.clone());
         }
     }
-    let mesh = Arc::new(sample(topo, id)?);
+    let mesh = Arc::new(sample(topo, id, coarse)?);
     let mut kept = crate::drawing::held(&KEPT);
-    // (No more than some tens of millions of triangles are held.)
-    if kept.triangles > 40_000_000 {
+    // (No more than some millions of triangles are held: each is 144
+    // bytes.)
+    if kept.triangles > 12_000_000 {
         kept.meshes = None;
         kept.triangles = 0;
     }
@@ -643,10 +667,13 @@ fn made_of(topo: &Topo, id: FaceId) -> Option<u128> {
     Some((u128::from(hash(1)) << 64) | u128::from(hash(2)))
 }
 
-fn sample(topo: &Topo, id: FaceId) -> Option<FaceMesh> {
+fn sample(topo: &Topo, id: FaceId, coarse: usize) -> Option<FaceMesh> {
     let face = topo.face(id)?;
     let surface = topo.surface(face.surface)?;
-    let (us, vs) = (samples(surface, false), samples(surface, true));
+    let (us, vs) = (
+        samples_by(surface, false, coarse),
+        samples_by(surface, true, coarse),
+    );
     let mut rings = loop_polygons(topo, id);
     if rings.is_empty() {
         let ((u0, u1), (v0, v1)) = surface.domain();

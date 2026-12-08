@@ -61,3 +61,16 @@ pub use world::World;
 /// Whether work can be spread over threads: everywhere but in a browser,
 /// where a build runs on the one thread there is (between frames).
 pub const HAS_THREADS: bool = !cfg!(target_arch = "wasm32");
+
+/// How many threads to work on at once where work is shared out (the
+/// views of a drawing, the pictures of assembly instructions): the
+/// processors there are, or what `WORKPIECE_THREADS` says — fewer, where
+/// each holds much of a big model in memory and memory is short.
+pub fn threads() -> usize {
+    let processors = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    std::env::var("WORKPIECE_THREADS")
+        .ok()
+        .and_then(|n| n.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(processors)
+}

@@ -22,6 +22,9 @@ pub struct LaidPicture {
     pub strokes: std::ops::Range<usize>,
     /// Its pixels a millimetre of the page.
     pub per_mm: f64,
+    /// Its image as a PDF writes it (see [`pdf_stream`]), when it is
+    /// made already and what it is made of let go of ([`Laid::pictured`]).
+    pub made: Option<(String, Vec<u8>)>,
 }
 
 /// An image: its width and height in pixels, and its pixels, red, green
@@ -278,6 +281,7 @@ mod tests {
             preview: false,
         });
         let picture = LaidPicture {
+            made: None,
             lo: Point2::new(0.0, 0.0),
             hi: Point2::new(40.0, 50.0),
             fills: 0..1,
@@ -297,5 +301,41 @@ mod tests {
         let (dictionary, data) = pdf_stream(&image);
         assert!(dictionary.contains("/Width 160 /Height 200"));
         assert!(data.len() < image.rgb.len() / 20, "{} bytes", data.len());
+    }
+}
+
+impl Laid {
+    /// Its pictures made into images now, and the fills and lines they
+    /// are made of let go of: of a big assembly's instructions, many
+    /// pages of shaded pictures would otherwise fill memory before the
+    /// PDF is written. (The page then draws only in a PDF.)
+    pub fn pictured(&mut self) {
+        if self.pictures.is_empty() {
+            return;
+        }
+        for k in 0..self.pictures.len() {
+            if self.pictures[k].made.is_none() {
+                let made = pdf_stream(&image(self, &self.pictures[k]));
+                self.pictures[k].made = Some(made);
+            }
+        }
+        let fills = |k: usize| self.pictures.iter().any(|p| p.fills.contains(&k));
+        let strokes = |k: usize| self.pictures.iter().any(|p| p.strokes.contains(&k));
+        let kept_fills: Vec<bool> = (0..self.fills.len()).map(|k| !fills(k)).collect();
+        let kept_strokes: Vec<bool> = (0..self.strokes.len()).map(|k| !strokes(k)).collect();
+        let mut k = 0;
+        self.fills.retain(|_| {
+            k += 1;
+            kept_fills[k - 1]
+        });
+        let mut k = 0;
+        self.strokes.retain(|_| {
+            k += 1;
+            kept_strokes[k - 1]
+        });
+        for picture in &mut self.pictures {
+            picture.fills = 0..0;
+            picture.strokes = 0..0;
+        }
     }
 }

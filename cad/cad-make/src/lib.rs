@@ -169,6 +169,7 @@ fn refuse_unknown(
     let empty = |v: &Value| match v {
         Value::Null | Value::Bool(false) => true,
         Value::Array(a) => a.is_empty(),
+        Value::String(t) => t.is_empty(),
         _ => false,
     };
     for (key, value) in given {
@@ -1328,7 +1329,11 @@ fn said(
         };
         let facts = workspace.facts(path);
         let count = workpiece_ops_drawing::shown_steps(&step.args, &world, &facts);
-        let pages = step.args.pages(&world, &facts);
+        let pages = if render.is_some() {
+            step.args.pages_to_write(&world, &facts)
+        } else {
+            step.args.pages(&world, &facts)
+        };
         let mut one = json!({ "id": ids[n], "steps": count, "pages": pages.len() });
         if let Some(dir) = &render {
             let pdf = format!("{dir}/{}.pdf", ids[n]);
