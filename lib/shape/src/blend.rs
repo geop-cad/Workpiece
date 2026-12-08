@@ -3779,6 +3779,30 @@ mod tests {
     }
 
     #[test]
+    fn two_rims_meet_over_a_corner_of_patches_their_seams_go_off_from() -> anyhow::Result<()> {
+        // On a top in patches, at a corner where seams go off along the
+        // rims (a patch in the corner between them) or across it, the
+        // two rims' rounds meet as they do on a top in one: their rails
+        // on the top cross on the patch in between, or on the seam.
+        let solid = patched_plate()?;
+        let before = sound(&solid);
+        for rims in [
+            [Point3::new(5.0, 3.0, 2.0), Point3::new(3.0, 5.0, 2.0)],
+            [Point3::new(5.0, 7.0, 2.0), Point3::new(7.0, 5.0, 2.0)],
+            [Point3::new(5.0, 3.0, 2.0), Point3::new(7.0, 5.0, 2.0)],
+        ] {
+            let rims = edges_at(&solid, &rims);
+            let made = blend_solid(&solid, "round", &rims, &round(0.47), true)?;
+            let taken = before - sound(&made);
+            assert!(
+                taken > 2.0 * squarely(0.47, 4.0) && taken < 2.0 * squarely(0.47, 4.47),
+                "{taken}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_round_of_a_hole_s_corner_ends_over_the_patches_around_it() -> anyhow::Result<()> {
         // Up a corner of the hole, ending at the top and the bottom.
         let solid = holed_plate()?;
