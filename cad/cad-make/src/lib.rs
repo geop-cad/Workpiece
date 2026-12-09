@@ -880,7 +880,7 @@ fn said(
     {
         let mut part = part.clone();
         part.cache = built.cache.clone();
-        files::write(path, part.to_text()?)?;
+        files::write(path, part.to_file(path)?)?;
         settled = Some(built.cache);
     }
     let mut steps = Vec::new();
