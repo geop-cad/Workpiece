@@ -479,7 +479,19 @@ pub fn keep(cache: &mut workpiece_core::Cache, world: &World, moved: &BTreeMap<S
         let pose = moved.get(name).unwrap_or(&instance.pose);
         // (A part at its own origin has nothing to remember.)
         let numbers = (*pose != Pose::IDENTITY).then(|| numbers(pose).to_vec());
-        cache.set(&entry(name, "pose"), numbers);
+        // (Where it was kept already, to rounding, it stays as kept: a part
+        // settled again from the same cache leaves it as it was, so that
+        // what places the part is not built anew for a last digit.)
+        let key = entry(name, "pose");
+        let same = match (cache.get(&key), &numbers) {
+            (Some(kept), Some(new)) => {
+                kept.len() == new.len() && kept.iter().zip(new).all(|(a, b)| (a - b).abs() <= 1e-9)
+            }
+            _ => false,
+        };
+        if !same {
+            cache.set(&key, numbers);
+        }
     }
     for joint in &world.joints {
         cache.set(&entry(&joint.name, "made"), Some(vec![1.0]));

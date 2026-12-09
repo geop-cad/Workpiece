@@ -434,6 +434,10 @@ impl Model {
                     // opened later builds beside the interface as the
                     // first did.)
                     engine: self.engine.clone(),
+                    // (And what was drawn of every part: going back to an
+                    // assembly after a part of it was opened draws it from
+                    // there, not anew.)
+                    scenes: self.scenes.clone(),
                     background: self.background,
                     datum_size: self.datum_size,
                     viewport: Viewport {

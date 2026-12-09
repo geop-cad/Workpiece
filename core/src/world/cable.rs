@@ -138,7 +138,7 @@ impl HullPiece {
     pub fn reach(&self) -> f64 {
         match *self {
             HullPiece::Round { radius, .. } => radius,
-            HullPiece::Block { width, height, .. } => 0.5 * width.hypot(height),
+            HullPiece::Block { width, height, .. } => 0.5 * libm::hypot(width, height),
         }
     }
 }
@@ -155,7 +155,9 @@ impl HullPiece {
 /// - M12 straight cable socket: Ø14.5 nut, Ø14 body, 50 long;
 /// - RJ45 plug with its boot: 11.7 × 8, 21 long, the boot behind;
 /// - wire-end ferrules (`ferrule 0.5 / 1.5 / 2.5 mm²`): the sleeve and its
-///   collar.
+///   collar;
+/// - a conduit fitting (`conduit fitting M20 NW10`): its nut, body and the
+///   corrugated tube's clamp.
 pub fn connector_hull(name: &str) -> Option<Vec<HullPiece>> {
     use HullPiece::{Block, Round};
     let n = name.to_ascii_lowercase();
@@ -184,6 +186,12 @@ pub fn connector_hull(name: &str) -> Option<Vec<HullPiece>> {
         ]
     } else if n.contains("rj45") {
         vec![block(11.7, 8.0, 0.0, 21.0), block(9.0, 7.0, 21.0, 31.0)]
+    } else if n.contains("conduit fitting") {
+        vec![
+            round(12.0, 0.0, 7.0),
+            round(10.0, 7.0, 17.0),
+            round(8.0, 17.0, 24.0),
+        ]
     } else if n.contains("ferrule") {
         let (sleeve, collar) = if n.contains("2.5") {
             (1.1, 2.4)

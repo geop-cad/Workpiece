@@ -63,6 +63,32 @@ fn main() -> anyhow::Result<()> {
         step(&mut m, "cancel edit", Message::CancelEdit)?;
         return Ok(());
     }
+    // A part of it opened in a tab of its own, scrubbed back and forth,
+    // closed: the assembly should show again from what was kept.
+    if let Ok(part) = std::env::var("ONLY_OPEN") {
+        let was = serde_json::to_value(&m.workspace.part(&part)?.cache)?;
+        step(&mut m, &format!("open {part}"), Message::Open(part.clone()))?;
+        let now = serde_json::to_value(&m.workspace.part(&part)?.cache)?;
+        if let (Some(a), Some(b)) = (was.as_object(), now.as_object()) {
+            let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            let differ: Vec<_> = keys
+                .into_iter()
+                .filter(|k| a.get(*k) != b.get(*k))
+                .collect();
+            println!("cache entries changed by opening: {}", differ.len());
+            for k in differ.iter().take(8) {
+                println!("  {k}: {:?} -> {:?}", a.get(*k), b.get(*k));
+            }
+        }
+        for at in [5, 20, 40] {
+            step(&mut m, &format!("scrub to {at}"), Message::Scrub(Some(at)))?;
+        }
+        step(&mut m, "scrub to the end", Message::Scrub(None))?;
+        let applied = m.engine.applied();
+        step(&mut m, "close", Message::Close)?;
+        println!("steps applied again: {}", m.engine.applied() - applied);
+        return Ok(());
+    }
     if std::env::var_os("ONLY_PROPERTIES").is_some() {
         for _ in 0..20 {
             step(&mut m, "tab Properties", Message::SetTab(Tab::Properties))?;

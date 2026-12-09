@@ -87,12 +87,20 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 .filter(|s| s["place_notes"].as_bool() == Some(true))
                 .filter_map(|s| Some((s["id"].as_str()?.to_owned(), s.clone())))
                 .collect();
-            said(&out, part, &names, &all_notes, args, say)
+            said(&out, part, &names, &all_notes, args, say, true)
         }
         Some("report") => {
             let path = args.get(1).context("which part?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
-            said(path, part, &BTreeMap::new(), &BTreeMap::new(), args, say)
+            said(
+                path,
+                part,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                args,
+                say,
+                false,
+            )
         }
         _ => bail!("{USAGE}"),
     }
@@ -824,6 +832,7 @@ fn said(
     all_notes: &BTreeMap<String, Value>,
     args: &[String],
     say: &dyn Fn(&str),
+    keep_settled: bool,
 ) -> anyhow::Result<()> {
     let report = arg(args, "--report");
     let render = arg(args, "--render");
@@ -857,6 +866,23 @@ fn said(
         }
         lap = now;
     };
+    // What the build settled (where the parts it places are, which joints
+    // were made) is kept in the file, as the app keeps it: an assembly
+    // that places it is then built from the same part whether or not the
+    // part was opened on its own first.
+    // (Kept for the drawings too: a part rewritten with its sheets'
+    // dimensions placed keeps it as well.)
+    let mut settled = None;
+    if keep_settled
+        && let Ok(built) = engine.build(&workspace, path, None, &|_| true, &cancel)
+        && let Ok(part) = workspace.part(path)
+        && built.cache != part.cache
+    {
+        let mut part = part.clone();
+        part.cache = built.cache.clone();
+        files::write(path, part.to_text()?)?;
+        settled = Some(built.cache);
+    }
     let mut steps = Vec::new();
     let mut lint = Vec::new();
     let mut last: Option<std::sync::Arc<World>> = None;
@@ -1016,6 +1042,9 @@ fn said(
     // it leave it, and written as PDF and SVG beside the pictures.
     let mut drawings = Vec::new();
     let mut part = workspace.part(path)?.clone();
+    if let Some(cache) = settled {
+        part.cache = cache;
+    }
     let mut placed_any = false;
     #[allow(clippy::needless_range_loop)]
     for n in 0..ids.len() {
@@ -1319,6 +1348,7 @@ fn said(
     }
     // The assembly instructions: their pages, written as one PDF.
     let mut instructions = Vec::new();
+    #[allow(clippy::needless_range_loop)]
     for n in 0..ids.len() {
         let Some(step) = part.program[n].downcast_ref::<workpiece_ops_drawing::Instructions>()
         else {
