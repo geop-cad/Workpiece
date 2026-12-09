@@ -1,10 +1,10 @@
 //! Renders a part file without a window: `cargo run --release -p
-//! workpiece-ui --example picture -- part.wpc out.png [samples]`.
+//! workpiece-ui --example picture -- part.wpc out.png [samples]` (the
+//! parts it places read beside the files that place them).
 //! The picture is the part's last Render step, or, if it has none, one
 //! as a Render step starts out, from the front right; the materials
 //! are those of `materials.json` in the working directory.
 
-use std::collections::BTreeMap;
 
 use workpiece_core::world::Visibility;
 use workpiece_ops_appearance::{Render, Shot};
@@ -27,7 +27,10 @@ fn main() -> anyhow::Result<()> {
     if let Some(samples) = args.next() {
         shot.samples = samples.parse()?;
     }
-    let mut workspace = Workspace::new(BTreeMap::from([(path.clone(), part)]));
+    // (And the parts it places, each read beside the file that places it.)
+    let parts =
+        workpiece_part::file_set::read_placed(&path, Some(part.read_at(&path)), &|_| false)?;
+    let mut workspace = Workspace::new(parts);
     if let Ok(text) = std::fs::read_to_string(workpiece_part::LIBRARY_FILE) {
         workspace.library = Library::from_text(&text)?;
     }

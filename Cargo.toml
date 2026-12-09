@@ -25,6 +25,7 @@ members = [
     "lib/shape",
     "ops/datum",
     "ops/instances",
+    "ops/cable",
     "ops/step",
     "cad/cad-part",
     "cad/cad-rasterize",
@@ -81,6 +82,7 @@ workpiece-ops-sweep = { path = "ops/sweep" }
 workpiece-shape = { path = "lib/shape" }
 workpiece-ops-datum = { path = "ops/datum" }
 workpiece-ops-instances = { path = "ops/instances" }
+workpiece-ops-cable = { path = "ops/cable" }
 workpiece-ops-step = { path = "ops/step" }
 workpiece-part = { path = "cad/cad-part" }
 workpiece-rasterize = { path = "cad/cad-rasterize" }

@@ -1,0 +1,25 @@
+[package]
+name = "workpiece-ops-cable"
+description = "Cables and harnesses: ports where cables plug in, and cables routed between them over the parts of an assembly, that keep their length and bend as the parts move."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "workpiece_ops_cable"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+workpiece-core.workspace = true
+workpiece-ops-instances.workspace = true
+workpiece-rasterize.workspace = true
+
+[dev-dependencies]
+workpiece-ops-testing.workspace = true
+
+[lints]
+workspace = true

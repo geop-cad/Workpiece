@@ -3315,6 +3315,15 @@ impl Model {
         true
     }
 
+    /// Whether anything shown is being worked out beside the interface:
+    /// what is under the pointer, where dragged parts go, what an
+    /// assembly measures (whoever draws looks again shortly for it).
+    pub fn working_beside(&self) -> bool {
+        self.pointing()
+            || crate::view::inspect::measuring()
+            || workpiece_ops_drawing::bench::laying_out()
+    }
+
     /// Whether what is under the pointer is still being found beside
     /// the interface (so that whoever draws looks again shortly; see
     /// [`poll`](Self::poll), which shows it when it is found).

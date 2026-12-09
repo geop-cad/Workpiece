@@ -35,7 +35,7 @@ pub struct Tool {
 /// them, what repeats it (pattern, mirror), and what arranges them; the tools that stand alone stay where
 /// they are, after those.
 fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
-    const ORDER: [&str; 17] = [
+    const ORDER: [&str; 18] = [
         "Part",
         "Look",
         "Picture",
@@ -53,6 +53,7 @@ fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
         "Edit",
         "Sew",
         "",
+        "Cables",
     ];
     // In a group, the tools used most come first, large; the others
     // follow small, stacked.

@@ -392,6 +392,10 @@ pub struct Made<'a> {
     /// Threads said of faces, not cut into them, by the names they
     /// get.
     pub threads: Vec<(String, crate::world::Thread)>,
+    /// Ports, by the names they get.
+    pub ports: Vec<(String, crate::world::Port)>,
+    /// Cables, by the names they get.
+    pub cables: Vec<(String, crate::world::Cable)>,
     /// Named views of the model, by the names they get.
     pub views: Vec<(String, crate::world::Viewpoint)>,
     /// Where the model is cut open, by the names the cuts get.
@@ -469,6 +473,8 @@ impl<'a> Made<'a> {
         world.couplings.extend(made.couplings);
         world.annotations.extend(made.annotations);
         world.threads.extend(made.threads);
+        world.ports.extend(made.ports);
+        world.cables.extend(made.cables);
         for (name, look) in made.looks {
             let now = match world.looks.get(&name) {
                 Some(was) => look.over(was),

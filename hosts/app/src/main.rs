@@ -726,7 +726,7 @@ impl eframe::App for App {
         let building = self.model.poll();
         // What is under the pointer is found beside the interface: look
         // again shortly for the answer.
-        if self.model.pointing() {
+        if self.model.working_beside() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(4));
         }

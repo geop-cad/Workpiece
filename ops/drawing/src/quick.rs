@@ -85,8 +85,14 @@ pub struct Shape {
 }
 
 /// Of a model with more faces than this (its parts' too), the faces are
-/// drawn of coarser triangles: a whole machine's fine triangles — several
-/// million of an drive unit alone — would not fit in memory.
+/// drawn of coarser triangles, and coarser again of one with more than
+/// [`MANY_FACES`]: a whole machine's fine triangles would not fit in
+/// memory (a large assembly of seven drive units, 9500 faces, takes more than
+/// 6 GB of them finely cut; one drive unit, 1000 faces, is cut finely).
+const SOME_FACES: usize = 3_000;
+
+/// See [`SOME_FACES`]: several million triangles of an drive unit modelled
+/// by its makers' STEP files alone.
 const MANY_FACES: usize = 30_000;
 
 /// How many faces `world` has, with those of what is placed in it.
@@ -103,7 +109,14 @@ fn faces_in(world: &World) -> usize {
 /// `pose` puts it), as what is drawn of them.
 pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
     if out.coarse == 0 {
-        out.coarse = if faces_in(world) > MANY_FACES { 4 } else { 1 };
+        let faces = faces_in(world);
+        out.coarse = if faces > MANY_FACES {
+            8
+        } else if faces > SOME_FACES {
+            4
+        } else {
+            1
+        };
     }
     let topo = &world.topo;
     for (id, body) in topo.bodies().iter() {

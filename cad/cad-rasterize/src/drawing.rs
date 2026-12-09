@@ -199,6 +199,17 @@ impl Scenes {
             instance: instance.clone(),
             base,
         });
+        // Its cables, where its parts are now (never kept: the parts
+        // move, and the cables bend with them).
+        if let Some(cables) = crate::cable::cables(world, style) {
+            let base = drawing.next_base();
+            drawing.items.push(Placed {
+                scene: Arc::new(cables),
+                pose,
+                instance: instance.clone(),
+                base,
+            });
+        }
         for (name, placed) in world.shown_instances(visibility) {
             instance.push(name.clone());
             self.add(

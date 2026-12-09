@@ -1152,7 +1152,7 @@ impl Operation for StandardPartArgs {
                     name,
                     workpiece_core::world::Look {
                         material: Some(material.into()),
-                        colour: None,
+                        ..Default::default()
                     },
                 );
             }

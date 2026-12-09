@@ -532,8 +532,22 @@ async fn fetch_part(url: &str) -> Result<String, String> {
             let text = String::from_utf8_lossy(&bytes);
             let part =
                 Part::from_file(&path, &text).map_err(|e| format!("reading {path}: {e:#}"))?;
-            todo.extend(part.placed_parts());
+            // (A placed part's path is beside the file that places it: one in
+            // another folder places its own parts from there.)
+            todo.extend(
+                part.placed_parts()
+                    .iter()
+                    .map(|placed| workpiece_part::file_set::beside(&path, placed)),
+            );
         }
+    }
+    // The materials the parts are made of, if the folder has a library of
+    // its own (what they weigh, how they look): kept if one is in memory.
+    let library = workpiece_part::LIBRARY_FILE;
+    if !files::exists(library)
+        && let Ok(bytes) = fetch(&format!("{base}{library}")).await
+    {
+        files::write(library, &bytes).map_err(|e| e.to_string())?;
     }
     Ok(name)
 }

@@ -422,6 +422,46 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
         }
     }
     keep(cache, world, &BTreeMap::new());
+    cut_cables(world, cache);
+}
+
+/// Each cable of `world` cut to length: as long as the part's `cache`
+/// says it was cut, where it was cut for the cable as it is now (its
+/// points, its slack, how tight it may bend); else cut now, as the parts
+/// stand, and kept so. A cable keeps its length as the parts move.
+fn cut_cables(world: &mut World, cache: &mut workpiece_core::Cache) {
+    use std::hash::{Hash, Hasher};
+    let mut cut = Vec::new();
+    for (name, cable) in &world.cables {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        // (With how its lengths are worked out: cut again when that changes.)
+        format!("2 {:?} {} {}", cable.points, cable.slack, cable.bend_radius).hash(&mut h);
+        // (Kept among numbers: a number that a float holds whole.)
+        let mark = f64::from(h.finish() as u32);
+        let spans = cable.points.len().saturating_sub(1);
+        let key = entry(name, "lengths");
+        let lengths = match cache.get(&key) {
+            Some(kept) if kept.first() == Some(&mark) && kept.len() == spans + 1 => {
+                kept[1..].to_vec()
+            }
+            _ => {
+                let Some(points) = cable.points_in(world) else {
+                    continue;
+                };
+                let lengths = cable.lengths_for(&points, cable.slack);
+                let mut kept = vec![mark];
+                kept.extend(&lengths);
+                cache.set(&key, Some(kept));
+                lengths
+            }
+        };
+        cut.push((name.clone(), lengths));
+    }
+    for (name, lengths) in cut {
+        if let Some(cable) = world.cables.get_mut(&name) {
+            cable.lengths = lengths;
+        }
+    }
 }
 
 /// Writes to the part's `cache` where the instances of its `world` are
@@ -1135,7 +1175,7 @@ mod tests {
             Some(2)
         );
         let turn = 9.0_f64.to_radians();
-        let there = Point3::new(2.0 * turn.cos(), 2.0 * turn.sin(), 0.0);
+        let there = Point3::new(2.0 * libm::cos(turn), 2.0 * libm::sin(turn), 0.0);
         let drag = Drag {
             instance: "screw".into(),
             local: Point3::ZERO,

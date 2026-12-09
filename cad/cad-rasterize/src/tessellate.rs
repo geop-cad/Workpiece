@@ -591,8 +591,8 @@ pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> 
     let mesh = Arc::new(sample(topo, id, coarse)?);
     let mut kept = crate::drawing::held(&KEPT);
     // (No more than some millions of triangles are held: each is 144
-    // bytes.)
-    if kept.triangles > 12_000_000 {
+    // bytes, and a big assembly's drawing holds as many again of its own.)
+    if kept.triangles > 5_000_000 {
         kept.meshes = None;
         kept.triangles = 0;
     }

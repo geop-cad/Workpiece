@@ -470,7 +470,62 @@ fn placed_solids(
 /// What an assembly measures as a whole: the volume and the centre of
 /// gravity of all that is placed in `world`, and which placed parts
 /// run into each other, with how much of them does.
+///
+/// Worked out on a thread of its own, beside the interface (a large
+/// assembly's take seconds): until it is done, it says so, and
+/// [`measuring`] says that it is being worked out.
 pub fn of_assembly(world: &Arc<World>) -> Vec<Reading> {
+    if world.instances.is_empty() {
+        return Vec::new();
+    }
+    if cfg!(target_arch = "wasm32") {
+        return of_assembly_now(world);
+    }
+    let mut kept = ASSEMBLY.lock().unwrap_or_else(|e| e.into_inner());
+    match &*kept {
+        Some((of, done)) if Arc::ptr_eq(of, world) => {
+            return done
+                .clone()
+                .unwrap_or_else(|| vec![reading("Volume of all", "being worked out…".to_owned())]);
+        }
+        _ => {}
+    }
+    *kept = Some((world.clone(), None));
+    drop(kept);
+    let of = world.clone();
+    let spawned = std::thread::Builder::new()
+        .name("mass properties".into())
+        .spawn(move || {
+            let made = of_assembly_now(&of);
+            let mut kept = ASSEMBLY.lock().unwrap_or_else(|e| e.into_inner());
+            // (Kept only if it is still what is asked for.)
+            if let Some((asked, done)) = &mut *kept
+                && Arc::ptr_eq(asked, &of)
+            {
+                *done = Some(made);
+            }
+        });
+    if spawned.is_err() {
+        return of_assembly_now(world);
+    }
+    vec![reading("Volume of all", "being worked out…".to_owned())]
+}
+
+/// What the assembly measures, as [`of_assembly`] asks for it: the world,
+/// and what it measures once that is worked out.
+type Asked = Option<(Arc<World>, Option<Vec<Reading>>)>;
+static ASSEMBLY: Mutex<Asked> = Mutex::new(None);
+
+/// Whether what an assembly measures is being worked out beside the
+/// interface (whoever draws it looks again shortly).
+pub fn measuring() -> bool {
+    ASSEMBLY
+        .lock()
+        .is_ok_and(|kept| kept.as_ref().is_some_and(|(_, done)| done.is_none()))
+}
+
+/// [`of_assembly`], worked out here and now.
+pub fn of_assembly_now(world: &Arc<World>) -> Vec<Reading> {
     type Kept = Option<(Arc<World>, Vec<Reading>)>;
     static KEPT: Mutex<Kept> = Mutex::new(None);
     if world.instances.is_empty() {

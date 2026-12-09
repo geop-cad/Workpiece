@@ -13,6 +13,7 @@
 //! * [`palette`]: the colors.
 
 pub mod buffers;
+pub mod cable;
 pub mod drawing;
 pub mod handles;
 pub mod palette;

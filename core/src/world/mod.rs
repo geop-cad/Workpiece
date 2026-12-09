@@ -3,6 +3,7 @@
 //! instances of other parts placed in it.
 
 pub mod annotation;
+pub mod cable;
 pub mod datum;
 pub mod instance;
 pub mod joint;
@@ -20,6 +21,7 @@ use std::collections::BTreeMap;
 pub use annotation::{
     Annotation, Callout, Characteristic, FeatureAxis, Measured, Note, Opaque, Removal, SketchOf,
 };
+pub use cable::{Cable, CablePoint, Plug, Port, Through};
 pub use datum::{Datum, DatumAxis, DatumFrame, DatumPlane};
 pub use instance::Instance;
 pub use joint::{Connector, Coupling, CouplingKind, Joint, JointKind, Limits};
@@ -78,6 +80,13 @@ pub struct World {
     /// What went wrong without failing a step, by the step it is of.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub warnings: BTreeMap<String, Vec<String>>,
+    /// Where cables may be plugged in, by name (see [`Port`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ports: BTreeMap<String, Port>,
+    /// The cables between the ports of what is placed in it, by name
+    /// (see [`Cable`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cables: BTreeMap<String, Cable>,
     /// What the part is made of, where nothing else is said: a
     /// material, by its name in the library.
     pub material: Option<String>,
@@ -110,6 +119,8 @@ impl Default for World {
             sections: BTreeMap::new(),
             masses: BTreeMap::new(),
             warnings: BTreeMap::new(),
+            ports: BTreeMap::new(),
+            cables: BTreeMap::new(),
             material: None,
             designation: None,
             sectioned: Sectioned::Cut,

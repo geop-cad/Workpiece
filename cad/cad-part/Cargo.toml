@@ -24,6 +24,7 @@ workpiece-ops-mesh.workspace = true
 workpiece-ops-appearance.workspace = true
 workpiece-ops-datum.workspace = true
 workpiece-ops-instances.workspace = true
+workpiece-ops-cable.workspace = true
 workpiece-ops-sketch.workspace = true
 workpiece-ops-annotate.workspace = true
 workpiece-ops-standard.workspace = true

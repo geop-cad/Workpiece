@@ -20,6 +20,11 @@ pub struct Look {
     /// screen has them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colour: Option<[u8; 3]>,
+    /// How much of it shows in the editor, in percent: a shell drawn
+    /// see-through lets what it holds be seen. Drawings and pictures
+    /// show it whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<u8>,
 }
 
 impl Look {
@@ -34,6 +39,7 @@ impl Look {
                 (Some(_), None) => None,
                 (None, None) => under.colour,
             },
+            opacity: self.opacity.or(under.opacity),
         }
     }
 }
@@ -60,7 +66,7 @@ impl World {
     pub fn body_look(&self, body: &str) -> Look {
         let part = Look {
             material: self.material.clone(),
-            colour: None,
+            ..Look::default()
         };
         match self.looks.get(body) {
             Some(own) => own.over(&part),
@@ -75,7 +81,7 @@ impl World {
             Some(body) => self.body_look(body),
             None => Look {
                 material: self.material.clone(),
-                colour: None,
+                ..Look::default()
             },
         };
         match self.topo.name_of(face).and_then(|n| self.looks.get(n)) {

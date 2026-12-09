@@ -29,6 +29,8 @@ pub fn registry() -> &'static workpiece_core::Registry {
         workpiece_ops_step::register(&mut all);
         workpiece_ops_instances::register(&mut all);
         workpiece_ops_standard::register(&mut all);
+        // (The cables' tools after the parts' on the Assembly tab.)
+        workpiece_ops_cable::register(&mut all);
         workpiece_core::registry::install(all)
     })
 }

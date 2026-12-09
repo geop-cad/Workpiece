@@ -31,39 +31,115 @@ const CUBE_AREA: f32 = 96.0;
 const EDGE: f32 = 8.0;
 
 /// The vertex data of the scenes drawn, each made once: kept by the
-/// scene itself, and let go when a frame no longer draws it.
+/// scene itself, and let go when a frame no longer draws it. A large
+/// scene's is made on a thread of its own (an arm cut open by a section
+/// is millions of triangles): meanwhile what that placed part showed
+/// last still shows, and nothing waits for it.
 #[derive(Default)]
 struct Cached {
     kept: std::collections::HashMap<usize, (u64, Arc<Scene>, Arc<SceneData>)>,
     next_id: u64,
+    /// The scenes whose vertex data is being made, and where it arrives.
+    making: std::collections::HashMap<usize, (Arc<Scene>, std::sync::mpsc::Receiver<SceneData>)>,
+    /// What each placed part (by its instances) showed last.
+    last: std::collections::HashMap<(Vec<String>, usize), (u64, Arc<SceneData>)>,
+    /// The thread that makes it, once there is one.
+    worker: Option<std::sync::mpsc::Sender<(Arc<Scene>, std::sync::mpsc::Sender<SceneData>)>>,
+    /// Whether some is being made (whoever draws looks again shortly).
+    busy: bool,
 }
 
+/// Scenes of fewer triangles than this are made into vertex data at once.
+const AT_ONCE: usize = 60_000;
+
 impl Cached {
+    /// Asks the worker thread for `scene`'s vertex data.
+    fn make_beside(&mut self, scene: &Arc<Scene>) -> Option<std::sync::mpsc::Receiver<SceneData>> {
+        if self.worker.is_none() {
+            let (ask, asked) =
+                std::sync::mpsc::channel::<(Arc<Scene>, std::sync::mpsc::Sender<SceneData>)>();
+            std::thread::Builder::new()
+                .name("scene data".into())
+                .spawn(move || {
+                    while let Ok((scene, tell)) = asked.recv() {
+                        let _ = tell.send(SceneData::new(&scene));
+                    }
+                })
+                .ok()?;
+            self.worker = Some(ask);
+        }
+        let (tell, answer) = std::sync::mpsc::channel();
+        self.worker.as_ref()?.send((scene.clone(), tell)).ok()?;
+        Some(answer)
+    }
+
     /// The layers of `drawing`; `highlight` is theirs, if they have one.
     fn layers(&mut self, drawings: &[(&Drawing, Highlight)]) -> Vec<Vec<Layer>> {
         let mut used = std::collections::HashSet::new();
+        let mut shown = std::collections::HashSet::new();
         let mut out = Vec::new();
+        self.busy = false;
         for (drawing, highlight) in drawings {
             let mut layers = Vec::with_capacity(drawing.items.len());
+            let mut before: Option<&Vec<String>> = None;
+            let mut nth = 0;
             for item in &drawing.items {
+                // (A world's own scene, then its cables': told apart.)
+                nth = if before == Some(&item.instance) {
+                    nth + 1
+                } else {
+                    0
+                };
+                before = Some(&item.instance);
+                let slot = (item.instance.clone(), nth);
                 if item.scene.is_empty() {
                     continue;
                 }
                 let key = Arc::as_ptr(&item.scene) as usize;
                 used.insert(key);
-                let next = &mut self.next_id;
-                let (id, _, data) = self.kept.entry(key).or_insert_with(|| {
-                    *next += 1;
-                    (
-                        *next,
-                        item.scene.clone(),
-                        Arc::new(SceneData::new(&item.scene)),
-                    )
-                });
+                // Made already, or done being made now.
+                if !self.kept.contains_key(&key) {
+                    let done = self.making.get(&key).and_then(|(_, r)| r.try_recv().ok());
+                    let data = match done {
+                        Some(data) => Some(data),
+                        None if self.making.contains_key(&key) => None,
+                        None if item.scene.triangles.triangles.len() < AT_ONCE => {
+                            Some(SceneData::new(&item.scene))
+                        }
+                        None => match self.make_beside(&item.scene) {
+                            Some(answer) => {
+                                self.making.insert(key, (item.scene.clone(), answer));
+                                None
+                            }
+                            None => Some(SceneData::new(&item.scene)),
+                        },
+                    };
+                    if let Some(data) = data {
+                        self.making.remove(&key);
+                        self.next_id += 1;
+                        self.kept
+                            .insert(key, (self.next_id, item.scene.clone(), Arc::new(data)));
+                    }
+                }
+                let found = match self.kept.get(&key) {
+                    Some((id, _, data)) => {
+                        self.last.insert(slot.clone(), (*id, data.clone()));
+                        Some((*id, data.clone()))
+                    }
+                    // (Still being made: what it showed last.)
+                    None => {
+                        self.busy = true;
+                        self.last.get(&slot).cloned()
+                    }
+                };
+                let Some((id, data)) = found else {
+                    continue;
+                };
+                shown.insert(slot);
                 let (rotation, translation) = (item.pose.rotation(), item.pose.translation());
                 layers.push(Layer {
-                    id: *id,
-                    data: data.clone(),
+                    id,
+                    data,
                     highlight: *highlight,
                     model: glam::Mat4::from_rotation_translation(
                         rotation.as_quat(),
@@ -75,6 +151,8 @@ impl Cached {
             out.push(layers);
         }
         self.kept.retain(|key, _| used.contains(key));
+        self.making.retain(|key, _| used.contains(key));
+        self.last.retain(|instance, _| shown.contains(instance));
         out
     }
 }
@@ -406,6 +484,10 @@ impl ViewportPanel {
             (view.scene.as_ref(), highlight),
             (view.ghosts.as_ref(), Highlight::NONE),
         ]);
+        if self.scenes.busy {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+        }
         let ghosts = layers.pop().unwrap_or_default();
         let scene = layers.pop().unwrap_or_default();
         let camera = &view.camera;

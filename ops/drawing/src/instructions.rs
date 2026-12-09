@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use workpiece_core::handles::{Board, Export};
 use workpiece_core::math::Point3;
@@ -560,7 +561,17 @@ impl Operation for InstructionsArgs {
         page: &usize,
     ) -> EditVisualization<Edit<Self, usize>> {
         let facts = context.parts.facts();
-        let pages = Rc::new(self.pages(context.world, &facts));
+        // (Laid out beside the interface: an arm's forty steps of
+        // pictures take minutes. Until then, a blank page says so.)
+        let pages = match pages_beside(self, context.world, &facts) {
+            Some(pages) => pages,
+            None => Rc::new(vec![lay::Page {
+                size: [210.0, 297.0],
+                wide: 0.5,
+                problems: vec!["Being laid out…".to_owned()],
+                ..lay::Page::default()
+            }]),
+        };
         let at = (*page).min(pages.len().saturating_sub(1));
         let fields: Vec<Widget<Edit<Self, usize>>> =
             workpiece_core::Arguments::fields(self, context)
@@ -599,6 +610,74 @@ impl Operation for InstructionsArgs {
         shown.board = Some(board);
         shown
     }
+}
+
+/// What instructions are laid out from beside the interface, and their
+/// pages once they are.
+type Asked = Option<(
+    InstructionsArgs,
+    Arc<World>,
+    Facts,
+    Option<Arc<Vec<lay::Page>>>,
+)>;
+static PAGES: std::sync::Mutex<Asked> = std::sync::Mutex::new(None);
+
+/// Whether instructions are being laid out beside the interface.
+pub(crate) fn laying_out() -> bool {
+    PAGES
+        .lock()
+        .is_ok_and(|p| p.as_ref().is_some_and(|(.., done)| done.is_none()))
+}
+
+/// The pages of `args`, of the model `world`, laid out on a thread of
+/// their own and kept: `None` while they are being laid out (asked for,
+/// if they were not yet).
+fn pages_beside(
+    args: &InstructionsArgs,
+    world: &Arc<World>,
+    facts: &Facts,
+) -> Option<Rc<Vec<lay::Page>>> {
+    if cfg!(target_arch = "wasm32") {
+        return Some(Rc::new(args.pages(world, facts)));
+    }
+    let mut kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((a, w, f, done)) = &*kept
+        && a == args
+        && Arc::ptr_eq(w, world)
+        && f == facts
+    {
+        return done.as_ref().map(|pages| Rc::new((**pages).clone()));
+    }
+    *kept = Some((args.clone(), world.clone(), facts.clone(), None));
+    drop(kept);
+    let (a, w, f) = (args.clone(), world.clone(), facts.clone());
+    let spawned = std::thread::Builder::new()
+        .name("instructions".into())
+        .spawn(move || {
+            let pages = Arc::new(a.pages(&w, &f));
+            let mut kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((ka, kw, kf, done)) = &mut *kept
+                && *ka == a
+                && Arc::ptr_eq(kw, &w)
+                && *kf == f
+            {
+                *done = Some(pages);
+                crate::bench::laid_beside_done();
+            }
+        });
+    if spawned.is_err() {
+        *PAGES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        return Some(Rc::new(args.pages(world, facts)));
+    }
+    // A short document shows at once: waited for a little.
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((.., Some(pages))) = &*kept {
+            return Some(Rc::new((**pages).clone()));
+        }
+    }
+    None
 }
 
 #[cfg(test)]

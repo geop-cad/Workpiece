@@ -3917,6 +3917,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "workpiece-ops-cable"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "workpiece-core",
+ "workpiece-ops-instances",
+ "workpiece-ops-testing",
+ "workpiece-rasterize",
+]
+
+[[package]]
 name = "workpiece-ops-datum"
 version = "0.1.0"
 dependencies = [
@@ -4147,6 +4159,7 @@ dependencies = [
  "workpiece-ops-appearance",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
+ "workpiece-ops-cable",
  "workpiece-ops-datum",
  "workpiece-ops-drawing",
  "workpiece-ops-faces",

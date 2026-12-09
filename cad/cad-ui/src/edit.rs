@@ -37,6 +37,9 @@ struct Inputs {
     before: std::sync::Arc<workpiece_core::World>,
     placed: std::collections::BTreeMap<(String, Option<String>), Vec<String>>,
     snaps: workpiece_core::handles::SnapKinds,
+    /// How many sheets were laid out beside the interface: a session
+    /// made while its sheet was being laid out is made again once it is.
+    laid: u64,
 }
 
 impl Inputs {
@@ -50,6 +53,7 @@ impl Inputs {
             before: model.viewport.shown.before.clone(),
             placed: model.viewport.shown.placed.clone(),
             snaps: model.settings.snaps,
+            laid: workpiece_ops_drawing::bench::laid_so_far(),
         }
     }
 
@@ -62,6 +66,7 @@ impl Inputs {
             && self.state.as_ref() == model.edit.as_ref().and_then(|e| e.state.as_ref())
             && self.placed == model.viewport.shown.placed
             && self.snaps == model.settings.snaps
+            && self.laid == workpiece_ops_drawing::bench::laid_so_far()
             && self.workspace == model.workspace
     }
 }

@@ -277,11 +277,15 @@ impl Painter<'_> {
                 }
                 _ => [0.0, 1.0],
             };
-            let color = self.color(match look.colour.or(shade.map(|s| s.colour)) {
+            let mut color = self.color(match look.colour.or(shade.map(|s| s.colour)) {
                 Some(colour) => colour_of(colour),
                 None if of_sheets.contains(&id) => SURFACE,
                 None => MODEL,
             });
+            // (See-through, as its look says: a shell shows what it holds.)
+            if let Some(opacity) = look.opacity.filter(|o| *o < 100) {
+                color[3] *= f32::from(opacity) / 100.0;
+            }
             let Some(mesh) = tessellate::face(topo, id) else {
                 continue;
             };

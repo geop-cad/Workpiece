@@ -150,6 +150,8 @@ pub(crate) struct Index {
     annotations: BTreeMap<String, u64>,
     looks: BTreeMap<String, u64>,
     threads: BTreeMap<String, u64>,
+    ports: BTreeMap<String, u64>,
+    cables: BTreeMap<String, u64>,
     views: BTreeMap<String, u64>,
     sections: BTreeMap<String, u64>,
     masses: BTreeMap<String, u64>,
@@ -198,6 +200,16 @@ impl Index {
                 .iter()
                 .map(|(n, t)| (n.clone(), text(t)))
                 .collect(),
+            ports: world
+                .ports
+                .iter()
+                .map(|(n, p)| (n.clone(), text(p)))
+                .collect(),
+            cables: world
+                .cables
+                .iter()
+                .map(|(n, c)| (n.clone(), text(c)))
+                .collect(),
             views: world
                 .views
                 .iter()
@@ -228,6 +240,8 @@ impl Index {
         all.annotations.clone_from(&world.annotations);
         all.looks.clone_from(&world.looks);
         all.threads.clone_from(&world.threads);
+        all.ports.clone_from(&world.ports);
+        all.cables.clone_from(&world.cables);
         all.views.clone_from(&world.views);
         all.sections.clone_from(&world.sections);
         all.masses.clone_from(&world.masses);
@@ -247,6 +261,8 @@ impl Index {
         self.annotations.hash(&mut h);
         self.looks.hash(&mut h);
         self.threads.hash(&mut h);
+        self.ports.hash(&mut h);
+        self.cables.hash(&mut h);
         self.views.hash(&mut h);
         self.sections.hash(&mut h);
         self.masses.hash(&mut h);
@@ -402,6 +418,8 @@ pub(crate) struct Effect {
     annotations: Vec<(String, Option<workpiece_core::world::Annotation>)>,
     looks: Vec<(String, Option<workpiece_core::world::Look>)>,
     threads: Vec<(String, Option<workpiece_core::world::Thread>)>,
+    ports: Vec<(String, Option<workpiece_core::world::Port>)>,
+    cables: Vec<(String, Option<workpiece_core::world::Cable>)>,
     views: Vec<(String, Option<workpiece_core::world::Viewpoint>)>,
     sections: Vec<(String, Option<workpiece_core::world::Cutting>)>,
     masses: Vec<(String, Option<workpiece_core::world::MassProperties>)>,
@@ -500,6 +518,8 @@ impl Effect {
             annotations: changed(&before.annotations, &after.annotations, &world.annotations),
             looks: changed(&before.looks, &after.looks, &world.looks),
             threads: changed(&before.threads, &after.threads, &world.threads),
+            ports: changed(&before.ports, &after.ports, &world.ports),
+            cables: changed(&before.cables, &after.cables, &world.cables),
             views: changed(&before.views, &after.views, &world.views),
             sections: changed(&before.sections, &after.sections, &world.sections),
             masses: changed(&before.masses, &after.masses, &world.masses),
@@ -558,6 +578,8 @@ impl Effect {
         put(&mut world.annotations, &self.annotations);
         put(&mut world.looks, &self.looks);
         put(&mut world.threads, &self.threads);
+        put(&mut world.ports, &self.ports);
+        put(&mut world.cables, &self.cables);
         put(&mut world.views, &self.views);
         put(&mut world.sections, &self.sections);
         put(&mut world.masses, &self.masses);

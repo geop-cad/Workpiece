@@ -272,8 +272,30 @@ fn laid_and_ink(
     if let Some(found) = found {
         return found;
     }
-    let laid = laid(sheet, subject, state);
-    let ink = Rc::new(paint::ink(&laid));
+    let (laid, ink) = match laid_beside(sheet, subject, state) {
+        Some(done) => done,
+        // (Still being laid out: the sheet shows as it was, or empty.)
+        None => {
+            let stale = KEPT_LAYOUT.with_borrow(|kept| {
+                kept.as_ref()
+                    .filter(|k| k.at == subject.sheet)
+                    .map(|k| (k.laid.clone(), k.ink.clone()))
+            });
+            return stale.unwrap_or_else(|| {
+                // (A blank sheet of its size, that says so.)
+                let size = sheet.size();
+                let laid = Laid {
+                    size,
+                    wide: 0.5,
+                    problems: vec!["Being laid out…".to_owned()],
+                    ..Laid::default()
+                };
+                let ink = Rc::new(paint::ink(&laid));
+                (laid, ink)
+            });
+        }
+    };
+    let ink = Rc::new(ink);
     KEPT_LAYOUT.set(Some(KeptLayout {
         sheet: sheet.clone(),
         world: subject.world.clone(),
@@ -285,6 +307,135 @@ fn laid_and_ink(
         ink: ink.clone(),
     }));
     (laid, ink)
+}
+
+/// What a sheet is laid out from, beside the interface.
+#[derive(Clone)]
+struct Asked {
+    sheet: Sheet,
+    world: Arc<World>,
+    facts: Facts,
+    at: [usize; 2],
+    missing: bool,
+    selected: Option<Selected>,
+}
+
+impl PartialEq for Asked {
+    fn eq(&self, other: &Self) -> bool {
+        // (The same world: the one held.)
+        Arc::ptr_eq(&self.world, &other.world)
+            && self.at == other.at
+            && self.missing == other.missing
+            && self.selected == other.selected
+            && self.facts == other.facts
+            && self.sheet == other.sheet
+    }
+}
+
+/// The sheet laid out beside the interface: what it is laid out from,
+/// and the layout and its ink once they are made.
+type Beside = Option<(Asked, Option<(Laid, Vec<workpiece_core::handles::Ink>)>)>;
+static BESIDE: std::sync::Mutex<Beside> = std::sync::Mutex::new(None);
+/// How many layouts were made beside the interface: what a session
+/// made from one still being made is made again from when this changes.
+static LAID_BESIDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many sheets have been laid out beside the interface so far (see
+/// [`laying_out`]): a workbench shown while one was being laid out is
+/// shown again when this changes.
+pub fn laid_so_far() -> u64 {
+    LAID_BESIDE.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// Whether a sheet (or a document of instructions) is being laid out
+/// beside the interface.
+pub fn laying_out() -> bool {
+    crate::instructions::laying_out()
+        || BESIDE
+            .lock()
+            .is_ok_and(|b| b.as_ref().is_some_and(|(_, done)| done.is_none()))
+}
+
+/// Says that a sheet or a document was laid out beside the interface
+/// (see [`laid_so_far`]).
+pub(crate) fn laid_beside_done() {
+    LAID_BESIDE.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+
+/// `sheet` laid out and inked on a thread of its own: a large assembly's
+/// sheet takes minutes, and the interface waits for no more than a few
+/// frames of it. `None` while it is being laid out (asked for, if it was
+/// not yet): [`laid_so_far`] changes when it is done.
+fn laid_beside(
+    sheet: &Sheet,
+    subject: &Subjected,
+    state: &DrawingState,
+) -> Option<(Laid, Vec<workpiece_core::handles::Ink>)> {
+    let asked = Asked {
+        sheet: sheet.clone(),
+        world: subject.world.clone(),
+        facts: subject.facts.clone(),
+        at: subject.sheet,
+        missing: state.show_missing,
+        selected: state.selected.clone(),
+    };
+    let lay = |sheet: &Sheet, subject: &Subjected, state: &DrawingState| {
+        let laid = laid(sheet, subject, state);
+        let ink = paint::ink(&laid);
+        (laid, ink)
+    };
+    if cfg!(target_arch = "wasm32") {
+        return Some(lay(sheet, subject, state));
+    }
+    {
+        let mut beside = BESIDE.lock().unwrap_or_else(|e| e.into_inner());
+        match &mut *beside {
+            Some((of, done)) if *of == asked => {
+                if done.is_some() {
+                    // (Taken: kept by the thread that shows it.)
+                    return beside.take().and_then(|(_, done)| done);
+                }
+            }
+            _ => {
+                *beside = Some((asked.clone(), None));
+                let (on, of, at) = (
+                    sheet.clone(),
+                    Subjected {
+                        world: subject.world.clone(),
+                        facts: subject.facts.clone(),
+                        sheet: subject.sheet,
+                    },
+                    state.clone(),
+                );
+                let spawned = std::thread::Builder::new()
+                    .name("sheet".into())
+                    .spawn(move || {
+                        let made = lay(&on, &of, &at);
+                        let mut beside = BESIDE.lock().unwrap_or_else(|e| e.into_inner());
+                        if let Some((of, done)) = &mut *beside
+                            && *of == asked
+                        {
+                            *done = Some(made);
+                            LAID_BESIDE.fetch_add(1, std::sync::atomic::Ordering::Release);
+                        }
+                    });
+                if spawned.is_err() {
+                    *beside = None;
+                    drop(beside);
+                    return Some(lay(sheet, subject, state));
+                }
+            }
+        }
+    }
+    // A sheet quick to lay out shows at once: waited for a little.
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let mut beside = BESIDE.lock().unwrap_or_else(|e| e.into_inner());
+        if beside.as_ref().is_some_and(|(_, done)| done.is_some()) {
+            return beside.take().and_then(|(_, done)| done);
+        }
+    }
+    None
 }
 
 /// Everything the workbench is made from, shared by what it shows and

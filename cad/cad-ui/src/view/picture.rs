@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use workpiece_core::Pose;
+use workpiece_core::math::Point3;
 use workpiece_core::world::topo::FaceId;
 use workpiece_core::world::visibility::shown_topology;
 use workpiece_core::world::{Look, Visibility, World};
@@ -71,6 +72,14 @@ impl Gather<'_> {
                 scale: 1.0,
             },
         };
+        // (A shell drawn see-through in the editor is see-through here too.)
+        let surface = match look.opacity.filter(|o| *o < 100) {
+            Some(o) => Surface {
+                transparency: surface.transparency.max(1.0 - f32::from(o) / 100.0),
+                ..surface
+            },
+            None => surface,
+        };
         let index = self.surfaces.len() as u32;
         self.surfaces.push(surface);
         self.known.insert(look.clone(), index);
@@ -97,6 +106,25 @@ impl Gather<'_> {
                 self.triangles.push(Triangle {
                     positions: positions.map(|p| pose.transform_point(p).as_vec3()),
                     normals: normals.map(|n| pose.transform_vector(n).as_vec3()),
+                    surface,
+                });
+            }
+        }
+        // Its cables, as they lie now: tubes of their colours.
+        if let Some(cables) =
+            workpiece_rasterize::cable::cables(world, workpiece_rasterize::Style::Normal)
+        {
+            let srgb = |c: f32| (libm::powf(c.clamp(0.0, 1.0), 1.0 / 2.2) * 255.0).round() as u8;
+            let to = |v: glam::Vec3| Point3::new(f64::from(v.x), f64::from(v.y), f64::from(v.z));
+            for t in &cables.triangles.triangles {
+                let look = Look {
+                    colour: Some([srgb(t.color[0]), srgb(t.color[1]), srgb(t.color[2])]),
+                    ..Look::default()
+                };
+                let surface = self.surface(&look);
+                self.triangles.push(Triangle {
+                    positions: t.positions.map(|p| pose.transform_point(to(p)).as_vec3()),
+                    normals: t.normals.map(|n| pose.transform_vector(to(n)).as_vec3()),
                     surface,
                 });
             }

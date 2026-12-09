@@ -2054,7 +2054,9 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
             "Mirror part",
             "Drive",
             "Cut parts",
-            "Weld"
+            "Weld",
+            "Port",
+            "Cable"
         ]
     );
     assert!(!has(&m, "Import STEP"));
@@ -2898,7 +2900,7 @@ fn an_assembly_is_measured_as_a_whole() -> anyhow::Result<()> {
         );
     }
     let assembly = Arc::new(both);
-    let readings = crate::view::inspect::of_assembly(&assembly);
+    let readings = crate::view::inspect::of_assembly_now(&assembly);
     let says = |label: &str| {
         let found = readings.iter().find(|r| r.label == label);
         found.map(|r| r.value.clone())
@@ -3390,6 +3392,7 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
                 of: vec![workpiece_core::Reference::topology(side("box1", "top"))],
                 material: Some("Brass".into()),
                 colour: Some([200, 0, 0]),
+                opacity: None,
             },
         }
         .into(),
@@ -3422,6 +3425,7 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
                 of: vec![workpiece_core::Reference::topology(side("box1", "top"))],
                 material: Some("Brass".into()),
                 colour: Some([200, 0, 0]),
+                opacity: None,
             },
         }
         .into(),
@@ -3429,6 +3433,7 @@ fn a_part_is_made_of_a_material_and_steps_give_faces_their_own() -> anyhow::Resu
     let painted = Look {
         material: Some("Brass".into()),
         colour: Some([200, 0, 0]),
+        ..Look::default()
     };
     assert_eq!(look(&m, &side("box1", "top")), painted);
     assert_eq!(
