@@ -5,7 +5,6 @@
 //! as a Render step starts out, from the front right; the materials
 //! are those of `materials.json` in the working directory.
 
-
 use workpiece_core::world::Visibility;
 use workpiece_ops_appearance::{Render, Shot};
 use workpiece_part::{Library, Part, Workspace};

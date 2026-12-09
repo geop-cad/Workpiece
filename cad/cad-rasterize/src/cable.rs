@@ -3,6 +3,7 @@
 
 use glam::Vec3;
 use workpiece_core::math::Point3;
+use workpiece_core::world::cable::HullPiece;
 use workpiece_core::world::{Cable, World};
 
 use crate::buffers::{Color, Triangle};
@@ -14,7 +15,14 @@ const SIDES: usize = 12;
 
 /// A tube of radius `r` along `line`, its ends closed, `color` (each
 /// segment's, by the first point it starts at: `tint` says which).
-fn tube(scene: &mut Scene, line: &[Point3], r: f64, color: Color, tint: &dyn Fn(usize) -> Color) {
+fn tube(
+    scene: &mut Scene,
+    line: &[Point3],
+    r: f64,
+    color: Color,
+    tint: &dyn Fn(usize) -> Color,
+    pick: Option<crate::PickId>,
+) {
     if line.len() < 2 {
         return;
     }
@@ -47,7 +55,7 @@ fn tube(scene: &mut Scene, line: &[Point3], r: f64, color: Color, tint: &dyn Fn(
             positions: c.map(|(p, _)| f(p)),
             normals: c.map(|(_, n)| f(n)),
             color,
-            pick: None,
+            pick,
             texture: [0.0, 1.0],
         });
     };
@@ -86,10 +94,15 @@ fn linear([r, g, b]: [u8; 3]) -> Color {
 }
 
 /// Draws `cable` of `world` as it lies now into `scene`.
-fn draw(scene: &mut Scene, world: &World, cable: &Cable, style: Style) {
+fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Style) {
     let Some(laid) = cable.laid(world) else {
         return;
     };
+    // (Pointed at and picked as itself, in colour.)
+    let pick = scene.pick_id((style == Style::Normal).then(|| crate::Pick::Cable {
+        instance: Vec::new(),
+        name: name.to_owned(),
+    }));
     let shade = |c: Color| match style {
         Style::Normal => c,
         Style::Ghost => palette::ghost(c),
@@ -104,8 +117,16 @@ fn draw(scene: &mut Scene, world: &World, cable: &Cable, style: Style) {
             color
         }
     };
-    tube(scene, &laid.line, cable.diameter / 2.0, color, &tinted);
-    // Each connector: a short, thicker tube at the port.
+    tube(
+        scene,
+        &laid.line,
+        cable.diameter / 2.0,
+        color,
+        &tinted,
+        pick,
+    );
+    // Each connector: its hull where it is known (housing, nut, body,
+    // boot), else a short, thicker tube at the port.
     let plug = shade(linear([40, 40, 44]));
     let line = &laid.line;
     for (end, p) in [(0usize, &cable.plugs[0]), (1, &cable.plugs[1])] {
@@ -118,25 +139,119 @@ fn draw(scene: &mut Scene, world: &World, cable: &Cable, style: Style) {
             (line[line.len() - 1], line[line.len() - 2])
         };
         let along = (next - at).normalize_or(Point3::Z);
-        tube(
-            scene,
-            &[at, at + along * p.length],
-            p.diameter / 2.0,
-            plug,
-            &|_| plug,
+        let Some(hull) = workpiece_core::world::cable::connector_hull(&p.name) else {
+            tube(
+                scene,
+                &[at, at + along * p.length],
+                p.diameter / 2.0,
+                plug,
+                &|_| plug,
+                pick,
+            );
+            continue;
+        };
+        // (Across it: square to the cable, the same way at both ends.)
+        let across = along.any_orthonormal_vector();
+        for piece in hull {
+            match piece {
+                HullPiece::Round { radius, from, to } => tube(
+                    scene,
+                    &[at + along * from, at + along * to],
+                    radius,
+                    plug,
+                    &|_| plug,
+                    pick,
+                ),
+                HullPiece::Block {
+                    width,
+                    height,
+                    from,
+                    to,
+                } => block(
+                    scene,
+                    at + along * from,
+                    along * (to - from),
+                    across * (width / 2.0),
+                    along.cross(across) * (height / 2.0),
+                    plug,
+                    pick,
+                ),
+            }
+        }
+    }
+}
+
+/// A block from `base` along `length`, `u` and `v` its half sides across.
+fn block(
+    scene: &mut Scene,
+    base: Point3,
+    length: Point3,
+    u: Point3,
+    v: Point3,
+    color: Color,
+    pick: Option<crate::PickId>,
+) {
+    let f = |p: Point3| Vec3::new(p.x as f32, p.y as f32, p.z as f32);
+    let corner = |i: f64, j: f64, k: f64| base + u * i + v * j + length * k;
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3, n: Point3| {
+        for t in [[a, b, c], [a, c, d]] {
+            scene.triangles.triangles.push(Triangle {
+                positions: t.map(f),
+                normals: [f(n); 3],
+                color,
+                pick,
+                texture: [0.0, 1.0],
+            });
+        }
+    };
+    let (un, vn, ln) = (
+        u.normalize_or_zero(),
+        v.normalize_or_zero(),
+        length.normalize_or_zero(),
+    );
+    for (s, n) in [(1.0, un), (-1.0, -un)] {
+        quad(
+            corner(s, -1.0, 0.0),
+            corner(s, 1.0, 0.0),
+            corner(s, 1.0, 1.0),
+            corner(s, -1.0, 1.0),
+            n,
+        );
+    }
+    for (s, n) in [(1.0, vn), (-1.0, -vn)] {
+        quad(
+            corner(-1.0, s, 0.0),
+            corner(1.0, s, 0.0),
+            corner(1.0, s, 1.0),
+            corner(-1.0, s, 1.0),
+            n,
+        );
+    }
+    for (k, n) in [(0.0, -ln), (1.0, ln)] {
+        quad(
+            corner(-1.0, -1.0, k),
+            corner(1.0, -1.0, k),
+            corner(1.0, 1.0, k),
+            corner(-1.0, 1.0, k),
+            n,
         );
     }
 }
 
 /// The scene of the cables of `world`, where its parts are now: `None`
 /// if it has none.
-pub fn cables(world: &World, style: Style) -> Option<Scene> {
-    if world.cables.is_empty() {
+pub fn cables(
+    world: &World,
+    style: Style,
+    hidden: &std::collections::BTreeSet<String>,
+) -> Option<Scene> {
+    if world.cables.keys().all(|name| hidden.contains(name)) {
         return None;
     }
     let mut scene = Scene::default();
-    for cable in world.cables.values() {
-        draw(&mut scene, world, cable, style);
+    scene.live = true;
+    for (name, cable) in world.cables.iter().filter(|(n, _)| !hidden.contains(*n)) {
+        draw(&mut scene, world, name, cable, style);
     }
     Some(scene)
 }

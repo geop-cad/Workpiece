@@ -103,7 +103,10 @@ impl Cached {
                     let data = match done {
                         Some(data) => Some(data),
                         None if self.making.contains_key(&key) => None,
-                        None if item.scene.triangles.triangles.len() < AT_ONCE => {
+                        // (Cables change with every frame of a drag: at once.)
+                        None if item.scene.live
+                            || item.scene.triangles.triangles.len() < AT_ONCE =>
+                        {
                             Some(SceneData::new(&item.scene))
                         }
                         None => match self.make_beside(&item.scene) {

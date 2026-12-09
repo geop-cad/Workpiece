@@ -54,6 +54,14 @@ pub enum Candidate {
         /// The datum, frame axis or named topology.
         source: Source,
     },
+    /// A cable of the world of the instance at `instance` (names from
+    /// the picked world down), anywhere along it.
+    Cable {
+        /// The path of instances it is in.
+        instance: Vec<String>,
+        /// Its name (its step's).
+        name: String,
+    },
     /// A joint of the assembly, at its glyph: while a field picks one.
     Joint {
         /// The joint's name.
@@ -88,6 +96,10 @@ impl From<&Candidate> for Pick {
                 source: source.clone(),
             },
             Candidate::Joint { name, .. } => Pick::Joint { name: name.clone() },
+            Candidate::Cable { instance, name } => Pick::Cable {
+                instance: instance.clone(),
+                name: name.clone(),
+            },
             Candidate::Handle { name, part } => Pick::Handle {
                 name: name.clone(),
                 part: *part,
@@ -176,6 +188,31 @@ impl Hits {
     }
 }
 
+/// Where `ray` passes within `r` (and its pick radius) of the segment
+/// from `a` to `b`: how far along it.
+fn ray_to_segment(ray: &Ray, a: Point3, b: Point3, r: f64) -> Option<f64> {
+    let (o, d) = (ray.start(), ray.direction());
+    let u = b - a;
+    let w = o - a;
+    let (uu, ud, dd) = (u.dot(u), u.dot(d), d.dot(d));
+    let (uw, dw) = (u.dot(w), d.dot(w));
+    let den = uu * dd - ud * ud;
+    // The nearest point of the segment to the ray's line, then of the ray
+    // to it.
+    let s = if den.abs() < 1e-12 * uu.max(1e-300) {
+        0.0
+    } else {
+        ((uw * dd - dw * ud) / den).clamp(0.0, 1.0)
+    };
+    let p = a + u * s;
+    let t = (p - o).dot(d) / dd;
+    if t < 0.0 {
+        return None;
+    }
+    let off = (o + d * t).distance(p);
+    (off <= r + ray.radius_at(t)).then_some(t)
+}
+
 fn hit_quad(ray: &Ray, [a, b, c, d]: [Point3; 4]) -> Option<f64> {
     ray.hit_triangle(a, b, c)
         .or_else(|| ray.hit_triangle(a, c, d))
@@ -221,6 +258,7 @@ pub fn references(
             let source = Source::placed(instance, source.clone());
             accepted.is_empty() || accepted.iter().any(|k| k.accepts(world, &source))
         }
+        Candidate::Cable { .. } => accepted.is_empty(),
         Candidate::Handle { .. } | Candidate::Joint { .. } => false,
     };
     hits.sorted(&local).into_iter().filter(accepts).collect()
@@ -805,6 +843,26 @@ fn collect(
         }
     }
 
+    // Its cables, as they lie now: tubes, at the depth the ray meets them.
+    for (name, cable) in world
+        .cables
+        .iter()
+        .filter(|(n, _)| !visibility.cables.contains(*n))
+    {
+        let Some(laid) = cable.laid(world) else {
+            continue;
+        };
+        let r = cable.diameter / 2.0;
+        let t = laid
+            .line
+            .windows(2)
+            .filter_map(|w| ray_to_segment(ray, w[0], w[1], r))
+            .min_by(f64::total_cmp);
+        let instance = instance.clone();
+        let name = name.clone();
+        hits.add(move || Candidate::Cable { instance, name }, false, EDGE, t);
+    }
+
     for (name, inst) in world.shown_instances(visibility) {
         let Some(inner) = place(ray, inst.pose.inverse()) else {
             continue;
@@ -831,7 +889,7 @@ fn collect(
             hits,
             &inst.world,
             &inner,
-            &Visibility::placed(&inst.world, &workpiece_core::world::Shades::new()),
+            &visibility.inside(name, &inst.world),
             cut.as_ref(),
             instance,
             known,

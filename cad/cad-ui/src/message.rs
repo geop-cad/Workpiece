@@ -254,6 +254,20 @@ pub enum Message {
     ContextMenu(Option<[f32; 2]>),
     /// Empty the selection set.
     ClearSelection,
+    /// Hide what is selected (or, with nothing selected, what is under
+    /// the pointer): a body of the focused part, a part placed in it (the
+    /// one a picked face, edge or vertex is of), or a cable.
+    HideSelected,
+    /// Show everything of the focused part that was hidden.
+    ShowAll,
+    /// Keep what is hidden now and the camera as a view of the focused
+    /// part (in its file), to go back to.
+    SaveView,
+    /// Go back to the kept view of this name: hide what it hid, and look
+    /// from where it looked.
+    ApplyView(String),
+    /// Forget the kept view of this name.
+    ForgetView(String),
 }
 
 /// A panel that shows over the view while it is asked for.

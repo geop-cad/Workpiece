@@ -435,7 +435,7 @@ fn cut_cables(world: &mut World, cache: &mut workpiece_core::Cache) {
     for (name, cable) in &world.cables {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         // (With how its lengths are worked out: cut again when that changes.)
-        format!("2 {:?} {} {}", cable.points, cable.slack, cable.bend_radius).hash(&mut h);
+        format!("3 {:?} {} {}", cable.points, cable.slack, cable.bend_radius).hash(&mut h);
         // (Kept among numbers: a number that a float holds whole.)
         let mark = f64::from(h.finish() as u32);
         let spans = cable.points.len().saturating_sub(1);

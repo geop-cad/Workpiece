@@ -99,6 +99,105 @@ pub struct Plug {
     pub length: f64,
 }
 
+/// A piece of a connector's hull, along the cable from where it plugs
+/// in (its mating face at 0): a round piece (a nut, a body, a sleeve) or
+/// a block (a housing), `width` across one way and `height` the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HullPiece {
+    /// A round piece of `radius`, from `from` to `to` along the cable.
+    Round {
+        /// Its radius.
+        radius: f64,
+        /// Where it starts.
+        from: f64,
+        /// Where it ends.
+        to: f64,
+    },
+    /// A block, `width` × `height` across, from `from` to `to` along it.
+    Block {
+        /// Across, one way.
+        width: f64,
+        /// Across, the other way.
+        height: f64,
+        /// Where it starts.
+        from: f64,
+        /// Where it ends.
+        to: f64,
+    },
+}
+
+impl HullPiece {
+    /// Where it ends along the cable.
+    pub fn end(&self) -> f64 {
+        match *self {
+            HullPiece::Round { to, .. } | HullPiece::Block { to, .. } => to,
+        }
+    }
+
+    /// How far it reaches out from the cable's axis.
+    pub fn reach(&self) -> f64 {
+        match *self {
+            HullPiece::Round { radius, .. } => radius,
+            HullPiece::Block { width, height, .. } => 0.5 * width.hypot(height),
+        }
+    }
+}
+
+/// The hull of the connector a plug's name says, where it is one there is
+/// a hull of: its mating face at 0, along the cable away from where it
+/// plugs in. The makers' outlines (housing, nut, body, boot), simplified:
+///
+/// - JST GH 8-pin housing (`GHR-08V-S`, the servo drive's EtherCAT/STO), 1.25
+///   pitch: 11.75 × 4.25, 6 long, the wires' sleeve behind it;
+/// - FASTON 6.3 insulated receptacle (TE `3-350816-2`, `4-520448-2` and the
+///   like, the servo drive's supply): 7.8 × 3.6 metal, its insulation sleeve;
+/// - M8 straight cable socket: Ø10 knurled nut, Ø9.5 body, 37 long;
+/// - M12 straight cable socket: Ø14.5 nut, Ø14 body, 50 long;
+/// - RJ45 plug with its boot: 11.7 × 8, 21 long, the boot behind;
+/// - wire-end ferrules (`ferrule 0.5 / 1.5 / 2.5 mm²`): the sleeve and its
+///   collar.
+pub fn connector_hull(name: &str) -> Option<Vec<HullPiece>> {
+    use HullPiece::{Block, Round};
+    let n = name.to_ascii_lowercase();
+    let round = |radius: f64, from: f64, to: f64| Round { radius, from, to };
+    let block = |width: f64, height: f64, from: f64, to: f64| Block {
+        width,
+        height,
+        from,
+        to,
+    };
+    Some(if n.contains("ghr-08v") || n.contains("jst gh") {
+        vec![block(11.75, 4.25, 0.0, 6.0), round(2.0, 6.0, 11.0)]
+    } else if n.contains("faston") || n.contains("350816") || n.contains("520448") {
+        vec![block(7.8, 3.6, 0.0, 11.0), round(2.7, 11.0, 21.0)]
+    } else if n.contains("m12") {
+        vec![
+            round(7.25, 0.0, 12.0),
+            round(7.0, 12.0, 44.0),
+            round(4.0, 44.0, 50.0),
+        ]
+    } else if n.contains("m8") {
+        vec![
+            round(5.0, 0.0, 9.5),
+            round(4.75, 9.5, 31.0),
+            round(3.0, 31.0, 37.0),
+        ]
+    } else if n.contains("rj45") {
+        vec![block(11.7, 8.0, 0.0, 21.0), block(9.0, 7.0, 21.0, 31.0)]
+    } else if n.contains("ferrule") {
+        let (sleeve, collar) = if n.contains("2.5") {
+            (1.1, 2.4)
+        } else if n.contains("1.5") {
+            (0.9, 2.0)
+        } else {
+            (0.55, 1.45)
+        };
+        vec![round(sleeve, 0.0, 8.0), round(collar, 8.0, 14.0)]
+    } else {
+        return None;
+    })
+}
+
 /// How a cable lies now: its centre line, and where it bends tighter
 /// than it may.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -160,7 +259,14 @@ impl Cable {
                         (at, Some(z), port.lead)
                     }
                     Through::Centre { axis } => (at, Some(pose.transform_vector(*axis)), 0.0),
-                    Through::Surface { .. } => (at, None, 0.0),
+                    // On a surface: its axis there, off it by its radius
+                    // (it lies on it, clipped there).
+                    Through::Surface { normal } => (
+                        at + pose.transform_vector(*normal).normalize_or_zero()
+                            * (self.diameter / 2.0),
+                        None,
+                        0.0,
+                    ),
                 })
             })
             .collect()
@@ -266,19 +372,23 @@ impl Cable {
 /// goes, a surface's from the point before to the one after.
 fn ways(points: &[(Point3, Option<Point3>, f64)]) -> Vec<Point3> {
     let n = points.len();
-    // The way the cable runs through each point: a port's out of it
-    // (into it, at the last), a hole's along its axis the way the
-    // cable goes, a surface's from the point before to the one after.
     (0..n)
         .map(|k| {
             let (at, along, _) = points[k];
             let from = if k > 0 { points[k - 1].0 } else { at };
             let to = if k + 1 < n { points[k + 1].0 } else { at };
-            let free = (to - from).normalize_or_zero();
+            // The way it runs through a point it turns at: between the way
+            // in and the way out (not from the point before straight to
+            // the one after, which points back where the cable turns
+            // round sharply, as at a point out beside the others).
+            let free = ((to - at).normalize_or_zero() + (at - from).normalize_or_zero())
+                .try_normalize()
+                .unwrap_or_else(|| (to - from).normalize_or_zero());
             match along {
                 Some(z) if k == 0 => z.normalize_or_zero(),
                 Some(z) if k + 1 == n => -z.normalize_or_zero(),
                 Some(z) => {
+                    // A hole's axis, the way the cable goes through it.
                     let z = z.normalize_or_zero();
                     if z.dot(free) < 0.0 { -z } else { z }
                 }

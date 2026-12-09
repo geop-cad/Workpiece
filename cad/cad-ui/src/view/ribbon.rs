@@ -35,7 +35,7 @@ pub struct Tool {
 /// them, what repeats it (pattern, mirror), and what arranges them; the tools that stand alone stay where
 /// they are, after those.
 fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
-    const ORDER: [&str; 18] = [
+    const ORDER: [&str; 19] = [
         "Part",
         "Look",
         "Picture",
@@ -54,6 +54,7 @@ fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
         "Sew",
         "",
         "Cables",
+        "Views",
     ];
     // In a group, the tools used most come first, large; the others
     // follow small, stacked.
@@ -249,6 +250,80 @@ impl Ribbon {
             );
             made.group = "Part";
             of_tab.push(made);
+        }
+        // What shows: hiding what is selected, showing it all again, and
+        // views kept with what they hid, to go back to.
+        if model.tab == Tab::Annotate {
+            let unbound = |icon, enabled, label: &str, hint, message: Message| Tool {
+                icon: Icon::Named(icon),
+                hint,
+                enabled,
+                button: Button::new(label, move || message.clone()),
+                group: "Views",
+                small: true,
+                menu: Vec::new(),
+                readings: Vec::new(),
+            };
+            let mut view = |icon, label: &str, hotkey: Option<Hotkey>, hint, message, enabled| {
+                let mut made = match hotkey {
+                    Some(hotkey) => tool(Icon::Named(icon), enabled, label, hotkey, hint, message),
+                    None => unbound(icon, enabled, label, hint, message),
+                };
+                made.group = "Views";
+                made.small = true;
+                of_tab.push(made);
+            };
+            let picked = !model.selection.is_empty();
+            view(
+                "hide",
+                "Hide",
+                Some(Hotkey::ctrl('H')),
+                "Hide what is selected: a body, a placed part (the one a picked face, edge or vertex is of) or a cable",
+                Message::HideSelected,
+                picked,
+            );
+            view(
+                "show",
+                "Show all",
+                Some(Hotkey::ctrl_shift('H')),
+                "Show everything that was hidden again",
+                Message::ShowAll,
+                model.anything_hidden(),
+            );
+            view(
+                "save_view",
+                "Save view",
+                None,
+                "Keep what is hidden now and where the camera looks from, in the part, to go back to",
+                Message::SaveView,
+                true,
+            );
+            let saved = model.saved_views();
+            if !saved.is_empty() {
+                let items: Vec<Tool> = saved
+                    .iter()
+                    .map(|name| {
+                        unbound(
+                            "view",
+                            true,
+                            name,
+                            "Go back to this view: hide what it hid, look from where it looked",
+                            Message::ApplyView(name.clone()),
+                        )
+                    })
+                    .collect();
+                let first = items[0].button.click();
+                of_tab.push(Tool {
+                    icon: Icon::Named("view"),
+                    hint: "The views kept of the part",
+                    enabled: true,
+                    button: Button::new("Views", move || first.clone()),
+                    group: "Views",
+                    small: false,
+                    menu: items,
+                    readings: Vec::new(),
+                });
+            }
         }
         // The tools a menu offers, in its place: where the first of them
         // was.

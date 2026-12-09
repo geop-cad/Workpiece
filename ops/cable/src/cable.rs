@@ -119,6 +119,9 @@ pub type Cable = workpiece_core::Step<CableArgs>;
 pub struct CableState {
     /// The segment picked, if one is.
     pub segment: Option<usize>,
+    /// The point of the route being dragged (its place in `via`), if one
+    /// is.
+    pub dragging: Option<usize>,
 }
 
 impl workpiece_core::Arguments for CableArgs {
@@ -186,10 +189,19 @@ impl CableArgs {
     /// [`workpiece_ops_instances::assembly::settle`]).
     pub fn cable(&self, world: &World) -> anyhow::Result<workpiece_core::world::Cable> {
         anyhow::ensure!(self.diameter > 0.0, "a cable is thicker than nothing");
-        let plug = |name: &str| Plug {
-            name: name.to_owned(),
-            diameter: self.plug_diameter.max(self.diameter),
-            length: self.plug_length.max(0.0),
+        // A connector there is a hull of is as large as that; another as
+        // the fields say.
+        let plug = |name: &str| match workpiece_core::world::cable::connector_hull(name) {
+            Some(hull) => Plug {
+                name: name.to_owned(),
+                diameter: 2.0 * hull.iter().map(|p| p.reach()).fold(0.0, f64::max),
+                length: hull.iter().map(|p| p.end()).fold(0.0, f64::max),
+            },
+            None => Plug {
+                name: name.to_owned(),
+                diameter: self.plug_diameter.max(self.diameter),
+                length: self.plug_length.max(0.0),
+            },
         };
         Ok(workpiece_core::world::Cable {
             points: self.points(world)?,
@@ -354,7 +366,7 @@ impl Operation for CableArgs {
         // The route: each point, to take out again.
         let hint = match state.segment {
             None => {
-                "Click a segment of the cable, then a point on a surface to route it there (on a hole's rim: through its centre)"
+                "Click a segment of the cable, then a point on a surface to route it there (on a hole's rim: through its centre); drag a point of the route to move it"
             }
             Some(_) => {
                 "Click a point on a surface to route the picked segment there; click another segment to pick it"
@@ -380,7 +392,13 @@ impl Operation for CableArgs {
                     Button::new("Remove", move || {
                         let mut new = args.clone();
                         new.via.remove(k);
-                        Edit::both(new, CableState { segment: None })
+                        Edit::both(
+                            new,
+                            CableState {
+                                segment: None,
+                                dragging: None,
+                            },
+                        )
                     })
                     .into(),
                 ])
@@ -432,11 +450,49 @@ impl Operation for CableArgs {
             shapes
         };
         let diameter = self.diameter;
+        let dragging = state.dragging;
+        let points_at: Vec<Point3> = points.iter().map(|p| p.0).collect();
         let on_event = move |event: workpiece_core::handles::SpaceEvent| {
-            if event.kind != CanvasEventKind::Click {
-                return None;
-            }
             let ray = event.ray;
+            // A point of the route, pressed and dragged onto another place
+            // on a surface (or a hole's rim: its centre).
+            match event.kind {
+                CanvasEventKind::Press => {
+                    let reach = 8.0 * event.view.pixel;
+                    let k = (1..points_at.len().saturating_sub(1))
+                        .filter(|&k| {
+                            let p = points_at[k];
+                            let t = (p - ray.start()).dot(ray.direction());
+                            t > 0.0 && ray.at(t).distance(p) <= reach
+                        })
+                        .min_by(|&a, &b| {
+                            let d = |k: usize| (points_at[k] - ray.start()).length();
+                            d(a).total_cmp(&d(b))
+                        })?;
+                    return Some(Edit::state(CableState {
+                        segment: picked,
+                        dragging: Some(k - 1),
+                    }));
+                }
+                CanvasEventKind::Drag => {
+                    let k = dragging?;
+                    let hit = crate::hit::hit(&world, &ray)?;
+                    let via = via_at(&world, &hit, ray.radius_at(hit.t) * 2.0, diameter)?;
+                    let mut new = args.clone();
+                    *new.via.get_mut(k)? = via;
+                    return Some(Edit::args(new));
+                }
+                CanvasEventKind::Release => {
+                    return dragging.map(|_| {
+                        Edit::state(CableState {
+                            segment: picked,
+                            dragging: None,
+                        })
+                    });
+                }
+                CanvasEventKind::Click => {}
+                _ => return None,
+            }
             // A segment under the pointer: picked.
             let near = spans
                 .iter()
@@ -450,7 +506,10 @@ impl Operation for CableArgs {
             match (near, picked) {
                 // (The segment, unless a face is in front of it.)
                 (Some((k, t)), _) if on_model.as_ref().is_none_or(|h| h.t >= t - diameter) => {
-                    Some(Edit::state(CableState { segment: Some(k) }))
+                    Some(Edit::state(CableState {
+                        segment: Some(k),
+                        dragging: None,
+                    }))
                 }
                 (_, Some(k)) => {
                     let hit = on_model?;
@@ -462,6 +521,7 @@ impl Operation for CableArgs {
                         new,
                         CableState {
                             segment: Some(k + 1),
+                            dragging: None,
                         },
                     ))
                 }
@@ -479,7 +539,7 @@ impl Operation for CableArgs {
 /// The point a cable is routed by where the pointer hit `hit`: the
 /// centre of a hole, on its rim (within `near`); else on the surface, off
 /// it by half the cable's thickness.
-fn via_at(world: &Arc<World>, hit: &crate::Hit, near: f64, diameter: f64) -> Option<Via> {
+fn via_at(world: &Arc<World>, hit: &crate::Hit, near: f64, _diameter: f64) -> Option<Via> {
     let within = world_at(world, &hit.instance)?;
     let source = Source::Topology(hit.face.clone());
     let snap = connector::infer(within, &source, hit.at, near);
@@ -505,7 +565,8 @@ fn via_at(world: &Arc<World>, hit: &crate::Hit, near: f64, diameter: f64) -> Opt
     Some(Via {
         instance: hit.instance.clone(),
         face: hit.face.clone(),
-        at: (hit.at + hit.normal * (diameter / 2.0)).to_array(),
+        // (On the surface: the cable lies off it by its radius.)
+        at: hit.at.to_array(),
         centre: false,
         axis: hit.normal.to_array(),
     })

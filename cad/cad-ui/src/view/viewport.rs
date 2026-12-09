@@ -102,6 +102,13 @@ pub fn describe_candidate(candidate: &Candidate) -> String {
         Candidate::Joint { name, kind } => {
             format!("{} joint {name}", kind.label())
         }
+        Candidate::Cable { instance, name } => {
+            if instance.is_empty() {
+                format!("cable {name}")
+            } else {
+                format!("{} › cable {name}", instance.join(" › "))
+            }
+        }
         Candidate::Handle { name, part } => match part {
             Some(GizmoPart::Free) => format!("{name}: move freely"),
             Some(GizmoPart::Translate(a)) => format!("{name}: move along {}", a.name()),

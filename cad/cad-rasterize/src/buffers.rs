@@ -28,6 +28,14 @@ pub enum Pick {
         /// The datum, frame axis or named topology.
         source: Source,
     },
+    /// A cable of the world of the instance at `instance` (names from
+    /// the shown part down; empty for the shown part itself).
+    Cable {
+        /// The path of instances it is in.
+        instance: Vec<String>,
+        /// The cable's name (its step's).
+        name: String,
+    },
     /// A joint of the assembly, drawn where it is while a field picks
     /// one.
     Joint {
@@ -161,6 +169,9 @@ pub struct Scene {
     picks: Vec<Pick>,
     /// `picks`, inverted.
     ids: HashMap<Pick, PickId>,
+    /// Whether it changes with every frame (cables, as the parts move):
+    /// whoever draws it takes it at once, not beside the interface.
+    pub live: bool,
 }
 
 impl Scene {

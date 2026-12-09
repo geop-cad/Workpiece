@@ -20,6 +20,14 @@ pub struct Visibility {
     pub instances: BTreeSet<String>,
     /// Hidden profiles (sketches).
     pub profiles: BTreeSet<String>,
+    /// Hidden cables.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub cables: BTreeSet<String>,
+    /// What is hidden of the parts placed here, by the instance's name:
+    /// their own instances, bodies and cables (a screw of an drive unit of
+    /// an arm).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub within: BTreeMap<String, Visibility>,
     /// How the materials show, by name: a body or a face shows as
     /// what it is made of does (see [`World::face_look`]).
     pub shades: super::Shades,
@@ -60,7 +68,47 @@ impl Visibility {
         sketches_in_front: false,
         datums_in_front: false,
         profiles: BTreeSet::new(),
+        cables: BTreeSet::new(),
+        within: BTreeMap::new(),
     };
+
+    /// What shows of the part placed here as `name` (its world `world`):
+    /// what shows of a placed part, less what is hidden of it here.
+    pub fn inside(&self, name: &str, world: &World) -> Self {
+        let mut placed = Self::placed(world, &self.shades);
+        if let Some(hidden) = self.within.get(name) {
+            placed.instances.extend(hidden.instances.iter().cloned());
+            placed.bodies.extend(hidden.bodies.iter().cloned());
+            placed.cables.extend(hidden.cables.iter().cloned());
+            placed.within.clone_from(&hidden.within);
+        }
+        placed
+    }
+
+    /// Hides what `path` names: an instance (its names from here down),
+    /// or with `last` a body or a cable of the world at `path`.
+    pub fn hide(&mut self, path: &[String], last: Hidden) {
+        match path.split_first() {
+            None => match last {
+                Hidden::Instance => {}
+                Hidden::Body(name) => {
+                    self.bodies.insert(name);
+                }
+                Hidden::Cable(name) => {
+                    self.cables.insert(name);
+                }
+            },
+            Some((first, [])) if matches!(last, Hidden::Instance) => {
+                self.instances.insert(first.clone());
+            }
+            Some((first, rest)) => {
+                self.within
+                    .entry(first.clone())
+                    .or_default()
+                    .hide(rest, last);
+            }
+        }
+    }
 
     /// Everything `world` has: hiding it leaves what another world adds
     /// to it.
@@ -79,6 +127,18 @@ impl Visibility {
             ..Self::default()
         }
     }
+}
+
+/// What of a world is hidden at the end of a path of instances: the
+/// instance itself, or a body or a cable of its world.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hidden {
+    /// The instance the path ends at.
+    Instance,
+    /// A body of its world, by name.
+    Body(String),
+    /// A cable of its world, by name.
+    Cable(String),
 }
 
 /// The topology that is shown.

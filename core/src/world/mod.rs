@@ -33,7 +33,7 @@ pub use profile::{
 pub use thread::Thread;
 pub use topo::Topo;
 pub use view::{Cutting, Sectioned, Viewpoint};
-pub use visibility::Visibility;
+pub use visibility::{Hidden, Visibility};
 
 /// Name of the datum frame every world starts with.
 pub const ORIGIN: &str = "origin";

@@ -196,7 +196,7 @@ impl Painter<'_> {
             self.pose = outer * instance.pose;
             self.instance.push(name.clone());
             let outer_size = std::mem::replace(&mut self.size, instance.world.datum_size());
-            let placed = Visibility::placed(&instance.world, &visibility.shades);
+            let placed = visibility.inside(name, &instance.world);
             self.world(&instance.world, &placed);
             self.instance.pop();
             self.size = outer_size;

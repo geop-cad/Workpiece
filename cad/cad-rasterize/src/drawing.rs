@@ -47,15 +47,28 @@ impl Drawing {
 
     /// The id of `pick` in the drawing, if it shows it.
     pub fn index_of(&self, pick: &Pick) -> Option<PickId> {
-        let Pick::Entity { instance, source } = pick else {
-            return None;
+        let (instance, local) = match pick {
+            Pick::Entity { instance, source } => (
+                instance,
+                Pick::Entity {
+                    instance: Vec::new(),
+                    source: source.clone(),
+                },
+            ),
+            Pick::Cable { instance, name } => (
+                instance,
+                Pick::Cable {
+                    instance: Vec::new(),
+                    name: name.clone(),
+                },
+            ),
+            _ => return None,
         };
-        let item = self.items.iter().find(|i| i.instance == *instance)?;
-        let local = Pick::Entity {
-            instance: Vec::new(),
-            source: source.clone(),
-        };
-        Some(item.base + item.scene.index_of(&local)?)
+        // (A world's own scene and its cables' share its instances.)
+        self.items
+            .iter()
+            .filter(|i| i.instance == *instance)
+            .find_map(|item| Some(item.base + item.scene.index_of(&local)?))
     }
 
     /// Everything the drawing shows that can be picked.
@@ -63,11 +76,16 @@ impl Drawing {
         let mut out = Vec::new();
         for item in &self.items {
             for pick in item.scene.picks() {
-                if let Pick::Entity { source, .. } = pick {
-                    out.push(Pick::Entity {
+                match pick {
+                    Pick::Entity { source, .. } => out.push(Pick::Entity {
                         instance: item.instance.clone(),
                         source: source.clone(),
-                    });
+                    }),
+                    Pick::Cable { name, .. } => out.push(Pick::Cable {
+                        instance: item.instance.clone(),
+                        name: name.clone(),
+                    }),
+                    _ => {}
                 }
             }
         }
@@ -201,7 +219,7 @@ impl Scenes {
         });
         // Its cables, where its parts are now (never kept: the parts
         // move, and the cables bend with them).
-        if let Some(cables) = crate::cable::cables(world, style) {
+        if let Some(cables) = crate::cable::cables(world, style, &visibility.cables) {
             let base = drawing.next_base();
             drawing.items.push(Placed {
                 scene: Arc::new(cables),
@@ -217,7 +235,7 @@ impl Scenes {
                 &placed.world,
                 pose * placed.pose,
                 style,
-                &Visibility::placed(&placed.world, &visibility.shades),
+                &visibility.inside(name, &placed.world),
                 instance,
             );
             instance.pop();

@@ -1343,12 +1343,25 @@ fn the_context_menu_offers_what_fits() -> anyhow::Result<()> {
         );
     }
     assert!(!offered.iter().any(|l| l == "Axis"), "{offered:?}");
-    // Nothing selected: what one starts with, several of them.
+    // Nothing selected: what one starts with, several of them; and
+    // hiding what is under the pointer.
     m.update(Message::ClearSelection)?;
     assert_eq!(
         labels(&m),
-        ["Sketch", "Plane", "Axis", "Frame", "Curve through points"]
+        [
+            "Sketch",
+            "Plane",
+            "Axis",
+            "Frame",
+            "Curve through points",
+            "Hide"
+        ]
     );
+    // Hidden, it no longer shows (nor is under the pointer); shown again.
+    m.update(Message::HideSelected)?;
+    assert!(m.anything_hidden());
+    m.update(Message::ShowAll)?;
+    assert!(!m.anything_hidden());
     // While editing: closing the dialog.
     click(&mut m, "Frame")?;
     m.update(Message::ContextMenu(Some([10.0, 10.0])))?;

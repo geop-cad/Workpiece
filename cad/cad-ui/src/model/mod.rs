@@ -790,6 +790,111 @@ impl Model {
                 self.selection.clear();
                 false
             }
+            Message::HideSelected => {
+                let part = self.focused_part().context("no active part")?;
+                let picked: Vec<Candidate> = if self.selection.is_empty() {
+                    self.viewport.hovered().cloned().into_iter().collect()
+                } else {
+                    self.selection.clone()
+                };
+                let world = self.viewport.shown.world.clone();
+                for candidate in &picked {
+                    if let Some(key) = hidden_key(&world, candidate) {
+                        let key = (part.clone(), key);
+                        self.user_shown.remove(&key);
+                        self.user_hidden.insert(key);
+                    }
+                }
+                self.selection.clear();
+                self.context_menu = None;
+                true
+            }
+            Message::ShowAll => {
+                let part = self.focused_part().context("no active part")?;
+                self.user_hidden.retain(|(p, _)| *p != part);
+                self.context_menu = None;
+                true
+            }
+            Message::SaveView => {
+                let part = self.focused_part().context("no active part")?;
+                let hidden: Vec<String> = self
+                    .user_hidden
+                    .iter()
+                    .filter(|(p, _)| *p == part)
+                    .map(|(_, n)| n.clone())
+                    .collect();
+                let c = self.viewport.camera;
+                let kept = serde_json::json!({
+                    "hidden": hidden,
+                    "camera": {
+                        "target": c.target.to_array(),
+                        "rotation": c.rotation.to_array(),
+                        "distance": c.distance,
+                        "fov_y": c.fov_y,
+                        "orthographic": c.orthographic,
+                    },
+                })
+                .to_string();
+                self.change(None, |ws| {
+                    let p = ws.part_mut(&part)?;
+                    let n = (1..)
+                        .find(|n| !p.properties.contains_key(&format!("{VIEW_PREFIX}View {n}")))
+                        .unwrap_or(1);
+                    p.properties.insert(format!("{VIEW_PREFIX}View {n}"), kept);
+                    Ok(())
+                })?;
+                true
+            }
+            Message::ApplyView(name) => {
+                let part = self.focused_part().context("no active part")?;
+                let text = self
+                    .workspace
+                    .part(&part)?
+                    .properties
+                    .get(&format!("{VIEW_PREFIX}{name}"))
+                    .cloned()
+                    .context("no such view")?;
+                let kept: serde_json::Value = serde_json::from_str(&text)?;
+                self.user_hidden.retain(|(p, _)| *p != part);
+                for name in kept["hidden"].as_array().into_iter().flatten() {
+                    if let Some(name) = name.as_str() {
+                        self.user_hidden.insert((part.clone(), name.to_owned()));
+                    }
+                }
+                let c = &kept["camera"];
+                let floats = |v: &serde_json::Value| -> Vec<f32> {
+                    v.as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_f64().map(|x| x as f32))
+                        .collect()
+                };
+                let (t, r) = (floats(&c["target"]), floats(&c["rotation"]));
+                if let ([x, y, z], [a, b, cc, d]) = (&t[..], &r[..]) {
+                    let camera = &mut self.viewport.camera;
+                    camera.target = glam::Vec3::new(*x, *y, *z);
+                    camera.rotation = glam::Quat::from_xyzw(*a, *b, *cc, *d).normalize();
+                    if let Some(distance) = c["distance"].as_f64() {
+                        camera.distance = distance as f32;
+                    }
+                    if let Some(fov) = c["fov_y"].as_f64() {
+                        camera.fov_y = fov as f32;
+                    }
+                    camera.orthographic =
+                        c["orthographic"].as_bool().unwrap_or(camera.orthographic);
+                }
+                true
+            }
+            Message::ForgetView(name) => {
+                let part = self.focused_part().context("no active part")?;
+                self.change(None, |ws| {
+                    ws.part_mut(&part)?
+                        .properties
+                        .remove(&format!("{VIEW_PREFIX}{name}"));
+                    Ok(())
+                })?;
+                true
+            }
             Message::ViewportSize(size) => {
                 self.viewport.size = size;
                 false
@@ -1319,7 +1424,9 @@ impl Model {
                 Candidate::Reference { instance, source } => {
                     Some(Source::placed(instance, source.clone()))
                 }
-                Candidate::Handle { .. } | Candidate::Joint { .. } => None,
+                Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Cable { .. } => {
+                    None
+                }
             })
             .collect()
     }
@@ -1378,6 +1485,31 @@ impl Model {
         (auto, auto)
     }
 
+    /// Whether the user hid anything of the focused part.
+    pub fn anything_hidden(&self) -> bool {
+        let Some(part) = self.focused_part() else {
+            return false;
+        };
+        self.user_hidden.iter().any(|(p, _)| *p == part)
+    }
+
+    /// The views kept of the focused part (see [`Message::SaveView`]),
+    /// by name.
+    pub fn saved_views(&self) -> Vec<String> {
+        let Some(part) = self.focused_part() else {
+            return Vec::new();
+        };
+        self.workspace.part(&part).map_or_else(
+            |_| Vec::new(),
+            |p| {
+                p.properties
+                    .keys()
+                    .filter_map(|k| k.strip_prefix(VIEW_PREFIX).map(str::to_owned))
+                    .collect()
+            },
+        )
+    }
+
     /// What of `world`, the world of the part at `part`, is hidden. While
     /// a reference is picked, datums hidden for being used show.
     fn visibility(&self, part: &str, world: &World) -> Visibility {
@@ -1406,7 +1538,7 @@ impl Model {
         } else {
             Vec::new()
         };
-        Visibility {
+        let mut visibility = Visibility {
             datums: world.datums.keys().filter(|n| hidden(n)).cloned().collect(),
             bodies: bodies.filter(|n| hidden(n)).map(str::to_owned).collect(),
             instances: BTreeSet::new(),
@@ -1423,7 +1555,17 @@ impl Model {
                         | ReferenceKind::Point
                 )
             }),
+            ..Visibility::default()
+        };
+        // What was hidden of placed parts and cables, by its path.
+        for (p, key) in &self.user_hidden {
+            if p == part
+                && let Some((path, last)) = parse_hidden(key)
+            {
+                visibility.hide(&path, last);
+            }
         }
+        visibility
     }
 
     /// The kinds of reference the field being picked into takes, if one
@@ -2832,6 +2974,15 @@ impl Model {
                 return self.confirm(add);
             }
             Pointer::DoubleClick => {
+                // A cable, double-clicked out of any step: its step opens.
+                if self.session().is_none()
+                    && let Some(Candidate::Cable { instance, name }) =
+                        self.viewport.hovered().cloned()
+                {
+                    let mut path = instance;
+                    path.push(name);
+                    return self.update(Message::Edit(path)).map(|_| ());
+                }
                 if let Some(at) = self.viewport.pointer {
                     self.canvas_event(CanvasEventKind::DoubleClick, at, false)?;
                 }
@@ -3467,7 +3618,9 @@ impl Model {
                         );
                         found.retain(|c| match c {
                             Candidate::Reference { instance, .. } => input.scope.takes(instance),
-                            Candidate::Handle { .. } | Candidate::Joint { .. } => false,
+                            Candidate::Handle { .. }
+                            | Candidate::Joint { .. }
+                            | Candidate::Cable { .. } => false,
                         });
                         found
                     }
@@ -3960,4 +4113,57 @@ fn with_planes(kinds: &[ReferenceKind]) -> Vec<ReferenceKind> {
         all.push(ReferenceKind::Plane);
     }
     all
+}
+
+/// What a kept view is called among a part's properties: this, then its
+/// name.
+pub const VIEW_PREFIX: &str = "View: ";
+
+/// How what is hidden of a placed part, or a cable, is kept among the
+/// names hidden (beside datums', bodies' and sketches' own names).
+const HIDDEN_PATH: &str = "hidden ";
+
+/// The key `candidate` is hidden by: a body of the world shown by its own
+/// name; a placed part (the one a face, edge or vertex is of) or a cable
+/// by its path. `None` for what cannot be hidden.
+fn hidden_key(world: &World, candidate: &Candidate) -> Option<String> {
+    use workpiece_core::world::Hidden;
+    let (path, last) = match candidate {
+        Candidate::Reference { instance, source } if instance.is_empty() => {
+            let Source::Topology(name) = source else {
+                return None;
+            };
+            let topo = &world.topo;
+            let body = topo.owner(topo.lookup(name)?)?;
+            return topo.name_of(body).map(str::to_owned);
+        }
+        Candidate::Reference { instance, .. } => (instance.clone(), Hidden::Instance),
+        Candidate::Cable { instance, name } => (instance.clone(), Hidden::Cable(name.clone())),
+        Candidate::Handle { .. } | Candidate::Joint { .. } => return None,
+    };
+    let last = match last {
+        Hidden::Instance => "I".to_owned(),
+        Hidden::Body(name) => format!("B{name}"),
+        Hidden::Cable(name) => format!("C{name}"),
+    };
+    Some(format!("{HIDDEN_PATH}{}|{last}", path.join("/")))
+}
+
+/// The path and what is hidden at its end, of a key [`hidden_key`] made.
+fn parse_hidden(key: &str) -> Option<(Vec<String>, workpiece_core::world::Hidden)> {
+    use workpiece_core::world::Hidden;
+    let rest = key.strip_prefix(HIDDEN_PATH)?;
+    let (path, last) = rest.rsplit_once('|')?;
+    let path: Vec<String> = path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let last = match last.split_at_checked(1)? {
+        ("I", _) => Hidden::Instance,
+        ("B", name) => Hidden::Body(name.to_owned()),
+        ("C", name) => Hidden::Cable(name.to_owned()),
+        _ => return None,
+    };
+    Some((path, last))
 }

@@ -28,6 +28,10 @@ pub fn named(name: &str) -> egui::ImageSource<'static> {
     }
     match name {
         "project" => egui::include_image!("../assets/icons/project.svg"),
+        "hide" => egui::include_image!("../assets/icons/eye-off.svg"),
+        "show" => egui::include_image!("../assets/icons/eye.svg"),
+        "save_view" => egui::include_image!("../assets/icons/save-view.svg"),
+        "view" => egui::include_image!("../assets/icons/view.svg"),
         _ => egui::include_image!("../assets/icons/point.svg"),
     }
 }

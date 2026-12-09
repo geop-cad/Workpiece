@@ -111,9 +111,11 @@ impl Gather<'_> {
             }
         }
         // Its cables, as they lie now: tubes of their colours.
-        if let Some(cables) =
-            workpiece_rasterize::cable::cables(world, workpiece_rasterize::Style::Normal)
-        {
+        if let Some(cables) = workpiece_rasterize::cable::cables(
+            world,
+            workpiece_rasterize::Style::Normal,
+            &visibility.cables,
+        ) {
             let srgb = |c: f32| (libm::powf(c.clamp(0.0, 1.0), 1.0 / 2.2) * 255.0).round() as u8;
             let to = |v: glam::Vec3| Point3::new(f64::from(v.x), f64::from(v.y), f64::from(v.z));
             for t in &cables.triangles.triangles {
@@ -129,8 +131,8 @@ impl Gather<'_> {
                 });
             }
         }
-        for (_, instance) in world.shown_instances(visibility) {
-            let placed = Visibility::placed(&instance.world, &visibility.shades);
+        for (name, instance) in world.shown_instances(visibility) {
+            let placed = visibility.inside(name, &instance.world);
             self.world(&instance.world, pose * instance.pose, &placed);
         }
     }

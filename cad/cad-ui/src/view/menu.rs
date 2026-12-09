@@ -133,6 +133,41 @@ impl ContextMenu {
             // is built on first. The tools of the tab that shows come
             // first.
             let mut groups = vec![offered(model, &item)];
+            // What is selected (or under the pointer) hidden; everything
+            // shown again; a cable's step opened.
+            let picked: Vec<&crate::picking::Candidate> = if model.selection.is_empty() {
+                model.viewport.hovered().into_iter().collect()
+            } else {
+                model.selection.iter().collect()
+            };
+            let mut view = Vec::new();
+            if let [crate::picking::Candidate::Cable { instance, name }] = picked[..] {
+                let mut path = instance.clone();
+                path.push(name.clone());
+                view.push(item(
+                    Icon::Named("cable"),
+                    "Edit cable",
+                    Hotkey::named(Key::Enter),
+                    Message::Edit(path),
+                ));
+            }
+            if !picked.is_empty() {
+                view.push(item(
+                    Icon::Named("hide"),
+                    "Hide",
+                    Hotkey::ctrl('H'),
+                    Message::HideSelected,
+                ));
+            }
+            if model.anything_hidden() {
+                view.push(item(
+                    Icon::Named("show"),
+                    "Show all",
+                    Hotkey::ctrl_shift('H'),
+                    Message::ShowAll,
+                ));
+            }
+            groups.push(view);
             if !model.selection.is_empty() {
                 groups.push(vec![item(
                     Icon::Focus,

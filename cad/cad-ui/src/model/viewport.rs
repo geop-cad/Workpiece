@@ -396,9 +396,12 @@ pub(crate) fn shown(
         cut,
         pose: located.pose,
         error: (!errors.is_empty()).then(|| errors.join("\n")),
-        // A variant's solution is not the part's.
+        // A variant's solution is not the part's; nor what a build of only
+        // some of its steps worked out (scrubbed back): that would leave the
+        // part without what its later steps settled, and every assembly
+        // that places it would be built again.
         cache: cache
-            .or(first.filter(|_| edited.is_none()))
+            .or(first.filter(|_| edited.is_none() && steps >= program.len()))
             .filter(|_| variant.is_none()),
         repaired,
         placed,
