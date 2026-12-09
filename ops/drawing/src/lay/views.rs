@@ -429,6 +429,10 @@ impl Placed<'_> {
 
 /// How near who looks the nearest of some triangles is, over a raster
 /// of the view: a depth buffer.
+/// Of a model drawn shaded with more triangles than this, what hides its
+/// lines is told by a raster of depth (see [`Nearest`]).
+const RASTER_TRIANGLES: usize = 200_000;
+
 struct Nearest {
     lo: Point2,
     /// Squares to a length of the model.
@@ -1230,7 +1234,17 @@ pub(super) fn see(
         }
     }
     let span = (ghi - glo).max(Point2::splat(1e-12));
-    let wanted = (shape_of.triangles.len() / 8).clamp(96 * 96, 1024 * 1024) as f64;
+    // (Of a big model drawn shaded — an assembly's instruction pictures —
+    // what hides a line is told by how near the nearest face is over the
+    // view, at a fine raster, not triangle by triangle: as good at the
+    // pictures' size, and many times sooner. The grid is then not made.)
+    let raster = shaded && shape_of.triangles.len() > RASTER_TRIANGLES;
+    let z_buffer = raster.then(|| Nearest::of(&shape_of.triangles, &flat, towards));
+    let wanted = if raster {
+        1.0
+    } else {
+        (shape_of.triangles.len() / 8).clamp(96 * 96, 1024 * 1024) as f64
+    };
     let side = (span.x * span.y / wanted).sqrt().max(1e-300);
     let count = |length: f64| ((length / side).ceil() as usize).clamp(1, 1024);
     let (across, down) = (count(span.x), count(span.y));
@@ -1242,7 +1256,7 @@ pub(super) fn see(
     // (Each square holds the triangles' numbers, not the triangles: a
     // big face's triangles reach over many squares.)
     let mut grid: Vec<Vec<u32>> = vec![Vec::new(); across * down];
-    for (k, triangle) in shape_of.triangles.iter().enumerate() {
+    for (k, triangle) in shape_of.triangles.iter().enumerate().filter(|_| !raster) {
         let corners = triangle.0.map(flat);
         let lo = square(corners[0].min(corners[1]).min(corners[2]));
         let hi = square(corners[0].max(corners[1]).max(corners[2]));
@@ -1316,8 +1330,13 @@ pub(super) fn see(
         // (What is nearer than the faces are flat to — they are drawn
         // of flat pieces — hides nothing: it is the face the line is
         // on.)
-        let at = square(flat(from));
-        let behind = hidden(&grid[at.0 * down + at.1], from, towards, reach * 2e-3);
+        let behind = match &z_buffer {
+            Some(z) => !z.in_front(flat(from), from.dot(towards), reach * 2e-3),
+            None => {
+                let at = square(flat(from));
+                hidden(&grid[at.0 * down + at.1], from, towards, reach * 2e-3)
+            }
+        };
         looked.push((fa, fb, behind, smooth));
     }
     steady(&mut looked, reach * 1e-9, reach * 2e-2);
@@ -1387,7 +1406,10 @@ pub(super) fn see(
     // (Of a shaded view, how near who looks the nearest face is over
     // the view, at a fine raster: what tells a face behind from one in
     // front.)
-    let nearest = shaded.then(|| Nearest::of(&shape_of.triangles, &flat, towards));
+    let nearest = match z_buffer {
+        Some(z) => Some(z),
+        None => shaded.then(|| Nearest::of(&shape_of.triangles, &flat, towards)),
+    };
     let mut faces: Vec<(f64, [Point2; 3], f64, usize)> = shape_of
         .triangles
         .iter()

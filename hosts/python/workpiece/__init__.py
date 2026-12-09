@@ -41,6 +41,72 @@ from ._check import original  # noqa: F401  (re-exported: `from workpiece import
 from ._images import crop, tile  # noqa: F401
 
 
+# ------------------------------------------------------------------------------------------------
+# Builds kept between runs: a build of a part is written beside it (.workpiece-built/<file>.json:
+# what it was built from and what came of it), and a later run that asks for the same build —
+# the same recipe, the same files of the parts it places, the same program — takes it from there
+# instead of building it again. A file changed since (by hand, or by another build) is built anew.
+# ------------------------------------------------------------------------------------------------
+def _bin_stamp() -> str:
+    try:
+        exe = _bin.command_line()
+        st = os.stat(exe)
+        return f"{exe}:{st.st_size}:{int(st.st_mtime)}"
+    except (OSError, TypeError):
+        return ""
+
+
+def _files_read(recipe, folder: str) -> list:
+    """The part files (and other files) a recipe names, as they are now: (name, size, mtime),
+    and in turn those they name. Names are taken as they are written: relative to `folder`."""
+    import hashlib
+    seen, out = set(), []
+    todo = [(folder, n) for n in re.findall(r'"([^"]+\.(?:wpc|step|stp|json))"', json.dumps(recipe))]
+    while todo:
+        base, name = todo.pop()
+        full = os.path.normpath(os.path.join(base, name))
+        if full in seen:
+            continue
+        seen.add(full)
+        try:
+            with open(full, "rb") as f:
+                data = f.read()
+        except OSError:
+            out.append((full, None))
+            continue
+        out.append((full, hashlib.sha1(data).hexdigest()))
+        if full.endswith(".wpc"):
+            text = data.decode("utf-8", "replace")
+            todo += [(os.path.dirname(full), n) for n in re.findall(r'"([^"]+\.wpc)"', text)]
+    return sorted(out, key=lambda x: x[0])
+
+
+def _kept_path(full: str) -> str:
+    return os.path.join(os.path.dirname(full), ".workpiece-built", os.path.basename(full) + ".json")
+
+
+def _kept_build(full: str, key: str, render: bool):
+    try:
+        with open(_kept_path(full)) as f:
+            kept = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if kept.get("key") != key or (render and not kept.get("render")):
+        return None
+    if render and not all(os.path.exists(v) for v in kept.get("views", {}).values()):
+        return None
+    return kept
+
+
+def _keep_build(full: str, built: dict) -> None:
+    try:
+        os.makedirs(os.path.dirname(_kept_path(full)), exist_ok=True)
+        with open(_kept_path(full), "w") as f:
+            json.dump(built, f)
+    except OSError:
+        pass
+
+
 # --- tolerances ------------------------------------------------------------------------------
 
 def limits(upper: float, lower: float) -> dict:
@@ -1403,9 +1469,12 @@ class Part:
         return made
 
     def _key(self) -> str:
-        """What a build of this part depends on: its recipe and the parts it places."""
+        """What a build of this part depends on: its recipe, the parts it places (as the script
+        makes them, or as their files are), and the program that builds it."""
         placed = [self._placed_parts[f]._key() for f in sorted(self._placed_parts)]
-        return json.dumps([self.recipe(), sorted(self._placed_parts), placed], sort_keys=True)
+        recipe = self.recipe()
+        files = _files_read(recipe, getattr(self, "_folder", None) or os.getcwd())
+        return json.dumps([recipe, sorted(self._placed_parts), placed, files, _bin_stamp()], sort_keys=True)
 
     def build(self, path: str, render: bool = False, expect=None, pictures: bool | None = None,
               picture: str | None = None, samples: int = 256, size=(1200, 900), seconds: float = 5.0) -> "Report":
@@ -1426,6 +1495,7 @@ class Part:
         started = time.time()
         expect = expect or self._expect
         folder = os.path.dirname(os.path.abspath(path))
+        self._folder = folder
         for file, part in self._placed_parts.items():
             report = part.build(os.path.join(folder, file), render=render)
             if not report.ok:
@@ -1433,7 +1503,7 @@ class Part:
             self.reports[file] = report
         full = os.path.abspath(path)
         key = self._key()
-        prev = self._built
+        prev = self._built or _kept_build(full, key, render)
         if (prev and prev["path"] == full and prev["key"] == key and (prev["render"] or not render) and not picture
                 and os.path.exists(full) and os.path.getmtime(full) == prev["mtime"]):
             report = Report(prev["raw"])
@@ -1511,6 +1581,8 @@ class Part:
                     f.write(report.score["line"] + "\n")
             self._built = {"path": full, "key": key, "render": render, "raw": raw, "views": views,
                            "mtime": os.path.getmtime(full) if os.path.exists(full) else None}
+            if not raw.get("failed_steps") and not picture:
+                _keep_build(full, self._built)
             return report
 
     def _judge(self, report: "Report", expect) -> None:

@@ -19,6 +19,11 @@ __pycache__/
 # What the authoring layer and the command line write next to a script
 *.wpc.views/
 *.parts/
+# Their caches: what the Python layer built (by recipe and the files it read), the command
+# line's kept results, and the scripts' probe builds
+.workpiece-built/
+.workpiece/
+.probe/
 
 # Editors and the OS
 .vscode/

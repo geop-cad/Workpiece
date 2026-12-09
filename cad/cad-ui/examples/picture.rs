@@ -33,7 +33,33 @@ fn main() -> anyhow::Result<()> {
     if let Ok(text) = std::fs::read_to_string(workpiece_part::LIBRARY_FILE) {
         workspace.library = Library::from_text(&text)?;
     }
-    let world = workspace.build(&path)?;
+    let mut world = workspace.build(&path)?;
+    // (Posed as PICTURE_POSE says: "joint=deg,joint=deg", the joints by the steps that made them.)
+    if let Ok(said) = std::env::var("PICTURE_POSE") {
+        let mut at = std::collections::BTreeMap::new();
+        for item in said.split(',').filter(|s| !s.is_empty()) {
+            let (name, deg) = item.split_once('=').ok_or_else(usage)?;
+            at.insert(name.trim().to_owned(), deg.trim().parse::<f64>()?);
+        }
+        world = std::sync::Arc::new(workpiece_ops_instances::assembly::posed(&world, &at).0);
+    }
+    // (Without the placed parts whose names start with what PICTURE_HIDE says, comma by comma:
+    // to see inside an assembly — its covers off, say.)
+    if let Ok(said) = std::env::var("PICTURE_HIDE") {
+        let hide: Vec<&str> = said
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut shown = (*world).clone();
+        // (Emptied, not taken out: a cable fastened to one still lies where it did.)
+        for (name, instance) in &mut shown.instances {
+            if hide.iter().any(|h| name.starts_with(h)) {
+                instance.world = std::sync::Arc::new(workpiece_core::World::new());
+            }
+        }
+        world = std::sync::Arc::new(shown);
+    }
     let visibility = Visibility {
         shades: workspace.library.shades(),
         ..Visibility::placed(&world, &Default::default())

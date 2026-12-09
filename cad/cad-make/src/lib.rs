@@ -202,6 +202,22 @@ pub(crate) type Named = (
     BTreeMap<String, Value>,
 );
 
+/// Where builds are kept on disk for the part at `path`: in
+/// `.workpiece/cache` beside it (the app's folder too, when it is started
+/// there), or in `WORKPIECE_CACHE`; nowhere with `WORKPIECE_CACHE=off`.
+fn disk_cache(path: &str) -> Option<std::path::PathBuf> {
+    match std::env::var("WORKPIECE_CACHE") {
+        Ok(v) if v == "off" => None,
+        Ok(v) if !v.is_empty() => Some(v.into()),
+        _ => {
+            let folder = std::path::Path::new(path)
+                .parent()
+                .unwrap_or(std::path::Path::new("."));
+            Some(folder.join(".workpiece").join("cache"))
+        }
+    }
+}
+
 /// The part a recipe says, with its sketches solved; `path` is where
 /// it is to be written: the folder it is in is what every build on the
 /// way is made in (the parts it places, its materials).
@@ -848,8 +864,13 @@ fn said(
     let kinds: Vec<&str> = part.program.iter().map(AnyOperation::kind).collect();
     let workspace = std::sync::Arc::new(workspace_of(path, part)?);
     // One engine for all of it: a step built once is not built again
-    // for the steps after it.
+    // for the steps after it. What takes a while (a whole part, what a
+    // drawing's view or an instruction's picture sees) is kept on disk
+    // beside the part, as the app keeps it, for the next build to read.
     let engine = workpiece_part::Engine::inline();
+    if let Some(folder) = disk_cache(path) {
+        engine.keep_on_disk_after(folder, 0.5);
+    }
     let cancel = workpiece_part::Cancel::new();
     let build_steps = |steps: usize| {
         engine

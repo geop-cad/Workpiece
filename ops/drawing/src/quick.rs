@@ -124,6 +124,10 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
             continue;
         }
         let Ok(solid) = workpiece_boolean::read(topo, id) else {
+            // (Counted all the same: a solid's number is its place among
+            // the world's solids, as the instructions count them.)
+            out.solids += 1;
+            out.sectioned.push((world.sectioned, pose));
             continue;
         };
         // (A seam, where a face meets itself — the edge from the middle

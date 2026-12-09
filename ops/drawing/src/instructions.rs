@@ -296,6 +296,206 @@ fn solids(world: &World) -> usize {
 /// Of the bodies a picture of `world` meets, those of the placed parts
 /// `new` (as ranges of their numbers): its own bodies first, then each
 /// placed part's in the order of their names.
+/// The sides a step's picture may be taken from: the isometric ones,
+/// from above and from below.
+const SIDES: [Side; 12] = [
+    Side::Isometric,
+    Side::IsometricFrontLeft,
+    Side::IsometricBackRight,
+    Side::IsometricBackLeft,
+    Side::IsometricBelowFrontRight,
+    Side::IsometricBelowFrontLeft,
+    Side::IsometricBelowBackRight,
+    Side::IsometricBelowBackLeft,
+    // (Straight from a side: a screw across the arm, into a cover's side,
+    // shows its head there, where every corner sees past it.)
+    Side::Front,
+    Side::Back,
+    Side::Right,
+    Side::Left,
+];
+
+/// How much of the bodies `new` (by their numbers, as `quick::shape`
+/// meets them) the world shows from `side`: of the cells of a coarse
+/// picture they would cover alone, those where they are in front.
+fn shown_from(
+    shape: &crate::quick::Shape,
+    new: &[std::ops::Range<usize>],
+    side: Side,
+) -> (f64, usize) {
+    use workpiece_core::math::Point3;
+    const N: usize = 160;
+    let [x, y, z] = side.basis();
+    let flat = |p: Point3| (p.dot(x), p.dot(y), p.dot(z));
+    let (mut lo, mut hi) = (
+        (f64::INFINITY, f64::INFINITY),
+        (f64::NEG_INFINITY, f64::NEG_INFINITY),
+    );
+    // (Framed on what is new, with room round it, not on the whole: a screw
+    // among a machine's parts gets as many cells as a cover does, and what
+    // stands in front of it within that frame still hides it.)
+    let owner_new = |k: usize| {
+        let owner = shape.owners.get(k).copied().unwrap_or(usize::MAX);
+        new.iter().any(|r| r.contains(&owner))
+    };
+    for pass in 0..2 {
+        for (k, (t, _)) in shape.triangles.iter().enumerate() {
+            if pass == 0 && !owner_new(k) {
+                continue;
+            }
+            for p in t {
+                let (u, v, _) = flat(*p);
+                lo = (lo.0.min(u), lo.1.min(v));
+                hi = (hi.0.max(u), hi.1.max(v));
+            }
+        }
+        if lo.0.is_finite() {
+            break;
+        }
+    }
+    let middle = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+    let span = ((hi.0 - lo.0).max(hi.1 - lo.1) * 2.0).max(1e-9);
+    let lo = (middle.0 - span / 2.0, middle.1 - span / 2.0);
+    let at = |u: f64, v: f64| {
+        (
+            (u - lo.0) / span * (N - 1) as f64,
+            (v - lo.1) / span * (N - 1) as f64,
+        )
+    };
+    // (Nearest depth and whether it is of what is new, cell by cell; and
+    // where what is new would show alone.)
+    let mut depth = vec![f64::NEG_INFINITY; N * N];
+    let mut is_new = vec![false; N * N];
+    let mut alone = vec![false; N * N];
+    for (k, (t, _)) in shape.triangles.iter().enumerate() {
+        let owner = shape.owners.get(k).copied().unwrap_or(usize::MAX);
+        let mine = new.iter().any(|r| r.contains(&owner));
+        let p: Vec<(f64, f64, f64)> = t
+            .iter()
+            .map(|p| {
+                let (u, v, d) = flat(*p);
+                let (a, b) = at(u, v);
+                (a, b, d)
+            })
+            .collect();
+        let (x0, x1) = (
+            p.iter().map(|q| q.0).fold(f64::INFINITY, f64::min),
+            p.iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max),
+        );
+        let (y0, y1) = (
+            p.iter().map(|q| q.1).fold(f64::INFINITY, f64::min),
+            p.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max),
+        );
+        let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (p[1].1 - p[0].1);
+        if area.abs() < 1e-12 {
+            continue;
+        }
+        let range = |a: f64, b: f64| {
+            let (a, b) = (a.ceil().max(0.0), b.floor().min((N - 1) as f64));
+            if a > b {
+                0..0
+            } else {
+                a as usize..b as usize + 1
+            }
+        };
+        for cy in range(y0, y1) {
+            for cx in range(x0, x1) {
+                let (qx, qy) = (cx as f64, cy as f64);
+                let w0 = ((p[1].0 - qx) * (p[2].1 - qy) - (p[2].0 - qx) * (p[1].1 - qy)) / area;
+                let w1 = ((p[2].0 - qx) * (p[0].1 - qy) - (p[0].0 - qx) * (p[2].1 - qy)) / area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                    continue;
+                }
+                let d = w0 * p[0].2 + w1 * p[1].2 + w2 * p[2].2;
+                let c = cy * N + cx;
+                if mine {
+                    alone[c] = true;
+                }
+                if d > depth[c] {
+                    depth[c] = d;
+                    is_new[c] = mine;
+                }
+            }
+        }
+    }
+    let seen = is_new.iter().filter(|b| **b).count();
+    let all = alone.iter().filter(|b| **b).count();
+    (
+        if all == 0 {
+            0.0
+        } else {
+            seen as f64 / all as f64
+        },
+        seen,
+    )
+}
+
+/// The side a step's picture is best taken from: where what it puts in
+/// shows most (the share of it in front, then how much of it), the
+/// instructions' own camera where that shows nearly as much.
+fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key: &str) -> Side {
+    use std::sync::{Mutex, OnceLock};
+    type Kept = std::collections::HashMap<(u64, String, Side), Side>;
+    static KEPT: OnceLock<Mutex<Kept>> = OnceLock::new();
+    if new.is_empty() {
+        return preferred;
+    }
+    let memo = KEPT.get_or_init(Default::default);
+    let name = (world.stamp, key.to_owned(), preferred);
+    if world.stamp != 0
+        && let Some(side) = memo.lock().unwrap_or_else(|e| e.into_inner()).get(&name)
+    {
+        return *side;
+    }
+    let mut shape = crate::quick::Shape::default();
+    crate::quick::shape(world, workpiece_core::Pose::IDENTITY, &mut shape);
+    let scored: Vec<(Side, (f64, usize))> = SIDES
+        .iter()
+        .chain(std::iter::once(&preferred))
+        .map(|&side| (side, shown_from(&shape, new, side)))
+        .collect();
+    if std::env::var_os("WORKPIECE_CAMERA_DEBUG").is_some() {
+        let (mut lo, mut hi) = (
+            workpiece_core::math::Point3::splat(f64::INFINITY),
+            workpiece_core::math::Point3::splat(f64::NEG_INFINITY),
+        );
+        for (k, (t, _)) in shape.triangles.iter().enumerate() {
+            let owner = shape.owners.get(k).copied().unwrap_or(usize::MAX);
+            if new.iter().any(|r| r.contains(&owner)) {
+                for p in t {
+                    lo = lo.min(*p);
+                    hi = hi.max(*p);
+                }
+            }
+        }
+        eprintln!(
+            "camera {key}: new {new:?} of {} solids, within {lo:?}..{hi:?}; {scored:?}",
+            shape.solids
+        );
+    }
+    let best = scored
+        .iter()
+        .max_by(|a, b| {
+            (a.1.0, a.1.1)
+                .partial_cmp(&(b.1.0, b.1.1))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map_or(preferred, |b| b.0);
+    let own = scored
+        .iter()
+        .find(|s| s.0 == preferred)
+        .map_or(0.0, |s| s.1.0);
+    let top = scored.iter().find(|s| s.0 == best).map_or(0.0, |s| s.1.0);
+    let side = if own >= 0.9 * top { preferred } else { best };
+    if world.stamp != 0 {
+        memo.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(name, side);
+    }
+    side
+}
+
 fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
     let mut at = world
         .topo
@@ -443,6 +643,11 @@ impl InstructionsArgs {
                 let new = bodies_of(&cut_after, &step.placed);
                 (cut_after, section_basis(cut), new)
             });
+            let side = match self.cameras.iter().find(|c| said(&c.step)) {
+                Some(c) => c.side,
+                // (Else from where what the step puts in shows best.)
+                None => best_side(&world_after, &new, self.camera, &format!("{within}{first}")),
+            };
             out.push(Shown {
                 caption: caption(&at, step, facts, world),
                 number: at,
@@ -454,11 +659,7 @@ impl InstructionsArgs {
                     .collect(),
                 world: world_after,
                 new,
-                side: self
-                    .cameras
-                    .iter()
-                    .find(|c| said(&c.step))
-                    .map_or(self.camera, |c| c.side),
+                side,
                 key: format!("{within}{first}"),
                 section,
             });

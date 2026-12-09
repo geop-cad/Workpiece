@@ -498,6 +498,33 @@ pub fn keep(cache: &mut workpiece_core::Cache, world: &World, moved: &BTreeMap<S
     }
 }
 
+/// `world` with the joints named in `at` held at those places (an angle
+/// in degrees for one that turns, a distance for one that slides), and
+/// every instance where its joints then leave it: a pose of an assembly
+/// to look at, or to check (its cables lie as they would there). Joints
+/// not named keep their limits; a joint that `at` names and the world has
+/// not is passed by. The poses are solved from where the instances are.
+pub fn posed(world: &World, at: &BTreeMap<String, f64>) -> (World, Solved) {
+    let mut out = world.clone();
+    for joint in &mut out.joints {
+        if let Some(&v) = at.get(&joint.name) {
+            if joint.kind.turns() {
+                let r = v.to_radians();
+                joint.limits.angle = Some((r, r));
+            } else if joint.kind.slides() {
+                joint.limits.distance = Some((v, v));
+            }
+        }
+    }
+    let solved = solve(&out, None);
+    for (name, pose) in &solved.poses {
+        if let Some(instance) = out.instances.get_mut(name) {
+            instance.pose = *pose;
+        }
+    }
+    (out, solved)
+}
+
 /// Solves the joints of `world` from where its instances are, pulling
 /// `drag` if there is one.
 pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
