@@ -265,6 +265,14 @@ pub(crate) fn shown(
         Some(step) if preview => {
             match engine.build(workspace, &located.part, variant, &|i| i <= step, cancel) {
                 Ok(built) => {
+                    // (The step edited, left out of the build — the part it
+                    // places cannot be read — fails as it is edited.)
+                    if let Some(id) = program.get(step).map(|op| op.id())
+                        && let Some(why) = built.world.warnings.get(id)
+                        && let Some(why) = why.iter().find(|w| w.starts_with("left out: "))
+                    {
+                        errors.push(why.trim_start_matches("left out: ").to_owned());
+                    }
                     cache = Some(built.cache);
                     built.world
                 }

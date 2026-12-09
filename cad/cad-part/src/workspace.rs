@@ -13,7 +13,7 @@ use crate::{Cancel, Engine, Part};
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WorkspaceError {
     /// No part has this path.
-    #[error("no part at {0:?}")]
+    #[error("no part at {0:?} (its file is missing or could not be read)")]
     UnknownPart(String),
     /// A part contains itself; the paths from the first occurrence of the
     /// part back to it.
@@ -316,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn cycles_and_unknown_parts_fail() {
+    fn cycles_fail_and_unknown_parts_are_left_out() {
         let ws = workspace(&[
             ("a", &["b"]),
             ("b", &["c"]),
@@ -342,7 +342,16 @@ mod tests {
             cycle("loop"),
             Some(WorkspaceError::Cycle(vec!["loop".into(), "loop".into()]))
         );
-        assert_eq!(cycle("d"), Some(WorkspaceError::UnknownPart("nope".into())));
+        // An unknown part is left out, and says so: the rest builds.
+        let d = ws.build("d").expect("built without what is missing");
+        assert!(!d.instances.contains_key("nope"));
+        assert!(d.warnings["nope"][0].contains("no part at \"nope\""));
+        assert!(matches!(
+            ws.build("nope")
+                .expect_err("unknown")
+                .downcast_ref::<WorkspaceError>(),
+            Some(WorkspaceError::UnknownPart(_))
+        ));
         assert_eq!(
             cycle("nope"),
             Some(WorkspaceError::UnknownPart("nope".into()))

@@ -163,7 +163,10 @@ impl Part {
 
 /// Reads the part file at `path` and, in turn, the part files it places
 /// (each beside the file that places it), except those `have` has
-/// already: the parts by their paths.
+/// already: the parts by their paths. A placed file that cannot be read
+/// is left out, not the whole: the part that places it still builds,
+/// with the step that places it left out and saying why (see
+/// [`crate::Engine`]). Only the file at `path` itself must be read.
 pub fn read(path: &str, have: &dyn Fn(&str) -> bool) -> anyhow::Result<BTreeMap<String, Part>> {
     read_placed(path, None, have)
 }
@@ -200,16 +203,23 @@ pub fn read_placed(
         // it, whose one step imports it.
         if crate::is_step(&path) {
             anyhow::ensure!(
-                workpiece_core::files::exists(&path),
+                !by.is_empty() || workpiece_core::files::exists(&path),
                 "{} is no file",
                 placing(&path)
             );
             continue;
         }
-        let text = workpiece_core::files::read_to_string(&path)
-            .map_err(|e| anyhow::anyhow!("reading {}: {e}", placing(&path)))?;
-        let part =
-            Part::from_file(&path, &text).map_err(|e| e.context(format!("reading {path}")))?;
+        let read = workpiece_core::files::read_to_string(&path)
+            .map_err(|e| anyhow::anyhow!("reading {}: {e}", placing(&path)))
+            .and_then(|text| {
+                Part::from_file(&path, &text).map_err(|e| e.context(format!("reading {path}")))
+            });
+        let part = match read {
+            Ok(part) => part,
+            // (A placed one: what places it builds without it.)
+            Err(_) if !by.is_empty() => continue,
+            Err(e) => return Err(e),
+        };
         todo.extend(part.placed_parts().into_iter().map(|p| (path.clone(), p)));
         parts.insert(path, part);
     }
@@ -252,6 +262,37 @@ mod tests {
         }
         assert_eq!(relative_to("p/top.wpc", "p/gear.wpc"), "gear.wpc");
         assert_eq!(relative_to("p/sub/top.wpc", "p/gear.wpc"), "../gear.wpc");
+    }
+
+    #[test]
+    fn a_placed_file_that_cannot_be_read_is_left_out_not_the_whole() -> anyhow::Result<()> {
+        use workpiece_ops_instances::{AddPart, AddPartArgs};
+        let folder = std::env::temp_dir().join(format!("workpiece-lenient-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let at = |name: &str| folder.join(name).to_string_lossy().into_owned();
+        let place = |id: &str, part: &str| -> crate::AnyOperation {
+            AddPart {
+                id: id.into(),
+                args: AddPartArgs {
+                    part: part.into(),
+                    ..AddPartArgs::default()
+                },
+            }
+            .into()
+        };
+        std::fs::write(at("here.wpc"), Part::new(Vec::new()).to_text()?)?;
+        let top = Part::new(vec![
+            place("a", &at("here.wpc")),
+            place("b", &at("gone.wpc")),
+        ]);
+        std::fs::write(at("top.wpc"), top.to_file(&at("top.wpc"))?)?;
+        let parts = read(&at("top.wpc"), &|_| false)?;
+        assert!(parts.contains_key(&at("top.wpc")) && parts.contains_key(&at("here.wpc")));
+        assert!(!parts.contains_key(&at("gone.wpc")));
+        // The file asked for itself must be read.
+        assert!(read(&at("gone.wpc"), &|_| false).is_err());
+        let _ = std::fs::remove_dir_all(&folder);
+        Ok(())
     }
 
     #[test]

@@ -365,10 +365,18 @@ impl Run {
             let needs = match op.placed() {
                 Some((placed, variant)) => match self.key_of(placed, variant, above) {
                     Ok(key) => key,
-                    Err(e) => {
+                    // A part that places itself is no part.
+                    Err(e)
+                        if e.downcast_ref::<WorkspaceError>()
+                            .is_some_and(|e| matches!(e, WorkspaceError::Cycle(_))) =>
+                    {
                         failed = Some(e);
                         break;
                     }
+                    // A part that cannot be read or built: the step is
+                    // left out when it is applied (see [`Run::steps`]), the
+                    // rest of the part is built; kept by what went wrong.
+                    Err(e) => hash(("not built", format!("{e:#}"))),
                 },
                 None => op.files().first().map_or(0, |file| file_stamp(file)),
             };
@@ -639,6 +647,11 @@ impl Run {
         // Whether what is placed may lie elsewhere than its joints
         // leave it.
         let mut unsettled = !self.world.instances.is_empty();
+        // The steps left out: a step that places a part which cannot be
+        // read or built, and after one, every step that fails (what was
+        // fastened to the part, a cable to it). The rest of the part
+        // still builds; each says why in the world's warnings.
+        let mut left_out: Vec<String> = Vec::new();
         for (n, &i) in ahead.iter().enumerate() {
             if self.cancel.is_cancelled() {
                 result = Err(Cancelled.into());
@@ -693,6 +706,8 @@ impl Run {
                 self.world.topo.watch();
                 // (Stopped or broken, the world it was changing is
                 // dropped with the build.)
+                let may_leave_out = op.placed().is_some() || !left_out.is_empty();
+                let backup = may_leave_out.then(|| (self.world.clone(), self.cache.clone()));
                 let cancel = self.cancel.clone();
                 let applied = match cancel.run(|| op.apply(self)) {
                     Ok(applied) => applied,
@@ -700,8 +715,38 @@ impl Run {
                     Err(broke) => Err(anyhow::anyhow!("{broke}")),
                 };
                 if let Err(e) = applied {
-                    result = Err(e.context(format!("operation {:?}", op.id())));
-                    break;
+                    let cancelled = e.chain().any(|c| c.is::<Cancelled>());
+                    match backup.filter(|_| !cancelled) {
+                        Some((world, cache)) => {
+                            self.world = world;
+                            self.cache = cache;
+                            self.world
+                                .warnings
+                                .entry(op.id().to_owned())
+                                .or_default()
+                                .push(format!("left out: {e:#}"));
+                            left_out.push(op.id().to_owned());
+                            self.world.topo.take_written();
+                            self.trace.take();
+                            if let Some((_, key)) =
+                                keys.iter().find(|k| k.0 == i).filter(|k| k.1 != last)
+                            {
+                                let mut world = self.world.clone();
+                                world.stamp = *key;
+                                let step = Built {
+                                    world: Arc::new(world),
+                                    cache: self.cache.clone(),
+                                    repaired: repaired.clone(),
+                                };
+                                self.keep(*key, &step);
+                            }
+                            continue;
+                        }
+                        None => {
+                            result = Err(e.context(format!("operation {:?}", op.id())));
+                            break;
+                        }
+                    }
                 }
                 // The bodies it wrote: as the world noted.
                 // What it read: of the bodies, what the world saw it
@@ -1832,6 +1877,81 @@ mod tests {
         let part = ws.part_mut("on")?.clone().placing("a", &lifted);
         ws.parts.insert("on".into(), part);
         assert!((height(&ws)? - 12.5).abs() < 1e-9);
+        Ok(())
+    }
+
+    #[test]
+    fn a_placed_part_that_cannot_be_read_is_left_out_and_the_rest_still_builds()
+    -> anyhow::Result<()> {
+        use workpiece_core::Source;
+        use workpiece_ops_datum::{AddPlane, AddPlaneArgs, PlaneMode};
+        // An assembly that places a block, a part whose file is gone, a
+        // plane on that missing part's top, and another block.
+        let on_missing: AnyOperation = AddPlane {
+            id: "on".into(),
+            args: AddPlaneArgs {
+                mode: PlaneMode::Offset,
+                references: vec![
+                    Source::placed(&["gone".to_owned()], Source::Topology(side("top"))).into(),
+                ],
+                distance: 0.0,
+                ..AddPlaneArgs::default()
+            },
+        }
+        .into();
+        let ws = Workspace::new(BTreeMap::from([
+            ("block".to_owned(), Part::new(block("body", 1.0))),
+            (
+                "all".to_owned(),
+                Part::new(vec![
+                    place("first", "block"),
+                    place("gone", "missing.wpc"),
+                    on_missing,
+                    place("last", "block"),
+                ]),
+            ),
+        ]));
+        let engine = Engine::inline();
+        let built = build(&engine, &ws, "all")?;
+        let world = &built.world;
+        assert!(world.instances.contains_key("first"));
+        assert!(
+            world.instances.contains_key("last"),
+            "built past what is missing"
+        );
+        assert!(!world.instances.contains_key("gone"));
+        assert!(!world.datums.contains_key("on"));
+        // Each left-out step says why.
+        let said = |id: &str| {
+            world
+                .warnings
+                .get(id)
+                .map(|w| w.join(" "))
+                .unwrap_or_default()
+        };
+        assert!(said("gone").contains("missing.wpc"), "{}", said("gone"));
+        assert!(said("on").starts_with("left out"), "{}", said("on"));
+        // Built again, it is kept as it was.
+        let applied = engine.applied();
+        build(&engine, &ws, "all")?;
+        assert_eq!(engine.applied(), applied);
+        // A step that fails in a part that places nothing missing still
+        // fails the build.
+        let broken = Workspace::new(BTreeMap::from([(
+            "p".to_owned(),
+            Part::new(vec![
+                AddPlane {
+                    id: "nowhere".into(),
+                    args: AddPlaneArgs {
+                        mode: PlaneMode::Offset,
+                        references: vec![Source::Topology(side("top")).into()],
+                        ..AddPlaneArgs::default()
+                    },
+                }
+                .into(),
+            ]),
+        )]));
+        assert!(build(&engine, &broken, "p").is_err());
         Ok(())
     }
 
