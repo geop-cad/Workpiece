@@ -39,6 +39,9 @@ fn main() -> anyhow::Result<()> {
         ..Visibility::placed(&world, &Default::default())
     };
     let traced = scene(&world, &visibility, &workspace.library);
+    if std::env::var("PICTURE_BOUNDS").is_ok() {
+        eprintln!("bounds {:?}", traced.bounds());
+    }
     // From where it was taken, or looking at all of it.
     let from = match &shot.view {
         Some(view) => camera_of(view),
@@ -54,6 +57,26 @@ fn main() -> anyhow::Result<()> {
             }
         }
     };
+    // (Or from where the environment says: PICTURE_FROM the direction to the eye, x,y,z;
+    // PICTURE_AT what it looks at, x,y,z; PICTURE_DISTANCE how far.)
+    let numbers = |name: &str| -> Option<Vec<f32>> {
+        let text = std::env::var(name).ok()?;
+        text.split(',').map(|n| n.trim().parse().ok()).collect()
+    };
+    let mut from = from;
+    if let Some(v) = numbers("PICTURE_FROM").filter(|v| v.len() == 3) {
+        let back = glam::Vec3::new(v[0], v[1], v[2]).normalize();
+        let up = glam::Vec3::Z;
+        let x = up.cross(back).normalize();
+        let y = back.cross(x);
+        from.rotation = glam::Quat::from_mat3(&glam::Mat3::from_cols(x, y, back));
+    }
+    if let Some(v) = numbers("PICTURE_AT").filter(|v| v.len() == 3) {
+        from.target = glam::Vec3::new(v[0], v[1], v[2]);
+    }
+    if let Some(v) = numbers("PICTURE_DISTANCE").filter(|v| v.len() == 1) {
+        from.distance = v[0];
+    }
     let (camera, lighting) = (camera(&from, &traced), lighting(&shot));
     let mut film = workpiece_render::Film::new(shot.width, shot.height);
     let started = std::time::Instant::now();
