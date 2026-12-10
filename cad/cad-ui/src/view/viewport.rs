@@ -48,6 +48,9 @@ pub struct Viewport {
     pub dragging: Option<Pick>,
     /// The selection set.
     pub selected: Vec<Pick>,
+    /// The one kind of thing that can be pointed at (the selection
+    /// filter); none: anything.
+    pub select_only: Option<workpiece_core::ReferenceKind>,
     /// What the faces are painted to show.
     pub analysis: crate::model::display::Analysis,
     /// How the model is displayed: cut open, analysed, its parts apart.
@@ -145,7 +148,14 @@ impl Viewport {
             hovered: pick(v.dragging().or(hovered)),
             candidate: candidate.filter(|_| v.dragging().is_none()),
             dragging: pick(v.dragging()),
-            selected: model.selection.iter().map(Pick::from).collect(),
+            selected: {
+                // (And what the reference field that is picking holds:
+                // what it has is seen while another is chosen for it.)
+                let mut selected: Vec<Pick> = model.selection.iter().map(Pick::from).collect();
+                selected.extend(model.picking_holds().iter().map(Pick::from));
+                selected
+            },
+            select_only: model.select_only,
             analysis: model.display.analysis,
             display: model.display.clone(),
             measured: model.display.measure.then(|| measured(model)),

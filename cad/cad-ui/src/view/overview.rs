@@ -16,6 +16,9 @@ pub struct Item {
     pub toggle: Button<Message>,
     /// Shows it alone among the bodies (or all of them again).
     pub isolate: Button<Message>,
+    /// Takes it, as a click on it in the scene would: for the reference
+    /// field that is picking, else its step is selected.
+    pub pick: Button<Message>,
     /// The colour it shows in, if it has one (a body's own, or that of
     /// what it is made of).
     pub colour: Option<[u8; 3]>,
@@ -84,7 +87,7 @@ impl Overview {
             .ids()
             .filter_map(|b| world.topo.name_of(b))
             .collect();
-        let item = |name: &str| {
+        let item = |name: &str, source: workpiece_core::Source| {
             let (hidden, auto_hidden) = model.hidden(&part, name, &used);
             let message = Message::SetVisible {
                 name: name.to_owned(),
@@ -97,6 +100,7 @@ impl Overview {
                 toggle: Button::new(if hidden { "Show" } else { "Hide" }, move || {
                     message.clone()
                 }),
+                pick: Button::new("Pick", move || Message::PickNamed(source.clone())),
                 isolate: {
                     let name = name.to_owned();
                     Button::new("Isolate", move || Message::Isolate(name.clone()))
@@ -121,17 +125,25 @@ impl Overview {
                 .iter()
                 .filter(|(_, body)| body.kind != BodyKind::Sheet)
                 .filter_map(|(b, _)| topo.name_of(b))
-                .map(item)
+                .map(|n| item(n, workpiece_core::Source::Topology(n.to_owned())))
                 .collect(),
             faces: topo
                 .bodies()
                 .iter()
                 .filter(|(_, body)| body.kind == BodyKind::Sheet)
                 .filter_map(|(b, _)| topo.name_of(b))
-                .map(item)
+                .map(|n| item(n, workpiece_core::Source::Topology(n.to_owned())))
                 .collect(),
-            sketches: world.profiles.keys().map(|n| item(n)).collect(),
-            datums: world.datums.keys().map(|n| item(n)).collect(),
+            sketches: world
+                .profiles
+                .keys()
+                .map(|n| item(n, workpiece_core::Source::Profile(n.clone())))
+                .collect(),
+            datums: world
+                .datums
+                .keys()
+                .map(|n| item(n, workpiece_core::Source::Datum(n.clone())))
+                .collect(),
             unit: model.unit(),
             material: model
                 .workspace

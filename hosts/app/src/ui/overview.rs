@@ -144,20 +144,20 @@ fn section(ui: &mut egui::Ui, title: &str, items: &[Item], alone: bool, out: &mu
             if alone && items.len() > 1 {
                 let name = ui
                     .add(egui::Label::new(text).sense(egui::Sense::click()))
-                    .on_hover_text("Double-click: show this body alone (again: show all)");
+                    .on_hover_text("Click: the field that is picking takes it. Double-click: show this body alone (again: show all)");
                 if name.double_clicked() {
                     out.push(item.isolate.click());
                 } else if name.clicked() {
-                    out.push(Message::SelectStep(Some(vec![item.name.clone()])));
+                    out.push(item.pick.click());
                 }
             } else {
                 // A click selects it, as its step in the timeline: a
                 // tool started then takes it (an extrusion its sketch).
                 let name = ui
                     .add(egui::Label::new(text).sense(egui::Sense::click()))
-                    .on_hover_text("Click to select: the next tool takes it");
+                    .on_hover_text("Click to select: the field that is picking takes it, or the next tool");
                 if name.clicked() {
-                    out.push(Message::SelectStep(Some(vec![item.name.clone()])));
+                    out.push(item.pick.click());
                 }
             }
             // A body: what it is made of, where that shows.

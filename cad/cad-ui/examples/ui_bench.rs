@@ -89,6 +89,61 @@ fn main() -> anyhow::Result<()> {
         println!("steps applied again: {}", m.engine.applied() - applied);
         return Ok(());
     }
+    // A drawing of a part placed in it edited, then all saved, as the
+    // app saves: what each part of saving takes.
+    if let Ok(step_path) = std::env::var("ONLY_SAVE") {
+        let top = m.active_part.clone().expect("a part");
+        let path: Vec<String> = step_path.split('/').map(str::to_owned).collect();
+        for part in m.workspace.parts.keys().cloned().collect::<Vec<_>>() {
+            m.update(Message::Saved(part))?;
+        }
+        step(&mut m, "edit the drawing", Message::Edit(path.clone()))?;
+        // (Its sheet's name changed: an edit of the drawing.)
+        let part = m.focused_part().expect("a focused part");
+        let id = path.last().expect("a step").clone();
+        let mut op = m
+            .workspace
+            .part(&part)?
+            .operation(&id)
+            .expect("the step")
+            .clone();
+        op.downcast_mut::<workpiece_ops_drawing::Drawing>()
+            .expect("a drawing")
+            .args
+            .name = "edited".into();
+        step(
+            &mut m,
+            "change it",
+            Message::ReplaceOperation {
+                part: part.clone(),
+                op,
+            },
+        )?;
+        step(&mut m, "done", Message::FinishEdit)?;
+        let timed = |what: &str, start: Instant| {
+            println!("{what:28} {:8.1} ms", start.elapsed().as_secs_f64() * 1e3);
+        };
+        let start = Instant::now();
+        m.take_preview(&top)?;
+        timed("preview of the assembly", start);
+        let start = Instant::now();
+        let todo = m.unsaved(&top);
+        timed("what is unsaved", start);
+        println!("  {todo:?}");
+        let start = Instant::now();
+        let mut bytes = 0;
+        for p in todo.iter().chain([&top]) {
+            bytes += m.workspace.part(p)?.to_file(p)?.len();
+        }
+        timed("written as files", start);
+        println!("  {bytes} bytes");
+        let start = Instant::now();
+        for p in todo.iter().chain([&top]) {
+            m.update(Message::Saved(p.clone()))?;
+        }
+        timed("marked saved", start);
+        return Ok(());
+    }
     if std::env::var_os("ONLY_PROPERTIES").is_some() {
         for _ in 0..20 {
             step(&mut m, "tab Properties", Message::SetTab(Tab::Properties))?;

@@ -517,6 +517,11 @@ pub struct Sheet {
     pub numbers: workpiece_notation::Numbers,
     /// What is said of the model, where it stands on the sheet.
     pub notes: Vec<PlacedNote>,
+    /// What is said of the model and is left off this sheet on purpose,
+    /// by name (a helper plane's distance, where a frame stands: no
+    /// number of the drawing's): not missing on it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_off: Vec<String>,
     /// The dimensions that are the sheet's own.
     pub own: Vec<OwnDimension>,
     /// What is drawn on the sheet by hand — lines, circles, arcs,
@@ -911,6 +916,7 @@ impl Default for Sheet {
             views: Vec::new(),
             numbers: Default::default(),
             notes: Vec::new(),
+            left_off: Vec::new(),
             own: Vec::new(),
             drawn: None,
             words: Vec::new(),

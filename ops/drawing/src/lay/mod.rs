@@ -321,6 +321,10 @@ pub struct LaidLinear {
     pub line: [Point2; 2],
     /// How much room its text takes along the line.
     pub room: f64,
+    /// Where an extension line starts (from what it measures) while the
+    /// sheet does not say, if not at the sheet's gap: an angle's arm
+    /// along nothing drawn, which is a short line by its arc.
+    pub stub: [Option<f64>; 2],
 }
 
 impl LaidLinear {
@@ -1327,6 +1331,7 @@ mod tests {
             ways: [Point2::Y, Point2::Y],
             line: [p(0.0, 12.0), p(40.0, 12.0)],
             room: 6.0,
+            stub: [None; 2],
         }
     }
 

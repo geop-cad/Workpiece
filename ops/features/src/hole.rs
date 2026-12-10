@@ -1139,12 +1139,27 @@ fn lines(place: Point3, direction: Point3, radius: f64) -> Vec<Point3> {
 
 /// Whether any of the lines from `starts` along `direction` is inside
 /// one of `solids` a distance `t` on.
-fn within(solids: &[&Solid], starts: &[Point3], direction: Point3, t: f64) -> bool {
+fn within(
+    solids: &[workpiece_boolean::Holder<'_>],
+    starts: &[Point3],
+    direction: Point3,
+    t: f64,
+) -> bool {
     starts.iter().any(|start| {
         solids
             .iter()
-            .any(|s| workpiece_boolean::holds(s, *start + direction * t) == Some(true))
+            .any(|s| s.holds(*start + direction * t) == Some(true))
     })
+}
+
+/// `solids` made ready to be asked of many points (what is searched of
+/// each worked out once: asked point by point, every bore of a part
+/// with many faces took seconds).
+fn held<'a>(solids: &[&'a Solid]) -> Vec<workpiece_boolean::Holder<'a>> {
+    solids
+        .iter()
+        .map(|s| workpiece_boolean::Holder::new(s))
+        .collect()
 }
 
 /// How far along `direction` the lines from `starts` first come into
@@ -1152,6 +1167,7 @@ fn within(solids: &[&Solid], starts: &[Point3], direction: Point3, t: f64) -> bo
 fn first_in(solids: &[&Solid], starts: &[Point3], direction: Point3, far: f64) -> Option<f64> {
     const STEPS: usize = 64;
     let step = far / STEPS as f64;
+    let solids = &held(solids);
     (0..STEPS)
         .find(|k| within(solids, starts, direction, (*k as f64 + 0.5) * step))
         .map(|k| k as f64 * step)
@@ -1160,6 +1176,7 @@ fn first_in(solids: &[&Solid], starts: &[Point3], direction: Point3, far: f64) -
 /// How far along `direction` from `starts` the lines leave the last of
 /// `solids`, looked for as far as `far`.
 fn way_out(solids: &[&Solid], starts: &[Point3], direction: Point3, far: f64) -> Option<f64> {
+    let solids = &held(solids);
     let inside = |t: f64| within(solids, starts, direction, t);
     const STEPS: usize = 48;
     let step = far / STEPS as f64;
@@ -1188,6 +1205,7 @@ fn first_out(
     direction: Point3,
     far: f64,
 ) -> Option<(f64, f64)> {
+    let solids = &held(solids);
     let inside = |t: f64| within(solids, starts, direction, t);
     const STEPS: usize = 256;
     let step = far / STEPS as f64;

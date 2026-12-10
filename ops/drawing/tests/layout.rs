@@ -1380,6 +1380,56 @@ fn a_small_angle_s_text_stands_off_its_arc_past_an_arm() -> anyhow::Result<()> {
 }
 
 #[test]
+fn an_angle_s_arm_along_nothing_drawn_is_a_short_line_by_its_arc_that_can_be_dragged()
+-> anyhow::Result<()> {
+    // 30° between two ways from the apex that no edge runs along (as
+    // the angle a bolt circle's hole is turned by), its text 60 out,
+    // far off the blocks.
+    let mut b = blocks(10.0)?;
+    let (s, c) = libm::sincos(15f64.to_radians());
+    let measured = Measured::Angle {
+        at: Point3::new(0.0, 0.0, 0.0),
+        first: Point3::new(0.0, c, s),
+        second: Point3::new(0.0, c, -s),
+    };
+    say(&mut b, "turned", measured, 30.0);
+    let mut asked = sheet(
+        vec![front(Style::HiddenRemoved)],
+        vec![note("turned", "front", [60.0, 0.0])],
+    );
+    let laid = lay(&b, &asked);
+    let linear = laid.notes[0].linear.expect("its arms, to drag");
+    // Each arm starts by the arc (two arrows short of it), not at the apex.
+    let apex = linear.from[0];
+    let radius = apex.distance(linear.line[0]);
+    assert!((radius - 60.0).abs() < 1e-6, "{radius}");
+    for k in 0..2 {
+        let stub = linear.stub[k].expect("a short arm");
+        assert!((stub - (radius - 7.0)).abs() < 1e-6, "{stub}");
+    }
+    let reaches_apex = |laid: &workpiece_ops_drawing::lay::Laid| {
+        laid.strokes
+            .iter()
+            .any(|s| s.a.distance(apex) < 1.0 || s.b.distance(apex) < 1.0)
+    };
+    assert!(!reaches_apex(&laid));
+    // Where the sheet says the first arm starts (dragged in to 10 from
+    // the apex), it starts there; the other stays short.
+    asked.notes[0].starts[0] = Some(10.0);
+    let dragged = lay(&b, &asked);
+    let from = apex + linear.ways[0] * 10.0;
+    assert!(
+        dragged
+            .strokes
+            .iter()
+            .any(|s| s.a.distance(from) < 1e-6 || s.b.distance(from) < 1e-6),
+        "no arm from {from:?}"
+    );
+    assert!(!reaches_apex(&dragged));
+    Ok(())
+}
+
+#[test]
 fn a_radius_on_a_leader_stands_level_on_a_shoulder() -> anyhow::Result<()> {
     // A radius of 2 about the small block's middle, seen square on from
     // the front, its text out up and to the right at 45°.

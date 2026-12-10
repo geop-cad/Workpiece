@@ -55,6 +55,11 @@ pub(crate) trait Frame {
     fn outline(&self, _p: Point2, _foot: Point2) -> Outline {
         Outline::Free
     }
+    /// Whether it knows what is drawn in it: a view of the model does;
+    /// what only places points on the sheet does not.
+    fn draws(&self) -> bool {
+        false
+    }
     /// Of what is round about `c` (on the sheet) with the radius `r`
     /// (in millimetres): the point of its arc as drawn nearest to where
     /// the way `way` (a unit vector) from `c` meets it — where an
@@ -146,6 +151,10 @@ pub(crate) enum Outline {
 impl Frame for Placed<'_> {
     fn place(&self, p: Point3) -> Point2 {
         Placed::place(self, p)
+    }
+
+    fn draws(&self) -> bool {
+        true
     }
 
     fn near_round(&self, c: Point2, r: f64, way: Point2) -> Option<Point2> {
@@ -449,6 +458,9 @@ pub(crate) struct Attach {
     pub(crate) sizes: Vec<SizeLine>,
     pub(crate) taken: Vec<Point2>,
     pub(crate) to: Option<Point2>,
+    /// Which of its extension lines' starts the sheet says (the others
+    /// start where the sheet's gap has them).
+    pub(crate) starts_said: [bool; 2],
 }
 
 /// Where the leader of a datum or a geometric tolerance with its frame
@@ -768,6 +780,21 @@ const SLANT: f64 = 0.85;
 const PAST: f64 = 2.0;
 const OFF: f64 = 1.0;
 
+/// The radii of a hole's rims, as its callout says them: a counterbore's
+/// or a countersink's (where it is entered) first, then the bore's.
+pub(crate) fn hole_radii(radius: f64, lines: &[Vec<Callout>]) -> Vec<f64> {
+    let head = lines.iter().find_map(|line| {
+        let k = line
+            .iter()
+            .position(|p| matches!(p, Callout::Counterbore | Callout::Countersink))?;
+        line[k..].iter().find_map(|p| match p {
+            Callout::Number(d) => Some(d / 2.0),
+            _ => None,
+        })
+    });
+    head.into_iter().chain(std::iter::once(radius)).collect()
+}
+
 /// How wide `text` is, its capitals `height` high: as the font it is
 /// set in (Helvetica, its capitals 0.718 of its size) has its letters
 /// — what the next piece of a line of several is set on by, so that
@@ -804,10 +831,42 @@ fn shows(note: &Annotation, placed: &dyn Frame, from_a_corner: bool) -> bool {
         // (Best where the face is seen edge on; but it can be pointed
         // at anywhere.)
         Note::Datum { .. } | Note::Geometric { .. } | Note::Texture { .. } => true,
-        // A hole: seen as a circle, or from the side.
-        Note::Hole { axis, .. } => {
+        // A hole: seen as a circle, or from the side — and drawn there
+        // (its rim, or its wall): not one in the half a section took
+        // away, or behind what the view shows, where its callout would
+        // point at nothing.
+        Note::Hole {
+            axis,
+            centre,
+            radius,
+            lines,
+            faces,
+            ..
+        } => {
             let facing = axis.dot(placed.towards()).abs();
-            !(1e-9..=1.0 - 1e-9).contains(&facing)
+            if (1e-9..=1.0 - 1e-9).contains(&facing) {
+                return false;
+            }
+            // (Said of faces of the model: of those it can be told.)
+            if !placed.draws() || faces.is_empty() {
+                return true;
+            }
+            let c = placed.place(*centre);
+            hole_radii(*radius, lines).iter().any(|r| {
+                let r = r * placed.scale();
+                if facing > 0.5 {
+                    [Point2::X, Point2::Y, -Point2::X, -Point2::Y]
+                        .iter()
+                        .any(|way| placed.on_arc(c, r, *way).is_some())
+                } else {
+                    placed.way(*axis).try_normalize().is_some_and(|along| {
+                        let across = along.perp();
+                        [1.0, -1.0]
+                            .iter()
+                            .any(|side| placed.along(c + across * (r * side), along).is_some())
+                    })
+                }
+            })
         }
     }
 }
@@ -1327,6 +1386,7 @@ fn linear(
             ways,
             line: [a, b],
             room: said.room(),
+            stub: [None; 2],
         }),
         leader: None,
         tip: None,
@@ -1421,6 +1481,7 @@ fn half_linear(
             ways,
             line: feet,
             room,
+            stub: [None; 2],
         }),
         leader: None,
         tip: None,
@@ -1911,6 +1972,8 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
     // outline and on to the middle of the frame's nearer end — of a
     // datum's square, of its nearer side.)
     let out_to = |to: f64| (to - on_a) / way;
+    // (Where it turns between its knee and the frame.)
+    let mut turns: Vec<Point2> = Vec::new();
     let (knee, to) = if out_to(side) >= ARROW * 2.0 - 1e-9 && (b0..=b1).contains(&ab(straight).1) {
         (straight, straight)
     } else if out_to(side) > 0.0 && (b0..=b1).contains(&ab(on).1) {
@@ -1922,17 +1985,36 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
         let (ka, kb) = ab(knee);
         (knee, point(ka, if kb < b0 { b0 } else { b1 }))
     } else {
+        // (The frame stands behind the feature or off to its side: a
+        // short way out square off the outline, then on to it at right
+        // angles — never slanting, which ISO 1101 and ISO 5459 draw
+        // nowhere — to the middle of an end of it; a datum's square is
+        // met from over or under it too.)
         let knee = on + out * (ARROW * 2.0);
         let mid = (rect[0] + rect[1]) / 2.0;
-        let mut ends = vec![Point2::new(rect[0].x, mid.y), Point2::new(rect[1].x, mid.y)];
-        if triangle {
-            ends.extend([Point2::new(mid.x, rect[0].y), Point2::new(mid.x, rect[1].y)]);
+        let ([x0, y0], [x1, y1]) = (rect[0].to_array(), rect[1].to_array());
+        let beside = knee.x < x0 || knee.x > x1;
+        let level = knee.y < y0 || knee.y > y1;
+        if beside {
+            let end = Point2::new(if knee.x < x0 { x0 } else { x1 }, mid.y);
+            turns.push(Point2::new(knee.x, mid.y));
+            (knee, end)
+        } else if triangle && level {
+            let end = Point2::new(mid.x, if knee.y < y0 { y0 } else { y1 });
+            turns.push(Point2::new(mid.x, knee.y));
+            (knee, end)
+        } else {
+            // (Over or under a frame: round to its nearer end.)
+            let left = knee.x - x0 <= x1 - knee.x;
+            let x = if left {
+                x0 - ARROW * 2.0
+            } else {
+                x1 + ARROW * 2.0
+            };
+            turns.push(Point2::new(x, knee.y));
+            turns.push(Point2::new(x, mid.y));
+            (knee, Point2::new(if left { x0 } else { x1 }, mid.y))
         }
-        let to = ends
-            .into_iter()
-            .min_by(|p, q| p.distance(knee).total_cmp(&q.distance(knee)))
-            .unwrap_or(mid);
-        (knee, to)
     };
     if triangle {
         // A datum's triangle on the outline, its line from the apex.
@@ -1947,8 +2029,12 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
         laid.line(on, knee, Pen::Narrow);
         laid.arrow(on, -out, ARROW);
     }
-    if to.distance(knee) > 1e-6 {
-        laid.line(knee, to, Pen::Narrow);
+    let mut from = knee;
+    for turn in turns.into_iter().chain(std::iter::once(to)) {
+        if turn.distance(from) > 1e-6 {
+            laid.line(from, turn, Pen::Narrow);
+        }
+        from = turn;
     }
     knee
 }
@@ -2381,24 +2467,45 @@ pub(crate) fn draw_note(
                 // past what the other shows; only where neither meets an
                 // edge do both start at the vertex.)
                 let alongs = [placed.along(v, e1), placed.along(v, e2)];
+                // (What each arm runs from and which way, as a length's
+                // extension line does: where it starts can be dragged.)
+                let mut arms = [(v, e1), (v, e2)];
+                let mut stubs = [None; 2];
                 for (k, e) in [e1, e2].into_iter().enumerate() {
                     let other = alongs[1 - k].map(|(lo, _)| lo).filter(|lo| *lo < radius);
                     match alongs[k] {
-                        Some((_, hi)) if radius > hi => laid.line(
-                            v + e * (hi + starts[k]),
-                            v + e * (radius + PAST),
-                            Pen::Narrow,
-                        ),
-                        Some((lo, _)) if radius < lo => laid.line(
-                            v + e * (radius - PAST).max(0.0),
-                            v + e * (lo - starts[k]),
-                            Pen::Narrow,
-                        ),
+                        Some((_, hi)) if radius > hi => {
+                            arms[k] = (v + e * hi, e);
+                            laid.line(
+                                v + e * (hi + starts[k]).min(radius),
+                                v + e * (radius + PAST),
+                                Pen::Narrow,
+                            );
+                        }
+                        Some((lo, _)) if radius < lo => {
+                            arms[k] = (v + e * lo, -e);
+                            laid.line(
+                                v + e * (radius - PAST).max(0.0),
+                                v + e * (lo - starts[k]).max(radius),
+                                Pen::Narrow,
+                            );
+                        }
                         Some(_) => {}
-                        None => match other {
-                            Some(lo) => laid.line(v + e * lo, v + e * (radius + PAST), Pen::Narrow),
-                            None => laid.line(v, v + e * (radius + PAST), Pen::Narrow),
-                        },
+                        // (An arm along nothing drawn: a short one by
+                        // the arc, not a line in from the vertex — an
+                        // angle of a bolt circle has its arc out by the
+                        // holes, its vertex the circle's middle, far
+                        // off; from where it is dragged to, if it was.)
+                        None => {
+                            let stub = other.unwrap_or((radius - 2.0 * ARROW).max(0.0));
+                            stubs[k] = Some(stub);
+                            let from = if attach.starts_said[k] {
+                                starts[k].min(radius)
+                            } else {
+                                stub
+                            };
+                            laid.line(v + e * from, v + e * (radius + PAST), Pen::Narrow);
+                        }
                     }
                 }
                 let sign = if inside { 1.0 } else { -1.0 };
@@ -2422,12 +2529,22 @@ pub(crate) fn draw_note(
                 } else {
                     0.0
                 };
-                Some(Drawn::of(dimension_text(
+                let drawn = Drawn::of(dimension_text(
                     laid,
                     v + u * (radius + lift),
                     u.perp(),
                     &text,
-                )))
+                ));
+                Some(Drawn {
+                    linear: Some(super::LaidLinear {
+                        from: [arms[0].0, arms[1].0],
+                        ways: [arms[0].1, arms[1].1],
+                        line: [v + e1 * radius, v + e2 * radius],
+                        room: text.room(),
+                        stub: stubs,
+                    }),
+                    ..drawn
+                })
             }
         },
         Note::Hole {
@@ -2435,6 +2552,7 @@ pub(crate) fn draw_note(
             axis,
             radius,
             lines,
+            faces,
             ..
         } => {
             let c = placed.place(*centre);
@@ -2459,6 +2577,8 @@ pub(crate) fn draw_note(
             // (Where the sheet says it points, if it does; else the way
             // of its text.)
             let toward = attach.to.unwrap_or(at);
+            // (Whether it ends on something the view draws.)
+            let mut found = true;
             let tip = if square_on(*axis, towards) {
                 // On the rim where it is seen as a circle.
                 let way = (toward - c)
@@ -2467,7 +2587,10 @@ pub(crate) fn draw_note(
                 radii
                     .iter()
                     .find_map(|r| placed.on_arc(c, *r, way))
-                    .unwrap_or(c + way * radii[0])
+                    .unwrap_or_else(|| {
+                        found = false;
+                        c + way * radii[0]
+                    })
             } else {
                 // From the side: on its wall, on the side of the text,
                 // at its mouth — or, where nothing is drawn there (its
@@ -2493,9 +2616,17 @@ pub(crate) fn draw_note(
                             .clamp(lo, hi);
                         Some(mouth(*r) + along * t)
                     })
-                    .unwrap_or(mouth(radii[0]))
+                    .unwrap_or_else(|| {
+                        found = false;
+                        mouth(radii[0])
+                    })
             };
-            Some(callout(laid, tip, at, lines).at_tip(tip))
+            let drawn = callout(laid, tip, at, lines).at_tip(tip);
+            Some(Drawn {
+                // (Of faces of the model: of those it can be told.)
+                loose: !found && !faces.is_empty(),
+                ..drawn
+            })
         }
         Note::Datum {
             letter,
@@ -2908,6 +3039,7 @@ pub(crate) fn draw(
             to: placed_note
                 .to
                 .map(|to| placed.centre + Point2::from_array(to)),
+            starts_said: placed_note.starts.map(|s| s.is_some()),
         };
         let drawn =
             workpiece_notation::written(how, || draw_note(laid, note, placed, at, starts, &attach));
@@ -3512,7 +3644,7 @@ pub(crate) fn draw(
     // What is said of the model and stands in no view: counted, and
     // (asked for) drawn as what it would be.
     for (name, note) in notes {
-        if sheet.notes.iter().any(|n| n.note == *name) {
+        if sheet.notes.iter().any(|n| n.note == *name) || sheet.left_off.contains(name) {
             continue;
         }
         laid.missing.push(name.clone());

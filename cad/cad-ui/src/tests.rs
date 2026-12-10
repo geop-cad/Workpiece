@@ -423,6 +423,31 @@ fn the_timeline_filters_steps_by_kind_through_placed_parts() -> anyhow::Result<(
 }
 
 #[test]
+fn a_step_edited_from_the_filtered_list_leaves_the_focus_where_it_was() -> anyhow::Result<()> {
+    let mut m = assembly()?;
+    let nut = m.workspace.part("nut")?.program[0].kind().to_owned();
+    m.update(Message::FilterSteps([nut.clone()].into()))?;
+    for end in [Message::FinishEdit, Message::CancelEdit] {
+        assert!(m.focus.is_empty());
+        // Opened from the list: the nut is in focus while its step is edited.
+        m.update(Message::Edit(vec!["nut1".into(), "g".into()]))?;
+        assert_eq!(m.focus, ["nut1"]);
+        m.update(end)?;
+        // Done or cancelled: the assembly again, the list as it was.
+        assert!(m.focus.is_empty(), "{:?}", m.focus);
+        assert_eq!(m.step_filter, [nut.clone()].into());
+        let timeline = View::new(&m).timeline;
+        assert!(timeline.steps.iter().any(|s| s.path == ["nut1", "g"]));
+    }
+    // (Without the list, a step opened in a placed part keeps it in focus.)
+    m.update(Message::FilterSteps(Default::default()))?;
+    m.update(Message::Edit(vec!["nut1".into(), "g".into()]))?;
+    m.update(Message::FinishEdit)?;
+    assert_eq!(m.focus, ["nut1"]);
+    Ok(())
+}
+
+#[test]
 fn placed_parts_are_tree_nodes_and_edit_in_context() -> anyhow::Result<()> {
     let mut m = assembly()?;
     // What is placed in it is counted: its bill of materials.
@@ -3399,6 +3424,105 @@ fn a_sketch_drawn_for_a_step_stays_though_a_second_one_is_cancelled() -> anyhow:
     m.update(Message::CancelEdit)?;
     assert!(m.editing().is_empty());
     assert_eq!(program(&m, "bolt"), ["box1-sketch", "box1", "sketch1"]);
+    Ok(())
+}
+
+#[test]
+fn the_selection_filter_leaves_one_kind_to_point_at() -> anyhow::Result<()> {
+    use workpiece_core::ReferenceKind;
+    use workpiece_core::world::topo::{BodyId, EdgeId, FaceId};
+    let mut m = with_box()?;
+    let at = Vec3::new(0.2, 0.15, 0.5);
+    let kinds = |m: &Model| -> (usize, usize, usize) {
+        let topo = &m.viewport.shown.world.topo;
+        let count = |is: &dyn Fn(&str) -> bool| {
+            m.viewport
+                .candidates
+                .iter()
+                .filter(|c| matches!(c, Candidate::Reference { source: Source::Topology(n), .. } if is(n)))
+                .count()
+        };
+        (
+            count(&|n| topo.resolve::<BodyId>(n).is_some()),
+            count(&|n| topo.resolve::<FaceId>(n).is_some()),
+            count(&|n| topo.resolve::<EdgeId>(n).is_some()),
+        )
+    };
+    // All: the face under the pointer, no whole body.
+    hover(&mut m, at)?;
+    let (bodies, faces, _) = kinds(&m);
+    assert!(faces > 0 && bodies == 0, "{:?}", m.viewport.candidates);
+    // Bodies only: the box, nothing else; a click selects it.
+    m.update(Message::SelectOnly(Some(ReferenceKind::Body)))?;
+    hover(&mut m, at)?;
+    assert_eq!(kinds(&m), (1, 0, 0), "{:?}", m.viewport.candidates);
+    assert_eq!(m.viewport.candidates.len(), 1);
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(m.selection.len(), 1);
+    // Faces only; and all again.
+    m.update(Message::SelectOnly(Some(ReferenceKind::Face)))?;
+    hover(&mut m, at)?;
+    let (bodies, faces, edges) = kinds(&m);
+    assert!(faces > 0 && bodies == 0 && edges == 0);
+    assert_eq!(
+        View::new(&m).viewport.select_only,
+        Some(ReferenceKind::Face)
+    );
+    m.update(Message::SelectOnly(None))?;
+    assert_eq!(View::new(&m).viewport.select_only, None);
+    Ok(())
+}
+
+#[test]
+fn a_body_clicked_in_the_contents_is_picked_and_its_opacity_can_be_set() -> anyhow::Result<()> {
+    use workpiece_ops_appearance::{Appearance, AppearanceArgs};
+    let mut m = with_box()?;
+    let part = m.focused_part().expect("a part");
+    m.update(Message::AddOperation {
+        part: part.clone(),
+        op: Appearance {
+            id: "appearance1".into(),
+            args: AppearanceArgs::default(),
+        }
+        .into(),
+    })?;
+    // Its field asks for bodies or faces: the body's name clicked in the
+    // contents is taken, as the body clicked in the scene is.
+    assert!(m.picking().is_some());
+    let pick = View::new(&m)
+        .overview
+        .bodies
+        .iter()
+        .find(|b| b.name == "box1")
+        .expect("the box")
+        .pick
+        .click();
+    m.update(pick)?;
+    let of = |m: &Model| {
+        let op = m
+            .workspace
+            .part(&part)
+            .unwrap()
+            .operation("appearance1")
+            .unwrap()
+            .clone();
+        op.downcast_ref::<Appearance>().unwrap().args.clone()
+    };
+    assert_eq!(of(&m).of, [workpiece_core::Reference::topology("box1")]);
+    // While the field picks, what it holds shows selected in the scene.
+    assert!(m.picking().is_some());
+    assert_eq!(View::new(&m).viewport.selected.len(), 1);
+    m.update(Message::Pick(None))?;
+    assert!(View::new(&m).viewport.selected.is_empty());
+    // How much of it shows is a field of the dialog.
+    let dialog = View::new(&m).edit_dialog.expect("its dialog");
+    let mut found = false;
+    dialog.fields().visit(&mut |widget| {
+        if let workpiece_core::Widget::NumericInput(field) = widget {
+            found |= field.label.starts_with("Opacity");
+        }
+    });
+    assert!(found, "no field for the opacity");
     Ok(())
 }
 

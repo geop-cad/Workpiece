@@ -172,20 +172,80 @@ pub fn take(
     Ok(Some(Preview::new(stamp, &png(&rgba)?)))
 }
 
+/// How long saving waits for a preview that is taken beside it: one
+/// that takes longer (of a whole machine: its faces cut into triangles
+/// and sorted before the first ray) is saved with the part the next
+/// time.
+const PREVIEW_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+
 impl crate::Model {
     /// Takes a preview of the part at `path` as it is now, unless it
     /// has one: what is saved with it. A part that does not build keeps
-    /// the preview it had.
+    /// the preview it had. Where the engine has threads, it is taken
+    /// beside, and waited for only a moment: saving a part never waits
+    /// on a picture of it (one that comes later is the part's from
+    /// then on, and saved with it the next time).
     pub fn take_preview(&mut self, path: &str) -> anyhow::Result<()> {
+        self.take_previewed();
         if self.workspace.part(path)?.fresh_preview().is_some() {
             return Ok(());
         }
         let workspace = Arc::new(self.workspace.clone());
         let cancel = Cancel::new();
-        let taken = cancel.run(|| take(&workspace, &self.engine, path, &cancel));
-        if let Ok(Ok(Some(preview))) = taken {
-            self.workspace.part_mut(path)?.preview.0 = Some(preview);
+        let Some(pool) = self.engine.pool() else {
+            let taken = cancel.run(|| take(&workspace, &self.engine, path, &cancel));
+            if let Ok(Ok(Some(preview))) = taken {
+                self.workspace.part_mut(path)?.preview.0 = Some(preview);
+            }
+            return Ok(());
+        };
+        // (One of this part on its way already: not another.)
+        if self.previewing.as_ref().is_none_or(|p| p.path != path) {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let (engine, of) = (self.engine.clone(), path.to_owned());
+            pool.spawn(move || {
+                let taken = cancel.run(|| take(&workspace, &engine, &of, &cancel));
+                let _ = sender.send(taken.ok().and_then(Result::ok).flatten());
+            });
+            self.previewing = Some(crate::model::Previewing {
+                path: path.to_owned(),
+                done: Arc::new(std::sync::Mutex::new(receiver)),
+            });
+        }
+        // (The interface's thread in a browser may not wait.)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let started = web_time::Instant::now();
+            while self.previewing.is_some() && started.elapsed() < PREVIEW_WAIT {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                self.take_previewed();
+            }
         }
         Ok(())
+    }
+
+    /// The preview taken beside, if it is there: the part's, if the part
+    /// is still as it was pictured.
+    pub(crate) fn take_previewed(&mut self) {
+        let Some(previewing) = &self.previewing else {
+            return;
+        };
+        let done = match previewing.done.lock() {
+            Ok(receiver) => receiver.try_recv(),
+            Err(_) => Err(std::sync::mpsc::TryRecvError::Disconnected),
+        };
+        match done {
+            Ok(preview) => {
+                let path = previewing.path.clone();
+                self.previewing = None;
+                if let (Some(preview), Ok(part)) = (preview, self.workspace.part_mut(&path))
+                    && preview.of == part.stamp()
+                {
+                    part.preview.0 = Some(preview);
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.previewing = None,
+        }
     }
 }

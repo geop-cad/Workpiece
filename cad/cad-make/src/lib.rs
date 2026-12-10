@@ -123,6 +123,45 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             say!(say, "{out}: {} solid(s)", bodies.len());
             Ok(())
         }
+        Some("facets") => {
+            // How finely each face is cut into triangles: its name, its
+            // triangles, and how many different normals they have (the
+            // facets a round face shows).
+            let path = args.get(1).context("which part?")?;
+            let part = Part::from_text(&files::read_to_string(path)?)?;
+            let workspace = std::sync::Arc::new(workspace_of(path, part)?);
+            let engine = workpiece_part::Engine::inline();
+            let cancel = workpiece_part::Cancel::new();
+            let world = engine
+                .build(&workspace, path, None, &|_| true, &cancel)
+                .map(|built| built.world)?;
+            let topo = &world.topo;
+            for (body, _) in topo.bodies().iter() {
+                for face in topo.body_faces(body).unwrap_or_default() {
+                    let Some(mesh) = workpiece_rasterize::tessellate::face(topo, face) else {
+                        continue;
+                    };
+                    let mut normals: Vec<[i64; 3]> = mesh
+                        .triangles
+                        .iter()
+                        .map(|(p, _)| {
+                            let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+                            [n.x, n.y, n.z].map(|c| (c * 1e4).round() as i64)
+                        })
+                        .collect();
+                    normals.sort_unstable();
+                    normals.dedup();
+                    say!(
+                        say,
+                        "{}  {} triangles, {} facets",
+                        topo.name_of(face).unwrap_or("?"),
+                        mesh.triangles.len(),
+                        normals.len()
+                    );
+                }
+            }
+            Ok(())
+        }
         Some("check") => {
             // The ways the assembly instructions' parts go in, and what
             // they go through where they cannot get in without: quick,
@@ -1476,6 +1515,9 @@ fn said(
             // Each put by itself in turn, clear of what stands before it
             // (in a view that was not asked for where the one asked for
             // does not see it true).
+            // (What the recipe keeps off the sheet is said so on it: it is
+            // not missing there.)
+            sheet.left_off = kept_off.iter().cloned().collect();
             let places = workpiece_ops_drawing::lay::place_all(&sheet, &subject, &kept, &wanted);
             for ((((want, place), decimals), count), to) in wanted
                 .into_iter()
@@ -1600,6 +1642,8 @@ fn said(
             "dimensions_shown": sheet.notes.len() + sheet.own.len(),
             "dimensions_missing": missing,
             "dimensions_kept_off": kept_off.len(),
+            "kept_off": kept_off.iter().cloned().collect::<Vec<_>>(),
+            "not_shown": laid.missing.clone(),
             "problems": laid.problems,
         });
         if let Some(dir) = &render {

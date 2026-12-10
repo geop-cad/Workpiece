@@ -418,6 +418,23 @@ impl Field for String {
     }
 }
 
+/// A share in percent, or all of it (shown as 100): how much of a body
+/// shows, of one drawn see-through.
+impl Field for Option<u8> {
+    fn widget<A: 'static>(
+        &self,
+        options: &FieldOptions,
+        _: &EditContext<'_>,
+        put: impl Fn(Self) -> A + Clone + 'static,
+    ) -> Widget<A> {
+        let field =
+            NumericInput::integer(options.label, i64::from(self.unwrap_or(100)), move |x| {
+                put((x < 100).then_some(x.clamp(0, 100) as u8))
+            });
+        options.iconed(field.into())
+    }
+}
+
 /// A colour, or none.
 impl Field for Option<[u8; 3]> {
     fn widget<A: 'static>(

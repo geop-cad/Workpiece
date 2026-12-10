@@ -130,8 +130,9 @@ pub fn film(
     );
     for step in steps {
         let (scene, ways) = scene_of(step);
+        let side = aside(step.side, &ways);
         all.push((step.caption.clone(), ways));
-        let eye = framing(&scene, step.side, how);
+        let eye = framing(&scene, side, how);
         let from = count;
         // (The camera moves to its place while the parts are still out.)
         let turning = match last {
@@ -162,6 +163,58 @@ pub fn film(
         last = Some(eye);
     }
     (said, all)
+}
+
+/// The side a step is filmed from: `side`, unless a part comes in
+/// straight at the camera or away from it there (within 30° of how it
+/// looks: its way would not show, the part only growing or shrinking in
+/// place) — then the isometric side nearest to `side` that sees every
+/// part's way from beside it.
+fn aside(side: Side, ways: &[crate::way::Way]) -> Side {
+    const STRAIGHT: f64 = 0.866;
+    // (Each leg of each way, and the last one into its place.)
+    let legs: Vec<Point3> = ways
+        .iter()
+        .flat_map(|way| {
+            let ends = way
+                .path
+                .iter()
+                .copied()
+                .chain(std::iter::once(Point3::ZERO));
+            let points: Vec<Point3> = ends.collect();
+            points
+                .windows(2)
+                .filter_map(|w| (w[1] - w[0]).try_normalize())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let along = |side: Side| {
+        let towards = side.basis()[2];
+        legs.iter()
+            .map(|leg| leg.dot(towards).abs())
+            .fold(0.0, f64::max)
+    };
+    if along(side) < STRAIGHT {
+        return side;
+    }
+    let towards = side.basis()[2];
+    [
+        Side::Isometric,
+        Side::IsometricFrontLeft,
+        Side::IsometricBackRight,
+        Side::IsometricBackLeft,
+        Side::IsometricBelowFrontRight,
+        Side::IsometricBelowFrontLeft,
+        Side::IsometricBelowBackRight,
+        Side::IsometricBelowBackLeft,
+    ]
+    .into_iter()
+    .filter(|s| along(*s) < STRAIGHT)
+    .max_by(|a, b| {
+        let near = |s: &Side| s.basis()[2].dot(towards);
+        near(a).total_cmp(&near(b))
+    })
+    .unwrap_or(side)
 }
 
 fn ease(t: f64) -> f64 {
@@ -427,4 +480,42 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
         }
     }
     rgb
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn way(path: Vec<Point3>) -> crate::way::Way {
+        crate::way::Way {
+            part: "screw".into(),
+            bodies: 0..1,
+            path,
+            said: false,
+            clashes: Vec::new(),
+            stretch: None,
+        }
+    }
+
+    #[test]
+    fn a_part_that_comes_straight_at_the_camera_is_filmed_from_beside() {
+        // From the front (looking along x), a screw that goes in along x
+        // would only grow in place: seen from a corner at the front.
+        let along_x = [way(vec![Point3::new(80.0, 0.0, 0.0)])];
+        let side = aside(Side::Front, &along_x);
+        assert_ne!(side, Side::Front);
+        let towards = side.basis()[2];
+        assert!(towards.dot(Point3::X) > 0.5, "{side:?}");
+        assert!(towards.dot(Point3::X) < 0.866, "{side:?}");
+        // One that crosses the view stays as it is; so does one seen
+        // from a corner; and a way of two legs counts by each of them.
+        let along_z = [way(vec![Point3::new(0.0, 0.0, 80.0)])];
+        assert_eq!(aside(Side::Front, &along_z), Side::Front);
+        assert_eq!(aside(Side::Isometric, &along_x), Side::Isometric);
+        let bent = [way(vec![
+            Point3::new(0.0, 40.0, 30.0),
+            Point3::new(0.0, 0.0, 30.0),
+        ])];
+        assert_ne!(aside(Side::Right, &bent), Side::Right);
+    }
 }

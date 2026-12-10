@@ -183,7 +183,9 @@ pub fn start_of(sheet: &Sheet, n: &LaidNote, k: usize) -> Option<Point2> {
         return None;
     };
     let note = sheet.notes.get(n.index)?;
-    let start = note.starts[k].unwrap_or(sheet.spacing.gap);
+    let start = note.starts[k]
+        .or(linear.stub[k])
+        .unwrap_or(sheet.spacing.gap);
     let end = linear.from[k].distance(linear.line[k]);
     Some(linear.from[k] + linear.ways[k] * start.min(end))
 }
@@ -762,6 +764,7 @@ mod tests {
             ways: [Point2::Y, Point2::Y],
             line: [p(80.0, 130.0), p(120.0, 130.0)],
             room: 6.0,
+            stub: [None; 2],
         });
         let mut radius = note(None, [p(140.0, 128.0), p(150.0, 132.0)]);
         radius.index = 1;

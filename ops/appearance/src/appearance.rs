@@ -31,7 +31,7 @@ pub struct AppearanceArgs {
     /// How much of them shows in the editor, in percent (a shell drawn
     /// see-through, so that what it holds shows); none: all of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[arg(label = "Opacity in the editor, %")]
+    #[arg(field, label = "Opacity in the editor, %")]
     pub opacity: Option<u8>,
 }
 

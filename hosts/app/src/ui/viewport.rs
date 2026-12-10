@@ -949,6 +949,47 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
                     .response
                     .on_hover_text(hint);
             };
+            // The selection filter: what can be pointed at in the scene.
+            {
+                use workpiece_core::ReferenceKind as Kind;
+                const KINDS: [(Kind, &str); 9] = [
+                    (Kind::Body, "Bodies"),
+                    (Kind::Face, "Faces"),
+                    (Kind::Edge, "Edges"),
+                    (Kind::Vertex, "Vertices"),
+                    (Kind::Profile, "Sketches"),
+                    (Kind::Plane, "Planes"),
+                    (Kind::Axis, "Axes"),
+                    (Kind::Point, "Points"),
+                    (Kind::Frame, "Frames"),
+                ];
+                let now = view.select_only;
+                let text = match KINDS.iter().find(|(k, _)| Some(*k) == now) {
+                    Some((_, label)) => format!("Select: {label}"),
+                    None => "Select: All".to_owned(),
+                };
+                let mut chosen = None;
+                drop(
+                    ui,
+                    "select-only",
+                    now.is_some(),
+                    &text,
+                    "What a click in the scene takes: anything, or only whole bodies, faces, edges, ...",
+                    &mut |ui| {
+                        if ui.selectable_label(now.is_none(), "All").clicked() {
+                            chosen = Some(None);
+                        }
+                        for (kind, label) in KINDS {
+                            if ui.selectable_label(now == Some(kind), label).clicked() {
+                                chosen = Some(Some(kind));
+                            }
+                        }
+                    },
+                );
+                if let Some(kind) = chosen {
+                    out.push(Message::SelectOnly(kind));
+                }
+            }
             // Cut open as a section of the part cuts it, or at the plane
             // a sketch is drawn on.
             {

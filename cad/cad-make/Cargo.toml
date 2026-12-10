@@ -20,6 +20,7 @@ workpiece-part.workspace = true
 workpiece-ui.workspace = true
 workpiece-ops-sketch.workspace = true
 workpiece-ops-drawing.workspace = true
+workpiece-rasterize.workspace = true
 workpiece-ops-instances.workspace = true
 workpiece-ops-step.workspace = true
 png = "0.18.1"

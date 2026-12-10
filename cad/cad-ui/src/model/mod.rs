@@ -64,6 +64,8 @@ struct HoverAsk {
     visibility: workpiece_core::world::Visibility,
     cut: Option<workpiece_core::world::Cutting>,
     ray: Ray,
+    /// The kinds taken (none: any): the selection filter's.
+    accepted: Vec<ReferenceKind>,
 }
 
 /// What the drag worker is asked: where the assembly a part is dragged
@@ -148,7 +150,14 @@ type HoverWorker = Beside<HoverAsk, Vec<Candidate>>;
 impl HoverWorker {
     fn hover() -> Option<Self> {
         Self::start("hover", |q: HoverAsk| {
-            picking::references(&q.world, q.pose, &q.visibility, q.cut.as_ref(), &q.ray, &[])
+            picking::references(
+                &q.world,
+                q.pose,
+                &q.visibility,
+                q.cut.as_ref(),
+                &q.ray,
+                &q.accepted,
+            )
         })
     }
 }
@@ -174,6 +183,18 @@ struct Pending {
     cancel: workpiece_part::Cancel,
     /// Where what it made arrives.
     done: std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<viewport::Shown>>>,
+}
+
+/// A preview being taken on the engine's threads (see
+/// [`Model::take_preview`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Previewing {
+    /// The part it is of.
+    pub(crate) path: String,
+    /// Where it arrives.
+    pub(crate) done: std::sync::Arc<
+        std::sync::Mutex<std::sync::mpsc::Receiver<Option<workpiece_part::Preview>>>,
+    >,
 }
 
 /// What the user prefers: kept by the host from one session to the next.
@@ -250,6 +271,13 @@ pub struct Model {
     /// the focused part and the parts it places (see
     /// [`Message::FilterSteps`]); none: all, as a tree.
     pub step_filter: BTreeSet<String>,
+    /// Where the focus was when a step picked from that list was opened
+    /// in another part: where it goes back to when the edit is done or
+    /// cancelled, the list as it was.
+    pub edit_from: Option<Vec<String>>,
+    /// The one kind of thing that can be pointed at in the scene (the
+    /// selection filter: whole bodies, faces, edges, ...); none: all.
+    pub select_only: Option<ReferenceKind>,
     /// The variant the active part is shown as; `None` for the part as it
     /// is by default.
     pub variant: Option<String>,
@@ -295,6 +323,8 @@ pub struct Model {
     pub background: bool,
     /// The build running beside the interface.
     pending: Option<Pending>,
+    /// A preview on its way.
+    pub(crate) previewing: Option<Previewing>,
     /// What is under the pointer, being found beside the interface.
     hovering: Hovering,
     /// Where parts dragged go, being found beside the interface.
@@ -1180,6 +1210,11 @@ impl Model {
                 // Within the part in focus, the scrubber stays where it
                 // is: where it shows again when the edit is done.
                 let scrub = (self.focus == focus).then_some(self.scrub).flatten();
+                // (Picked from the list of the kinds shown alone, in a
+                // part further down: back to this focus afterwards.)
+                if !self.step_filter.is_empty() && self.focus != focus && self.edit_from.is_none() {
+                    self.edit_from = Some(self.focus.clone());
+                }
                 self.set_focus(focus.to_vec());
                 self.scrub = scrub;
                 self.edit = Some(EditSession::of(path, self.history.depth()));
@@ -1243,6 +1278,42 @@ impl Model {
             }
             Message::FilterSteps(kinds) => {
                 self.step_filter = kinds;
+                false
+            }
+            Message::SelectOnly(kind) => {
+                self.select_only = kind;
+                self.forget_hover();
+                self.viewport.candidates.clear();
+                false
+            }
+            Message::PickNamed(source) => {
+                let picking = self.picking().cloned().zip(self.session());
+                let Some((field, session)) = picking else {
+                    // (No field asks: its step is selected, as before.)
+                    let name = match &source {
+                        Source::Topology(name) | Source::Profile(name) | Source::Datum(name) => {
+                            name.clone()
+                        }
+                        _ => return Ok(()),
+                    };
+                    return self.update(Message::SelectStep(Some(vec![name])));
+                };
+                let before = &self.viewport.shown.before;
+                let takes = match edit::widget_at(&session.visualization.dialog, &field) {
+                    Some(Widget::ReferenceInput(input)) => input.accepts(before, &source),
+                    Some(Widget::ReferenceList(list)) => list.accepts(before, &source),
+                    _ => false,
+                };
+                if !takes {
+                    self.notice = Some("The field that is picking takes no such thing.".to_owned());
+                    return Ok(());
+                }
+                self.viewport.candidates = vec![Candidate::Reference {
+                    instance: Vec::new(),
+                    source,
+                }];
+                self.viewport.candidate = 0;
+                self.confirm(false)?;
                 false
             }
             Message::Focus(path) => {
@@ -1931,6 +2002,44 @@ impl Model {
         }
     }
 
+    /// `kinds` (what a field takes) narrowed to the one the selection
+    /// filter leaves, if the field takes that one; else as they are.
+    fn narrowed(&self, kinds: Vec<ReferenceKind>) -> Vec<ReferenceKind> {
+        match self.select_only {
+            Some(only) if kinds.contains(&only) => vec![only],
+            _ => kinds,
+        }
+    }
+
+    /// What the reference field that is picking holds already, as what
+    /// it would be pointed at as: shown selected in the scene while the
+    /// field picks.
+    pub fn picking_holds(&self) -> Vec<Candidate> {
+        let Some((field, session)) = self.picking().zip(self.session()) else {
+            return Vec::new();
+        };
+        let held: Vec<Source> = match edit::widget_at(&session.visualization.dialog, field) {
+            Some(Widget::ReferenceInput(input)) => input.value.iter().cloned().collect(),
+            Some(Widget::ReferenceList(list)) => list.values.clone(),
+            _ => Vec::new(),
+        };
+        held.into_iter()
+            .map(|mut source| {
+                // (Of a placed part: by the instances down to it.)
+                let mut instance = Vec::new();
+                while let Source::Placed {
+                    instance: name,
+                    source: inner,
+                } = source
+                {
+                    instance.push(name);
+                    source = *inner;
+                }
+                Candidate::Reference { instance, source }
+            })
+            .collect()
+    }
+
     /// Notes that the edited step was changed by the user: its errors
     /// are said from now on.
     fn touched(&mut self) {
@@ -1962,6 +2071,15 @@ impl Model {
             back.pointed = None;
             self.edit = Some(back);
             self.pick_next();
+        } else if let Some(from) = self.edit_from.take() {
+            // (Still there: the part it was in may have been undone.)
+            let there = self
+                .active_part
+                .as_deref()
+                .is_some_and(|active| locate(&self.workspace, active, &from).is_ok());
+            if there {
+                self.set_focus(from);
+            }
         }
     }
 
@@ -2127,6 +2245,7 @@ impl Model {
     /// again).
     pub fn poll(&mut self) -> bool {
         self.take_hovered();
+        self.take_previewed();
         if let Err(e) = self.take_dragged(false) {
             self.notice = Some(format!("{e:#}"));
         }
@@ -3561,6 +3680,7 @@ impl Model {
             visibility: shown.visibility.clone(),
             cut: shown.cut.clone(),
             ray,
+            accepted: self.select_only.into_iter().collect(),
         };
         if !worker.put(self.hovering.asked + 1, question) {
             // (The thread is gone: found here from now on.)
@@ -3612,7 +3732,7 @@ impl Model {
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
-                        &with_planes(&input.kinds()),
+                        &self.narrowed(with_planes(&input.kinds())),
                     ),
                     // A connector sits on anything, of the placed
                     // parts its field takes: in the world with the
@@ -3643,7 +3763,7 @@ impl Model {
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
-                        &with_planes(&list.kinds),
+                        &self.narrowed(with_planes(&list.kinds)),
                     ),
                     _ => Vec::new(),
                 };
@@ -3687,7 +3807,7 @@ impl Model {
                 &shown.visibility,
                 shown.cut.as_ref(),
                 &ray,
-                &[],
+                &self.select_only.into_iter().collect::<Vec<_>>(),
             ),
         };
         self.viewport.candidate = 0;

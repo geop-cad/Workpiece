@@ -231,6 +231,15 @@ pub enum Message {
     /// them), of the focused part and the parts it places, as one list;
     /// none: the tree, as before.
     FilterSteps(std::collections::BTreeSet<String>),
+    /// Point in the scene only at things of this kind (the selection
+    /// filter: whole bodies, faces, edges, vertices, planes, ...); none:
+    /// at anything, as a field that picks takes it.
+    SelectOnly(Option<workpiece_core::ReferenceKind>),
+    /// Something of the focused part named in its contents (a body, a
+    /// sketch, a datum) was clicked there: taken as if it were pointed
+    /// at in the scene — by the reference field that is picking, if it
+    /// takes such a thing; else its step is selected.
+    PickNamed(workpiece_core::Source),
     /// Show the placed part at this step path in color, the rest as
     /// ghosts; the empty path focuses the active part itself.
     Focus(Vec<String>),

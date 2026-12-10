@@ -3849,6 +3849,7 @@ dependencies = [
  "workpiece-ops-sketch",
  "workpiece-ops-step",
  "workpiece-part",
+ "workpiece-rasterize",
  "workpiece-shape",
  "workpiece-ui",
 ]
