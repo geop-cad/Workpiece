@@ -174,6 +174,7 @@ mod tests {
                     pose: Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                     world: part.clone(),
                     fixed: true,
+                    approach: Vec::new(),
                 },
             );
         }

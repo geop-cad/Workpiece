@@ -16,6 +16,7 @@ mod section;
 pub mod sheet;
 pub mod template;
 pub mod video;
+pub mod way;
 
 pub use camera::{CameraView, CameraViewArgs, Looking};
 pub use drawing::Drawing;

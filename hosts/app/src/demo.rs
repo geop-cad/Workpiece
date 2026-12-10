@@ -319,6 +319,7 @@ pub fn joints() -> anyhow::Result<Model> {
                             distance: joint.distance,
                             ..Mating::default()
                         }],
+                        approach: Vec::new(),
                     },
                     None => Hold::fixed(),
                 },

@@ -1089,6 +1089,7 @@ impl StandardPartArgs {
         let hold = Hold {
             fixed: false,
             mates: vec![seat_mate(args.kind)],
+            approach: Vec::new(),
         };
         StandardPart {
             id: id.into(),

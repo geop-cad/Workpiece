@@ -2901,6 +2901,7 @@ fn the_model_is_drawn_cut_open_without_being_changed() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: world.clone(),
                 fixed: false,
+                approach: Vec::new(),
             },
         );
     }
@@ -2942,6 +2943,7 @@ fn an_assembly_is_measured_as_a_whole() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: part.clone(),
                 fixed: false,
+                approach: Vec::new(),
             },
         );
     }
@@ -3176,6 +3178,7 @@ fn a_joint_is_run_along_its_travel() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::IDENTITY,
                 world: Arc::new(World::new()),
                 fixed,
+                approach: Vec::new(),
             },
         );
     }

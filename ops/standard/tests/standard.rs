@@ -172,6 +172,7 @@ fn plate() -> anyhow::Result<Standalone> {
             pose: workpiece_core::Pose::IDENTITY,
             world: std::sync::Arc::new(world),
             fixed: true,
+            approach: Vec::new(),
         },
     );
     Ok(b)

@@ -285,7 +285,7 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
     return made
 
 
-def _hold(mates, fixed) -> dict:
+def _hold(mates, fixed, approach=None) -> dict:
     """How a placed part is held: fixed (where it is put) unless said, when it has no mates."""
     mates = list(mates or [])
     for m in mates:
@@ -294,7 +294,21 @@ def _hold(mates, fixed) -> dict:
     hold = {"mates": mates}
     if fixed if fixed is not None else not mates:
         hold["fixed"] = True
+    if approach is not None:
+        hold["approach"] = _approach(approach)
     return hold
+
+
+def _approach(approach) -> list:
+    """The way a placed part goes in: a direction (x, y, z) or points [(x, y, z), ...], in its
+    own frame, each how far from its place it is there (see `Part.approach`)."""
+    points = list(approach)
+    if points and isinstance(points[0], (int, float)):
+        points = [points]
+    out = [[float(c) for c in p] for p in points]
+    if not out or any(len(p) != 3 for p in out):
+        raise ValueError("approach is a direction (x, y, z) or a list of points [(x, y, z), ...]")
+    return out
 
 
 def material(folder: str, name: str, density: float, colour=(180, 180, 186), metallic: float = 0.0,
@@ -1400,7 +1414,7 @@ class Part:
         return self._leader_to(self._placed_on_sheet(made, show_in, at), to)
 
     def add_part(self, part, mates=None, fixed: bool | None = None, at=None, euler=None, bodies=None,
-                 variant: str | None = None, id: str | None = None) -> str:
+                 variant: str | None = None, id: str | None = None, approach=None) -> str:
         """Places a part in this one: an assembly. `part` is a .wpc file beside this one
         (built already), or a `Part` of the script — given a `file` name (`Part(file=...)`), it is
         built into this one's folder first when this one is built, once however often it is
@@ -1414,13 +1428,14 @@ class Part:
         only those of its bodies — not for parts you model: each item of a parts list is a
         standalone part (see README). Returns the step's id, which also names the placed part
         (`placed(id, ...)`, `anchor(..., instance=id)`, `report.placed_part(id)`); its joints are
-        named after it (the second mate's `id/2`)."""
+        named after it (the second mate's `id/2`). `approach` is the way it goes in, for the
+        assembly instructions' film (see `approach`)."""
         if isinstance(part, Part):
             if not part.file:
                 raise ValueError("a Part placed by an assembly needs a file name: Part(file=\"pin.wpc\")")
             self._placed_parts[part.file] = part
             part = part.file
-        args = {"part": part, "hold": _hold(mates, fixed), "bodies": list(bodies or [])}
+        args = {"part": part, "hold": _hold(mates, fixed, approach), "bodies": list(bodies or [])}
         if variant is not None:
             args["variant"] = variant
         made = self.op("AddPart", id or self._fresh(os.path.splitext(os.path.basename(part))[0]), **args)
@@ -1429,7 +1444,7 @@ class Part:
 
     def standard_part(self, kind: str, size: str, length: float | None = None, mates=None,
                       fixed: bool | None = None, at=None, euler=None, id: str | None = None,
-                      detail: str | None = None) -> str:
+                      detail: str | None = None, approach=None) -> str:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
         "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
         "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
@@ -1443,7 +1458,7 @@ class Part:
         `mate(onto=..., with_=seat(), constraint="Revolute")`, stands it on a face or a hole's rim —
         or fixed `at` a pose. Its bodies are named after the step: "<id>/head/start" is a screw's
         face under the head. Returns the step's id."""
-        args = {"kind": kind, "size": size, "hold": _hold(mates, fixed)}
+        args = {"kind": kind, "size": size, "hold": _hold(mates, fixed, approach)}
         if length is not None:
             args["length"] = float(length)
         if detail is not None:
@@ -1451,6 +1466,20 @@ class Part:
         made = self.op("StandardPart", id or self._fresh(kind.lower()), **args)
         self._pose(at, euler)
         return made
+
+    def approach(self, id: str, *points) -> None:
+        """The way the part the step `id` placed goes in, where the assembly instructions' film
+        cannot find it by itself (`workpiece check part.wpc` says which): points in the placed
+        part's own frame, each how far from its place it is there, from the first to the last
+        before its place — `approach("cover", (0, 40, 30), (0, 0, 30))` slides it in sideways
+        30 above its place, then lowers it. The first is taken on out until the part is clear of the assembly, so one
+        point is a direction: `approach("screw", (0, 0, 1))`, in along its own z (a screw's
+        axis, from above its head). A pattern of the part takes it along, turned with each copy."""
+        for step in self._steps:
+            if isinstance(step, dict) and step.get("id") == id and "hold" in step.get("args", {}):
+                step["args"]["hold"]["approach"] = _approach([tuple(p) for p in points])
+                return
+        raise ValueError(f"no step {id!r} places a part")
 
     def _pose(self, at, euler) -> None:
         """Where the part the last step placed is put, while no mate holds it."""

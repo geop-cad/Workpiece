@@ -589,6 +589,7 @@ impl InstructionsArgs {
     /// `housing_asm/`), as `facts` has them, numbered after `number`
     /// (`5.`): each subassembly's steps before the step that places it;
     /// cut by `cut` where there is one.
+    #[allow(clippy::too_many_arguments)]
     fn shown(
         &self,
         world: &World,
@@ -596,6 +597,7 @@ impl InstructionsArgs {
         number: &str,
         within: &str,
         cut: Option<&Cutting>,
+        aim: bool,
         out: &mut Vec<Shown>,
     ) {
         let steps = instruction_steps(world, facts);
@@ -621,6 +623,7 @@ impl InstructionsArgs {
                         &format!("{at}."),
                         &format!("{within}{first}/"),
                         inner.as_ref(),
+                        aim,
                         out,
                     );
                 }
@@ -646,6 +649,8 @@ impl InstructionsArgs {
             let side = match self.cameras.iter().find(|c| said(&c.step)) {
                 Some(c) => c.side,
                 // (Else from where what the step puts in shows best.)
+                // (Not looked for where no one looks: a check of the ways in.)
+                None if !aim => self.camera,
                 None => best_side(&world_after, &new, self.camera, &format!("{within}{first}")),
             };
             out.push(Shown {
@@ -669,9 +674,17 @@ impl InstructionsArgs {
     /// The steps as a film shows them (see [`crate::video`]): each the
     /// assembly as it leaves it, what it puts in (by the placed parts'
     /// names), from where, and what its caption says.
-    pub fn film_steps(&self, world: &World, facts: &Facts) -> Vec<crate::video::FilmStep> {
+    /// `aimed`: each step looked at from where what it puts in shows
+    /// best (else from the instructions' camera: quicker, where the
+    /// steps are only checked).
+    pub fn film_steps(
+        &self,
+        world: &World,
+        facts: &Facts,
+        aimed: bool,
+    ) -> Vec<crate::video::FilmStep> {
         let mut steps = Vec::new();
-        self.shown(world, facts, "", "", None, &mut steps);
+        self.shown(world, facts, "", "", None, aimed, &mut steps);
         steps
             .into_iter()
             .map(|s| crate::video::FilmStep {
@@ -701,7 +714,7 @@ impl InstructionsArgs {
             .then(|| world.sections.get(&self.section))
             .flatten();
         let mut steps = Vec::new();
-        self.shown(world, facts, "", "", cut, &mut steps);
+        self.shown(world, facts, "", "", cut, true, &mut steps);
         let pictures: Vec<StepPicture<'_>> = steps
             .iter()
             .map(|step| StepPicture {
@@ -749,7 +762,7 @@ impl InstructionsArgs {
 pub fn shown_steps(args: &InstructionsArgs, world: &World, facts: &Facts) -> usize {
     let mut steps = Vec::new();
     // (Counted without cutting: the section changes no count.)
-    args.shown(world, facts, "", "", None, &mut steps);
+    args.shown(world, facts, "", "", None, true, &mut steps);
     steps.len()
 }
 
@@ -923,6 +936,7 @@ mod tests {
                     pose: workpiece_core::Pose::IDENTITY,
                     world: part.clone(),
                     fixed: true,
+                    approach: Vec::new(),
                 },
             );
         }
@@ -964,6 +978,7 @@ mod tests {
             pose: workpiece_core::Pose::IDENTITY,
             world,
             fixed: true,
+            approach: Vec::new(),
         };
         // The housing assembly: the housing, the stator pressed in.
         let mut sub = World::new();
@@ -1006,7 +1021,7 @@ mod tests {
             ..InstructionsArgs::default()
         };
         let mut shown = Vec::new();
-        args.shown(&world, &facts, "", "", None, &mut shown);
+        args.shown(&world, &facts, "", "", None, true, &mut shown);
         let numbers: Vec<&str> = shown.iter().map(|s| s.number.as_str()).collect();
         assert_eq!(numbers, ["1", "2.1", "2.2", "2", "3"]);
         assert_eq!(shown[2].notes, ["Heat the housing to 100 °C."]);

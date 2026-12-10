@@ -123,6 +123,109 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             say!(say, "{out}: {} solid(s)", bodies.len());
             Ok(())
         }
+        Some("check") => {
+            // The ways the assembly instructions' parts go in, and what
+            // they go through where they cannot get in without: quick,
+            // to iterate on (no drawings are laid out, no film drawn).
+            let path = args.get(1).context("which part?")?;
+            let part = Part::from_text(&files::read_to_string(path)?)?;
+            let workspace = std::sync::Arc::new(workspace_of(path, part.clone())?);
+            let engine = workpiece_part::Engine::inline();
+            if let Some(folder) = disk_cache(path) {
+                engine.keep_on_disk_after(folder, 0.5);
+            }
+            let cancel = workpiece_part::Cancel::new();
+            let started = web_time::Instant::now();
+            let mut all = Vec::new();
+            let mut clashing = 0usize;
+            let mut times = [0.0f64; 3];
+            let only: Option<Vec<String>> =
+                flag("--step").map(|s| s.split(',').map(|n| n.trim().to_string()).collect());
+            for (n, op) in part.program.iter().enumerate() {
+                let Some(step) = op.downcast_ref::<workpiece_ops_drawing::Instructions>() else {
+                    continue;
+                };
+                let t0 = web_time::Instant::now();
+                let world = engine
+                    .build(&workspace, path, None, &|i| i <= n, &cancel)
+                    .map(|built| built.world)?;
+                let facts = workspace.facts(path);
+                let t1 = web_time::Instant::now();
+                let mut steps = step.args.film_steps(&world, &facts, false);
+                times[0] += (t1 - t0).as_secs_f64();
+                times[1] += t1.elapsed().as_secs_f64();
+                // (Only the steps asked for, by their numbers: quicker.)
+                if let Some(only) = &only {
+                    steps.retain(|s| {
+                        let number = s.caption.split_whitespace().next().unwrap_or("");
+                        only.iter().any(|o| o == number)
+                    });
+                }
+                let t2 = web_time::Instant::now();
+                let checked = workpiece_ops_drawing::video::check(&steps);
+                times[2] += t2.elapsed().as_secs_f64();
+                for (caption, ways) in checked {
+                    for way in &ways {
+                        let how = if way.said { "its way" } else { "found" };
+                        let first = way.path.first().copied().unwrap_or_default();
+                        if way.clashes.is_empty() {
+                            continue;
+                        }
+                        clashing += 1;
+                        let through: Vec<String> = way
+                            .clashes
+                            .iter()
+                            .map(|c| {
+                                let with = if c.with.is_empty() {
+                                    "the assembly's own body"
+                                } else {
+                                    c.with.as_str()
+                                };
+                                format!("{with} ({} points)", c.points)
+                            })
+                            .collect();
+                        say!(
+                            say,
+                            "clash   {caption}: {} ({how}, from [{:.0}, {:.0}, {:.0}]) goes through {}",
+                            way.part,
+                            first.x,
+                            first.y,
+                            first.z,
+                            through.join(", ")
+                        );
+                    }
+                    all.push(json!({
+                        "step": caption,
+                        "parts": ways.iter().map(|w| json!({
+                            "part": w.part,
+                            "said": w.said,
+                            "path": w.path.iter().map(|p| [p.x, p.y, p.z]).collect::<Vec<_>>(),
+                            "clashes": w.clashes.iter().map(|c| json!({"with": c.with, "points": c.points})).collect::<Vec<_>>(),
+                        })).collect::<Vec<_>>(),
+                    }));
+                }
+            }
+            let parts: usize = all
+                .iter()
+                .map(|s| s["parts"].as_array().map_or(0, Vec::len))
+                .sum();
+            say!(
+                say,
+                "check {path}: {} steps, {parts} parts placed, {clashing} go through something ({:.1} s: built {:.1}, steps {:.1}, ways {:.1})",
+                all.len(),
+                started.elapsed().as_secs_f64(),
+                times[0],
+                times[1],
+                times[2]
+            );
+            if let Some(out) = flag("--json") {
+                files::write(&out, serde_json::to_string_pretty(&all)?)?;
+            }
+            if clashing > 0 {
+                anyhow::bail!("{clashing} parts go through something on their way in");
+            }
+            Ok(())
+        }
         Some("report") => {
             let path = args.get(1).context("which part?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
@@ -147,6 +250,7 @@ pub const USAGE: &str = "usage:
   workpiece report part.wpc [--report r.json] [--render dir]
   workpiece step part.wpc -o part.step  its solids as a STEP file (AP214)
   workpiece report part.wpc --video film.mp4  its assembly instructions as a film (needs ffmpeg)
+  workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece materials [--in folder]
   workpiece --version";
@@ -164,12 +268,12 @@ fn film(
 ) -> anyhow::Result<()> {
     use std::io::Write;
     let how = workpiece_ops_drawing::video::Film::default();
-    let steps = args.film_steps(world, facts);
+    let steps = args.film_steps(world, facts, true);
     let frames = std::env::temp_dir().join(format!("workpiece-film-{}.rgb", std::process::id()));
     let mut file = std::io::BufWriter::new(std::fs::File::create(&frames)?);
     let started = web_time::Instant::now();
     let mut count = 0usize;
-    let said = workpiece_ops_drawing::video::film(&steps, &how, &mut |rgb| {
+    let (said, ways) = workpiece_ops_drawing::video::film(&steps, &how, &mut |rgb| {
         let _ = file.write_all(rgb);
         count += 1;
     });
@@ -246,6 +350,22 @@ fn film(
     let _ = std::fs::remove_file(&frames);
     let _ = std::fs::remove_file(&subs);
     anyhow::ensure!(status.success(), "ffmpeg could not write {out}");
+    let clashing: Vec<String> = ways
+        .iter()
+        .flat_map(|(caption, ways)| {
+            ways.iter()
+                .filter(|w| !w.clashes.is_empty())
+                .map(move |w| format!("{caption}: {}", w.part))
+        })
+        .collect();
+    if !clashing.is_empty() {
+        say!(
+            say,
+            "film {out}: {} parts go through something on their way in (workpiece check says what): {}",
+            clashing.len(),
+            clashing.join("; ")
+        );
+    }
     say!(
         say,
         "film {out}: {} steps, {count} frames ({:.1} s) in {:.1} s",

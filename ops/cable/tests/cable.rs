@@ -44,6 +44,7 @@ fn a_cable_runs_between_two_ports_keeps_its_length_and_bends_as_they_move() -> a
                 pose: Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: part.clone(),
                 fixed: true,
+                approach: Vec::new(),
             },
         );
     }

@@ -187,6 +187,7 @@ fn the_holes_of_parts_placed_in_an_assembly_have_centre_lines() -> anyhow::Resul
                 pose: workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: part.clone(),
                 fixed: true,
+                approach: Vec::new(),
             },
         );
     }

@@ -196,6 +196,7 @@ fn one_thing_of_a_placed_part_is_measured_as_one_of_the_parts_own() -> anyhow::R
             pose,
             world: std::sync::Arc::new(pin.world),
             fixed: true,
+            approach: Vec::new(),
         },
     );
     let of = |name: &str| {

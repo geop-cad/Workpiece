@@ -85,6 +85,7 @@ fn instances_are_placed_and_ghosts_not_picked() -> anyhow::Result<()> {
             pose: Pose::from_translation(Point3::new(10.0, 0.0, 0.0)),
             world: std::sync::Arc::new(boxed()?),
             fixed: false,
+            approach: Vec::new(),
         },
     );
     let mut scene = Scene::default();

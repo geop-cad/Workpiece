@@ -93,6 +93,7 @@ impl Operation for MirrorPartArgs {
             pose,
             world: Arc::new(image),
             fixed: false,
+            approach: Vec::new(),
         };
         out.made.instances.push((id.to_owned(), Some(mirrored)));
         // Fastened to the part it mirrors: it goes where that goes.
@@ -137,6 +138,7 @@ mod tests {
                 pose: Pose::from_translation(Point3::new(5.0, 0.0, 0.0)),
                 world: Arc::new(part.world),
                 fixed: true,
+                approach: Vec::new(),
             },
         );
         MirrorPart {

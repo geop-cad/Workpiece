@@ -598,6 +598,17 @@ print(report.mass_total)                                  # all of it (kg)
   shows its bodies; each part's own drawing goes in its own script part.
 - `add_part(..., bodies=[...])` takes only some of a part's bodies: that is for splitting an
   existing part after the fact, not for parts you model — do not use it in these scripts.
+- **Assembly instructions that can be built**: `asm.instructions(...)` lays out a step for
+  each placed part; `workpiece check asm.wpc` finds, for each part a step puts in, a way in from
+  outside the assembly along its own axes (its z first: a screw's) or the assembly's, and says
+  what it goes through where there is none — a screw through a wall, a cover whose holes don't
+  line up, a part that must go in before another. Touching faces don't count, nor does what
+  overlaps in its place by design (a thread in its tapped hole); O-rings and retaining rings
+  stretch past what they go over. Where the way can't be found by itself, say it:
+  `asm.approach("cover", (0, 40, 30), (0, 0, 30))` (points in the placed part's own frame, how
+  far from its place it is there, the first taken on out of the assembly), or
+  `add_part(..., approach=(0, 0, 1))` / `standard_part(..., approach=...)` for a direction.
+  `workpiece report asm.wpc --video film.mp4` films the steps along those ways (needs ffmpeg).
 
 See `examples/pinned_plate.py` (a plate and a pin placed twice, masses checked by hand).
 

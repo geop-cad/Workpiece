@@ -103,16 +103,23 @@ impl Eye {
 struct Scene {
     triangles: Vec<([Point3; 3], [Point3; 3])>,
     owners: Vec<usize>,
-    /// Of each body, the way and the distance it comes in from (zero:
-    /// it was there before).
-    coming: Vec<Point3>,
+    /// Of each body, the way it comes in (none: it was there before).
+    coming: Vec<Vec<Point3>>,
+    /// Of each body that gives way as it goes in (an O-ring), how it is
+    /// stretched on the way: see [`crate::way::Way::stretch`].
+    stretch: Vec<Option<(Point3, Point3, f64)>>,
 }
 
 /// The film of `steps`: each frame given to `frame` as its pixels (red,
 /// green, blue, row by row from the top); what each step's caption is,
-/// and when, returned.
-pub fn film(steps: &[FilmStep], how: &Film, frame: &mut dyn FnMut(&[u8])) -> Vec<Said> {
+/// and when, returned; and the ways the parts went in (see [`check`]).
+pub fn film(
+    steps: &[FilmStep],
+    how: &Film,
+    frame: &mut dyn FnMut(&[u8]),
+) -> (Vec<Said>, Vec<(String, Vec<crate::way::Way>)>) {
     let mut said = Vec::new();
+    let mut all = Vec::new();
     let mut count = 0;
     let mut last: Option<Eye> = None;
     let fps = f64::from(how.fps);
@@ -122,7 +129,8 @@ pub fn film(steps: &[FilmStep], how: &Film, frame: &mut dyn FnMut(&[u8])) -> Vec
         (how.staying * fps).round() as usize,
     );
     for step in steps {
-        let scene = scene_of(step);
+        let (scene, ways) = scene_of(step);
+        all.push((step.caption.clone(), ways));
         let eye = framing(&scene, step.side, how);
         let from = count;
         // (The camera moves to its place while the parts are still out.)
@@ -153,7 +161,7 @@ pub fn film(steps: &[FilmStep], how: &Film, frame: &mut dyn FnMut(&[u8])) -> Vec
         });
         last = Some(eye);
     }
-    said
+    (said, all)
 }
 
 fn ease(t: f64) -> f64 {
@@ -161,126 +169,81 @@ fn ease(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The triangles of `step`'s assembly, and how far and which way each
-/// of its new parts comes in from: along the one of its own six
-/// directions (its axes, both ways) in which least of the assembly
-/// stands in its way — out of a hole the way a screw goes in.
-fn scene_of(step: &FilmStep) -> Scene {
-    let mut shape = crate::quick::Shape::default();
+/// The triangles of `step`'s assembly, and the way each of its new
+/// parts comes in (see [`crate::way`]).
+fn scene_of(step: &FilmStep) -> (Scene, Vec<crate::way::Way>) {
+    // (Its faces as fine as they are drawn anywhere: a bearing in its
+    // bore fits to the facets.)
+    let mut shape = crate::quick::Shape {
+        coarse: 1,
+        ..Default::default()
+    };
     crate::quick::shape(&step.world, Pose::IDENTITY, &mut shape);
-    let mut coming = vec![Point3::ZERO; shape.solids.max(1)];
-    // (Each placed part's bodies by number, and its pose.)
-    let mut at = step
-        .world
-        .topo
-        .bodies()
+    let mut coming = vec![Vec::new(); shape.solids.max(1)];
+    let mut stretch = vec![None; shape.solids.max(1)];
+    // (Its sharp edges: points near them are not tried.)
+    let sharp: Vec<Vec<Point3>> = shape
+        .runs
         .iter()
-        .filter(|(_, b)| b.kind == workpiece_core::world::topo::BodyKind::Solid)
-        .count();
-    let mut parts: Vec<(Range<usize>, Pose)> = Vec::new();
-    for instance in step.world.instances.values() {
-        let n = crate::instructions::solids(&instance.world);
-        parts.push((at..at + n, instance.pose));
-        at += n;
-    }
-    let is_new = |b: usize| step.new.iter().any(|r| r.contains(&b));
-    // (What is there already: the middles of its triangles.)
-    let before: Vec<Point3> = shape
-        .triangles
-        .iter()
-        .zip(&shape.owners)
-        .filter(|(_, o)| !is_new(**o))
-        .map(|((t, _), _)| (t[0] + t[1] + t[2]) / 3.0)
+        .zip(&shape.smooth)
+        .filter(|(_, smooth)| !**smooth)
+        .map(|(run, _)| run.clone())
         .collect();
-    let (lo, hi) = bounds(shape.triangles.iter().flat_map(|(t, _)| t.iter().copied()));
-    let reach = (hi - lo).length().max(1.0);
-    for (range, pose) in &parts {
-        if range.is_empty() || !is_new(range.start) {
-            continue;
-        }
-        let (plo, phi) = bounds(
-            shape
-                .triangles
-                .iter()
-                .zip(&shape.owners)
-                .filter(|(_, o)| range.contains(o))
-                .flat_map(|((t, _), _)| t.iter().copied()),
-        );
-        let middle = (plo + phi) / 2.0;
-        let size = (phi - plo).length().max(1.0);
-        let far = (size * 1.5).max(reach * 0.12);
-        let ways = [
-            Point3::Z,
-            -Point3::Z,
-            Point3::X,
-            -Point3::X,
-            Point3::Y,
-            -Point3::Y,
-        ]
-        .map(|d| pose.transform_vector(d).normalize_or_zero());
-        // (How much stands in the way: of the assembly's triangles, those
-        // within the part's size of the line it would come along.)
-        let blocked = |d: Point3| {
-            before
-                .iter()
-                .filter(|p| {
-                    let v = **p - middle;
-                    let along = v.dot(d);
-                    along > size * 0.25
-                        && along < far + size
-                        && (v - d * along).length() < size * 0.6
-                })
-                .count()
-        };
-        // (Its own z first: the axis of a screw, a bearing, a turned
-        // part; a side only where much less is in the way.)
-        let best = ways
-            .iter()
-            .enumerate()
-            .min_by_key(|(k, d)| (blocked(**d) * if *k < 2 { 1 } else { 3 }, *k))
-            .map_or(Point3::Z, |(_, d)| *d);
-        for b in range.clone() {
-            coming[b] = best * far;
+    let ways = crate::way::ways(
+        &step.world,
+        &shape.triangles,
+        &shape.owners,
+        &step.new,
+        &sharp,
+    );
+    for way in &ways {
+        for b in way.bodies.clone() {
+            if let Some(c) = coming.get_mut(b) {
+                *c = way.path.clone();
+            }
+            if let Some(s) = stretch.get_mut(b) {
+                *s = way.stretch;
+            }
         }
     }
-    Scene {
-        triangles: shape.triangles,
-        owners: shape.owners,
-        coming,
-    }
+    (
+        Scene {
+            triangles: shape.triangles,
+            owners: shape.owners,
+            coming,
+            stretch,
+        },
+        ways,
+    )
 }
 
-fn bounds(points: impl Iterator<Item = Point3>) -> (Point3, Point3) {
-    let mut lo = Point3::splat(f64::INFINITY);
-    let mut hi = Point3::splat(f64::NEG_INFINITY);
-    for p in points {
-        lo = lo.min(p);
-        hi = hi.max(p);
-    }
-    if lo.x > hi.x {
-        (Point3::ZERO, Point3::ZERO)
-    } else {
-        (lo, hi)
-    }
+/// The ways the parts of each of `steps` go in, and what they go
+/// through where they cannot get in without: what a film would show,
+/// without drawing it.
+pub fn check(steps: &[FilmStep]) -> Vec<(String, Vec<crate::way::Way>)> {
+    steps
+        .iter()
+        .map(|step| (step.caption.clone(), scene_of(step).1))
+        .collect()
 }
 
-/// Where the camera stands for a step: looking from its side at all of
-/// the assembly as the step leaves it, the parts out where they start
-/// too, filling most of the frame.
+/// Where the camera stands for a step: looking from its side at the
+/// assembly as the step leaves it, filling most of the frame (the parts
+/// come in from beyond it, from outside the picture).
 fn framing(scene: &Scene, side: Side, how: &Film) -> Eye {
     let basis = side.basis();
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
     let mut mid = Point3::ZERO;
     let mut n = 0.0;
-    for ((t, _), o) in scene.triangles.iter().zip(&scene.owners) {
+    // (The assembly in its place: the parts come in from beyond it,
+    // from outside the picture.)
+    for (t, _) in &scene.triangles {
         for p in t {
-            for q in [*p, *p + scene.coming[*o]] {
-                for k in 0..2 {
-                    let c = q.dot(basis[k]);
-                    lo[k] = lo[k].min(c);
-                    hi[k] = hi[k].max(c);
-                }
+            for k in 0..2 {
+                let c = p.dot(basis[k]);
+                lo[k] = lo[k].min(c);
+                hi[k] = hi[k].max(c);
             }
             mid += *p;
             n += 1.0;
@@ -327,10 +290,25 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
         )
     };
     for ((t, ns), o) in scene.triangles.iter().zip(&scene.owners) {
-        let coming = scene.coming.get(*o).copied().unwrap_or(Point3::ZERO);
-        let moving = coming != Point3::ZERO;
-        let shift = coming * out;
-        let p = [flat(t[0] + shift), flat(t[1] + shift), flat(t[2] + shift)];
+        let coming = scene.coming.get(*o).map_or(&[][..], Vec::as_slice);
+        let moving = !coming.is_empty();
+        let shift = crate::way::along(coming, out);
+        // (Stretched over what it goes past, and back to its own size
+        // as it gets to its place.)
+        let grown = |q: Point3| match scene.stretch.get(*o).copied().flatten() {
+            Some((centre, axis, by)) if out > 0.0 => {
+                let k = 1.0 + (by - 1.0) * ease((out * 4.0).min(1.0));
+                let v = q - centre;
+                let along = axis * v.dot(axis);
+                centre + along + (v - along) * k
+            }
+            _ => q,
+        };
+        let p = [
+            flat(grown(t[0]) + shift),
+            flat(grown(t[1]) + shift),
+            flat(grown(t[2]) + shift),
+        ];
         let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (p[1].1 - p[0].1);
         if area.abs() < 1e-12 {
             continue;
@@ -388,7 +366,7 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
     // Shaded, then the outlines: where a pixel's body differs from its
     // neighbour's, where the depth jumps, where the faces kink.
     let light = (x * -0.35 + y * 0.6 + z * 0.72).normalize();
-    let new = |o: usize| scene.coming.get(o).is_some_and(|c| *c != Point3::ZERO);
+    let new = |o: usize| scene.coming.get(o).is_some_and(|c| !c.is_empty());
     let mut rgb = vec![0u8; w * h * 3];
     let jump = 2.0 / eye.per_mm.max(1e-9);
     for py in 0..h {

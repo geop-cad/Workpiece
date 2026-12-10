@@ -267,6 +267,14 @@ pub struct Hold {
     /// Its mates, each a pair of references and the constraint between
     /// them; one that lacks a reference holds nothing yet.
     pub mates: Vec<Mating>,
+    /// The way it goes in, where it cannot be found by itself: points in
+    /// its own frame, each how far from its place it is there, from the
+    /// first to the last before its place. The first is taken on out
+    /// the way it points until the part is clear of the assembly: one
+    /// point is a direction (`[0, 0, 1]`: in along its own z, from its
+    /// +z side). None: the assembly instructions' film finds a way.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub approach: Vec<workpiece_core::math::Point3>,
 }
 
 impl Hold {
@@ -275,6 +283,7 @@ impl Hold {
         Hold {
             fixed: true,
             mates: Vec::new(),
+            approach: Vec::new(),
         }
     }
 
@@ -284,6 +293,7 @@ impl Hold {
         Hold {
             fixed: false,
             mates: vec![Mating::default()],
+            approach: Vec::new(),
         }
     }
 
@@ -293,6 +303,7 @@ impl Hold {
         Hold {
             fixed: false,
             mates: vec![Mating::new(kind, onto, with)],
+            approach: Vec::new(),
         }
     }
 
@@ -387,6 +398,7 @@ pub fn place(
             pose,
             world,
             fixed: hold.fixed,
+            approach: hold.approach.clone(),
         }),
     ));
     Ok(())
@@ -797,6 +809,7 @@ mod tests {
         let hold = Hold {
             fixed: false,
             mates: vec![point],
+            approach: Vec::new(),
         };
         let fields = hold_fields(&hold, "part", None);
         let Some(Widget::Table(table)) = fields.get(1) else {

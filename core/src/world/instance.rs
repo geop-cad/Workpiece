@@ -20,6 +20,13 @@ pub struct Instance {
     /// Whether it stays where it is put: joints move what they connect
     /// to it, never it.
     pub fixed: bool,
+    /// The way it goes in, where its step says (see
+    /// `Hold::approach`): points in its own frame, each how far from its
+    /// place it is there, from the first, outside, to the last before
+    /// its place. None said: the way is found (assembly instructions'
+    /// films look for it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approach: Vec<Point3>,
 }
 
 /// A box around all the bodies of `world` (and of what is placed in

@@ -24,6 +24,9 @@ use workpiece_core::world::topo::{BodyId, CoedgeKind, FaceId, NurbsSurface, Orie
 /// quarter circle's.)
 /// The most steps a knot span is sampled in.
 const FINEST: usize = 2 * SEGMENTS_PER_SPAN;
+/// How far, at most, a facet of a small round lies from it, in mm (a
+/// larger one is sampled as finely as [`FINEST`] says anyway).
+const ROUND: f64 = 0.002;
 /// The fewest steps a direction that bends is sampled in from side to
 /// side, shared among its spans (each gets two at least).
 const GENTLEST: usize = 48;
@@ -79,8 +82,23 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
         // its normal turns about them (a blade twisted between two
         // straight sections, a saddle: else sampled at its corners only,
         // as if flat).
-        let (mut bends, mut twists) = (0.0_f64, 0.0_f64);
+        let (mut bends, mut twists, mut long) = (0.0_f64, 0.0_f64, 0.0_f64);
         for other in places {
+            let point = |t: f64| {
+                if along_v {
+                    surface.point_at(other, t)
+                } else {
+                    surface.point_at(t, other)
+                }
+            };
+            let run: f64 = [0.0, 0.25, 0.5, 0.75, 1.0]
+                .map(|f| point(pair[0] + (pair[1] - pair[0]) * f))
+                .windows(2)
+                .map(|w| w[0].distance(w[1]))
+                .sum();
+            if run.is_finite() {
+                long = long.max(run);
+            }
             let along = |at: &dyn Fn(f64) -> Point3| -> f64 {
                 let ways =
                     [0.001, 0.25, 0.5, 0.75, 0.999].map(|f| at(pair[0] + (pair[1] - pair[0]) * f));
@@ -117,6 +135,17 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
             ((twists / step).ceil() as usize).clamp(if coarse > 1 { 1 } else { 2 }, finest)
         } else {
             1
+        };
+        // (A small round — a fillet of half a millimetre — needs few
+        // steps to be within a few microns of round however much it
+        // turns: no more than that.)
+        let per_span = if bends > 1e-3 && long > 0.0 {
+            let radius = long / bends;
+            let step = 2.0 * libm::acos(1.0 - (ROUND / radius).min(1.0));
+            let enough = (bends / step.max(1e-6)).ceil() as usize;
+            per_span.min(enough.max(2))
+        } else {
+            per_span
         };
         for k in 0..per_span {
             out.push(pair[0] + (pair[1] - pair[0]) * k as f64 / per_span as f64);
@@ -210,6 +239,7 @@ fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
     let Some(face) = topo.face(face) else {
         return Vec::new();
     };
+    let surface = topo.surface(face.surface);
     face.loops
         .iter()
         .filter_map(|&l| {
@@ -227,6 +257,9 @@ fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
                     }
                 );
                 let mut points = pcurve.polyline(t0, t1);
+                if let Some(surface) = surface {
+                    points = thinned(points, surface);
+                }
                 if reversed {
                     points.reverse();
                 }
@@ -238,6 +271,52 @@ fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
             let polygon = straightened(polygon);
             (polygon.len() >= 3).then_some(polygon)
         })
+        .collect()
+}
+
+/// `points` (a run along a face, in its parameters) with only the ones
+/// it needs to stay within [`ROUND`] of the run on the surface: a small
+/// hole's rim comes sampled in thousands, and each sample is a corner
+/// the face's triangles fan out from.
+fn thinned(points: Vec<Point2>, surface: &NurbsSurface) -> Vec<Point2> {
+    let n = points.len();
+    if n <= 3 {
+        return points;
+    }
+    let at: Vec<Point3> = points.iter().map(|p| surface.point_at(p.x, p.y)).collect();
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    let mut stack = vec![(0usize, n - 1)];
+    while let Some((a, b)) = stack.pop() {
+        if b <= a + 1 {
+            continue;
+        }
+        let (pa, pb) = (at[a], at[b]);
+        let d = pb - pa;
+        let len2 = d.length_squared();
+        let mut worst = (0.0f64, a);
+        for (k, p) in at.iter().enumerate().take(b).skip(a + 1) {
+            let v = *p - pa;
+            let off = if len2 > 0.0 {
+                (v - d * (v.dot(d) / len2).clamp(0.0, 1.0)).length()
+            } else {
+                v.length()
+            };
+            if off > worst.0 {
+                worst = (off, k);
+            }
+        }
+        if worst.0 > ROUND {
+            keep[worst.1] = true;
+            stack.push((a, worst.1));
+            stack.push((worst.1, b));
+        }
+    }
+    points
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(p, k)| k.then_some(p))
         .collect()
 }
 
@@ -588,19 +667,7 @@ pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> 
             return Some(mesh.clone());
         }
     }
-    // (A face the grid cuts into very many triangles — a flat ring with a
-    // ring of holes in it, whose long thin triangles every step of the
-    // grid cuts again — is sampled more coarsely, until it is not: its
-    // look hardly changes, and a whole machine of them fits in memory.)
-    let mut mesh = sample(topo, id, coarse)?;
-    let mut by = coarse;
-    while mesh.triangles.len() > DENSE && by < 32 {
-        by *= 4;
-        match sample(topo, id, by) {
-            Some(fewer) if fewer.triangles.len() < mesh.triangles.len() => mesh = fewer,
-            _ => break,
-        }
-    }
+    let mesh = sample(topo, id, coarse)?;
     let mesh = Arc::new(mesh);
     let mut kept = crate::drawing::held(&KEPT);
     // (No more than some millions of triangles are held: each is 144
@@ -615,10 +682,6 @@ pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> 
         .insert(key, mesh.clone());
     Some(mesh)
 }
-
-/// How many triangles a face may come to before it is sampled more
-/// coarsely (see [`face_by`]).
-const DENSE: usize = 6_000;
 
 /// The faces sampled so far, by what they are made of.
 struct Kept {
@@ -701,9 +764,23 @@ fn sample(topo: &Topo, id: FaceId, coarse: usize) -> Option<FaceMesh> {
             Point2::new(u0, v1),
         ]);
     }
-    let flat = slice(slice(triangulate(&rings), 0, &us), 1, &vs);
-    let mut triangles = Vec::new();
     let normals_of = Normals::of(surface);
+    // A flat face is cut into triangles where it lies, not on its
+    // parameters' grid: its outline's points are all it needs, however
+    // its parameters run (a ring's round its centre). (On the grid, a
+    // flat ring with holes in it came to half a million triangles.)
+    if let Some(mesh) = flat_face(surface, &normals_of, &rings) {
+        return Some(mesh);
+    }
+    // (Triangles as near even as they can be, in the surface's own
+    // lengths: ears cut one after another are long slivers across the
+    // face, and the grid cuts each of those again at every step.)
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let (_, d_u, d_v) = surface.derivatives_at((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let scale = Point2::new(d_u.length().max(1e-9), d_v.length().max(1e-9));
+    let even = flipped(triangulate(&rings), scale);
+    let flat = slice(slice(even, 0, &us), 1, &vs);
+    let mut triangles = Vec::new();
     // A corner of the grid is a corner of some six triangles: where it
     // is and its normal are worked out once.
     let mut corners_at: HashMap<[u64; 2], (Point3, Point3)> = HashMap::new();
@@ -723,6 +800,177 @@ fn sample(topo: &Topo, id: FaceId, coarse: usize) -> Option<FaceMesh> {
         triangles.push((positions, at.map(|c| c.1)));
     }
     Some(FaceMesh { triangles })
+}
+
+/// `triangles` (of one polygon) with the edges between them flipped
+/// until none has a corner of its neighbour inside its circle (where its
+/// corners are measured `scale` apart: a step of a parameter, how long it
+/// runs on the surface): Delaunay's, the outline kept.
+fn flipped(mut triangles: Vec<[Point2; 3]>, scale: Point2) -> Vec<[Point2; 3]> {
+    use std::collections::HashMap;
+    let key = |p: Point2| [p.x.to_bits(), p.y.to_bits()];
+    let at = |p: Point2| Point2::new(p.x * scale.x, p.y * scale.y);
+    // Each edge, by its corners in order: the triangle it is of (each
+    // triangle's edges run around it the same way).
+    let mut edges: HashMap<([u64; 2], [u64; 2]), usize> =
+        HashMap::with_capacity(triangles.len() * 3);
+    for (k, t) in triangles.iter().enumerate() {
+        for e in 0..3 {
+            edges.insert((key(t[e]), key(t[(e + 1) % 3])), k);
+        }
+    }
+    let in_circle = |a: Point2, b: Point2, c: Point2, d: Point2| {
+        let (a, b, c) = (at(a) - at(d), at(b) - at(d), at(c) - at(d));
+        let det = (a.x * a.x + a.y * a.y) * b.perp_dot(c) - (b.x * b.x + b.y * b.y) * a.perp_dot(c)
+            + (c.x * c.x + c.y * c.y) * a.perp_dot(b);
+        let size = a
+            .length_squared()
+            .max(b.length_squared())
+            .max(c.length_squared());
+        det > 1e-12 * size * size
+    };
+    let mut queue: Vec<usize> = (0..triangles.len()).collect();
+    let mut rounds = 0;
+    while let Some(k) = queue.pop() {
+        rounds += 1;
+        if rounds > 400 * triangles.len() + 10_000 {
+            break;
+        }
+        for e in 0..3 {
+            let t = triangles[k];
+            let (a, b, c) = (t[e], t[(e + 1) % 3], t[(e + 2) % 3]);
+            // (The neighbour across a–b runs it b–a.)
+            let Some(&j) = edges.get(&(key(b), key(a))) else {
+                continue;
+            };
+            if j == k {
+                continue;
+            }
+            let u = triangles[j];
+            let Some(d) = u
+                .iter()
+                .copied()
+                .find(|p| key(*p) != key(a) && key(*p) != key(b))
+            else {
+                continue;
+            };
+            // (Ccw: the triangles' own turn, whichever it is.)
+            let turn = (b - a).perp_dot(c - a).signum();
+            if turn == 0.0
+                || !in_circle(
+                    if turn > 0.0 { a } else { b },
+                    if turn > 0.0 { b } else { a },
+                    c,
+                    d,
+                )
+            {
+                continue;
+            }
+            // (Only where the four make a convex corner both ways.)
+            let side = |p: Point2, q: Point2, r: Point2| (q - p).perp_dot(r - p) * turn;
+            if side(c, d, a) >= 0.0 || side(c, d, b) <= 0.0 {
+                continue;
+            }
+            for t in [triangles[k], triangles[j]] {
+                for e in 0..3 {
+                    edges.remove(&(key(t[e]), key(t[(e + 1) % 3])));
+                }
+            }
+            triangles[k] = [a, d, c];
+            triangles[j] = [d, b, c];
+            for (n, t) in [(k, triangles[k]), (j, triangles[j])] {
+                for e in 0..3 {
+                    edges.insert((key(t[e]), key(t[(e + 1) % 3])), n);
+                }
+            }
+            queue.push(k);
+            queue.push(j);
+            break;
+        }
+    }
+    triangles
+}
+
+/// A flat face's triangles, cut in its own plane from its outline
+/// `rings` (in its parameters): none, for a face that is not flat.
+fn flat_face(
+    surface: &NurbsSurface,
+    normals_of: &Normals<'_>,
+    rings: &[Vec<Point2>],
+) -> Option<FaceMesh> {
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let at = |f: f64, g: f64| (u0 + (u1 - u0) * f, v0 + (v1 - v0) * g);
+    let (um, vm) = at(0.37, 0.41);
+    let n = normals_of.at(um, vm).normalize_or_zero();
+    if n == Point3::ZERO {
+        return None;
+    }
+    let o = surface.point_at(um, vm);
+    let (lo, hi) = surface.control_points().iter().fold(
+        (
+            Point3::splat(f64::INFINITY),
+            Point3::splat(f64::NEG_INFINITY),
+        ),
+        |(lo, hi), p| (lo.min(*p), hi.max(*p)),
+    );
+    let size = (hi - lo).length().max(1e-9);
+    // (Flat: every control point on its plane, the normal the same
+    // everywhere it is defined.)
+    if surface
+        .control_points()
+        .iter()
+        .any(|p| (*p - o).dot(n).abs() > 1e-9 * size.max(1.0))
+    {
+        return None;
+    }
+    for f in [0.05, 0.3, 0.6, 0.95] {
+        for g in [0.05, 0.3, 0.6, 0.95] {
+            let (u, v) = at(f, g);
+            let m = normals_of.at(u, v).normalize_or_zero();
+            if m != Point3::ZERO && m.dot(n) < 1.0 - 1e-9 {
+                return None;
+            }
+        }
+    }
+    let e1 = n.any_orthonormal_vector();
+    let e2 = n.cross(e1);
+    // (Where the parameters collapse — a disc's middle, its pole — many
+    // of them are one point: it is kept once.)
+    let close = 1e-9 * size.max(1.0);
+    let flat: Vec<Vec<Point2>> = rings
+        .iter()
+        .map(|ring| {
+            let mut out: Vec<Point2> = Vec::with_capacity(ring.len());
+            for q in ring {
+                let p = surface.point_at(q.x, q.y) - o;
+                let q = Point2::new(p.dot(e1), p.dot(e2));
+                if out
+                    .last()
+                    .is_none_or(|l: &Point2| (*l - q).length() > close)
+                {
+                    out.push(q);
+                }
+            }
+            while out.len() > 1 && (out[0] - out[out.len() - 1]).length() <= close {
+                out.pop();
+            }
+            out
+        })
+        .filter(|ring| ring.len() >= 3)
+        .collect();
+    if flat.is_empty() {
+        return None;
+    }
+    let triangles: Vec<_> = triangulate(&flat)
+        .into_iter()
+        .filter_map(|t| {
+            let positions = t.map(|q| o + e1 * q.x + e2 * q.y);
+            let [a, b, c] = positions;
+            ((b - a).cross(c - a).length_squared() > f64::EPSILON * f64::EPSILON)
+                .then_some((positions, [n; 3]))
+        })
+        .collect();
+    (!triangles.is_empty()).then_some(FaceMesh { triangles })
 }
 
 /// The volume the sampled faces of `body` enclose: as exact as its
@@ -916,11 +1164,44 @@ pub fn stl(topo: &Topo) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ears_are_flipped_to_even_triangles() {
+        // A long strip with many corners along both long sides: ears cut
+        // one after another fan across it; flipped, each triangle spans
+        // a short stretch.
+        let mut ring = Vec::new();
+        for k in 0..=100 {
+            ring.push(Point2::new(k as f64, 0.0));
+        }
+        for k in (0..=100).rev() {
+            ring.push(Point2::new(k as f64 + 0.5, 1.0));
+        }
+        let ears = triangulate(&[ring]);
+        let span = |ts: &[[Point2; 3]]| {
+            ts.iter()
+                .map(|t| {
+                    t.iter().map(|p| p.x).fold(f64::MIN, f64::max)
+                        - t.iter().map(|p| p.x).fold(f64::MAX, f64::min)
+                })
+                .fold(0.0, f64::max)
+        };
+        let even = flipped(ears.clone(), Point2::ONE);
+        assert_eq!(even.len(), ears.len());
+        assert!(
+            span(&even) < 2.0,
+            "widest {} (ears {})",
+            span(&even),
+            span(&ears)
+        );
+    }
+
     use super::*;
 
     #[test]
     fn samples_cover_each_span_as_it_turns() -> anyhow::Result<()> {
-        // Half a cylinder: two quarter turns around, straight along.
+        // Half a cylinder: two quarter turns around, straight along. (As
+        // big as a part's: a small round needs fewer steps, see `ROUND`.)
         let w = std::f64::consts::FRAC_1_SQRT_2;
         let around = [
             (1.0, 0.0, 1.0),
@@ -932,7 +1213,7 @@ mod tests {
         let (mut points, mut weights) = (Vec::new(), Vec::new());
         for (x, y, weight) in around {
             for z in [0.0, 2.0] {
-                points.push(Point3::new(x, y, z));
+                points.push(Point3::new(50.0 * x, 50.0 * y, z));
                 weights.push(weight);
             }
         }
