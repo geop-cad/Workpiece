@@ -127,6 +127,69 @@ Builds are quick (a second or two): build after every step or two. `workpiece re
    kg/m³ × 3.6127e-5), per body with `bodies=[names]`. `Part(unit="Inch")` for inch parts
    ("Millimetre" is the default).
 
+## Shop features, looking at the part, one check
+
+**Look at the part by what is there, not by index.** `p.face(normal="+Z", at=12)` is the one
+flat face whose outward normal is +z at z = 12, as a reference to sketch on or measure from;
+`p.faces(...)` / `p.edges(...)` return names (lists). What can be said: `normal` ("Z" either
+way, "+Z", "-Z", a vector), `at` (offset along it), `of` (the step that made it), `flat`,
+`surface` ("plane", "cylinder", "cone", "other"), `radius` + `about` (a round face or a circular
+edge about an axis through the origin), `on=("Z", 30)` (an edge in that plane), `straight`,
+`length`, `near=(x, y, z)`, `where=lambda f: ...`. `face` / `edge` fail, naming what they found,
+unless exactly one fits. They look at `p.probe()`: the part built as far as the script has said
+it, into `.probe/` beside the script's parts — with the build server (the default) each look
+builds only the steps added since the last, so looking is cheap; never write `p.build(OUT)`
+half-way through a script just to look.
+
+**Say parts as a shop makes them** (`from workpiece import shop`; lengths in mm, a plane is its
+normal "X" / "Y" / "Z" and offset, a sketch on it has (u, v) = `shop.PLANE_UV[normal]`):
+
+- `shop.revolve(p, "body", [(z, r), ...], datum_z=0, chain={z: z_ref}, tol={("d", 20.0): "H7",
+  ("z", 12.0): 0.05})` — a turned part from its closed half profile about Z: every length from
+  the datum face (or chained from another face), every diameter once with its fit, outside
+  corners chamfered and inside corners rounded as a lathe leaves them (`breaks=False`: none;
+  `sharp=[(z, r)]`: not these), a warning for a wall under 2. `shop.plain(p, id, prof)`: the same
+  shape undimensioned (a bought part's outline).
+- `shop.block(p, id, normal, lo, hi, u0, u1, v0, v1, combine="Join"|"Cut"|"NewBody")`,
+  `shop.cylinder(p, id, normal, lo, hi, u, v, r)`, `shop.rounded_box(..., r)` — prismatic
+  shapes between two offsets along a normal.
+- `shop.holes_on(p, id, normal, offset, [(u, v), ...], dia, depth, kind=, size=, through=,
+  tol=)` — holes on the flat face there (a plane where there is no face), each dimensioned from
+  the origin, deburred. `shop.bolt_circle(p, id, z, r, dia, count, phase=, kind="Tapped",
+  size="M4", thread_depth=, cb=(Ø, depth), through=, angles=[...])` — holes on a pitch circle
+  about Z, dimensioned as one (Ø and angle), patterned. `shop.radial(p, id, x, z, dia, depth,
+  count)` — radial holes. `shop.SCREW["M4"]` has clearance, tap drill, head and counterbore
+  sizes; `shop.BEARING["608"]` bore, outside, width.
+- `shop.sheet(p, scale, sec_at, end_at, fmt="A3")` — a turned part's drawing: the section
+  through its axis and the view along it, ISO 2768-mK, edge notes, and from its fits datum A
+  and run-out tolerances. `shop.sheet_of(p, views, scale, fmt, made="milled")` — any other
+  part's, with the same notes.
+- `shop.screws(asm, id, size, length, onto, z, back, count, r, phase)` — socket screws on a
+  circle about the origin of the placed part `onto`; `shop.std(asm, kind, size, id, onto, z)` —
+  one standard part on that axis.
+- `shop.frame(p, name, origin, shop.rot(x, z))`, `shop.port(p, name, origin, direction,
+  connector, lead)` — a frame; a port a cable plugs into (then, in the assembly,
+  `asm.op("Cable", id, **{"from": dict(instance=["a"], port="out"), "to": dict(instance=["b"],
+  port="in")}, kind="2x0.5 mm²", diameter=5, bend_radius=25, slack=10, label="W1",
+  plugs=["JST XH 2", "ferrules"], via=[...])`; `workpiece kinds` prints every step's arguments,
+  `core/src/cable.rs` says what a via is).
+
+`shop` is ordinary Python over `Part`: read `hosts/python/workpiece/shop.py` and write a helper of
+your own beside it when a part needs a shape it has not.
+
+**One check after every change**: `problems = p.verify(OUT)` builds, renders the sheets and
+returns everything that is wrong as one list (printed too): failed steps, sketches with freedom
+left, warnings, each drawing's problems and missing dimensions, the lint, and for an assembly
+with instructions every part that goes through something on its way in (`p.check(OUT)` alone
+gives those ways; `p.film(OUT, "assembly.mp4")` films them). Work until the list is empty, then
+look at the sheets (`OUT.views/drawing.png`) once.
+
+**Drawings keep what was done by hand.** Building over a file that is there keeps each sheet's
+format, views and dimension places as they are in the file where somebody changed them since
+the script last said them, takes what the script changed, places what is new by itself and
+takes off what the model says no more (`report.drawings[i]["layout"]`: kept, added, removed,
+by_hand). `p.build(OUT, layout="fresh")` lays everything out anew.
+
 ## The drawing
 
 ### Views

@@ -1644,6 +1644,186 @@ class Part:
                 _keep_build(full, self._built)
             return report
 
+    # ---- Looking at the part while it is made ------------------------------------------------
+
+    def probe(self) -> "Report":
+        """The part built as far as the script has said it, to look at its faces and edges
+        before the next step: into a folder of its own (`.probe/` beside the script's parts),
+        never over the part's own file. Built once for as many steps as it has; with the build
+        server (the default) only the steps added since the last look are built."""
+        key = len(self._steps), json.dumps(self._steps[-1:], sort_keys=True, default=str)
+        if getattr(self, "_probed", (None, None))[0] != key:
+            base = getattr(self, "_folder", None) or os.path.dirname(os.path.abspath(sys.argv[0] or "."))
+            folder = os.path.join(base, ".probe")
+            os.makedirs(folder, exist_ok=True)
+            kept = getattr(self, "_folder", None), self._built
+            try:
+                report = self.build(os.path.join(folder, self.file or "part.wpc"), layout="fresh")
+            finally:
+                self._folder, self._built = kept
+            self._probed = (key, report)
+        return self._probed[1]
+
+    @staticmethod
+    def _along(normal):
+        if isinstance(normal, str):
+            sign = -1.0 if normal.startswith("-") else 1.0
+            i = "XYZ".index(normal.lstrip("+-").upper())
+            return tuple(sign if k == i else 0.0 for k in range(3)), not normal.startswith(("+", "-"))
+        n = math.sqrt(sum(c * c for c in normal))
+        return tuple(c / n for c in normal), False
+
+    def faces(self, normal=None, at: float | None = None, of: str | None = None, flat: bool | None = None,
+              surface: str | None = None, radius: float | None = None, about: str = "Z", near=None,
+              where=None, tol: float = 1e-4) -> list:
+        """The names of the faces of the part so far (`probe`) that are all of what is said:
+        normal "Z" (either way), "+Z", "-Z" or a vector: a flat face's outward normal;
+        at: where the face's middle is along that normal's axis (the plane z = at);
+        of: made by the step `of` (its name starts with it);
+        flat / surface ("plane", "cylinder", "cone", "other");
+        radius: a round face's, about the axis `about` through the origin (a bore or a seat);
+        where: any test of the face (name, area, middle, normal, flat, surface);
+        near: a point: the nearest first. No guessing by index: what the model has there."""
+        found = []
+        direction, either = self._along(normal) if normal is not None else (None, False)
+        i = "XYZ".index(about.upper())
+        for b in self.probe().bodies:
+            for f in b["faces"]:
+                if direction is not None:
+                    d = sum(a * c for a, c in zip(f["normal"], direction))
+                    if not f["flat"] or not (abs(abs(d) - 1) < 1e-6 if either else abs(d - 1) < 1e-6):
+                        continue
+                    if at is not None and abs(sum(a * abs(c) for a, c in zip(f["middle"], direction)) - at) > tol:
+                        continue
+                elif at is not None:
+                    raise ValueError("faces(at=...) needs the normal the offset is along")
+                if of is not None and not (f["name"] == of or f["name"].startswith(of + "/")):
+                    continue
+                if flat is not None and f["flat"] != flat:
+                    continue
+                if surface is not None and f["surface"] != surface:
+                    continue
+                if radius is not None:
+                    r = math.sqrt(sum(c * c for k, c in enumerate(f["middle"]) if k != i))
+                    if f["flat"] or abs(r - radius) > max(tol, 1e-3):
+                        continue
+                if where is not None and not where(f):
+                    continue
+                found.append(f)
+        if near is not None:
+            found.sort(key=lambda f: sum((a - c) ** 2 for a, c in zip(f["middle"], near)))
+        return [f["name"] for f in found]
+
+    def edges(self, of: str | None = None, straight: bool | None = None, on=None, radius: float | None = None,
+              about: str = "Z", length: float | None = None, near=None, where=None, tol: float = 1e-4) -> list:
+        """The names of the edges of the part so far that are all of what is said:
+        of: made by the step `of`; straight; length;
+        on=("Z", 12.0): its ends and middle in the plane z = 12;
+        radius: its middle that far from the axis `about` (a circle's, about that axis);
+        where: any test of the edge (name, from, to, middle, length, straight); near: the nearest first."""
+        found = []
+        i = "XYZ".index(about.upper())
+        for b in self.probe().bodies:
+            for e in b["edges"]:
+                if of is not None and not (e["name"] == of or e["name"].startswith(of + "/")):
+                    continue
+                if straight is not None and e["straight"] != straight:
+                    continue
+                if length is not None and abs(e["length"] - length) > max(tol, 1e-3):
+                    continue
+                if on is not None:
+                    k = "XYZ".index(on[0].upper())
+                    if any(abs(e[w][k] - on[1]) > tol for w in ("from", "to", "middle")):
+                        continue
+                if radius is not None:
+                    r = math.sqrt(sum(c * c for k, c in enumerate(e["middle"]) if k != i))
+                    if abs(r - radius) > max(tol, 1e-3):
+                        continue
+                if where is not None and not where(e):
+                    continue
+                found.append(e)
+        if near is not None:
+            found.sort(key=lambda e: sum((a - c) ** 2 for a, c in zip(e["middle"], near)))
+        return [e["name"] for e in found]
+
+    def _one(self, kind: str, found: list, said: dict) -> str:
+        if len(found) != 1:
+            what = ", ".join(f"{k}={v!r}" for k, v in said.items() if v is not None and k != "self")
+            raise LookupError(f"{self.file}: {len(found)} {kind}s are {what} (wanted one)"
+                              + (": " + ", ".join(found[:8]) if found else ""))
+        return found[0]
+
+    def face(self, normal=None, at: float | None = None, **more) -> dict:
+        """The one face that is what is said (see `faces`), as a reference (`topo(name)`): to
+        sketch on, to measure from, to mate with. Fails, naming what it found, unless there is
+        exactly one."""
+        return topo(self._one("face", self.faces(normal, at, **more), dict(normal=normal, at=at, **more)))
+
+    def edge(self, **said) -> str:
+        """The one edge that is what is said (see `edges`), by name."""
+        return self._one("edge", self.edges(**said), said)
+
+    # ---- Checking what was made ---------------------------------------------------------------
+
+    def check(self, path: str) -> list:
+        """The ways the parts of the assembly at `path` go in by its instructions (`workpiece
+        check`): per step its parts, each with the path it takes and what it goes through on
+        the way (`clashes`: with, points)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "ways.json")
+            done = _backend.run(["check", path, "--json", out])
+            if done.returncode != 0:
+                raise RuntimeError(done.stderr.strip() or done.stdout.strip())
+            with open(out) as f:
+                return json.load(f)
+
+    def film(self, path: str, out: str) -> str:
+        """The assembly instructions of the part at `path` as a film (`out`, an .mp4; needs
+        ffmpeg): each step's parts coming in, their captions under the picture."""
+        done = _backend.run(["report", path, "--video", out])
+        if done.returncode != 0:
+            raise RuntimeError(done.stderr.strip() or done.stdout.strip())
+        return out
+
+    def verify(self, path: str, render: bool = True, ways: bool | None = None, show: bool = True) -> list:
+        """Builds the part to `path` and says everything that is wrong with it, in one list (empty:
+        nothing): steps that failed, sketches not fully defined, what the build warns of, each
+        drawing's problems and missing dimensions, the lint, and — of an assembly with
+        instructions (`ways`, by default where it has any) — the parts that go through something
+        on their way in. One call after a change, instead of reading the report piece by piece.
+        `self.report` is the build's report."""
+        report = self.build(path, render=render)
+        self.report = report
+        problems = []
+        for s in report.steps:
+            if not s["ok"]:
+                problems.append(f"step {s['id']} ({s['kind']}) failed: {s['error']}")
+            dof = s.get("sketch", {}).get("degrees_of_freedom", 0)
+            if s["ok"] and dof:
+                problems.append(f"sketch {s['id']}: {dof} degrees of freedom left (not fully dimensioned)")
+            for w in s.get("warnings", []):
+                problems.append(f"step {s['id']}: {w}")
+        for d in report.drawings:
+            if d["dimensions_missing"]:
+                problems.append(f"drawing {d['id']}: {d['dimensions_missing']} dimensions in no view: "
+                                + ", ".join(n for n in d.get("not_shown", []) if n not in d.get("kept_off", [])))
+            problems += [f"drawing {d['id']}: {p}" for p in d["problems"]
+                         if not p.startswith("the dimension ") or "is in no view" not in p]
+        problems += [f"lint: {line}" for line in report.lint]
+        has_instructions = any(isinstance(st, dict) and st.get("op") == "Instructions" for st in self.recipe()["steps"])
+        if (has_instructions if ways is None else ways) and report.ok:
+            for step in self.check(path):
+                for part in step["parts"]:
+                    for clash in part["clashes"]:
+                        problems.append(f"assembly step {step['step']!r}: {part['part']} goes through "
+                                        f"{clash['with'] or 'the assembly itself'} on its way in ({clash['points']} points)")
+        if show:
+            name = os.path.basename(path)
+            print(f"verify {name}: " + ("nothing wrong" if not problems else f"{len(problems)} problem(s)"))
+            for line in problems:
+                print("  -", line)
+        return problems
+
     def _judge(self, report: "Report", expect) -> None:
         """The scorecard against what the original has, and the lint of the script."""
         steps = self.recipe()["steps"]
