@@ -787,7 +787,7 @@ class Part:
         return sketch
 
     def on_sheet(self, step: str, show_in: str | None = None, on_drawing: bool = True, at=None,
-                 decimals: int | None = None, count=None) -> None:
+                 decimals: int | None = None, count=None, to=None) -> None:
         """Where the dimensions a step makes of its own (an extrude's distance, a revolve's
         angle, a hole's diameter and depth) go on the drawing: in the view `show_in`, or with
         on_drawing=False nowhere (a number the original drawing does not show, or shows once
@@ -814,6 +814,10 @@ class Part:
             self._dimension_decimals[step] = decimals
         if count is not None:
             self._dimension_count[step] = 0 if count is False else int(count)
+        if to is not None:
+            # (Where its leader ends: of a hole's callout, on the rim nearest this; millimetres
+            # from the view's middle.)
+            self._dimension_to[step] = [float(to[0]), float(to[1])]
 
     def op(self, _kind: str, _id: str | None = None, /, id: str | None = None, **args) -> str:
         """Any step by its kind (run `workpiece kinds` for all of them and their arguments);

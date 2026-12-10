@@ -76,6 +76,14 @@ pub struct Timeline {
     /// The selected step, while it can be removed with [`REMOVE`]: no
     /// step is edited.
     pub remove: Option<Vec<String>>,
+    /// The kinds of step in the focused part and the parts it places
+    /// (each part once), with how many there are of each: what the steps
+    /// can be filtered by.
+    pub kinds: Vec<(String, Icon, usize)>,
+    /// The kinds shown alone (see [`crate::Message::FilterSteps`]); with
+    /// any, `steps` is the list of those steps, each part's once, no
+    /// tree.
+    pub filter: std::collections::BTreeSet<String>,
 }
 
 /// A few words on `source`.
@@ -209,6 +217,54 @@ impl Tree<'_> {
     }
 }
 
+impl Tree<'_> {
+    /// The steps of `part` (at the step path `prefix`, from the file
+    /// `file`) and of the parts it places, in turn, each part not in
+    /// `seen` yet: counted by kind into `kinds`; and those of a kind in
+    /// `wanted` into `found` (a step of a placed part described with the
+    /// file it is in).
+    #[allow(clippy::too_many_arguments)]
+    fn gather(
+        &self,
+        part: &Part,
+        prefix: &[String],
+        file: &str,
+        wanted: &std::collections::BTreeSet<String>,
+        seen: &mut std::collections::BTreeSet<String>,
+        kinds: &mut Vec<(String, Icon, usize)>,
+        found: &mut Vec<ProgramStep>,
+    ) {
+        let below = prefix.len() > self.model.focus.len();
+        let mut mine: Option<Vec<ProgramStep>> = None;
+        for (k, op) in part.program.iter().enumerate() {
+            let kind = op.kind();
+            match kinds.iter_mut().find(|(name, _, _)| name == kind) {
+                Some(entry) => entry.2 += 1,
+                None => kinds.push((kind.to_owned(), Icon::of(op), 1)),
+            }
+            if wanted.contains(kind) {
+                let steps = mine.get_or_insert_with(|| self.steps(part, prefix));
+                let mut step = steps[k].clone();
+                if below {
+                    step.description = format!("{} · in {file}", step.description);
+                }
+                step.children = None;
+                step.expanded = false;
+                found.push(step);
+            }
+            if let Some((placed, _)) = op.placed()
+                && seen.insert(placed.to_owned())
+                && let Ok(placed_part) = self.workspace.part(placed)
+            {
+                let path: Vec<String> =
+                    prefix.iter().cloned().chain([op.id().to_owned()]).collect();
+                let name = placed.rsplit('/').next().unwrap_or(placed).to_owned();
+                self.gather(placed_part, &path, &name, wanted, seen, kinds, found);
+            }
+        }
+    }
+}
+
 impl Timeline {
     /// The active part's tree in `model`.
     pub fn new(model: &Model) -> Self {
@@ -229,12 +285,41 @@ impl Timeline {
             model,
             cut: at,
         };
+        // (The kinds there are, and the steps of those asked for: from
+        // the focused part down, each part placed once, in the order of
+        // the programs.)
+        let filter = model.step_filter.clone();
+        let mut kinds: Vec<(String, Icon, usize)> = Vec::new();
+        let mut found = Vec::new();
+        if let Some(focused) = focused {
+            let mut seen = std::collections::BTreeSet::new();
+            let file = model.focused_part().unwrap_or_default();
+            tree.gather(
+                focused,
+                &model.focus,
+                &file,
+                &filter,
+                &mut seen,
+                &mut kinds,
+                &mut found,
+            );
+        }
+        kinds.sort_by(|a, b| a.0.cmp(&b.0));
+        let steps = if filter.is_empty() {
+            tree.steps(part, &[])
+        } else {
+            found
+        };
         Self {
             part: model.active_part.clone(),
             focus: model.focus.clone(),
-            steps: tree.steps(part, &[]),
-            scrubber: focused.map(|_| Scrubber { at, of }),
+            steps,
+            scrubber: focused
+                .filter(|_| filter.is_empty())
+                .map(|_| Scrubber { at, of }),
             remove: model.step.clone().filter(|_| model.editing().is_empty()),
+            kinds,
+            filter,
         }
     }
 }

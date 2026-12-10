@@ -131,9 +131,9 @@ impl<Q: Send + 'static, A: Send + 'static> Beside<Q, A> {
     /// The answer to question `number`, waited for (as long as `within`).
     fn wait(&self, number: u64, within: std::time::Duration) -> Option<A> {
         let answers = self.answers.lock().ok()?;
-        let until = std::time::Instant::now() + within;
+        let until = web_time::Instant::now() + within;
         loop {
-            let left = until.checked_duration_since(std::time::Instant::now())?;
+            let left = until.checked_duration_since(web_time::Instant::now())?;
             match answers.recv_timeout(left) {
                 Ok((n, answer)) if n == number => return Some(answer),
                 Ok(_) => {}
@@ -246,6 +246,10 @@ pub struct Model {
     /// The expanded tree nodes of the timeline: step paths of `AddPart`
     /// steps.
     pub expanded: BTreeSet<Vec<String>>,
+    /// The kinds of step the timeline shows alone, as a list of those of
+    /// the focused part and the parts it places (see
+    /// [`Message::FilterSteps`]); none: all, as a tree.
+    pub step_filter: BTreeSet<String>,
     /// The variant the active part is shown as; `None` for the part as it
     /// is by default.
     pub variant: Option<String>,
@@ -1235,6 +1239,10 @@ impl Model {
                 if !self.expanded.remove(&path) {
                     self.expanded.insert(path);
                 }
+                false
+            }
+            Message::FilterSteps(kinds) => {
+                self.step_filter = kinds;
                 false
             }
             Message::Focus(path) => {

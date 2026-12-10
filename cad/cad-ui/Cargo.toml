@@ -38,6 +38,8 @@ workpiece-part.workspace = true
 workpiece-rasterize.workspace = true
 # Previews of parts are PNG pictures.
 png = "0.18.1"
+# (Time that also runs in a browser.)
+web-time = "1.1.0"
 
 [dev-dependencies]
 workpiece-notation.workspace = true

@@ -17,6 +17,9 @@ pub const HEIGHT: usize = 144;
 /// How many samples a pixel of a preview gets: enough for a picture
 /// this small to come out smooth.
 const SAMPLES: usize = 96;
+/// How long taking the preview saved with a part may take, at most
+/// (after its first ray a pixel).
+const PREVIEW_TIME: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// A picture of `world`, made of what `library` has: [`WIDTH`] by
 /// [`HEIGHT`] pixels of red, green, blue and alpha. Nothing, for a
@@ -155,7 +158,15 @@ pub fn take(
 ) -> anyhow::Result<Option<Preview>> {
     let stamp = workspace.part(path)?.stamp();
     let built = engine.build(workspace, path, None, &|_| true, cancel)?;
-    let Some(rgba) = picture(&built.world, &workspace.library) else {
+    // (Saving waits for it: a big assembly gets as many rays a pixel as
+    // a fraction of a second allows, a small part all of them.)
+    let started = web_time::Instant::now();
+    let Some(rgba) = shot(
+        &built.world,
+        &workspace.library,
+        &Taking::new([WIDTH, HEIGHT], SAMPLES),
+        &|| started.elapsed() < PREVIEW_TIME,
+    ) else {
         return Ok(None);
     };
     Ok(Some(Preview::new(stamp, &png(&rgba)?)))

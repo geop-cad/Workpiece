@@ -6,6 +6,10 @@
 //! takes the name, Escape drops it). A step is dragged to another place
 //! in its program, and removed with the × at the end of its row (or
 //! Delete, for the selected step).
+//!
+//! The filter above the list shows only the steps of some kinds (say,
+//! every drawing), of the focused part and of the parts it places, as one
+//! list: each part's once, its file named beside the step.
 
 use eframe::egui;
 use workpiece_ui::Message;
@@ -59,13 +63,26 @@ pub fn show(ui: &mut egui::Ui, timeline: &Timeline, out: &mut Vec<Message>) {
             ui.ctx().request_repaint();
         }
     }
+    filter_bar(ui, timeline, out);
+    let flat = !timeline.filter.is_empty();
     let mut focus_rows: Vec<egui::Rect> = Vec::new();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             state.hovered_now = None;
-            rows(ui, &timeline.steps, 0, out, &mut focus_rows, &mut state);
+            if flat && timeline.steps.is_empty() {
+                ui.weak("No step of these kinds here");
+            }
+            rows(
+                ui,
+                &timeline.steps,
+                0,
+                !flat,
+                out,
+                &mut focus_rows,
+                &mut state,
+            );
             if let Some(scrubber) = timeline.scrubber {
                 scrub_bar(ui, scrubber.at, scrubber.of, &focus_rows, out);
             }
@@ -88,6 +105,7 @@ fn rows(
     ui: &mut egui::Ui,
     steps: &[ProgramStep],
     depth: usize,
+    movable: bool,
     out: &mut Vec<Message>,
     focus_rows: &mut Vec<egui::Rect>,
     state: &mut State,
@@ -101,13 +119,21 @@ fn rows(
         if step.expanded
             && let Some(children) = &step.children
         {
-            rect = rect.union(rows(ui, children, depth + 1, out, focus_rows, state));
+            rect = rect.union(rows(
+                ui,
+                children,
+                depth + 1,
+                movable,
+                out,
+                focus_rows,
+                state,
+            ));
         }
         if step.in_focus {
             focus_rows.push(rect);
         }
         let primary = egui::PointerButton::Primary;
-        if response.dragged_by(primary) || response.drag_stopped_by(primary) {
+        if movable && (response.dragged_by(primary) || response.drag_stopped_by(primary)) {
             moved = Some((index, response.drag_stopped()));
         }
         rects.push(rect);
@@ -162,6 +188,63 @@ fn rows(
         }
     }
     all
+}
+
+/// The filter: a menu of the kinds of step in the focused part and the
+/// parts it places, each with how many there are, checked to be shown
+/// alone; and, while it filters, what it shows and a way back.
+fn filter_bar(ui: &mut egui::Ui, timeline: &Timeline, out: &mut Vec<Message>) {
+    if timeline.kinds.is_empty() {
+        return;
+    }
+    ui.horizontal(|ui| {
+        let label = if timeline.filter.is_empty() {
+            "Filter".to_owned()
+        } else {
+            format!("Filter ({})", timeline.filter.len())
+        };
+        ui.menu_button(label, |ui| {
+            ui.weak("Show only these, of this part and the parts it places:");
+            for (kind, icon, count) in &timeline.kinds {
+                let mut on = timeline.filter.contains(kind);
+                let row = ui.horizontal(|ui| {
+                    ui.add(
+                        egui::Image::new(icons::image(*icon))
+                            .fit_to_exact_size(egui::vec2(14.0, 14.0)),
+                    );
+                    ui.checkbox(&mut on, format!("{kind}  ({count})"))
+                });
+                if row.inner.changed() {
+                    let mut kinds = timeline.filter.clone();
+                    if on {
+                        kinds.insert(kind.clone());
+                    } else {
+                        kinds.remove(kind);
+                    }
+                    out.push(Message::FilterSteps(kinds));
+                }
+            }
+            if !timeline.filter.is_empty() {
+                ui.separator();
+                if ui.button("Show all steps").clicked() {
+                    out.push(Message::FilterSteps(Default::default()));
+                    ui.close();
+                }
+            }
+        });
+        if !timeline.filter.is_empty() {
+            let kinds: Vec<&str> = timeline.filter.iter().map(String::as_str).collect();
+            ui.weak(format!("{} × {}", timeline.steps.len(), kinds.join(", ")))
+                .on_hover_text("Of the focused part and the parts it places, each part once");
+            if ui
+                .small_button("×")
+                .on_hover_text("Show all steps again")
+                .clicked()
+            {
+                out.push(Message::FilterSteps(Default::default()));
+            }
+        }
+    });
 }
 
 /// One step's row: its rectangle, and what the pointer does with it.

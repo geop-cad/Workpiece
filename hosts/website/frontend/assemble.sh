@@ -23,7 +23,8 @@ mdbook build "$REPO/docs/book" -d "$OUT/docs"
 if [ -d "$REPO/examples" ]; then
   (cd "$REPO/examples" && find . -name '*.views' -prune -o -type f \
     \( -name '*.wpc' -o -name '*.json' -o -name '*.png' -o -name '*.pdf' -o -name '*.svg' \
-    -o -name '*.py' -o -name '*.step' -o -name '*.stp' \) -print) | while read -r f; do
+    -o -name '*.py' -o -name '*.step' -o -name '*.stp' -o -name '*.csv' -o -name '*.xlsx' -o -name '*.mp4' \
+    -o -name '*.jpg' -o -name '*.webp' \) -print) | while read -r f; do
     mkdir -p "$OUT/examples/$(dirname "$f")"
     cp "$REPO/examples/$f" "$OUT/examples/$f"
   done

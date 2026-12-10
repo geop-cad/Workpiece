@@ -583,7 +583,7 @@ impl Run {
             self.keep_whole(last, &built);
             return Ok(built);
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         // The longest stretch of the steps that is kept.
         let found = keys
             .iter()

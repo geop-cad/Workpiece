@@ -390,6 +390,39 @@ fn edits_that_continue_are_one_undo_step_and_others_each_their_own() -> anyhow::
 }
 
 #[test]
+fn the_timeline_filters_steps_by_kind_through_placed_parts() -> anyhow::Result<()> {
+    let mut m = assembly()?;
+    let timeline = View::new(&m).timeline;
+    // The kinds of the bolt's steps and the nut's, each counted.
+    let kinds: Vec<(&str, usize)> = timeline
+        .kinds
+        .iter()
+        .map(|(k, _, n)| (k.as_str(), *n))
+        .collect();
+    assert!(kinds.len() >= 2, "{kinds:?}");
+    let placed = m.workspace.part(m.active_part.as_deref().unwrap())?.program[1]
+        .kind()
+        .to_owned();
+    let nut = m.workspace.part("nut")?.program[0].kind().to_owned();
+    m.update(Message::FilterSteps([nut.clone()].into()))?;
+    let timeline = View::new(&m).timeline;
+    // The nut's step, as one list, with its path through the bolt.
+    assert!(
+        timeline.steps.iter().any(|s| s.path == ["nut1", "g"]),
+        "{:?}",
+        timeline.steps
+    );
+    assert!(timeline.steps.iter().all(|s| s.children.is_none()));
+    assert!(timeline.scrubber.is_none());
+    if placed != nut {
+        assert!(!timeline.steps.iter().any(|s| s.path == ["nut1"]));
+    }
+    m.update(Message::FilterSteps(Default::default()))?;
+    assert_eq!(View::new(&m).timeline.steps.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn placed_parts_are_tree_nodes_and_edit_in_context() -> anyhow::Result<()> {
     let mut m = assembly()?;
     // What is placed in it is counted: its bill of materials.
@@ -3844,7 +3877,9 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     }
     let shown = sheet_shown(&m).expect("the sheet");
     assert!(shown.laid.missing.is_empty());
-    assert_eq!(shown.laid.notes.len(), 4);
+    // (The box's height and its extrusion's distance say the same span
+    // in the same view: it is said once.)
+    assert_eq!(shown.laid.notes.len(), 3);
     // (No line runs through the value of the dimension.)
     for note in shown.laid.notes.iter().filter(|n| n.index == 0) {
         let middle = (note.rect[0] + note.rect[1]) / 2.0;
@@ -3983,7 +4018,7 @@ fn a_drawing_shows_the_model_and_what_is_said_of_it() -> anyhow::Result<()> {
     assert_eq!(step.summary(), "A3, 50:1, 3 views");
     // Edited again, it shows again, with what stands on it.
     m.update(Message::Edit(vec!["drawing1".into()]))?;
-    assert_eq!(sheet_shown(&m).expect("the sheet").laid.notes.len(), 4);
+    assert_eq!(sheet_shown(&m).expect("the sheet").laid.notes.len(), 3);
     Ok(())
 }
 

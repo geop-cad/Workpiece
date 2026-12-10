@@ -2375,8 +2375,15 @@ pub(crate) fn draw_note(
                 // on a little past the arc, where the arc does not meet
                 // the edges themselves — across the apex too, where it
                 // lies off the part.
+                // (An arm along nothing drawn — the way from which a hole of a
+                // pattern is turned — starts as far out as the other arm's
+                // edges do: both arms alike, neither run in to the vertex
+                // past what the other shows; only where neither meets an
+                // edge do both start at the vertex.)
+                let alongs = [placed.along(v, e1), placed.along(v, e2)];
                 for (k, e) in [e1, e2].into_iter().enumerate() {
-                    match placed.along(v, e) {
+                    let other = alongs[1 - k].map(|(lo, _)| lo).filter(|lo| *lo < radius);
+                    match alongs[k] {
                         Some((_, hi)) if radius > hi => laid.line(
                             v + e * (hi + starts[k]),
                             v + e * (radius + PAST),
@@ -2388,7 +2395,10 @@ pub(crate) fn draw_note(
                             Pen::Narrow,
                         ),
                         Some(_) => {}
-                        None => laid.line(v, v + e * (radius + PAST), Pen::Narrow),
+                        None => match other {
+                            Some(lo) => laid.line(v + e * lo, v + e * (radius + PAST), Pen::Narrow),
+                            None => laid.line(v, v + e * (radius + PAST), Pen::Narrow),
+                        },
                     }
                 }
                 let sign = if inside { 1.0 } else { -1.0 };
@@ -2713,6 +2723,81 @@ fn clear(laid: &mut Laid, texts: &[([Point2; 2], std::ops::Range<usize>)]) {
 /// dimensions of the sheet's own — and counts what is said of the model
 /// and stands nowhere. With `previews`, that is drawn as well, as what
 /// it would be: in the view named, or in every view that sees it true.
+/// Of the sheet's notes, those that say again what one before them in
+/// the same view says: a length over the same span the same way (where
+/// along it its line stands aside), a diameter of the same round seen
+/// from the side.
+fn said_twice(sheet: &Sheet, subject: &Subject<'_>, frames: &[Placed<'_>]) -> Vec<usize> {
+    // (The view, the way it measures in the view, and its span along
+    // that way, in sheet millimetres.)
+    let mut seen: Vec<(String, Point2, f64, f64)> = Vec::new();
+    let mut twice = Vec::new();
+    for (index, placed_note) in sheet.notes.iter().enumerate() {
+        let Some(placed) = frames.iter().find(|p| p.view.id == placed_note.view) else {
+            continue;
+        };
+        let Some(note) = subject.world.said(&placed_note.note) else {
+            continue;
+        };
+        let Note::Dimension { measured, .. } = &note.note else {
+            continue;
+        };
+        let span = match measured {
+            Measured::Length { from, to, along } => {
+                let way = placed.way(along.unwrap_or(*to - *from));
+                let Some(way) = way.try_normalize() else {
+                    continue;
+                };
+                // (Only what the view sees true: not foreshortened.)
+                let (d, full) = along.map_or((*to - *from, from.distance(*to)), |a| (a, 1.0));
+                if placed.way(d).length() + 1e-9 < full * 0.999 {
+                    continue;
+                }
+                let (a, b) = (placed.place(*from).dot(way), placed.place(*to).dot(way));
+                Some((way, a.min(b), a.max(b)))
+            }
+            Measured::Diameter {
+                centre,
+                axis,
+                radius,
+                ..
+            } => {
+                // (Seen from the side: its axis lies in the view.)
+                let on = placed.way(*axis);
+                if on.length() < 0.999 {
+                    continue;
+                }
+                let across = on.perp().normalize();
+                let c = placed.place(*centre).dot(across);
+                let r = radius * placed.scale;
+                Some((across, c - r, c + r))
+            }
+            _ => None,
+        };
+        let Some((way, lo, hi)) = span else {
+            continue;
+        };
+        // (Either way along the same line: turned to point right, or up.)
+        let (way, lo, hi) = if way.x < -1e-9 || (way.x.abs() <= 1e-9 && way.y < 0.0) {
+            (-way, -hi, -lo)
+        } else {
+            (way, lo, hi)
+        };
+        let again = seen.iter().any(|(view, w, l, h)| {
+            *view == placed_note.view
+                && w.dot(way) > 1.0 - 1e-6
+                && (l - lo).abs() < 1e-3
+                && (h - hi).abs() < 1e-3
+        });
+        if again {
+            twice.push(index);
+        } else {
+            seen.push((placed_note.view.clone(), way, lo, hi));
+        }
+    }
+    twice
+}
+
 pub(crate) fn draw(
     laid: &mut Laid,
     sheet: &Sheet,
@@ -2762,11 +2847,18 @@ pub(crate) fn draw(
             )
         })
     });
+    let twice = said_twice(sheet, subject, frames);
     for index in order {
         let placed_note = &sheet.notes[index];
         let Some(placed) = frames.iter().find(|p| p.view.id == placed_note.view) else {
             continue;
         };
+        // (A dimension that says again, in the same view, what another
+        // says already — the same span the same way, the same diameter
+        // of the same axis — is drawn once: ISO 129-1, each once.)
+        if twice.contains(&index) {
+            continue;
+        }
         // (Of the model, or of a part placed in it: `part/name`.)
         let Some(note) = subject.world.said(&placed_note.note) else {
             laid.problems.push(format!(
@@ -3566,8 +3658,9 @@ pub(crate) fn place_all(
     };
     let mut out: Vec<Option<(String, [f64; 2], bool)>> = vec![None; wanted.len()];
     // Those whose place is said first, then the others in turn — of
-    // the lengths among them the shorter first, nearer the outline, so
-    // that a longer one stands outside them (ISO 129-1).
+    // the lengths and diameters among them the smaller first, nearer the
+    // outline, so that a larger one stands outside them (ISO 129-1): no
+    // extension line crosses a dimension line.
     let length = |k: usize| match subject.world.said(&wanted[k].note).as_deref() {
         Some(Annotation {
             note:
@@ -3577,6 +3670,14 @@ pub(crate) fn place_all(
                 },
             ..
         }) => Some(along.map_or(from.distance(*to), |a| (*to - *from).dot(a).abs())),
+        Some(Annotation {
+            note:
+                Note::Dimension {
+                    measured: Measured::Diameter { radius, .. },
+                    ..
+                },
+            ..
+        }) => Some(2.0 * radius),
         _ => None,
     };
     let free: Vec<usize> = (0..wanted.len())

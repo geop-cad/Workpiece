@@ -89,6 +89,40 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 .collect();
             said(&out, part, &names, &all_notes, args, say, true)
         }
+        Some("step") => {
+            // A part's solids as a STEP file (AP214), in its unit: what a
+            // shop that makes it reads.
+            let path = args.get(1).context("which part?")?;
+            let out = flag("-o").context("where to (-o part.step)?")?;
+            let part = Part::from_text(&files::read_to_string(path)?)?;
+            let unit = part.unit;
+            let workspace = std::sync::Arc::new(workspace_of(path, part)?);
+            let engine = workpiece_part::Engine::inline();
+            if let Some(folder) = disk_cache(path) {
+                engine.keep_on_disk_after(folder, 0.5);
+            }
+            let cancel = workpiece_part::Cancel::new();
+            let world = engine
+                .build(&workspace, path, None, &|_| true, &cancel)
+                .map(|built| built.world)?;
+            let topo = &world.topo;
+            let mut bodies = Vec::new();
+            for (id, body) in topo.bodies().iter() {
+                if body.kind != workpiece_core::world::topo::BodyKind::Solid {
+                    continue;
+                }
+                if let Ok(solid) = workpiece_boolean::read(topo, id) {
+                    bodies.push((topo.name_of(id).unwrap_or("body").to_owned(), solid));
+                }
+            }
+            anyhow::ensure!(!bodies.is_empty(), "{path} has no solid to write");
+            let name = std::path::Path::new(path)
+                .file_stem()
+                .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned());
+            files::write(&out, workpiece_ops_step::export(&name, &bodies, unit)?)?;
+            say!(say, "{out}: {} solid(s)", bodies.len());
+            Ok(())
+        }
         Some("report") => {
             let path = args.get(1).context("which part?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
@@ -111,9 +145,116 @@ pub const USAGE: &str = "usage:
   workpiece make recipe.json -o part.wpc [--report r.json] [--render dir [--no-pictures]] [--times]
                   [--picture file.png [--size 1200x900] [--samples 256] [--seconds 5]]
   workpiece report part.wpc [--report r.json] [--render dir]
+  workpiece step part.wpc -o part.step  its solids as a STEP file (AP214)
+  workpiece report part.wpc --video film.mp4  its assembly instructions as a film (needs ffmpeg)
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece materials [--in folder]
   workpiece --version";
+
+/// The assembly instructions `args` of `world` as a film, written to
+/// `out` (an .mp4, by ffmpeg, which has to be on the PATH): each step's
+/// parts coming in, their captions under the picture.
+#[cfg(not(target_arch = "wasm32"))]
+fn film(
+    args: &workpiece_ops_drawing::InstructionsArgs,
+    world: &workpiece_core::World,
+    facts: &workpiece_core::operation::Facts,
+    out: &str,
+    say: &dyn Fn(&str),
+) -> anyhow::Result<()> {
+    use std::io::Write;
+    let how = workpiece_ops_drawing::video::Film::default();
+    let steps = args.film_steps(world, facts);
+    let frames = std::env::temp_dir().join(format!("workpiece-film-{}.rgb", std::process::id()));
+    let mut file = std::io::BufWriter::new(std::fs::File::create(&frames)?);
+    let started = web_time::Instant::now();
+    let mut count = 0usize;
+    let said = workpiece_ops_drawing::video::film(&steps, &how, &mut |rgb| {
+        let _ = file.write_all(rgb);
+        count += 1;
+    });
+    file.flush()?;
+    drop(file);
+    // The captions, as subtitles burnt into the picture (an ASS file, so
+    // that they stand where they are put, in the frame's own pixels).
+    let subs = std::env::temp_dir().join(format!("workpiece-film-{}.ass", std::process::id()));
+    let time = |frame: usize| {
+        let cs = frame as u64 * 100 / u64::from(how.fps);
+        format!(
+            "{}:{:02}:{:02}.{:02}",
+            cs / 360_000,
+            cs / 6000 % 60,
+            cs / 100 % 60,
+            cs % 100
+        )
+    };
+    let mut text = format!(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 2\n\n\
+         [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\n\
+         Style: Step,DejaVu Sans,{},&H00262420,&H00FFFFFF,1,0,0,7,{},{},{}\n\n\
+         [Events]\nFormat: Layer, Start, End, Style, Text\n",
+        how.width,
+        how.height,
+        how.band * 4 / 10,
+        how.band / 2,
+        how.band / 2,
+        how.band * 3 / 10
+    );
+    for s in &said {
+        let line = s.text.replace(['\n', '{', '}'], " ");
+        text += &format!("Dialogue: 0,{},{},Step,{line}\n", time(s.from), time(s.to));
+    }
+    std::fs::write(&subs, text)?;
+    let filter = format!(
+        "ass='{}'",
+        subs.display()
+            .to_string()
+            .replace('\\', "/")
+            .replace(':', "\\:")
+    );
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+        ])
+        .arg(format!("{}x{}", how.width, how.height))
+        .args(["-r", &how.fps.to_string(), "-i"])
+        .arg(&frames)
+        .args([
+            "-vf",
+            &filter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "22",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(out)
+        .status()
+        .context("running ffmpeg (is it on the PATH?)")?;
+    let _ = std::fs::remove_file(&frames);
+    let _ = std::fs::remove_file(&subs);
+    anyhow::ensure!(status.success(), "ffmpeg could not write {out}");
+    say!(
+        say,
+        "film {out}: {} steps, {count} frames ({:.1} s) in {:.1} s",
+        steps.len(),
+        count as f64 / f64::from(how.fps),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
 
 /// Every kind of step a tool makes, as the tool makes it: what its
 /// arguments are when nothing else is said.
@@ -1399,6 +1540,11 @@ fn said(
             pages.len()
         );
         instructions.push(one);
+        // As a film too, where it is asked for (`--video film.mp4`).
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(out) = arg(args, "--video") {
+            film(&step.args, &world, &facts, &out, say)?;
+        }
     }
     let mut all = json!({ "part": path, "failed_steps": failed, "steps": steps, "lint": lint, "drawings": drawings,
                           "instructions": instructions });

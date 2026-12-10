@@ -60,11 +60,12 @@ if [ -z "$OPT" ]; then
 fi
 
 cd "$REPO"
-# (Up to 2 GiB of memory: a shared memory is declared with its largest size, which a phone's
-# browser must be able to set aside.)
+# (Up to 3 GiB of memory: a whole large assembly takes over 2 GiB
+# to build. A shared memory is declared with its largest size, which only reserves addresses; a
+# desktop browser sets that aside, and the app needs a desktop anyway.)
 # (The linker is told to share the memory, take it from who starts the program, and export
 # what wasm-bindgen sets each thread's own statics up with.)
-LINK="--shared-memory --import-memory --max-memory=2147483648 --export=__wasm_init_tls --export=__tls_size --export=__tls_align --export=__tls_base"
+LINK="--shared-memory --import-memory --max-memory=3221225472 --export=__wasm_init_tls --export=__tls_size --export=__tls_align --export=__tls_base"
 RUSTC_BOOTSTRAP=1 \
   CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+atomics,+bulk-memory,+mutable-globals $(for a in $LINK; do printf ' -C link-arg=%s' "$a"; done)" \
   cargo build --profile web --target wasm32-unknown-unknown -p workpiece-app -Z build-std=std,panic_abort

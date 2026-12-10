@@ -588,7 +588,20 @@ pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> 
             return Some(mesh.clone());
         }
     }
-    let mesh = Arc::new(sample(topo, id, coarse)?);
+    // (A face the grid cuts into very many triangles — a flat ring with a
+    // ring of holes in it, whose long thin triangles every step of the
+    // grid cuts again — is sampled more coarsely, until it is not: its
+    // look hardly changes, and a whole machine of them fits in memory.)
+    let mut mesh = sample(topo, id, coarse)?;
+    let mut by = coarse;
+    while mesh.triangles.len() > DENSE && by < 32 {
+        by *= 4;
+        match sample(topo, id, by) {
+            Some(fewer) if fewer.triangles.len() < mesh.triangles.len() => mesh = fewer,
+            _ => break,
+        }
+    }
+    let mesh = Arc::new(mesh);
     let mut kept = crate::drawing::held(&KEPT);
     // (No more than some millions of triangles are held: each is 144
     // bytes, and a big assembly's drawing holds as many again of its own.)
@@ -602,6 +615,10 @@ pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> 
         .insert(key, mesh.clone());
     Some(mesh)
 }
+
+/// How many triangles a face may come to before it is sampled more
+/// coarsely (see [`face_by`]).
+const DENSE: usize = 6_000;
 
 /// The faces sampled so far, by what they are made of.
 struct Kept {

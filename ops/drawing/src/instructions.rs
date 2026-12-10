@@ -279,7 +279,7 @@ pub fn instruction_steps(world: &World, facts: &Facts) -> Vec<InstructionStep> {
 
 /// How many solid bodies `world` has, its own and those of what it
 /// places: the count a picture of it numbers its bodies by.
-fn solids(world: &World) -> usize {
+pub(crate) fn solids(world: &World) -> usize {
     let own = world
         .topo
         .bodies()
@@ -664,6 +664,23 @@ impl InstructionsArgs {
                 section,
             });
         }
+    }
+
+    /// The steps as a film shows them (see [`crate::video`]): each the
+    /// assembly as it leaves it, what it puts in (by the placed parts'
+    /// names), from where, and what its caption says.
+    pub fn film_steps(&self, world: &World, facts: &Facts) -> Vec<crate::video::FilmStep> {
+        let mut steps = Vec::new();
+        self.shown(world, facts, "", "", None, &mut steps);
+        steps
+            .into_iter()
+            .map(|s| crate::video::FilmStep {
+                caption: s.caption,
+                world: s.world,
+                new: s.new,
+                side: s.side,
+            })
+            .collect()
     }
 
     /// The pages, laid out: of `world` (the assembly as the steps

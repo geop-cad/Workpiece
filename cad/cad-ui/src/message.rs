@@ -226,6 +226,11 @@ pub enum Message {
     /// Expand or collapse the tree node of the placed part at this step
     /// path.
     Toggle(Vec<String>),
+    /// Show in the timeline only the steps of these kinds (as
+    /// [`AnyOperation::kind`](workpiece_part::AnyOperation::kind) names
+    /// them), of the focused part and the parts it places, as one list;
+    /// none: the tree, as before.
+    FilterSteps(std::collections::BTreeSet<String>),
     /// Show the placed part at this step path in color, the rest as
     /// ghosts; the empty path focuses the active part itself.
     Focus(Vec<String>),
