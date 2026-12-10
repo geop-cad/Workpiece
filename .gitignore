@@ -2,15 +2,6 @@
 playground
 # The owner's own projects, kept out of the repository
 /projects/*
-# The bought-parts drive unit's script and notes are kept (not its makers' STEP files, which are not
-# ours to give out, nor what the script writes).
-!/projects/example/
-/projects/example/*
-!/projects/example/unit/
-/projects/example/unit/*
-!/projects/example/unit/drive unit.py
-!/projects/example/unit/README.md
-!/projects/example/unit/materials.json
 
 # Python
 __pycache__/

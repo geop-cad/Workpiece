@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """build_site.py <out dir>: writes the pages of the site into a folder assemble.sh has made.
 
-Written here: index.html (the home page), scripts/<example>.html (each example's script,
+Written here: index.html (the home page), features.html, benchmarks.html, download.html,
+blog/index.html and blog/<post>.html (from blog/posts.json and blog/<post>.html beside this
+script, if there are any), scripts/<example>.html (each example's script,
 highlighted), examples/index.html (every example with its sheets), privacy.html, licenses.html (third-party notices), 404.html, robots.txt and sitemap.xml. Every page but the privacy
 page loads analytics.js (anonymous statistics; off unless the deploy set a key). Read at build time, never copied by hand:
 
@@ -60,8 +62,8 @@ def write(rel, text):
 
 # ---------------------------------------------------------------- page frame
 
-NAV = [("Drawings", "#drawings"), ("Examples", "#examples"), ("Features", "#features"), ("Scripting", "#scripting"),
-       ("Benchmarks", "#benchmarks"), ("Get it", "#get-it")]
+NAV = [("Features", "features.html"), ("Examples", "examples/"), ("Benchmarks", "benchmarks.html"),
+       ("Blog", "blog/"), ("Get it", "download.html")]
 
 
 def pretty(path):
@@ -75,10 +77,13 @@ DISCORD = "https://discord.gg/btRDgrcwJ5"
 # The demonstration video on YouTube.
 VIDEO = "YkeahgvrS-c"
 
-def page(title, description, body, root="", path="", extra_head="", script="", base=False, statistics=True):
+def page(title, description, body, root="", path="", extra_head="", script="", base=False, statistics=True,
+         kind="website", image=None, image_alt=None):
     """One page. `root` is the way back to the site's top ('' or '../'); `path` its place under SITE_URL."""
     canonical = SITE_URL + pretty(path)
-    nav = "".join(f'<a href="{root}{h}">{t}</a>' for t, h in NAV)
+    here = lambda h: path == h or (h.endswith("/") and path.startswith(h))
+    nav = "".join(f'<a href="{root}{h}"{" aria-current=page" if here(h) else ""}>{t}</a>' for t, h in NAV
+                  if h != "blog/" or posts())   # (no blog in the menu while it has no post)
     nav += f'<a href="{root}docs/">Documentation</a><a href="{GH}">GitHub</a><a href="{DISCORD}">Discord</a>'
     base_tag = f'<base href="{SITE_URL}">' if base else ""
     return f"""<!doctype html>
@@ -92,19 +97,18 @@ def page(title, description, body, root="", path="", extra_head="", script="", b
 <link rel="canonical" href="{e(canonical)}">
 <link rel="icon" type="image/png" href="{root}assets/favicon.png">
 <link rel="apple-touch-icon" href="{root}assets/apple-touch-icon.png">
-<meta property="og:type" content="website">
+<meta property="og:type" content="{kind}">
 <meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(description)}">
 <meta property="og:url" content="{e(canonical)}">
-<meta property="og:image" content="{SITE_URL}assets/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Workpiece: a bracket modelled in the app, beside the name and what the program is">
+<meta property="og:image" content="{SITE_URL}{image or "assets/og.png"}">
+{"" if image else '<meta property="og:image:width" content="1200">' + chr(10) + '<meta property="og:image:height" content="630">'}
+<meta property="og:image:alt" content="{e(image_alt or "Workpiece: a bracket modelled in the app, beside the name and what the program is")}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{e(title)}">
 <meta name="twitter:description" content="{e(description)}">
-<meta name="twitter:image" content="{SITE_URL}assets/og.png">
+<meta name="twitter:image" content="{SITE_URL}{image or "assets/og.png"}">
 <link rel="stylesheet" href="{root}style.css">
 {f'<script src="{root}analytics.js" defer></script>' if statistics else ""}
 {extra_head}</head>
@@ -251,9 +255,9 @@ def card_links(ex, root=""):
     return " ".join(links)
 
 
-def gallery(root=""):
+def gallery(root="", limit=None):
     cards = []
-    for ex in EXAMPLES:
+    for ex in EXAMPLES[:limit]:
         n = ex["name"]
         shs = sheets(ex)
         tags = "".join(f"<li>{e(t)}</li>" for t in ex.get("tags", []))
@@ -287,7 +291,7 @@ def examples_page():
   {sheet_figure(ex, "../")}
 </article>""")
     body = f"""<div class="wrap examples-page">
-  <p class="crumb"><a href="../#examples">&larr; Home</a></p>
+  <p class="crumb"><a href="../">&larr; Home</a></p>
   <h1>Examples and their drawings</h1>
   <p class="lead">{len(EXAMPLES)} original parts and assemblies. Each is one Python script that builds the part and its
   ISO drawing sheets; nothing on a sheet was drawn by hand. Click a sheet to see it full size, or open the part in the
@@ -330,7 +334,7 @@ def script_pages():
         code = (REPO / "examples" / src).read_text()
         n = ex["name"]
         body = f"""<div class="wrap prose">
-  <p class="crumb"><a href="../#examples">&larr; Examples</a></p>
+  <p class="crumb"><a href="../examples/">&larr; Examples</a></p>
   <h1>{e(ex['title'])}: the script</h1>
   <p>{e(ex['description'])}</p>
   <p class="actions" data-example="{e(n)}">
@@ -619,7 +623,7 @@ def features():
   <div class="mini-code">{code_block(MINI, "A short script")}</div>
   <h3>One script: part, check and drawing</h3>
   <ul><li>A Python script builds the part, its assembly and its ISO drawing sheets; the build reports every step, the
-  degrees of freedom left in each sketch, lint and problems on the sheets. See <a href="#scripting">Scripting</a>.</li>
+  degrees of freedom left in each sketch, lint and problems on the sheets. See <a href="#scripting">Scripting</a> below.</li>
   <li>All {len(EXAMPLES)} <a href="examples/">examples</a> are such scripts, rebuilt clean (every step ok, every sketch fully
   constrained, no drawing problem) by <a href="{BLOB}/examples/build_all.py"><code>examples/build_all.py --check</code></a>.</li>
   <li>Import STEP, IGES, STL and 3MF; export STEP, IGES, STL, 3MF and drawings as PDF and DXF.</li></ul>
@@ -634,7 +638,7 @@ def features():
   <h3>A kernel measured by others&rsquo; tests</h3>
   <ul><li>Booleans, fillets and chamfers on general NURBS edges, shells and STEP import, checked case by case against
   the suite&rsquo;s own expected values; the run, its date and how to repeat it are on <a href="docs/benchmarks.html">the benchmarks page</a>.</li>
-  <li>A boolean that cannot be done exactly is refused with a reason, never approximated. See <a href="#benchmarks">Benchmarks</a>.</li></ul>
+  <li>A boolean that cannot be done exactly is refused with a reason, never approximated. See <a href="benchmarks.html">Benchmarks</a>.</li></ul>
 </article>""")
     return "\n".join(cards)
 
@@ -664,7 +668,7 @@ def home():
       <p class="lead">{e(TAGLINE)}</p>
       <p class="actions">
         <a class="button" href="app/">Try it in your browser</a>
-        <a class="button plain" href="#get-it">Get it</a>
+        <a class="button plain" href="download.html">Get it</a>
       </p>
       <p class="small">Early prototype: the part file format and the APIs are not stable. Free, MIT or Apache-2.0. Nothing is uploaded: files you open stay in your browser.{e(size)}</p>
     </div>
@@ -688,22 +692,39 @@ def home():
   </div>
 </section>
 
+{blog_teaser()}
 {drawing_feature()}
-
 <section id="examples" aria-labelledby="ex-h">
   <div class="wrap">
     <h2 id="ex-h">Examples</h2>
-    <p class="lead">{len(EXAMPLES)} original parts and assemblies, each written as a Python script that also draws its sheets. Click a part to open it in the web app, already built, or a sheet to see it full size; <a href="examples/">the examples page</a> shows the sheets larger.</p>
+    <p class="lead">{len(EXAMPLES)} original parts and assemblies, each written as a Python script that also draws its sheets. Click a part to open it in the web app, already built, or a sheet to see it full size.</p>
     <p class="small mobile-note">The web app needs a desktop browser. On this screen a part's picture opens its drawing sheet instead.</p>
     <div class="grid examples">
-{gallery()}
+{gallery(limit=6)}
     </div>
+    <p><a class="button" href="examples/">All {len(EXAMPLES)} examples with their drawings</a></p>
   </div>
 </section>
 
-<section id="features" aria-labelledby="feat-h">
+<section aria-labelledby="more-h">
   <div class="wrap">
-    <h2 id="feat-h">What it can do</h2>
+    <h2 id="more-h">More</h2>
+    <div class="grid tiles">
+      <a class="tile" href="features.html"><strong>What it can do</strong><span>Modelling, the sketcher, dimensions and tolerances on the model, drawings, assemblies, sheet metal, scripting.</span></a>
+      <a class="tile" href="benchmarks.html"><strong>Benchmarks</strong><span>The kernel measured with other people's suites: booleans, fillets, chamfers, STEP import.</span></a>
+      <a class="tile" href="download.html"><strong>Get it</strong><span>pip, the source, or the app in your browser.</span></a>
+      <a class="tile" href="docs/"><strong>Documentation</strong><span>The book: the app, the Python layer, the file format.</span></a>
+    </div>
+  </div>
+</section>
+"""
+    return page(f"{NAME}: an open-source CAD kernel and app in Rust", TAGLINE, body, path="", script=LIGHTBOX)
+
+
+def features_page():
+    body = f"""<section id="features" aria-labelledby="feat-h">
+  <div class="wrap">
+    <h1 id="feat-h">What it can do</h1>
     <p class="lead">A part is a list of steps that the program applies in order. The tabs of the app group them; <a href="{BLOB}/Ribbon.md">Ribbon.md</a> lists per feature what is built and what is not yet.</p>
     <div class="grid features">
 {features()}
@@ -722,17 +743,24 @@ def home():
         <figure><img src="assets/s-flange-drawing.webp" alt="The drawing the script adds: the plan and the side view of the flange with its diameters, bolt circle radius and thickness" width="530" height="410" loading="lazy" decoding="async"><figcaption>Its drawing</figcaption></figure>
       </div>
     </div>
-    <p>The script is <a href="{BLOB}/hosts/python/agent/examples/flange.py"><code>hosts/python/agent/examples/flange.py</code></a> without its checkout-only path line. The <a href="docs/scripting.html">scripting chapter</a> has the rest; the examples above are longer scripts.</p>
+    <p>The script is <a href="{BLOB}/hosts/python/agent/examples/flange.py"><code>hosts/python/agent/examples/flange.py</code></a> without its checkout-only path line. The <a href="docs/scripting.html">scripting chapter</a> has the rest; the <a href="examples/">examples</a> are longer scripts.</p>
     <pre class="shell" tabindex="0"><code>{"" if CONF.get("released") else "# both coming with the first release" + chr(10)}pip install {e(PIP)}
 python -m workpiece flange.wpc   # opens the part in the desktop app</code></pre>
   </div>
-</section>
+</section>"""
+    return page(f"What it can do – {NAME}", "Workpiece's features: modelling, the constraint sketcher, dimensions and tolerances on the model, ISO drawings, assemblies, sheet metal and Python scripting.",
+                body, path="features.html")
 
-{benchmarks()}
 
-{downloads()}
-"""
-    return page(f"{NAME}: an open-source CAD kernel and app in Rust", TAGLINE, body, path="", script=LIGHTBOX)
+def benchmarks_page():
+    return page(f"Benchmarks – {NAME}", "Workpiece's kernel measured with suites other people wrote: brep-conformance, a boolean bench and step-conformance, self-scored.",
+                benchmarks().replace('<h2 id="bench-h">', '<h1 id="bench-h">').replace('Benchmarks</h2>', 'Benchmarks</h1>', 1),
+                path="benchmarks.html")
+
+
+def download_page():
+    return page(f"Get it – {NAME}", "Download Workpiece, install it with pip, build it from source, or use it in your browser.",
+                downloads().replace('<h2 id="get-h">Get it</h2>', '<h1 id="get-h">Get it</h1>'), path="download.html")
 
 
 LIGHTBOX = """<dialog id="lightbox" aria-labelledby="lb-title">
@@ -1029,19 +1057,122 @@ def not_found():
     return page(f"Not found – {NAME}", "This page does not exist.", body, root=SITE_URL, path="404.html", base=True)
 
 
+
+# ---------------------------------------------------------------- the blog
+
+BLOG_DIR = HERE / "blog"
+
+
+def posts():
+    """The blog's posts, newest first: blog/posts.json beside this script (slug, title, date,
+    description, image, image_alt, author), each one's body in blog/<slug>.html."""
+    meta = BLOG_DIR / "posts.json"
+    if not meta.exists():
+        return []
+    return sorted(json.loads(meta.read_text())["posts"], key=lambda p: p["date"], reverse=True)
+
+
+def when(date):
+    import datetime
+    d = datetime.date.fromisoformat(date)
+    return f"{d.day} {d:%B %Y}"
+
+
+def blog_teaser():
+    """The newest post, near the top of the home page."""
+    ps = posts()
+    if not ps:
+        return ""
+    p = ps[0]
+    return f"""<section class="blog-teaser" aria-labelledby="post-h">
+  <div class="wrap teaser-row">
+    <a class="teaser-pic" href="blog/{p['slug']}.html"><img src="{e(p['image'])}" alt="{e(p['image_alt'])}" width="{p.get('image_w', 1200)}" height="{p.get('image_h', 800)}" loading="lazy" decoding="async"></a>
+    <div>
+      <p class="eyebrow">From the blog · <time datetime="{p['date']}">{when(p['date'])}</time></p>
+      <h2 id="post-h"><a href="blog/{p['slug']}.html">{e(p['title'])}</a></h2>
+      <p class="lead">{e(p['description'])}</p>
+      <p><a class="button" href="blog/{p['slug']}.html">Read the post</a></p>
+    </div>
+  </div>
+</section>"""
+
+
+def blog():
+    """blog/index.html and a page per post; their paths, for the sitemap."""
+    ps = posts()
+    if not ps:
+        return []
+    out = []
+    items = []
+    for p in ps:
+        body_html = (BLOG_DIR / f"{p['slug']}.html").read_text()
+        body = f"""<article class="wrap post" itemscope itemtype="https://schema.org/BlogPosting">
+  <p class="crumb"><a href="./">&larr; Blog</a></p>
+  <header class="post-head">
+    <h1 itemprop="headline">{e(p['title'])}</h1>
+    <p class="small">by <span itemprop="author">{e(p['author'])}</span> · <time itemprop="datePublished" datetime="{p['date']}">{when(p['date'])}</time></p>
+  </header>
+  <div class="prose post-body" itemprop="articleBody">
+{body_html}
+  </div>
+</article>"""
+        write(f"blog/{p['slug']}.html", page(f"{p['title']} – {NAME}", p["description"], body, root="../",
+                                             path=f"blog/{p['slug']}.html", kind="article",
+                                             image=p["image"], image_alt=p["image_alt"], script=POST_SCRIPT))
+        out.append(f"blog/{p['slug']}.html")
+        items.append(f"""<article class="post-item">
+  <a href="{p['slug']}.html"><img src="../{e(p['image'])}" alt="{e(p['image_alt'])}" width="{p.get('image_w', 1200)}" height="{p.get('image_h', 800)}" loading="lazy" decoding="async"></a>
+  <div><p class="small"><time datetime="{p['date']}">{when(p['date'])}</time> · {e(p['author'])}</p>
+  <h2><a href="{p['slug']}.html">{e(p['title'])}</a></h2>
+  <p>{e(p['description'])}</p></div>
+</article>""")
+    body = f"""<div class="wrap">
+  <h1>Blog</h1>
+  <p class="lead">What is being built in {NAME}, and why.</p>
+  {"".join(items)}
+</div>"""
+    write("blog/index.html", page(f"Blog – {NAME}", f"News and long reads from the {NAME} project.", body,
+                                  root="../", path="blog/"))
+    return ["blog/"] + out
+
+
+# (A post's videos: the YouTube ones load nothing from YouTube until they are played.)
+POST_SCRIPT = """<script>
+document.querySelectorAll('.yt').forEach(function (v) {
+  var link = v.querySelector('a');
+  link.addEventListener('click', function (ev) {
+    ev.preventDefault();
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + v.dataset.id + '?autoplay=1&rel=0';
+    f.title = link.getAttribute('aria-label');
+    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    f.allowFullscreen = true;
+    v.replaceChildren(f);
+  });
+});
+</script>
+"""
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     scripts = script_pages()
     write("index.html", home())
+    write("features.html", features_page())
+    write("benchmarks.html", benchmarks_page())
+    write("download.html", download_page())
+    posts = blog()
     write("404.html", not_found())
     write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}sitemap.xml\n")
     write("privacy.html", privacy())
     write("licenses.html", licenses())
     write("examples/index.html", examples_page())
-    urls = ["", "examples/", "app/", "docs/", "docs/benchmarks.html", "privacy.html", "licenses.html"] + scripts
+    urls = (["", "features.html", "benchmarks.html", "download.html", "examples/", "app/", "docs/",
+             "docs/benchmarks.html", "privacy.html", "licenses.html"]
+            + posts + scripts)
     write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"  <url><loc>{e(SITE_URL + pretty(u))}</loc></url>\n" for u in urls) + "</urlset>\n")
-    print(f"build_site: {5 + len(scripts)} pages, version {VERSION}, pip name {PIP}, SITE_URL {SITE_URL}")
+    print(f"build_site: {8 + len(posts) + len(scripts)} pages, version {VERSION}, pip name {PIP}, SITE_URL {SITE_URL}")
 
 
 if __name__ == "__main__":

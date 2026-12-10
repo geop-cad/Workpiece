@@ -60,7 +60,7 @@ if [ -z "$OPT" ]; then
 fi
 
 cd "$REPO"
-# (Up to 3 GiB of memory: a whole large assembly takes over 2 GiB
+# (Up to 3 GiB of memory: a large assembly takes over 2 GiB
 # to build. A shared memory is declared with its largest size, which only reserves addresses; a
 # desktop browser sets that aside, and the app needs a desktop anyway.)
 # (The linker is told to share the memory, take it from who starts the program, and export

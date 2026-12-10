@@ -7,7 +7,7 @@
 //! What it draws is the instruction pages' picture, as pixels: the
 //! parts shaded light grey, the step's new ones blue, their outlines and
 //! the edges where faces meet at a kink drawn dark — by a depth buffer
-//! the size of the frame, so that a film of a whole large assembly draws a
+//! the size of the frame, so that a film of a large assembly draws a
 //! frame in a fraction of a second.
 
 use std::ops::Range;

@@ -24,7 +24,7 @@ pub struct Visibility {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub cables: BTreeSet<String>,
     /// What is hidden of the parts placed here, by the instance's name:
-    /// their own instances, bodies and cables (a screw of an drive unit of
+    /// their own instances, bodies and cables (a screw of a drive unit of
     /// an arm).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub within: BTreeMap<String, Visibility>,

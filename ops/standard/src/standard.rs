@@ -287,8 +287,8 @@ fn o_ring(size: &str) -> anyhow::Result<(f64, f64)> {
 
 /// Radial shaft seals: each one's name (`bore x outside x width`), its
 /// bore (the shaft it runs on), its outside diameter and its width (DIN
-/// 3760; 59x68x5, 84x94x5 and 110x122x6 are the seals the maker asks
-/// for on an size 17, -25 and -32).
+/// 3760; 59x68x5, 84x94x5 and 110x122x6 are seals of
+/// strain wave gear units of three sizes).
 const SHAFT_SEALS: [(&str, f64, f64, f64); 18] = [
     ("20x32x7", 20.0, 32.0, 7.0),
     ("25x35x7", 25.0, 35.0, 7.0),

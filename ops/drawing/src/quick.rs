@@ -91,7 +91,7 @@ pub struct Shape {
 /// 6 GB of them finely cut; one drive unit, 1000 faces, is cut finely).
 const SOME_FACES: usize = 3_000;
 
-/// See [`SOME_FACES`]: several million triangles of an drive unit modelled
+/// See [`SOME_FACES`]: several million triangles of a drive unit modelled
 /// by its makers' STEP files alone.
 const MANY_FACES: usize = 30_000;
 
