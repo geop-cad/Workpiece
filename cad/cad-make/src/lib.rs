@@ -1897,6 +1897,23 @@ fn said(
     if let Some(world) = &last {
         timed("lint and drawings");
         all["bodies"] = bodies(world, workpiece_core::Pose::IDENTITY);
+        // Its cables: what each is, and how long it is cut (its spans,
+        // slack included, without its connectors).
+        all["cables"] = world
+            .cables
+            .iter()
+            .map(|(name, cable)| {
+                json!({
+                    "name": name,
+                    "label": cable.label,
+                    "kind": cable.kind,
+                    "length": cable.lengths.iter().sum::<f64>(),
+                    "diameter": cable.diameter,
+                    "bend_radius": cable.bend_radius,
+                    "plugs": [cable.plugs[0].name, cable.plugs[1].name],
+                })
+            })
+            .collect();
         // The parts placed in it, each with where it is, its bodies (their
         // faces and edges where they are in this part) and what it
         // weighs; and what it all weighs.

@@ -172,7 +172,7 @@ normal "X" / "Y" / "Z" and offset, a sketch on it has (u, v) = `shop.PLANE_UV[no
   `asm.op("Cable", id, **{"from": dict(instance=["a"], port="out"), "to": dict(instance=["b"],
   port="in")}, kind="2x0.5 mm²", diameter=5, bend_radius=25, slack=10, label="W1",
   plugs=["JST XH 2", "ferrules"], via=[...])`; `workpiece kinds` prints every step's arguments,
-  `core/src/cable.rs` says what a via is).
+  `ops/cable/src/cable.rs` says what a via is; `report.cables` has each cable's cut length).
 
 `shop` is ordinary Python over `Part`: read `hosts/python/workpiece/shop.py` and write a helper of
 your own beside it when a part needs a shape it has not.

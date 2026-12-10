@@ -857,7 +857,10 @@ fn shows(note: &Annotation, placed: &dyn Frame, from_a_corner: bool) -> bool {
                 if facing > 0.5 {
                     [Point2::X, Point2::Y, -Point2::X, -Point2::Y]
                         .iter()
-                        .any(|way| placed.on_arc(c, r, *way).is_some())
+                        .any(|way| {
+                            placed.on_arc(c, r, *way).is_some()
+                                || on_bore(placed, c, r, *way).is_some()
+                        })
                 } else {
                     placed.way(*axis).try_normalize().is_some_and(|along| {
                         let across = along.perp();
@@ -2587,6 +2590,7 @@ pub(crate) fn draw_note(
                 radii
                     .iter()
                     .find_map(|r| placed.on_arc(c, *r, way))
+                    .or_else(|| on_bore(placed, c, radii[0], way))
                     .unwrap_or_else(|| {
                         found = false;
                         c + way * radii[0]
@@ -3727,6 +3731,23 @@ pub(crate) fn draw(
     }
     laid.problems.extend(said);
     on_sheet
+}
+
+/// Where a hole's callout ends when nothing is drawn as large as it
+/// says about `c` (a tapped hole's is its thread's, drawn as part of a
+/// thin circle): on the circle the view draws about that middle that is
+/// nearest as large and not larger — the tap drill's bore.
+fn on_bore(placed: &dyn Frame, c: Point2, r: f64, way: Point2) -> Option<Point2> {
+    let near = (r * 0.01).max(0.05);
+    let bore = placed
+        .circles()
+        .into_iter()
+        .filter(|(at, round)| at.distance(c) <= near && *round <= r + near && *round >= r * 0.7)
+        .map(|(_, round)| round)
+        .fold(None, |best: Option<f64>, round| {
+            Some(best.map_or(round, |b| b.max(round)))
+        })?;
+    placed.on_arc(c, bore, way)
 }
 
 /// Of the view `placed`, whether it is the one to show `note` in by

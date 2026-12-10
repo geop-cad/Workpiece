@@ -47,6 +47,46 @@ _offsets: dict = {}
 origin = lambda instance=None: anchor(datum("origin"), "Datum", instance=instance)
 
 
+def text_width(text, height=3.5):
+    """About how wide `text` prints on a sheet, in millimetres (the sheet's lettering)."""
+    narrow, wide = "il.,:;'|!I1 ()[]/jtfr°", "mwMW@%ØQOGDNHU"
+    em = sum(0.28 if c in narrow else 0.80 if c in wide else 0.67 if c.isupper() or c.isdigit() else 0.54
+             for c in text)
+    return em * height / 0.718
+
+
+def notes_block(lines, left, top, height=3.5, view=None, wrap=None):
+    """Lines of words as one block with a straight left edge: its upper left corner at (left,
+    top) — millimetres from the sheet's lower left corner, or from the middle of `view` — each
+    line under the last; `wrap` (mm): longer lines are broken at spaces. For `p.drawing(notes=
+    [...])`: stock and process notes, a table's rows."""
+    rows = []
+    for line in lines:
+        words, row = line.split(" "), ""
+        for word in words:
+            if wrap and row and text_width(row + " " + word, height) > wrap:
+                rows.append(row)
+                row = "  " + word
+            else:
+                row = (row + " " + word) if row else word
+        rows.append(row)
+    pitch = height * 1.6
+    return [note(view, (left + text_width(row, height) / 2, top - height / 2 - k * pitch), row, height=height)
+            for k, row in enumerate(rows)]
+
+
+def stock_notes(fmt, *lines, made="turned", height=3.5):
+    """The notes every part drawing has, stacked beside the title block: `lines` (stock, process,
+    finish: "STOCK: Ø45 x 30 EN AW-6082", "TURNED, THEN MILLED IN ONE CLAMPING") over the edge
+    notes (`edge_notes`); `made=None`: no edge notes."""
+    x, y = EDGE_NOTE_AT[fmt]
+    edges = edge_notes(fmt, made) if made else []
+    room = {"A4": 120.0, "A3": 150.0}.get(fmt, 200.0)
+    rows = notes_block(lines, x - room / 2, y + height * 1.6 * (len(edges) + len(lines)) + height, height,
+                       wrap=room)
+    return rows + edges
+
+
 def probe(part):
     """The part built so far (`Part.probe`)."""
     return part.probe()
@@ -223,6 +263,7 @@ def revolve(part, id, prof, datum_z, chain=None, tol=None, combine="NewBody", br
     if breaks and wall < 2.0:
         print(f"thin wall: {part.file} {id}: {wall:.2f} mm between {where[:2]} and {where[2:]}")
     sketch = turned(part, id + "_profile", prof, datum_z, chain, tol, show_in="secA")
+    part.__dict__.setdefault("_turned", []).extend(prof)
     part.revolve(sketch, about=axis("Z"), combine=combine, id=id)
     # (Its fits, for its geometric tolerances: `sheet` puts them on its drawing.)
     for k, v in (tol or {}).items():
@@ -247,6 +288,10 @@ def revolve(part, id, prof, datum_z, chain=None, tol=None, combine="NewBody", br
             part.chamfer(edges, size, id=name, tangent=False)
         else:
             part.fillet(edges, size, id=name, tangent=False)
+        # (What the sheet's edge note says of every edge is not said again at each: only a
+        # break of another size has its own dimension.)
+        if (kind, size) in (("chamfer", 0.5), ("fillet", 0.4)):
+            part.on_sheet(name, on_drawing=False)
 
 
 def plain(part, id, prof):
@@ -447,7 +492,9 @@ def edge_notes(fmt, made="turned"):
     a welded box's corners as welded)."""
     x, y = EDGE_NOTE_AT[fmt]
     inside = {"turned": "INSIDE CORNERS R0,4 MAX", "milled": "INSIDE CORNERS R3 MAX (MILLED)"}.get(made)
-    edges = note(None, (x, y + (5.5 if inside else 0.0)), "UNLESS STATED: EDGES BROKEN 0,3 x 45°", height=3.5)
+    edges = note(None, (x, y + (5.5 if inside else 0.0)),
+                 "UNLESS STATED: EDGES BROKEN 0,5 x 45°" if made == "turned" else "UNLESS STATED: EDGES BROKEN 0,3 x 45°",
+                 height=3.5)
     return [edges] + ([note(None, (x, y), inside, height=3.5)] if inside else [])
 
 
@@ -464,6 +511,12 @@ def sheet(part, scale, sec_at, end_at, end="Top", notes=(), fmt="A3", turn=0.0, 
         at, to = (where[0], where[1]) if isinstance(where[0], (tuple, list)) else (where, None)
         part.on_sheet(name, at=at, to=to)
     fits_gdt(part, gdt_at)
+    prof = part.__dict__.get("_turned")
+    if caption_at is None and prof and not turn:
+        # (Over the diameters stacked above the section: half of them stand there, a row each.)
+        s = (scale[0] / scale[1]) if isinstance(scale, (tuple, list)) else float(scale)
+        zs, rs = [z for z, _ in prof], {round(r, 3) for _, r in prof if r > 1e-6}
+        caption_at = (0.0, (max(zs) - min(zs)) / 2 * s + 8.0 * ((len(rs) + 1) // 2 + 1) + 20.0)
     part.op("Section", id="A", along="Plane", plane=axis("Y"))
     # (`more`: views beside the two, for what neither shows: a hole in the wall's far side.)
     part.drawing(views=[section_view("secA", "A", sec_at, turn=turn, caption_at=caption_at),

@@ -104,8 +104,14 @@ pub(crate) fn see(
             // (The chamfer at a hole's mouth is not drawn seen end on:
             // its circle would stand where the thread's roots are.)
             if thread.internal {
-                seen.chamfers
-                    .push((at, thread.crests() / 2.0, thread.major / 2.0 * 1.35));
+                seen.chamfers.push((
+                    at,
+                    thread.crests() / 2.0,
+                    // (As far out as a chamfer at a mouth goes: a
+                    // pitch, or a third of a small thread's radius
+                    // — not the part's outline about a big one.)
+                    thread.major / 2.0 + thread.pitch.max(thread.major.min(6.0) * 0.175),
+                ));
             }
         } else if facing.abs() < 1e-9 {
             let aside = thread.axis.cross(towards).normalize_or_zero();

@@ -830,6 +830,9 @@ class Part:
         count=6 says it is of six holes (`6×`, or `(6) PLACES` on a sheet with places=True)
         whatever the model says, count=False says no count; by default the count is the hole's
         places times what patterns and mirror images of the hole made after it repeat it."""
+        if any(isinstance(st, dict) and st.get("op") == "Drawing" and st.get("place_notes") for st in self._steps):
+            raise ValueError(f"p.on_sheet({step!r}, ...) comes after p.drawing(...): the drawing is laid out from "
+                             "what is said before it. Say where dimensions go first, then the drawing")
         if isinstance(step, dict):
             names = []
             while isinstance(step, dict) and "Placed" in step:
@@ -1970,6 +1973,12 @@ class Report:
         and `error` if its step failed."""
         step = next(s for s in self.steps if s["id"] == id)
         return dict(step.get("sketch", {}), **({} if step["ok"] else {"error": step["error"]}))
+
+    @property
+    def cables(self) -> list:
+        """The cables: name, label, kind, length (as cut: its way with its slack, without the
+        connectors), diameter, bend_radius, plugs."""
+        return self.raw.get("cables", [])
 
     @property
     def drawings(self) -> list:
