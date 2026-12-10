@@ -771,6 +771,10 @@ impl Operation for InstructionsArgs {
     /// Which page shows while it is edited (from 0).
     type EditState = usize;
 
+    fn documents(&self) -> bool {
+        true
+    }
+
     fn make<'a>(&'a self, _id: &'a str, _: &dyn Builder) -> anyhow::Result<Made<'a>> {
         Ok(Made::default())
     }

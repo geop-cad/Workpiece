@@ -29,6 +29,10 @@ impl Operation for Sheet {
     const KIND: &'static str = "Drawing";
     type EditState = crate::bench::DrawingState;
 
+    fn documents(&self) -> bool {
+        true
+    }
+
     fn make<'a>(
         &'a self,
         _id: &'a str,

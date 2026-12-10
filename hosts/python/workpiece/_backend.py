@@ -22,11 +22,80 @@ _PATH_FLAGS = ("-o", "--report", "--render", "--picture", "--in")
 
 
 def run(args: list) -> "subprocess.CompletedProcess":
-    """Runs the command line with `args` (without the program's name)."""
-    if not IN_BROWSER:
-        from . import _bin
-        return subprocess.run([_bin.command_line(), *args], capture_output=True, text=True)
-    return _in_browser([str(a) for a in args])
+    """Runs the command line with `args` (without the program's name). On a desktop the
+    commands of one script go to one `workpiece serve` process, which keeps what it built: a
+    part built again with a step more (to look at it so far) pays for that step only.
+    `WORKPIECE_SERVER=off` runs each command by itself, as before."""
+    if IN_BROWSER:
+        return _in_browser([str(a) for a in args])
+    args = [str(a) for a in args]
+    if os.environ.get("WORKPIECE_SERVER", "") != "off":
+        done = _served(args)
+        if done is not None:
+            return done
+    from . import _bin
+    return subprocess.run([_bin.command_line(), *args], capture_output=True, text=True)
+
+
+_server = {"process": None, "env": None, "binary": None, "off": False}
+
+
+def _environment() -> dict:
+    """What of the environment the command line reads: a server started under another is not
+    this script's."""
+    return {k: v for k, v in os.environ.items() if k.startswith(("WORKPIECE_", "PICTURE_"))}
+
+
+def _stop() -> None:
+    process = _server["process"]
+    _server["process"] = None
+    if process is not None:
+        try:
+            process.stdin.close()
+            process.wait(timeout=5)
+        except Exception:
+            process.kill()
+
+
+def _served(args: list):
+    """The command run by the script's server (started when first needed, again when the
+    environment or the program changed); None if there is none to be had."""
+    import atexit
+    import json
+    from . import _bin
+    if _server["off"]:
+        return None
+    try:
+        binary = _bin.command_line()
+    except Exception:
+        return None
+    env = _environment()
+    process = _server["process"]
+    if process is not None and (process.poll() is not None or _server["env"] != env or _server["binary"] != binary):
+        _stop()
+        process = None
+    if process is None:
+        try:
+            process = subprocess.Popen([binary, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+        except OSError:
+            return None
+        if _server["env"] is None:
+            atexit.register(_stop)
+        _server.update(process=process, env=env, binary=binary)
+    try:
+        process.stdin.write(json.dumps({"args": args, "cwd": os.getcwd()}) + "\n")
+        process.stdin.flush()
+        line = process.stdout.readline()
+        if not line:
+            raise OSError("the server stopped")
+        done = json.loads(line)
+    except (OSError, ValueError):
+        # (A program without `serve`, or one that stopped: each command by itself from now on.)
+        _stop()
+        _server["off"] = True
+        return None
+    return subprocess.CompletedProcess(args, int(done["code"]), done["stdout"], done["stderr"])
 
 
 def _in_browser(args: list) -> "subprocess.CompletedProcess":

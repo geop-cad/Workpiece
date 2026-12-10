@@ -596,6 +596,11 @@ pub struct Sheet {
     /// faces with one of their own have theirs. Nothing: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface_texture: Option<String>,
+    /// Of a sheet a script makes (`workpiece make`): what the script
+    /// said of it last. What the sheet has otherwise was changed by
+    /// hand since, and stays so when the script makes it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scripted: Option<serde_json::Value>,
 }
 
 /// The general tolerances a sheet is offered (ISO 2768-1/-2 classes,
@@ -935,6 +940,7 @@ impl Default for Sheet {
             reference_depths: false,
             general_tolerance: Some(GENERAL_TOLERANCE.to_owned()),
             surface_texture: None,
+            scripted: None,
         }
     }
 }

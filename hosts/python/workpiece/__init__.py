@@ -81,6 +81,25 @@ def _files_read(recipe, folder: str) -> list:
     return sorted(out, key=lambda x: x[0])
 
 
+_WAS: dict = {}
+
+
+def _as_it_was(full: str) -> str:
+    """A copy of the file at `full` as it was before this run first wrote it (a script builds its
+    part several times over, the first times without its drawing): what its drawings keep of
+    what was done to them by hand is taken from there."""
+    if full not in _WAS:
+        import atexit, shutil
+        if "" not in _WAS:
+            _WAS[""] = tempfile.mkdtemp(prefix="workpiece-was-")
+            atexit.register(shutil.rmtree, _WAS[""], True)
+        copy = os.path.join(_WAS[""], f"{len(_WAS)}-{os.path.basename(full)}")
+        if os.path.exists(full):
+            shutil.copyfile(full, copy)
+        _WAS[full] = copy
+    return _WAS[full]
+
+
 def _kept_path(full: str) -> str:
     return os.path.join(os.path.dirname(full), ".workpiece-built", os.path.basename(full) + ".json")
 
@@ -1510,7 +1529,8 @@ class Part:
         return json.dumps([recipe, sorted(self._placed_parts), placed, files, _bin_stamp()], sort_keys=True)
 
     def build(self, path: str, render: bool = False, expect=None, pictures: bool | None = None,
-              picture: str | None = None, samples: int = 256, size=(1200, 900), seconds: float = 5.0) -> "Report":
+              picture: str | None = None, samples: int = 256, size=(1200, 900), seconds: float = 5.0,
+              layout: str = "keep") -> "Report":
         """Writes the part to `path` (a .wpc file), builds it, and returns what came of it.
         With render, the sheets are drawn too: `<path>.views/` gets each drawing as PDF, SVG and
         PNG, and one image per view (`view-<id>.png`), and — `pictures=True`, by default only for
@@ -1522,6 +1542,11 @@ class Part:
         the same folder; what came of each is in `self.reports[file]`.
         With a declared original (`p.expect(original(...))` or `expect=`) the report has a
         scorecard (`report.score`), printed by `report.show()`.
+        A drawing the file at `path` already has keeps what was changed in it by hand since the
+        script made it last (a dimension or a view moved, the format, a view added or taken away);
+        what the model says for the first time is put on the sheet by itself, what it says no more
+        is taken off: `report.drawings[i]["layout"]` says what was kept, added and removed.
+        layout="fresh" lays every sheet out anew.
         picture="render.png" also traces a picture of it (as the Render step does: from the front
         right and above, on a floor that catches its shadow) into that file: `size` pixels, as many
         as `samples` rays a pixel as `seconds` allow."""
@@ -1549,6 +1574,7 @@ class Part:
             with open(recipe, "w") as f:
                 json.dump(self.recipe(), f)
             command = ["make", recipe, "-o", path, "--report", report, "--times"]
+            command += ["--fresh-layout"] if layout == "fresh" else ["--over", _as_it_was(full)]
             if picture:
                 command += ["--picture", picture, "--samples", str(int(samples)),
                             "--size", f"{int(size[0])}x{int(size[1])}", "--seconds", str(float(seconds))]

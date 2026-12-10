@@ -1609,7 +1609,13 @@ impl Operation for HoleArgs {
                 let open = if args.milled {
                     0
                 } else {
-                    open_side(&before, *place, direction, radius, deep)
+                    // (All of it in the air cuts nothing: where a hole
+                    // like it is already — the step done again on a
+                    // body that has it, for a pattern — or beside the
+                    // body. Nothing is drilled wrongly there.)
+                    Some(open_side(&before, *place, direction, radius, deep))
+                        .filter(|open| *open < AROUND)
+                        .unwrap_or(0)
                 };
                 ensure!(
                     open == 0,

@@ -31,6 +31,7 @@ use workpiece_ops_sketch::{Kind, Shape, Sketch, SketchAxis};
 use workpiece_part::{AnyOperation, Part, Workspace, registry};
 
 mod inventory;
+mod merge;
 #[cfg(test)]
 mod tests;
 
@@ -77,7 +78,64 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let from = args.get(1).context("which recipe?")?;
             let recipe: Value = serde_json::from_str(&files::read_to_string(from)?)?;
             let out = flag("-o").context("where to (-o part.wpc)?")?;
-            let (part, names) = made(&recipe, &out)?;
+            let (mut part, names) = made(&recipe, &out)?;
+            // The drawings as the file has them, worked on by hand
+            // perhaps: what was changed there stays (`--fresh-layout`:
+            // all of it as the recipe says).
+            let before = match args.iter().any(|a| a == "--fresh-layout") {
+                true => BTreeMap::new(),
+                // (`--over file`: the part as it was before a script
+                // that builds it step by step first wrote it.)
+                false => merge::before(&flag("--over").unwrap_or_else(|| out.clone())),
+            };
+            let mut told: BTreeMap<String, merge::Told> = BTreeMap::new();
+            let mut scripts: BTreeMap<String, Value> = BTreeMap::new();
+            for op in &mut part.program {
+                let Some(drawing) = op.downcast_mut::<workpiece_ops_drawing::Drawing>() else {
+                    continue;
+                };
+                scripts.insert(drawing.id.clone(), merge::said_by_script(&drawing.args));
+                let on_sheet = |sheet: &workpiece_ops_drawing::Sheet| -> Vec<String> {
+                    sheet.notes.iter().map(|n| n.note.clone()).collect()
+                };
+                let theirs_notes = on_sheet(&drawing.args);
+                if let Some(was) = before.get(&drawing.id) {
+                    let one = told.entry(drawing.id.clone()).or_default();
+                    drawing.args = merge::sheet(was, &drawing.args, one);
+                }
+                // (Of a sheet whose dimensions the recipe places one by
+                // one; one that places all that is said is told below.)
+                drawing.args.scripted = Some(merge::scripted(
+                    &scripts[&drawing.id],
+                    &theirs_notes,
+                    &drawing.args.left_off,
+                    &Value::Null,
+                ));
+            }
+            // A drawing made by hand in the file, which the recipe
+            // knows nothing of, stays (one the recipe made before and
+            // makes no more is gone).
+            let old = files::read_to_string(&flag("--over").unwrap_or_else(|| out.clone())).ok();
+            let old = old.filter(|_| !args.iter().any(|a| a == "--fresh-layout"));
+            if let Some(old) = old.and_then(|t| Part::from_text(&t).ok()) {
+                for op in old.program {
+                    let by_hand = op
+                        .downcast_ref::<workpiece_ops_drawing::Drawing>()
+                        .is_some_and(|d| d.args.scripted.is_none());
+                    if by_hand && !part.program.iter().any(|o| o.id() == op.id()) {
+                        say!(say, "drawing {}: made by hand, kept", op.id());
+                        part.program.push(op);
+                    }
+                }
+            }
+            if before.is_empty() {
+                told.clear();
+            }
+            let layout = Layout {
+                before,
+                told,
+                scripts,
+            };
             files::write(&out, part.to_text()?)?;
             // The drawings that are to show all that is said of the model.
             let all_notes: BTreeMap<String, Value> = recipe["steps"]
@@ -87,7 +145,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 .filter(|s| s["place_notes"].as_bool() == Some(true))
                 .filter_map(|s| Some((s["id"].as_str()?.to_owned(), s.clone())))
                 .collect();
-            said(&out, part, &names, &all_notes, args, say, true)
+            said(&out, part, &names, &all_notes, &layout, args, say, true)
         }
         Some("step") => {
             // A part's solids as a STEP file (AP214), in its unit: what a
@@ -97,7 +155,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let part = Part::from_text(&files::read_to_string(path)?)?;
             let unit = part.unit;
             let workspace = std::sync::Arc::new(workspace_of(path, part)?);
-            let engine = workpiece_part::Engine::inline();
+            let engine = engine();
             if let Some(folder) = disk_cache(path) {
                 engine.keep_on_disk_after(folder, 0.5);
             }
@@ -130,7 +188,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let path = args.get(1).context("which part?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
             let workspace = std::sync::Arc::new(workspace_of(path, part)?);
-            let engine = workpiece_part::Engine::inline();
+            let engine = engine();
             let cancel = workpiece_part::Cancel::new();
             let world = engine
                 .build(&workspace, path, None, &|_| true, &cancel)
@@ -169,7 +227,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let path = args.get(1).context("which part?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
             let workspace = std::sync::Arc::new(workspace_of(path, part.clone())?);
-            let engine = workpiece_part::Engine::inline();
+            let engine = engine();
             if let Some(folder) = disk_cache(path) {
                 engine.keep_on_disk_after(folder, 0.5);
             }
@@ -273,6 +331,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 part,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
+                &Layout::default(),
                 args,
                 say,
                 false,
@@ -282,9 +341,33 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
     }
 }
 
+/// Whether one engine is kept for every command of this process (see
+/// [`keep_engine`]).
+static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From now on every command of this process builds with one engine,
+/// which keeps what it built: a part built again with a step more runs
+/// that step only. For a program that serves many commands (`workpiece
+/// serve`); a command run by itself has nothing to keep.
+pub fn keep_engine() {
+    KEPT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The engine a command builds with: the process's one, if it is kept.
+fn engine() -> workpiece_part::Engine {
+    static ENGINE: std::sync::OnceLock<workpiece_part::Engine> = std::sync::OnceLock::new();
+    if KEPT.load(std::sync::atomic::Ordering::Relaxed) {
+        ENGINE.get_or_init(workpiece_part::Engine::inline).clone()
+    } else {
+        workpiece_part::Engine::inline()
+    }
+}
+
 /// What the command line says of itself.
 pub const USAGE: &str = "usage:
   workpiece make recipe.json -o part.wpc [--report r.json] [--render dir [--no-pictures]] [--times]
+                  [--fresh-layout | --over was.wpc]  (a drawing of the file that is there, or of was.wpc,
+                                                     keeps what was changed by hand; --fresh-layout: nothing of it)
                   [--picture file.png [--size 1200x900] [--samples 256] [--seconds 5]]
   workpiece report part.wpc [--report r.json] [--render dir]
   workpiece step part.wpc -o part.step  its solids as a STEP file (AP214)
@@ -292,6 +375,7 @@ pub const USAGE: &str = "usage:
   workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece materials [--in folder]
+  workpiece serve                      commands read from standard input, a line of JSON each, on one engine
   workpiece --version";
 
 /// The assembly instructions `args` of `world` as a film, written to
@@ -529,7 +613,7 @@ fn made(recipe: &Value, path: &str) -> anyhow::Result<(Part, Names)> {
     let steps = recipe["steps"].as_array().context("a recipe has steps")?;
     // (One engine for what sketches project from: what is built for one
     // is not built again for the next.)
-    let engine = workpiece_part::Engine::inline();
+    let engine = engine();
     let cancel = workpiece_part::Cancel::new();
     for (n, step) in steps.iter().enumerate() {
         let made = if let Some(sketch) = step.get("sketch") {
@@ -1139,13 +1223,25 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     Ok((sketch, (back(points), back(curves), constraints, on_sheet)))
 }
 
+/// The drawings of the file a recipe is made over, and what was merged
+/// of them before their dimensions are placed.
+#[derive(Default)]
+struct Layout {
+    before: BTreeMap<String, merge::Before>,
+    told: BTreeMap<String, merge::Told>,
+    /// Each drawing's sheet as the recipe says it.
+    scripts: BTreeMap<String, Value>,
+}
+
 /// Builds `part` step by step and says what came of it: on the
 /// terminal in short, in `report` in full, in `render` as pictures.
+#[allow(clippy::too_many_arguments)]
 fn said(
     path: &str,
     part: Part,
     names: &Names,
     all_notes: &BTreeMap<String, Value>,
+    layout: &Layout,
     args: &[String],
     say: &dyn Fn(&str),
     keep_settled: bool,
@@ -1167,7 +1263,7 @@ fn said(
     // for the steps after it. What takes a while (a whole part, what a
     // drawing's view or an instruction's picture sees) is kept on disk
     // beside the part, as the app keeps it, for the next build to read.
-    let engine = workpiece_part::Engine::inline();
+    let engine = engine();
     if let Some(folder) = disk_cache(path) {
         engine.keep_on_disk_after(folder, 0.5);
     }
@@ -1387,6 +1483,11 @@ fn said(
         let mut placement_problems: Vec<String> = Vec::new();
         // The dimensions whose place the recipe says: those stay there.
         let mut held: std::collections::BTreeSet<String> = Default::default();
+        // The sheet as the file had it, and what the script said of it
+        // then: its dimensions stay where they stand there.
+        let was = layout.before.get(&ids[n]);
+        let mut told = layout.told.get(&ids[n]).cloned().unwrap_or_default();
+        let mut specs = serde_json::Map::new();
         if let Some(asked) = all_notes.get(&ids[n]) {
             // Everything said of the model that stands nowhere yet, put
             // where it would stand by itself, each once: in the view
@@ -1466,7 +1567,24 @@ fn said(
                     None if own.and_then(|o| o.get("show_in")).is_some() => false,
                     None => hidden.contains(&said.as_str()) || hidden.contains(&by.as_str()),
                 };
-                if off {
+                // By hand, since the script said the sheet last: put on
+                // it (though the script keeps it off), or taken off it.
+                let mine = was.and_then(|w| w.mine.notes.iter().find(|n| n.note == said));
+                let base = was.and_then(|w| w.base.as_ref());
+                let put_on =
+                    mine.is_some() && base.is_some_and(|b| !merge::listed(b, "notes", &said));
+                let taken_off = was.is_some_and(|w| match &w.base {
+                    Some(b) => {
+                        (mine.is_none() && merge::listed(b, "notes", &said))
+                            || (w.mine.left_off.contains(&said)
+                                && !merge::listed(b, "left_off", &said))
+                    }
+                    None => w.mine.left_off.contains(&said),
+                });
+                if (off && !put_on) || (taken_off && !seen.contains(&said)) {
+                    if taken_off && !off {
+                        told.by_hand.push(format!("{said} (taken off the sheet)"));
+                    }
                     kept_off.insert(said.clone());
                     continue;
                 }
@@ -1486,26 +1604,44 @@ fn said(
                     .or_else(|| asked["dimension_at"].get(&said))
                     .or_else(|| asked["dimension_at"].get(&by))
                     .and_then(|at| Some([at.get(0)?.as_f64()?, at.get(1)?.as_f64()?]));
-                decimals.push(
-                    own.and_then(|o| o.get("decimals"))
-                        .or_else(|| asked["dimension_decimals"].get(&said))
-                        .or_else(|| asked["dimension_decimals"].get(&by))
-                        .and_then(Value::as_u64)
-                        .map(|d| d as u8),
-                );
+                let decimal = own
+                    .and_then(|o| o.get("decimals"))
+                    .or_else(|| asked["dimension_decimals"].get(&said))
+                    .or_else(|| asked["dimension_decimals"].get(&by))
+                    .and_then(Value::as_u64)
+                    .map(|d| d as u8);
                 // (Of a datum or a tolerance, where its leader ends.)
-                tos.push(
-                    asked["dimension_to"]
-                        .get(&said)
-                        .and_then(|to| Some([to.get(0)?.as_f64()?, to.get(1)?.as_f64()?])),
-                );
-                counts.push(
-                    own.and_then(|o| o.get("count"))
-                        .or_else(|| asked["dimension_count"].get(&said))
-                        .or_else(|| asked["dimension_count"].get(&by))
-                        .and_then(Value::as_u64)
-                        .map(|n| n as u32),
-                );
+                let to = asked["dimension_to"]
+                    .get(&said)
+                    .and_then(|to| Some([to.get(0)?.as_f64()?, to.get(1)?.as_f64()?]));
+                let count = own
+                    .and_then(|o| o.get("count"))
+                    .or_else(|| asked["dimension_count"].get(&said))
+                    .or_else(|| asked["dimension_count"].get(&by))
+                    .and_then(Value::as_u64)
+                    .map(|n| n as u32);
+                // As the file has it, where it stands there in a view
+                // the sheet still has, and the script asks nothing new
+                // of it: by hand or by itself, it stays.
+                let spec = json!([view, at, decimal, count, to]);
+                let asked_the_same = base.is_none_or(|b| match b["asked"].get(&said) {
+                    Some(then) => *then == spec,
+                    None => b["asked"].is_null() || put_on,
+                });
+                specs.insert(said.clone(), spec);
+                if let Some(mine) = mine.filter(|m| asked_the_same && sheet.view(&m.view).is_some())
+                {
+                    sheet.notes.push(mine.clone());
+                    held.insert(said);
+                    told.kept += 1;
+                    continue;
+                }
+                if was.is_some() {
+                    told.added.push(said.clone());
+                }
+                decimals.push(decimal);
+                tos.push(to);
+                counts.push(count);
                 wanted.push(workpiece_ops_drawing::lay::Wanted {
                     note: said,
                     view,
@@ -1581,6 +1717,40 @@ fn said(
                     break;
                 }
             }
+            // (What was asked for and found no view is not on the sheet.)
+            told.added
+                .retain(|name| sheet.notes.iter().any(|n| &n.note == name));
+            if let Some(was) = was {
+                told.removed = was
+                    .mine
+                    .notes
+                    .iter()
+                    .filter(|m| !sheet.notes.iter().any(|n| n.note == m.note))
+                    .map(|m| m.note.clone())
+                    .collect();
+            }
+            if let Some(script) = layout.scripts.get(&ids[n]) {
+                let on_sheet: Vec<String> = sheet.notes.iter().map(|n| n.note.clone()).collect();
+                // (What was taken off by hand is not what the script
+                // keeps off: it stays taken off as long as the file
+                // says so.)
+                let off: Vec<String> = kept_off
+                    .iter()
+                    .filter(|name| {
+                        !told
+                            .by_hand
+                            .iter()
+                            .any(|h| h.starts_with(&format!("{name} ")))
+                    })
+                    .cloned()
+                    .collect();
+                sheet.scripted = Some(merge::scripted(
+                    script,
+                    &on_sheet,
+                    &off,
+                    &Value::Object(specs),
+                ));
+            }
             if let Some(drawing) = part.program[n].downcast_mut::<workpiece_ops_drawing::Drawing>()
             {
                 drawing.args = sheet.clone();
@@ -1646,6 +1816,18 @@ fn said(
             "not_shown": laid.missing.clone(),
             "problems": laid.problems,
         });
+        if was.is_some() {
+            one["layout"] = told.json();
+            say!(
+                say,
+                "drawing {}: {} dimensions kept where they were, {} added, {} removed, {} things kept as changed by hand",
+                ids[n],
+                told.kept,
+                told.added.len(),
+                told.removed.len(),
+                told.by_hand.len()
+            );
+        }
         if let Some(dir) = &render {
             let (pdf, svg) = (
                 format!("{dir}/{}.pdf", ids[n]),
@@ -2162,7 +2344,7 @@ pub fn picture_of_part(
     let part = Part::from_text(&files::read_to_string(path)?)
         .with_context(|| format!("reading {path}"))?;
     let workspace = std::sync::Arc::new(workspace_of(path, part)?);
-    let built = workpiece_part::Engine::inline().build(
+    let built = engine().build(
         &workspace,
         path,
         None,

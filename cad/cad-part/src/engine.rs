@@ -199,6 +199,7 @@ impl Engine {
             keys: HashMap::new(),
             mine: None,
             own: HashMap::new(),
+            seen: 0,
         }
         .part(path, variant, keep)
     }
@@ -240,6 +241,10 @@ struct Run {
     /// its steps is by itself (its arguments, what it starts solving
     /// from, the part or file it names), whatever came before it.
     own: HashMap<usize, Key>,
+    /// Of that part: the key of what its steps make for a part that
+    /// places it — of all of them but those that only document it (a
+    /// drawing, instructions), which change nothing a placer sees.
+    seen: Key,
 }
 
 /// `of`, hashed as the engine hashes what worlds are made from.
@@ -295,9 +300,13 @@ impl Run {
             .resolve(variant)
             .map_err(|e| e.context(format!("building part {path:?}")))?;
         let keys = self.step_keys(path, &part, &parameters, &part.cache, &|_| true, above)?;
-        let key = keys
-            .last()
-            .map_or_else(|| hash(("empty", path, format!("{parameters:?}"))), |k| k.1);
+        // (By what it makes: a drawing of it edited leaves what places
+        // it as it was.)
+        let key = if keys.is_empty() {
+            hash(("empty", path, format!("{parameters:?}")))
+        } else {
+            self.seen
+        };
         // With where what it places is: a drag inside it changes only
         // that, and what places it shows it moved.
         let key = hash((key, settled(&part, &part.cache)));
@@ -322,6 +331,7 @@ impl Run {
         }
         above.push(path.to_owned());
         let mut key = hash(("part", format!("{parameters:?}"), &part.material));
+        let mut seen = key;
         let mut out = Vec::new();
         let mut own = HashMap::new();
         let mut failed = None;
@@ -381,10 +391,14 @@ impl Run {
                 None => op.files().first().map_or(0, |file| file_stamp(file)),
             };
             own.insert(i, hash((&text, &solved, needs)));
+            if !op.documents() {
+                seen = hash((seen, &text, &solved, needs));
+            }
             key = hash((key, text, solved, needs));
             out.push((i, key));
         }
         self.own = own;
+        self.seen = seen;
         above.pop();
         match failed {
             Some(e) => Err(e),
@@ -480,6 +494,7 @@ impl Run {
                 keys: self.keys.clone(),
                 mine: Some(key),
                 own: HashMap::new(),
+                seen: 0,
             };
             let inner = self.inner.clone();
             let task = move || {
@@ -555,6 +570,7 @@ impl Run {
         let mut above = self.stack.clone();
         let keys = self.step_keys(path, &part, &parameters, &part.cache, keep, &mut above)?;
         let own = std::mem::take(&mut self.own);
+        let seen = self.seen;
         // (A part of no steps is kept too: every instance of it shares
         // one world.)
         let last = keys
@@ -562,9 +578,12 @@ impl Run {
             .map_or_else(|| hash(("empty", path, format!("{parameters:?}"))), |k| k.1);
         // Another thread may be building just this: help until it has.
         // (It is marked running by the key of the whole part, as
-        // `key_of` has it: its last step's, with where what it places
-        // is.)
-        let whole = hash((last, settled(&part, &part.cache)));
+        // `key_of` has it: of the steps that make something, with
+        // where what it places is.)
+        let whole = hash((
+            if keys.is_empty() { last } else { seen },
+            settled(&part, &part.cache),
+        ));
         if let Some(pool) = self
             .inner
             .pool
@@ -893,6 +912,7 @@ impl Builder for Run {
             keys: self.keys.clone(),
             mine: None,
             own: HashMap::new(),
+            seen: 0,
         };
         Ok(run.part(path, variant, &|_| true)?.world)
     }
@@ -928,6 +948,7 @@ impl Builder for Run {
                 keys: self.keys.clone(),
                 mine: None,
                 own: HashMap::new(),
+                seen: 0,
             };
             Ok(run.steps(path, self.variant.as_deref(), &|i| i < n)?.world)
         };
@@ -964,6 +985,7 @@ impl Builder for Run {
             keys: self.keys.clone(),
             mine: None,
             own: HashMap::new(),
+            seen: 0,
         };
         for op in &part.program[first..=last] {
             op.apply(&mut run)
@@ -1621,6 +1643,43 @@ mod tests {
         assert!(!Arc::ptr_eq(&world(&first, "a1"), &world(&changed, "a1")));
         // Both instances of a part share one world.
         assert!(Arc::ptr_eq(&world(&changed, "a1"), &world(&changed, "b1")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_drawing_edited_builds_nothing_of_what_places_the_part() -> anyhow::Result<()> {
+        use workpiece_ops_drawing::{Drawing, Sheet};
+        let sheet = |name: &str| -> AnyOperation {
+            Drawing {
+                id: "drawing".into(),
+                args: Sheet {
+                    name: name.to_owned(),
+                    ..Default::default()
+                },
+            }
+            .into()
+        };
+        let engine = Engine::inline();
+        let mut ws = workspace(2);
+        ws.part_mut("block1")?.program.push(sheet("first"));
+        let first = build(&engine, &ws, "all")?;
+        let applied = engine.applied();
+        // The drawing edited: the part itself has a step to apply, and
+        // what places it none; its world there is the one kept.
+        ws.part_mut("block1")?.program.pop();
+        ws.part_mut("block1")?.program.push(sheet("second"));
+        let again = build(&engine, &ws, "all")?;
+        assert_eq!(engine.applied(), applied);
+        assert!(Arc::ptr_eq(&first.world, &again.world));
+        // And taken away, or one more added: the same.
+        ws.part_mut("block1")?.program.pop();
+        let without = build(&engine, &ws, "all")?;
+        assert_eq!(engine.applied(), applied);
+        assert!(Arc::ptr_eq(&first.world, &without.world));
+        // (A step that makes something is still seen.)
+        ws.part_mut("block1")?.program.extend(block("more", 2.0));
+        let more = build(&engine, &ws, "all")?;
+        assert!(!Arc::ptr_eq(&first.world, &more.world));
         Ok(())
     }
 

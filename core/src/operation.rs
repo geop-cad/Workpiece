@@ -628,6 +628,14 @@ pub trait Operation: crate::Arguments {
     fn settles(&self) -> bool {
         false
     }
+
+    /// Whether it only documents the part — a drawing of it, its
+    /// assembly instructions — and makes nothing of it: what places the
+    /// part is the same whatever such a step says, and is not built
+    /// again when it changes.
+    fn documents(&self) -> bool {
+        false
+    }
 }
 
 /// The dialog and handles that edit `op`'s arguments against `world`,
