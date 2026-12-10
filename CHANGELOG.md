@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- A hole that cannot be drilled is refused, and said why: one whose wall breaks out of the side of the part (part of it cut into the air), one whose mouth hangs over the edge of the face it starts on, and one with part of the body standing over its mouth, in the tool's way. `milled` (Made: Drilled | Milled) says a pocket or spot face may open to the side.
 - The selection filter, at the top left of the view: `Select: All` or one kind alone — bodies, faces, edges, vertices, sketches, planes, axes, points, frames. A field that picks is narrowed too, where it takes that kind.
 - A body, a sketch or a datum clicked in the contents is taken by the reference field that is picking, as one clicked in the scene is (else its step is selected, as before).
 - While a reference field picks, what it holds already shows selected in the scene.

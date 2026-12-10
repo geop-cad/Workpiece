@@ -327,9 +327,9 @@ fn dialogs_are_made_from_the_arguments() {
     let names: Vec<String> = parts(&args).into_iter().map(|p| p.0).collect();
     assert_eq!(names, ["Where", "What", "How deep"]);
     // Where: the face, the placement, x beside y, the body. What: the
-    // kind, size, diameter, fit, deburring. How deep: the extent, the
-    // depth beside its flip, the point.
-    assert_eq!(counts(&args), [4, 5, 3]);
+    // kind, size, diameter, fit, drilled or milled, deburring. How
+    // deep: the extent, the depth beside its flip, the point.
+    assert_eq!(counts(&args), [4, 6, 3]);
     let fields = args.fields(&context);
     let Widget::Group(deep) = &fields[2] else {
         panic!("expected how deep");
@@ -346,20 +346,20 @@ fn dialogs_are_made_from_the_arguments() {
     // A counterbore has a head, of a diameter, how its floor ends and
     // its depth; and no fit.
     args.kind = HoleKind::Counterbore;
-    assert_eq!(counts(&args), [4, 7, 3]);
+    assert_eq!(counts(&args), [4, 8, 3]);
     // Through all, there is no depth and no point (the flip stands
     // beside the extent).
     args.kind = HoleKind::Simple;
     args.extent = Extent::ThroughAll;
-    assert_eq!(counts(&args), [4, 5, 1]);
+    assert_eq!(counts(&args), [4, 6, 1]);
     // For a screw size, the sizes are the standard's: in their place,
     // how close the hole is.
     args.size = Some("M6".into());
-    assert_eq!(counts(&args), [4, 4, 1]);
+    assert_eq!(counts(&args), [4, 5, 1]);
     args.size = None;
     // A chamfer has a width and an angle, in a row.
     args.deburr = workpiece_ops_features::Deburr::Both;
-    assert_eq!(counts(&args), [4, 6, 1]);
+    assert_eq!(counts(&args), [4, 7, 1]);
     args.deburr = workpiece_ops_features::Deburr::None;
     // What the arguments refer to is what their reference fields hold.
     args.face = Some(Source::Topology("b/top".into()).into());
@@ -637,5 +637,45 @@ fn holes_end_up_to_a_face_or_a_datum_plane() -> anyhow::Result<()> {
         a.offset = Measure::new(-0.5);
     })?;
     close(to_face, blind, 1e-9);
+    Ok(())
+}
+
+#[test]
+fn a_hole_that_breaks_out_of_the_side_is_refused_unless_it_is_milled() -> anyhow::Result<()> {
+    use workpiece_ops_features::{Hole, HoleArgs, HolePlace};
+    // The box 4 × 4 × 2 about the origin; a blind hole ⌀1 in its top,
+    // its middle 0.3 in from the right side: 0.2 of it past the edge.
+    let near_the_edge = |milled: bool, off: f64| Hole {
+        id: "hole".into(),
+        args: HoleArgs {
+            diameter: Measure::new(1.0),
+            depth: Measure::new(1.0),
+            face: Some(Source::Topology(block_face("base", "top")).into()),
+            place: HolePlace::Offsets,
+            first: Some(Source::Topology(block_face("base", "right")).into()),
+            first_offset: Measure::new(off),
+            second: Some(Source::Topology(block_face("base", "back")).into()),
+            second_offset: Measure::new(1.5),
+            milled,
+            ..Default::default()
+        },
+    };
+    let mut b = Standalone::new();
+    base(&mut b)?;
+    let refused = near_the_edge(false, 0.3).apply(&mut b).unwrap_err();
+    assert!(
+        format!("{refused:#}").contains("breaks out of the side"),
+        "{refused:#}"
+    );
+    // Wholly on the face, it is drilled.
+    let mut b = Standalone::new();
+    base(&mut b)?;
+    near_the_edge(false, 0.6).apply(&mut b)?;
+    check(&b);
+    // Said to be milled (a pocket open to the side), it is made.
+    let mut b = Standalone::new();
+    base(&mut b)?;
+    near_the_edge(true, 0.3).apply(&mut b)?;
+    check(&b);
     Ok(())
 }

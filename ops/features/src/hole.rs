@@ -418,6 +418,16 @@ pub struct HoleArgs {
         group = "What"
     )]
     pub head_offset: Measure,
+    /// Whether it is milled, not drilled: a pocket or a spot face that
+    /// may open to the side of the part (a counterbore by an edge). One
+    /// that is drilled is refused where its wall would break out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[arg(
+        label = "Made",
+        options = "Drilled|Milled (may open to the side)",
+        group = "What"
+    )]
+    pub milled: bool,
     /// Which of its ends are chamfered, to take the burr off.
     #[arg(choice, label = "Deburr", group = "What")]
     pub deburr: Deburr,
@@ -528,6 +538,7 @@ impl Default for HoleArgs {
             head_depth: Measure::new(6.4),
             head_up_to: None,
             head_offset: Measure::new(0.0),
+            milled: false,
             deburr: Deburr::None,
             chamfer: Measure::new(0.5),
             chamfer_angle: Measure::new(90.0),
@@ -1152,6 +1163,89 @@ fn within(
     })
 }
 
+/// How many of [`AROUND`] lines along a bore's wall (of `radius`, from
+/// `place` along `direction`, as far as `depth`) never run in material:
+/// where the bore breaks out of the side of what it is drilled into —
+/// part of it cut into the air, which no drill makes (it walks off, and
+/// what is left is no hole). A bore into a round wall from beside it is
+/// in material all round further in, and counts as whole.
+fn open_side(
+    solids: &[workpiece_boolean::Holder<'_>],
+    place: Point3,
+    direction: Point3,
+    radius: f64,
+    depth: f64,
+) -> usize {
+    const DEEP: usize = 24;
+    let u = direction.any_orthonormal_vector();
+    let v = direction.cross(u);
+    (0..AROUND)
+        .filter(|k| {
+            let a = std::f64::consts::TAU * *k as f64 / AROUND as f64;
+            // (A hair inside the wall: one that only touches an edge is whole.)
+            let start = place + (u * libm::cos(a) + v * libm::sin(a)) * (radius * 0.98);
+            !(0..DEEP).any(|d| {
+                let t = depth * (d as f64 + 0.5) / DEEP as f64;
+                solids
+                    .iter()
+                    .any(|s| s.holds(start + direction * t) == Some(true))
+            })
+        })
+        .count()
+}
+
+/// What is wrong with where a bore (of `radius`, from `place` along
+/// `direction`, `depth` deep) starts, if anything: something of the
+/// part stands over part of its mouth, in the tool's way (a pocket
+/// reaching under a wall beside the face it is on); or part of its
+/// mouth is over nothing where the rest meets the face (it hangs over
+/// the face's edge: a drill is pushed off there). A bore into a round
+/// wall meets it all round within its own radius, and is whole.
+fn mouth_fault(
+    solids: &[workpiece_boolean::Holder<'_>],
+    place: Point3,
+    direction: Point3,
+    radius: f64,
+    depth: f64,
+) -> Option<&'static str> {
+    const STEPS: usize = 48;
+    let u = direction.any_orthonormal_vector();
+    let v = direction.cross(u);
+    let inside = |p: Point3| solids.iter().any(|s| s.holds(p) == Some(true));
+    let starts: Vec<Point3> = (0..AROUND)
+        .map(|k| {
+            let a = std::f64::consts::TAU * k as f64 / AROUND as f64;
+            place + (u * libm::cos(a) + v * libm::sin(a)) * (radius * 0.98)
+        })
+        .collect();
+    // In the tool's way: behind the mouth, as far back as the bore is
+    // wide (not where the bore starts inside the body, its middle too).
+    let back = |p: Point3| (1..=8).any(|k| inside(p - direction * (radius * 2.0 * k as f64 / 8.0)));
+    if !back(place) && starts.iter().any(|p| back(*p)) {
+        return Some("the part stands over part of its mouth, in the tool's way");
+    }
+    // Where each line round the wall first meets material.
+    let step = depth / STEPS as f64;
+    let first: Vec<Option<f64>> = starts
+        .iter()
+        .map(|p| {
+            (0..STEPS)
+                .map(|k| (k as f64 + 0.5) * step)
+                .find(|t| inside(*p + direction * *t))
+        })
+        .collect();
+    let met: Vec<f64> = first.iter().flatten().copied().collect();
+    let (lo, hi) = (
+        met.iter().copied().fold(f64::INFINITY, f64::min),
+        met.iter().copied().fold(0.0, f64::max),
+    );
+    (hi - lo > radius + step)
+        .then_some("part of its mouth hangs over the edge of the face it starts on, over nothing")
+}
+
+/// How many lines round a bore's wall [`open_side`] looks along.
+const AROUND: usize = 12;
+
 /// `solids` made ready to be asked of many points (what is searched of
 /// each worked out once: asked point by point, every bore of a part
 /// with many faces took seconds).
@@ -1425,6 +1519,11 @@ impl Operation for HoleArgs {
                 _ => direction,
             }
         };
+        // (What is drilled, as it is before this step: what each hole's
+        // wall has to be in, all round.)
+        let before: Vec<Solid> = drilled.iter().map(|d| d.2.clone()).collect();
+        let before: Vec<&Solid> = before.iter().collect();
+        let before = held(&before);
         let mut threads = Vec::new();
         // How deep the first hole is, and its head: for the callout.
         let mut shown = None;
@@ -1500,6 +1599,44 @@ impl Operation for HoleArgs {
                 _ => sized.head_depth,
             };
             shown.get_or_insert((depth, head_depth));
+            // A bore that breaks out of the side of the part cannot be
+            // drilled: refused, and said where.
+            let mut rims = vec![(bore / 2.0, depth, "the hole")];
+            if args.kind == HoleKind::Counterbore {
+                rims.push((sized.head / 2.0, head_depth, "the counterbore"));
+            }
+            for (radius, deep, what) in rims {
+                let open = if args.milled {
+                    0
+                } else {
+                    open_side(&before, *place, direction, radius, deep)
+                };
+                ensure!(
+                    open == 0,
+                    "{what} at ({:.2}, {:.2}, {:.2}) breaks out of the side of the part: about {} of \
+                     its wall would be cut into the air, which cannot be drilled. Move it onto the \
+                     face, make it smaller, or say it is milled (a pocket open to the side)",
+                    place.x,
+                    place.y,
+                    place.z,
+                    match open * 100 / AROUND {
+                        0..=12 => "a tenth".to_owned(),
+                        share => format!("{share} %"),
+                    }
+                );
+                // (A milled pocket may hang over an edge; nothing may stand in its tool's way.)
+                let fault = mouth_fault(&before, *place, direction, radius, deep)
+                    .filter(|f| !args.milled || f.contains("tool's way"));
+                if let Some(fault) = fault {
+                    anyhow::bail!(
+                        "{what} at ({:.2}, {:.2}, {:.2}) cannot be drilled: {fault}. Move it wholly \
+                         onto the face or make it smaller",
+                        place.x,
+                        place.y,
+                        place.z
+                    );
+                }
+            }
             let shape = HoleShape {
                 kind: args.kind,
                 radius: bore / 2.0,
