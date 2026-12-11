@@ -1304,6 +1304,7 @@ fn contour(solid: &Solid, twist: &Twist, size: f64) -> anyhow::Result<Contour> {
     // cubic between two of them is as close to it as a fitted curve is.)
     let step = (hi - lo).length() / STEPS;
     let mut used = vec![false; ends.len()];
+    #[allow(clippy::needless_range_loop)]
     for f in 0..faces {
         let mine: Vec<usize> = (0..ends.len()).filter(|&k| ends[k].face == f).collect();
         if mine.is_empty() || !flat(&solid.faces[f].surface, size * 1e-9) {

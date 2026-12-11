@@ -236,6 +236,14 @@ fn inside(polygons: &[Vec<Point2>], p: Point2) -> bool {
 /// The loops of `face` as polygons in (u, v), from their sampled pcurves.
 /// Coedges without a pcurve leave their loop out.
 fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
+    loop_polygons_by(topo, face, false)
+}
+
+/// As [`loop_polygons`]; `round`: with the points a run that is
+/// straight in the face's parameters needs where the surface carries it
+/// round (an arc about the centre of a flat face whose parameters run
+/// round it: a line in them, and a chord if only its ends are kept).
+fn loop_polygons_by(topo: &Topo, face: FaceId, round: bool) -> Vec<Vec<Point2>> {
     let Some(face) = topo.face(face) else {
         return Vec::new();
     };
@@ -257,6 +265,16 @@ fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
                     }
                 );
                 let mut points = pcurve.polyline(t0, t1);
+                if round {
+                    let steps = FINEST * 4;
+                    points = points
+                        .windows(2)
+                        .flat_map(|w| {
+                            (0..steps).map(move |k| w[0].lerp(w[1], k as f64 / steps as f64))
+                        })
+                        .chain(points.last().copied())
+                        .collect();
+                }
                 if let Some(surface) = surface {
                     points = thinned(points, surface);
                 }
@@ -268,7 +286,11 @@ fn loop_polygons(topo: &Topo, face: FaceId) -> Vec<Vec<Point2>> {
                 polygon.extend(points);
             }
             polygon.dedup_by(|b, a| a.distance_squared(*b) == 0.0);
-            let polygon = straightened(polygon);
+            let polygon = if round {
+                polygon
+            } else {
+                straightened(polygon)
+            };
             (polygon.len() >= 3).then_some(polygon)
         })
         .collect()
@@ -770,6 +792,15 @@ fn sample(topo: &Topo, id: FaceId, coarse: usize) -> Option<FaceMesh> {
     // its parameters run (a ring's round its centre). (On the grid, a
     // flat ring with holes in it came to half a million triangles.)
     if let Some(mesh) = flat_face(surface, &normals_of, &rings) {
+        // (One whose parameters are not straight across it — a turned
+        // part's end, round its axis — has arcs that are lines in them:
+        // its outline with the points those need.)
+        if surface.degrees() != (1, 1) {
+            let round = loop_polygons_by(topo, id, true);
+            if let Some(mesh) = flat_face(surface, &normals_of, &round) {
+                return Some(mesh);
+            }
+        }
         return Some(mesh);
     }
     // (Triangles as near even as they can be, in the surface's own

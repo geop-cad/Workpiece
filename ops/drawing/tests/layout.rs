@@ -1403,8 +1403,8 @@ fn an_angle_s_arm_along_nothing_drawn_is_a_short_line_by_its_arc_that_can_be_dra
     let apex = linear.from[0];
     let radius = apex.distance(linear.line[0]);
     assert!((radius - 60.0).abs() < 1e-6, "{radius}");
-    for k in 0..2 {
-        let stub = linear.stub[k].expect("a short arm");
+    for stub in linear.stub {
+        let stub = stub.expect("a short arm");
         assert!((stub - (radius - 7.0)).abs() < 1e-6, "{stub}");
     }
     let reaches_apex = |laid: &workpiece_ops_drawing::lay::Laid| {

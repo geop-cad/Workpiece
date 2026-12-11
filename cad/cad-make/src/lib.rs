@@ -2114,8 +2114,7 @@ fn said(
                 &workspace.library,
                 &file,
                 size,
-                samples,
-                seconds,
+                (samples, seconds),
                 from,
                 framed,
             )?;
@@ -2393,8 +2392,7 @@ fn traced(
     library: &workpiece_part::Library,
     file: &str,
     size: [usize; 2],
-    samples: usize,
-    seconds: f64,
+    (samples, seconds): (usize, f64),
     from: Option<(glam::Vec3, glam::Vec3)>,
     framed: Option<(glam::Vec3, glam::Vec3)>,
 ) -> anyhow::Result<usize> {

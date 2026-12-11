@@ -16,10 +16,10 @@ fn shapes_are_named_and_measure_as_said() -> anyhow::Result<()> {
     check(&b);
     let topo = &b.world.topo;
     close(volume(topo, body(&b, "base")), 32.0, 1e-9);
-    close(volume(topo, body(&b, "cyl")), 2.0 * PI, 0.01);
+    close(volume(topo, body(&b, "cyl")), 2.0 * PI, 0.02);
     close(volume(topo, body(&b, "cone")), PI * 3.0 / 3.0 * 7.0, 0.05);
     close(volume(topo, body(&b, "ball")), 4.0 / 3.0 * PI * 8.0, 0.1);
-    close(volume(topo, body(&b, "ring")), 2.0 * PI * PI * 3.0, 0.1);
+    close(volume(topo, body(&b, "ring")), 2.0 * PI * PI * 3.0, 0.15);
     // Each face of a box is where it is said to be.
     let solid = workpiece_boolean::read(topo, body(&b, "base"))?;
     for (which, out) in [

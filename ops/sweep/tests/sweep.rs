@@ -41,7 +41,9 @@ fn sketches_extrude_into_plates_with_holes() -> anyhow::Result<()> {
     pin.args.distance = Measure::new(4.0);
     pin.apply(&mut b)?;
     check(&b);
-    close(volume(&b.world.topo, body(&b, "pin")), PI, 0.01);
+    // (As round as so small a rim is sampled: a facet two thousandths
+    // off it at most.)
+    close(volume(&b.world.topo, body(&b, "pin")), PI, 0.02);
     // A surface of it: the wall alone, or with its ends.
     for (id, caps, faces) in [("tube", false, 1), ("can", true, 3)] {
         let mut surface = ExtrudeArgs::of(id, Some("s".into()), true);
