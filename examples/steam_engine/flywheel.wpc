@@ -1305,11 +1305,33 @@
           },
           "slotted": false,
           "target": null,
-          "thread_depth": 6.0,
+          "thread_depth": 6.5,
           "thread_end": "Depth",
           "up_to": null
         },
         "id": "grub"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              4.0,
+              0.0,
+              17.0
+            ]
+          },
+          "references": []
+        },
+        "id": "grub_seat"
       }
     },
     {
@@ -1652,6 +1674,9 @@
           "general_tolerance": "ISO 2768-mK",
           "left_off": [
             "grub_plane/distance",
+            "grub_seat/angle",
+            "grub_seat/x",
+            "grub_seat/z",
             "wheel_chamfer0_5/distance"
           ],
           "name": "drawing",
@@ -1929,6 +1954,9 @@
             },
             "left_off": [
               "grub_plane/distance",
+              "grub_seat/angle",
+              "grub_seat/x",
+              "grub_seat/z",
               "wheel_chamfer0_5/distance"
             ],
             "notes": [

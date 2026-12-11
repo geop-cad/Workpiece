@@ -17,6 +17,7 @@ import crank_parts as cp
 import frame_parts as fp
 import cyl_parts as cy
 import motion_parts as mp
+import bought_parts as bp
 
 THETA = 60.0          # the crank angle the assembly is shown at (dims.py: 0 = crank pin at +x)
 ALONG_ROD = (90.0, 0.0, 0.0)      # the connecting rod: its local y up (world z), its z along world -y
@@ -38,7 +39,7 @@ def seat_on(a, id, kind, size, length, inst, frame_name, offset=(0, 0, 0), appro
 
 def build_asm(theta=THETA, instructions=True):
     STANDARD_PARTS.clear()
-    P = {name: f() for name, f in {**cp.PARTS, **fp.PARTS, **cy.PARTS, **mp.PARTS}.items()}
+    P = {name: f() for name, f in {**cp.PARTS, **fp.PARTS, **cy.PARTS, **mp.PARTS, **bp.PARTS}.items()}
     a = Part(title="MILL ENGINE 16 x 24")
     xm = d.X_CYL_MID
     bed = lambda x, y: (x - d.BED_X0, y - d.BED_Y0, 0.0)      # a hole's seat on the bedplate's cb_seat frame
@@ -74,6 +75,7 @@ def build_asm(theta=THETA, instructions=True):
                mates=[joint("crankshaft", "sheave", "bore_frame")])
     pedestal(2, d.Y_BUSH2)
     a.add_part(P["flywheel"], id="flywheel", approach=(0, 0, 1), mates=[joint("crankshaft", "fly", "hub")])
+    a.add_part(P["set_screw_m4x6"], id="flywheel_screw", approach=(0, 0, 1), mates=[joint("flywheel", "grub_seat", "seat")])
 
     # 3. The crosshead put in at the guide's head end (before the front cover); the connecting rod
     # lowered in from above, its small end through the guide's slot into the crosshead, its big-end
@@ -149,6 +151,7 @@ def build_asm(theta=THETA, instructions=True):
                mates=[joint("eccentric_strap", "rod_end", "strap_end"), joint("valve_rod_fork", "pin", "eye_frame", "Revolute")])
     a.approach("eccentric_rod", (60, 0, 6.5), (0, 0, 6.5))
     seat_on(a, "fork_pin", "DowelPin", "3", 8, "valve_rod_fork", "pin_seat")
+    a.add_part(P["set_screw_m3x3"], id="sheave_screw", approach=(0, 0, 1), mates=[joint("eccentric_sheave", "grub_seat", "seat")])
 
     a.op("Drive", "crank", joint="crankshaft", at=-theta)        # (the joint turns about +y: x towards -z)
     return a
@@ -160,9 +163,10 @@ NOTES = {
              "tapped hole freely at both ends of the guide; then tighten all screws.",
     "bush1": "Press the bush in (Ø12 r6 in H7), then ream Ø8 H7 and drill the Ø1.5 oil hole through the pedestal's.",
     "crank_web": "Press the web onto the Ø10 s6 end of the shaft, up to its shoulder, square on a surface plate.",
-    "eccentric_sheave": "Slide the sheave on; its angle is set later (grub screw only snug).",
+    "eccentric_sheave": "Slide the sheave on; its angle is set later (its set screw goes in last).",
     "pedestal2": "Slide the second pedestal (bush pressed and reamed) over the shaft's end; end float 0.1-0.2 by the flywheel.",
-    "flywheel": "Grub screw M4 (ISO 4026) on a flat filed on the shaft; retaining compound.",
+    "flywheel": "Flywheel on the shaft's end with retaining compound.",
+    "flywheel_screw": "Set screw M4 x 6 (ISO 4029, cup point): spot the shaft through its hole, file a small flat, tighten.",
     "crosshead": "Drop the crosshead into the room between cylinder and guide and slide it into the guide.",
     "conrod": "Lower the rod in from above: the small end through the guide's slot into the crosshead's.",
     "crank_pin": "Press the crank pin (Ø5 s6) through the big end into the web.",
@@ -175,8 +179,22 @@ NOTES = {
     "valve_rod": "Valve rod through the gland neck, the nuts and the valve. Set the valve for equal lead (0.15) at both dead centres "
                  "by turning the rod in the fork, then lock.",
     "eccentric_rod": "Eye into the fork 6.5 short of its place, then screw the rod home into the strap to its shoulder.",
-    "fork_pin": "Set the sheave: eccentric 113.6° ahead of the crank (running over), tighten its grub screw.",
+    "fork_pin": "Press the Ø3 dowel through the fork and the eye.",
+    "sheave_screw": "Set the sheave: eccentric 113.6° ahead of the crank (running over), then tighten its set screw "
+                    "M3 x 3 (ISO 4029, cup point) onto the shaft.",
 }
+
+
+def free_crank(path):
+    """The file with its crank free to turn: the Drive that held it at 60 degrees while the engine was put
+    together, checked and drawn is taken out of the saved part, whose parts stay where they stand. In the
+    app the flywheel can then be dragged round and the rod, crosshead and valve follow."""
+    import json
+    with open(path) as f:
+        part = json.load(f)
+    part["program"] = [s for s in part["program"] if "Drive" not in s]
+    with open(path, "w") as f:
+        json.dump(part, f, indent=2, ensure_ascii=False)
 
 
 def main(final=False):
@@ -213,6 +231,7 @@ def main(final=False):
     b = bom.write(rep, STANDARD_PARTS, at("bom.json"))
     print("bom:", len(b["made"]), "made parts,", sum(x["quantity"] for x in b["made"]), "pieces;",
           sum(x["quantity"] for x in b["bought"]), "bought; mass", b["mass_total_g"], "g")
+    free_crank(out)
     return a, problems
 
 

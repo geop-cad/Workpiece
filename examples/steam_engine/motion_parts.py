@@ -154,11 +154,15 @@ def eccentric_sheave():
     p.on_sheet("hub_plane", on_drawing=False)
     holes(p, "bore", "Z", hub0 + d.SHEAVE_HUB_L, [(0, 0)], d.SHAFT_D, None, show_in="end", through="all", tol="H7")
     shop.radial(p, "grub", -7.0, hub0 + d.SHEAVE_HUB_L / 2, 2.5, 3.5, 1, kind="Tapped", size="M3", thread_depth=3.0)
+    # The set screw's seat: the bottom of its hole, on the shaft, z out along it.
+    frame(p, "grub_seat", (-d.SHAFT_D / 2, 0, hub0 + d.SHEAVE_HUB_L / 2), x=(0, 1, 0), z=(-1, 0, 0))
     # The frame on the shaft: its x is where the crank points when the eccentric (+x here) leads the
     # crank by 90 + advance in the engine's turning (it runs over: see valve.py).
     lead = math.radians(90.0 + d.ADVANCE)
     frame(p, "bore_frame", (0, 0, 0), x=(math.cos(lead), -math.sin(lead), 0))
-    frame(p, "disc_mid", (e, 0, f + w / 2))
+    # (Its x along the world's +x at crank angle 0, where the strap is snapped to it: the strap's rod
+    # then starts out pointing at the valve, on the right branch of the valve gear's loop.)
+    frame(p, "disc_mid", (e, 0, f + w / 2), x=(math.cos(lead), -math.sin(lead), 0))
     p.op("Section", id="A", along="Plane", plane=axis("Y"), offset=0.0)
     p.on_sheet("grub/callout", show_in="side")
     milled_sheet(p, [view("end", "Top", (305, 165)), section_view("secA", "A", (130, 215), of="end"),

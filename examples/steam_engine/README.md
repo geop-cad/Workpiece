@@ -3,7 +3,7 @@
 A single-cylinder, double-acting horizontal mill engine with a slide valve worked by an eccentric,
 sized for a hobby machinist with a small lathe and a mill (no castings needed: every part comes from
 bar, flat or plate). It runs on compressed air at 2–3 bar or on low-pressure steam. 31 made parts
-(36 pieces), 30 standard parts, 1.75 kg, 230 × 90 × 95 mm over all.
+(36 pieces), 30 standard parts and 2 set screws, 1.75 kg, 230 × 90 × 95 mm over all.
 
 ![render](render.png)
 
@@ -82,6 +82,17 @@ unequal laps. The assembly is checked against this: at 60° crank angle the solv
 x = −53.09 (analytic −53.09), the eccentric's centre at −53.6° (= 60 − 113.6), the valve 2.12 off
 mid travel (valve.py 2.06; the 0.06 is the equal-lead setting done with the valve rod's thread).
 
+## Set screws
+
+The flywheel and the eccentric sheave are each held on the Ø8 shaft by a hexagon socket set screw
+with cup point (ISO 4029; `bought_parts.py` models them from the catalogue: thread, socket, cup).
+Each is fastened to its part at the bottom of its tapped radial hole, its cup point on the shaft
+(4 off the axis): the M4 × 6 in the flywheel's hub, 17 from its inner face (outboard of the rim, so
+the key can reach it), its socket end flush with the hub's Ø20; the M3 × 3 in the sheave's hub, flush
+with its Ø14. They turn with the flywheel and the sheave. The flywheel's screw sits on a small flat
+filed on the shaft at assembly (not modelled); the sheave's bites on the round, as the eccentric's
+angle is set on the engine.
+
 ## Fits (ISO 286) and why
 
 | joint | fit | clearance (+) / interference (−), mm |
@@ -131,7 +142,8 @@ through nothing):
 1. Bedplate; cylinder support and cylinder (two M4 × 35 from below); guide (four M3); pedestal 1 with
    its bush (pressed, reamed).
 2. Crankshaft through bush 1 from the crank side, the web pressed on; sheave on from the other end;
-   pedestal 2 slid over the shaft end and screwed down; flywheel.
+   pedestal 2 slid over the shaft end and screwed down; flywheel, its set screw M4 × 6 (ISO 4029 cup
+   point) tightened on a small flat filed on the shaft through the hole.
 3. Crosshead dropped into the room between cylinder and guide, slid into the guide; connecting rod
    lowered in from above (small end through the guide's slot into the crosshead), big-end bush
    pressed in; crank pin pressed through the big end into the web (its head keeps the rod on);
@@ -144,16 +156,17 @@ through nothing):
    gland nut; inlet and exhaust unions (PTFE tape).
 6. Fork and lock nut on the valve rod; strap on the sheave, cap, 2 × M2.5; eccentric rod's eye into
    the fork 6.5 short of its place, then screwed home into the strap's boss; fork dowel. Set the
-   eccentric 113.6° ahead of the crank (running over), lock its grub screw; set equal lead (0.15) by
+   eccentric 113.6° ahead of the crank (running over), then put in and tighten its set screw M3 × 3
+   (ISO 4029 cup point) onto the shaft; set equal lead (0.15) by
    turning the valve rod in its fork.
 
 The mechanism: the crankshaft turns in bush 1 (revolute), web, pin, sheave and flywheel are fastened
 to it; the connecting rod is revolute on the crosshead pin and on the crank pin; the crosshead slides
 in the guide; the strap is revolute on the sheave, the eccentric rod fastened to it and revolute in
 the fork; the valve slides on the port face with the valve rod fastened to it. A `Drive` on the
-crankshaft's joint turns it all; the file is saved at 60° crank angle. (Solving at other angles from
-scratch can land a loop on its other branch — see NOTES; dragging in the app from 60° follows the
-mechanism.)
+crankshaft's joint holds it at 60° while it is put together, checked and drawn (the sheet shows 60°);
+the saved `steam_engine.wpc` has that Drive taken out, so the flywheel can be dragged round in the app
+and rod, crosshead and valve follow.
 
 ## What was checked
 
@@ -169,8 +182,7 @@ mechanism.)
 
 ## Not done / known limits
 
-- Grub screws (ISO 4026) and packing are in the BOM but not modelled (no set screw in the standard
-  part library).
+- Packing yarn and tube are in the BOM only (consumables).
 - Port area: one Ø2.5 passage per port (4.9 mm²) limits speed on steam; for more, drill two Ø2 side
   by side.
 - No drain cocks, no lubricator.

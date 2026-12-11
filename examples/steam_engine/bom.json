@@ -297,16 +297,20 @@
       "quantity": 2
     },
     {
-      "standard": "ISO 4026",
-      "designation": "hexagon socket set screw, cup point M4 x 5",
-      "quantity": 1,
-      "where": "flywheel hub"
+      "standard": "ISO 4029",
+      "designation": "hexagon socket set screw, cup point M4 x 6",
+      "where": "flywheel hub, on the shaft",
+      "file": "set_screw_m4x6.wpc",
+      "modelled": true,
+      "quantity": 1
     },
     {
-      "standard": "ISO 4026",
+      "standard": "ISO 4029",
       "designation": "hexagon socket set screw, cup point M3 x 3",
-      "quantity": 1,
-      "where": "eccentric sheave hub"
+      "where": "eccentric sheave hub, on the shaft",
+      "file": "set_screw_m3x3.wpc",
+      "modelled": true,
+      "quantity": 1
     },
     {
       "standard": "-",
@@ -322,5 +326,5 @@
     }
   ],
   "cables": [],
-  "mass_total_g": 1745.1
+  "mass_total_g": 1745.8
 }

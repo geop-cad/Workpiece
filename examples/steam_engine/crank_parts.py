@@ -124,7 +124,9 @@ def flywheel():
             (20, 10), (20, 4)]
     shop.revolve(p, "wheel", prof, 0, tol={("d", d.SHAFT_D): "H7"}, big=True)
     shop.bolt_circle(p, "lighten", 6, 24, 14, 6, through=True, phase=30)
-    shop.radial(p, "grub", 10, 17, 3.3, 6.5, 1, kind="Tapped", size="M4", thread_depth=6.0)
+    shop.radial(p, "grub", 10, 17, 3.3, 6.5, 1, kind="Tapped", size="M4", thread_depth=6.5)   # threaded into the bore
+    # The set screw's seat: the bottom of its hole, on the shaft (Ø8: 4 off the axis), z out along it.
+    frame(p, "grub_seat", (d.SHAFT_D / 2, 0, 17), x=(0, 1, 0), z=(1, 0, 0))
     frame(p, "hub", (0, 0, 0))
     turned_sheet(p, (1, 1), (150, 160), (310, 160),
                  notes=stock_note("A3", "CAST IRON DISC Ø95 x 22, TURNED", "BALANCE STATICALLY"))

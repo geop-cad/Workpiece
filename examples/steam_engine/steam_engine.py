@@ -16,9 +16,10 @@ import crank_parts
 import frame_parts
 import cyl_parts
 import motion_parts
+import bought_parts
 
 PARTS = {}
-for module in (crank_parts, frame_parts, cyl_parts, motion_parts):
+for module in (crank_parts, frame_parts, cyl_parts, motion_parts, bought_parts):
     PARTS.update(module.PARTS)
 
 
