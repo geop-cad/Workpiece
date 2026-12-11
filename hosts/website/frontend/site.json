@@ -2,7 +2,7 @@
   "site_url": "https://workpiece.dev/",
   "repository": "https://github.com/geop-cad/Workpiece",
   "branch": "main",
-  "released": false,
+  "released": true,
   "downloads": [
     {"label": "Linux", "detail": "x86_64, .tar.gz", "file": "workpiece-{version}-linux-x86_64.tar.gz"},
     {"label": "macOS", "detail": "Apple silicon, .dmg", "file": "Workpiece-{version}-macos-arm64.dmg"},

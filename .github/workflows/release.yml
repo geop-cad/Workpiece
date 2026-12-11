@@ -1,8 +1,16 @@
 name: Release
 
-# On a tag v*: builds the programs and the Python wheels (wheels.yml), packs an archive for each
-# platform, and attaches all of it to a DRAFT GitHub release. The release stays a draft until
-# someone publishes it by hand; nothing goes to PyPI from here (publish-pypi.yml, by hand).
+# A release is made by raising the version: on a push to main whose Cargo.toml version
+# ([workspace.package] version) has no tag v<version> yet, this builds the programs and the Python
+# wheels (wheels.yml), packs an archive for each platform, publishes a GitHub release v<version>
+# with all of it (which makes the tag, at the pushed commit), and uploads the wheels and the sdist
+# to PyPI. A push that leaves the version as it is releases nothing. (A tag v* pushed by hand, or
+# a manual run on a tag, does the same for that tag.)
+#
+# PyPI: by trusted publishing, no token is stored. Once, on PyPI: project workpiece > Publishing
+# > add a GitHub publisher: repository geop-cad/Workpiece, workflow release.yml, environment
+# pypi. A version that is on PyPI already is left as it is. publish-pypi.yml still uploads a
+# release's files by hand.
 #
 #   Linux x86_64   workpiece-<version>-linux-x86_64.tar.gz   built on glibc 2.28
 #   Windows x86_64 workpiece-<version>-windows-x86_64.zip    app has an icon and a version resource, no console window
@@ -27,6 +35,7 @@ name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -34,7 +43,13 @@ on:
         description: "Which to build (any of linux, windows, macos, sdist)"
         default: "linux,windows,macos,sdist"
 
-# Every job reads only; the draft release's job alone may write (its own permissions below).
+# Every job reads only; the release's job alone may write (its own permissions below).
+
+# One release at a time; a second push waits for the first to finish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -47,6 +62,8 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      go: ${{ steps.v.outputs.go }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: v
@@ -55,6 +72,18 @@ jobs:
           version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Cargo.toml says $version; the ref is $GITHUB_REF_NAME"
+          # On main: a release only if this version has no tag yet. On a tag, or by hand: always.
+          go=true
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            tag="v$version"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "$tag exists already: nothing to release (raise the version in Cargo.toml to release)"
+              go=false
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
           # A release tag is v<version>; tags with a suffix (v0.0.0-test1) are for trying this out.
           case "$GITHUB_REF_NAME" in
             v*-*) ;;
@@ -64,12 +93,15 @@ jobs:
   wheels:
     name: Programs and wheels
     needs: version
+    if: needs.version.outputs.go == 'true'
     uses: ./.github/workflows/wheels.yml
     with:
       platforms: ${{ inputs.platforms || 'linux,windows,macos,sdist' }}
 
   third-party:
     name: Third-party notice
+    needs: version
+    if: needs.version.outputs.go == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -111,7 +143,7 @@ jobs:
   package-macos:
     name: Disk image (${{ matrix.arch }})
     needs: [version, wheels, third-party]
-    if: contains(inputs.platforms || 'macos', 'macos')
+    if: needs.version.outputs.go == 'true' && contains(inputs.platforms || 'macos', 'macos')
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -167,9 +199,10 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Draft release
-    # always(): the macOS jobs may have been left out by a manual run.
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/') && needs.package.result == 'success' && needs.wheels.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.package-macos.result) }}
+    name: Release
+    # always(): the macOS jobs may have been left out by a manual run. From main (a new version)
+    # or from a tag.
+    if: ${{ always() && needs.version.outputs.go == 'true' && (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main') && needs.package.result == 'success' && needs.wheels.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.package-macos.result) }}
     needs: [version, wheels, package, package-macos]
     runs-on: ubuntu-22.04
     permissions:
@@ -180,13 +213,37 @@ jobs:
           pattern: "{archive-*,wheel-*,sdist}"
           merge-multiple: true
           path: files
-      - name: Create the draft release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           ls -l files
-          gh release create "$GITHUB_REF_NAME" files/* \
+          # (--target: the tag is made here, at the commit that was built, where it does not exist.)
+          gh release create "$TAG" files/* \
             --repo "$GITHUB_REPOSITORY" \
-            --draft \
+            --target "$GITHUB_SHA" \
             --title "Workpiece ${{ needs.version.outputs.version }}" \
-            --notes "See CHANGELOG.md. The archives are unsigned; the wheels are for pip install workpiece."
+            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The archives are unsigned; the wheels are for pip install workpiece."
+
+  pypi:
+    name: Upload to PyPI
+    # (Not for a trial tag such as v0.0.0-test1.)
+    if: ${{ always() && needs.release.result == 'success' && !contains(needs.version.outputs.tag, '-') }}
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: "{wheel-*,sdist}"
+          merge-multiple: true
+          path: dist
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true

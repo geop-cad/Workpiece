@@ -308,10 +308,13 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .bom table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .92rem; }
 .bom th, .bom td { padding: .35rem .7rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle;
   overflow-wrap: anywhere; }
-.bom th:nth-child(1) { width: 104px; } .bom th:nth-child(3) { width: 4.5rem; } .bom th:nth-child(4) { width: 34%; }
-.bom td a { white-space: nowrap; }
+.bom th:nth-child(1) { width: 104px; } .bom th:nth-child(3) { width: 4.5rem; } .bom th:nth-child(4) { width: 26%; }
+.bom th:nth-child(5) { width: 15rem; }
+.bom .bom-sheet { display: flex; align-items: center; gap: .6rem; }
+.bom .bom-sheet img { width: 100px; height: 71px; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
 @media (max-width: 640px) {
   .bom th:nth-child(1) { width: 60px; } .bom th:nth-child(4), .bom td:nth-child(4) { display: none; }
+  .bom th:nth-child(5) { width: 7rem; } .bom .bom-sheet img { display: none; }
   .bom .bom-pic img { width: 52px; height: 39px; }
 }
 .bom thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }

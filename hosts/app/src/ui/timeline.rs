@@ -551,6 +551,23 @@ fn scrub_bar(ui: &mut egui::Ui, at: usize, of: usize, rows: &[egui::Rect], out: 
     if response.dragged()
         && let Some(pointer) = response.interact_pointer_pos()
     {
+        // Dragged to the upper or lower edge of what shows of the list
+        // (or past it): the list scrolls that way, faster the further
+        // past, for as long as it is held there.
+        let shown = ui.clip_rect();
+        let (edge, speed) = (28.0, 900.0);
+        let past = if pointer.y < shown.top() + edge {
+            (shown.top() + edge - pointer.y) / edge
+        } else if pointer.y > shown.bottom() - edge {
+            -(pointer.y - (shown.bottom() - edge)) / edge
+        } else {
+            0.0
+        };
+        if past != 0.0 {
+            let dt = ui.input(|i| i.stable_dt).min(0.05);
+            ui.scroll_with_delta(egui::vec2(0.0, past.clamp(-3.0, 3.0) * speed * dt));
+            ui.ctx().request_repaint();
+        }
         let nearest = (0..=of.min(rows.len()))
             .filter_map(|k| Some((k, (boundary(k)? - pointer.y).abs())))
             .min_by(|a, b| a.1.total_cmp(&b.1))

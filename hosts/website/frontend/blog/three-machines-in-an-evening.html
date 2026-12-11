@@ -24,9 +24,21 @@ Inventor, SolidWorks and Onshape designs in it. New B-rep kernels appeared along
 cases. And then there is Workpiece, the CAD these three machines were made in.</p>
 
 <p>Many of these projects copy existing software. Workpiece doesn't try to copy one program. It is a remix of the best
-ideas in CAD: history-based modelling as in Creo or NX, subdivision modelling as in Rhino, running in the browser like
-Onshape, dimensions and tolerances defined on the 3D model, wire harnesses that keep their length while you drag the
-assembly, and a Python layer, so an agent can write a part as easily as you click it together.</p>
+ideas in CAD:</p>
+<ul>
+  <li>subdivision modelling, as in Rhino;</li>
+  <li>parametric, history-based modelling, as in Creo or NX;</li>
+  <li>right-click to select the entity behind the one under the pointer, from Creo;</li>
+  <li>running in the web browser, like Onshape;</li>
+  <li>self-contained part files, as in most major CADs;</li>
+  <li>dimensions and tolerances defined on the 3D model, including a feature's own sizes such as an extrusion's
+  distance, not just a sketch's;</li>
+  <li>wire harnesses that keep their length and bend while you drag the assembly;</li>
+  <li>builds that use every core;</li>
+  <li>a Python layer, so an agent can write a part as easily as you click it together;</li>
+  <li>and assembly films: as far as I know, Workpiece is the first CAD in the world that generates an assembly
+  video automatically from the part history.</li>
+</ul>
 
 <p>Ironically, now that we have the tools to build all these CADs, it is getting pretty pointless to learn yet another
 CAD program. The focus is moving to <em>agentic</em> CAD: you describe what you need, and an agent models it. Workpiece
@@ -42,7 +54,7 @@ each of these would have taken a small team a few weeks.</p>
 
 <p>What made the difference were the checks. A hole that cannot be drilled is refused, parts that stand in one
 another are listed, and for every step of the assembly instructions Workpiece looks for a way to get the part in. The
-assembly film is that check, drawn. I'm not aware of another CAD that makes it.</p>
+assembly film is that check, drawn.</p>
 
 <!--projects-->
 

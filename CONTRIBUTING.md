@@ -58,3 +58,15 @@ Workpiece is licensed under MIT OR Apache-2.0. Unless you say otherwise, a contr
 ## Reporting problems
 
 Bugs and ideas go to the issue tracker; use the templates. Security problems go through [`SECURITY.md`](SECURITY.md), not a public issue.
+
+## Releasing
+
+A release is made by raising the version and pushing to `main`:
+
+1. In the root `Cargo.toml`, raise `version` under `[workspace.package]` (the Python package takes its version from there), and run `cargo check` once so that `Cargo.lock` follows.
+2. In `CHANGELOG.md`, give what is under "Unreleased" the new version's heading.
+3. Commit and push to `main`.
+
+`.github/workflows/release.yml` sees a version with no tag `v<version>`, builds the programs and wheels for Linux, Windows and macOS, publishes a GitHub release `v<version>` with the archives (which makes the tag), and uploads the wheels and the sdist to PyPI, so that `pip install --upgrade workpiece` gets it. A push that leaves the version as it is releases nothing. The site's download buttons point at the files of the version in `Cargo.toml`.
+
+PyPI needs setting up once (trusted publishing, no token): on pypi.org, project `workpiece` > Publishing > add a GitHub publisher with repository `geop-cad/Workpiece`, workflow `release.yml` and environment `pypi`; in the repository's settings, an environment named `pypi`.

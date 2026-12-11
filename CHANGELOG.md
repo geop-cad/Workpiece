@@ -83,6 +83,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The interference example reads the assembly with the parts it places wherever they are (beside the file that places them), and with `--between` checks only parts the assembly places itself against each other, not what is inside one of its subassemblies.
 
 ### Changed
+- A release is made by raising the version: a push to main whose version has no tag yet builds everything, publishes the GitHub release and uploads to PyPI (`release.yml`; see CONTRIBUTING.md).
+- The app: the bar that goes back in time scrolls the list of steps when it is dragged to the list's upper or lower edge. On Windows the window is maximised once it shows (made maximised, it came up at its default size inside a maximised frame).
 - The aeroplane example moves: its control surfaces over their full throw with their servo arms and pushrods following on ball links, its propeller on its shaft (`examples/rc_plane/motion.json` lists the drives).
 - A part's drawing or its assembly instructions edited builds nothing again of the assemblies that place the part: they depend on what its steps make, not on the steps that only document it.
 - Saving a part edited in the context of a big assembly no longer waits for a full-quality preview of the assembly: the preview kept in the file gets as many rays a pixel as a quarter of a second allows.

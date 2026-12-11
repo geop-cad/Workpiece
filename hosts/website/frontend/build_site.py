@@ -1186,15 +1186,22 @@ def projects_tabs(root):
         for heading, items in sections:
             if not items:
                 continue
-            rows.append(f'<tr class="bom-head"><th colspan="4">{e(heading)} ({len(items)})</th></tr>')
+            rows.append(f'<tr class="bom-head"><th colspan="5">{e(heading)} ({len(items)})</th></tr>')
             for picture, what, many, of, drawing in items:
                 img = (f'<img src="{root}{picture}" alt="" width="96" height="72" loading="lazy" decoding="async">'
                        if picture else "")
-                # (A made part's drawing; a bought part's shop.)
-                link = (f' <a href="{root}{drawing}">drawing</a>' if isinstance(drawing, str) else
-                        f' <a href="{e(drawing[1])}" rel="noopener">buy: {e(drawing[0])}</a>' if drawing else "")
-                rows.append(f"<tr><td class=bom-pic>{img}</td><td>{e(what)}{link}</td>"
-                            f"<td class=num>{e(str(many))}</td><td class=small>{e(of)}</td></tr>")
+                # (A made part's drawing, as a small picture of its sheet; a bought part's shop.)
+                if isinstance(drawing, str):
+                    sheet = drawing.replace("/drawing-", "/thumbs/").replace(".pdf", "-drawing.webp")
+                    small = (f'<img src="{root}{sheet}" alt="" width="100" height="71" loading="lazy" decoding="async">'
+                             if (REPO / sheet).exists() else "")
+                    link = f'<a class="bom-sheet" href="{root}{drawing}">{small}<span>Drawing (PDF)</span></a>'
+                elif drawing:
+                    link = f'<a href="{e(drawing[1])}" rel="noopener">Buy: {e(drawing[0])}</a>'
+                else:
+                    link = ""
+                rows.append(f"<tr><td class=bom-pic>{img}</td><td>{e(what)}</td>"
+                            f"<td class=num>{e(str(many))}</td><td class=small>{e(of)}</td><td class=bom-link>{link}</td></tr>")
         made, bought, standard = (count(s[1]) for s in sections[:3])
         tabs.append(f'<button role="tab" id="tab-{short}" data-name="{short}" aria-controls="panel-{short}" '
                     f'aria-selected="{"true" if k == 0 else "false"}"{"" if k == 0 else " tabindex=-1"}>{e(title)}</button>')
@@ -1210,7 +1217,7 @@ def projects_tabs(root):
     <a class="button plain" href="{GH}/tree/main/examples/{name}">Scripts and files</a>
   </p>
   <div class="bom"><table>
-  <thead><tr><th></th><th>Part</th><th>Qty</th><th>Material / maker</th></tr></thead>
+  <thead><tr><th></th><th>Part</th><th>Qty</th><th>Material / maker</th><th>Drawing / where to buy</th></tr></thead>
   <tbody>{"".join(rows)}</tbody></table></div>
 </div>""")
     return f"""<div class="tabs wide">

@@ -92,8 +92,15 @@ fn main() -> anyhow::Result<()> {
         // enough for every ribbon to show all its tools — the mesh
         // editor's is the widest, about 1580 — and still within a
         // 1920 × 1080 screen.)
-        .with_inner_size([1680.0, 1000.0])
-        .with_maximized(true);
+        .with_inner_size([1680.0, 1000.0]);
+    // (Maximised from the start, but not on Windows: there a window
+    // made maximised came up with the size above inside a maximised
+    // frame, its title bar off the screen; it is maximised once it
+    // shows — see `create`.)
+    #[cfg(not(target_os = "windows"))]
+    {
+        viewport = viewport.with_maximized(true);
+    }
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
     }
@@ -122,6 +129,9 @@ fn create(
     cc: &eframe::CreationContext<'_>,
 ) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
     theme::apply(&cc.egui_ctx);
+    #[cfg(target_os = "windows")]
+    cc.egui_ctx
+        .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
     egui_extras::install_image_loaders(&cc.egui_ctx);
     Ok(Box::new(App::new(cc.gl.as_deref())?))
 }
