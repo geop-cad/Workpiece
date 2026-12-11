@@ -1949,8 +1949,17 @@ fn said(
             .cables
             .iter()
             .map(|(name, cable)| {
+                // (As it lies: its centre line, for whoever routes it
+                // clear of the parts.)
+                let laid = cable.laid(world);
+                let line: Vec<[f64; 3]> = laid
+                    .iter()
+                    .flat_map(|l| l.line.iter().map(|p| [p.x, p.y, p.z]))
+                    .collect();
                 json!({
                     "name": name,
+                    "line": line,
+                    "tightest": laid.as_ref().map(|l| l.tightest),
                     "label": cable.label,
                     "kind": cable.kind,
                     "length": cable.lengths.iter().sum::<f64>(),

@@ -232,8 +232,15 @@ impl Operation for CableArgs {
             made.warnings.push((
                 id.to_owned(),
                 format!(
-                    "it bends to a radius of {:.0} where it may bend no tighter than {:.0}: route it wider",
-                    laid.tightest, cable.bend_radius
+                    "it bends to a radius of {:.1} where it may bend no tighter than {:.1}: route it wider (too tight at {})",
+                    laid.tightest,
+                    cable.bend_radius,
+                    laid.too_tight
+                        .iter()
+                        .filter_map(|range| laid.line.get((range.start + range.end) / 2))
+                        .map(|p| format!("[{:.0}, {:.0}, {:.0}]", p.x, p.y, p.z))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
             ));
         }
