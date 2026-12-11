@@ -74,6 +74,9 @@ def pretty(path):
 # The community's chat (the invite does not expire).
 DISCORD = "https://discord.gg/btRDgrcwJ5"
 
+# Where the project can be sponsored.
+KOFI = "https://ko-fi.com/tobiasjacob"
+
 # The demonstration video on YouTube.
 VIDEO = "YkeahgvrS-c"
 
@@ -136,6 +139,7 @@ def footer(root=""):
     <a href="{BLOB}/LICENSE-APACHE">Apache-2.0</a>, at your option.</p>
     <p class="links"><a href="{GH}">Repository</a> <a href="{root}docs/">Documentation</a>
     <a href="{BLOB}/CONTRIBUTING.md">Contributing</a> <a href="{GH}/issues">Issues</a> <a href="{DISCORD}">Discord</a>
+    <a href="{KOFI}">Sponsor on Ko-fi</a>
     <a href="{BLOB}/CHANGELOG.md">Changelog</a> <a href="{root}privacy.html">Privacy</a>
     <a href="{root}licenses.html">Licences</a></p>
     <p class="small">Open CASCADE, KiCad, FreeCAD, STEP and other names belong to their owners; they are
@@ -578,6 +582,8 @@ cargo run --release -p workpiece-app</code></pre>
     </div>
   </div>
   <p><a class="button big-button" href="app/">Or try it in your browser</a></p>
+  <p class="small">{NAME} is free and stays free. If it is useful to you, you can
+  <a href="{KOFI}">sponsor its development on Ko-fi</a>.</p>
 </div>
 </section>"""
 
@@ -1097,6 +1103,77 @@ def blog_teaser():
 </section>"""
 
 
+# The projects (whole products among the examples): each a tab with its film and its bill of materials.
+PROJECTS = [("steam_engine", "Steam engine", "steam"), ("rc_plane", "Aeroplane", "plane"),
+            ("espresso_machine", "Espresso machine", "espresso")]
+
+
+def bill(name):
+    """A project's bill of materials, from its bom.json (each project wrote its own shape of one), as
+    sections of rows: (picture or None, what, how many, of what / from whom, drawing or None)."""
+    folder = REPO / "examples" / name
+    b = json.loads((folder / "bom.json").read_text())
+    titled = lambda file: file[:-4].replace("_", " ").capitalize()
+    pic = lambda file: f"examples/{name}/thumbs/{file[:-4]}.webp" if file and (folder / "thumbs" / f"{file[:-4]}.webp").exists() else None
+    pdf = lambda file: f"examples/{name}/drawing-{file[:-4]}.pdf" if (folder / f"drawing-{file[:-4]}.pdf").exists() else None
+    made = [(pic(m["file"]), (m.get("title") or titled(m["file"])).capitalize(), m.get("quantity", m.get("qty", 1)),
+             f"{m['material']}, {m['process'].split(';')[0].split(',')[0]}", pdf(m["file"])) for m in b["made"]]
+    bought, standard = [], []
+    raw = b.get("bought", [])
+    if isinstance(raw, dict):
+        raw = [dict(v, file=k + ".wpc") for k, v in raw.items()]
+    for x in raw:
+        maker = x.get("maker") or x.get("maker_or_standard") or x.get("standard") or ""
+        row = (pic(x.get("file")), x["designation"], x.get("quantity", x.get("qty", 1)), maker, None)
+        (standard if x.get("standard") or maker.startswith(("ISO", "DIN")) else bought).append(row)
+    for what, count in b.get("standard", {}).items():
+        standard.append((None, what, count, "", None))
+    for what, count in b.get("sundries", {}).items():
+        bought.append((None, what, count, "", None))
+    cables = [(None, c["label"], f"{c.get('cut_length_mm', c.get('cut_mm'))} mm", c["kind"], None)
+              for c in b.get("cables", []) + b.get("cables_and_tubes", [])]
+    return [("Made parts", made), ("Bought parts", bought), ("Standard parts", standard), ("Cables and tubes", cables)]
+
+
+def projects_tabs(root):
+    """The projects as tabs: each its film and its bill of materials, in a box that scrolls."""
+    tabs, panels = [], []
+    for k, (name, title, short) in enumerate(PROJECTS):
+        sections = bill(name)
+        count = lambda rows: sum(r[2] for r in rows if isinstance(r[2], int))
+        rows = []
+        for heading, items in sections:
+            if not items:
+                continue
+            rows.append(f'<tr class="bom-head"><th colspan="4">{e(heading)} ({len(items)})</th></tr>')
+            for picture, what, many, of, drawing in items:
+                img = (f'<img src="{root}{picture}" alt="" width="96" height="72" loading="lazy" decoding="async">'
+                       if picture else "")
+                link = f' <a href="{root}{drawing}">drawing</a>' if drawing else ""
+                rows.append(f"<tr><td class=bom-pic>{img}</td><td>{e(what)}{link}</td>"
+                            f"<td class=num>{e(str(many))}</td><td class=small>{e(of)}</td></tr>")
+        made, bought, standard = (count(s[1]) for s in sections[:3])
+        tabs.append(f'<button role="tab" id="tab-{short}" aria-controls="panel-{short}" '
+                    f'aria-selected="{"true" if k == 0 else "false"}"{"" if k == 0 else " tabindex=-1"}>{e(title)}</button>')
+        panels.append(f"""<div role="tabpanel" id="panel-{short}" aria-labelledby="tab-{short}"{"" if k == 0 else " hidden"}>
+  <video controls preload="{"metadata" if k == 0 else "none"}" playsinline poster="{root}assets/blog/three-machines/{short}-assembly.jpg" width="1280" height="720">
+    <source src="{root}assets/blog/three-machines/{short}-assembly.mp4" type="video/mp4">
+  </video>
+  <p class="small">The assembly instructions as Workpiece films them, at double speed.
+  {", ".join(f"{n} {what}" for n, what in ((made, "made parts"), (bought, "bought"), (standard, "standard")) if n)}.
+  <a class="needs-desktop" href="{root}app/?open=../examples/{name}/{name}.wpc">Open it in the browser</a> ·
+  <a href="{root}examples/{name}/drawing.pdf">assembly drawing</a> ·
+  <a href="{GH}/tree/main/examples/{name}">scripts and files</a></p>
+  <div class="bom"><table>
+  <thead><tr><th></th><th>Part</th><th>Qty</th><th>Material / maker</th></tr></thead>
+  <tbody>{"".join(rows)}</tbody></table></div>
+</div>""")
+    return f"""<div class="tabs wide">
+  <div role="tablist" aria-label="The three projects">{"".join(tabs)}</div>
+  {"".join(panels)}
+</div>"""
+
+
 def blog():
     """blog/index.html and a page per post; their paths, for the sitemap."""
     ps = posts()
@@ -1106,6 +1183,14 @@ def blog():
     items = []
     for p in ps:
         body_html = (BLOG_DIR / f"{p['slug']}.html").read_text()
+        # (A post's own words for the projects' tabs and the buttons at its end.)
+        body_html = body_html.replace("<!--projects-->", projects_tabs("../"))
+        body_html = body_html.replace("<!--actions-->", f"""<p class="actions">
+  <a class="button" href="../download.html">Download {NAME}</a>
+  <a class="button plain" href="{DISCORD}">Join the Discord</a>
+  <a class="button plain" href="{GH}">Star it on GitHub</a>
+  <a class="button plain" href="{KOFI}">Sponsor on Ko-fi</a>
+</p>""")
         body = f"""<article class="wrap post" itemscope itemtype="https://schema.org/BlogPosting">
   <p class="crumb"><a href="./">&larr; Blog</a></p>
   <header class="post-head">
@@ -1138,6 +1223,28 @@ def blog():
 
 # (A post's videos: the YouTube ones load nothing from YouTube until they are played.)
 POST_SCRIPT = """<script>
+document.querySelectorAll('.tabs').forEach(function (box) {
+  var tabs = Array.prototype.slice.call(box.querySelectorAll('[role=tab]'));
+  function show(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      var panel = document.getElementById(t.getAttribute('aria-controls'));
+      panel.hidden = !on;
+      if (!on) { var v = panel.querySelector('video'); if (v) v.pause(); }
+    });
+  }
+  tabs.forEach(function (t, k) {
+    t.addEventListener('click', function () { show(t); });
+    t.addEventListener('keydown', function (ev) {
+      var to = ev.key === 'ArrowRight' ? k + 1 : ev.key === 'ArrowLeft' ? k - 1 : -1;
+      if (to < 0) return;
+      var next = tabs[(to + tabs.length) % tabs.length];
+      show(next); next.focus();
+    });
+  });
+});
 document.querySelectorAll('.yt').forEach(function (v) {
   var link = v.querySelector('a');
   link.addEventListener('click', function (ev) {

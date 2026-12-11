@@ -2,14 +2,14 @@
  "posts": [
   {
    "slug": "three-machines-in-an-evening",
-   "title": "A steam engine, an aeroplane and an espresso machine, designed by three agents in one evening",
+   "title": "I vibecoded a steam engine, an RC plane and an espresso machine in one evening",
    "date": "2026-12-12",
    "author": "Tobias Jacob",
-   "description": "Three AI agents each designed a complete product in Workpiece, an open-source CAD: every made part with its manufacturing drawing, the assemblies with their fasteners, wiring with cut lengths, and assembly instructions as a film. What they built, what went wrong, and what the CAD had to learn while they worked.",
-   "image": "assets/blog/three-machines/hero.webp",
-   "image_w": 2400,
-   "image_h": 600,
-   "image_alt": "Ray-traced pictures of a model steam engine, a balsa trainer aeroplane and a stainless espresso machine, each modelled in Workpiece"
+   "description": "Three machines you could build, each with manufacturing drawings for every custom part, a bill of materials and assembly instructions, designed by AI agents in Workpiece, an open-source CAD that is a few weeks old.",
+   "image": "assets/blog/three-machines/hero.jpg",
+   "image_w": 1280,
+   "image_h": 720,
+   "image_alt": "A model steam engine, a radio-controlled aeroplane and an espresso machine, modelled in Workpiece"
   }
  ]
 }

@@ -2125,6 +2125,18 @@ fn said(
                 size[0],
                 size[1]
             );
+            if let Some((lo, hi)) = workpiece_ui::preview::bounds(world, &workspace.library) {
+                say!(
+                    say,
+                    "bounds {:.1},{:.1},{:.1},{:.1},{:.1},{:.1}",
+                    lo.x,
+                    lo.y,
+                    lo.z,
+                    hi.x,
+                    hi.y,
+                    hi.z
+                );
+            }
             all["picture"] = json!({ "file": file, "size": size, "samples": passes });
             timed("picture");
         }

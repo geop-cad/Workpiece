@@ -66,6 +66,16 @@ impl Taking {
     }
 }
 
+/// The box about all that a picture of `world` shows: what a picture is
+/// framed on, unless it is told another (`Taking::framed`).
+pub fn bounds(world: &World, library: &Library) -> Option<(glam::Vec3, glam::Vec3)> {
+    let visibility = Visibility {
+        shades: library.shades(),
+        ..Visibility::placed(world, &Default::default())
+    };
+    crate::view::scene(world, &visibility, library).bounds()
+}
+
 /// A picture of `world`, taken as `taking` says while `more` says so
 /// (asked before each ray a pixel after the first): its pixels' red,
 /// green, blue and alpha, all of the model in view. Nothing, for a
