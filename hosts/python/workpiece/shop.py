@@ -42,6 +42,7 @@ BEARING = {"623": (3, 10, 4), "624": (4, 13, 5), "625": (5, 16, 5), "626": (6, 1
 # (Beside the title block, left of it at the bottom of the sheet: sheet millimetres from the lower
 # left corner.)
 EDGE_NOTE_AT = {"A3": (168, 20), "A2": (350, 20), "A1": (588, 20), "A4": (64, 70)}
+_of = id          # (a Part itself: two Parts of one file each have their planes)
 _planes: dict = {}
 _offsets: dict = {}
 origin = lambda instance=None: anchor(datum("origin"), "Datum", instance=instance)
@@ -75,16 +76,21 @@ def notes_block(lines, left, top, height=3.5, view=None, wrap=None):
             for k, row in enumerate(rows)]
 
 
-def stock_notes(fmt, *lines, made="turned", height=3.5):
+def stock_notes(fmt, *lines, made="turned", height=3.5, edges=True):
     """The notes every part drawing has, stacked beside the title block: `lines` (stock, process,
     finish: "STOCK: Ø45 x 30 EN AW-6082", "TURNED, THEN MILLED IN ONE CLAMPING") over the edge
-    notes (`edge_notes`); `made=None`: no edge notes."""
+    notes (`edge_notes`); `made=None`: no edge notes; `edges=False`: the lines alone, stacked
+    over where `sheet` / `sheet_of` put the edge notes themselves."""
     x, y = EDGE_NOTE_AT[fmt]
-    edges = edge_notes(fmt, made) if made else []
-    room = {"A4": 120.0, "A3": 150.0}.get(fmt, 200.0)
-    rows = notes_block(lines, x - room / 2, y + height * 1.6 * (len(edges) + len(lines)) + height, height,
-                       wrap=room)
-    return rows + edges
+    below = edge_notes(fmt, made) if made else []
+    # (Left of the title block: from the sheet's frame as far as the block.)
+    left, right = 16.0, {"A4": 190.0, "A3": 228.0, "A2": 402.0, "A1": 649.0}.get(fmt, 228.0)
+    rows = []
+    for line in lines:
+        rows += notes_block([line], 0, 0, height, wrap=right - left - 6)
+    top = y + height * 1.6 * (len(below) + len(rows)) + height
+    rows = notes_block([r["text"] for r in rows], left + 4, top, height)
+    return rows + (below if edges else [])
 
 
 def probe(part):
@@ -298,7 +304,7 @@ def plain(part, id, prof):
     """A body turned from `prof` (z, r) about Z, its sketch fixed where it is (a bought part's
     outline, which no drawing of ours dimensions)."""
     s = part.sketch("ZX", id=id + "_profile")
-    s.rotation_axis(s.origin, (1, 0))
+    s.horizontal(s.rotation_axis(s.origin, (1, 0)))
     pts = [s.point(z, r, f"p{i}") for i, (z, r) in enumerate(prof)]
     for i in range(len(pts)):
         s.line(pts[i], pts[(i + 1) % len(pts)])
@@ -309,7 +315,7 @@ def plain(part, id, prof):
 
 def plane_at(part, z, id):
     """The datum plane z = const of a part, made once."""
-    key = (part.file, round(z, 6))
+    key = (_of(part), round(z, 6))
     if key not in _planes:
         part.plane("Z", z, id=id + "_plane")
         # (A plane to sketch holes on, at a face: its offset is no number of the drawing's.)
@@ -615,7 +621,7 @@ def frame(part, name, origin, r):
 
 
 def plane(part, normal, offset, id):
-    key = (part.file, normal, round(offset, 6))
+    key = (_of(part), normal, round(offset, 6))
     if key not in _offsets:
         part.plane(normal, offset, id=id)
         _offsets[key] = id
@@ -630,7 +636,7 @@ def surface(part, normal, offset, id):
     if on:
         return on
     ref = plane(part, normal, offset, f"{id}_plane")
-    part.on_sheet(_offsets[(part.file, normal, round(offset, 6))], on_drawing=False)
+    part.on_sheet(_offsets[(_of(part), normal, round(offset, 6))], on_drawing=False)
     return ref, (lambda u, v: (u, v))
 
 
@@ -703,7 +709,7 @@ def cylinder(part, id, normal, lo, hi, u, v, r, combine="Join"):
     s = part.sketch(plane(part, normal, lo, f"{id}_plane"), id=id + "_sketch")
     c = s.point(u, v, "c")
     s.fix(c)
-    s.circle(c, r, "k")
+    s.diameter(s.circle(c, r, "k"), 2 * r)
     part.extrude(s, hi - lo, id=id, combine=combine)
 
 

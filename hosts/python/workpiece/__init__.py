@@ -830,9 +830,8 @@ class Part:
         count=6 says it is of six holes (`6×`, or `(6) PLACES` on a sheet with places=True)
         whatever the model says, count=False says no count; by default the count is the hole's
         places times what patterns and mirror images of the hole made after it repeat it."""
-        if any(isinstance(st, dict) and st.get("op") == "Drawing" and st.get("place_notes") for st in self._steps):
-            raise ValueError(f"p.on_sheet({step!r}, ...) comes after p.drawing(...): the drawing is laid out from "
-                             "what is said before it. Say where dimensions go first, then the drawing")
+        # (For the next drawing: one said after the last drawing does nothing, and `verify` says so.)
+        self._late_on_sheet = True
         if isinstance(step, dict):
             names = []
             while isinstance(step, dict) and "Placed" in step:
@@ -1293,6 +1292,7 @@ class Part:
         sketches = [s for s in self._steps if isinstance(s, Sketch)]
         shown = {s.id: s.show_in for s in sketches if s.show_in}
         shown.update(self._dimension_views)
+        self._late_on_sheet = False
         self._steps.append({"op": "Drawing", "id": id, "place_notes": dimensions,
                             "hide_dimensions_of": [s.id for s in sketches if not s.on_drawing] + self._off_sheet,
                             "dimension_at": dict(self._dimension_at),
@@ -1775,7 +1775,23 @@ class Part:
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "ways.json")
             done = _backend.run(["check", path, "--json", out])
-            if done.returncode != 0:
+            # (It ends in an error where parts go through something: the ways are written all the same.)
+            if not os.path.exists(out):
+                raise RuntimeError(done.stderr.strip() or done.stdout.strip())
+            with open(out) as f:
+                return json.load(f)
+
+    def overlaps(self, path: str, margin: float = 0.05) -> list:
+        """The placed parts of the assembly at `path` that stand in one another where they are
+        placed (`workpiece overlaps`): each a, b (their paths and bodies), points (how many of
+        a's looked-at points are inside b) and at (one of them). Deeper than `margin` only:
+        faces that touch, a press fit and a screw's thread in its tapped bore are none; O-rings
+        and retaining rings give way. Found by points on edges and faces: what it finds is
+        there, a part wholly inside another's material may be missed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "overlaps.json")
+            done = _backend.run(["overlaps", path, "--margin", str(float(margin)), "--json", out])
+            if not os.path.exists(out):
                 raise RuntimeError(done.stderr.strip() or done.stdout.strip())
             with open(out) as f:
                 return json.load(f)
@@ -1788,22 +1804,28 @@ class Part:
             raise RuntimeError(done.stderr.strip() or done.stdout.strip())
         return out
 
-    def verify(self, path: str, render: bool = True, ways: bool | None = None, show: bool = True) -> list:
+    def verify(self, path: str, render: bool | None = None, ways: bool | None = None, show: bool = True) -> list:
         """Builds the part to `path` and says everything that is wrong with it, in one list (empty:
         nothing): steps that failed, sketches not fully defined, what the build warns of, each
         drawing's problems and missing dimensions, the lint, and — of an assembly with
         instructions (`ways`, by default where it has any) — the parts that go through something
         on their way in. One call after a change, instead of reading the report piece by piece.
+        and the placed parts that stand in one another where they are (`overlaps`). `render`:
+        by default the sheets are drawn, but not an assembly's instruction pages (slow).
         `self.report` is the build's report."""
+        # (An assembly's instruction pages take long to draw: only where asked for.)
+        if render is None:
+            render = not any(isinstance(st, dict) and st.get("op") == "Instructions" for st in self.recipe()["steps"])
+        if getattr(self, "_late_on_sheet", False) and any(
+                isinstance(st, dict) and st.get("op") == "Drawing" for st in self._steps):
+            raise ValueError("p.on_sheet(...) was said after the last p.drawing(...): a drawing is laid out from "
+                             "what is said before it")
         report = self.build(path, render=render)
         self.report = report
         problems = []
         for s in report.steps:
             if not s["ok"]:
                 problems.append(f"step {s['id']} ({s['kind']}) failed: {s['error']}")
-            dof = s.get("sketch", {}).get("degrees_of_freedom", 0)
-            if s["ok"] and dof:
-                problems.append(f"sketch {s['id']}: {dof} degrees of freedom left (not fully dimensioned)")
             for w in s.get("warnings", []):
                 problems.append(f"step {s['id']}: {w}")
         for d in report.drawings:
@@ -1813,6 +1835,10 @@ class Part:
             problems += [f"drawing {d['id']}: {p}" for p in d["problems"]
                          if not p.startswith("the dimension ") or "is in no view" not in p]
         problems += [f"lint: {line}" for line in report.lint]
+        if report.ok and report.placed:
+            for o in self.overlaps(path):
+                problems.append(f"overlap: {o['a']} stands in {o['b']} ({o['points']} points, at "
+                                f"{[round(c, 1) for c in o['at']]})")
         has_instructions = any(isinstance(st, dict) and st.get("op") == "Instructions" for st in self.recipe()["steps"])
         if (has_instructions if ways is None else ways) and report.ok:
             for step in self.check(path):

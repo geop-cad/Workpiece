@@ -32,6 +32,7 @@ use workpiece_part::{AnyOperation, Part, Workspace, registry};
 
 mod inventory;
 mod merge;
+mod overlap;
 #[cfg(test)]
 mod tests;
 
@@ -220,6 +221,50 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Some("overlaps") => {
+            // The parts of an assembly that stand in one another where
+            // they are placed.
+            let path = args.get(1).context("which part?")?;
+            let part = Part::from_text(&files::read_to_string(path)?)?;
+            let workspace = std::sync::Arc::new(workspace_of(path, part)?);
+            let engine = engine();
+            if let Some(folder) = disk_cache(path) {
+                engine.keep_on_disk_after(folder, 0.5);
+            }
+            let cancel = workpiece_part::Cancel::new();
+            let world = engine
+                .build(&workspace, path, None, &|_| true, &cancel)
+                .map(|built| built.world)?;
+            let margin = flag("--margin")
+                .and_then(|m| m.parse().ok())
+                .unwrap_or(0.05);
+            let found = overlap::overlaps(&world, margin);
+            for o in &found {
+                say!(
+                    say,
+                    "overlap {} stands in {} ({} points, at [{:.1}, {:.1}, {:.1}])",
+                    o.a,
+                    o.b,
+                    o.points,
+                    o.at.x,
+                    o.at.y,
+                    o.at.z
+                );
+            }
+            say!(
+                say,
+                "overlaps {path}: {} pair(s) deeper than {margin}",
+                found.len()
+            );
+            if let Some(out) = flag("--json") {
+                let all: Vec<Value> = found
+                    .iter()
+                    .map(|o| json!({"a": o.a, "b": o.b, "points": o.points, "at": [o.at.x, o.at.y, o.at.z]}))
+                    .collect();
+                files::write(&out, serde_json::to_string_pretty(&all)?)?;
+            }
+            Ok(())
+        }
         Some("check") => {
             // The ways the assembly instructions' parts go in, and what
             // they go through where they cannot get in without: quick,
@@ -373,6 +418,7 @@ pub const USAGE: &str = "usage:
   workpiece step part.wpc -o part.step  its solids as a STEP file (AP214)
   workpiece report part.wpc --video film.mp4  its assembly instructions as a film (needs ffmpeg)
   workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
+  workpiece overlaps asm.wpc [--margin 0.05] [--json out.json]  the placed parts that stand in one another
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece materials [--in folder]
   workpiece serve                      commands read from standard input, a line of JSON each, on one engine
