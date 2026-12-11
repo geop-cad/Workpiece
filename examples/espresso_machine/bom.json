@@ -1,0 +1,595 @@
+{
+ "product": "single-boiler espresso machine",
+ "mass_kg": 14.88,
+ "made": [
+  {
+   "file": "boiler.wpc",
+   "title": "BOILER BODY",
+   "material": "Brass CW614N",
+   "process": "turned (CNC lathe), 4 holes drilled on a mill; M76x1,5 single-point cut",
+   "stock": "CW614N round bar Ø110 x 115",
+   "mass_kg": 2.2606,
+   "quantity": 1
+  },
+  {
+   "file": "lid.wpc",
+   "title": "BOILER LID",
+   "material": "Brass CW614N",
+   "process": "turned; ports drilled and tapped on a mill",
+   "stock": "CW614N round bar Ø90 x 35",
+   "mass_kg": 0.7526,
+   "quantity": 1
+  },
+  {
+   "file": "group.wpc",
+   "title": "GROUP HEAD",
+   "material": "Brass CW614N",
+   "process": "turned; bayonet notches and port flat milled",
+   "stock": "CW614N round bar Ø110 x 57",
+   "mass_kg": 2.3784,
+   "quantity": 1
+  },
+  {
+   "file": "portafilter.wpc",
+   "title": "PORTAFILTER BODY",
+   "material": "Brass CW614N",
+   "process": "turned; ears and handle flat milled; chrome plated",
+   "stock": "CW614N round bar Ø95 x 52",
+   "mass_kg": 0.8123,
+   "quantity": 1
+  },
+  {
+   "file": "handle.wpc",
+   "title": "PORTAFILTER HANDLE",
+   "material": "POM",
+   "process": "turned",
+   "stock": "POM-C round bar Ø35 x 115",
+   "mass_kg": 0.0863,
+   "quantity": 1
+  },
+  {
+   "file": "spout.wpc",
+   "title": "SPOUT",
+   "material": "Brass CW614N",
+   "process": "turned; M10x1 die-cut; chrome plated",
+   "stock": "CW614N round bar Ø16 x 32",
+   "mass_kg": 0.0239,
+   "quantity": 1
+  },
+  {
+   "file": "foot.wpc",
+   "title": "FOOT",
+   "material": "POM",
+   "process": "turned",
+   "stock": "POM-C round bar Ø32 x 18 (4 off)",
+   "mass_kg": 0.0128,
+   "quantity": 4
+  },
+  {
+   "file": "dip_tube.wpc",
+   "title": "DIP TUBE",
+   "material": "Stainless 1.4301",
+   "process": "cut and deburred",
+   "stock": "1.4404 tube 6 x 1 x 86",
+   "mass_kg": 0.0107,
+   "quantity": 1
+  },
+  {
+   "file": "base.wpc",
+   "title": "BASE PAN",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, press-brake bent, 8 rivet nuts set",
+   "stock": "1.4301 sheet 1,5 (flat 300 x 283)",
+   "mass_kg": 0.9902,
+   "quantity": 1
+  },
+  {
+   "file": "frame.wpc",
+   "title": "BREW-BAY FRAME",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, press-brake bent (4 bends), 4 rivet nuts set",
+   "stock": "1.4301 sheet 2,0 (flat 289 x 384)",
+   "mass_kg": 1.4188,
+   "quantity": 1
+  },
+  {
+   "file": "cover.wpc",
+   "title": "COVER",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, press-brake bent, brushed",
+   "stock": "1.4301 sheet 1,0 (flat 985 x 300)",
+   "mass_kg": 2.2598,
+   "quantity": 1
+  },
+  {
+   "file": "front.wpc",
+   "title": "FRONT PANEL",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, press-brake bent, 4 rivet nuts set",
+   "stock": "1.4301 sheet 1,0",
+   "mass_kg": 0.2782,
+   "quantity": 1
+  },
+  {
+   "file": "back.wpc",
+   "title": "BACK PANEL",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, press-brake bent (3 bends), 4 rivet nuts set",
+   "stock": "1.4301 sheet 1,0",
+   "mass_kg": 0.7617,
+   "quantity": 1
+  },
+  {
+   "file": "tank.wpc",
+   "title": "WATER TANK",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, bent, corners TIG welded, leak tested",
+   "stock": "1.4301 sheet 1,0",
+   "mass_kg": 0.7808,
+   "quantity": 1
+  },
+  {
+   "file": "tray.wpc",
+   "title": "DRIP TRAY",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, bent, corners TIG welded",
+   "stock": "1.4301 sheet 1,0",
+   "mass_kg": 0.2567,
+   "quantity": 1
+  },
+  {
+   "file": "grate.wpc",
+   "title": "DRIP-TRAY GRATE",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, bent",
+   "stock": "1.4301 sheet 1,5",
+   "mass_kg": 0.2669,
+   "quantity": 1
+  },
+  {
+   "file": "tank_lid.wpc",
+   "title": "TANK LID",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, bent",
+   "stock": "1.4301 sheet 1,0",
+   "mass_kg": 0.1051,
+   "quantity": 1
+  },
+  {
+   "file": "pump_bracket.wpc",
+   "title": "PUMP BRACKET",
+   "material": "Stainless 1.4301",
+   "process": "laser cut, bent",
+   "stock": "1.4301 sheet 1,5",
+   "mass_kg": 0.0805,
+   "quantity": 1
+  }
+ ],
+ "bought": {
+  "elbow": {
+   "maker": "compression elbow (generic)",
+   "designation": "G 1/8 male x 6 mm tube 90°, brass",
+   "quantity": 2
+  },
+  "shower_screen": {
+   "maker": "E61-size spare",
+   "designation": "Ø60 x 1,5 flat, stainless",
+   "quantity": 1
+  },
+  "gasket": {
+   "maker": "E61-size spare",
+   "designation": "73 x 57 x 8, food-grade silicone",
+   "quantity": 1
+  },
+  "heater": {
+   "maker": "screw-in element (e.g. Gaggia-type spare)",
+   "designation": "230 V 1000 W, G 1/2 boss hex 27, Ø6 sheath, 90 mm immersion",
+   "quantity": 1
+  },
+  "thermocouple": {
+   "maker": "K-type probe (generic)",
+   "designation": "M4 x 6 screw tip, hex 7, 1 m lead",
+   "quantity": 1
+  },
+  "ksd301": {
+   "maker": "KSD301 (generic)",
+   "designation": "125 °C NC, manual reset, 16 A 250 V",
+   "quantity": 1
+  },
+  "banjo": {
+   "maker": "banjo fitting (generic)",
+   "designation": "G 1/8 hollow bolt, banjo eye for 6 mm tube, 2 bonded seals",
+   "quantity": 1
+  },
+  "ssr": {
+   "maker": "Fotek (or equal)",
+   "designation": "SSR-25DA, 24-380 V AC, 3-32 V DC in",
+   "quantity": 1
+  },
+  "pump": {
+   "maker": "CEME / Ulka",
+   "designation": "EP5 230 V 50 Hz 48 W, 15 bar",
+   "quantity": 1
+  },
+  "opv": {
+   "maker": "espresso OPV (generic)",
+   "designation": "brass, adjustable 8-14 bar, G 1/8 ports, return barb",
+   "quantity": 1
+  },
+  "solenoid": {
+   "maker": "CEME / Olab (generic)",
+   "designation": "3-way NC, 230 V 50 Hz 8 W, G 1/8 ports",
+   "quantity": 1
+  },
+  "wago": {
+   "maker": "Wago",
+   "designation": "221-415 5-way + 221-500 carrier",
+   "quantity": 2
+  },
+  "earth_stud": {
+   "maker": "ISO 4762 / ISO 4032",
+   "designation": "M4 x 16 A2, 3 nuts, toothed washer",
+   "quantity": 1
+  },
+  "iec_inlet": {
+   "maker": "Schurter KM type (or equal)",
+   "designation": "C14 snap-in, fuse drawer 5x20 T6,3A",
+   "quantity": 1
+  },
+  "pid": {
+   "maker": "RKC REX-C100 (or equal)",
+   "designation": "48 x 48, 230 V, K input, SSR drive out",
+   "quantity": 1
+  },
+  "rocker": {
+   "maker": "KCD3 (generic)",
+   "designation": "1-pole on/off 16(6) A 250 V, cut-out 30 x 22",
+   "quantity": 2
+  },
+  "basket": {
+   "maker": "58 mm basket (generic)",
+   "designation": "double, 18 g, stainless",
+   "quantity": 1
+  }
+ },
+ "standard": {
+  "SocketScrew M5 x 10 A2-70": 4,
+  "SocketScrew M4 x 10 A2-70": 4,
+  "HexNut M4 A2-70": 4,
+  "SocketScrew M5 x 25 A2-70": 4,
+  "SocketScrew M3 x 6 A2-70": 2,
+  "SocketScrew M4 x 30 A2-70": 2,
+  "SocketScrew M4 x 8 A2-70": 4,
+  "SocketScrew M4 x 12 A2-70": 2,
+  "HexScrew M4 x 8 A2-70": 4,
+  "SocketScrew M4 x 16 A2-70": 4,
+  "HexScrew M4 x 10 A2-70": 4,
+  "HexScrew M4 x 12 A2-70": 4,
+  "SocketScrew M8 x 80 A2-70 (portafilter handle)": 1,
+  "ORing 66x2 EPDM 70 (boiler lid)": 1
+ },
+ "sundries": {
+  "rivet nut M4 flat head, set into base 8, frame 4, front 4, back 4": 20,
+  "rubber grommet 16/24 for 1,5 panel (pump)": 2,
+  "bonded seal G 1/8": 4,
+  "bonded seal G 1/2": 1,
+  "PTFE washer M10 (spout)": 1,
+  "Wago 221-500 carrier": 2,
+  "thermal pad 62 x 45 (SSR)": 1,
+  "6,3 receptacles, ring lugs M4, ferrules, cable ties": "per wiring list"
+ },
+ "cables_and_tubes": [
+  {
+   "label": "T1",
+   "from": "tank.suction",
+   "to": "pump.inlet",
+   "kind": "silicone 5 x 9, food grade",
+   "length_mm": 541,
+   "cut_mm": 570,
+   "ends": [
+    "filter",
+    "barb 8"
+   ]
+  },
+  {
+   "label": "T2",
+   "from": "pump.outlet",
+   "to": "opv.in",
+   "kind": "PTFE 6 x 4",
+   "length_mm": 230,
+   "cut_mm": 250,
+   "ends": [
+    "compression 6",
+    "compression 6"
+   ]
+  },
+  {
+   "label": "T3",
+   "from": "opv.out",
+   "to": "fit_lid.tube",
+   "kind": "copper 6 x 0,8, annealed",
+   "length_mm": 278,
+   "cut_mm": 300,
+   "ends": [
+    "compression 6",
+    "compression 6"
+   ]
+  },
+  {
+   "label": "T4",
+   "from": "opv.return",
+   "to": "tank.return",
+   "kind": "silicone 4 x 7, food grade",
+   "length_mm": 305,
+   "cut_mm": 330,
+   "ends": [
+    "barb 6",
+    "loose"
+   ]
+  },
+  {
+   "label": "T5",
+   "from": "fit_out.tube",
+   "to": "solenoid.in",
+   "kind": "copper 6 x 0,8, annealed",
+   "length_mm": 247,
+   "cut_mm": 270,
+   "ends": [
+    "compression 6",
+    "compression 6"
+   ]
+  },
+  {
+   "label": "T6",
+   "from": "solenoid.out",
+   "to": "fit_group.tube",
+   "kind": "copper 6 x 0,8, annealed",
+   "length_mm": 153,
+   "cut_mm": 180,
+   "ends": [
+    "compression 6",
+    "compression 6"
+   ]
+  },
+  {
+   "label": "T7",
+   "from": "solenoid.exhaust",
+   "to": "tray.drain",
+   "kind": "silicone 6 x 9, food grade",
+   "length_mm": 199,
+   "cut_mm": 220,
+   "ends": [
+    "barb 6",
+    "loose"
+   ]
+  },
+  {
+   "label": "W1",
+   "from": "inlet.L",
+   "to": "switch_power.in",
+   "kind": "H05V-K 1,0 mm² brown",
+   "length_mm": 406,
+   "cut_mm": 430,
+   "ends": [
+    "6.3 receptacle",
+    "6.3 receptacle"
+   ]
+  },
+  {
+   "label": "W2",
+   "from": "switch_power.out",
+   "to": "bus_L.p1",
+   "kind": "H05V-K 1,0 mm² brown",
+   "length_mm": 151,
+   "cut_mm": 180,
+   "ends": [
+    "6.3 receptacle",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W3",
+   "from": "inlet.N",
+   "to": "bus_N.p1",
+   "kind": "H05V-K 1,0 mm² blue",
+   "length_mm": 334,
+   "cut_mm": 360,
+   "ends": [
+    "6.3 receptacle",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W4",
+   "from": "bus_L.p2",
+   "to": "pid.L",
+   "kind": "H05V-K 0,75 mm² brown",
+   "length_mm": 203,
+   "cut_mm": 230,
+   "ends": [
+    "ferrule",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W5",
+   "from": "bus_N.p2",
+   "to": "pid.N",
+   "kind": "H05V-K 0,75 mm² blue",
+   "length_mm": 166,
+   "cut_mm": 190,
+   "ends": [
+    "ferrule",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W6",
+   "from": "bus_L.p3",
+   "to": "ssr.1",
+   "kind": "SiF 1,0 mm² brown",
+   "length_mm": 246,
+   "cut_mm": 270,
+   "ends": [
+    "ferrule",
+    "ring M4"
+   ]
+  },
+  {
+   "label": "W7",
+   "from": "ssr.2",
+   "to": "cutout.a",
+   "kind": "SiF 1,0 mm² brown",
+   "length_mm": 349,
+   "cut_mm": 370,
+   "ends": [
+    "ring M4",
+    "6.3 flag receptacle"
+   ]
+  },
+  {
+   "label": "W8",
+   "from": "cutout.b",
+   "to": "heater.a",
+   "kind": "SiF 1,0 mm² brown",
+   "length_mm": 113,
+   "cut_mm": 140,
+   "ends": [
+    "6.3 flag receptacle",
+    "ring M4"
+   ]
+  },
+  {
+   "label": "W9",
+   "from": "heater.b",
+   "to": "bus_N.p3",
+   "kind": "SiF 1,0 mm² blue",
+   "length_mm": 202,
+   "cut_mm": 230,
+   "ends": [
+    "ring M4",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W10",
+   "from": "bus_L.p4",
+   "to": "switch_brew.in",
+   "kind": "H05V-K 0,75 mm² brown",
+   "length_mm": 201,
+   "cut_mm": 230,
+   "ends": [
+    "ferrule",
+    "6.3 receptacle"
+   ]
+  },
+  {
+   "label": "W11",
+   "from": "switch_brew.out",
+   "to": "pump.L",
+   "kind": "H05V-K 0,75 mm² brown",
+   "length_mm": 354,
+   "cut_mm": 380,
+   "ends": [
+    "6.3 piggy-back",
+    "6.3 receptacle"
+   ]
+  },
+  {
+   "label": "W12",
+   "from": "pump.N",
+   "to": "bus_N.p4",
+   "kind": "H05V-K 0,75 mm² blue",
+   "length_mm": 276,
+   "cut_mm": 300,
+   "ends": [
+    "6.3 receptacle",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W13",
+   "from": "switch_brew.out",
+   "to": "solenoid.L",
+   "kind": "H05V-K 0,75 mm² brown",
+   "length_mm": 110,
+   "cut_mm": 130,
+   "ends": [
+    "6.3 piggy-back",
+    "6.3 receptacle"
+   ]
+  },
+  {
+   "label": "W14",
+   "from": "solenoid.N",
+   "to": "bus_N.p5",
+   "kind": "H05V-K 0,75 mm² blue",
+   "length_mm": 222,
+   "cut_mm": 250,
+   "ends": [
+    "6.3 receptacle",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W15",
+   "from": "pid.SSR+",
+   "to": "ssr.3",
+   "kind": "LiY 0,5 mm² red",
+   "length_mm": 262,
+   "cut_mm": 290,
+   "ends": [
+    "ferrule",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W16",
+   "from": "pid.SSR-",
+   "to": "ssr.4",
+   "kind": "LiY 0,5 mm² black",
+   "length_mm": 269,
+   "cut_mm": 290,
+   "ends": [
+    "ferrule",
+    "ferrule"
+   ]
+  },
+  {
+   "label": "W17",
+   "from": "thermocouple.lead",
+   "to": "pid.TC+",
+   "kind": "thermocouple K 2 x 0,22, glass/silicone",
+   "length_mm": 211,
+   "cut_mm": 240,
+   "ends": [
+    "probe lead",
+    "ferrules"
+   ]
+  },
+  {
+   "label": "W18",
+   "from": "inlet.PE",
+   "to": "earth.pe2",
+   "kind": "H07V-K 1,0 mm² green/yellow",
+   "length_mm": 193,
+   "cut_mm": 220,
+   "ends": [
+    "6.3 receptacle",
+    "ring M4"
+   ]
+  },
+  {
+   "label": "W19",
+   "from": "earth.pe1",
+   "to": "boiler.pe",
+   "kind": "H07V-K 1,0 mm² green/yellow",
+   "length_mm": 384,
+   "cut_mm": 410,
+   "ends": [
+    "ring M4",
+    "ring M4"
+   ]
+  }
+ ]
+}

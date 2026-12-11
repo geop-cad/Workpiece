@@ -1,0 +1,3025 @@
+{
+  "program": [
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "15": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "16": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            },
+            "17": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            },
+            "18": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 10,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "19": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  7,
+                  1
+                ]
+              }
+            },
+            "20": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  94.5,
+                  -5.04
+                ],
+                "name": "L",
+                "tolerance": "General",
+                "value": 189.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "21": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  194.04,
+                  35.0
+                ],
+                "name": "W",
+                "tolerance": "General",
+                "value": 70.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  7,
+                  8
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  8,
+                  9
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  9,
+                  10
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  10,
+                  7
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 21,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Z",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                0.0,
+                70.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                189.0,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                189.0,
+                70.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "outline"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 10.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "outline"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "plate"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "11": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  8.75,
+                  -13.5
+                ],
+                "name": "d0u",
+                "tolerance": "General",
+                "value": 17.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "12": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  8.75,
+                  -13.5
+                ],
+                "name": "d0v",
+                "tolerance": "General",
+                "value": 27.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            },
+            "13": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  30.5,
+                  -27.0
+                ],
+                "name": "d1u",
+                "tolerance": "General",
+                "value": 26.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "14": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            }
+          },
+          "entities": {
+            "10": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 8
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "9": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 7
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 14,
+          "plane": {
+            "Topology": "plate/start"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                17.5,
+                -27.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                43.5,
+                -27.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "support_place"
+      }
+    },
+    {
+      "Hole": {
+        "args": {
+          "angle": 0.0,
+          "at": [
+            0.0,
+            0.0
+          ],
+          "axis": null,
+          "chamfer": 0.3,
+          "chamfer_angle": 90.0,
+          "class": null,
+          "clearance": "Medium",
+          "deburr": "Both",
+          "depth": 10.0,
+          "diameter": 4.5,
+          "extent": "ToNext",
+          "face": null,
+          "fine": null,
+          "first": null,
+          "first_offset": 10.0,
+          "flip": false,
+          "head": 8.0,
+          "head_angle": 90.0,
+          "head_depth": 4.0,
+          "head_extent": "Distance",
+          "head_offset": 0.0,
+          "head_up_to": null,
+          "hexagon": false,
+          "kind": "Counterbore",
+          "modelled": false,
+          "offset": 0.0,
+          "pitch": 1.0,
+          "place": "Sketch",
+          "point": 118.0,
+          "radius": 10.0,
+          "second": null,
+          "second_offset": 10.0,
+          "size": null,
+          "sketch": {
+            "Profile": "support_place"
+          },
+          "slotted": false,
+          "target": null,
+          "thread_depth": null,
+          "thread_end": "Depth",
+          "up_to": null
+        },
+        "id": "support"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "15": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  43.5,
+                  -10.5
+                ],
+                "name": "d0u",
+                "tolerance": "General",
+                "value": 87.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "16": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  43.5,
+                  -10.5
+                ],
+                "name": "d0v",
+                "tolerance": "General",
+                "value": 21.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            },
+            "17": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 8
+                }
+              }
+            },
+            "18": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  87.0,
+                  -27.0
+                ],
+                "name": "d1v",
+                "tolerance": "General",
+                "value": 12.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "19": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  102.0,
+                  -21.0
+                ],
+                "name": "d2u",
+                "tolerance": "General",
+                "value": 30.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 9
+                }
+              }
+            },
+            "20": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 9
+                }
+              }
+            },
+            "21": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "V",
+                  "b": 10
+                }
+              }
+            },
+            "22": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 7
+              },
+              "tolerance": 1e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 8
+              },
+              "tolerance": 1e-7
+            },
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 9
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 10
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 22,
+          "plane": {
+            "Topology": "plate/start"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                117.0,
+                -33.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                87.0,
+                -21.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                87.0,
+                -33.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                117.0,
+                -21.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "guide_place"
+      }
+    },
+    {
+      "Hole": {
+        "args": {
+          "angle": 0.0,
+          "at": [
+            0.0,
+            0.0
+          ],
+          "axis": null,
+          "chamfer": 0.3,
+          "chamfer_angle": 90.0,
+          "class": null,
+          "clearance": "Medium",
+          "deburr": "Both",
+          "depth": 10.0,
+          "diameter": 3.4,
+          "extent": "ToNext",
+          "face": null,
+          "fine": null,
+          "first": null,
+          "first_offset": 10.0,
+          "flip": false,
+          "head": 6.5,
+          "head_angle": 90.0,
+          "head_depth": 3.2,
+          "head_extent": "Distance",
+          "head_offset": 0.0,
+          "head_up_to": null,
+          "hexagon": false,
+          "kind": "Counterbore",
+          "modelled": false,
+          "offset": 0.0,
+          "pitch": 1.0,
+          "place": "Sketch",
+          "point": 118.0,
+          "radius": 10.0,
+          "second": null,
+          "second_offset": 10.0,
+          "size": null,
+          "sketch": {
+            "Profile": "guide_place"
+          },
+          "slotted": false,
+          "target": null,
+          "thread_depth": null,
+          "thread_end": "Depth",
+          "up_to": null
+        },
+        "id": "guide"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "15": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  79.0,
+                  -20.75
+                ],
+                "name": "d0u",
+                "tolerance": "General",
+                "value": 158.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "16": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  79.0,
+                  -20.75
+                ],
+                "name": "d0v",
+                "tolerance": "General",
+                "value": 41.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            },
+            "17": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  164.0,
+                  -41.5
+                ],
+                "name": "d1u",
+                "tolerance": "General",
+                "value": 12.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "18": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "19": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            },
+            "20": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  158.0,
+                  -53.25
+                ],
+                "name": "d2v",
+                "tolerance": "General",
+                "value": 23.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 9,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "21": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 10
+                }
+              }
+            },
+            "22": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 7
+              },
+              "tolerance": 1e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 8
+              },
+              "tolerance": 1e-7
+            },
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 9
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 10
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 22,
+          "plane": {
+            "Topology": "plate/start"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                170.0,
+                -65.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                158.0,
+                -41.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                170.0,
+                -41.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                158.0,
+                -65.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "pedestal_place"
+      }
+    },
+    {
+      "Hole": {
+        "args": {
+          "angle": 0.0,
+          "at": [
+            0.0,
+            0.0
+          ],
+          "axis": null,
+          "chamfer": 0.3,
+          "chamfer_angle": 90.0,
+          "class": null,
+          "clearance": "Medium",
+          "deburr": "Both",
+          "depth": 10.0,
+          "diameter": 3.4,
+          "extent": "ToNext",
+          "face": null,
+          "fine": null,
+          "first": null,
+          "first_offset": 10.0,
+          "flip": false,
+          "head": 6.5,
+          "head_angle": 90.0,
+          "head_depth": 3.2,
+          "head_extent": "Distance",
+          "head_offset": 0.0,
+          "head_up_to": null,
+          "hexagon": false,
+          "kind": "Counterbore",
+          "modelled": false,
+          "offset": 0.0,
+          "pitch": 1.0,
+          "place": "Sketch",
+          "point": 118.0,
+          "radius": 10.0,
+          "second": null,
+          "second_offset": 10.0,
+          "size": null,
+          "sketch": {
+            "Profile": "pedestal_place"
+          },
+          "slotted": false,
+          "target": null,
+          "thread_depth": null,
+          "thread_end": "Depth",
+          "up_to": null
+        },
+        "id": "pedestal"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "15": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  4.0,
+                  -4.0
+                ],
+                "name": "d0u",
+                "tolerance": "General",
+                "value": 8.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "16": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  4.0,
+                  -4.0
+                ],
+                "name": "d0v",
+                "tolerance": "General",
+                "value": 8.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            },
+            "17": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  94.5,
+                  -8.0
+                ],
+                "name": "d1u",
+                "tolerance": "General",
+                "value": 173.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "18": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "19": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            },
+            "20": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  8.0,
+                  -35.0
+                ],
+                "name": "d2v",
+                "tolerance": "General",
+                "value": 54.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 9,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "21": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 10
+                }
+              }
+            },
+            "22": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 7
+              },
+              "tolerance": 1e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 8
+              },
+              "tolerance": 1e-7
+            },
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 9
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 10
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 22,
+          "plane": {
+            "Topology": "plate/start"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                181.0,
+                -62.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                8.0,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                181.0,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                8.0,
+                -62.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "mount_place"
+      }
+    },
+    {
+      "Hole": {
+        "args": {
+          "angle": 0.0,
+          "at": [
+            0.0,
+            0.0
+          ],
+          "axis": null,
+          "chamfer": 0.3,
+          "chamfer_angle": 90.0,
+          "class": null,
+          "clearance": "Medium",
+          "deburr": "Both",
+          "depth": 10.0,
+          "diameter": 5.5,
+          "extent": "ToNext",
+          "face": null,
+          "fine": null,
+          "first": null,
+          "first_offset": 10.0,
+          "flip": false,
+          "head": 11.0,
+          "head_angle": 90.0,
+          "head_depth": 6.4,
+          "head_extent": "Distance",
+          "head_offset": 0.0,
+          "head_up_to": null,
+          "hexagon": false,
+          "kind": "Simple",
+          "modelled": false,
+          "offset": 0.0,
+          "pitch": 1.0,
+          "place": "Sketch",
+          "point": 118.0,
+          "radius": 10.0,
+          "second": null,
+          "second_offset": 10.0,
+          "size": null,
+          "sketch": {
+            "Profile": "mount_place"
+          },
+          "slotted": false,
+          "target": null,
+          "thread_depth": null,
+          "thread_end": "Depth",
+          "up_to": null
+        },
+        "id": "mount"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              3.2
+            ]
+          },
+          "references": []
+        },
+        "id": "cb_seat"
+      }
+    },
+    {
+      "CameraView": {
+        "args": {
+          "back": false,
+          "looking": "Current",
+          "orthographic": true,
+          "plane": null,
+          "turn": 0.0,
+          "view": {
+            "distance": 300.0,
+            "fov_y": 0.5,
+            "orthographic": true,
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "top_camera"
+      }
+    },
+    {
+      "CameraView": {
+        "args": {
+          "back": false,
+          "looking": "Current",
+          "orthographic": true,
+          "plane": null,
+          "turn": 0.0,
+          "view": {
+            "distance": 300.0,
+            "fov_y": 0.5,
+            "orthographic": true,
+            "rotation": [
+              0.7071067690849304,
+              0.0,
+              0.0,
+              0.7071067690849304
+            ],
+            "target": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "front_camera"
+      }
+    },
+    {
+      "Drawing": {
+        "args": {
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A3",
+          "general_tolerance": "ISO 2768-mK",
+          "left_off": [
+            "cb_seat/z"
+          ],
+          "name": "drawing",
+          "notes": [
+            {
+              "at": [
+                0.5,
+                57.0
+              ],
+              "note": "guide/callout",
+              "view": "top"
+            },
+            {
+              "at": [
+                -51.0,
+                -73.0
+              ],
+              "note": "guide_place/d0u",
+              "view": "top"
+            },
+            {
+              "at": [
+                33.5,
+                -24.5
+              ],
+              "note": "guide_place/d0v",
+              "view": "top"
+            },
+            {
+              "at": [
+                25.5,
+                -8.0
+              ],
+              "note": "guide_place/d1v",
+              "view": "top"
+            },
+            {
+              "at": [
+                7.5,
+                -66.0
+              ],
+              "note": "guide_place/d2u",
+              "view": "top"
+            },
+            {
+              "at": [
+                -122.5,
+                -49.0
+              ],
+              "note": "mount/callout",
+              "to": [
+                -86.5,
+                -27.0
+              ],
+              "view": "top"
+            },
+            {
+              "at": [
+                -90.5,
+                -45.0
+              ],
+              "note": "mount_place/d0u",
+              "view": "top"
+            },
+            {
+              "at": [
+                -104.5,
+                -31.0
+              ],
+              "note": "mount_place/d0v",
+              "view": "top"
+            },
+            {
+              "at": [
+                0.0,
+                -80.0
+              ],
+              "note": "mount_place/d1u",
+              "view": "top"
+            },
+            {
+              "at": [
+                -132.5,
+                0.0
+              ],
+              "note": "mount_place/d2v",
+              "view": "top"
+            },
+            {
+              "at": [
+                0.0,
+                -87.0
+              ],
+              "note": "outline/L",
+              "view": "top"
+            },
+            {
+              "at": [
+                118.5,
+                0.0
+              ],
+              "note": "outline/W",
+              "view": "top"
+            },
+            {
+              "at": [
+                126.5,
+                31.0
+              ],
+              "note": "pedestal/callout",
+              "view": "top"
+            },
+            {
+              "at": [
+                -15.5,
+                52.0
+              ],
+              "note": "pedestal_place/d0u",
+              "view": "top"
+            },
+            {
+              "at": [
+                111.5,
+                -14.25
+              ],
+              "note": "pedestal_place/d0v",
+              "view": "top"
+            },
+            {
+              "at": [
+                69.5,
+                45.0
+              ],
+              "note": "pedestal_place/d1u",
+              "view": "top"
+            },
+            {
+              "at": [
+                104.5,
+                18.25
+              ],
+              "note": "pedestal_place/d2v",
+              "view": "top"
+            },
+            {
+              "at": [
+                -45.0,
+                -2.842170943040401e-14
+              ],
+              "note": "plate/distance",
+              "view": "front"
+            },
+            {
+              "at": [
+                -54.5,
+                47.0
+              ],
+              "note": "support/callout",
+              "view": "top"
+            },
+            {
+              "at": [
+                -85.75,
+                -52.0
+              ],
+              "note": "support_place/d0u",
+              "view": "top"
+            },
+            {
+              "at": [
+                -125.5,
+                -21.5
+              ],
+              "note": "support_place/d0v",
+              "view": "top"
+            },
+            {
+              "at": [
+                -64.0,
+                -59.0
+              ],
+              "note": "support_place/d1u",
+              "view": "top"
+            }
+          ],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            1
+          ],
+          "scripted": {
+            "asked": {
+              "guide/callout": [
+                null,
+                [
+                  0.5,
+                  57.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "guide_place/d0u": [
+                "top",
+                [
+                  -51.0,
+                  -73.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "guide_place/d0v": [
+                "top",
+                [
+                  33.5,
+                  -24.5
+                ],
+                null,
+                null,
+                null
+              ],
+              "guide_place/d1v": [
+                "top",
+                [
+                  25.5,
+                  -8.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "guide_place/d2u": [
+                "top",
+                [
+                  7.5,
+                  -66.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "mount/callout": [
+                null,
+                [
+                  -122.5,
+                  -49.0
+                ],
+                null,
+                null,
+                [
+                  -86.5,
+                  -27.0
+                ]
+              ],
+              "mount_place/d0u": [
+                "top",
+                [
+                  -90.5,
+                  -45.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "mount_place/d0v": [
+                "top",
+                [
+                  -104.5,
+                  -31.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "mount_place/d1u": [
+                "top",
+                [
+                  0.0,
+                  -80.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "mount_place/d2v": [
+                "top",
+                [
+                  -132.5,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "outline/L": [
+                "top",
+                [
+                  0.0,
+                  -87.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "outline/W": [
+                "top",
+                [
+                  118.5,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "pedestal/callout": [
+                null,
+                [
+                  126.5,
+                  31.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "pedestal_place/d0u": [
+                "top",
+                [
+                  -15.5,
+                  52.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "pedestal_place/d0v": [
+                "top",
+                [
+                  111.5,
+                  -14.25
+                ],
+                null,
+                null,
+                null
+              ],
+              "pedestal_place/d1u": [
+                "top",
+                [
+                  69.5,
+                  45.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "pedestal_place/d2v": [
+                "top",
+                [
+                  104.5,
+                  18.25
+                ],
+                null,
+                null,
+                null
+              ],
+              "plate/distance": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "support/callout": [
+                null,
+                [
+                  -54.5,
+                  47.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "support_place/d0u": [
+                "top",
+                [
+                  -85.75,
+                  -52.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "support_place/d0v": [
+                "top",
+                [
+                  -125.5,
+                  -21.5
+                ],
+                null,
+                null,
+                null
+              ],
+              "support_place/d1u": [
+                "top",
+                [
+                  -64.0,
+                  -59.0
+                ],
+                null,
+                null,
+                null
+              ]
+            },
+            "left_off": [
+              "cb_seat/z"
+            ],
+            "notes": [
+              "guide/callout",
+              "guide_place/d0u",
+              "guide_place/d0v",
+              "guide_place/d1v",
+              "guide_place/d2u",
+              "mount/callout",
+              "mount_place/d0u",
+              "mount_place/d0v",
+              "mount_place/d1u",
+              "mount_place/d2v",
+              "outline/L",
+              "outline/W",
+              "pedestal/callout",
+              "pedestal_place/d0u",
+              "pedestal_place/d0v",
+              "pedestal_place/d1u",
+              "pedestal_place/d2v",
+              "plate/distance",
+              "support/callout",
+              "support_place/d0u",
+              "support_place/d0v",
+              "support_place/d1u"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "ISO 2768-mK",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    175.0,
+                    180.0
+                  ],
+                  "id": "top",
+                  "kind": {
+                    "Named": {
+                      "view": "top_camera"
+                    }
+                  },
+                  "style": "HiddenDashed"
+                },
+                {
+                  "at": [
+                    175.0,
+                    70.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Named": {
+                      "view": "front_camera"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    350.0,
+                    250.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "IsometricBelowFrontRight"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    2
+                  ],
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    81.71309192200557,
+                    49.75
+                  ],
+                  "height": 3.5,
+                  "text": "ALUMINIUM EN AW-6082 PLATE 10, SAWN 190 x 75",
+                  "view": null
+                },
+                {
+                  "at": [
+                    55.3899721448468,
+                    44.15
+                  ],
+                  "height": 3.5,
+                  "text": "FACED BOTH SIDES, MILLED",
+                  "view": null
+                },
+                {
+                  "at": [
+                    63.77437325905293,
+                    38.55
+                  ],
+                  "height": 3.5,
+                  "text": "ALL COUNTERBORES FROM BELOW",
+                  "view": null
+                },
+                {
+                  "at": [
+                    168.0,
+                    25.5
+                  ],
+                  "height": 3.5,
+                  "text": "UNLESS STATED: EDGES BROKEN 0,3 x 45°",
+                  "view": null
+                },
+                {
+                  "at": [
+                    168.0,
+                    20.0
+                  ],
+                  "height": 3.5,
+                  "text": "INSIDE CORNERS R3 MAX (MILLED)",
+                  "view": null
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                175.0,
+                180.0
+              ],
+              "id": "top",
+              "kind": {
+                "Named": {
+                  "view": "top_camera"
+                }
+              },
+              "style": "HiddenDashed"
+            },
+            {
+              "at": [
+                175.0,
+                70.0
+              ],
+              "id": "front",
+              "kind": {
+                "Named": {
+                  "view": "front_camera"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                350.0,
+                250.0
+              ],
+              "id": "iso",
+              "kind": {
+                "Base": {
+                  "side": "IsometricBelowFrontRight"
+                }
+              },
+              "scale": [
+                1,
+                2
+              ],
+              "style": "HiddenRemoved"
+            }
+          ],
+          "words": [
+            {
+              "at": [
+                81.71309192200557,
+                49.75
+              ],
+              "height": 3.5,
+              "text": "ALUMINIUM EN AW-6082 PLATE 10, SAWN 190 x 75",
+              "view": null
+            },
+            {
+              "at": [
+                55.3899721448468,
+                44.15
+              ],
+              "height": 3.5,
+              "text": "FACED BOTH SIDES, MILLED",
+              "view": null
+            },
+            {
+              "at": [
+                63.77437325905293,
+                38.55
+              ],
+              "height": 3.5,
+              "text": "ALL COUNTERBORES FROM BELOW",
+              "view": null
+            },
+            {
+              "at": [
+                168.0,
+                25.5
+              ],
+              "height": 3.5,
+              "text": "UNLESS STATED: EDGES BROKEN 0,3 x 45°",
+              "view": null
+            },
+            {
+              "at": [
+                168.0,
+                20.0
+              ],
+              "height": 3.5,
+              "text": "INSIDE CORNERS R3 MAX (MILLED)",
+              "view": null
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    }
+  ],
+  "material": "Aluminium EN AW-6082",
+  "properties": {
+    "Title": "BEDPLATE"
+  },
+  "cache": {
+    "guide_place/args": [
+      1992490657.0,
+      1406881886.0
+    ],
+    "guide_place/p1": [
+      0.0,
+      0.0
+    ],
+    "guide_place/p10": [
+      117.0,
+      -33.0
+    ],
+    "guide_place/p3": [
+      1.0,
+      0.0
+    ],
+    "guide_place/p5": [
+      0.0,
+      1.0
+    ],
+    "guide_place/p7": [
+      87.0,
+      -21.0
+    ],
+    "guide_place/p8": [
+      87.0,
+      -33.0
+    ],
+    "guide_place/p9": [
+      117.0,
+      -21.0
+    ],
+    "mount_place/args": [
+      167364487.0,
+      865608228.0
+    ],
+    "mount_place/p1": [
+      0.0,
+      0.0
+    ],
+    "mount_place/p10": [
+      181.0,
+      -62.0
+    ],
+    "mount_place/p3": [
+      1.0,
+      0.0
+    ],
+    "mount_place/p5": [
+      0.0,
+      1.0
+    ],
+    "mount_place/p7": [
+      8.0,
+      -8.0
+    ],
+    "mount_place/p8": [
+      181.0,
+      -8.0
+    ],
+    "mount_place/p9": [
+      8.0,
+      -62.0
+    ],
+    "mount_place@refs/plate/start": [
+      2.0,
+      107.35714285714286,
+      34.14285714285713,
+      0.0
+    ],
+    "outline/args": [
+      396097342.0,
+      1438351450.0
+    ],
+    "outline/p1": [
+      0.0,
+      0.0
+    ],
+    "outline/p10": [
+      0.0,
+      70.0
+    ],
+    "outline/p3": [
+      1.0,
+      0.0
+    ],
+    "outline/p5": [
+      0.0,
+      1.0
+    ],
+    "outline/p7": [
+      0.0,
+      0.0
+    ],
+    "outline/p8": [
+      189.0,
+      0.0
+    ],
+    "outline/p9": [
+      189.0,
+      70.0
+    ],
+    "pedestal_place/args": [
+      1617371602.0,
+      2574069825.0
+    ],
+    "pedestal_place/p1": [
+      0.0,
+      0.0
+    ],
+    "pedestal_place/p10": [
+      170.0,
+      -65.0
+    ],
+    "pedestal_place/p3": [
+      1.0,
+      0.0
+    ],
+    "pedestal_place/p5": [
+      0.0,
+      1.0
+    ],
+    "pedestal_place/p7": [
+      158.0,
+      -41.5
+    ],
+    "pedestal_place/p8": [
+      170.0,
+      -41.5
+    ],
+    "pedestal_place/p9": [
+      158.0,
+      -65.0
+    ],
+    "support_place/args": [
+      1196869547.0,
+      1824355533.0
+    ],
+    "support_place/p1": [
+      0.0,
+      0.0
+    ],
+    "support_place/p3": [
+      1.0,
+      0.0
+    ],
+    "support_place/p5": [
+      0.0,
+      1.0
+    ],
+    "support_place/p7": [
+      17.5,
+      -27.0
+    ],
+    "support_place/p8": [
+      43.5,
+      -27.0
+    ]
+  }
+}

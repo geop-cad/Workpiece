@@ -1,0 +1,592 @@
+{
+  "program": [
+    {
+      "AddPlane": {
+        "args": {
+          "angle": 45.0,
+          "distance": 0.0,
+          "mode": "Offset",
+          "other": false,
+          "references": [
+            {
+              "FrameAxis": {
+                "axis": "Z",
+                "frame": "origin"
+              }
+            }
+          ]
+        },
+        "id": "case_plane"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "15": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "16": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            },
+            "17": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            },
+            "18": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 10,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "19": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  0.0,
+                  -15.296666666666667
+                ],
+                "tolerance": "General",
+                "value": 47.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "20": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -22.246666666666666,
+                  0.0
+                ],
+                "tolerance": "General",
+                "value": 33.1
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 10
+                }
+              }
+            },
+            "21": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -11.75,
+                  -17.803333333333335
+                ],
+                "tolerance": "General",
+                "value": 23.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 1
+                }
+              }
+            },
+            "22": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -24.753333333333334,
+                  -8.275
+                ],
+                "tolerance": "General",
+                "value": 16.55
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  7,
+                  8
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  8,
+                  9
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  9,
+                  10
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  10,
+                  7
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 22,
+          "plane": {
+            "Datum": "case_plane"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                -23.5,
+                16.55
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                -23.5,
+                -16.55
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                23.5,
+                -16.55
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                23.5,
+                16.55
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "case_sketch"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 14.7,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "case_sketch"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "case"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              -11.549999999999999,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch1_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch1_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 1",
+          "lead": 8.0
+        },
+        "id": "ch1"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              -6.949999999999999,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch2_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch2_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 2",
+          "lead": 8.0
+        },
+        "id": "ch2"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              -2.350000000000001,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch3_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch3_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 3",
+          "lead": 8.0
+        },
+        "id": "ch3"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              2.249999999999998,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch4_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch4_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 4",
+          "lead": 8.0
+        },
+        "id": "ch4"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              6.849999999999997,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch5_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch5_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 5",
+          "lead": 8.0
+        },
+        "id": "ch5"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              23.5,
+              11.449999999999996,
+              11.699999999999998
+            ]
+          },
+          "references": []
+        },
+        "id": "ch6_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "ch6_at"
+            }
+          },
+          "connector": "JR 3-pin header, channel 6",
+          "lead": 8.0
+        },
+        "id": "ch6"
+      }
+    }
+  ],
+  "material": "Receiver 6ch (bought)",
+  "properties": {
+    "Title": "Receiver 6 ch 2.4 GHz (FlySky FS-iA6B class)"
+  },
+  "cache": {
+    "case_sketch/args": [
+      3132552161.0,
+      1496686378.0
+    ],
+    "case_sketch/p1": [
+      0.0,
+      0.0
+    ],
+    "case_sketch/p10": [
+      -23.5,
+      16.55
+    ],
+    "case_sketch/p3": [
+      1.0,
+      0.0
+    ],
+    "case_sketch/p5": [
+      0.0,
+      1.0
+    ],
+    "case_sketch/p7": [
+      -23.5,
+      -16.55
+    ],
+    "case_sketch/p8": [
+      23.5,
+      -16.55
+    ],
+    "case_sketch/p9": [
+      23.5,
+      16.55
+    ]
+  }
+}

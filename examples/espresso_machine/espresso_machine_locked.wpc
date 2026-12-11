@@ -1,0 +1,5935 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "base.wpc",
+          "variant": null
+        },
+        "id": "base"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "foot.wpc",
+          "variant": null
+        },
+        "id": "foot_front"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "foot_front",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -196.0,
+              0.0
+            ]
+          }
+        },
+        "id": "foot_fronts"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M5"
+        },
+        "id": "foot_screw_front"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "foot_screw_front",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -196.0,
+              0.0
+            ]
+          }
+        },
+        "id": "foot_screw_fronts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "foot.wpc",
+          "variant": null
+        },
+        "id": "foot_back"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "foot_back",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -196.0,
+              0.0
+            ]
+          }
+        },
+        "id": "foot_backs"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M5"
+        },
+        "id": "foot_screw_back"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "foot_screw_back",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -196.0,
+              0.0
+            ]
+          }
+        },
+        "id": "foot_screw_backs"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "group.wpc",
+          "variant": null
+        },
+        "id": "group"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "elbow.wpc",
+          "variant": null
+        },
+        "id": "fit_group"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "frame.wpc",
+          "variant": null
+        },
+        "id": "frame"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M4"
+        },
+        "id": "frame_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "frame_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -120.0,
+              -1.469576158976824e-14
+            ]
+          }
+        },
+        "id": "frame_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M4"
+        },
+        "id": "frame_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "frame_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              120.0,
+              0.0
+            ]
+          }
+        },
+        "id": "frame_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "boiler.wpc",
+          "variant": null
+        },
+        "id": "boiler"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 25.0,
+          "size": "M5"
+        },
+        "id": "group_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "group_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865476
+            ],
+            "translation": [
+              -67.88225099390856,
+              1.4210854715202004e-14,
+              0.0
+            ]
+          }
+        },
+        "id": "group_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                200.0,
+                0.0,
+                -60.0
+              ],
+              [
+                0.0,
+                0.0,
+                -60.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "shower_screen.wpc",
+          "variant": null
+        },
+        "id": "screen"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                200.0,
+                0.0,
+                -60.0
+              ],
+              [
+                0.0,
+                0.0,
+                -60.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "gasket.wpc",
+          "variant": null
+        },
+        "id": "gasket"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "ORing",
+          "length": 20.0,
+          "size": "66x2"
+        },
+        "id": "oring"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "dip_tube.wpc",
+          "variant": null
+        },
+        "id": "dip_tube"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "lid.wpc",
+          "variant": null
+        },
+        "id": "lid"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "heater.wpc",
+          "variant": null
+        },
+        "id": "heater"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "thermocouple.wpc",
+          "variant": null
+        },
+        "id": "thermocouple"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "ksd301.wpc",
+          "variant": null
+        },
+        "id": "cutout"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M3"
+        },
+        "id": "cutout_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cutout_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              24.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "cutout_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "elbow.wpc",
+          "variant": null
+        },
+        "id": "fit_lid"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "banjo.wpc",
+          "variant": null
+        },
+        "id": "fit_out"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "ssr.wpc",
+          "variant": null
+        },
+        "id": "ssr"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 30.0,
+          "size": "M4"
+        },
+        "id": "ssr_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "ssr_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              47.6,
+              0.0
+            ]
+          }
+        },
+        "id": "ssr_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M4"
+        },
+        "id": "ssr_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "ssr_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              47.6,
+              0.0
+            ]
+          }
+        },
+        "id": "ssr_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tank.wpc",
+          "variant": null
+        },
+        "id": "tank"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rivnut.wpc",
+          "variant": null
+        },
+        "id": "pb_rivnut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "pb_rivnut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              61.0,
+              0.0
+            ]
+          }
+        },
+        "id": "pb_rivnuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pump_bracket.wpc",
+          "variant": null
+        },
+        "id": "pump_bracket"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M4"
+        },
+        "id": "pb_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "pb_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              61.0,
+              0.0
+            ]
+          }
+        },
+        "id": "pb_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pump.wpc",
+          "variant": null
+        },
+        "id": "pump"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "opv.wpc",
+          "variant": null
+        },
+        "id": "opv"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M4"
+        },
+        "id": "opv_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "opv_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              18.0,
+              0.0
+            ]
+          }
+        },
+        "id": "opv_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "solenoid.wpc",
+          "variant": null
+        },
+        "id": "solenoid"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                200.0,
+                0.0,
+                40.0
+              ],
+              [
+                0.0,
+                0.0,
+                40.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M4"
+        },
+        "id": "sol_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "sol_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              20.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "sol_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wago.wpc",
+          "variant": null
+        },
+        "id": "bus_L"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wago.wpc",
+          "variant": null
+        },
+        "id": "bus_N"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "earth_stud.wpc",
+          "variant": null
+        },
+        "id": "earth"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "back.wpc",
+          "variant": null
+        },
+        "id": "back"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "iec_inlet.wpc",
+          "variant": null
+        },
+        "id": "inlet"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "front.wpc",
+          "variant": null
+        },
+        "id": "front"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pid.wpc",
+          "variant": null
+        },
+        "id": "pid"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rocker.wpc",
+          "variant": null
+        },
+        "id": "switch_power"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rocker.wpc",
+          "variant": null
+        },
+        "id": "switch_brew"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M4"
+        },
+        "id": "back_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "back_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              120.0,
+              0.0
+            ]
+          }
+        },
+        "id": "back_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "cover.wpc",
+          "variant": null
+        },
+        "id": "cover"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 8.0,
+          "size": "M4"
+        },
+        "id": "cover_base_l"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_base_l",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              200.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "cover_base_ls"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M4"
+        },
+        "id": "cover_shelf_l"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_shelf_l",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              70.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "cover_shelf_ls"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 10.0,
+          "size": "M4"
+        },
+        "id": "cover_front_l"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_front_l",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              80.0,
+              4.898587196589413e-15
+            ]
+          }
+        },
+        "id": "cover_front_ls"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 12.0,
+          "size": "M4"
+        },
+        "id": "cover_back_l"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_back_l",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              220.0,
+              1.3471114790620885e-14
+            ]
+          }
+        },
+        "id": "cover_back_ls"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 8.0,
+          "size": "M4"
+        },
+        "id": "cover_base_r"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_base_r",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              200.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "cover_base_rs"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M4"
+        },
+        "id": "cover_shelf_r"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_shelf_r",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              70.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "cover_shelf_rs"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 10.0,
+          "size": "M4"
+        },
+        "id": "cover_front_r"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_front_r",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -80.0,
+              4.898587196589413e-15
+            ]
+          }
+        },
+        "id": "cover_front_rs"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 12.0,
+          "size": "M4"
+        },
+        "id": "cover_back_r"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "cover_back_r",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -220.0,
+              1.3471114790620885e-14
+            ]
+          }
+        },
+        "id": "cover_back_rs"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tank_lid.wpc",
+          "variant": null
+        },
+        "id": "tank_lid"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tray.wpc",
+          "variant": null
+        },
+        "id": "tray"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -177.0,
+                177.0,
+                -70.0
+              ],
+              [
+                0.0,
+                0.0,
+                -70.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  18.0
+                ],
+                "onto": {
+                  "instance": [
+                    "group"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "origin"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "origin"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "portafilter_asm.wpc",
+          "variant": null
+        },
+        "id": "portafilter"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": -90.0,
+          "joint": "portafilter",
+          "slide": false
+        },
+        "id": "lock"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                200.0,
+                0.0,
+                30.0
+              ],
+              [
+                0.0,
+                0.0,
+                30.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "grate.wpc",
+          "variant": null
+        },
+        "id": "grate"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.4,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "inlet"
+            ],
+            "port": "L"
+          },
+          "kind": "H05V-K 1,0 mm² brown",
+          "label": "W1",
+          "plug_diameter": 5.6,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "6.3 receptacle"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "switch_power"
+            ],
+            "port": "in"
+          },
+          "via": [
+            {
+              "at": [
+                62.64000000003409,
+                189.0,
+                73.99999999996591
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                98.3,
+                185.2,
+                115.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                125.0,
+                151.0,
+                215.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                155.9,
+                100.7,
+                248.9
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                223.5,
+                47.5,
+                269.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                245.3599999999659,
+                30.0,
+                269.9999999999659
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W1"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.4,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "switch_power"
+            ],
+            "port": "out"
+          },
+          "kind": "H05V-K 1,0 mm² brown",
+          "label": "W2",
+          "plug_diameter": 5.6,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "bus_L"
+            ],
+            "port": "p1"
+          },
+          "via": [
+            {
+              "at": [
+                245.3599999999659,
+                42.0,
+                269.9999999999659
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                210.0,
+                49.0,
+                268.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                175.0,
+                53.0,
+                255.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.5,
+                54.0,
+                236.14
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W2"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.4,
+          "colour": [
+            40,
+            70,
+            170
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "inlet"
+            ],
+            "port": "N"
+          },
+          "kind": "H05V-K 1,0 mm² blue",
+          "label": "W3",
+          "plug_diameter": 5.6,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "bus_N"
+            ],
+            "port": "p1"
+          },
+          "via": [
+            {
+              "at": [
+                62.64000000003409,
+                203.0,
+                73.99999999996591
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                95.0,
+                197.0,
+                125.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                130.0,
+                151.0,
+                230.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                155.0,
+                116.0,
+                265.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.5,
+                99.0,
+                236.14
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W3"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "bus_L"
+            ],
+            "port": "p2"
+          },
+          "kind": "H05V-K 0,75 mm² brown",
+          "label": "W4",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "pid"
+            ],
+            "port": "L"
+          },
+          "via": [
+            {
+              "at": [
+                165.5,
+                60.0,
+                234.86
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.0,
+                66.0,
+                260.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.0,
+                121.0,
+                300.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                162.0,
+                153.0,
+                317.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                174.63999999996753,
+                166.0,
+                316.99999999996754
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W4"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            40,
+            70,
+            170
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "bus_N"
+            ],
+            "port": "p2"
+          },
+          "kind": "H05V-K 0,75 mm² blue",
+          "label": "W5",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "pid"
+            ],
+            "port": "N"
+          },
+          "via": [
+            {
+              "at": [
+                165.5,
+                105.0,
+                234.86
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.0,
+                116.0,
+                262.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                154.4,
+                155.8,
+                301.8
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                174.63999999996753,
+                166.0,
+                308.99999999996754
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W5"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "bus_L"
+            ],
+            "port": "p3"
+          },
+          "kind": "SiF 1,0 mm² brown",
+          "label": "W6",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "ring M4"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "ssr"
+            ],
+            "port": "1"
+          },
+          "via": [
+            {
+              "at": [
+                165.5,
+                66.0,
+                237.42
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                158.9,
+                72.1,
+                270.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                132.7,
+                62.5,
+                268.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                108.0,
+                61.0,
+                220.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                59.0,
+                185.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                119.08,
+                59.0,
+                162.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W6"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "ssr"
+            ],
+            "port": "2"
+          },
+          "kind": "SiF 1,0 mm² brown",
+          "label": "W7",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "ring M4",
+            "6.3 flag receptacle"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "cutout"
+            ],
+            "port": "a"
+          },
+          "via": [
+            {
+              "at": [
+                119.08,
+                59.0,
+                138.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                105.0,
+                59.0,
+                150.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                71.0,
+                240.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                130.0,
+                101.0,
+                290.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                170.0,
+                126.0,
+                340.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                195.0,
+                131.0,
+                362.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                207.57999999996684,
+                133.0,
+                365.9999999999668
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W7"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "cutout"
+            ],
+            "port": "b"
+          },
+          "kind": "SiF 1,0 mm² brown",
+          "label": "W8",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 flag receptacle",
+            "ring M4"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "heater"
+            ],
+            "port": "a"
+          },
+          "via": [
+            {
+              "at": [
+                207.57999999996684,
+                141.0,
+                365.9999999999668
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                193.8,
+                134.6,
+                367.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                188.6,
+                120.4,
+                369.7
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                193.2,
+                110.8,
+                370.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                209.07999999996684,
+                105.0,
+                365.4999999999668
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W8"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            40,
+            70,
+            170
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "heater"
+            ],
+            "port": "b"
+          },
+          "kind": "SiF 1,0 mm² blue",
+          "label": "W9",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "ring M4",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "bus_N"
+            ],
+            "port": "p3"
+          },
+          "via": [
+            {
+              "at": [
+                209.07999999996684,
+                117.0,
+                365.4999999999668
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                196.0,
+                121.0,
+                359.4
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                175.0,
+                115.0,
+                330.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                113.0,
+                262.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.5,
+                111.0,
+                237.42
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W9"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "bus_L"
+            ],
+            "port": "p4"
+          },
+          "kind": "H05V-K 0,75 mm² brown",
+          "label": "W10",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "6.3 receptacle"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "switch_brew"
+            ],
+            "port": "in"
+          },
+          "via": [
+            {
+              "at": [
+                165.5,
+                72.0,
+                234.86
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.0,
+                71.0,
+                260.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                185.0,
+                56.0,
+                300.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                220.0,
+                41.0,
+                325.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                246.63999999996753,
+                30.0,
+                329.99999999996754
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W10"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "switch_brew"
+            ],
+            "port": "out"
+          },
+          "kind": "H05V-K 0,75 mm² brown",
+          "label": "W11",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 piggy-back",
+            "6.3 receptacle"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "pump"
+            ],
+            "port": "L"
+          },
+          "via": [
+            {
+              "at": [
+                246.63999999996753,
+                42.0,
+                329.99999999996754
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                210.0,
+                49.0,
+                325.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                170.0,
+                61.0,
+                280.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                130.0,
+                71.0,
+                220.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                105.0,
+                83.0,
+                140.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                97.0,
+                91.0,
+                98.36
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W11"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            40,
+            70,
+            170
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "pump"
+            ],
+            "port": "N"
+          },
+          "kind": "H05V-K 0,75 mm² blue",
+          "label": "W12",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "bus_N"
+            ],
+            "port": "p4"
+          },
+          "via": [
+            {
+              "at": [
+                113.0,
+                91.0,
+                98.36
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                93.0,
+                150.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                128.0,
+                101.0,
+                225.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                150.0,
+                109.0,
+                268.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.5,
+                117.0,
+                234.86
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W12"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            120,
+            70,
+            30
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "switch_brew"
+            ],
+            "port": "out"
+          },
+          "kind": "H05V-K 0,75 mm² brown",
+          "label": "W13",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 piggy-back",
+            "6.3 receptacle"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "solenoid"
+            ],
+            "port": "L"
+          },
+          "via": [
+            {
+              "at": [
+                246.63999999996753,
+                42.0,
+                329.99999999996754
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                230.0,
+                36.0,
+                335.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                214.0,
+                19.0,
+                330.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                210.0,
+                15.0,
+                317.36
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W13"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 9.6,
+          "colour": [
+            40,
+            70,
+            170
+          ],
+          "diameter": 2.4,
+          "from": {
+            "instance": [
+              "solenoid"
+            ],
+            "port": "N"
+          },
+          "kind": "H05V-K 0,75 mm² blue",
+          "label": "W14",
+          "plug_diameter": 5.4,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "bus_N"
+            ],
+            "port": "p5"
+          },
+          "via": [
+            {
+              "at": [
+                210.0,
+                27.0,
+                317.36
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                205.5,
+                38.8,
+                334.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                188.5,
+                71.7,
+                322.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                170.0,
+                111.0,
+                268.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                165.5,
+                123.0,
+                234.86
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W14"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 8.0,
+          "colour": [
+            190,
+            30,
+            30
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "pid"
+            ],
+            "port": "SSR+"
+          },
+          "kind": "LiY 0,5 mm² red",
+          "label": "W15",
+          "plug_diameter": 5.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "ssr"
+            ],
+            "port": "3"
+          },
+          "via": [
+            {
+              "at": [
+                177.19999999997083,
+                181.0,
+                316.99999999997084
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                164.4,
+                172.1,
+                313.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                150.0,
+                141.0,
+                270.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                130.0,
+                111.0,
+                230.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                105.7,
+                83.8,
+                181.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                124.2,
+                83.0,
+                162.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W15"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 8.0,
+          "colour": [
+            25,
+            25,
+            25
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "pid"
+            ],
+            "port": "SSR-"
+          },
+          "kind": "LiY 0,5 mm² black",
+          "label": "W16",
+          "plug_diameter": 5.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "ferrule",
+            "ferrule"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "ssr"
+            ],
+            "port": "4"
+          },
+          "via": [
+            {
+              "at": [
+                177.19999999997083,
+                181.0,
+                308.99999999997084
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                164.4,
+                174.1,
+                305.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                148.0,
+                143.0,
+                262.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                128.0,
+                113.0,
+                222.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                112.4,
+                83.7,
+                155.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                124.2,
+                83.0,
+                138.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W16"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 12.0,
+          "colour": [
+            235,
+            235,
+            230
+          ],
+          "diameter": 3.0,
+          "from": {
+            "instance": [
+              "thermocouple"
+            ],
+            "port": "lead"
+          },
+          "kind": "thermocouple K 2 x 0,22, glass/silicone",
+          "label": "W17",
+          "plug_diameter": 6.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "probe lead",
+            "ferrules"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "pid"
+            ],
+            "port": "TC+"
+          },
+          "via": [
+            {
+              "at": [
+                210.29999999996903,
+                85.0,
+                356.999999999969
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                195.0,
+                96.0,
+                362.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                178.0,
+                131.0,
+                352.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                147.1,
+                174.1,
+                328.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                170.79999999996264,
+                196.0,
+                316.99999999996265
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W17"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            170,
+            190,
+            40
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "inlet"
+            ],
+            "port": "PE"
+          },
+          "kind": "H07V-K 1,0 mm² green/yellow",
+          "label": "W18",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "6.3 receptacle",
+            "ring M4"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "earth"
+            ],
+            "port": "pe2"
+          },
+          "via": [
+            {
+              "at": [
+                63.92000000003573,
+                196.0,
+                86.99999999996426
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                97.8,
+                198.0,
+                64.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                58.400000000000006,
+                218.5,
+                25.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                50.5,
+                207.4,
+                13.4
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                52.03999999997693,
+                195.4473784660828,
+                9.499999999996989
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W18"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 11.2,
+          "colour": [
+            170,
+            190,
+            40
+          ],
+          "diameter": 2.8,
+          "from": {
+            "instance": [
+              "earth"
+            ],
+            "port": "pe1"
+          },
+          "kind": "H07V-K 1,0 mm² green/yellow",
+          "label": "W19",
+          "plug_diameter": 5.8,
+          "plug_length": 12.0,
+          "plugs": [
+            "ring M4",
+            "ring M4"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "boiler"
+            ],
+            "port": "pe"
+          },
+          "via": [
+            {
+              "at": [
+                90.92000000003317,
+                173.0,
+                7.499999999966826
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                110.0,
+                171.0,
+                20.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                125.0,
+                161.0,
+                80.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                146.0,
+                180.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                155.0,
+                131.0,
+                265.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                175.0,
+                117.0,
+                282.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                189.0,
+                111.0,
+                268.92
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "W19"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 12.0,
+          "colour": [
+            230,
+            200,
+            180
+          ],
+          "diameter": 9.0,
+          "from": {
+            "instance": [
+              "tank"
+            ],
+            "port": "suction"
+          },
+          "kind": "silicone 5 x 9, food grade",
+          "label": "T1",
+          "plug_diameter": 12.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "filter",
+            "barb 8"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "pump"
+            ],
+            "port": "inlet"
+          },
+          "via": [
+            {
+              "at": [
+                48.0,
+                45.0,
+                59.7
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                45.0,
+                240.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                55.0,
+                36.0,
+                262.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                78.5,
+                11.700000000000003,
+                257.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                90.0,
+                7.0,
+                190.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                5.0,
+                110.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                105.0,
+                3.0,
+                60.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                105.0,
+                13.0,
+                40.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T1"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 15.0,
+          "colour": [
+            240,
+            240,
+            235
+          ],
+          "diameter": 6.0,
+          "from": {
+            "instance": [
+              "pump"
+            ],
+            "port": "outlet"
+          },
+          "kind": "PTFE 6 x 4",
+          "label": "T2",
+          "plug_diameter": 9.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "compression 6",
+            "compression 6"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "opv"
+            ],
+            "port": "in"
+          },
+          "via": [
+            {
+              "at": [
+                105.0,
+                189.0,
+                40.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                117.2,
+                199.6,
+                45.9
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                147.4,
+                193.0,
+                48.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                162.7,
+                183.4,
+                26.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                161.2,
+                153.6,
+                12.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                160.0,
+                135.0,
+                40.49999999987841
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T2"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.0,
+          "colour": [
+            200,
+            120,
+            70
+          ],
+          "diameter": 6.0,
+          "from": {
+            "instance": [
+              "opv"
+            ],
+            "port": "out"
+          },
+          "kind": "copper 6 x 0,8, annealed",
+          "label": "T3",
+          "plug_diameter": 9.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "compression 6",
+            "compression 6"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "fit_lid"
+            ],
+            "port": "tube"
+          },
+          "via": [
+            {
+              "at": [
+                160.0,
+                141.0,
+                158.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                160.0,
+                141.0,
+                250.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                157.9,
+                128.3,
+                323.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                155.1,
+                120.1,
+                353.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                178.99999999997183,
+                111.0,
+                356.99999999997186
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T3"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 15.0,
+          "colour": [
+            230,
+            200,
+            180
+          ],
+          "diameter": 7.0,
+          "from": {
+            "instance": [
+              "opv"
+            ],
+            "port": "return"
+          },
+          "kind": "silicone 4 x 7, food grade",
+          "label": "T4",
+          "plug_diameter": 10.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "barb 6",
+            "loose"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "tank"
+            ],
+            "port": "return"
+          },
+          "via": [
+            {
+              "at": [
+                160.0,
+                151.0,
+                166.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                158.9,
+                165.2,
+                188.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                130.0,
+                171.0,
+                260.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                84.9,
+                157.8,
+                287.7
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                55.099999999999994,
+                147.6,
+                273.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                139.0,
+                255.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T4"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.0,
+          "colour": [
+            200,
+            120,
+            70
+          ],
+          "diameter": 6.0,
+          "from": {
+            "instance": [
+              "fit_out"
+            ],
+            "port": "tube"
+          },
+          "kind": "copper 6 x 0,8, annealed",
+          "label": "T5",
+          "plug_diameter": 9.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "compression 6",
+            "compression 6"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "solenoid"
+            ],
+            "port": "in"
+          },
+          "via": [
+            {
+              "at": [
+                261.0,
+                72.99999999997183,
+                348.99999999997186
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                258.6,
+                12.299999999999997,
+                328.4
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                227.9,
+                49.1,
+                281.7
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                207.0,
+                75.6,
+                256.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                210.0,
+                68.0,
+                238.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T5"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 10.0,
+          "colour": [
+            200,
+            120,
+            70
+          ],
+          "diameter": 6.0,
+          "from": {
+            "instance": [
+              "solenoid"
+            ],
+            "port": "out"
+          },
+          "kind": "copper 6 x 0,8, annealed",
+          "label": "T6",
+          "plug_diameter": 9.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "compression 6",
+            "compression 6"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "fit_group"
+            ],
+            "port": "tube"
+          },
+          "via": [
+            {
+              "at": [
+                263.0000000000333,
+                21.0,
+                237.99999999996672
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                267.8,
+                23.099999999999994,
+                257.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                263.2,
+                42.7,
+                270.8
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                246.8,
+                53.6,
+                268.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                237.0,
+                50.500000000043514,
+                250.5000000000435
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T6"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 15.0,
+          "colour": [
+            230,
+            200,
+            180
+          ],
+          "diameter": 9.0,
+          "from": {
+            "instance": [
+              "solenoid"
+            ],
+            "port": "exhaust"
+          },
+          "kind": "silicone 6 x 9, food grade",
+          "label": "T7",
+          "plug_diameter": 12.0,
+          "plug_length": 12.0,
+          "plugs": [
+            "barb 6",
+            "loose"
+          ],
+          "slack": 2.0,
+          "to": {
+            "instance": [
+              "tray"
+            ],
+            "port": "drain"
+          },
+          "via": [
+            {
+              "at": [
+                210.0,
+                29.0,
+                181.99999999991297
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            },
+            {
+              "at": [
+                210.0,
+                29.0,
+                51.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "",
+              "instance": [
+                "base"
+              ]
+            }
+          ]
+        },
+        "id": "T7"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "ESPRESSO MACHINE: ASSEMBLY"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "ESPRESSO MACHINE"
+  },
+  "cache": {
+    "T1/lengths": [
+      721237646.0,
+      54.17400000000001,
+      180.97927445649285,
+      25.62403918803375,
+      36.482681511544314,
+      70.01265627061574,
+      80.65415938698865,
+      50.50507002820786,
+      22.818848243340227,
+      19.324690475277244
+    ],
+    "T2/lengths": [
+      1246579000.0,
+      34.99762341772129,
+      17.80116406415767,
+      32.14327689399188,
+      29.40856483555254,
+      34.71394560130478,
+      35.18430883261411,
+      45.38931779490412
+    ],
+    "T3/lengths": [
+      2834760861.0,
+      29.38,
+      92.04584904545608,
+      74.68326765945399,
+      32.21992428632338,
+      26.865618979080708,
+      22.69618029200722
+    ],
+    "T4/lengths": [
+      908096296.0,
+      38.19889578081971,
+      26.691527582468396,
+      78.84162843509847,
+      56.18837645706303,
+      35.76919588736539,
+      21.073000401632292,
+      48.19837465979425
+    ],
+    "T5/lengths": [
+      3223068911.0,
+      22.698979532579237,
+      68.27743692202321,
+      70.54554695249037,
+      43.48768149478935,
+      20.99844181535296,
+      20.849503766032747
+    ],
+    "T6/lengths": [
+      4035298828.0,
+      27.0119485394901,
+      20.770525502738813,
+      25.248998648997464,
+      20.80712505810436,
+      21.322721286004516,
+      37.76009743326206
+    ],
+    "T7/lengths": [
+      996242231.0,
+      29.89000000008877,
+      130.49999999991297,
+      39.07
+    ],
+    "W1/lengths": [
+      2506132339.0,
+      27.20702802100788,
+      55.70233687286208,
+      109.90745678757952,
+      68.84255548093437,
+      88.79598628987073,
+      28.244715948656687,
+      27.16005917007205
+    ],
+    "W10/lengths": [
+      1133006663.0,
+      26.891753608861936,
+      25.292414734211118,
+      47.67132953539527,
+      45.91074555541943,
+      29.453276688259805,
+      25.775193729718318
+    ],
+    "W11/lengths": [
+      2278138491.0,
+      25.74070435766191,
+      38.02262634136145,
+      61.95280280269254,
+      72.94733253184693,
+      84.82445439355197,
+      43.21514090490872,
+      26.910885682517534
+    ],
+    "W12/lengths": [
+      1139706535.0,
+      26.89162000610767,
+      51.71799118580709,
+      77.09478262362013,
+      52.718746687952766,
+      40.64503321176381,
+      26.956524669355865
+    ],
+    "W13/lengths": [
+      2792165319.0,
+      25.76208395536093,
+      18.580081449905737,
+      24.497255344739603,
+      14.137859410338821,
+      26.940565213898875
+    ],
+    "W14/lengths": [
+      1910134531.0,
+      27.005802205738394,
+      21.886424525637675,
+      40.423081918758825,
+      69.98268286630454,
+      35.70295837803548,
+      26.929208366736802
+    ],
+    "W15/lengths": [
+      2650762906.0,
+      23.200555327409525,
+      16.43191753555908,
+      55.49415451998699,
+      53.878909390038835,
+      62.21034917167441,
+      28.062229202616503,
+      23.218684421350194
+    ],
+    "W16/lengths": [
+      239665415.0,
+      23.176941941048593,
+      15.369677858034578,
+      56.06758577178537,
+      53.91775773702751,
+      75.40344705035803,
+      21.92527888053701,
+      23.277412252795976
+    ],
+    "W17/lengths": [
+      3687765077.0,
+      24.786453911145305,
+      19.83194632818594,
+      40.54184289723247,
+      59.58013834371095,
+      35.93727858235515,
+      29.845722606577453
+    ],
+    "W18/lengths": [
+      4151434058.0,
+      28.467701035326538,
+      43.327659924967115,
+      62.815513646842454,
+      18.913340625178783,
+      12.871739346383002,
+      26.40554890294479
+    ],
+    "W19/lengths": [
+      922086262.0,
+      26.424434853674626,
+      23.29526712386685,
+      63.26317903104172,
+      102.24059716383373,
+      88.37532547669917,
+      31.141383689303648,
+      21.131452668294816,
+      27.943603576727565
+    ],
+    "W2/lengths": [
+      3404946302.0,
+      27.0459521256182,
+      36.192777532450435,
+      38.028177241330035,
+      21.47959572690809,
+      28.3650965343562
+    ],
+    "W3/lengths": [
+      1464290978.0,
+      27.277428012677245,
+      61.88081460005598,
+      120.46568039292863,
+      58.28985134889705,
+      37.17794480446112,
+      28.408919284851606
+    ],
+    "W4/lengths": [
+      1708697817.0,
+      26.906661559479797,
+      26.124593844445553,
+      68.6532038037899,
+      36.91122109903718,
+      18.71212112183413,
+      25.885256246257143
+    ],
+    "W5/lengths": [
+      459217744.0,
+      26.9326510622523,
+      29.490740515456604,
+      58.71619341948582,
+      24.639143129648865,
+      25.811796688419257
+    ],
+    "W6/lengths": [
+      2697417136.0,
+      29.729764615043628,
+      35.31511746699136,
+      29.968023048506428,
+      55.30871399683994,
+      36.56186511408186,
+      30.854088610070313,
+      28.539559958086365
+    ],
+    "W7/lengths": [
+      826918498.0,
+      28.46484428644389,
+      18.925274804215867,
+      92.98852452174827,
+      66.09781381037591,
+      68.88236998226147,
+      33.83017370690821,
+      13.439367813961882,
+      26.388838003311776
+    ],
+    "W8/lengths": [
+      2489085902.0,
+      26.39838862879877,
+      15.525030047605902,
+      15.67153277648635,
+      10.944055796790133,
+      17.76911878429844,
+      26.389017520274802
+    ],
+    "W9/lengths": [
+      3894515334.0,
+      26.435590841666095,
+      15.184191522870538,
+      37.11406860702425,
+      68.95418522038683,
+      24.67492182137886,
+      29.70868912691709
+    ],
+    "back/pose": [
+      -150.0,
+      -112.0,
+      3.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "back_screw/pose": [
+      -141.0,
+      -60.0,
+      2.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "back_screws/2/made": [
+      1.0
+    ],
+    "back_screws/2/pose": [
+      -141.0,
+      60.0,
+      2.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "base/pose": [
+      -150.0,
+      -111.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "boiler/pose": [
+      87.0,
+      0.0,
+      228.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bus_L/pose": [
+      19.999999999999986,
+      -45.0,
+      200.0,
+      -0.5,
+      -0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "bus_N/pose": [
+      19.999999999999993,
+      -7.105427357601002e-15,
+      200.0,
+      -0.5,
+      -0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "cover/pose": [
+      -150.0,
+      -113.0,
+      379.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "cover_back_l/pose": [
+      -141.0,
+      -114.99999999999997,
+      79.99999999999999,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_back_ls/2/made": [
+      1.0
+    ],
+    "cover_back_ls/2/pose": [
+      -141.0,
+      -114.99999999999996,
+      300.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_back_r/pose": [
+      -141.0,
+      114.99999999999997,
+      79.99999999999999,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_back_rs/2/made": [
+      1.0
+    ],
+    "cover_back_rs/2/pose": [
+      -141.0,
+      114.99999999999996,
+      300.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_base_l/pose": [
+      -100.0,
+      -115.0,
+      15.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_base_ls/2/made": [
+      1.0
+    ],
+    "cover_base_ls/2/pose": [
+      100.0,
+      -115.0,
+      15.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_base_r/pose": [
+      -100.0,
+      115.0,
+      15.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_base_rs/2/made": [
+      1.0
+    ],
+    "cover_base_rs/2/pose": [
+      100.0,
+      115.0,
+      15.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_front_l/pose": [
+      140.0,
+      -114.99999999999999,
+      270.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_front_ls/2/made": [
+      1.0
+    ],
+    "cover_front_ls/2/pose": [
+      140.0,
+      -114.99999999999999,
+      350.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_front_r/pose": [
+      140.0,
+      114.99999999999999,
+      270.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_front_rs/2/made": [
+      1.0
+    ],
+    "cover_front_rs/2/pose": [
+      140.0,
+      114.99999999999999,
+      350.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_shelf_l/pose": [
+      60.0,
+      -114.99999999999997,
+      213.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_shelf_ls/2/made": [
+      1.0
+    ],
+    "cover_shelf_ls/2/pose": [
+      130.0,
+      -114.99999999999997,
+      213.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_shelf_r/pose": [
+      60.0,
+      114.99999999999997,
+      213.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cover_shelf_rs/2/made": [
+      1.0
+    ],
+    "cover_shelf_rs/2/pose": [
+      130.0,
+      114.99999999999997,
+      213.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cutout/pose": [
+      87.0,
+      26.0,
+      344.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "cutout_screw/pose": [
+      75.0,
+      26.0,
+      345.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "cutout_screws/2/made": [
+      1.0
+    ],
+    "cutout_screws/2/pose": [
+      99.0,
+      26.0,
+      345.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "dip_tube/pose": [
+      63.0,
+      0.0,
+      336.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "earth/pose": [
+      -85.0,
+      62.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "fit_group/pose": [
+      86.99999999999999,
+      -47.5,
+      204.5,
+      0.5,
+      -0.5,
+      0.4999999999999999,
+      0.5000000000000001
+    ],
+    "fit_lid/pose": [
+      63.0,
+      0.0,
+      344.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "fit_out/pose": [
+      111.0,
+      0.0,
+      344.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "foot_back/pose": [
+      -128.0,
+      98.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_backs/2/made": [
+      1.0
+    ],
+    "foot_backs/2/pose": [
+      -128.0,
+      -98.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_front/pose": [
+      128.0,
+      98.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_fronts/2/made": [
+      1.0
+    ],
+    "foot_fronts/2/pose": [
+      128.0,
+      -98.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_screw_back/pose": [
+      -128.0,
+      98.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_screw_backs/2/made": [
+      1.0
+    ],
+    "foot_screw_backs/2/pose": [
+      -128.0,
+      -98.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_screw_front/pose": [
+      128.0,
+      98.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "foot_screw_fronts/2/made": [
+      1.0
+    ],
+    "foot_screw_fronts/2/pose": [
+      128.0,
+      -98.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "frame/pose": [
+      20.0,
+      -110.0,
+      5.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "frame_nut/pose": [
+      3.0,
+      -60.0,
+      3.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "frame_nuts/2/made": [
+      1.0
+    ],
+    "frame_nuts/2/pose": [
+      3.0,
+      60.0,
+      3.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "frame_screw/pose": [
+      3.0,
+      -60.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "frame_screws/2/made": [
+      1.0
+    ],
+    "frame_screws/2/pose": [
+      3.0,
+      60.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "front/pose": [
+      149.0,
+      -112.0,
+      228.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "gasket/pose": [
+      87.0,
+      0.0,
+      201.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "grate/pose": [
+      36.0,
+      -86.0,
+      20.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "group/pose": [
+      87.0,
+      0.0,
+      174.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "group_screw/pose": [
+      120.94112549695429,
+      33.94112549695428,
+      240.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "group_screws/2/made": [
+      1.0
+    ],
+    "group_screws/2/pose": [
+      53.05887450304573,
+      33.9411254969543,
+      240.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "group_screws/3/made": [
+      1.0
+    ],
+    "group_screws/3/pose": [
+      53.05887450304569,
+      -33.941125496954264,
+      240.0,
+      0.0,
+      0.0,
+      1.0,
+      2.220446049250313e-16
+    ],
+    "group_screws/4/made": [
+      1.0
+    ],
+    "group_screws/4/pose": [
+      120.94112549695427,
+      -33.9411254969543,
+      240.0,
+      0.0,
+      0.0,
+      0.7071067811865477,
+      -0.7071067811865474
+    ],
+    "heater/pose": [
+      87.0,
+      0.0,
+      345.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "inlet/pose": [
+      -150.0,
+      85.0,
+      80.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "lid/pose": [
+      87.0,
+      0.0,
+      338.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "opv/pose": [
+      20.0,
+      30.0,
+      110.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "opv_screw/pose": [
+      22.0,
+      21.0,
+      110.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "opv_screws/2/made": [
+      1.0
+    ],
+    "opv_screws/2/pose": [
+      22.0,
+      39.0,
+      110.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "oring/pose": [
+      87.0,
+      0.0,
+      316.15000000000003,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pb_rivnut/pose": [
+      -45.0,
+      -50.5,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pb_rivnuts/2/made": [
+      1.0
+    ],
+    "pb_rivnuts/2/pose": [
+      -45.0,
+      10.5,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pb_screw/pose": [
+      -45.0,
+      -50.5,
+      3.8,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pb_screws/2/made": [
+      1.0
+    ],
+    "pb_screws/2/pose": [
+      -45.0,
+      10.5,
+      3.8,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pid/pose": [
+      150.0,
+      70.0,
+      305.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "portafilter/made": [
+      1.0
+    ],
+    "portafilter/pose": [
+      87.0,
+      0.0,
+      192.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "pump/pose": [
+      -45.0,
+      -20.0,
+      40.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pump_bracket/pose": [
+      -65.0,
+      -60.5,
+      2.3,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "screen/pose": [
+      87.0,
+      0.0,
+      202.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "sol_screw/pose": [
+      50.0,
+      -90.0,
+      226.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "sol_screws/2/made": [
+      1.0
+    ],
+    "sol_screws/2/pose": [
+      70.0,
+      -90.0,
+      226.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "solenoid/pose": [
+      60.0,
+      -90.0,
+      228.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "ssr/pose": [
+      19.999999999999996,
+      -40.00000000000001,
+      150.0,
+      -0.5,
+      -0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "ssr_nut/pose": [
+      22.0,
+      -63.8,
+      150.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "ssr_nuts/2/made": [
+      1.0
+    ],
+    "ssr_nuts/2/pose": [
+      22.0,
+      -16.199999999999996,
+      150.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "ssr_screw/pose": [
+      -3.0,
+      -63.8,
+      150.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "ssr_screws/2/made": [
+      1.0
+    ],
+    "ssr_screws/2/pose": [
+      -3.0,
+      -16.199999999999996,
+      150.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "switch_brew/pose": [
+      150.0,
+      -75.0,
+      330.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "switch_power/pose": [
+      150.0,
+      -75.0,
+      270.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tank/pose": [
+      -130.0,
+      -86.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tank_lid/pose": [
+      -138.0,
+      -96.0,
+      380.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "thermocouple/pose": [
+      87.0,
+      -26.0,
+      344.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tray/pose": [
+      32.0,
+      -90.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

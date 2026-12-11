@@ -1,0 +1,723 @@
+{
+ "mass_model_g": 1030.9,
+ "mass_extras_g": 93.1,
+ "auw_g": 1124.1,
+ "x_cg": 244.8,
+ "z_cg": -43.6,
+ "cg_percent_mac": 28.0,
+ "cg_target_percent_mac": 28.000000000000004,
+ "x_cg_target": 244.8,
+ "x_batt": 15.0,
+ "x_batt_for_target": 15.0,
+ "wing_area_dm2": 24.78,
+ "aspect": 5.62,
+ "mac": 210.0,
+ "wing_loading_g_dm2": 45.4,
+ "stall_ms": 7.8,
+ "stab_area_dm2": 5.21,
+ "fin_area_dm2": 2.7,
+ "l_h": 482,
+ "l_v": 539,
+ "V_h": 0.482,
+ "V_v": 0.0497,
+ "thrust_g": 880.0,
+ "thrust_to_weight": 0.78,
+ "tipback_deg": 14.3,
+ "three_point_deg": 15.8,
+ "prop_clearance_level_mm": 36,
+ "throws": {
+  "aileron": {
+   "deg": 17.3,
+   "lever": 21.6,
+   "te_mm": 14.9,
+   "low_rate_deg": 11.3
+  },
+  "elevator": {
+   "deg": 21.3,
+   "lever": 17.7,
+   "te_mm": 16.4,
+   "low_rate_deg": 13.8
+  },
+  "rudder": {
+   "deg": 21.3,
+   "lever": 17.7,
+   "te_mm": 20.0,
+   "low_rate_deg": 13.8
+  }
+ },
+ "cables": [
+  {
+   "name": "w_aileron_l",
+   "label": "W7 AILERON LEFT",
+   "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+   "length": 606,
+   "plugs": [
+    "JR 3-pin female (servo lead + extension)",
+    "JR 3-pin into CH5"
+   ]
+  },
+  {
+   "name": "w_aileron_r",
+   "label": "W6 AILERON RIGHT",
+   "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+   "length": 614,
+   "plugs": [
+    "JR 3-pin female (servo lead + extension)",
+    "JR 3-pin into CH1"
+   ]
+  },
+  {
+   "name": "w_batt",
+   "label": "W1 BATTERY",
+   "kind": "12 AWG silicone pair, red / black",
+   "length": 73,
+   "plugs": [
+    "XT60 female (battery)",
+    "XT60 male (ESC)"
+   ]
+  },
+  {
+   "name": "w_bec",
+   "label": "W3 ESC BEC / THROTTLE",
+   "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+   "length": 111,
+   "plugs": [
+    "JR 3-pin female",
+    "JR 3-pin into CH3"
+   ]
+  },
+  {
+   "name": "w_elevator",
+   "label": "W4 ELEVATOR SERVO",
+   "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+   "length": 321,
+   "plugs": [
+    "JR 3-pin female (servo)",
+    "JR 3-pin into CH2"
+   ]
+  },
+  {
+   "name": "w_phase_a",
+   "label": "W2A MOTOR PHASE A",
+   "kind": "16 AWG silicone, 1 core",
+   "length": 86,
+   "plugs": [
+    "3.5 mm bullet female",
+    "3.5 mm bullet male"
+   ]
+  },
+  {
+   "name": "w_phase_b",
+   "label": "W2B MOTOR PHASE B",
+   "kind": "16 AWG silicone, 1 core",
+   "length": 84,
+   "plugs": [
+    "3.5 mm bullet female",
+    "3.5 mm bullet male"
+   ]
+  },
+  {
+   "name": "w_phase_c",
+   "label": "W2C MOTOR PHASE C",
+   "kind": "16 AWG silicone, 1 core",
+   "length": 84,
+   "plugs": [
+    "3.5 mm bullet female",
+    "3.5 mm bullet male"
+   ]
+  },
+  {
+   "name": "w_rudder",
+   "label": "W5 RUDDER SERVO",
+   "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+   "length": 310,
+   "plugs": [
+    "JR 3-pin female (servo)",
+    "JR 3-pin into CH4"
+   ]
+  }
+ ],
+ "extras": [
+  [
+   "film, wing",
+   32.7
+  ],
+  [
+   "film, tail",
+   10.4
+  ],
+  [
+   "film, fuselage",
+   12.0
+  ],
+  [
+   "glue (airframe)",
+   30.0
+  ],
+  [
+   "CA hinges (12)",
+   2.0
+  ],
+  [
+   "velcro strap, extension plugs",
+   6.0
+  ]
+ ],
+ "parts": [
+  [
+   "fuselage/lipo",
+   188.0,
+   68.0
+  ],
+  [
+   "fuselage/side_l",
+   73.0,
+   313.5
+  ],
+  [
+   "fuselage/side_r",
+   73.0,
+   313.5
+  ],
+  [
+   "fuselage/motor_unit/motor",
+   56.0,
+   -46.5
+  ],
+  [
+   "fuselage/bottom_front",
+   55.6,
+   183.5
+  ],
+  [
+   "fuselage/esc",
+   32.0,
+   60.0
+  ],
+  [
+   "wing/spar_l",
+   25.9,
+   238.5
+  ],
+  [
+   "wing/spar_r",
+   25.9,
+   238.5
+  ],
+  [
+   "fuselage/bolt_block",
+   23.9,
+   356.0
+  ],
+  [
+   "fuselage/stab",
+   21.3,
+   697.9
+  ],
+  [
+   "fuselage/bottom_rear",
+   20.9,
+   568.1
+  ],
+  [
+   "fuselage/top_deck",
+   19.6,
+   576.9
+  ],
+  [
+   "fuselage/nose_deck",
+   19.3,
+   88.5
+  ],
+  [
+   "fuselage/gear_wire",
+   18.8,
+   201.0
+  ],
+  [
+   "fuselage/wheel_l",
+   18.0,
+   201.0
+  ],
+  [
+   "fuselage/wheel_r",
+   18.0,
+   201.0
+  ],
+  [
+   "wing/te_l",
+   17.0,
+   364.4
+  ],
+  [
+   "wing/te_r",
+   17.0,
+   364.4
+  ],
+  [
+   "wing/aileron_l/aileron",
+   16.0,
+   366.0
+  ],
+  [
+   "wing/aileron_r/aileron",
+   16.0,
+   366.0
+  ],
+  [
+   "fuselage/receiver",
+   14.9,
+   85.0
+  ],
+  [
+   "fuselage/motor_unit/mount",
+   14.1,
+   -13.8
+  ],
+  [
+   "fuselage/propeller",
+   14.0,
+   -68.3
+  ],
+  [
+   "fuselage/f1",
+   12.3,
+   1.5
+  ],
+  [
+   "fuselage/elevator/elevator",
+   9.9,
+   768.2
+  ],
+  [
+   "fuselage/servo_tray",
+   9.6,
+   325.3
+  ],
+  [
+   "wing/le_l",
+   9.4,
+   192.5
+  ],
+  [
+   "wing/le_r",
+   9.4,
+   192.5
+  ],
+  [
+   "fuselage/fin",
+   9.1,
+   742.9
+  ],
+  [
+   "fuselage/elevator_servo",
+   8.6,
+   315.1
+  ],
+  [
+   "fuselage/rudder_servo",
+   8.6,
+   315.1
+  ],
+  [
+   "wing/ail_servo_l",
+   8.6,
+   306.0
+  ],
+  [
+   "wing/ail_servo_r",
+   8.6,
+   306.0
+  ],
+  [
+   "fuselage/rudder_rod",
+   7.3,
+   540.8
+  ],
+  [
+   "fuselage/f2",
+   7.2,
+   184.5
+  ],
+  [
+   "fuselage/rudder/rudder",
+   7.2,
+   819.1
+  ],
+  [
+   "wing/joiner",
+   6.8,
+   238.5
+  ],
+  [
+   "wing/ail_tray_l",
+   6.7,
+   306.0
+  ],
+  [
+   "wing/ail_tray_r",
+   6.7,
+   306.0
+  ],
+  [
+   "fuselage/elevator_rod",
+   6.6,
+   517.8
+  ],
+  [
+   "wing_bolt",
+   6.1,
+   356.0
+  ],
+  [
+   "wing_bolts/2",
+   6.1,
+   356.0
+  ],
+  [
+   "wing/bolt_plate",
+   4.3,
+   358.6
+  ],
+  [
+   "wing/web_l",
+   3.6,
+   344.5
+  ],
+  [
+   "wing/web_r",
+   3.6,
+   344.5
+  ],
+  [
+   "wing/dowel_block",
+   3.3,
+   206.7
+  ],
+  [
+   "fuselage/f3",
+   2.6,
+   397.5
+  ],
+  [
+   "fuselage/tail_skid",
+   2.1,
+   767.0
+  ],
+  [
+   "fuselage/f4",
+   1.7,
+   581.5
+  ],
+  [
+   "fuselage/collar_l",
+   1.5,
+   201.0
+  ],
+  [
+   "fuselage/collar_r",
+   1.5,
+   201.0
+  ],
+  [
+   "fuselage/gear_strap0/screw",
+   1.4,
+   193.0
+  ],
+  [
+   "fuselage/gear_strap0/screws/2",
+   1.4,
+   209.0
+  ],
+  [
+   "fuselage/gear_strap1/screw",
+   1.4,
+   193.0
+  ],
+  [
+   "fuselage/gear_strap1/screws/2",
+   1.4,
+   209.0
+  ],
+  [
+   "wing/rib_l",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/rib_r",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/2",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/3",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/4",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/5",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/6",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/7",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/8",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_l/9",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/2",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/3",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/4",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/5",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/6",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/7",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/8",
+   1.4,
+   266.8
+  ],
+  [
+   "wing/ribs_r/9",
+   1.4,
+   266.8
+  ],
+  [
+   "fuselage/f5",
+   1.3,
+   788.5
+  ],
+  [
+   "fuselage/fw_screw",
+   1.2,
+   -1.4
+  ],
+  [
+   "fuselage/fw_screws/2",
+   1.2,
+   -1.4
+  ],
+  [
+   "fuselage/fw_screws/3",
+   1.2,
+   -1.4
+  ],
+  [
+   "fuselage/fw_screws/4",
+   1.2,
+   -1.4
+  ],
+  [
+   "fuselage/elevator_clevis",
+   0.9,
+   737.5
+  ],
+  [
+   "fuselage/motor_unit/motor_screw",
+   0.9,
+   -26.2
+  ],
+  [
+   "fuselage/motor_unit/motor_screw_b",
+   0.9,
+   -26.2
+  ],
+  [
+   "fuselage/motor_unit/motor_screws/2",
+   0.9,
+   -26.2
+  ],
+  [
+   "fuselage/motor_unit/motor_screws_b/2",
+   0.9,
+   -26.2
+  ],
+  [
+   "fuselage/rudder_clevis",
+   0.9,
+   783.5
+  ],
+  [
+   "wing/ail_clevis_l",
+   0.9,
+   339.4
+  ],
+  [
+   "wing/ail_clevis_r",
+   0.9,
+   339.4
+  ],
+  [
+   "fuselage/gear_strap0/strap",
+   0.8,
+   201.0
+  ],
+  [
+   "fuselage/gear_strap1/strap",
+   0.8,
+   201.0
+  ],
+  [
+   "wing/dowel",
+   0.7,
+   190.5
+  ],
+  [
+   "fuselage/elevator/horn",
+   0.4,
+   757.0
+  ],
+  [
+   "fuselage/elevator_arm",
+   0.4,
+   310.0
+  ],
+  [
+   "fuselage/fw_nut",
+   0.4,
+   4.7
+  ],
+  [
+   "fuselage/fw_nuts/2",
+   0.4,
+   4.7
+  ],
+  [
+   "fuselage/fw_nuts/3",
+   0.4,
+   4.7
+  ],
+  [
+   "fuselage/fw_nuts/4",
+   0.4,
+   4.7
+  ],
+  [
+   "fuselage/gear_nut",
+   0.4,
+   193.0
+  ],
+  [
+   "fuselage/gear_nuts/2",
+   0.4,
+   209.0
+  ],
+  [
+   "fuselage/gear_nuts/3",
+   0.4,
+   209.0
+  ],
+  [
+   "fuselage/gear_nuts/4",
+   0.4,
+   193.0
+  ],
+  [
+   "fuselage/rudder/horn",
+   0.4,
+   803.0
+  ],
+  [
+   "fuselage/rudder_arm",
+   0.4,
+   310.0
+  ],
+  [
+   "wing/ail_arm_l",
+   0.4,
+   306.0
+  ],
+  [
+   "wing/ail_arm_r",
+   0.4,
+   306.0
+  ],
+  [
+   "wing/aileron_l/horn",
+   0.4,
+   359.0
+  ],
+  [
+   "wing/aileron_r/horn",
+   0.4,
+   359.0
+  ],
+  [
+   "wing/ail_rod_l",
+   0.3,
+   316.7
+  ],
+  [
+   "wing/ail_rod_r",
+   0.3,
+   316.7
+  ],
+  [
+   "fuselage/fw_washer",
+   0.1,
+   3.2
+  ],
+  [
+   "fuselage/fw_washers/2",
+   0.1,
+   3.2
+  ],
+  [
+   "fuselage/fw_washers/3",
+   0.1,
+   3.2
+  ],
+  [
+   "fuselage/fw_washers/4",
+   0.1,
+   3.2
+  ]
+ ]
+}

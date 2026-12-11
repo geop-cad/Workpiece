@@ -1,0 +1,2139 @@
+{
+  "program": [
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "55": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -33.88,
+                  -47.25
+                ],
+                "tolerance": "General",
+                "value": 94.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 1
+                }
+              }
+            },
+            "56": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 7,
+                  "b": 18,
+                  "line": 6
+                }
+              }
+            },
+            "57": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  0.0,
+                  -97.02
+                ],
+                "name": "pw0",
+                "tolerance": "General",
+                "value": 47.6
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 18
+                }
+              }
+            },
+            "58": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 8,
+                  "b": 17,
+                  "line": 6
+                }
+              }
+            },
+            "59": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 8
+                }
+              }
+            },
+            "60": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -26.32,
+                  -98.805
+                ],
+                "name": "ph1",
+                "tolerance": "General",
+                "value": 9.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 8
+                }
+              }
+            },
+            "61": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 19,
+                  "b": 16,
+                  "line": 6
+                }
+              }
+            },
+            "62": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  0.0,
+                  -102.64
+                ],
+                "name": "pw2",
+                "tolerance": "General",
+                "value": 53.4
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 19,
+                  "axis": "U",
+                  "b": 16
+                }
+              }
+            },
+            "63": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "U",
+                  "b": 19
+                }
+              }
+            },
+            "64": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 24,
+                  "b": 15,
+                  "line": 6
+                }
+              }
+            },
+            "65": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 19,
+                  "axis": "V",
+                  "b": 24
+                }
+              }
+            },
+            "66": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -21.28,
+                  -84.75
+                ],
+                "name": "ph3",
+                "tolerance": "General",
+                "value": 19.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 24
+                }
+              }
+            },
+            "67": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 25,
+                  "b": 14,
+                  "line": 6
+                }
+              }
+            },
+            "68": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 25
+                }
+              }
+            },
+            "69": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 24,
+                  "axis": "U",
+                  "b": 25
+                }
+              }
+            },
+            "70": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 26,
+                  "b": 13,
+                  "line": 6
+                }
+              }
+            },
+            "71": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 25,
+                  "axis": "V",
+                  "b": 26
+                }
+              }
+            },
+            "72": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -31.36,
+                  -71.55
+                ],
+                "name": "ph5",
+                "tolerance": "General",
+                "value": 76.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 26
+                }
+              }
+            },
+            "73": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 27,
+                  "b": 12,
+                  "line": 6
+                }
+              }
+            },
+            "74": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 19,
+                  "axis": "V",
+                  "b": 27
+                }
+              }
+            },
+            "75": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 26,
+                  "axis": "U",
+                  "b": 27
+                }
+              }
+            },
+            "76": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 28,
+                  "b": 11,
+                  "line": 6
+                }
+              }
+            },
+            "77": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 27,
+                  "axis": "V",
+                  "b": 28
+                }
+              }
+            },
+            "78": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -18.76,
+                  -12.325000000000003
+                ],
+                "name": "ph7",
+                "tolerance": "General",
+                "value": 86.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 28
+                }
+              }
+            },
+            "79": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 29,
+                  "b": 10,
+                  "line": 6
+                }
+              }
+            },
+            "80": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 29
+                }
+              }
+            },
+            "81": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 28,
+                  "axis": "U",
+                  "b": 29
+                }
+              }
+            },
+            "82": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 30,
+                  "b": 9,
+                  "line": 6
+                }
+              }
+            },
+            "83": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 29,
+                  "axis": "V",
+                  "b": 30
+                }
+              }
+            },
+            "84": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -36.4,
+                  -66.15
+                ],
+                "name": "ph9",
+                "tolerance": "General",
+                "value": 94.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 30
+                }
+              }
+            },
+            "85": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 22,
+                  "b": 21,
+                  "line": 6
+                }
+              }
+            },
+            "86": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  0.0,
+                  -17.48
+                ],
+                "name": "pw22",
+                "tolerance": "General",
+                "value": 36.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 22,
+                  "axis": "U",
+                  "b": 21
+                }
+              }
+            },
+            "87": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -28.84,
+                  -57.25
+                ],
+                "name": "ph22",
+                "tolerance": "General",
+                "value": 74.5
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 22
+                }
+              }
+            },
+            "88": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 23,
+                  "b": 20,
+                  "line": 6
+                }
+              }
+            },
+            "89": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 22,
+                  "axis": "V",
+                  "b": 23
+                }
+              }
+            },
+            "90": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 23
+                }
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "31": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  7,
+                  8
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "32": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  8,
+                  19
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "33": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  9,
+                  10
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "34": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  10,
+                  11
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "35": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  11,
+                  12
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "36": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  12,
+                  13
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "37": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  13,
+                  14
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "38": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  14,
+                  15
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "39": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  15,
+                  16
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "40": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  16,
+                  17
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "41": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  17,
+                  18
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "42": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  18,
+                  20
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "43": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  19,
+                  24
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "44": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  20,
+                  21
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "45": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  21,
+                  22
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "46": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  22,
+                  23
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "47": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  23,
+                  7
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "48": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  24,
+                  25
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "49": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  25,
+                  26
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "50": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  26,
+                  27
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "51": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  27,
+                  28
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "52": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  28,
+                  29
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "53": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  29,
+                  30
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "54": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  30,
+                  9
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 90,
+          "plane": {
+            "FrameAxis": {
+              "axis": "X",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                23.8,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                26.7,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "12": {
+              "at": [
+                26.7,
+                -18.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "13": {
+              "at": [
+                23.8,
+                -18.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "14": {
+              "at": [
+                23.8,
+                -75.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "15": {
+              "at": [
+                26.7,
+                -75.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "16": {
+              "at": [
+                26.7,
+                -85.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "17": {
+              "at": [
+                23.8,
+                -85.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "18": {
+              "at": [
+                23.8,
+                -94.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "19": {
+              "at": [
+                -26.7,
+                -85.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "20": {
+              "at": [
+                18.0,
+                -94.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "21": {
+              "at": [
+                18.0,
+                -20.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "22": {
+              "at": [
+                -18.0,
+                -20.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "23": {
+              "at": [
+                -18.0,
+                -94.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "24": {
+              "at": [
+                -26.7,
+                -75.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "25": {
+              "at": [
+                -23.8,
+                -75.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "26": {
+              "at": [
+                -23.8,
+                -18.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "27": {
+              "at": [
+                -26.7,
+                -18.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "28": {
+              "at": [
+                -26.7,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "29": {
+              "at": [
+                -23.8,
+                -8.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "30": {
+              "at": [
+                -23.8,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                -23.8,
+                -94.5
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                -23.8,
+                -85.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                23.8,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "outline"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 3.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "outline"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "former"
+      }
+    },
+    {
+      "Drawing": {
+        "args": {
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A3",
+          "general_tolerance": "±0,2 (LASER CUT)",
+          "left_off": [
+            "former/distance",
+            "outline/d55"
+          ],
+          "name": "drawing",
+          "notes": [
+            {
+              "at": [
+                -36.69999999999999,
+                -42.5
+              ],
+              "decimals": 1,
+              "note": "outline/ph1",
+              "view": "front"
+            },
+            {
+              "at": [
+                -50.69999999999999,
+                -10.0
+              ],
+              "decimals": 1,
+              "note": "outline/ph22",
+              "view": "front"
+            },
+            {
+              "at": [
+                -43.69999999999999,
+                -37.5
+              ],
+              "decimals": 1,
+              "note": "outline/ph3",
+              "view": "front"
+            },
+            {
+              "at": [
+                -57.69999999999999,
+                -9.0
+              ],
+              "decimals": 1,
+              "note": "outline/ph5",
+              "view": "front"
+            },
+            {
+              "at": [
+                -64.69999999999999,
+                -4.0
+              ],
+              "decimals": 1,
+              "note": "outline/ph7",
+              "view": "front"
+            },
+            {
+              "at": [
+                -71.69999999999999,
+                0.0
+              ],
+              "decimals": 1,
+              "note": "outline/ph9",
+              "view": "front"
+            },
+            {
+              "at": [
+                0.0,
+                -57.25
+              ],
+              "decimals": 1,
+              "note": "outline/pw0",
+              "view": "front"
+            },
+            {
+              "at": [
+                0.0,
+                -64.25
+              ],
+              "decimals": 1,
+              "note": "outline/pw2",
+              "view": "front"
+            },
+            {
+              "at": [
+                0.0,
+                57.25
+              ],
+              "decimals": 1,
+              "note": "outline/pw22",
+              "view": "front"
+            }
+          ],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            1
+          ],
+          "scripted": {
+            "asked": {
+              "outline/ph1": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/ph22": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/ph3": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/ph5": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/ph7": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/ph9": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/pw0": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/pw2": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ],
+              "outline/pw22": [
+                "front",
+                null,
+                1,
+                null,
+                null
+              ]
+            },
+            "left_off": [
+              "former/distance",
+              "outline/d55"
+            ],
+            "notes": [
+              "outline/ph1",
+              "outline/ph22",
+              "outline/ph3",
+              "outline/ph5",
+              "outline/ph7",
+              "outline/ph9",
+              "outline/pw0",
+              "outline/pw2",
+              "outline/pw22"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "±0,2 (LASER CUT)",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    190.0,
+                    170.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Base": {
+                      "side": "Front"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    96.70543175487465,
+                    34.650000000000006
+                  ],
+                  "height": 3.5,
+                  "text": "LITE-PLY 3 mm (POPLAR, 0,45 g/cm3), SHEET 3 x 300 x 900",
+                  "view": null
+                },
+                {
+                  "at": [
+                    85.66434540389972,
+                    29.050000000000004
+                  ],
+                  "height": 3.5,
+                  "text": "GRAIN ACROSS (LEFT-RIGHT IN THE FRONT VIEW)",
+                  "view": null
+                },
+                {
+                  "at": [
+                    85.88370473537606,
+                    23.450000000000003
+                  ],
+                  "height": 3.5,
+                  "text": "LASER CUT, KERF COMPENSATED; EDGES AS CUT",
+                  "view": null
+                },
+                {
+                  "at": [
+                    52.175487465181064,
+                    17.850000000000005
+                  ],
+                  "height": 3.5,
+                  "text": "QTY 1 PER AEROPLANE",
+                  "view": null
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                190.0,
+                170.0
+              ],
+              "id": "front",
+              "kind": {
+                "Base": {
+                  "side": "Front"
+                }
+              },
+              "style": "HiddenRemoved"
+            }
+          ],
+          "words": [
+            {
+              "at": [
+                96.70543175487465,
+                34.650000000000006
+              ],
+              "height": 3.5,
+              "text": "LITE-PLY 3 mm (POPLAR, 0,45 g/cm3), SHEET 3 x 300 x 900",
+              "view": null
+            },
+            {
+              "at": [
+                85.66434540389972,
+                29.050000000000004
+              ],
+              "height": 3.5,
+              "text": "GRAIN ACROSS (LEFT-RIGHT IN THE FRONT VIEW)",
+              "view": null
+            },
+            {
+              "at": [
+                85.88370473537606,
+                23.450000000000003
+              ],
+              "height": 3.5,
+              "text": "LASER CUT, KERF COMPENSATED; EDGES AS CUT",
+              "view": null
+            },
+            {
+              "at": [
+                52.175487465181064,
+                17.850000000000005
+              ],
+              "height": 3.5,
+              "text": "QTY 1 PER AEROPLANE",
+              "view": null
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    }
+  ],
+  "material": "Lite-ply",
+  "properties": {
+    "Title": "FORMER F3"
+  },
+  "cache": {
+    "outline/args": [
+      3731280334.0,
+      2212286396.0
+    ],
+    "outline/p1": [
+      0.0,
+      0.0
+    ],
+    "outline/p10": [
+      23.8,
+      -8.0
+    ],
+    "outline/p11": [
+      26.7,
+      -8.0
+    ],
+    "outline/p12": [
+      26.7,
+      -18.0
+    ],
+    "outline/p13": [
+      23.8,
+      -18.0
+    ],
+    "outline/p14": [
+      23.8,
+      -75.0
+    ],
+    "outline/p15": [
+      26.7,
+      -75.0
+    ],
+    "outline/p16": [
+      26.7,
+      -85.0
+    ],
+    "outline/p17": [
+      23.8,
+      -85.0
+    ],
+    "outline/p18": [
+      23.8,
+      -94.5
+    ],
+    "outline/p19": [
+      -26.7,
+      -85.0
+    ],
+    "outline/p20": [
+      18.0,
+      -94.5
+    ],
+    "outline/p21": [
+      18.0,
+      -20.0
+    ],
+    "outline/p22": [
+      -18.0,
+      -20.0
+    ],
+    "outline/p23": [
+      -18.0,
+      -94.5
+    ],
+    "outline/p24": [
+      -26.7,
+      -75.0
+    ],
+    "outline/p25": [
+      -23.8,
+      -75.0
+    ],
+    "outline/p26": [
+      -23.8,
+      -18.0
+    ],
+    "outline/p27": [
+      -26.7,
+      -18.0
+    ],
+    "outline/p28": [
+      -26.7,
+      -8.0
+    ],
+    "outline/p29": [
+      -23.8,
+      -8.0
+    ],
+    "outline/p3": [
+      1.0,
+      0.0
+    ],
+    "outline/p30": [
+      -23.8,
+      0.0
+    ],
+    "outline/p5": [
+      0.0,
+      1.0
+    ],
+    "outline/p7": [
+      -23.8,
+      -94.5
+    ],
+    "outline/p8": [
+      -23.8,
+      -85.0
+    ],
+    "outline/p9": [
+      23.8,
+      0.0
+    ]
+  }
+}

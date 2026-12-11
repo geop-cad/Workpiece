@@ -42,3 +42,4 @@ node_modules/
 
 # What the app keeps of parts it built (see cad/cad-part/src/disk.rs).
 .workpiece/
+/examples/*/assembly.mp4

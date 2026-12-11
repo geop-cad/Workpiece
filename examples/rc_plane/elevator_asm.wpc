@@ -1,0 +1,68 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "elevator.wpc",
+          "variant": null
+        },
+        "id": "elevator"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "horn.wpc",
+          "variant": null
+        },
+        "id": "horn"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.5,
+              0.5,
+              0.5,
+              -0.5
+            ],
+            "translation": [
+              2.5,
+              0.0,
+              -745.5
+            ]
+          },
+          "references": []
+        },
+        "id": "hinge"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "ELEVATOR WITH HORN"
+  },
+  "cache": {
+    "horn/pose": [
+      -5.739450992042432e-14,
+      18.0,
+      -748.5,
+      0.7071067811865476,
+      4.329780281177466e-17,
+      -0.7071067811865475,
+      4.329780281177467e-17
+    ]
+  }
+}

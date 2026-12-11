@@ -1,0 +1,68 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rudder.wpc",
+          "variant": null
+        },
+        "id": "rudder"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "horn.wpc",
+          "variant": null
+        },
+        "id": "horn"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              791.5,
+              8.0
+            ]
+          },
+          "references": []
+        },
+        "id": "hinge"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RUDDER WITH HORN"
+  },
+  "cache": {
+    "horn/pose": [
+      2.5,
+      794.5,
+      -25.0,
+      0.5,
+      0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ]
+  }
+}

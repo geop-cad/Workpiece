@@ -1,0 +1,134 @@
+<figure class="wide">
+  <video controls preload="metadata" playsinline poster="../assets/blog/three-machines/steam-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/three-machines/steam-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>The steam engine's assembly instructions as a film, at double speed. Nobody animated this: the order of the steps is in the model, and Workpiece finds a way in for every part and films it.</figcaption>
+</figure>
+
+<p><strong>Three products, each designed from a one-paragraph brief by an AI agent, in parallel, in about two hours.</strong> Not pictures of products: 81 made parts with a manufacturing drawing each, bought parts from their datasheets, every screw in a real hole, cables with cut lengths, and assembly instructions that were checked part by part for whether the part can actually get in.</p>
+
+<figure class="wide">
+  <img src="../assets/blog/three-machines/hero.webp" alt="A model steam engine, a balsa trainer aeroplane and a stainless espresso machine, ray-traced" width="2400" height="600">
+</figure>
+
+<p>All three are in the <a href="../examples/">examples</a>, with their scripts, drawings and bills of materials. Open them in the <a href="../app/?open=../examples/steam_engine/steam_engine.wpc" class="needs-desktop">app</a> and turn the crank.</p>
+
+<h2>What was asked</h2>
+
+<p>Each agent got the same brief and one paragraph about its product. The brief asked for something a small workshop could build from the files: every made part designed for a named process and drawn completely, every bought part as a body of the right size, an assembly where nothing floats and nothing stands in anything else, wiring where there is any, instructions in an order that can be built, a bill of materials, and the calculations behind the numbers.</p>
+
+<p>The agents worked through Workpiece's Python layer: a script says sketches, features, drawings and mates, and the command line builds it and reports what came of it. They preferred that to editing files or clicking through an interface, and so do I: a script is something an agent can read back, change in one place and run again.</p>
+
+<h2>The model steam engine</h2>
+
+<figure class="wide">
+  <img src="../assets/blog/three-machines/steam.webp" alt="The steam engine: a black flywheel on a crankshaft, a brass steam chest on a cast-iron cylinder, on an aluminium bedplate" width="1400" height="1050" loading="lazy">
+</figure>
+
+<p>A horizontal single-cylinder mill engine, bore 16, stroke 24, with a slide valve driven by an eccentric: 31 made parts, 34 standard ones, 1.75 kg. It is made from bar and plate on a small lathe and mill, no castings.</p>
+
+<ul>
+  <li><strong>The valve gear is calculated, not guessed.</strong> Lap 1.25, lead 0.15, eccentric throw 3.5 and 23.6° of advance, worked out on the real linkage; cut-off comes at 83 to 88 % of the stroke. The solved model matches the hand calculation at 60° of crank.</li>
+  <li><strong>The joints are joints.</strong> The crank turns in its bushes, the crosshead slides in its guide, the valve slides on the port face.</li>
+  <li><strong>The assembly check changed the design.</strong> It refused the first version: the crosshead pin could not be put in, so the guide got an access hole; the crank pin became a headed pin pressed in through the big end; the gland needed a 10 mm gap to get its nut on.</li>
+</ul>
+
+<div class="pics">
+  <figure><a href="../examples/steam_engine/drawing.pdf"><img src="../assets/blog/three-machines/steam-assembly.webp" alt="The engine's assembly drawing: plan, two sections along the engine, a section across the crankshaft and a parts list of 40 items" width="2000" height="1413" loading="lazy"></a><figcaption>The assembly drawing, with its parts list.</figcaption></figure>
+  <figure><a href="../examples/steam_engine/drawing-cylinder.pdf"><img src="../assets/blog/three-machines/steam-cylinder.webp" alt="The cylinder's drawing: sections through the bore and the steam passages, the port face with its three ports, hole callouts" width="1800" height="1274" loading="lazy"></a><figcaption>The cylinder: the bore H7, the ports, and passages that can be drilled.</figcaption></figure>
+</div>
+
+<h2>The radio-controlled aeroplane</h2>
+
+<figure class="wide">
+  <img src="../assets/blog/three-machines/plane.webp" alt="The aeroplane's open structure: ribs on a carbon spar, a plywood fuselage, orange printed servo trays" width="1400" height="1050" loading="lazy">
+</figure>
+
+<p>A high-wing electric trainer, 1.18 m span, four channels, for a laser cutter and a 3D printer: 32 kinds of made part, 60 pieces. Clark Y ribs from the aerofoil's table on a carbon tube spar, a lite-ply fuselage whose formers go into slots with tabs, printed motor mount and servo trays, a bent wire undercarriage.</p>
+
+<ul>
+  <li><strong>The centre of gravity comes from the model.</strong> Every bought part weighs what its datasheet says. The first build was tail-heavy, at 45 % of the chord. The agent moved the wing back 36 mm, made the tail from lighter balsa and cut lightening holes; it is at 28 % now, with the battery 15 mm behind the firewall.</li>
+  <li><strong>Nine cables with cut lengths:</strong> battery, three motor phases through the firewall, and the servo leads through holes in the ribs.</li>
+  <li><strong>All-up 1124 g</strong>, 45 g/dm² wing loading, thrust to weight 0.78, and control throws worked out from the linkages.</li>
+</ul>
+
+<figure class="wide">
+  <video controls preload="none" playsinline poster="../assets/blog/three-machines/plane-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/three-machines/plane-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Building the aeroplane, at double speed.</figcaption>
+</figure>
+
+<div class="pics">
+  <figure><a href="../examples/rc_plane/drawing.pdf"><img src="../assets/blog/three-machines/plane-assembly.webp" alt="The aeroplane's general arrangement drawing" width="2000" height="1413" loading="lazy"></a><figcaption>The general arrangement.</figcaption></figure>
+  <figure><a href="../examples/rc_plane/drawing-rib.pdf"><img src="../assets/blog/three-machines/plane-rib.webp" alt="The rib's cutting drawing with the aerofoil's ordinates in a table" width="1800" height="1274" loading="lazy"></a><figcaption>A rib's cutting drawing, with the aerofoil's ordinates.</figcaption></figure>
+</div>
+
+<h2>The espresso machine</h2>
+
+<figure class="wide">
+  <img src="../assets/blog/three-machines/espresso.webp" alt="The espresso machine: a stainless case, a brass group head with a portafilter over a drip tray" width="1400" height="1050" loading="lazy">
+</figure>
+
+<p>A single-boiler machine, 14.9 kg: eight turned parts in brass and stainless (boiler, lid, group head, portafilter), ten bent stainless sheets, each drawn with its flat pattern and bend lines, and 17 kinds of bought part, from the vibration pump to the temperature controller.</p>
+
+<ul>
+  <li><strong>The boiler is checked for 15 bar.</strong> Its wall needs 1.3 mm and has 4; the lid is screwed on with an M76×1.5 thread and sealed by an O-ring whose groove gives 25 % squeeze.</li>
+  <li><strong>19 wires and 7 tubes run from port to port</strong> inside the case, each with its wire size from its current, its ends and its cut length. The 1000 W element draws 4.35 A; the machine is fused at 6.3 A and warms up in about five minutes.</li>
+  <li><strong>The portafilter turns</strong> on a joint about the group's axis, from where it goes in to where it locks.</li>
+</ul>
+
+<div class="pics">
+  <figure><a href="../examples/espresso_machine/drawing.pdf"><img src="../assets/blog/three-machines/espresso-assembly.webp" alt="The espresso machine's assembly drawing: four views, sections through the boiler and group, a parts list of 46 items" width="2000" height="1413" loading="lazy"></a><figcaption>The assembly drawing: sections through boiler and group.</figcaption></figure>
+  <figure><a href="../examples/espresso_machine/drawing-frame.pdf"><img src="../assets/blog/three-machines/espresso-frame.webp" alt="A bent sheet's drawing with its flat pattern, bend lines and a table of holes" width="1800" height="1274" loading="lazy"></a><figcaption>A bent sheet: the part, its flat pattern, a hole table.</figcaption></figure>
+</div>
+
+<figure class="wide">
+  <video controls preload="none" playsinline poster="../assets/blog/three-machines/espresso-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/three-machines/espresso-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Assembling the espresso machine, at double speed.</figcaption>
+</figure>
+
+<h2>What made this work: checks, not cleverness</h2>
+
+<p>An agent that designs a machine makes the mistakes a person makes, faster. What matters is whether the CAD tells it. Three checks did most of the work:</p>
+
+<ul>
+  <li><strong>Holes that cannot be drilled are refused.</strong> A hole whose wall breaks out of the side of the part, or with part of the body standing over its mouth, fails with a sentence saying why. It caught screws placed where a ring overhangs a lug.</li>
+  <li><strong>Every part's way in is checked.</strong> For each step of the instructions Workpiece looks for a way to bring the part in from outside, and says what it goes through if there is none. That found an elbow fitting that had to go in before the frame, a pump whose spigots were longer than the gap in its bracket, and a relay that has to go in before the water tank. I am not aware of another CAD that does this from the model alone, and the film at the top is the same check, drawn.</li>
+  <li><strong>Parts that stand in one another are listed.</strong> This check did not exist when the evening began. One agent asked for it twenty minutes in; I wrote it while they worked. Its first run on the aeroplane found 32 pairs: the wing's leading edge in the nose deck, the tailplane in the fin. On the espresso machine, a valve's spring stood 5 mm inside the frame's wall.</li>
+</ul>
+
+<h2>The CAD learned too</h2>
+
+<p>Each agent kept a log of what cost it time, and I read the logs while they worked and changed Workpiece under them: five commits during the run. Some of what they found:</p>
+
+<ul>
+  <li>Tapped holes had lost their callouts on drawings. Two agents had already written workarounds when the fix arrived.</li>
+  <li>All three wrote the same helper for a block of left-aligned notes. It is in the library now.</li>
+  <li>A warning that a cable bends too tight did not say where. One agent ported the cable-laying mathematics to Python to find out. Now the warning gives the place.</li>
+  <li>Two of three agents put every screw in upside down at first, because one sentence of the documentation could be read both ways.</li>
+</ul>
+
+<p>And before the run, from the lessons of an earlier project: a script's builds share one engine, so the hundredth build of a part costs what changed since the ninety-ninth; editing a drawing no longer rebuilds the assemblies the part is placed in; and a drawing made again by its script keeps what was moved by hand.</p>
+
+<h2>What is not right yet</h2>
+
+<ul>
+  <li><strong>Drawings still need hand placing.</strong> All three agents said dimension placement on milled and sheet parts cost them the most. Turned parts mostly lay themselves out; a plate with thirty holes does not, and there are no ordinate dimensions or hole tables yet (two agents built their own from notes). Some sheets have crossing leaders.</li>
+  <li><strong>The steam engine's linkage solves to the right position at 60° of crank only.</strong> Started elsewhere, the closed loop can settle with the crosshead turned end for end. The file is saved at 60°.</li>
+  <li><strong>Bought parts are typical datasheet outlines.</strong> Check them against the parts you buy before cutting panels.</li>
+  <li><strong>Nobody has built any of these.</strong> The checks say the parts can be made and put together; they do not say the engine runs well, the aeroplane flies nicely or the coffee is good. The aeroplane has no dihedral and no covering; the espresso machine's bayonet has no ramps.</li>
+  <li><strong>Cables are not checked against the parts they pass,</strong> and Workpiece does not route them by itself.</li>
+</ul>
+
+<h2>Where this goes</h2>
+
+<p>The aim is a CAD in which a design is checked against how it will be made and put together while it is being designed, by a person or by an agent: stock sizes and tools, bend sequences, tolerance stacks, routing, cost. Each of the gaps above is on the list.</p>
+
+<div class="callout">
+  <p><strong>Try it, and tell me what breaks.</strong></p>
+  <p><a class="button" href="../download.html">Download Workpiece</a> &nbsp; <a class="button" href="https://discord.gg/btRDgrcwJ5">Join the Discord</a> &nbsp; <a class="button" href="https://github.com/geop-cad/Workpiece">Star it on GitHub</a></p>
+  <p>If you know someone who designs machines, or builds agents that should, send them this post.</p>
+</div>

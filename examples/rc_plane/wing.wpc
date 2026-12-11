@@ -1,0 +1,1299 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rib.wpc",
+          "variant": null
+        },
+        "id": "rib_r"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 9,
+          "of": "rib_r",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -72.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "ribs_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rib.wpc",
+          "variant": null
+        },
+        "id": "rib_l"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 9,
+          "of": "rib_l",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -72.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "ribs_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "spar.wpc",
+          "variant": null
+        },
+        "id": "spar_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "spar.wpc",
+          "variant": null
+        },
+        "id": "spar_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "joiner.wpc",
+          "variant": null
+        },
+        "id": "joiner"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "leading_edge.wpc",
+          "variant": null
+        },
+        "id": "le_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "web.wpc",
+          "variant": null
+        },
+        "id": "web_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "leading_edge.wpc",
+          "variant": null
+        },
+        "id": "le_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "web.wpc",
+          "variant": null
+        },
+        "id": "web_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "trailing_edge.wpc",
+          "variant": null
+        },
+        "id": "te_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "trailing_edge.wpc",
+          "variant": null
+        },
+        "id": "te_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "web_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "aileron_r_asm.wpc",
+          "variant": null
+        },
+        "id": "aileron_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  301.0
+                ],
+                "onto": {
+                  "instance": [
+                    "web_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "aileron_l_asm.wpc",
+          "variant": null
+        },
+        "id": "aileron_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "dowel_block.wpc",
+          "variant": null
+        },
+        "id": "dowel_block"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "bolt_plate.wpc",
+          "variant": null
+        },
+        "id": "bolt_plate"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "9": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  2.4800000000000004,
+                  9.83
+                ],
+                "tolerance": "General",
+                "value": 3.1
+              },
+              "kind": {
+                "Size": 8
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 7,
+                  "radius": 3.1
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 9,
+          "plane": {
+            "FrameAxis": {
+              "axis": "X",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                7.35
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "drill_dowel"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 11.5,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "drill_dowel"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "dowel_drill"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "11": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  172.2,
+                  -12.8
+                ],
+                "tolerance": "General",
+                "value": 2.75
+              },
+              "kind": {
+                "Size": 9
+              }
+            },
+            "12": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  172.2,
+                  17.2
+                ],
+                "tolerance": "General",
+                "value": 2.75
+              },
+              "kind": {
+                "Size": 10
+              }
+            }
+          },
+          "entities": {
+            "10": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 8,
+                  "radius": 2.75
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "9": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 7,
+                  "radius": 2.75
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 12,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Z",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                170.0,
+                -15.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                170.0,
+                15.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "drill_bolts"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 20.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "drill_bolts"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "bolt_drill"
+      }
+    },
+    {
+      "CutParts": {
+        "args": {
+          "tools": [
+            {
+              "Topology": "dowel_drill"
+            },
+            {
+              "Topology": "bolt_drill"
+            }
+          ]
+        },
+        "id": "drilled"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "dowel.wpc",
+          "variant": null
+        },
+        "id": "dowel"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "aileron_mount.wpc",
+          "variant": null
+        },
+        "id": "ail_tray_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "aileron_mount.wpc",
+          "variant": null
+        },
+        "id": "ail_tray_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo.wpc",
+          "variant": null
+        },
+        "id": "ail_servo_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "ail_arm_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "clevis.wpc",
+          "variant": null
+        },
+        "id": "ail_clevis_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_aileron.wpc",
+          "variant": null
+        },
+        "id": "ail_rod_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo.wpc",
+          "variant": null
+        },
+        "id": "ail_servo_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "ail_arm_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "clevis.wpc",
+          "variant": null
+        },
+        "id": "ail_clevis_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_aileron.wpc",
+          "variant": null
+        },
+        "id": "ail_rod_l"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "WING"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "WING"
+  },
+  "cache": {
+    "ail_arm_l/pose": [
+      120.0,
+      -331.99999999999994,
+      -11.6,
+      0.7071067811865476,
+      -0.7071067811865475,
+      -4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "ail_arm_r/pose": [
+      120.0,
+      331.99999999999994,
+      -11.6,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "ail_clevis_l/pose": [
+      164.0,
+      -342.0,
+      -15.000000000000028,
+      0.7070994767794336,
+      -0.0032140221298450045,
+      0.003214022129845004,
+      0.7070994767794337
+    ],
+    "ail_clevis_r/pose": [
+      164.0,
+      342.0,
+      -14.999999999999972,
+      0.7070994767794336,
+      -0.0032140221298450045,
+      0.003214022129845004,
+      0.7070994767794337
+    ],
+    "ail_rod_l/pose": [
+      120.0,
+      -342.0,
+      -15.399999999999977,
+      0.4977221781613002,
+      0.49772217816130015,
+      0.5022674918470943,
+      0.5022674918470944
+    ],
+    "ail_rod_r/pose": [
+      119.99999999999997,
+      342.00000000000006,
+      -15.399999999999991,
+      0.4977221781613002,
+      0.49772217816130015,
+      0.5022674918470943,
+      0.5022674918470944
+    ],
+    "ail_servo_l/pose": [
+      120.0,
+      -332.0,
+      2.4,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "ail_servo_r/pose": [
+      120.0,
+      332.0,
+      2.4,
+      0.7071067811865476,
+      -0.7071067811865475,
+      -4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "ail_tray_l/pose": [
+      142.0,
+      -301.6,
+      2.5,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "ail_tray_r/pose": [
+      98.0,
+      301.6,
+      2.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "aileron_l/made": [
+      1.0
+    ],
+    "aileron_l/pose": [
+      0.0,
+      -300.99999999999994,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865476,
+      0.7071067811865476
+    ],
+    "aileron_r/made": [
+      1.0
+    ],
+    "aileron_r/pose": [
+      5.684341886080802e-14,
+      589.9999999999998,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865476,
+      0.7071067811865476
+    ],
+    "bolt_plate/pose": [
+      0.0,
+      0.0,
+      -3.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "dowel/pose": [
+      -13.000000000000002,
+      0.0,
+      7.350000000000001,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "drill_bolts/args": [
+      630605273.0,
+      3418140337.0
+    ],
+    "drill_bolts/p1": [
+      0.0,
+      0.0
+    ],
+    "drill_bolts/p3": [
+      1.0,
+      0.0
+    ],
+    "drill_bolts/p5": [
+      0.0,
+      1.0
+    ],
+    "drill_bolts/p7": [
+      170.0,
+      -15.0
+    ],
+    "drill_bolts/p8": [
+      170.0,
+      15.0
+    ],
+    "drill_bolts/r10": [
+      2.75
+    ],
+    "drill_bolts/r9": [
+      2.75
+    ],
+    "drill_dowel/args": [
+      3437653129.0,
+      2828827204.0
+    ],
+    "drill_dowel/p1": [
+      0.0,
+      0.0
+    ],
+    "drill_dowel/p3": [
+      1.0,
+      0.0
+    ],
+    "drill_dowel/p5": [
+      0.0,
+      1.0
+    ],
+    "drill_dowel/p7": [
+      0.0,
+      7.35
+    ],
+    "drill_dowel/r8": [
+      3.1
+    ],
+    "joiner/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "le_l/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "le_r/pose": [
+      0.0,
+      590.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "rib_l/pose": [
+      0.0,
+      -586.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "rib_r/pose": [
+      0.0,
+      13.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/2/made": [
+      1.0
+    ],
+    "ribs_l/2/pose": [
+      -5.684341886080802e-14,
+      -514.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/3/made": [
+      1.0
+    ],
+    "ribs_l/3/pose": [
+      -8.526512829121202e-14,
+      -442.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/4/made": [
+      1.0
+    ],
+    "ribs_l/4/pose": [
+      -8.526512829121202e-14,
+      -370.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/5/made": [
+      1.0
+    ],
+    "ribs_l/5/pose": [
+      -8.526512829121202e-14,
+      -298.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/6/made": [
+      1.0
+    ],
+    "ribs_l/6/pose": [
+      -8.526512829121202e-14,
+      -226.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/7/made": [
+      1.0
+    ],
+    "ribs_l/7/pose": [
+      -1.1368683772161603e-13,
+      -154.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/8/made": [
+      1.0
+    ],
+    "ribs_l/8/pose": [
+      -1.1368683772161603e-13,
+      -82.49999999999999,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_l/9/made": [
+      1.0
+    ],
+    "ribs_l/9/pose": [
+      -1.199040866595169e-13,
+      -10.499999999999964,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/2/made": [
+      1.0
+    ],
+    "ribs_r/2/pose": [
+      -1.4210854715202004e-14,
+      85.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/3/made": [
+      1.0
+    ],
+    "ribs_r/3/pose": [
+      -1.4210854715202004e-14,
+      157.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/4/made": [
+      1.0
+    ],
+    "ribs_r/4/pose": [
+      -4.263256414560601e-14,
+      229.49999999999997,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/5/made": [
+      1.0
+    ],
+    "ribs_r/5/pose": [
+      -5.684341886080802e-14,
+      301.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/6/made": [
+      1.0
+    ],
+    "ribs_r/6/pose": [
+      -5.684341886080802e-14,
+      373.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/7/made": [
+      1.0
+    ],
+    "ribs_r/7/pose": [
+      -8.526512829121202e-14,
+      445.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/8/made": [
+      1.0
+    ],
+    "ribs_r/8/pose": [
+      -5.684341886080802e-14,
+      517.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "ribs_r/9/made": [
+      1.0
+    ],
+    "ribs_r/9/pose": [
+      -5.684341886080802e-14,
+      589.5,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "spar_l/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "spar_r/pose": [
+      0.0,
+      590.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "te_l/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "te_r/pose": [
+      0.0,
+      300.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "web_l/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "web_r/pose": [
+      0.0,
+      590.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ]
+  }
+}

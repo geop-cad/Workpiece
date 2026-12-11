@@ -23,7 +23,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def examples() -> list:
     with open(os.path.join(HERE, "index.json")) as f:
-        return [e["name"] for e in json.load(f)["examples"]]
+        # (A project — a whole product, with its own script of many parts, a film and a
+        # picture — is built by its own script: by name here, not with all the others.)
+        return [e["name"] for e in json.load(f)["examples"] if not e.get("project")]
 
 
 def publish(name: str) -> None:
@@ -40,7 +42,9 @@ def publish(name: str) -> None:
         for sheet in sorted(f[:-4] for f in os.listdir(views) if f.endswith(".pdf")):
             target = "-".join(["drawing"] + ([] if stem == name else [stem]) + ([] if sheet == "drawing" else [sheet]))
             for ext in ("pdf", "svg"):
-                shutil.copyfile(os.path.join(views, f"{sheet}.{ext}"), os.path.join(folder, f"{target}.{ext}"))
+                # (Assembly instructions are a PDF of pages: no SVG.)
+                if os.path.exists(os.path.join(views, f"{sheet}.{ext}")):
+                    shutil.copyfile(os.path.join(views, f"{sheet}.{ext}"), os.path.join(folder, f"{target}.{ext}"))
         if stem == name and os.path.exists(os.path.join(views, "iso.png")):
             thumbnail = os.path.join(folder, "thumbnail.png")
             shutil.copyfile(os.path.join(views, "iso.png"), thumbnail)

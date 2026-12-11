@@ -1,0 +1,4381 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "bedplate.wpc",
+          "variant": null
+        },
+        "id": "bedplate"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "cylinder_support.wpc",
+          "variant": null
+        },
+        "id": "cylinder_support"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "cylinder.wpc",
+          "variant": null
+        },
+        "id": "cylinder"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  17.5,
+                  27.0,
+                  0.7999999999999998
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 35.0,
+          "size": "M4"
+        },
+        "id": "support_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  43.5,
+                  27.0,
+                  0.7999999999999998
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 35.0,
+          "size": "M4"
+        },
+        "id": "support_screw2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "guide.wpc",
+          "variant": null
+        },
+        "id": "guide"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  87.0,
+                  21.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "guide_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  87.0,
+                  33.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "guide_screw2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  117.0,
+                  21.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "guide_screw3"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  117.0,
+                  33.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "guide_screw4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pedestal.wpc",
+          "variant": null
+        },
+        "id": "pedestal1"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "main_bush.wpc",
+          "variant": null
+        },
+        "id": "bush1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  158.0,
+                  41.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "pedestal1_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  170.0,
+                  41.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "pedestal1_screw2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -6.8
+                ],
+                "onto": {
+                  "instance": [
+                    "bush1"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "face"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "axis"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "crankshaft.wpc",
+          "variant": null
+        },
+        "id": "crankshaft"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crankshaft"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shoulder"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "crank_web.wpc",
+          "variant": null
+        },
+        "id": "crank_web"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crankshaft"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "sheave"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "bore_frame"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "eccentric_sheave.wpc",
+          "variant": null
+        },
+        "id": "eccentric_sheave"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pedestal.wpc",
+          "variant": null
+        },
+        "id": "pedestal2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "main_bush.wpc",
+          "variant": null
+        },
+        "id": "bush2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  158.0,
+                  65.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "pedestal2_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  170.0,
+                  65.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bedplate"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "cb_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "pedestal2_screw2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crankshaft"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "fly"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hub"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "flywheel.wpc",
+          "variant": null
+        },
+        "id": "flywheel"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                -38.0
+              ],
+              [
+                0.0,
+                0.0,
+                -38.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Slider",
+                "onto": {
+                  "instance": [
+                    "guide"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "bore"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "axis"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "crosshead.wpc",
+          "variant": null
+        },
+        "id": "crosshead"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.17320508075688773,
+                0.9848857801796105,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "crosshead"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pin"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "small"
+                  }
+                }
+              },
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "crank_web"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_plane"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "big"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "conrod.wpc",
+          "variant": null
+        },
+        "id": "conrod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "conrod"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "bush"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "mid"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "big_end_bush.wpc",
+          "variant": null
+        },
+        "id": "big_end_bush"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crank_web"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pin"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shoulder"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "crank_pin.wpc",
+          "variant": null
+        },
+        "id": "crank_pin"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "onto": {
+                  "instance": [
+                    "crosshead"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pin_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "DowelPin",
+          "length": 10.0,
+          "size": "4"
+        },
+        "id": "crosshead_pin"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                30.0
+              ],
+              [
+                0.0,
+                0.0,
+                30.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crosshead"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "piston_rod_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "cover_gasket.wpc",
+          "variant": null
+        },
+        "id": "front_gasket"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                5.0
+              ],
+              [
+                0.0,
+                0.0,
+                5.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "front_cover.wpc",
+          "variant": null
+        },
+        "id": "front_cover"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                14.0
+              ],
+              [
+                0.0,
+                0.0,
+                14.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  8.838834764831843,
+                  -8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "front_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "front_cover_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                14.0
+              ],
+              [
+                0.0,
+                0.0,
+                14.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -8.838834764831843,
+                  -8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "front_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "front_cover_screw2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                14.0
+              ],
+              [
+                0.0,
+                0.0,
+                14.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -8.838834764831843,
+                  8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "front_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "front_cover_screw3"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                14.0
+              ],
+              [
+                0.0,
+                0.0,
+                14.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  8.838834764831843,
+                  8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "front_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "front_cover_screw4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                60.0,
+                0.0,
+                -8.5
+              ],
+              [
+                0.0,
+                0.0,
+                -8.5
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "piston_rod_gland.wpc",
+          "variant": null
+        },
+        "id": "piston_rod_gland"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "crosshead"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "xh_end"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "piston_rod.wpc",
+          "variant": null
+        },
+        "id": "piston_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -60.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "piston_rod"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "piston"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "front"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "piston.wpc",
+          "variant": null
+        },
+        "id": "piston"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "cover_gasket.wpc",
+          "variant": null
+        },
+        "id": "rear_gasket"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "rear_cover.wpc",
+          "variant": null
+        },
+        "id": "rear_cover"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  8.838834764831843,
+                  -8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "rear_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "rear_cover_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -8.838834764831843,
+                  -8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "rear_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "rear_cover_screw2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -8.838834764831843,
+                  8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "rear_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "rear_cover_screw3"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  8.838834764831843,
+                  8.838834764831843,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "rear_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "rear_cover_screw4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "chest_gasket.wpc",
+          "variant": null
+        },
+        "id": "chest_gasket1"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "steam_chest.wpc",
+          "variant": null
+        },
+        "id": "steam_chest"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Slider",
+                "onto": {
+                  "instance": [
+                    "cylinder"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "valve_slide"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "slide"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "slide_valve.wpc",
+          "variant": null
+        },
+        "id": "slide_valve"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "slide_valve"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_a"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "valve_nut1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "slide_valve"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_b"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "valve_nut2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                45.0
+              ],
+              [
+                0.0,
+                0.0,
+                45.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "slide_valve"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "valve"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "valve_rod.wpc",
+          "variant": null
+        },
+        "id": "valve_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "chest_gasket.wpc",
+          "variant": null
+        },
+        "id": "chest_gasket2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "chest_cover.wpc",
+          "variant": null
+        },
+        "id": "chest_cover"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -13.0,
+                  -8.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "chest_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "chest_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -13.0,
+                  8.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "chest_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "chest_screw2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  13.0,
+                  -8.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "chest_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "chest_screw3"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  13.0,
+                  8.5,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "chest_cover"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "chest_screw4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                60.0,
+                0.0,
+                -30.0
+              ],
+              [
+                0.0,
+                0.0,
+                -30.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "valve_rod_gland.wpc",
+          "variant": null
+        },
+        "id": "valve_rod_gland"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "union.wpc",
+          "variant": null
+        },
+        "id": "steam_inlet"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "union.wpc",
+          "variant": null
+        },
+        "id": "exhaust"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                -20.0
+              ],
+              [
+                0.0,
+                0.0,
+                -20.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -4.0
+                ],
+                "onto": {
+                  "instance": [
+                    "valve_rod"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "fork_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "fork_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                20.0,
+                0.0,
+                60.0
+              ],
+              [
+                20.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "valve_rod"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "fork_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "valve_rod_fork.wpc",
+          "variant": null
+        },
+        "id": "valve_rod_fork"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -25.0,
+                -60.0,
+                0.0
+              ],
+              [
+                -25.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "eccentric_sheave"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "disc_mid"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "centre"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "eccentric_strap.wpc",
+          "variant": null
+        },
+        "id": "eccentric_strap"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "eccentric_strap"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "split"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "split"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "eccentric_cap.wpc",
+          "variant": null
+        },
+        "id": "eccentric_cap"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "eccentric_cap"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M2.5"
+        },
+        "id": "cap_screw1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  -31.0,
+                  0.0,
+                  0.0
+                ],
+                "onto": {
+                  "instance": [
+                    "eccentric_cap"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "screw_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M2.5"
+        },
+        "id": "cap_screw2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                60.0,
+                0.0,
+                6.5
+              ],
+              [
+                0.0,
+                0.0,
+                6.5
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "eccentric_strap"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "strap_end"
+                  }
+                }
+              },
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "valve_rod_fork"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pin"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "eye_frame"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "eccentric_rod.wpc",
+          "variant": null
+        },
+        "id": "eccentric_rod"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "valve_rod_fork"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pin_seat"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "DowelPin",
+          "length": 8.0,
+          "size": "3"
+        },
+        "id": "fork_pin"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": -60.0,
+          "joint": "crankshaft",
+          "slide": false
+        },
+        "id": "crank"
+      }
+    },
+    {
+      "Section": {
+        "args": {
+          "along": "Plane",
+          "flip": false,
+          "offset": 0.0,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          },
+          "sketch": null
+        },
+        "id": "A"
+      }
+    },
+    {
+      "Section": {
+        "args": {
+          "along": "Plane",
+          "flip": false,
+          "offset": 23.5,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          },
+          "sketch": null
+        },
+        "id": "B"
+      }
+    },
+    {
+      "Section": {
+        "args": {
+          "along": "Plane",
+          "flip": false,
+          "offset": 0.0,
+          "plane": {
+            "FrameAxis": {
+              "axis": "X",
+              "frame": "origin"
+            }
+          },
+          "sketch": null
+        },
+        "id": "C"
+      }
+    },
+    {
+      "CameraView": {
+        "args": {
+          "back": false,
+          "looking": "Current",
+          "orthographic": true,
+          "plane": null,
+          "turn": 0.0,
+          "view": {
+            "distance": 300.0,
+            "fov_y": 0.5,
+            "orthographic": true,
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "top_camera"
+      }
+    },
+    {
+      "CameraView": {
+        "args": {
+          "back": false,
+          "looking": "Current",
+          "orthographic": true,
+          "plane": null,
+          "turn": 0.0,
+          "view": {
+            "distance": 300.0,
+            "fov_y": 0.5,
+            "orthographic": true,
+            "rotation": [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "bottom_camera"
+      }
+    },
+    {
+      "Drawing": {
+        "args": {
+          "auto_balloons": true,
+          "balloons": [
+            {
+              "at": [
+                -57.0,
+                45.0
+              ],
+              "part": "piston",
+              "to": [
+                -57.0,
+                14.0
+              ],
+              "view": "secA"
+            },
+            {
+              "at": [
+                88.0,
+                45.0
+              ],
+              "part": "crank_pin",
+              "to": [
+                75.0,
+                26.0
+              ],
+              "view": "secA"
+            },
+            {
+              "at": [
+                95.0,
+                5.0
+              ],
+              "part": "big_end_bush",
+              "to": [
+                78.0,
+                22.0
+              ],
+              "view": "secA"
+            },
+            {
+              "at": [
+                -62.0,
+                48.0
+              ],
+              "part": "slide_valve",
+              "to": [
+                -62.0,
+                14.0
+              ],
+              "view": "secB"
+            },
+            {
+              "at": [
+                -85.0,
+                40.0
+              ],
+              "part": "valve_nut1",
+              "to": [
+                -72.0,
+                11.0
+              ],
+              "view": "secB"
+            },
+            {
+              "at": [
+                -40.0,
+                45.0
+              ],
+              "part": "valve_rod",
+              "to": [
+                -40.0,
+                11.0
+              ],
+              "view": "secB"
+            },
+            {
+              "at": [
+                95.0,
+                40.0
+              ],
+              "part": "eccentric_sheave",
+              "to": [
+                70.0,
+                14.0
+              ],
+              "view": "secB"
+            },
+            {
+              "at": [
+                95.0,
+                -20.0
+              ],
+              "part": "cap_screw1",
+              "to": [
+                76.0,
+                -7.0
+              ],
+              "view": "secB"
+            }
+          ],
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A1",
+          "general_tolerance": "ISO 2768-mK",
+          "name": "drawing",
+          "notes": [],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "parts_list": true,
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            1
+          ],
+          "scripted": {
+            "asked": {},
+            "left_off": [],
+            "notes": [],
+            "sheet": {
+              "auto_balloons": true,
+              "balloons": [
+                {
+                  "at": [
+                    -57.0,
+                    45.0
+                  ],
+                  "part": "piston",
+                  "to": [
+                    -57.0,
+                    14.0
+                  ],
+                  "view": "secA"
+                },
+                {
+                  "at": [
+                    88.0,
+                    45.0
+                  ],
+                  "part": "crank_pin",
+                  "to": [
+                    75.0,
+                    26.0
+                  ],
+                  "view": "secA"
+                },
+                {
+                  "at": [
+                    95.0,
+                    5.0
+                  ],
+                  "part": "big_end_bush",
+                  "to": [
+                    78.0,
+                    22.0
+                  ],
+                  "view": "secA"
+                },
+                {
+                  "at": [
+                    -62.0,
+                    48.0
+                  ],
+                  "part": "slide_valve",
+                  "to": [
+                    -62.0,
+                    14.0
+                  ],
+                  "view": "secB"
+                },
+                {
+                  "at": [
+                    -85.0,
+                    40.0
+                  ],
+                  "part": "valve_nut1",
+                  "to": [
+                    -72.0,
+                    11.0
+                  ],
+                  "view": "secB"
+                },
+                {
+                  "at": [
+                    -40.0,
+                    45.0
+                  ],
+                  "part": "valve_rod",
+                  "to": [
+                    -40.0,
+                    11.0
+                  ],
+                  "view": "secB"
+                },
+                {
+                  "at": [
+                    95.0,
+                    40.0
+                  ],
+                  "part": "eccentric_sheave",
+                  "to": [
+                    70.0,
+                    14.0
+                  ],
+                  "view": "secB"
+                },
+                {
+                  "at": [
+                    95.0,
+                    -20.0
+                  ],
+                  "part": "cap_screw1",
+                  "to": [
+                    76.0,
+                    -7.0
+                  ],
+                  "view": "secB"
+                }
+              ],
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A1",
+              "general_tolerance": "ISO 2768-mK",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "parts_list": true,
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    190.0,
+                    480.0
+                  ],
+                  "id": "top",
+                  "kind": {
+                    "Named": {
+                      "view": "top_camera"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    190.0,
+                    340.0
+                  ],
+                  "id": "secA",
+                  "kind": {
+                    "Section": {
+                      "letter": "A",
+                      "of": "top",
+                      "section": "A",
+                      "turn": 0.0
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    190.0,
+                    190.0
+                  ],
+                  "id": "secB",
+                  "kind": {
+                    "Section": {
+                      "letter": "B",
+                      "of": "top",
+                      "section": "B",
+                      "turn": 0.0
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    450.0,
+                    340.0
+                  ],
+                  "id": "secC",
+                  "kind": {
+                    "Section": {
+                      "letter": "C",
+                      "of": "top",
+                      "section": "C",
+                      "turn": 0.0
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    450.0,
+                    490.0
+                  ],
+                  "id": "bottom",
+                  "kind": {
+                    "Named": {
+                      "view": "bottom_camera"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    2
+                  ],
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    450.0,
+                    170.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "Isometric"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    2
+                  ],
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    83.34610027855155,
+                    32.95
+                  ],
+                  "height": 3.5,
+                  "text": "MILL ENGINE 16 x 24, SHOWN AT 60° CRANK ANGLE",
+                  "view": null
+                },
+                {
+                  "at": [
+                    94.82590529247912,
+                    27.35
+                  ],
+                  "height": 3.5,
+                  "text": "VALVE EVENTS: SEE README (CUT-OFF 83-88 %, LEAD 0,15)",
+                  "view": null
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                190.0,
+                480.0
+              ],
+              "id": "top",
+              "kind": {
+                "Named": {
+                  "view": "top_camera"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                190.0,
+                340.0
+              ],
+              "id": "secA",
+              "kind": {
+                "Section": {
+                  "letter": "A",
+                  "of": "top",
+                  "section": "A",
+                  "turn": 0.0
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                190.0,
+                190.0
+              ],
+              "id": "secB",
+              "kind": {
+                "Section": {
+                  "letter": "B",
+                  "of": "top",
+                  "section": "B",
+                  "turn": 0.0
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                450.0,
+                340.0
+              ],
+              "id": "secC",
+              "kind": {
+                "Section": {
+                  "letter": "C",
+                  "of": "top",
+                  "section": "C",
+                  "turn": 0.0
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                450.0,
+                490.0
+              ],
+              "id": "bottom",
+              "kind": {
+                "Named": {
+                  "view": "bottom_camera"
+                }
+              },
+              "scale": [
+                1,
+                2
+              ],
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                450.0,
+                170.0
+              ],
+              "id": "iso",
+              "kind": {
+                "Base": {
+                  "side": "Isometric"
+                }
+              },
+              "scale": [
+                1,
+                2
+              ],
+              "style": "HiddenRemoved"
+            }
+          ],
+          "words": [
+            {
+              "at": [
+                83.34610027855155,
+                32.95
+              ],
+              "height": 3.5,
+              "text": "MILL ENGINE 16 x 24, SHOWN AT 60° CRANK ANGLE",
+              "view": null
+            },
+            {
+              "at": [
+                94.82590529247912,
+                27.35
+              ],
+              "height": 3.5,
+              "text": "VALVE EVENTS: SEE README (CUT-OFF 83-88 %, LEAD 0,15)",
+              "view": null
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "notes": [
+            {
+              "step": "cylinder_support",
+              "text": "Two M4 x 35 from under the bedplate through the support into the cylinder; leave them finger tight."
+            },
+            {
+              "step": "guide",
+              "text": "Set the guide in line with the cylinder: a Ø4 test bar through the gland neck must enter the crosshead's tapped hole freely at both ends of the guide; then tighten all screws."
+            },
+            {
+              "step": "bush1",
+              "text": "Press the bush in (Ø12 r6 in H7), then ream Ø8 H7 and drill the Ø1.5 oil hole through the pedestal's."
+            },
+            {
+              "step": "crank_web",
+              "text": "Press the web onto the Ø10 s6 end of the shaft, up to its shoulder, square on a surface plate."
+            },
+            {
+              "step": "eccentric_sheave",
+              "text": "Slide the sheave on; its angle is set later (grub screw only snug)."
+            },
+            {
+              "step": "pedestal2",
+              "text": "Slide the second pedestal (bush pressed and reamed) over the shaft's end; end float 0.1-0.2 by the flywheel."
+            },
+            {
+              "step": "flywheel",
+              "text": "Grub screw M4 (ISO 4026) on a flat filed on the shaft; retaining compound."
+            },
+            {
+              "step": "crosshead",
+              "text": "Drop the crosshead into the room between cylinder and guide and slide it into the guide."
+            },
+            {
+              "step": "conrod",
+              "text": "Lower the rod in from above: the small end through the guide's slot into the crosshead's."
+            },
+            {
+              "step": "crank_pin",
+              "text": "Press the crank pin (Ø5 s6) through the big end into the web."
+            },
+            {
+              "step": "crosshead_pin",
+              "text": "Turn the crank to 60°: press the Ø4 dowel in through the guide's access hole."
+            },
+            {
+              "step": "piston_rod",
+              "text": "Piston rod in from the back, through the bore and the cover's neck, into the crosshead; set 3 clearance at both ends by turning the crosshead, then lock the nut."
+            },
+            {
+              "step": "piston",
+              "text": "Screw the piston on to the rod's shoulder (retaining compound); lap-fit: it must fall through the bore under its own weight, oiled."
+            },
+            {
+              "step": "rear_cover",
+              "text": "Gaskets: 0.5 fibre, oiled."
+            },
+            {
+              "step": "piston_rod_gland",
+              "text": "Pack the box with 1.5 mm PTFE-graphite yarn (two turns), gland nut finger tight plus a quarter."
+            },
+            {
+              "step": "valve_rod",
+              "text": "Valve rod through the gland neck, the nuts and the valve. Set the valve for equal lead (0.15) at both dead centres by turning the rod in the fork, then lock."
+            },
+            {
+              "step": "eccentric_rod",
+              "text": "Eye into the fork 6.5 short of its place, then screw the rod home into the strap to its shoulder."
+            },
+            {
+              "step": "fork_pin",
+              "text": "Set the sheave: eccentric 113.6° ahead of the crank (running over), tighten its grub screw."
+            }
+          ],
+          "per_page": "Four",
+          "section": "A",
+          "subassemblies": true,
+          "title": "MILL ENGINE 16 x 24 - ASSEMBLY"
+        },
+        "id": "instructions"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "MILL ENGINE 16 x 24"
+  },
+  "cache": {
+    "bedplate/pose": [
+      -164.0,
+      -27.0,
+      -10.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "big_end_bush/made": [
+      1.0
+    ],
+    "big_end_bush/pose": [
+      6.000000000000007,
+      -2.5000000000000036,
+      50.392304845413335,
+      -0.7044298723399673,
+      -0.06146995164385109,
+      -0.06146995164385109,
+      0.7044298723399673
+    ],
+    "bush1/pose": [
+      0.0,
+      9.499999999999998,
+      40.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "bush2/pose": [
+      0.0,
+      32.99999999999999,
+      40.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "cap_screw1/made": [
+      1.0
+    ],
+    "cap_screw1/pose": [
+      5.562275286354655,
+      23.500000000000014,
+      21.559639879493993,
+      -2.205393125167286e-16,
+      -0.7187257394719063,
+      4.762421580974637e-17,
+      -0.6952936871715159
+    ],
+    "cap_screw2/made": [
+      1.0
+    ],
+    "cap_screw2/pose": [
+      6.589409978279839,
+      23.500000000000004,
+      52.542618986168755,
+      -2.205393125167286e-16,
+      -0.7187257394719063,
+      4.762421580974637e-17,
+      -0.6952936871715159
+    ],
+    "chest_cover/pose": [
+      -133.5,
+      29.5,
+      40.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "chest_gasket1/pose": [
+      -133.5,
+      17.5,
+      40.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "chest_gasket2/pose": [
+      -133.5,
+      28.999999999999996,
+      40.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "chest_screw1/made": [
+      1.0
+    ],
+    "chest_screw1/pose": [
+      -146.50000000000003,
+      32.5,
+      31.499999999999996,
+      -0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "chest_screw2/made": [
+      1.0
+    ],
+    "chest_screw2/pose": [
+      -146.50000000000003,
+      32.5,
+      48.5,
+      -0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "chest_screw3/made": [
+      1.0
+    ],
+    "chest_screw3/pose": [
+      -120.50000000000001,
+      32.5,
+      31.499999999999996,
+      -0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "chest_screw4/made": [
+      1.0
+    ],
+    "chest_screw4/pose": [
+      -120.50000000000001,
+      32.5,
+      48.5,
+      -0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "conrod/2/made": [
+      1.0
+    ],
+    "conrod/made": [
+      1.0
+    ],
+    "conrod/pose": [
+      6.000000000000002,
+      0.0,
+      50.392304845413335,
+      -0.7044298723399673,
+      0.06146995164385109,
+      -0.06146995164385109,
+      -0.7044298723399673
+    ],
+    "crank_pin/made": [
+      1.0
+    ],
+    "crank_pin/pose": [
+      5.999999999999988,
+      -4.70000000000001,
+      50.39230484541328,
+      -0.6123724356957944,
+      -0.3535533905932738,
+      -0.35355339059327384,
+      0.6123724356957947
+    ],
+    "crank_web/made": [
+      1.0
+    ],
+    "crank_web/pose": [
+      -7.105427357601002e-15,
+      2.700000000000003,
+      40.000000000000014,
+      -0.6123724356957944,
+      -0.3535533905932738,
+      -0.35355339059327384,
+      0.6123724356957947
+    ],
+    "crankshaft/made": [
+      1.0
+    ],
+    "crankshaft/pose": [
+      -8.881784197001252e-15,
+      2.6999999999999975,
+      40.00000000000001,
+      -0.6123724356957944,
+      -0.3535533905932738,
+      -0.35355339059327384,
+      0.6123724356957947
+    ],
+    "crosshead/made": [
+      1.0
+    ],
+    "crosshead/pose": [
+      -64.09314681901085,
+      6.241943879488465e-41,
+      40.00000000000003,
+      2.019483916609525e-28,
+      0.7071067814513498,
+      1.353054224128379e-26,
+      0.7071067809217454
+    ],
+    "crosshead_pin/made": [
+      1.0
+    ],
+    "crosshead_pin/pose": [
+      -53.09314681901087,
+      -5.000000000000002,
+      39.99999999176133,
+      -0.4999999998127566,
+      0.5000000001872434,
+      0.5000000001872434,
+      0.4999999998127566
+    ],
+    "cylinder/pose": [
+      -133.5,
+      0.0,
+      40.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "cylinder_support/pose": [
+      -133.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "eccentric_cap/made": [
+      1.0
+    ],
+    "eccentric_cap/pose": [
+      2.078038876617276,
+      23.500000000000004,
+      37.183662941466864,
+      -0.7070097133217109,
+      0.011716026150195303,
+      0.011716026150195168,
+      0.7070097133217111
+    ],
+    "eccentric_rod/2/made": [
+      1.0
+    ],
+    "eccentric_rod/made": [
+      1.0
+    ],
+    "eccentric_rod/pose": [
+      -10.914823329407625,
+      23.500000000000014,
+      37.61439684453227,
+      -3.6149569942921436e-18,
+      -0.6952936871715159,
+      -1.779648530936307e-16,
+      0.7187257394719063
+    ],
+    "eccentric_sheave/made": [
+      1.0
+    ],
+    "eccentric_sheave/pose": [
+      -7.105427357601002e-15,
+      20.000000000000018,
+      40.00000000000003,
+      -0.6312141857799182,
+      0.31869837098767057,
+      0.31869837098767084,
+      0.6312141857799183
+    ],
+    "eccentric_strap/made": [
+      1.0
+    ],
+    "eccentric_strap/pose": [
+      2.0780388766172737,
+      23.500000000000004,
+      37.183662941466864,
+      -0.7070097133217109,
+      0.011716026150195303,
+      0.011716026150195223,
+      0.7070097133217111
+    ],
+    "exhaust/pose": [
+      -133.5,
+      13.5,
+      56.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "flywheel/made": [
+      1.0
+    ],
+    "flywheel/pose": [
+      -1.7763568394002505e-14,
+      43.5,
+      40.000000000000014,
+      -0.6123724356957944,
+      -0.3535533905932738,
+      -0.35355339059327384,
+      0.6123724356957947
+    ],
+    "fork_nut/made": [
+      1.0
+    ],
+    "fork_nut/pose": [
+      -97.87529096833813,
+      23.500000000000007,
+      39.999999974909414,
+      -0.7071067809217455,
+      4.606982447318295e-17,
+      0.7071067814513496,
+      4.622315378236496e-17
+    ],
+    "fork_pin/made": [
+      1.0
+    ],
+    "fork_pin/pose": [
+      -82.87529096833815,
+      19.500000000000004,
+      39.99999996367482,
+      -0.7071067811865476,
+      2.648020886305299e-10,
+      2.648020829331573e-10,
+      0.7071067811865476
+    ],
+    "front_cover/pose": [
+      -111.99999999999999,
+      0.0,
+      40.00000000000001,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "front_cover_screw1/made": [
+      1.0
+    ],
+    "front_cover_screw1/pose": [
+      -107.99999999999999,
+      8.838834764831843,
+      31.161165235168163,
+      4.329780281177467e-17,
+      0.7071067811865475,
+      -4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "front_cover_screw2/made": [
+      1.0
+    ],
+    "front_cover_screw2/pose": [
+      -107.99999999999999,
+      8.83883476483184,
+      48.83883476483185,
+      4.329780281177467e-17,
+      0.7071067811865475,
+      -4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "front_cover_screw3/made": [
+      1.0
+    ],
+    "front_cover_screw3/pose": [
+      -107.99999999999999,
+      -8.838834764831843,
+      48.83883476483185,
+      4.329780281177467e-17,
+      0.7071067811865475,
+      -4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "front_cover_screw4/made": [
+      1.0
+    ],
+    "front_cover_screw4/pose": [
+      -107.99999999999999,
+      -8.838834764831843,
+      31.161165235168163,
+      4.329780281177467e-17,
+      0.7071067811865475,
+      -4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "front_gasket/pose": [
+      -112.5,
+      0.0,
+      40.00000000000001,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "guide/pose": [
+      -62.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "guide_screw1/made": [
+      1.0
+    ],
+    "guide_screw1/pose": [
+      -77.0,
+      -6.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "guide_screw2/made": [
+      1.0
+    ],
+    "guide_screw2/pose": [
+      -77.0,
+      6.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "guide_screw3/made": [
+      1.0
+    ],
+    "guide_screw3/pose": [
+      -47.0,
+      -6.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "guide_screw4/made": [
+      1.0
+    ],
+    "guide_screw4/pose": [
+      -47.0,
+      6.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "pedestal1/pose": [
+      0.0,
+      14.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pedestal1_screw1/made": [
+      1.0
+    ],
+    "pedestal1_screw1/pose": [
+      -6.0,
+      14.5,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "pedestal1_screw2/made": [
+      1.0
+    ],
+    "pedestal1_screw2/pose": [
+      6.0,
+      14.5,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "pedestal2/pose": [
+      0.0,
+      38.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "pedestal2_screw1/made": [
+      1.0
+    ],
+    "pedestal2_screw1/pose": [
+      -6.0,
+      38.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "pedestal2_screw2/made": [
+      1.0
+    ],
+    "pedestal2_screw2/pose": [
+      6.0,
+      38.0,
+      -6.8,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "piston/made": [
+      1.0
+    ],
+    "piston/pose": [
+      -132.59314681901088,
+      -1.2911892564788838e-24,
+      40.00000005130472,
+      2.019483916609525e-28,
+      0.7071067814513498,
+      1.353054224128379e-26,
+      0.7071067809217454
+    ],
+    "piston_rod/made": [
+      1.0
+    ],
+    "piston_rod/pose": [
+      -132.59314681901088,
+      -1.2911892564788838e-24,
+      40.00000005130472,
+      2.019483916609525e-28,
+      0.7071067814513498,
+      1.353054224128379e-26,
+      0.7071067809217454
+    ],
+    "piston_rod_gland/pose": [
+      -97.0,
+      0.0,
+      40.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "piston_rod_nut/made": [
+      1.0
+    ],
+    "piston_rod_nut/pose": [
+      -64.09314681901085,
+      -1.9721522630525295e-31,
+      40.00000000000003,
+      -0.7071067809217454,
+      4.3297802814458585e-17,
+      0.7071067814513498,
+      4.329780279576216e-17
+    ],
+    "rear_cover/pose": [
+      -154.99999999999997,
+      0.0,
+      39.999999999999986,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "rear_cover_screw1/made": [
+      1.0
+    ],
+    "rear_cover_screw1/pose": [
+      -158.99999999999997,
+      8.83883476483184,
+      48.838834764831844,
+      4.329780281177467e-17,
+      -0.7071067811865475,
+      4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "rear_cover_screw2/made": [
+      1.0
+    ],
+    "rear_cover_screw2/pose": [
+      -158.99999999999997,
+      8.838834764831843,
+      31.161165235168156,
+      4.329780281177467e-17,
+      -0.7071067811865475,
+      4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "rear_cover_screw3/made": [
+      1.0
+    ],
+    "rear_cover_screw3/pose": [
+      -158.99999999999997,
+      -8.838834764831843,
+      31.161165235168156,
+      4.329780281177467e-17,
+      -0.7071067811865475,
+      4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "rear_cover_screw4/made": [
+      1.0
+    ],
+    "rear_cover_screw4/pose": [
+      -158.99999999999997,
+      -8.838834764831843,
+      48.838834764831844,
+      4.329780281177467e-17,
+      -0.7071067811865475,
+      4.329780281177466e-17,
+      0.7071067811865476
+    ],
+    "rear_gasket/pose": [
+      -154.49999999999997,
+      0.0,
+      39.99999999999999,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "slide_valve/made": [
+      1.0
+    ],
+    "slide_valve/pose": [
+      -131.3752909683381,
+      17.5,
+      40.0,
+      1.0842021720794852e-19,
+      3.7448670105736693e-10,
+      -4.028650823032837e-18,
+      1.0
+    ],
+    "steam_chest/pose": [
+      -133.5,
+      18.0,
+      40.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "steam_inlet/pose": [
+      -133.5,
+      23.5,
+      51.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "support_screw1/made": [
+      1.0
+    ],
+    "support_screw1/pose": [
+      -146.5,
+      0.0,
+      -6.0,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "support_screw2/made": [
+      1.0
+    ],
+    "support_screw2/pose": [
+      -120.5,
+      0.0,
+      -6.0,
+      -1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "valve_nut1/made": [
+      1.0
+    ],
+    "valve_nut1/pose": [
+      -138.87529096833816,
+      23.5,
+      40.00000000561732,
+      -0.7071067809217455,
+      4.606982447318295e-17,
+      0.7071067814513496,
+      4.622315378236496e-17
+    ],
+    "valve_nut2/made": [
+      1.0
+    ],
+    "valve_nut2/pose": [
+      -123.87529096833815,
+      23.500000000000004,
+      39.999999994382705,
+      -4.622315378236496e-17,
+      -0.7071067814513496,
+      4.606982447318295e-17,
+      -0.7071067809217455
+    ],
+    "valve_rod/made": [
+      1.0
+    ],
+    "valve_rod/pose": [
+      -141.3752909683381,
+      23.500000000000004,
+      40.00000000748975,
+      2.925350986804744e-18,
+      0.7071067814513496,
+      -2.7720216451938265e-18,
+      0.7071067809217455
+    ],
+    "valve_rod_fork/made": [
+      1.0
+    ],
+    "valve_rod_fork/pose": [
+      -82.87529096833815,
+      23.500000000000004,
+      39.99999996367481,
+      1.0842021720794852e-19,
+      3.7448670105736693e-10,
+      -4.028650823032837e-18,
+      1.0
+    ],
+    "valve_rod_gland/pose": [
+      -109.5,
+      23.5,
+      40.00000000000001,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}

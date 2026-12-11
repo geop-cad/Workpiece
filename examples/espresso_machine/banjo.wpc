@@ -1,0 +1,846 @@
+{
+  "program": [
+    {
+      "AddPlane": {
+        "args": {
+          "angle": 45.0,
+          "distance": 0.0,
+          "mode": "Offset",
+          "other": false,
+          "references": [
+            {
+              "FrameAxis": {
+                "axis": "Z",
+                "frame": "origin"
+              }
+            }
+          ]
+        },
+        "id": "eye_plane"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "9": {
+              "dimension": {
+                "diameter": true,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  6.4,
+                  6.4
+                ],
+                "tolerance": "General",
+                "value": 16.0
+              },
+              "kind": {
+                "Size": 8
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 7,
+                  "radius": 8.0
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 9,
+          "plane": {
+            "Datum": "eye_plane"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "eye_sketch"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 10.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "eye_sketch"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "eye"
+      }
+    },
+    {
+      "AddPlane": {
+        "args": {
+          "angle": 45.0,
+          "distance": 10.0,
+          "mode": "Offset",
+          "other": false,
+          "references": [
+            {
+              "FrameAxis": {
+                "axis": "Z",
+                "frame": "origin"
+              }
+            }
+          ]
+        },
+        "id": "head_plane"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "20": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 7
+                }
+              }
+            },
+            "21": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 8
+                }
+              }
+            },
+            "22": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 9
+                }
+              }
+            },
+            "23": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 10
+                }
+              }
+            },
+            "24": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 11
+                }
+              }
+            },
+            "25": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 19,
+                  "point": 12
+                }
+              }
+            },
+            "26": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  13,
+                  14
+                ]
+              }
+            },
+            "27": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  13,
+                  15
+                ]
+              }
+            },
+            "28": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  13,
+                  16
+                ]
+              }
+            },
+            "29": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  13,
+                  17
+                ]
+              }
+            },
+            "30": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  13,
+                  18
+                ]
+              }
+            },
+            "31": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  4.440892098500626e-16,
+                  -3.4999999999999996
+                ],
+                "tolerance": "General",
+                "value": 7.0
+              },
+              "kind": {
+                "PointLine": {
+                  "line": 13,
+                  "point": 1
+                }
+              }
+            },
+            "32": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            }
+          },
+          "entities": {
+            "13": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  7,
+                  8
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  8,
+                  9
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "15": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  9,
+                  10
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "16": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  10,
+                  11
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "17": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  11,
+                  12
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "18": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  12,
+                  7
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "19": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 1,
+                  "radius": 8.08290376865476
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 32,
+          "plane": {
+            "Datum": "head_plane"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                4.041451884327379,
+                6.999999999999999
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                -4.041451884327378,
+                6.999999999999999
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "12": {
+              "at": [
+                -8.08290376865476,
+                -2.5996601251060727e-15
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                -4.041451884327378,
+                -6.999999999999999
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                4.041451884327381,
+                -6.999999999999998
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                8.08290376865476,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "head_sk"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "Join",
+          "curves": [],
+          "direction": null,
+          "distance": 6.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "head_sk"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "head"
+      }
+    },
+    {
+      "AddPlane": {
+        "args": {
+          "angle": 45.0,
+          "distance": 8.0,
+          "mode": "Offset",
+          "other": false,
+          "references": [
+            {
+              "FrameAxis": {
+                "axis": "X",
+                "frame": "origin"
+              }
+            }
+          ]
+        },
+        "id": "spigot_plane"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "9": {
+              "dimension": {
+                "diameter": true,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  3.2,
+                  8.2
+                ],
+                "tolerance": "General",
+                "value": 8.0
+              },
+              "kind": {
+                "Size": 8
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 7,
+                  "radius": 4.0
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 9,
+          "plane": {
+            "Datum": "spigot_plane"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                5.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "spigot_sketch"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "Join",
+          "curves": [],
+          "direction": null,
+          "distance": 8.0,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "spigot_sketch"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "spigot"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.7071067811865475,
+              0.0,
+              0.7071067811865475
+            ],
+            "translation": [
+              15.999999999999996,
+              0.0,
+              4.999999999999999
+            ]
+          },
+          "references": []
+        },
+        "id": "tube_at"
+      }
+    },
+    {
+      "Port": {
+        "args": {
+          "at": {
+            "snap": "Datum",
+            "source": {
+              "Datum": "tube_at"
+            }
+          },
+          "connector": "6 mm tube",
+          "lead": 6.0
+        },
+        "id": "tube"
+      }
+    }
+  ],
+  "material": "Brass",
+  "properties": {
+    "Title": "BANJO G1/8 x 6"
+  },
+  "cache": {
+    "eye_sketch/args": [
+      920772383.0,
+      56558267.0
+    ],
+    "eye_sketch/p1": [
+      0.0,
+      0.0
+    ],
+    "eye_sketch/p3": [
+      1.0,
+      0.0
+    ],
+    "eye_sketch/p5": [
+      0.0,
+      1.0
+    ],
+    "eye_sketch/p7": [
+      0.0,
+      0.0
+    ],
+    "eye_sketch/r8": [
+      8.0
+    ],
+    "head_sk/args": [
+      3218780408.0,
+      2092401244.0
+    ],
+    "head_sk/p1": [
+      0.0,
+      0.0
+    ],
+    "head_sk/p10": [
+      4.041451884327379,
+      6.999999999999999
+    ],
+    "head_sk/p11": [
+      -4.041451884327378,
+      6.999999999999999
+    ],
+    "head_sk/p12": [
+      -8.08290376865476,
+      -2.5996601251060727e-15
+    ],
+    "head_sk/p3": [
+      1.0,
+      0.0
+    ],
+    "head_sk/p5": [
+      0.0,
+      1.0
+    ],
+    "head_sk/p7": [
+      -4.041451884327378,
+      -6.999999999999999
+    ],
+    "head_sk/p8": [
+      4.041451884327381,
+      -6.999999999999998
+    ],
+    "head_sk/p9": [
+      8.08290376865476,
+      0.0
+    ],
+    "head_sk/r19": [
+      8.08290376865476
+    ],
+    "spigot_sketch/args": [
+      3056631762.0,
+      3928454945.0
+    ],
+    "spigot_sketch/p1": [
+      0.0,
+      0.0
+    ],
+    "spigot_sketch/p3": [
+      1.0,
+      0.0
+    ],
+    "spigot_sketch/p5": [
+      0.0,
+      1.0
+    ],
+    "spigot_sketch/p7": [
+      0.0,
+      5.0
+    ],
+    "spigot_sketch/r8": [
+      4.0
+    ]
+  }
+}

@@ -1,0 +1,326 @@
+{
+  "product": "Model horizontal mill engine, bore 16, stroke 24",
+  "made": [
+    {
+      "file": "bedplate.wpc",
+      "material": "Aluminium EN AW-6082",
+      "process": "milled",
+      "stock": "aluminium plate 10, sawn 190 x 75",
+      "mass_g": 349.4,
+      "quantity": 1
+    },
+    {
+      "file": "big_end_bush.wpc",
+      "material": "Bronze CuSn7Zn4Pb7",
+      "process": "turned, reamed after pressing",
+      "stock": "bronze bar Ø10",
+      "mass_g": 1.5,
+      "quantity": 1
+    },
+    {
+      "file": "main_bush.wpc",
+      "material": "Bronze CuSn7Zn4Pb7",
+      "process": "turned, reamed after pressing",
+      "stock": "bronze bar Ø14",
+      "mass_g": 5.4,
+      "quantity": 2
+    },
+    {
+      "file": "chest_cover.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "milled",
+      "stock": "brass plate 3",
+      "mass_g": 22.9,
+      "quantity": 1
+    },
+    {
+      "file": "chest_gasket.wpc",
+      "material": "Gasket fibre 0.5",
+      "process": "cut on a template",
+      "stock": "compressed fibre sheet 0.5",
+      "mass_g": 0.5,
+      "quantity": 2
+    },
+    {
+      "file": "conrod.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "milled (rotary table)",
+      "stock": "steel flat 20 x 5",
+      "mass_g": 31.6,
+      "quantity": 1
+    },
+    {
+      "file": "crank_pin.wpc",
+      "material": "Silver steel 115CrV3",
+      "process": "turned",
+      "stock": "silver steel Ø10 x 16",
+      "mass_g": 3.1,
+      "quantity": 1
+    },
+    {
+      "file": "crank_web.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "turned, holes reamed on the mill",
+      "stock": "steel bar Ø40 x 8",
+      "mass_g": 43.1,
+      "quantity": 1
+    },
+    {
+      "file": "crankshaft.wpc",
+      "material": "Silver steel 115CrV3",
+      "process": "turned between centres",
+      "stock": "silver steel Ø10 x 65",
+      "mass_g": 25.3,
+      "quantity": 1
+    },
+    {
+      "file": "crosshead.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "turned, slot milled",
+      "stock": "steel bar Ø14",
+      "mass_g": 9.3,
+      "quantity": 1
+    },
+    {
+      "file": "cylinder.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "milled, bored and lapped",
+      "stock": "cast iron bar 40 x 40 x 46",
+      "mass_g": 255.8,
+      "quantity": 1
+    },
+    {
+      "file": "cylinder_support.wpc",
+      "material": "Aluminium EN AW-6082",
+      "process": "milled",
+      "stock": "aluminium flat 40 x 25 x 38",
+      "mass_g": 55.2,
+      "quantity": 1
+    },
+    {
+      "file": "eccentric_cap.wpc",
+      "material": "Bronze CuSn7Zn4Pb7",
+      "process": "milled, bored with the strap",
+      "stock": "bronze flat 40 x 5",
+      "mass_g": 7.5,
+      "quantity": 1
+    },
+    {
+      "file": "eccentric_rod.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "turned, eye flats milled",
+      "stock": "steel bar Ø8 x 82",
+      "mass_g": 11.0,
+      "quantity": 1
+    },
+    {
+      "file": "eccentric_sheave.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "turned in two settings (3.5 offset)",
+      "stock": "steel bar Ø28 x 15",
+      "mass_g": 21.2,
+      "quantity": 1
+    },
+    {
+      "file": "eccentric_strap.wpc",
+      "material": "Bronze CuSn7Zn4Pb7",
+      "process": "milled, bored with its cap",
+      "stock": "bronze flat 40 x 5",
+      "mass_g": 8.9,
+      "quantity": 1
+    },
+    {
+      "file": "union.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "turned",
+      "stock": "brass hexagon 7 AF",
+      "mass_g": 2.4,
+      "quantity": 2
+    },
+    {
+      "file": "flywheel.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "turned, balanced",
+      "stock": "cast iron disc Ø95 x 22",
+      "mass_g": 289.5,
+      "quantity": 1
+    },
+    {
+      "file": "front_cover.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "turned",
+      "stock": "cast iron bar Ø35 x 20",
+      "mass_g": 32.2,
+      "quantity": 1
+    },
+    {
+      "file": "cover_gasket.wpc",
+      "material": "Gasket fibre 0.5",
+      "process": "punched",
+      "stock": "compressed fibre sheet 0.5",
+      "mass_g": 0.5,
+      "quantity": 2
+    },
+    {
+      "file": "guide.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "milled, bored in place",
+      "stock": "cast iron bar 50 x 25 x 46",
+      "mass_g": 272.1,
+      "quantity": 1
+    },
+    {
+      "file": "pedestal.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "milled, bored",
+      "stock": "brass flat 25 x 10 x 52",
+      "mass_g": 64.1,
+      "quantity": 2
+    },
+    {
+      "file": "piston.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "turned, lapped to the bore",
+      "stock": "cast iron bar Ø20",
+      "mass_g": 16.5,
+      "quantity": 1
+    },
+    {
+      "file": "piston_rod.wpc",
+      "material": "Stainless 1.4305",
+      "process": "turned",
+      "stock": "stainless ground bar Ø4 h8",
+      "mass_g": 6.3,
+      "quantity": 1
+    },
+    {
+      "file": "piston_rod_gland.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "turned",
+      "stock": "brass hexagon 10 AF",
+      "mass_g": 3.5,
+      "quantity": 1
+    },
+    {
+      "file": "rear_cover.wpc",
+      "material": "Cast iron EN-GJL-250",
+      "process": "turned",
+      "stock": "cast iron bar Ø35 x 12",
+      "mass_g": 28.4,
+      "quantity": 1
+    },
+    {
+      "file": "slide_valve.wpc",
+      "material": "Bronze CuSn7Zn4Pb7",
+      "process": "milled, face lapped",
+      "stock": "bronze flat 10 x 10",
+      "mass_g": 9.7,
+      "quantity": 1
+    },
+    {
+      "file": "steam_chest.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "milled",
+      "stock": "brass flat 25 x 12 x 45",
+      "mass_g": 50.8,
+      "quantity": 1
+    },
+    {
+      "file": "valve_rod.wpc",
+      "material": "Stainless 1.4305",
+      "process": "turned",
+      "stock": "stainless ground bar Ø3 h8",
+      "mass_g": 2.2,
+      "quantity": 1
+    },
+    {
+      "file": "valve_rod_fork.wpc",
+      "material": "Steel 11SMnPb30",
+      "process": "milled",
+      "stock": "steel square 8",
+      "mass_g": 6.1,
+      "quantity": 1
+    },
+    {
+      "file": "valve_rod_gland.wpc",
+      "material": "Brass CuZn39Pb3",
+      "process": "turned",
+      "stock": "brass hexagon 8 AF",
+      "mass_g": 1.7,
+      "quantity": 1
+    }
+  ],
+  "bought": [
+    {
+      "standard": "ISO 8734",
+      "designation": "ISO 8734 dowel pin (m6) 3 x 8",
+      "quantity": 1
+    },
+    {
+      "standard": "ISO 8734",
+      "designation": "ISO 8734 dowel pin (m6) 4 x 10",
+      "quantity": 1
+    },
+    {
+      "standard": "ISO 4032",
+      "designation": "ISO 4032 hexagon nut M2.5",
+      "quantity": 2
+    },
+    {
+      "standard": "ISO 4032",
+      "designation": "ISO 4032 hexagon nut M3",
+      "quantity": 2
+    },
+    {
+      "standard": "ISO 4762",
+      "designation": "ISO 4762 socket head cap screw M2.5 x 20",
+      "quantity": 4
+    },
+    {
+      "standard": "ISO 4762",
+      "designation": "ISO 4762 socket head cap screw M2.5 x 8",
+      "quantity": 2
+    },
+    {
+      "standard": "ISO 4762",
+      "designation": "ISO 4762 socket head cap screw M3 x 10",
+      "quantity": 8
+    },
+    {
+      "standard": "ISO 4762",
+      "designation": "ISO 4762 socket head cap screw M3 x 8",
+      "quantity": 8
+    },
+    {
+      "standard": "ISO 4762",
+      "designation": "ISO 4762 socket head cap screw M4 x 35",
+      "quantity": 2
+    },
+    {
+      "standard": "ISO 4026",
+      "designation": "hexagon socket set screw, cup point M4 x 5",
+      "quantity": 1,
+      "where": "flywheel hub"
+    },
+    {
+      "standard": "ISO 4026",
+      "designation": "hexagon socket set screw, cup point M3 x 3",
+      "quantity": 1,
+      "where": "eccentric sheave hub"
+    },
+    {
+      "standard": "-",
+      "designation": "PTFE-graphite packing yarn 1.5 mm, 0.3 m",
+      "quantity": 1,
+      "where": "both glands"
+    },
+    {
+      "standard": "-",
+      "designation": "silicone tube 3 mm bore x 5 mm, 1 m",
+      "quantity": 1,
+      "where": "air / steam to the inlet union, exhaust away"
+    }
+  ],
+  "cables": [],
+  "mass_total_g": 1745.1
+}

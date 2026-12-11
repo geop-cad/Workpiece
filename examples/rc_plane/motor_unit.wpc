@@ -1,0 +1,162 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "motor_mount.wpc",
+          "variant": null
+        },
+        "id": "mount"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "motor.wpc",
+          "variant": null
+        },
+        "id": "motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M3"
+        },
+        "id": "motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              1.0,
+              -0.0
+            ],
+            "translation": [
+              0.0,
+              -16.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M3"
+        },
+        "id": "motor_screw_b"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw_b",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              1.0,
+              -0.0
+            ],
+            "translation": [
+              -19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws_b"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "MOTOR ON ITS MOUNT"
+  },
+  "cache": {
+    "motor/pose": [
+      0.0,
+      0.0,
+      30.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "motor_screw/pose": [
+      7.999999999999999,
+      0.0,
+      26.0,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "motor_screw_b/pose": [
+      -8.881784197001252e-16,
+      9.5,
+      26.0,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "motor_screws/2/made": [
+      1.0
+    ],
+    "motor_screws/2/pose": [
+      -8.000000000000002,
+      2.220446049250313e-15,
+      26.0,
+      0.7071067811865475,
+      -0.7071067811865476,
+      4.329780281177467e-17,
+      -4.329780281177466e-17
+    ],
+    "motor_screws_b/2/made": [
+      1.0
+    ],
+    "motor_screws_b/2/pose": [
+      -4.440892098500626e-15,
+      -9.5,
+      26.0,
+      0.7071067811865475,
+      -0.7071067811865476,
+      4.329780281177467e-17,
+      -4.329780281177466e-17
+    ]
+  }
+}

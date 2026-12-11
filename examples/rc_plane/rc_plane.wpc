@@ -1,0 +1,2116 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "fuselage.wpc",
+          "variant": null
+        },
+        "id": "fuselage"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                14.0,
+                0.0,
+                60.0
+              ],
+              [
+                14.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wing.wpc",
+          "variant": null
+        },
+        "id": "wing"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 30.0,
+          "size": "M5"
+        },
+        "id": "wing_bolt"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wing_bolt",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -30.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wing_bolts"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 6.6,
+          "colour": [
+            180,
+            20,
+            20
+          ],
+          "diameter": 4.4,
+          "from": {
+            "instance": [
+              "fuselage",
+              "lipo"
+            ],
+            "port": "power"
+          },
+          "kind": "12 AWG silicone pair, red / black",
+          "label": "W1 BATTERY",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "XT60 female (battery)",
+            "XT60 male (ESC)"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "esc"
+            ],
+            "port": "battery"
+          },
+          "via": [
+            {
+              "at": [
+                111.0,
+                16.0,
+                -48.0
+              ],
+              "axis": [
+                -0.9,
+                0.45,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage"
+              ]
+            }
+          ]
+        },
+        "id": "w_batt"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 7.0,
+          "colour": [
+            30,
+            30,
+            30
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "fuselage",
+              "esc"
+            ],
+            "port": "motor_a"
+          },
+          "kind": "16 AWG silicone, 1 core",
+          "label": "W2A MOTOR PHASE A",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "3.5 mm bullet female",
+            "3.5 mm bullet male"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "motor_unit",
+              "motor"
+            ],
+            "port": "phase_a"
+          },
+          "via": [
+            {
+              "at": [
+                1.5,
+                0.0,
+                -52.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f1"
+              ]
+            }
+          ]
+        },
+        "id": "w_phase_a"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 7.0,
+          "colour": [
+            30,
+            30,
+            30
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "fuselage",
+              "esc"
+            ],
+            "port": "motor_b"
+          },
+          "kind": "16 AWG silicone, 1 core",
+          "label": "W2B MOTOR PHASE B",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "3.5 mm bullet female",
+            "3.5 mm bullet male"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "motor_unit",
+              "motor"
+            ],
+            "port": "phase_b"
+          },
+          "via": [
+            {
+              "at": [
+                1.5,
+                0.0,
+                -52.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f1"
+              ]
+            }
+          ]
+        },
+        "id": "w_phase_b"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 7.0,
+          "colour": [
+            30,
+            30,
+            30
+          ],
+          "diameter": 2.6,
+          "from": {
+            "instance": [
+              "fuselage",
+              "esc"
+            ],
+            "port": "motor_c"
+          },
+          "kind": "16 AWG silicone, 1 core",
+          "label": "W2C MOTOR PHASE C",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "3.5 mm bullet female",
+            "3.5 mm bullet male"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "motor_unit",
+              "motor"
+            ],
+            "port": "phase_c"
+          },
+          "via": [
+            {
+              "at": [
+                1.5,
+                0.0,
+                -52.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f1"
+              ]
+            }
+          ]
+        },
+        "id": "w_phase_c"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 3.0,
+          "colour": [
+            200,
+            120,
+            40
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "fuselage",
+              "esc"
+            ],
+            "port": "bec"
+          },
+          "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+          "label": "W3 ESC BEC / THROTTLE",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "JR 3-pin female",
+            "JR 3-pin into CH3"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "receiver"
+            ],
+            "port": "ch3"
+          }
+        },
+        "id": "w_bec"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 3.0,
+          "colour": [
+            200,
+            120,
+            40
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "fuselage",
+              "elevator_servo"
+            ],
+            "port": "lead"
+          },
+          "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+          "label": "W4 ELEVATOR SERVO",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "JR 3-pin female (servo)",
+            "JR 3-pin into CH2"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "receiver"
+            ],
+            "port": "ch2"
+          },
+          "via": [
+            {
+              "at": [
+                342.0,
+                -24.0,
+                -86.0
+              ],
+              "axis": [
+                -0.5,
+                1.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                18.0,
+                -62.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f2"
+              ]
+            }
+          ]
+        },
+        "id": "w_elevator"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 3.0,
+          "colour": [
+            200,
+            120,
+            40
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "fuselage",
+              "rudder_servo"
+            ],
+            "port": "lead"
+          },
+          "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+          "label": "W5 RUDDER SERVO",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "JR 3-pin female (servo)",
+            "JR 3-pin into CH4"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "receiver"
+            ],
+            "port": "ch4"
+          },
+          "via": [
+            {
+              "at": [
+                342.0,
+                24.0,
+                -86.0
+              ],
+              "axis": [
+                -0.5,
+                -1.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                18.0,
+                -62.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f2"
+              ]
+            }
+          ]
+        },
+        "id": "w_rudder"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 3.0,
+          "colour": [
+            200,
+            120,
+            40
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "wing",
+              "ail_servo_r"
+            ],
+            "port": "lead"
+          },
+          "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+          "label": "W6 AILERON RIGHT",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "JR 3-pin female (servo lead + extension)",
+            "JR 3-pin into CH1"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "receiver"
+            ],
+            "port": "ch1"
+          },
+          "via": [
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_r/5"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_r/4"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_r/3"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_r/2"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "rib_r"
+              ]
+            },
+            {
+              "at": [
+                125.0,
+                0.0,
+                2.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                18.0,
+                -62.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f2"
+              ]
+            }
+          ]
+        },
+        "id": "w_aileron_r"
+      }
+    },
+    {
+      "Cable": {
+        "args": {
+          "bend_radius": 3.0,
+          "colour": [
+            200,
+            120,
+            40
+          ],
+          "diameter": 2.0,
+          "from": {
+            "instance": [
+              "wing",
+              "ail_servo_l"
+            ],
+            "port": "lead"
+          },
+          "kind": "3 x 26 AWG servo wire (JR: brown / red / orange)",
+          "label": "W7 AILERON LEFT",
+          "plug_diameter": 14.0,
+          "plug_length": 30.0,
+          "plugs": [
+            "JR 3-pin female (servo lead + extension)",
+            "JR 3-pin into CH5"
+          ],
+          "slack": 8.0,
+          "to": {
+            "instance": [
+              "fuselage",
+              "receiver"
+            ],
+            "port": "ch5"
+          },
+          "via": [
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_l/5"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_l/6"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_l/7"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_l/8"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                105.0,
+                9.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing",
+                "ribs_l/9"
+              ]
+            },
+            {
+              "at": [
+                125.0,
+                0.0,
+                2.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "wing"
+              ]
+            },
+            {
+              "at": [
+                1.5,
+                18.0,
+                -62.0
+              ],
+              "axis": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "centre": true,
+              "face": "",
+              "instance": [
+                "fuselage",
+                "f2"
+              ]
+            }
+          ]
+        },
+        "id": "w_aileron_l"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "notes": [
+            {
+              "step": "wing",
+              "text": "Lower the wing onto the saddle 14 behind its place, slide it forward until the dowel is in F2"
+            },
+            {
+              "step": "wing_bolt",
+              "text": "Nylon M5 x 30 through the trailing edge and the bolt plate into the inserts; finger tight"
+            },
+            {
+              "step": "w_batt",
+              "text": "Battery lead: XT60 to the ESC, under the receiver; strap the battery with the velcro"
+            }
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "RC TRAINER 1180: FINAL ASSEMBLY"
+        },
+        "id": "instructions1"
+      }
+    },
+    {
+      "Dimension": {
+        "args": {
+          "bend": "Own",
+          "centres": false,
+          "far": false,
+          "kind": "Auto",
+          "of": [
+            {
+              "Placed": {
+                "instance": "wing",
+                "source": {
+                  "Placed": {
+                    "instance": "le_l",
+                    "source": {
+                      "Topology": "le/end"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "wing",
+                "source": {
+                  "Placed": {
+                    "instance": "le_r",
+                    "source": {
+                      "Topology": "le/start"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "plain": false,
+          "same_side": false,
+          "supplement": false,
+          "tolerance": "General"
+        },
+        "id": "span"
+      }
+    },
+    {
+      "Dimension": {
+        "args": {
+          "bend": "Own",
+          "centres": false,
+          "far": false,
+          "kind": "Auto",
+          "of": [
+            {
+              "Placed": {
+                "instance": "fuselage",
+                "source": {
+                  "Placed": {
+                    "instance": "propeller",
+                    "source": {
+                      "Topology": "hub/side/e13"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "fuselage",
+                "source": {
+                  "Placed": {
+                    "instance": "rudder",
+                    "source": {
+                      "Placed": {
+                        "instance": "rudder",
+                        "source": {
+                          "Topology": "sheet/side/e15"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "plain": false,
+          "same_side": false,
+          "supplement": false,
+          "tolerance": "General"
+        },
+        "id": "length"
+      }
+    },
+    {
+      "Drawing": {
+        "args": {
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A1",
+          "general_tolerance": null,
+          "name": "drawing",
+          "notes": [
+            {
+              "at": [
+                0.0,
+                -70.0
+              ],
+              "note": "length",
+              "view": "side"
+            },
+            {
+              "at": [
+                -110.0,
+                58.0
+              ],
+              "note": "span",
+              "view": "plan"
+            }
+          ],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            5
+          ],
+          "scripted": {
+            "asked": {
+              "length": [
+                "side",
+                [
+                  0.0,
+                  -70.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "span": [
+                "plan",
+                [
+                  -110.0,
+                  58.0
+                ],
+                null,
+                null,
+                null
+              ]
+            },
+            "left_off": [],
+            "notes": [
+              "length",
+              "span"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A1",
+              "general_tolerance": null,
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                5
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    290.0,
+                    400.0
+                  ],
+                  "id": "side",
+                  "kind": {
+                    "Base": {
+                      "side": "Left"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    5
+                  ],
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    290.0,
+                    190.0
+                  ],
+                  "id": "plan",
+                  "kind": {
+                    "Base": {
+                      "side": "Top"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    5
+                  ],
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    620.0,
+                    400.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Base": {
+                      "side": "Front"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    5
+                  ],
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    620.0,
+                    200.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "IsometricFrontLeft"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    10
+                  ],
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    570.8704735376045,
+                    147.5
+                  ],
+                  "height": 5.0,
+                  "text": "DATA (calc.py, from the model's mass properties + film and glue)",
+                  "view": null
+                },
+                {
+                  "at": [
+                    601.9986072423399,
+                    139.5
+                  ],
+                  "height": 5.0,
+                  "text": "SPAN 1180, WING AREA 24,78 dm2, CLARK Y, CHORD 210 (MAC), ASPECT 5,62",
+                  "view": null
+                },
+                {
+                  "at": [
+                    597.1239554317549,
+                    131.5
+                  ],
+                  "height": 5.0,
+                  "text": "ALL-UP MASS 1124 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+                  "view": null
+                },
+                {
+                  "at": [
+                    607.8133704735376,
+                    123.5
+                  ],
+                  "height": 5.0,
+                  "text": "CG 245 AFT OF THE FIREWALL = 28,0 % MAC (59 BEHIND THE LEADING EDGE)",
+                  "view": null
+                },
+                {
+                  "at": [
+                    571.566852367688,
+                    115.5
+                  ],
+                  "height": 5.0,
+                  "text": "BATTERY FRONT 15 BEHIND THE FIREWALL FOR THAT CG",
+                  "view": null
+                },
+                {
+                  "at": [
+                    561.8523676880222,
+                    107.5
+                  ],
+                  "height": 5.0,
+                  "text": "TAIL VOLUMES: HORIZONTAL 0,48, VERTICAL 0,050",
+                  "view": null
+                },
+                {
+                  "at": [
+                    582.6740947075209,
+                    99.5
+                  ],
+                  "height": 5.0,
+                  "text": "STATIC THRUST ~880 g: THRUST / WEIGHT 0,78; STALL ~7,8 m/s",
+                  "view": null
+                },
+                {
+                  "at": [
+                    612.3050139275766,
+                    91.5
+                  ],
+                  "height": 5.0,
+                  "text": "THROWS (SERVO ±40 DEG): AILERON ±17 DEG (15 mm), ELEVATOR ±21 DEG (16 mm),",
+                  "view": null
+                },
+                {
+                  "at": [
+                    516.483286908078,
+                    83.5
+                  ],
+                  "height": 5.0,
+                  "text": "  RUDDER ±21 DEG (20 mm)",
+                  "view": null
+                },
+                {
+                  "at": [
+                    574.0389972144847,
+                    75.5
+                  ],
+                  "height": 5.0,
+                  "text": "LOW RATE (±25 DEG AT THE SERVO): ABOUT 2/3 OF THESE",
+                  "view": null
+                },
+                {
+                  "at": [
+                    616.7618384401114,
+                    67.5
+                  ],
+                  "height": 5.0,
+                  "text": "RX: CH1 RIGHT AILERON, CH2 ELEVATOR, CH3 THROTTLE (ESC, BEC), CH4 RUDDER,",
+                  "view": null
+                },
+                {
+                  "at": [
+                    520.6963788300835,
+                    59.5
+                  ],
+                  "height": 5.0,
+                  "text": "  CH5 LEFT AILERON (MIXED)",
+                  "view": null
+                },
+                {
+                  "at": [
+                    -20.0,
+                    75.0
+                  ],
+                  "height": 5.0,
+                  "text": "CG 28 % MAC",
+                  "to": [
+                    [
+                      244.8,
+                      0.0,
+                      -43.6
+                    ]
+                  ],
+                  "view": "side"
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                290.0,
+                400.0
+              ],
+              "id": "side",
+              "kind": {
+                "Base": {
+                  "side": "Left"
+                }
+              },
+              "scale": [
+                1,
+                5
+              ],
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                290.0,
+                190.0
+              ],
+              "id": "plan",
+              "kind": {
+                "Base": {
+                  "side": "Top"
+                }
+              },
+              "scale": [
+                1,
+                5
+              ],
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                620.0,
+                400.0
+              ],
+              "id": "front",
+              "kind": {
+                "Base": {
+                  "side": "Front"
+                }
+              },
+              "scale": [
+                1,
+                5
+              ],
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                620.0,
+                200.0
+              ],
+              "id": "iso",
+              "kind": {
+                "Base": {
+                  "side": "IsometricFrontLeft"
+                }
+              },
+              "scale": [
+                1,
+                10
+              ],
+              "style": "HiddenRemoved"
+            }
+          ],
+          "words": [
+            {
+              "at": [
+                570.8704735376045,
+                147.5
+              ],
+              "height": 5.0,
+              "text": "DATA (calc.py, from the model's mass properties + film and glue)",
+              "view": null
+            },
+            {
+              "at": [
+                601.9986072423399,
+                139.5
+              ],
+              "height": 5.0,
+              "text": "SPAN 1180, WING AREA 24,78 dm2, CLARK Y, CHORD 210 (MAC), ASPECT 5,62",
+              "view": null
+            },
+            {
+              "at": [
+                597.1239554317549,
+                131.5
+              ],
+              "height": 5.0,
+              "text": "ALL-UP MASS 1124 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+              "view": null
+            },
+            {
+              "at": [
+                607.8133704735376,
+                123.5
+              ],
+              "height": 5.0,
+              "text": "CG 245 AFT OF THE FIREWALL = 28,0 % MAC (59 BEHIND THE LEADING EDGE)",
+              "view": null
+            },
+            {
+              "at": [
+                571.566852367688,
+                115.5
+              ],
+              "height": 5.0,
+              "text": "BATTERY FRONT 15 BEHIND THE FIREWALL FOR THAT CG",
+              "view": null
+            },
+            {
+              "at": [
+                561.8523676880222,
+                107.5
+              ],
+              "height": 5.0,
+              "text": "TAIL VOLUMES: HORIZONTAL 0,48, VERTICAL 0,050",
+              "view": null
+            },
+            {
+              "at": [
+                582.6740947075209,
+                99.5
+              ],
+              "height": 5.0,
+              "text": "STATIC THRUST ~880 g: THRUST / WEIGHT 0,78; STALL ~7,8 m/s",
+              "view": null
+            },
+            {
+              "at": [
+                612.3050139275766,
+                91.5
+              ],
+              "height": 5.0,
+              "text": "THROWS (SERVO ±40 DEG): AILERON ±17 DEG (15 mm), ELEVATOR ±21 DEG (16 mm),",
+              "view": null
+            },
+            {
+              "at": [
+                516.483286908078,
+                83.5
+              ],
+              "height": 5.0,
+              "text": "  RUDDER ±21 DEG (20 mm)",
+              "view": null
+            },
+            {
+              "at": [
+                574.0389972144847,
+                75.5
+              ],
+              "height": 5.0,
+              "text": "LOW RATE (±25 DEG AT THE SERVO): ABOUT 2/3 OF THESE",
+              "view": null
+            },
+            {
+              "at": [
+                616.7618384401114,
+                67.5
+              ],
+              "height": 5.0,
+              "text": "RX: CH1 RIGHT AILERON, CH2 ELEVATOR, CH3 THROTTLE (ESC, BEC), CH4 RUDDER,",
+              "view": null
+            },
+            {
+              "at": [
+                520.6963788300835,
+                59.5
+              ],
+              "height": 5.0,
+              "text": "  CH5 LEFT AILERON (MIXED)",
+              "view": null
+            },
+            {
+              "at": [
+                -20.0,
+                75.0
+              ],
+              "height": 5.0,
+              "text": "CG 28 % MAC",
+              "to": [
+                [
+                  244.8,
+                  0.0,
+                  -43.6
+                ]
+              ],
+              "view": "side"
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RC TRAINER 1180"
+  },
+  "cache": {
+    "w_aileron_l/lengths": [
+      4076177377.0,
+      25.64843333160172,
+      72.00000000000006,
+      71.99999999999997,
+      72.00000000000003,
+      72.0,
+      28.50686201034641,
+      172.11682971091136,
+      92.15480652453046
+    ],
+    "w_aileron_r/lengths": [
+      716706894.0,
+      25.648433331601677,
+      72.0,
+      71.99999999999997,
+      72.0,
+      72.00000000000003,
+      28.506862010346314,
+      172.11682971091136,
+      99.3719999975442
+    ],
+    "w_batt/lengths": [
+      806225790.0,
+      34.34769473313452,
+      38.43312890974251
+    ],
+    "w_bec/lengths": [
+      2546172422.0,
+      110.63923792101411
+    ],
+    "w_elevator/lengths": [
+      1688788718.0,
+      25.490543575964207,
+      198.1010192863991,
+      97.18782709627759
+    ],
+    "w_phase_a/lengths": [
+      1342669441.0,
+      54.5577403055592,
+      31.695418199920578
+    ],
+    "w_phase_b/lengths": [
+      919511461.0,
+      52.68162566311254,
+      31.500000000000004
+    ],
+    "w_phase_c/lengths": [
+      8259268.0,
+      52.17472209752662,
+      31.69541819992059
+    ],
+    "w_rudder/lengths": [
+      1585520657.0,
+      25.490543575964207,
+      191.14774627297535,
+      93.56411985229023
+    ],
+    "wing/pose": [
+      186.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_bolt/pose": [
+      356.0,
+      -15.0,
+      11.36,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "wing_bolts/2/made": [
+      1.0
+    ],
+    "wing_bolts/2/pose": [
+      356.0,
+      14.999999999999972,
+      11.36,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ]
+  }
+}

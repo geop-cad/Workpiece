@@ -1,0 +1,142 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "portafilter.wpc",
+          "variant": null
+        },
+        "id": "body"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "basket.wpc",
+          "variant": null
+        },
+        "id": "basket"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "spout.wpc",
+          "variant": null
+        },
+        "id": "spout"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "handle.wpc",
+          "variant": null
+        },
+        "id": "handle"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 80.0,
+          "size": "M8"
+        },
+        "id": "handle_screw"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "PORTAFILTER"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "PORTAFILTER"
+  },
+  "cache": {
+    "handle/pose": [
+      0.0,
+      33.50000000000001,
+      -34.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "handle_screw/pose": [
+      0.0,
+      101.5,
+      -34.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "spout/pose": [
+      0.0,
+      0.0,
+      -47.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

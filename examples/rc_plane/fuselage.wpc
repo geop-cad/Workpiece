@@ -1,0 +1,1541 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "f1.wpc",
+          "variant": null
+        },
+        "id": "f1"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "motor_unit.wpc",
+          "variant": null
+        },
+        "id": "motor_unit"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "fw_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "fw_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              31.999999999999993,
+              0.0
+            ]
+          }
+        },
+        "id": "fw_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "fw_washer"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "fw_washer",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              31.999999999999993,
+              0.0
+            ]
+          }
+        },
+        "id": "fw_washers"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "fw_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "fw_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              31.999999999999993,
+              0.0
+            ]
+          }
+        },
+        "id": "fw_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "side.wpc",
+          "variant": null
+        },
+        "id": "side_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "f2.wpc",
+          "variant": null
+        },
+        "id": "f2"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "f3.wpc",
+          "variant": null
+        },
+        "id": "f3"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "f4.wpc",
+          "variant": null
+        },
+        "id": "f4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "f5.wpc",
+          "variant": null
+        },
+        "id": "f5"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "side.wpc",
+          "variant": null
+        },
+        "id": "side_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "bottom_front.wpc",
+          "variant": null
+        },
+        "id": "bottom_front"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "bottom_rear.wpc",
+          "variant": null
+        },
+        "id": "bottom_rear"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "top_deck.wpc",
+          "variant": null
+        },
+        "id": "top_deck"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "propeller.wpc",
+          "variant": null
+        },
+        "id": "propeller"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "esc.wpc",
+          "variant": null
+        },
+        "id": "esc"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "receiver.wpc",
+          "variant": null
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "nose_deck.wpc",
+          "variant": null
+        },
+        "id": "nose_deck"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_tray.wpc",
+          "variant": null
+        },
+        "id": "servo_tray"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "bolt_block.wpc",
+          "variant": null
+        },
+        "id": "bolt_block"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo.wpc",
+          "variant": null
+        },
+        "id": "elevator_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "elevator_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo.wpc",
+          "variant": null
+        },
+        "id": "rudder_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "rudder_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_elevator.wpc",
+          "variant": null
+        },
+        "id": "elevator_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_rudder.wpc",
+          "variant": null
+        },
+        "id": "rudder_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "stab.wpc",
+          "variant": null
+        },
+        "id": "stab"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "fin.wpc",
+          "variant": null
+        },
+        "id": "fin"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "stab"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "elevator_asm.wpc",
+          "variant": null
+        },
+        "id": "elevator"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "fin"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "hinge"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "rudder_asm.wpc",
+          "variant": null
+        },
+        "id": "rudder"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "clevis.wpc",
+          "variant": null
+        },
+        "id": "elevator_clevis"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "clevis.wpc",
+          "variant": null
+        },
+        "id": "rudder_clevis"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "gear_wire.wpc",
+          "variant": null
+        },
+        "id": "gear_wire"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "gear_strap_asm.wpc",
+          "variant": null
+        },
+        "id": "gear_strap0"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "gear_strap_asm.wpc",
+          "variant": null
+        },
+        "id": "gear_strap1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "gear_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "gear_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              15.999999999999996,
+              0.0
+            ]
+          }
+        },
+        "id": "gear_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wheel.wpc",
+          "variant": null
+        },
+        "id": "wheel_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "collar.wpc",
+          "variant": null
+        },
+        "id": "collar_r"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wheel.wpc",
+          "variant": null
+        },
+        "id": "wheel_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "collar.wpc",
+          "variant": null
+        },
+        "id": "collar_l"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tail_skid.wpc",
+          "variant": null
+        },
+        "id": "tail_skid"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                171.5,
+                0.0,
+                150.0
+              ],
+              [
+                171.5,
+                0.0,
+                11.0
+              ],
+              [
+                0.0,
+                0.0,
+                11.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "lipo.wpc",
+          "variant": null
+        },
+        "id": "lipo"
+      }
+    },
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "FUSELAGE"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "FUSELAGE"
+  },
+  "cache": {
+    "bolt_block/pose": [
+      341.0,
+      0.0,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bottom_front/pose": [
+      0.0,
+      0.0,
+      -98.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "bottom_rear/pose": [
+      396.45164586069154,
+      0.0,
+      -97.96580781854124,
+      0.0,
+      -0.7584683975718826,
+      0.0,
+      0.6517098203071217
+    ],
+    "collar_l/pose": [
+      201.0,
+      -121.99999999999997,
+      -182.5,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "collar_r/pose": [
+      201.0,
+      121.99999999999997,
+      -182.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "elevator/made": [
+      1.0
+    ],
+    "elevator/pose": [
+      0.0,
+      0.0,
+      3.000000000000024,
+      0.0,
+      -0.7071067811865476,
+      0.0,
+      0.7071067811865476
+    ],
+    "elevator_arm/pose": [
+      310.0,
+      -7.999999999999972,
+      -55.9,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "elevator_clevis/pose": [
+      748.0,
+      18.000000000000004,
+      -12.0,
+      -0.7063701635826892,
+      -0.03226750687866628,
+      -0.03226750687866627,
+      0.7063701635826893
+    ],
+    "elevator_rod/pose": [
+      310.0,
+      -18.0,
+      -52.099999999999994,
+      0.4557151459877954,
+      0.49689713445496275,
+      0.544282264052245,
+      0.4991730767238265
+    ],
+    "elevator_servo/pose": [
+      310.0,
+      -8.0,
+      -69.9,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "esc/pose": [
+      60.0,
+      35.60000000000001,
+      -58.00000000000001,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "f2/pose": [
+      183.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "f3/pose": [
+      396.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "f4/pose": [
+      580.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "f5/pose": [
+      787.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "fin/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "fw_nut/pose": [
+      3.5,
+      16.0,
+      -68.0,
+      0.5,
+      0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "fw_nuts/2/made": [
+      1.0
+    ],
+    "fw_nuts/2/pose": [
+      3.4999999999999933,
+      15.999999999999993,
+      -35.99999999999999,
+      0.7071067811865475,
+      -5.551115123125783e-17,
+      0.7071067811865475,
+      5.551115123125783e-17
+    ],
+    "fw_nuts/3/made": [
+      1.0
+    ],
+    "fw_nuts/3/pose": [
+      3.4999999999999876,
+      -15.99999999999999,
+      -35.999999999999986,
+      0.4999999999999998,
+      -0.4999999999999999,
+      0.5,
+      -0.4999999999999999
+    ],
+    "fw_nuts/4/made": [
+      1.0
+    ],
+    "fw_nuts/4/pose": [
+      3.5,
+      -15.999999999999993,
+      -67.99999999999997,
+      -5.551115123125783e-17,
+      -0.7071067811865472,
+      5.551115123125783e-17,
+      -0.7071067811865475
+    ],
+    "fw_screw/pose": [
+      -4.0,
+      16.0,
+      -68.0,
+      0.5,
+      -0.4999999999999999,
+      -0.5,
+      0.5000000000000001
+    ],
+    "fw_screws/2/made": [
+      1.0
+    ],
+    "fw_screws/2/pose": [
+      -3.9999999999999933,
+      15.999999999999996,
+      -35.999999999999986,
+      0.7071067811865475,
+      5.551115123125783e-17,
+      -0.7071067811865475,
+      5.551115123125783e-17
+    ],
+    "fw_screws/3/made": [
+      1.0
+    ],
+    "fw_screws/3/pose": [
+      -3.999999999999986,
+      -15.99999999999999,
+      -35.999999999999986,
+      0.4999999999999998,
+      0.4999999999999999,
+      -0.5,
+      -0.4999999999999999
+    ],
+    "fw_screws/4/made": [
+      1.0
+    ],
+    "fw_screws/4/pose": [
+      -4.0,
+      -15.999999999999993,
+      -67.99999999999997,
+      -5.551115123125783e-17,
+      0.7071067811865472,
+      -5.551115123125783e-17,
+      -0.7071067811865475
+    ],
+    "fw_washer/pose": [
+      3.0,
+      16.0,
+      -68.0,
+      0.5,
+      0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "fw_washers/2/made": [
+      1.0
+    ],
+    "fw_washers/2/pose": [
+      2.999999999999997,
+      15.999999999999998,
+      -36.0,
+      0.7071067811865475,
+      -5.551115123125783e-17,
+      0.7071067811865475,
+      5.551115123125783e-17
+    ],
+    "fw_washers/3/made": [
+      1.0
+    ],
+    "fw_washers/3/pose": [
+      2.9999999999999876,
+      -15.99999999999999,
+      -35.999999999999986,
+      0.4999999999999998,
+      -0.4999999999999999,
+      0.5,
+      -0.4999999999999999
+    ],
+    "fw_washers/4/made": [
+      1.0
+    ],
+    "fw_washers/4/pose": [
+      3.0,
+      -15.999999999999991,
+      -67.99999999999996,
+      -5.551115123125783e-17,
+      -0.7071067811865472,
+      5.551115123125783e-17,
+      -0.7071067811865475
+    ],
+    "gear_nut/pose": [
+      193.0,
+      -7.999999999999986,
+      -95.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "gear_nuts/2/made": [
+      1.0
+    ],
+    "gear_nuts/2/pose": [
+      208.99999999999997,
+      -7.999999999999974,
+      -94.99999999999997,
+      0.0,
+      0.0,
+      1.1102230246251565e-16,
+      0.9999999999999999
+    ],
+    "gear_nuts/3/made": [
+      1.0
+    ],
+    "gear_nuts/3/pose": [
+      208.99999999999994,
+      8.000000000000028,
+      -94.99999999999996,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865474
+    ],
+    "gear_nuts/4/made": [
+      1.0
+    ],
+    "gear_nuts/4/pose": [
+      192.99999999999991,
+      8.000000000000005,
+      -94.99999999999996,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      -5.551115123125783e-17
+    ],
+    "gear_strap0/pose": [
+      201.0,
+      -8.0,
+      -98.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "gear_strap1/pose": [
+      201.0,
+      7.999999999999999,
+      -98.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "gear_wire/pose": [
+      201.0,
+      0.0,
+      -99.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "lipo/pose": [
+      68.0,
+      0.0,
+      -95.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "motor_unit/pose": [
+      0.0,
+      0.0,
+      -52.0,
+      0.5,
+      -0.4999999999999999,
+      -0.5,
+      0.5000000000000001
+    ],
+    "nose_deck/pose": [
+      0.0,
+      0.0,
+      -15.0,
+      0.0,
+      -0.7638780865152872,
+      0.0,
+      0.6453605728131704
+    ],
+    "propeller/pose": [
+      -63.0,
+      0.0,
+      -52.0,
+      0.5,
+      -0.4999999999999999,
+      -0.5,
+      0.5000000000000001
+    ],
+    "receiver/pose": [
+      85.0,
+      -34.6,
+      -36.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "rudder/made": [
+      1.0
+    ],
+    "rudder/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "rudder_arm/pose": [
+      310.0,
+      7.999999999999972,
+      -55.9,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "rudder_clevis/pose": [
+      794.0000000000003,
+      -17.500000000000004,
+      -25.00000000000001,
+      0.0,
+      0.0,
+      -0.03659982362104884,
+      0.9993300020067988
+    ],
+    "rudder_rod/pose": [
+      310.00000000000006,
+      18.000000000000036,
+      -52.09999999999997,
+      0.5025977570614772,
+      0.4670837892120891,
+      0.4952347241890511,
+      0.5328891032939627
+    ],
+    "rudder_servo/pose": [
+      310.0,
+      8.0,
+      -69.9,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_tray/pose": [
+      298.0,
+      0.0,
+      -95.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "side_l/pose": [
+      -3.552713678800501e-15,
+      -40.498918832198555,
+      0.0,
+      0.0,
+      0.0,
+      -0.6935606203058171,
+      0.7203982689880718
+    ],
+    "side_r/pose": [
+      -3.552713678800501e-15,
+      40.498918832198555,
+      0.0,
+      0.0,
+      0.0,
+      -0.7203982689880718,
+      0.6935606203058171
+    ],
+    "stab/pose": [
+      0.0,
+      0.0,
+      3.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "tail_skid/pose": [
+      740.4516460000002,
+      1.2878587085651816e-14,
+      -45.58002100000001,
+      0.053379288630122375,
+      -0.05337928863012237,
+      -0.705089108939673,
+      0.7050891089396731
+    ],
+    "top_deck/pose": [
+      411.0,
+      0.0,
+      2.842170943040401e-14,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "wheel_l/pose": [
+      201.0,
+      -109.99999999999997,
+      -182.5,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wheel_r/pose": [
+      201.0,
+      109.99999999999997,
+      -182.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}
