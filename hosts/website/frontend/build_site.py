@@ -1104,8 +1104,48 @@ def blog_teaser():
 
 
 # The projects (whole products among the examples): each a tab with its film and its bill of materials.
-PROJECTS = [("steam_engine", "Steam engine", "steam"), ("rc_plane", "Aeroplane", "plane"),
+PROJECTS = [("rc_plane", "Aeroplane", "plane"), ("steam_engine", "Steam engine", "steam"),
             ("espresso_machine", "Espresso machine", "espresso")]
+
+
+# Where the bought parts can be bought: the first whose words are all in a row's text. A product's own
+# page where one was found, else the shop that has its kind (checked December 2026; shops change).
+ACCU = ("Accu", "https://www.accu.co.uk/")
+WHEELSPIN_AERO = ("Wheelspin Models", "https://wheelspinmodels.co.uk/c/aero-accessories-247/")
+ESPRESSO_SHOP = ("The Espresso Shop", "https://www.theespressoshop.co.uk/")
+RS = ("RS", "https://uk.rs-online.com/")
+PID_KIT = ("Amazon (kit: controller, SSR, K probe)",
+           "https://www.amazon.co.uk/Temperature-Controller-Thermostat-110V-240V-Thermocouple/dp/B07WSRF4FY")
+BUY = [
+    (("pushrod",), ("Wheelspin Models (1.6 mm piano wire)", "https://wheelspinmodels.co.uk/i/j-perkins-16-swg-piano-wire-.064th-10-90975/")),
+    (("jr, 300",), WHEELSPIN_AERO),
+    (("outrunner",), ("ReadyMadeRC (SunnySky X2212)", "https://www.readymaderc.com/products/details/sunnysky-x2212-980kv-ii-brushless-motor")),
+    (("slow-flyer",), ("Wheelspin Models", "https://wheelspinmodels.co.uk/i/apc-slow-flyer-propeller-10x4.7-lp10047sf-132541/")),
+    (("esc",), ("Wheelspin Models", "https://wheelspinmodels.co.uk/i/hobbywing-skywalker-30a-4s-v2-mini-speed-381719/")),
+    (("2200 mah",), ("HobbyKing", "https://hobbyking.com/en_us/turnigy-2200mah-3s-25c-lipo-pack.html")),
+    (("receiver",), ("GetFPV", "https://www.getfpv.com/flysky-fs-ia6b-receiver-6ch-2-4g-afhds-2a-telemetry-receiver.html")),
+    (("micro servo",), ("The Pi Hut", "https://thepihut.com/products/towerpro-servo-motor-sg90-analog")),
+    (("ball",), ("Motion RC (Du-Bro 181)", "https://motionrc.com/products/du-bro-2-56-threaded-ball-link-dub181")),
+    (("wheel",), WHEELSPIN_AERO), (("hinge",), WHEELSPIN_AERO), (("film",), WHEELSPIN_AERO),
+    (("servo extension",), WHEELSPIN_AERO),
+    (("m3 x 6",), ("Accu", "https://www.accu.co.uk/metric-cap-head-screws/3817-SSCF-M3-6-A2")),
+    (("m3 x 16",), ("Accu", "https://www.accu.co.uk/metric-cap-head-screws/3822-SSCF-M3-16-A2")),
+    (("ep5",), ("Spares2Repair", "https://spares2repair.co.uk/ceme-pump-for-coffee-machine-ep5-ulka-espresso-pump-230v-50hz-SKU100122")),
+    (("3-way",), ("The Espresso Shop", "https://www.theespressoshop.co.uk/en/Gaggia-Classic-Olab-3-Way-Solenoid-Valve---DIS6126L/m-2116.aspx")),
+    (("rex-c100",), PID_KIT), (("ssr-25da",), PID_KIT), (("k-type",), PID_KIT),
+    (("221-415",), ("RS", "https://uk.rs-online.com/web/p/non-fused-terminal-blocks/8837557")),
+    (("c14",), ("RS (Schurter, fused)", "https://uk.rs-online.com/web/p/iec-connectors/8671710")),
+    (("opv",), ESPRESSO_SHOP), (("basket",), ESPRESSO_SHOP), (("e61",), ESPRESSO_SHOP), (("element",), ESPRESSO_SHOP),
+    (("ksd301",), RS), (("kcd3",), RS), (("compression",), RS), (("banjo",), RS),
+    (("screw",), ACCU), (("nut",), ACCU), (("washer",), ACCU), (("dowel",), ACCU), (("insert",), ACCU),
+    (("oring",), ACCU), (("iso ",), ACCU),
+]
+
+
+def shop(text):
+    """Where a bought part is to be had: (the shop's name, its page), or None."""
+    low = text.lower()
+    return next((where for words, where in BUY if all(w in low for w in words)), None)
 
 
 def bill(name):
@@ -1124,12 +1164,13 @@ def bill(name):
         raw = [dict(v, file=k + ".wpc") for k, v in raw.items()]
     for x in raw:
         maker = x.get("maker") or x.get("maker_or_standard") or x.get("standard") or ""
-        row = (pic(x.get("file")), x["designation"], x.get("quantity", x.get("qty", 1)), maker, None)
+        row = (pic(x.get("file")), x["designation"], x.get("quantity", x.get("qty", 1)), maker,
+               shop(f"{maker} {x['designation']} {x.get('file', '')}"))
         (standard if x.get("standard") or maker.startswith(("ISO", "DIN")) else bought).append(row)
     for what, count in b.get("standard", {}).items():
-        standard.append((None, what, count, "", None))
+        standard.append((None, what, count, "", shop(what)))
     for what, count in b.get("sundries", {}).items():
-        bought.append((None, what, count, "", None))
+        bought.append((None, what, count, "", shop(what)))
     cables = [(None, c["label"], f"{c.get('cut_length_mm', c.get('cut_mm'))} mm", c["kind"], None)
               for c in b.get("cables", []) + b.get("cables_and_tubes", [])]
     return [("Made parts", made), ("Bought parts", bought), ("Standard parts", standard), ("Cables and tubes", cables)]
@@ -1149,21 +1190,25 @@ def projects_tabs(root):
             for picture, what, many, of, drawing in items:
                 img = (f'<img src="{root}{picture}" alt="" width="96" height="72" loading="lazy" decoding="async">'
                        if picture else "")
-                link = f' <a href="{root}{drawing}">drawing</a>' if drawing else ""
+                # (A made part's drawing; a bought part's shop.)
+                link = (f' <a href="{root}{drawing}">drawing</a>' if isinstance(drawing, str) else
+                        f' <a href="{e(drawing[1])}" rel="noopener">buy: {e(drawing[0])}</a>' if drawing else "")
                 rows.append(f"<tr><td class=bom-pic>{img}</td><td>{e(what)}{link}</td>"
                             f"<td class=num>{e(str(many))}</td><td class=small>{e(of)}</td></tr>")
         made, bought, standard = (count(s[1]) for s in sections[:3])
-        tabs.append(f'<button role="tab" id="tab-{short}" aria-controls="panel-{short}" '
+        tabs.append(f'<button role="tab" id="tab-{short}" data-name="{short}" aria-controls="panel-{short}" '
                     f'aria-selected="{"true" if k == 0 else "false"}"{"" if k == 0 else " tabindex=-1"}>{e(title)}</button>')
         panels.append(f"""<div role="tabpanel" id="panel-{short}" aria-labelledby="tab-{short}"{"" if k == 0 else " hidden"}>
   <video controls preload="{"metadata" if k == 0 else "none"}" playsinline poster="{root}assets/blog/three-machines/{short}-assembly.jpg" width="1280" height="720">
     <source src="{root}assets/blog/three-machines/{short}-assembly.mp4" type="video/mp4">
   </video>
   <p class="small">The assembly instructions as Workpiece films them, at double speed.
-  {", ".join(f"{n} {what}" for n, what in ((made, "made parts"), (bought, "bought"), (standard, "standard")) if n)}.
-  <a class="needs-desktop" href="{root}app/?open=../examples/{name}/{name}.wpc">Open it in the browser</a> ·
-  <a href="{root}examples/{name}/drawing.pdf">assembly drawing</a> ·
-  <a href="{GH}/tree/main/examples/{name}">scripts and files</a></p>
+  {", ".join(f"{n} {what}" for n, what in ((made, "made parts"), (bought, "bought"), (standard, "standard")) if n)}.</p>
+  <p class="actions">
+    <a class="button big-button needs-desktop" href="{root}app/?open=../examples/{name}/{name}.wpc">Open it in the browser</a>
+    <a class="button plain" href="{root}examples/{name}/drawing.pdf">Assembly drawing</a>
+    <a class="button plain" href="{GH}/tree/main/examples/{name}">Scripts and files</a>
+  </p>
   <div class="bom"><table>
   <thead><tr><th></th><th>Part</th><th>Qty</th><th>Material / maker</th></tr></thead>
   <tbody>{"".join(rows)}</tbody></table></div>
@@ -1225,7 +1270,24 @@ def blog():
 POST_SCRIPT = """<script>
 document.querySelectorAll('.tabs').forEach(function (box) {
   var tabs = Array.prototype.slice.call(box.querySelectorAll('[role=tab]'));
-  function show(tab) {
+  // The tab that is open is kept in the page's address, and how far its list is scrolled with the
+  // session: coming back from a drawing finds both as they were left.
+  function scrolled(name, to) {
+    try {
+      if (to === undefined) return +sessionStorage.getItem('bom-' + name) || 0;
+      sessionStorage.setItem('bom-' + name, to);
+    } catch (e) { return 0; }
+  }
+  function restore() {
+    var tab = tabs.filter(function (t) { return '#' + t.dataset.name === location.hash; })[0];
+    if (tab) show(tab, true);
+    tabs.forEach(function (t) {
+      var list = document.getElementById(t.getAttribute('aria-controls')).querySelector('.bom');
+      if (list) list.scrollTop = scrolled(t.dataset.name);
+    });
+  }
+  function show(tab, quietly) {
+    if (!quietly) history.replaceState(null, '', '#' + tab.dataset.name);
     tabs.forEach(function (t) {
       var on = t === tab;
       t.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -1237,6 +1299,8 @@ document.querySelectorAll('.tabs').forEach(function (box) {
   }
   tabs.forEach(function (t, k) {
     t.addEventListener('click', function () { show(t); });
+    var list = document.getElementById(t.getAttribute('aria-controls')).querySelector('.bom');
+    if (list) list.addEventListener('scroll', function () { scrolled(t.dataset.name, list.scrollTop); });
     t.addEventListener('keydown', function (ev) {
       var to = ev.key === 'ArrowRight' ? k + 1 : ev.key === 'ArrowLeft' ? k - 1 : -1;
       if (to < 0) return;
@@ -1244,6 +1308,8 @@ document.querySelectorAll('.tabs').forEach(function (box) {
       show(next); next.focus();
     });
   });
+  restore();
+  window.addEventListener('pageshow', restore);
 });
 document.querySelectorAll('.yt').forEach(function (v) {
   var link = v.querySelector('a');

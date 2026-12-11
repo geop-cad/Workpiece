@@ -304,9 +304,16 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
   border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
 .tabs [role=tab][aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
 .tabs [role=tabpanel] { padding-top: 1rem; }
-.bom { max-height: 26rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-.bom table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-.bom th, .bom td { padding: .35rem .7rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.bom { max-height: 26rem; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border); border-radius: var(--radius); }
+.bom table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .92rem; }
+.bom th, .bom td { padding: .35rem .7rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle;
+  overflow-wrap: anywhere; }
+.bom th:nth-child(1) { width: 104px; } .bom th:nth-child(3) { width: 4.5rem; } .bom th:nth-child(4) { width: 34%; }
+.bom td a { white-space: nowrap; }
+@media (max-width: 640px) {
+  .bom th:nth-child(1) { width: 60px; } .bom th:nth-child(4), .bom td:nth-child(4) { display: none; }
+  .bom .bom-pic img { width: 52px; height: 39px; }
+}
 .bom thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .bom .bom-head th { background: var(--accent-soft); }
 .bom .bom-pic { width: 104px; padding: .15rem .4rem; }

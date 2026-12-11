@@ -2,7 +2,7 @@
   <video controls autoplay muted loop playsinline poster="../assets/blog/three-machines/hero.jpg" width="1280" height="720">
     <source src="../assets/blog/three-machines/hero.mp4" type="video/mp4">
   </video>
-  <figcaption>The three machines, moving on their joints: the engine's crank, rod and slide valve, the aeroplane's propeller and control surfaces, the portafilter turning into its lock.</figcaption>
+  <figcaption>The three machines, moving on their joints: the aeroplane's propeller and control surfaces, the engine's crank, rod and slide valve, the portafilter turning into its lock.</figcaption>
 </figure>
 
 <p class="lead">I designed a model steam engine, a radio-controlled aeroplane and an espresso machine in one evening,
@@ -63,7 +63,7 @@ parts still needs a hand, and the bought parts are typical data-sheet outlines. 
   <li><strong>Agents still struggle with drawings a lot,</strong> and with keeping text from overlapping.</li>
   <li><strong>Benchmarks are what makes these projects grow,</strong> because agents can be sent out to benchmax them.
   Closed-source tests are probably needed as well, to avoid overfitting.</li>
-  <li><strong>Since Opus, I have barely looked at the CAD code itself.</strong> But I made a few architectural
+  <li><strong>With recent models, I have barely looked at the CAD code itself.</strong> But I made a few architectural
   decisions in the beginning that I think I got right, and they keep this maintainable. There is a very small,
   well-designed core, a good UI, and then a lot of slop in the 54 individual operations. They stay mostly
   independent of each other, and that is what makes it scale.</li>
