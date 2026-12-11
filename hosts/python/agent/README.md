@@ -633,7 +633,7 @@ print(report.mass_total)                                  # all of it (kg)
   "bore x outside x width": "84x94x5"; its seat the back face, the lip opening up z; `detail="Full"`
   adds the garter spring) (Smalley DNS / DNH spiral retaining rings, sized by the shaft or bore, in DIN 471 / 472 grooves:
   cut the groove yourself). `detail="Full"` draws a bearing whole: raceways, balls, rubber seals.
-  Each has a seat, the frame `seat()` on its axis where it naturally sits, z into it (a screw's
+  Each has a seat, the frame `seat()` on its axis where it naturally sits, its z pointing out through a screw's head (the shank runs along -z: mate it with `flip_with=True` onto a face the head sits on) (a screw's
   ring under its head, a nut's or a washer's face, a pin's end, a bearing's or a ring's side face): `mate(anchor(topo(top),
   "FaceCentre", instance="plate"), seat(), "Revolute", offset=(x, y, 0))` stands it on that face.
 - **Off the reference's middle**: `offset=(x, y, z)` holds it that far off `onto`, in that

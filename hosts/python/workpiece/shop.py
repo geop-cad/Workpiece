@@ -42,9 +42,13 @@ BEARING = {"623": (3, 10, 4), "624": (4, 13, 5), "625": (5, 16, 5), "626": (6, 1
 # (Beside the title block, left of it at the bottom of the sheet: sheet millimetres from the lower
 # left corner.)
 EDGE_NOTE_AT = {"A3": (168, 20), "A2": (350, 20), "A1": (588, 20), "A4": (64, 70)}
-_of = id          # (a Part itself: two Parts of one file each have their planes)
-_planes: dict = {}
-_offsets: dict = {}
+
+
+def _kept(part, what):
+    """What is kept of a Part, on the Part itself (two Parts of one file each have their own)."""
+    return part.__dict__.setdefault("_shop_" + what, {})
+
+
 origin = lambda instance=None: anchor(datum("origin"), "Datum", instance=instance)
 
 
@@ -315,7 +319,7 @@ def plain(part, id, prof):
 
 def plane_at(part, z, id):
     """The datum plane z = const of a part, made once."""
-    key = (_of(part), round(z, 6))
+    _planes, key = _kept(part, 'planes'), round(z, 6)
     if key not in _planes:
         part.plane("Z", z, id=id + "_plane")
         # (A plane to sketch holes on, at a face: its offset is no number of the drawing's.)
@@ -621,7 +625,7 @@ def frame(part, name, origin, r):
 
 
 def plane(part, normal, offset, id):
-    key = (_of(part), normal, round(offset, 6))
+    _offsets, key = _kept(part, 'offsets'), (normal, round(offset, 6))
     if key not in _offsets:
         part.plane(normal, offset, id=id)
         _offsets[key] = id
@@ -636,7 +640,7 @@ def surface(part, normal, offset, id):
     if on:
         return on
     ref = plane(part, normal, offset, f"{id}_plane")
-    part.on_sheet(_offsets[(_of(part), normal, round(offset, 6))], on_drawing=False)
+    part.on_sheet(_kept(part, 'offsets')[(normal, round(offset, 6))], on_drawing=False)
     return ref, (lambda u, v: (u, v))
 
 
