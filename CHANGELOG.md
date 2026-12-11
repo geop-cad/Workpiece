@@ -83,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The interference example reads the assembly with the parts it places wherever they are (beside the file that places them), and with `--between` checks only parts the assembly places itself against each other, not what is inside one of its subassemblies.
 
 ### Changed
+- The aeroplane example moves: its control surfaces over their full throw with their servo arms and pushrods following on ball links, its propeller on its shaft (`examples/rc_plane/motion.json` lists the drives).
 - A part's drawing or its assembly instructions edited builds nothing again of the assemblies that place the part: they depend on what its steps make, not on the steps that only document it.
 - Saving a part edited in the context of a big assembly no longer waits for a full-quality preview of the assembly: the preview kept in the file gets as many rays a pixel as a quarter of a second allows.
 - Faces are cut into far fewer triangles, as exactly as before: a flat face where it lies, not on its parameters' grid; the triangles flipped to Delaunay's before the grid cuts them (ears cut one after another were slivers across the face, cut again at every step of the grid); a small round (a fillet of half a millimetre) in as few steps as keep it within 2 µm; a hole's rim in as few points as keep it within 2 µm (it came sampled in thousands). An assembly of 70 parts went from 2.4 million triangles to 0.67 million.

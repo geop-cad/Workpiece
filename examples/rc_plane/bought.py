@@ -25,6 +25,9 @@ WHEEL = dict(name="Foam wheel 65 x 22, Ø3,2 bore (2.5 in, light foam)", d=65.0,
 COLLAR = dict(name="Wheel collar 3 mm, M3 set screw", d=8.0, l=5.0, bore=3.0, mass=1.5)
 CLEVIS = dict(name="Clevis M2, steel, with lock tube (Du-Bro 2-56 class)", l=22.0, w=4.0, gap=1.7, cheek=0.9,
               barrel_d=3.5, barrel_l=9.0, mass=0.9)
+BALL_LINK = dict(name="Ball link M2 with ball stud (Du-Bro 2-56 ball link class)", ball_d=4.8, housing_d=8.0,
+                 housing_h=4.5, bore=4.9, l=20.0, shank_d=4.0, mass=1.2, offset=4.0, stud_d=2.0, nut_d=4.4,
+                 nut_t=1.6, stud_mass=0.6)
 BLIND_NUT = dict(name="Blind nut (T-nut) M3", flange_d=10.0, flange_t=1.0, barrel_d=4.2, barrel_l=6.0, mass=0.8)
 
 
@@ -58,6 +61,8 @@ def motor():
         d = s.dot(x, y, f"h{k}")
         s.fix(d)
     p.hole(s, 2.5, depth=4.0, id="m3")
+    # The shaft's axis (the propeller turns about it): z forward, from the mounting face.
+    shop.frame(p, "shaft", (0.0, 0.0, 0.0), shop.rot((1, 0, 0), (0, 0, 1)))
     # Its three phase leads leave the back of the stator, through the mount's middle to the firewall's hole.
     for c, y in (("a", -3.0), ("b", 0.0), ("c", 3.0)):
         shop.port(p, f"phase_{c}", (0.0, y, 0.0), (0.0, 0.0, -1.0), f"3.5 mm bullet male, phase {c}", 4.0)
@@ -74,6 +79,7 @@ def propeller():
     p.op("Transform", "pitch", motion="Rotate", body=topo("blades"), axis=axis("X"), angle=m["pitch_deg"])
     shop_ext.cylinder(p, "hub_clear", "Z", -10.0, m["hub_l"] + 10.0, 0.0, 0.0, m["hub_d"] / 2, combine="Cut")
     shop.plain(p, "hub", [(0, m["bore"] / 2), (0, m["hub_d"] / 2), (m["hub_l"], m["hub_d"] / 2), (m["hub_l"], m["bore"] / 2)])
+    shop.frame(p, "bore", (0.0, 0.0, 0.0), shop.rot((1, 0, 0), (0, 0, 1)))
     return weigh(p, "Propeller 10x4.7 (bought)", m["mass"], (30, 30, 30))
 
 
@@ -123,16 +129,26 @@ def servo():
     z += m["boss_h"]
     shop_ext.cylinder(p, "spline", "Z", z, z + m["spline_h"], 0.0, 0.0, m["spline_d"] / 2)
     shop.port(p, "lead", (b, 0.0, -m["below"] + 3.0), (1, 0, 0), "JR 3-pin (250 lead)", 5.0)
+    # The output shaft's axis on the spline's top, its x the way the arm points at neutral: the arm's
+    # revolute joint (left, right, or back toward -x).
+    top = spline_top()
+    for name, x in (("shaft_l", (0, -1, 0)), ("shaft_r", (0, 1, 0)), ("shaft_b", (-1, 0, 0))):
+        shop.frame(p, name, (0.0, 0.0, top), shop.rot(x, (0, 0, 1)))
     return weigh(p, "Servo SG90 (bought)", m["mass"] - 0.4, (40, 70, 200))
 
 
 def servo_arm():
-    """The servo's single arm (comes with it): on the spline's top, its outer hole Ø1,8 at 10 along +x."""
+    """The servo's single arm (comes with it): on the spline's top, holes Ø1,8 at 10 and 13 along +x."""
     m = SERVO
-    p = Part(file="servo_arm.wpc", title="Servo arm, single, 10 mm hole (with the SG90)")
+    p = Part(file="servo_arm.wpc", title="Servo arm, single, holes at 10 and 13 (with the SG90)")
     shop_ext.cylinder(p, "hub", "Z", 0.0, 1.6, 0.0, 0.0, 3.5, combine="NewBody")
-    shop.block(p, "bar", "Z", 0.0, 1.6, 0.0, m["arm_r"] + 2.5, -2.5, 2.5)
+    shop.block(p, "bar", "Z", 0.0, 1.6, 0.0, 13.0 + 2.5, -2.5, 2.5)
     shop_ext.cylinder(p, "hole", "Z", -1.0, 2.6, m["arm_r"], 0.0, 0.9, combine="Cut")
+    shop_ext.cylinder(p, "hole_13", "Z", -1.0, 2.6, 13.0, 0.0, 0.9, combine="Cut")
+    shop.frame(p, "pivot", (0.0, 0.0, 0.0), shop.rot((1, 0, 0), (0, 0, 1)))
+    # Where the pushrod's straight part starts: over the outer hole, its Z-bend's leg 3 up (a ball joint).
+    shop.frame(p, "rod_end", (m["arm_r"], 0.0, 0.8 + 3.0), shop.rot((1, 0, 0), (0, 0, 1)))
+    shop.frame(p, "rod_end_13", (13.0, 0.0, 0.8 + 3.0), shop.rot((1, 0, 0), (0, 0, 1)))
     return weigh(p, "Servo arm (bought)", 0.4, (240, 240, 240))
 
 
@@ -174,6 +190,44 @@ def clevis():
     return weigh(p, "Clevis M2 (bought)", m["mass"], (200, 200, 205))
 
 
+def ball_link():
+    """M2 ball link (the socket): its frame at the ball's centre, the housing's ring about z, the threaded
+    shank back along -x to its end (the pushrod screws in there)."""
+    m = BALL_LINK
+    p = Part(file="ball_link.wpc", title=m["name"])
+    h = m["housing_h"] / 2
+    shop.plain(p, "housing", [(-h, m["bore"] / 2), (-h, m["housing_d"] / 2), (h, m["housing_d"] / 2), (h, m["bore"] / 2)])
+    r = m["housing_d"] / 2 - 0.5
+    shop_ext.cylinder(p, "shank", "X", -m["l"], -r, 0.0, 0.0, m["shank_d"] / 2)
+    return weigh(p, "Ball link M2 (bought)", m["mass"], (40, 40, 44))
+
+
+def ball_stud():
+    """Its ball stud, through the horn's Ø2,1 hole: its frame at the ball's centre, z away from the horn; the
+    ball, a neck to the horn's face, the M2 shank through it (its nut: `stud_nut`)."""
+    m = BALL_LINK
+    p = Part(file="ball_stud.wpc", title="Ball stud M2, ball Ø4,8, with nut")
+    rb, off = m["ball_d"] / 2, m["offset"]
+    web = 0.75                                            # (the horn's web: 1,5 thick, its middle `offset` from the ball)
+    z0, zw, rn = -off - web - m["nut_t"] - 0.6, -off + web, 1.5
+    zc = -math.sqrt(rb ** 2 - rn ** 2)                    # where the neck meets the ball
+    a0 = math.acos(-zc / rb)
+    arc = [(rb * math.cos(math.pi - a0 - (math.pi - a0) * k / 10), rb * math.sin(math.pi - a0 - (math.pi - a0) * k / 10))
+           for k in range(11)]
+    shop.plain(p, "stud", [(z0, 0.0), (z0, m["stud_d"] / 2), (zw, m["stud_d"] / 2), (zw, rn)] + arc)
+    shop.frame(p, "ball", (0.0, 0.0, 0.0), shop.rot((1, 0, 0), (0, 0, 1)))
+    return weigh(p, "Ball stud M2 (bought)", m["stud_mass"], (200, 200, 205))
+
+
+def stud_nut():
+    """The ball stud's M2 nut, on the horn's far side: its frame on its face against the horn, z away from it."""
+    m = BALL_LINK
+    p = Part(file="stud_nut.wpc", title="Nut M2 (with the ball stud)")
+    shop.plain(p, "nut", [(0.0, m["stud_d"] / 2), (0.0, m["nut_d"] / 2), (m["nut_t"], m["nut_d"] / 2), (m["nut_t"], m["stud_d"] / 2)])
+    shop.frame(p, "face", (0.0, 0.0, 0.0), shop.rot((1, 0, 0), (0, 0, 1)))
+    return weigh(p, "Nut M2 (bought)", 0.1, (200, 200, 205))
+
+
 def blind_nut():
     m = BLIND_NUT
     p = Part(file="blind_nut.wpc", title=m["name"])
@@ -193,4 +247,5 @@ def pushrod(name, length):
 
 PARTS = {"motor": motor, "propeller": propeller, "esc": esc, "lipo": lipo, "receiver": receiver, "servo": servo,
          "servo_arm": servo_arm,
-         "wheel": wheel, "collar": collar, "clevis": clevis}
+         "wheel": wheel, "collar": collar, "ball_link": ball_link, "ball_stud": ball_stud,
+         "stud_nut": stud_nut}

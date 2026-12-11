@@ -59,6 +59,21 @@ def made(name):
     return _made[name]
 
 
+def write_motion():
+    """motion.json: every Drive (all at 0, neutral, in the saved files) with its range and what it moves."""
+    import json
+    seen = {}
+    for m in assemblies.MOTION:
+        seen[(m["file"], m["step"])] = m
+    if seen:
+        out = dict(note="Each Drive is a step of the file named; set its `at` (degrees) within range_deg. The "
+                        "ailerons', elevator's and rudder's linkages follow (servo arm on a revolute joint, pushrod "
+                        "with its ball link between ball joints); the propeller turns freely.",
+                   drives=list(seen.values()))
+        with open(os.path.join(HERE, "motion.json"), "w") as f:
+            json.dump(out, f, indent=1)
+
+
 def main(argv):
     common.materials()
     names = argv or (list(PARTS) + list(ASSEMBLIES))
@@ -86,3 +101,4 @@ def main(argv):
 
 if __name__ == "__main__":
     main(sys.argv[1:])
+    write_motion()

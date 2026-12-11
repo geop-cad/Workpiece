@@ -34,10 +34,15 @@ def pushrod_exits():
     out = {}
     for name, v in linkage.report().items():
         x, _, z = v["exit"]
-        out[name] = (round(D.u_side(x) - 25.0, 1), 60.0, round(z - 4.5, 1), 9.0)
+        ahead, behind = EXIT_SPAN[name]
+        out[name] = (round(D.u_side(x) - ahead, 1), ahead + behind, round(z - 6.5, 1), 13.0)
     return out
 
 
+# How far each exit runs ahead of and behind where its rod crosses the side at neutral: the rudder's rod crosses
+# at 7 deg and its horn swings it ±6 across, so its crossing travels ±45 along the side.
+EXIT_SPAN = {"elevator": (25.0, 35.0), "rudder": (55.0, 68.0)}
+EXIT_SIDE = {"elevator": "r", "rudder": "l"}           # the elevator's rod leaves on the right, the rudder's on the left
 PUSHROD_EXIT = pushrod_exits()        # name: (u0, length, z0, height)
 
 
@@ -52,11 +57,12 @@ def side_outline():
     return pts, len(pts) - 4 - len(top_saddle), len(pts) - 4
 
 
-def side():
+def side(hand="r"):
     """Fuselage side, lite-ply 3: its outline in its own true length (u along the side = x / cos 2.17 deg),
-    the slots for the formers' tabs (wide enough for the tab where it crosses the slanted sheet) and the
-    pushrods' exits. Its middle plane is x = 0 of the part; u = 0 its front edge."""
-    p = Part(material="Lite-ply", file="side.wpc", title="FUSELAGE SIDE")
+    the slots for the formers' tabs (wide enough for the tab where it crosses the slanted sheet) and its
+    pushrod's exit (the right side the elevator's, the left the rudder's). Its middle plane is x = 0 of the
+    part; u = 0 its front edge."""
+    p = Part(material="Lite-ply", file=f"side_{hand}.wpc", title=f"FUSELAGE SIDE, {'RIGHT' if hand == 'r' else 'LEFT'}")
     s = p.sketch("YZ", id="outline", show_in="front")
     pts, s0, s1 = side_outline()
     uv = [(D.u_side(x), z) for x, z in pts]
@@ -92,9 +98,10 @@ def side():
             slots.append((f"S{k + 1}", a, z0 - D.SLOT_CLEAR / 2, w, z1 - z0 + D.SLOT_CLEAR, f"{f} TAB"))
             k += 1
     for k, (name, (u0, L, z0, h)) in enumerate(PUSHROD_EXIT.items()):
-        slots.append((f"E{k + 1}", u0, z0, L, h, f"{name.upper()} PUSHROD"))
+        if EXIT_SIDE[name] == hand:
+            slots.append(("E1", u0, z0, L, h, f"{name.upper()} PUSHROD"))
     # Lightening holes in the rear, between the formers: 12 clear of every edge (the slots' table holds them).
-    for k, (x0, x1) in enumerate(((D.X_F["F3"] + 25.0, D.X_F["F4"] - 15.0), (D.X_F["F4"] + 18.0, 645.0))):
+    for k, (x0, x1) in enumerate(((D.X_F["F3"] + 25.0, D.X_F["F4"] - 15.0), (D.X_F["F4"] + 18.0, 625.0))):     # (L2 ends 16 ahead of the rudder's exit on the left side)
         z0 = round(D.bottom_z(x1) + 12.0)
         slots.append((f"L{k + 1}", round(D.u_side(x0)), z0, round(x1 - x0), -12.0 - z0, "LIGHTENING"))
     for name, a, z0, w, h, what in slots:
@@ -112,11 +119,11 @@ def side():
     p.on_sheet("outline/f2_top", at=(-150, 40))
     plate_sheet(p, (300, 300), (1, 2), LP, "GRAIN ALONG THE LENGTH (LEFT-RIGHT IN THE FRONT VIEW)",
                 [f"SADDLE: CLARK Y LOWER SURFACE LESS 0,2 (TABLE ON THE RIB DRAWING), ITS NOSE AT U = {C.fmt(D.u_side(D.X_LE))}",
-                 "LEFT AND RIGHT SIDES ALIKE (TURN ONE OVER)"], 2, fmt="A2", extra_notes=table + labels)
+                 "LEFT AND RIGHT SIDES ALIKE BUT FOR THE PUSHROD EXIT E1"], 1, fmt="A2", extra_notes=table + labels)
     return p
 
 
-PARTS = {"side": side}
+PARTS = {"side_r": lambda: side("r"), "side_l": lambda: side("l")}
 
 
 # ---------------------------------------------------------------------------------------------- the formers
@@ -220,7 +227,7 @@ def f3():
 def f4():
     """F4: an opening for the pushrods."""
     z0 = math.ceil(D.bottom_z(D.X_F["F4"] + 3.0) * 10) / 10
-    return former_with_opening("F4", "FORMER F4", z0, 0.0, 10.0, -12.0, [])
+    return former_with_opening("F4", "FORMER F4", z0, 0.0, 13.0, -12.0, [])   # ±13: the elevator rod passes at y 11
 
 
 def f5():
@@ -320,8 +327,8 @@ def nose_deck():
 
 
 def top_deck():
-    return deck("top_deck.wpc", "REAR TOP DECK", D.X_DECK, D.FUSE_L, 0.0,
-                more=["LAID ON THE SIDES FROM 12 BEHIND F3 TO THE TAIL POST; THE STAB SITS ON IT"])
+    return deck("top_deck.wpc", "REAR TOP DECK", D.X_DECK, D.X_DECK_END, 0.0,
+                more=["LAID ON THE SIDES FROM 12 BEHIND F3 TO UNDER THE STAB'S TRAILING EDGE; THE STAB SITS ON IT"])
 
 
 PARTS.update({"bottom_front": bottom_front, "bottom_rear": bottom_rear, "nose_deck": nose_deck, "top_deck": top_deck})

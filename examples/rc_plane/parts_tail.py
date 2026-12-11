@@ -13,7 +13,7 @@ FIN_HINGE = ((0.0, D.X_RUDDER_HINGE, D.Z_FIN), ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 
 def sheet_part(file, title, pts, plan, grain, more, qty, scale, at=(200, 175), holes=(), slots=(), fmt="A3", place=None,
-               hinge=None):
+               hinge=None, bevel=None):
     """A flat balsa part: the outline `pts` (aircraft x, y for `plan`; x, z otherwise), dimensioned from its
     first point; `slots` [(points)] openings dimensioned from the same corner."""
     p = Part(material="Balsa (light)", file=file, title=title)
@@ -27,6 +27,15 @@ def sheet_part(file, title, pts, plan, grain, more, qty, scale, at=(200, 175), h
     else:
         p.extrude(s, D.TAIL_T, combine="NewBody", symmetric=True, id="sheet")
     p.on_sheet("sheet", on_drawing=False)
+    if bevel is not None:
+        # The leading edge's V on the hinge line: both its long edges chamfered nearly to the middle.
+        rep = p.probe()
+        if plan:      # (the elevator: its front edge at part z = -x, faces at part x 0 and 5)
+            on = lambda e: e["straight"] and abs(e["middle"][2] + bevel) < 1e-6 and abs(e["from"][1] - e["to"][1]) > 5
+        else:         # (the rudder: its front edge at part y = x, faces at part x ±2,5)
+            on = lambda e: e["straight"] and abs(e["middle"][1] - bevel) < 1e-6 and abs(e["from"][2] - e["to"][2]) > 5
+        p.chamfer(rep.edges(where=on), D.TAIL_T / 2 - 0.2, id="v_nose", tangent=False)
+        p.on_sheet("v_nose", on_drawing=False)          # (said in a note: the plan does not see it)
     if hinge:                                   # the hinge line as a frame (for the revolute mate)
         shop_ext.frame(p, "hinge", *hinge)
     for name, where in (place or {}).items():
@@ -52,8 +61,10 @@ def stab():
 
 def elevator():
     p = sheet_part("elevator.wpc", "ELEVATOR", D.ELEV_PLAN, True, "GRAIN SPANWISE (LEFT-RIGHT IN THE FRONT VIEW)",
-                   ["LEADING EDGE V-BEVELLED 2,5 EACH FACE; TRAILING EDGE SANDED TO 2",
-                    "HORN SCREWED THROUGH AT ASSEMBLY (SEE THE FUSELAGE)"], 1, (1, 2), hinge=STAB_HINGE)
+                   ["LEADING EDGE V-BEVELLED 2,3 EACH FACE (SECTION); TRAILING EDGE SANDED TO 2",
+                    "HORN SCREWED THROUGH AT ASSEMBLY (SEE THE FUSELAGE)",
+                    "NOTCH OVER THE FUSELAGE'S END: THE HALVES JOINED BY THE 4 BRIDGE AND A Ø1,5 WIRE U-JOINER"], 1, (1, 2),
+                   hinge=STAB_HINGE, bevel=D.X_ELEV, place={"outline/d31": (101, 0), "outline/d33": (-14, 8)})
     return p
 
 
@@ -70,7 +81,7 @@ def fin():
 def rudder():
     p = sheet_part("rudder.wpc", "RUDDER", D.RUDDER_SIDE, False, "GRAIN UPRIGHT (UP-DOWN IN THE FRONT VIEW)",
                    ["LEADING EDGE: V-BEVEL FOR THE HINGE GAP; HINGED ON THE FIN AND THE TAIL POST",
-                    "HORN LOW ON THE LEFT FACE (SEE THE TAIL ASSEMBLY)"], 1, (1, 2), hinge=FIN_HINGE)
+                    "HORN LOW ON THE LEFT FACE (SEE THE TAIL ASSEMBLY)"], 1, (1, 2), hinge=FIN_HINGE, bevel=D.X_RUD)
     return p
 
 

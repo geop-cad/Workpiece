@@ -7,7 +7,71 @@ import parts_wing as W
 import linkage as K
 import shop_ext
 
-TURN_SPAN = (0, 0, -90)     # a part drawn on YZ in chord coordinates: its x (thickness, span) along -y
+TURN_SPAN = (0, 0, -90)
+import os as _os
+
+# Drives: every one at 0 (neutral) in the saved files; RC_AT="elevator=21,rudder=-21" sets them for a check.
+AT = {k: float(v) for k, v in (kv.split("=") for kv in _os.environ.get("RC_AT", "").split(",") if kv)}
+MOTION = []          # (file, step id, lo, hi, what) for motion.json
+ROD_END = {}         # each arm's frame its rod is on
+SNAP = {}            # a linkage's stud axis (parent axes): the way its ball link goes on
+
+
+def throw_of(name):
+    """A surface's full throw (deg), as calc.py works it out (servo ±40 deg, arm 10, the horn's lever)."""
+    if name.startswith("aileron"):
+        side = name[-1]
+        return K.throw(K.ARM_R["aileron"], K.horn_aileron(side)[1], (D.X_HINGE + D.HINGE_GAP / 2, 0.0, D.WEB_H / 2),
+                       (0, 1, 0), h=K.HORN_HEIGHT["aileron"])[0]
+    if name == "elevator":
+        return K.throw(K.ARM_R["elevator"], K.horn_elevator()[1], (D.X_ELEV_HINGE, 0.0, D.Z_STAB + D.TAIL_T / 2),
+                       (0, 1, 0), h=K.HORN_HEIGHT["elevator"])[0]
+    return K.throw(K.ARM_R["rudder"], K.horn_rudder()[1], (D.X_RUDDER_HINGE, 0.0, 0.0), (0, 0, 1),
+                   h=K.HORN_HEIGHT["rudder"])[0]
+
+
+def limits_of(name):
+    t = round(throw_of(name) + 0.05, 1)
+    return (-t, t)
+
+
+POSITIVE = {"move_aileron_r": "trailing edge up", "move_aileron_l": "trailing edge up",
+            "move_elevator": "trailing edge down (nose down)", "move_rudder": "trailing edge to the right (nose right)",
+            "prop": "turns about the motor's axis"}
+
+
+def drive(a, file, id, joint, lo, hi, what):
+    a.op("Drive", id, joint=joint, at=AT.get(id, 0.0))
+    MOTION.append(dict(file=file, step=id, joint=joint, range_deg=[lo, hi], positive=POSITIVE[id], moves=what))
+
+
+def linkage_parts(a, parts, name, servo_id, arm_id, servo, arm, start, horn_world, horn_path, shaft, rod_end="rod_end"):
+    """Servo (fixed), its arm on a revolute joint on the servo's shaft, the pushrod + clevis between a ball
+    joint on the arm and a cylindrical joint on the horn's pin: it follows the surface."""
+    a.add_part(parts["servo"], id=servo_id, **K.place(servo), approach=(0, 0, 1))
+    a.add_part(parts["servo_arm"], id=arm_id, **K.place(arm), approach=(0, 0, 1),
+               mates=[mate(anchor(datum(shaft), "Datum", instance=servo_id), anchor(datum("pivot"), "Datum"), "Revolute")])
+    ROD_END[arm_id] = rod_end
+    return K.rod_asm(parts, name, start, horn_world, arm, K.HORN_HEIGHT[name.split("_")[0]])
+
+
+def stud_and_nut(a, parts, surface_id, nut_way=None):
+    """The ball stud through the link's housing and the horn's hole, fastened to the surface; its nut."""
+    fast = lambda frame, own: [mate(anchor(datum(frame), "Datum", instance=surface_id), anchor(datum(own), "Datum"))]
+    # (Each comes in square to the surface first, then along its own axis: the frames' y is the horn's z.)
+    a.add_part(parts["ball_stud"], id=f"{surface_id}_stud", mates=fast("ball", "ball"),
+               approach=[(0, 40, 15), (0, 0, 15)])
+    a.add_part(parts["stud_nut"], id=f"{surface_id}_nut", mates=fast("nut_at", "face"),
+               approach=nut_way or [(0, -40, 15), (0, 0, 15)])
+
+
+def link_rod(a, rod_part, rod_pose, id, arm_id, horn_path, approach):
+    """`approach` "snap": in square to the rod along the stud's axis (the link snapped on to the ball)."""
+    if approach == "snap":
+        approach = tuple(30.0 * v for v in K.inverse_vec(rod_pose, SNAP[id]))
+    a.add_part(rod_part, id=id, **K.place(rod_pose), approach=approach,
+               mates=[mate(anchor(datum(ROD_END.get(arm_id, "rod_end")), "Datum", instance=arm_id), anchor(datum("a"), "Datum"), "Ball"),
+                      mate(anchor(datum("ball"), "Datum", instance=horn_path), anchor(datum("b"), "Datum"), "Ball")])     # a part drawn on YZ in chord coordinates: its x (thickness, span) along -y
 
 
 def wing(parts):
@@ -33,10 +97,10 @@ def wing(parts):
     # from its inner end outward (its own x from -301 to -590: the left web's x from 301).
     hinge = lambda inst: anchor(datum("hinge"), "Datum", instance=inst)
     a.add_part(surface(parts, "aileron", "r"), id="aileron_r",
-               mates=[mate(hinge("web_r"), anchor(datum("hinge"), "Datum"), "Revolute")])
+               mates=[mate(hinge("web_r"), anchor(datum("hinge"), "Datum"), "Revolute", angle=limits_of("aileron_r"))])
     a.add_part(surface(parts, "aileron", "l"), id="aileron_l",
                mates=[mate(hinge("web_l"), anchor(datum("hinge"), "Datum"), "Revolute",
-                           offset=(0, 0, D.AILERON_Y0 + D.AILERON_GAP))])
+                           offset=(0, 0, D.AILERON_Y0 + D.AILERON_GAP), angle=limits_of("aileron_l"))])
     # The centre: dowel block, bolt plate; then the holes drilled through what is glued up (the dowel's
     # through the leading edges' joint, the bolts' through the trailing edges, the plate as the guide).
     a.add_part(parts["dowel_block"], id="dowel_block")
@@ -57,11 +121,14 @@ def wing(parts):
     a.add_part(parts["aileron_mount"], id="ail_tray_l", at=(x0 + 44.0, -y0, D.AIL_TRAY_Z), euler=(0, 0, 180))
     for side in ("r", "l"):
         servo, arm, start = K.aileron_servo(side)
-        a.add_part(parts["servo"], id=f"ail_servo_{side}", **K.place(servo))
-        a.add_part(parts["servo_arm"], id=f"ail_arm_{side}", **K.place(arm))
-        clevis, rod, L = K.linkage(start, K.horn_aileron(side)[1])
-        a.add_part(parts["clevis"], id=f"ail_clevis_{side}", **K.place(clevis), approach=(0, -1, 0))
-        a.add_part(parts["pushrod_aileron"], id=f"ail_rod_{side}", **K.place(rod))
+        rod_part, rod = linkage_parts(a, parts, f"aileron_{side}", f"ail_servo_{side}", f"ail_arm_{side}", servo, arm,
+                                      start, K.horn_aileron(side)[1], [f"aileron_{side}"], "shaft_b")
+        link_rod(a, rod_part, rod, f"ail_link_{side}", f"ail_arm_{side}", [f"aileron_{side}"], (0, 0, 1))
+        stud_and_nut(a, parts, f"aileron_{side}")
+    for side in ("r", "l"):
+        lo, hi = limits_of(f"aileron_{side}")
+        drive(a, "wing.wpc", f"move_aileron_{side}", f"aileron_{side}", lo, hi,
+              f"{'right' if side == 'r' else 'left'} aileron (its horn, pushrod and servo arm follow)")
     a.instructions("WING", per_page=4)
     return a
 
@@ -72,13 +139,34 @@ HINGES = {"aileron": ((0.0, D.X_HINGE + D.HINGE_GAP / 2, D.WEB_H / 2), ((0, 1, 0
 def surface(parts, name, side=""):
     """A control surface with its horn (a sub-assembly in the surface's own frame), and its hinge frame."""
     import parts_tail as T
+    import parts_print as PP
     hinges = dict(HINGES, elevator=T.STAB_HINGE, rudder=T.FIN_HINGE)
     horn = {"aileron": lambda: K.horn_aileron(side), "elevator": K.horn_elevator, "rudder": K.horn_rudder}[name]()
+    hh = K.HORN_HEIGHT[name]
     a = Part(file=f"{name}{'_' + side if side else ''}_asm.wpc", title=f"{name.upper()} WITH HORN")
-    a.add_part(parts[name], id=name)
-    a.add_part(parts["horn"], id="horn", **K.place(horn[0]))
-    shop_ext.frame(a, "hinge", *hinges[name])
+    # The tail surfaces' sub-assemblies have their origin on the hinge line (their parts placed from it): with it
+    # 750 away, as the parts' own frames have it, a linkage on them does not solve (see the notes).
+    H = hinges[name]
+    if name in ("elevator", "rudder"):
+        o, R = H
+        to = lambda pose: (tuple(K.dot(R[i], K.sub(pose[0], o)) for i in range(3)),
+                           tuple(tuple(K.dot(R[i], c) for i in range(3)) for c in pose[1]))
+    else:
+        to = lambda pose: pose
+    a.add_part(parts[name], id=name, **K.place(to(((0.0, 0.0, 0.0), ((1, 0, 0), (0, 1, 0), (0, 0, 1))))))
+    a.add_part(parts["horn_tall" if name == "rudder" else "horn"], id="horn", **K.place(to(horn[0])))
+    # Where the ball stud goes (through the horn's hole) and its nut (on the web's far face): frames; the stud
+    # and nut go in after the pushrod's ball link is held over the hole (see `stud_and_nut`).
+    SI = K.stud_in_horn(hh)
+    stud = (K.apply(horn[0], SI[0]), tuple(K.vec(horn[0], c) for c in SI[1]))
+    shop_ext.frame(a, "ball", *to(stud))
+    nut_o = K.apply(horn[0], (-0.5, 0.75, hh))
+    nut_R = tuple(K.vec(horn[0], c) for c in ((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+    shop_ext.frame(a, "nut_at", *to((nut_o, nut_R)))
+    shop_ext.frame(a, "hinge", *to(H))
     return a
+
+
 
 
 def side_pose(sign):
@@ -108,16 +196,18 @@ def fuselage(parts):
         seat = K.apply(MOUNT, (-h, -h, w))
         std(a, kind, "M3", length, id, seat, (1, 0, 0))
         a.op("PatternPart", id + "s", of=id, count=4, step=K.turn_step(std_pose(kind, seat, (1, 0, 0)), *axis_x, 90.0))
-    a.add_part(parts["side"], id="side_r", **side_pose(1), approach=(-1, 0, 0))
+    a.add_part(parts["side_r"], id="side_r", **side_pose(1), approach=(-1, 0, 0))
     for f in ("f2", "f3", "f4", "f5"):
         a.add_part(parts[f], id=f, at=(D.X_F[f.upper()], 0, 0), approach=from_left)
-    a.add_part(parts["side"], id="side_l", **side_pose(-1), approach=(1, 0, 0))
+    a.add_part(parts["side_l"], id="side_l", **side_pose(-1), approach=(1, 0, 0))
     a.add_part(parts["bottom_front"], id="bottom_front", **F.deck_pose(0.0, D.Z_BOTTOM, 0.0, True), approach=(-1, 0, 0))
     a.add_part(parts["bottom_rear"], id="bottom_rear", **F.deck_pose(D.X_BOTTOM_KINK, D.Z_BOTTOM, D.SLOPE_REAR, True),
                approach=(-1, 0, 0))
     a.add_part(parts["top_deck"], id="top_deck", **F.deck_pose(D.X_DECK, D.Z_DECK, 0.0, False), approach=(1, 0, 0))
+    # The propeller on the motor's shaft: a revolute joint (the Drive `prop` turns it).
     a.add_part(parts["propeller"], id="propeller", **K.place(((-PP.MOUNT_L - 33.0, 0.0, D.THRUST_Z), MOUNT[1])),
-               approach=(0, 0, 1))
+               approach=(0, 0, 1), mates=[mate(anchor(datum("shaft"), "Datum", instance=["motor_unit", "motor"]),
+                                                anchor(datum("bore"), "Datum"), "Revolute", offset=(0, 0, 33.0))])
     xe = 60.0
     ye = D.floor_to(D.inner_half_width(xe + B.ESC["l"] / 2)) - 0.2
     a.add_part(parts["esc"], id="esc", at=(xe, ye, -58.0), euler=(90, 0, 0), approach=(0, 1, 0))
@@ -129,19 +219,25 @@ def fuselage(parts):
     # Radio: the receiver on the left side's inside in the nose bay, the servos in their tray, arms, rods.
     a.add_part(parts["servo_tray"], id="servo_tray", at=(PP.TRAY_X[0], 0, D.Z_BOTTOM), approach=from_above)
     a.add_part(parts["bolt_block"], id="bolt_block", at=(D.X_LE + D.BOLT_X - 15.0, 0, -3.0), approach=from_above)
-    for name in ("elevator", "rudder"):
-        servo, arm, start = K.fuselage_servo(name)
-        a.add_part(parts["servo"], id=f"{name}_servo", **K.place(servo), approach=(0, 0, 1))
-        a.add_part(parts["servo_arm"], id=f"{name}_arm", **K.place(arm), approach=(0, 0, 1))
+    tail(a, parts)
+    rods = {}
     for name, horn in (("elevator", K.horn_elevator()), ("rudder", K.horn_rudder())):
         servo, arm, start = K.fuselage_servo(name)
-        clevis, rod, L = K.linkage(start, horn[1])
-        a.add_part(parts[f"pushrod_{name}"], id=f"{name}_rod", **K.place(rod), approach=(0, 0, 1))
-    tail(a, parts)
-    for name, horn, way in (("elevator", K.horn_elevator(), (0, 1, 0)), ("rudder", K.horn_rudder(), (0, -1, 0))):
-        servo, arm, start = K.fuselage_servo(name)
-        clevis, rod, L = K.linkage(start, horn[1])
-        a.add_part(parts["clevis"], id=f"{name}_clevis", **K.place(clevis), approach=way)
+        rods[name] = linkage_parts(a, parts, name, f"{name}_servo", f"{name}_arm", servo, arm, start, horn[1],
+                                   [name], "shaft_l" if name == "elevator" else "shaft_r",
+                                   "rod_end" if name == "elevator" else "rod_end_13")
+    for name in ("elevator", "rudder"):
+        rod_part, rod = rods[name]
+        # In through its exit from behind along itself, the last 25 parallel to the horn's web (the ball link's
+        # housing slides past it, 1 clear); the stud through the link and the horn, its nut.
+        hx = K.inverse_vec(rod, K.vec(K.horn_elevator()[1] if name == "elevator" else K.horn_rudder()[1], (1, 0, 0)))
+        link_rod(a, rod_part, rod, f"{name}_link", f"{name}_arm", [name], [(0, 0, 300), tuple(25 * v for v in hx)])
+        stud_and_nut(a, parts, name, nut_way=[(40, 0, 5), (0, 0, 5)] if name == "elevator" else None)
+    for name in ("elevator", "rudder"):
+        lo, hi = limits_of(name)
+        drive(a, "fuselage.wpc", f"move_{name}", name, lo, hi,
+              f"{name} (its horn, pushrod and servo arm follow)")
+    drive(a, "fuselage.wpc", "prop", "propeller", -180.0, 180.0, "propeller about the motor's shaft (free: any angle)")
     gear(a, parts)
     # The battery last: lowered into the saddle behind F2, slid forward through F2's opening over the gear's
     # nuts, and down onto the floor of the nose bay.
@@ -234,10 +330,10 @@ def tail(a, parts):
     hinge = lambda inst: anchor(datum("hinge"), "Datum", instance=inst)
     a.add_part(parts["stab"], id="stab", at=(0, 0, D.Z_STAB), euler=(0, -90, 0), approach=(1, 0, 0))
     a.add_part(parts["fin"], id="fin", euler=(0, 0, -90), approach=(0, 0, 1))
-    a.add_part(surface(parts, "elevator"), id="elevator",
-               mates=[mate(hinge("stab"), anchor(datum("hinge"), "Datum"), "Revolute")], approach=(0, 0, -1))
-    a.add_part(surface(parts, "rudder"), id="rudder",
-               mates=[mate(hinge("fin"), anchor(datum("hinge"), "Datum"), "Revolute")], approach=(0, 1, 0))
+    a.add_part(surface(parts, "elevator"), id="elevator", approach=(-1, 0, 0),
+               mates=[mate(hinge("stab"), anchor(datum("hinge"), "Datum"), "Revolute", angle=limits_of("elevator"))])
+    a.add_part(surface(parts, "rudder"), id="rudder", approach=(0, 1, 0),
+               mates=[mate(hinge("fin"), anchor(datum("hinge"), "Datum"), "Revolute", angle=limits_of("rudder"))])
 
 
 def aeroplane(parts, subs):

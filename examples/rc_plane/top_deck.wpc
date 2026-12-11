@@ -61,7 +61,7 @@
                 "formula": null,
                 "label": [
                   0.0,
-                  10.106666666666666
+                  8.906666666666666
                 ],
                 "name": "w_front",
                 "tolerance": "General",
@@ -81,12 +81,12 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  27.58111111111111,
-                  -389.1066666666667
+                  30.4,
+                  -342.90666666666664
                 ],
                 "name": "w_back",
                 "tolerance": "General",
-                "value": 24.0
+                "value": 27.400000000000002
               },
               "kind": {
                 "DistanceAlong": {
@@ -102,12 +102,12 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -12.0,
-                  -113.69999999999999
+                  -13.700000000000001,
+                  -100.20000000000002
                 ],
                 "name": "length",
                 "tolerance": "General",
-                "value": 379.0
+                "value": 334.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -233,8 +233,8 @@
             },
             "10": {
               "at": [
-                -12.0,
-                -379.0
+                -13.700000000000001,
+                -334.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -273,8 +273,8 @@
             },
             "9": {
               "at": [
-                12.0,
-                -379.0
+                13.700000000000001,
+                -334.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -621,7 +621,7 @@
             {
               "at": [
                 0.0,
-                -102.75
+                -91.5
               ],
               "decimals": 1,
               "note": "outline/w_back",
@@ -630,7 +630,7 @@
             {
               "at": [
                 0.0,
-                102.75
+                91.5
               ],
               "decimals": 1,
               "note": "outline/w_front",
@@ -662,7 +662,7 @@
                 "front",
                 [
                   0.0,
-                  -102.75
+                  -91.5
                 ],
                 1,
                 null,
@@ -672,7 +672,7 @@
                 "front",
                 [
                   0.0,
-                  102.75
+                  91.5
                 ],
                 1,
                 null,
@@ -1049,20 +1049,20 @@
                 },
                 {
                   "at": [
-                    117.88579387186631,
+                    115.83844011142061,
                     29.05
                   ],
                   "height": 3.5,
-                  "text": "LAID ON THE SIDES FROM 12 BEHIND F3 TO THE TAIL POST; THE STAB SITS",
+                  "text": "LAID ON THE SIDES FROM 12 BEHIND F3 TO UNDER THE STAB'S TRAILING",
                   "view": null
                 },
                 {
                   "at": [
-                    32.2625348189415,
+                    60.1699164345404,
                     23.45
                   ],
                   "height": 3.5,
-                  "text": "  ON IT",
+                  "text": "  EDGE; THE STAB SITS ON IT",
                   "view": null
                 },
                 {
@@ -1129,20 +1129,20 @@
             },
             {
               "at": [
-                117.88579387186631,
+                115.83844011142061,
                 29.05
               ],
               "height": 3.5,
-              "text": "LAID ON THE SIDES FROM 12 BEHIND F3 TO THE TAIL POST; THE STAB SITS",
+              "text": "LAID ON THE SIDES FROM 12 BEHIND F3 TO UNDER THE STAB'S TRAILING",
               "view": null
             },
             {
               "at": [
-                32.2625348189415,
+                60.1699164345404,
                 23.45
               ],
               "height": 3.5,
-              "text": "  ON IT",
+              "text": "  EDGE; THE STAB SITS ON IT",
               "view": null
             },
             {
@@ -1166,16 +1166,16 @@
   },
   "cache": {
     "outline/args": [
-      2357905975.0,
-      213989490.0
+      1893834277.0,
+      3475830018.0
     ],
     "outline/p1": [
       0.0,
       0.0
     ],
     "outline/p10": [
-      -12.0,
-      -379.0
+      -13.700000000000001,
+      -334.0
     ],
     "outline/p3": [
       1.0,
@@ -1194,8 +1194,8 @@
       0.0
     ],
     "outline/p9": [
-      12.0,
-      -379.0
+      13.700000000000001,
+      -334.0
     ]
   }
 }

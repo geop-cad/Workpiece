@@ -168,7 +168,7 @@
             "fixed": true,
             "mates": []
           },
-          "part": "side.wpc",
+          "part": "side_r.wpc",
           "variant": null
         },
         "id": "side_r"
@@ -273,7 +273,7 @@
             "fixed": true,
             "mates": []
           },
-          "part": "side.wpc",
+          "part": "side_l.wpc",
           "variant": null
         },
         "id": "side_l"
@@ -354,8 +354,32 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  33.0
+                ],
+                "onto": {
+                  "instance": [
+                    "motor_unit",
+                    "motor"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "bore"
+                  }
+                }
+              }
+            ]
           },
           "part": "propeller.wpc",
           "variant": null
@@ -475,132 +499,6 @@
           "hold": {
             "approach": [
               [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "servo.wpc",
-          "variant": null
-        },
-        "id": "elevator_servo"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "servo_arm.wpc",
-          "variant": null
-        },
-        "id": "elevator_arm"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "servo.wpc",
-          "variant": null
-        },
-        "id": "rudder_servo"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "servo_arm.wpc",
-          "variant": null
-        },
-        "id": "rudder_arm"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "pushrod_elevator.wpc",
-          "variant": null
-        },
-        "id": "elevator_rod"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "pushrod_rudder.wpc",
-          "variant": null
-        },
-        "id": "rudder_rod"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
                 1.0,
                 0.0,
                 0.0
@@ -643,13 +541,17 @@
           "hold": {
             "approach": [
               [
+                -1.0,
                 0.0,
-                0.0,
-                -1.0
+                0.0
               ]
             ],
             "mates": [
               {
+                "angle": [
+                  -21.4,
+                  21.4
+                ],
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
@@ -689,6 +591,10 @@
             ],
             "mates": [
               {
+                "angle": [
+                  -15.8,
+                  15.8
+                ],
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
@@ -722,17 +628,17 @@
             "approach": [
               [
                 0.0,
-                1.0,
-                0.0
+                0.0,
+                1.0
               ]
             ],
             "fixed": true,
             "mates": []
           },
-          "part": "clevis.wpc",
+          "part": "servo.wpc",
           "variant": null
         },
-        "id": "elevator_clevis"
+        "id": "elevator_servo"
       }
     },
     {
@@ -743,17 +649,425 @@
             "approach": [
               [
                 0.0,
-                -1.0,
-                0.0
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "elevator_servo"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft_l"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pivot"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "elevator_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
               ]
             ],
             "fixed": true,
             "mates": []
           },
-          "part": "clevis.wpc",
+          "part": "servo.wpc",
           "variant": null
         },
-        "id": "rudder_clevis"
+        "id": "rudder_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "rudder_servo"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft_r"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pivot"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "rudder_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                300.0
+              ],
+              [
+                -2.678552075,
+                -2.253223075,
+                24.753754150000002
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "elevator_arm"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "a"
+                  }
+                }
+              },
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "elevator"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "b"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "linkage_elevator.wpc",
+          "variant": null
+        },
+        "id": "elevator_link"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "elevator"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "ball_stud.wpc",
+          "variant": null
+        },
+        "id": "elevator_stud"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                40.0,
+                0.0,
+                5.0
+              ],
+              [
+                0.0,
+                0.0,
+                5.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "elevator"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_at"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "face"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "stud_nut.wpc",
+          "variant": null
+        },
+        "id": "elevator_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                300.0
+              ],
+              [
+                2.2656384750000003,
+                -1.5531493250000001,
+                24.84863395
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "rudder_arm"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end_13"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "a"
+                  }
+                }
+              },
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "rudder"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "b"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "linkage_rudder.wpc",
+          "variant": null
+        },
+        "id": "rudder_link"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rudder"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "ball_stud.wpc",
+          "variant": null
+        },
+        "id": "rudder_stud"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rudder"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_at"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "face"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "stud_nut.wpc",
+          "variant": null
+        },
+        "id": "rudder_nut"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 0.0,
+          "joint": "elevator",
+          "slide": false
+        },
+        "id": "move_elevator"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 0.0,
+          "joint": "rudder",
+          "slide": false
+        },
+        "id": "move_rudder"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 0.0,
+          "joint": "propeller",
+          "slide": false
+        },
+        "id": "prop"
       }
     },
     {
@@ -1067,13 +1381,16 @@
       1.0
     ],
     "elevator/pose": [
+      745.4999999999999,
       0.0,
-      0.0,
-      3.000000000000024,
-      0.0,
-      -0.7071067811865476,
-      0.0,
-      0.7071067811865476
+      5.49999999999988,
+      5.551115123125784e-17,
+      0.7071067811865476,
+      0.7071067811865476,
+      -5.551115123125784e-17
+    ],
+    "elevator_arm/made": [
+      1.0
     ],
     "elevator_arm/pose": [
       310.0,
@@ -1084,23 +1401,32 @@
       -0.7071067811865475,
       0.7071067811865476
     ],
-    "elevator_clevis/pose": [
-      748.0,
-      18.000000000000004,
-      -12.0,
-      -0.7063701635826892,
-      -0.03226750687866628,
-      -0.03226750687866627,
-      0.7063701635826893
+    "elevator_link/2/made": [
+      1.0
     ],
-    "elevator_rod/pose": [
-      310.0,
-      -18.0,
-      -52.099999999999994,
-      0.4557151459877954,
-      0.49689713445496275,
-      0.544282264052245,
-      0.4991730767238265
+    "elevator_link/made": [
+      1.0
+    ],
+    "elevator_link/pose": [
+      310.00000000000034,
+      -18.00000000000007,
+      -52.10000000000005,
+      -0.45053293185419474,
+      -0.501691847779584,
+      -0.5494327361809774,
+      -0.49340554881259185
+    ],
+    "elevator_nut/made": [
+      1.0
+    ],
+    "elevator_nut/pose": [
+      747.9999999999998,
+      22.25,
+      -12.000000000000117,
+      -0.7071067811865476,
+      -5.551115123125784e-17,
+      5.551115123125784e-17,
+      -0.7071067811865476
     ],
     "elevator_servo/pose": [
       310.0,
@@ -1110,6 +1436,18 @@
       0.0,
       0.0,
       1.0
+    ],
+    "elevator_stud/made": [
+      1.0
+    ],
+    "elevator_stud/pose": [
+      747.9999999999998,
+      27.0,
+      -12.000000000000124,
+      0.7071067811865476,
+      -5.551115123125784e-17,
+      -5.551115123125784e-17,
+      -0.7071067811865476
     ],
     "esc/pose": [
       60.0,
@@ -1139,7 +1477,7 @@
       1.0
     ],
     "f4/pose": [
-      580.0,
+      545.0,
       0.0,
       0.0,
       0.0,
@@ -1399,6 +1737,9 @@
       0.0,
       0.6453605728131704
     ],
+    "propeller/made": [
+      1.0
+    ],
     "propeller/pose": [
       -63.0,
       0.0,
@@ -1421,13 +1762,16 @@
       1.0
     ],
     "rudder/pose": [
-      0.0,
-      0.0,
-      0.0,
+      791.5,
+      1.7053025658242404e-13,
+      8.0,
       0.0,
       0.0,
       -0.7071067811865475,
       0.7071067811865476
+    ],
+    "rudder_arm/made": [
+      1.0
     ],
     "rudder_arm/pose": [
       310.0,
@@ -1438,23 +1782,32 @@
       0.7071067811865475,
       0.7071067811865476
     ],
-    "rudder_clevis/pose": [
-      794.0000000000003,
-      -17.500000000000004,
-      -25.00000000000001,
-      0.0,
-      0.0,
-      -0.03659982362104884,
-      0.9993300020067988
+    "rudder_link/2/made": [
+      1.0
     ],
-    "rudder_rod/pose": [
-      310.00000000000006,
-      18.000000000000036,
-      -52.09999999999997,
-      0.5025977570614772,
-      0.4670837892120891,
-      0.4952347241890511,
-      0.5328891032939627
+    "rudder_link/made": [
+      1.0
+    ],
+    "rudder_link/pose": [
+      310.0,
+      21.000000000000007,
+      -52.10000000000001,
+      0.5056158125369126,
+      0.46169395964996673,
+      0.49145286481131234,
+      0.5382057407758919
+    ],
+    "rudder_nut/made": [
+      1.0
+    ],
+    "rudder_nut/pose": [
+      810.0,
+      -24.499999999999794,
+      -17.25,
+      0.0,
+      0.0,
+      1.1102230246251565e-16,
+      1.0
     ],
     "rudder_servo/pose": [
       310.0,
@@ -1464,6 +1817,18 @@
       0.0,
       0.0,
       1.0
+    ],
+    "rudder_stud/made": [
+      1.0
+    ],
+    "rudder_stud/pose": [
+      810.0,
+      -24.499999999999794,
+      -21.999999999999993,
+      1.0,
+      1.1102230246251565e-16,
+      0.0,
+      0.0
     ],
     "servo_tray/pose": [
       298.0,

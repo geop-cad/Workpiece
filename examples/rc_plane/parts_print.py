@@ -13,6 +13,7 @@ MOUNT_L = 30.0              # firewall to the motor's face (clears the motor's b
 MOUNT_OD, MOUNT_ID = 36.0, 27.0       # the motor screws' heads (Ø5,5 at r 9,5) clear the bore
 MOTOR_HOLES = ((8.0, 0.0), (-8.0, 0.0), (0.0, 9.5), (0.0, -9.5))     # the motor's M3 cross pattern 16 / 19
 HORN_H = 15.0               # a horn's hole above its base's underside (the surface)
+HORN_H_TALL = 22.0          # the rudder's (its rod passes the fuselage's tail close by)
 HORN_BASE = (22.0, 8.0, 1.5)
 TRAY_Z = -70.0              # fuselage servo tray's top (the servos' mounting plane)
 TRAY_X = (D.X_LE + 112.0, D.X_LE + 164.0)     # clear behind F2 for the battery to go down in front of it
@@ -116,11 +117,12 @@ def servo_x():
     return TRAY_X[0] + 12.0
 
 
-def horn():
-    """Control horn: a base glued (and screwed, 2x M2) to the surface, a web standing up with the clevis's
-    hole 15 above the surface, over the hinge line when its base's front edge is 2 behind it. Frame: origin
-    on the base's underside at its front edge, x aft, z up, the web in the x-z plane."""
-    p = Part(material="PETG", file="horn.wpc", title="CONTROL HORN")
+def horn(h=HORN_H, file="horn.wpc", title="CONTROL HORN", qty=3):
+    """Control horn: a base glued (and screwed, 2x M2) to the surface, a web standing up with the ball stud's
+    hole `h` above the surface, near the hinge line. Frame: origin on the base's underside at its front edge,
+    x aft, z up, the web in the x-z plane."""
+    HORN_H = h
+    p = Part(material="PETG", file=file, title=title)
     L, W, T = HORN_BASE
     shop.block(p, "base", "Z", 0.0, T, 0.0, L, -W / 2, W / 2, combine="NewBody")
     # The web (on XZ: u = z, v = x): from the base up to the hole's boss, 1,5 thick about y = 0.
@@ -130,15 +132,20 @@ def horn():
     p.extrude(s, 1.5, id="web")
     p.on_sheet("web_plane", on_drawing=False)
     p.on_sheet("web", show_in="top")
-    shop.holes_on(p, "clevis_hole", "Y", 0.75, [(HORN_H, -0.5)], 1.5, None, through=True, plain=True)
+    shop.holes_on(p, "clevis_hole", "Y", 0.75, [(HORN_H, -0.5)], 2.1, None, through=True, plain=True)
     shop.holes_on(p, "screw_holes", "Z", T, [(4.0, 0.0), (L - 4.0, 0.0)], 2.2, None, through=True, plain=True)
     shop_ext.frame(p, "hole", (-0.5, 0.0, HORN_H), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
     p.on_sheet("clevis_hole/callout", show_in="right", at=(25, 30))
     p.on_sheet("screw_holes/callout", at=(32, -26))
     printed_sheet(p, three_views((90, 210), 60, (330, 120)), (2, 1),
-                  ["PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 1,5 DRILL",
-                   "THE CLEVIS PIN'S HOLE OVER THE HINGE LINE"], 4)
+                  ["PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 2,1 DRILL",
+                   "THE BALL STUD'S HOLE (M2) NEAR THE HINGE LINE"], qty)
     return p
+
+
+def horn_tall():
+    """The rudder's horn: the same, its hole 22 up."""
+    return horn(HORN_H_TALL, "horn_tall.wpc", "CONTROL HORN, TALL (RUDDER)", 1)
 
 
 def gear_strap():
@@ -231,5 +238,5 @@ def tail_skid():
     return p
 
 
-PARTS = {"motor_mount": motor_mount, "servo_tray": servo_tray, "horn": horn, "gear_strap": gear_strap,
+PARTS = {"motor_mount": motor_mount, "servo_tray": servo_tray, "horn": horn, "horn_tall": horn_tall, "gear_strap": gear_strap,
          "aileron_mount": aileron_mount, "bolt_block": bolt_block, "dowel_block": dowel_block, "tail_skid": tail_skid}

@@ -822,7 +822,7 @@
           "clearance": "Medium",
           "deburr": "None",
           "depth": 10.0,
-          "diameter": 1.5,
+          "diameter": 2.1,
           "extent": "ThroughAll",
           "face": null,
           "fine": null,
@@ -2075,7 +2075,7 @@
                     34.65
                   ],
                   "height": 3.5,
-                  "text": "PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 1,5",
+                  "text": "PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 2,1",
                   "view": null
                 },
                 {
@@ -2089,11 +2089,11 @@
                 },
                 {
                   "at": [
-                    82.71518105849583,
+                    88.93036211699165,
                     23.45
                   ],
                   "height": 3.5,
-                  "text": "THE CLEVIS PIN'S HOLE OVER THE HINGE LINE",
+                  "text": "THE BALL STUD'S HOLE (M2) NEAR THE HINGE LINE",
                   "view": null
                 },
                 {
@@ -2102,7 +2102,7 @@
                     17.849999999999998
                   ],
                   "height": 3.5,
-                  "text": "QTY 4 PER AEROPLANE",
+                  "text": "QTY 3 PER AEROPLANE",
                   "view": null
                 }
               ]
@@ -2187,7 +2187,7 @@
                 34.65
               ],
               "height": 3.5,
-              "text": "PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 1,5",
+              "text": "PRINT ON ITS SIDE (WEB FLAT ON THE BED); CLEAN THE HOLE WITH A 2,1",
               "view": null
             },
             {
@@ -2201,11 +2201,11 @@
             },
             {
               "at": [
-                82.71518105849583,
+                88.93036211699165,
                 23.45
               ],
               "height": 3.5,
-              "text": "THE CLEVIS PIN'S HOLE OVER THE HINGE LINE",
+              "text": "THE BALL STUD'S HOLE (M2) NEAR THE HINGE LINE",
               "view": null
             },
             {
@@ -2214,7 +2214,7 @@
                 17.849999999999998
               ],
               "height": 3.5,
-              "text": "QTY 4 PER AEROPLANE",
+              "text": "QTY 3 PER AEROPLANE",
               "view": null
             }
           ]

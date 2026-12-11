@@ -267,132 +267,6 @@
       "transparency": 0.0
     },
     {
-      "name": "Motor 2212 (bought)",
-      "density": 3034.7121363771403,
-      "colour": [
-        60,
-        60,
-        66
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Propeller 10x4.7 (bought)",
-      "density": 701.7797672673481,
-      "colour": [
-        30,
-        30,
-        30
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "ESC 30A (bought)",
-      "density": 2693.6026936026933,
-      "colour": [
-        40,
-        90,
-        200
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "LiPo 3S 2200 (bought)",
-      "density": 2173.510913799482,
-      "colour": [
-        220,
-        40,
-        40
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Receiver 6ch (bought)",
-      "density": 651.5429981210199,
-      "colour": [
-        30,
-        30,
-        30
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Servo SG90 (bought)",
-      "density": 1174.5188629461377,
-      "colour": [
-        40,
-        70,
-        200
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Servo arm (bought)",
-      "density": 3027.735531860708,
-      "colour": [
-        240,
-        240,
-        240
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Foam wheel 65 (bought)",
-      "density": 262.41067767892633,
-      "colour": [
-        25,
-        25,
-        25
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
-      "name": "Wheel collar 3 (bought)",
-      "density": 6944.942971282704,
-      "colour": [
-        200,
-        200,
-        205
-      ],
-      "texture": "Plain",
-      "scale": 1.0,
-      "roughness": 0.5,
-      "metallic": 0.0,
-      "transparency": 0.0
-    },
-    {
       "name": "Clevis M2 (bought)",
       "density": 3916.617007885161,
       "colour": [
@@ -525,6 +399,174 @@
         240,
         240,
         230
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Motor 2212 (bought)",
+      "density": 3034.7121363771403,
+      "colour": [
+        60,
+        60,
+        66
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Propeller 10x4.7 (bought)",
+      "density": 701.7797672673481,
+      "colour": [
+        30,
+        30,
+        30
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "ESC 30A (bought)",
+      "density": 2693.6026936026933,
+      "colour": [
+        40,
+        90,
+        200
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "LiPo 3S 2200 (bought)",
+      "density": 2173.510913799482,
+      "colour": [
+        220,
+        40,
+        40
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Receiver 6ch (bought)",
+      "density": 651.5429981210199,
+      "colour": [
+        30,
+        30,
+        30
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Servo SG90 (bought)",
+      "density": 1174.5188629461377,
+      "colour": [
+        40,
+        70,
+        200
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Servo arm (bought)",
+      "density": 2630.8791509468606,
+      "colour": [
+        240,
+        240,
+        240
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Foam wheel 65 (bought)",
+      "density": 262.41067767892633,
+      "colour": [
+        25,
+        25,
+        25
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Wheel collar 3 (bought)",
+      "density": 6944.942971282704,
+      "colour": [
+        200,
+        200,
+        205
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Ball link M2 (bought)",
+      "density": 3488.1566306304367,
+      "colour": [
+        40,
+        40,
+        44
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Ball stud M2 (bought)",
+      "density": 7838.801534152359,
+      "colour": [
+        200,
+        200,
+        205
+      ],
+      "texture": "Plain",
+      "scale": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.0,
+      "transparency": 0.0
+    },
+    {
+      "name": "Nut M2 (bought)",
+      "density": 5180.8249704393,
+      "colour": [
+        200,
+        200,
+        205
       ],
       "texture": "Plain",
       "scale": 1.0,

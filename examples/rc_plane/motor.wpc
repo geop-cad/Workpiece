@@ -525,6 +525,28 @@
           "mode": "AtPose",
           "pose": {
             "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "references": []
+        },
+        "id": "shaft"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
               0.7071067811865475,
               0.7071067811865475,
               0.0,

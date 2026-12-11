@@ -1709,7 +1709,7 @@
                     131.5
                   ],
                   "height": 5.0,
-                  "text": "ALL-UP MASS 1124 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+                  "text": "ALL-UP MASS 1125 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
                   "view": null
                 },
                 {
@@ -1736,7 +1736,7 @@
                     107.5
                   ],
                   "height": 5.0,
-                  "text": "TAIL VOLUMES: HORIZONTAL 0,48, VERTICAL 0,050",
+                  "text": "TAIL VOLUMES: HORIZONTAL 0,47, VERTICAL 0,050",
                   "view": null
                 },
                 {
@@ -1759,11 +1759,11 @@
                 },
                 {
                   "at": [
-                    516.483286908078,
+                    515.125348189415,
                     83.5
                   ],
                   "height": 5.0,
-                  "text": "  RUDDER ±21 DEG (20 mm)",
+                  "text": "  RUDDER ±16 DEG (15 mm)",
                   "view": null
                 },
                 {
@@ -1914,7 +1914,7 @@
                 131.5
               ],
               "height": 5.0,
-              "text": "ALL-UP MASS 1124 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+              "text": "ALL-UP MASS 1125 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
               "view": null
             },
             {
@@ -1941,7 +1941,7 @@
                 107.5
               ],
               "height": 5.0,
-              "text": "TAIL VOLUMES: HORIZONTAL 0,48, VERTICAL 0,050",
+              "text": "TAIL VOLUMES: HORIZONTAL 0,47, VERTICAL 0,050",
               "view": null
             },
             {
@@ -1964,11 +1964,11 @@
             },
             {
               "at": [
-                516.483286908078,
+                515.125348189415,
                 83.5
               ],
               "height": 5.0,
-              "text": "  RUDDER ±21 DEG (20 mm)",
+              "text": "  RUDDER ±16 DEG (15 mm)",
               "view": null
             },
             {
@@ -2036,7 +2036,7 @@
       92.15480652453046
     ],
     "w_aileron_r/lengths": [
-      716706894.0,
+      3545648968.0,
       25.648433331601677,
       72.0,
       71.99999999999997,
@@ -2047,22 +2047,22 @@
       99.3719999975442
     ],
     "w_batt/lengths": [
-      806225790.0,
+      393172337.0,
       34.34769473313452,
       38.43312890974251
     ],
     "w_bec/lengths": [
-      2546172422.0,
+      2269817543.0,
       110.63923792101411
     ],
     "w_elevator/lengths": [
-      1688788718.0,
+      2872371170.0,
       25.490543575964207,
       198.1010192863991,
       97.18782709627759
     ],
     "w_phase_a/lengths": [
-      1342669441.0,
+      382645705.0,
       54.5577403055592,
       31.695418199920578
     ],
@@ -2072,12 +2072,12 @@
       31.500000000000004
     ],
     "w_phase_c/lengths": [
-      8259268.0,
+      1990122229.0,
       52.17472209752662,
       31.69541819992059
     ],
     "w_rudder/lengths": [
-      1585520657.0,
+      2725206499.0,
       25.490543575964207,
       191.14774627297535,
       93.56411985229023

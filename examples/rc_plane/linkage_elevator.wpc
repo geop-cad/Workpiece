@@ -1,0 +1,90 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_elevator.wpc",
+          "variant": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "ball_link.wpc",
+          "variant": null
+        },
+        "id": "link"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              -0.03617481636899521,
+              0.6733245988929107,
+              0.7373980229999023,
+              0.03961720411899475
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "references": []
+        },
+        "id": "a"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.6674653007029583,
+              -0.033757905927997885,
+              0.7432573211899535,
+              -0.030315518177998102
+            ],
+            "translation": [
+              -2.187265160966435,
+              0.021366825002386847,
+              442.12240998910534
+            ]
+          },
+          "references": []
+        },
+        "id": "b"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "PUSHROD ELEVATOR WITH BALL LINK"
+  },
+  "cache": {
+    "link/pose": [
+      -2.1872649999999982,
+      0.021366999999999914,
+      442.1224100000002,
+      0.6683104584464863,
+      -0.00326419773289425,
+      0.7438664367797114,
+      0.0036332322887131442
+    ]
+  }
+}

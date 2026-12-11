@@ -1,0 +1,60 @@
+{
+ "note": "Each Drive is a step of the file named; set its `at` (degrees) within range_deg. The ailerons', elevator's and rudder's linkages follow (servo arm on a revolute joint, pushrod with its ball link between ball joints); the propeller turns freely.",
+ "drives": [
+  {
+   "file": "wing.wpc",
+   "step": "move_aileron_r",
+   "joint": "aileron_r",
+   "range_deg": [
+    -17.3,
+    17.3
+   ],
+   "positive": "trailing edge up",
+   "moves": "right aileron (its horn, pushrod and servo arm follow)"
+  },
+  {
+   "file": "wing.wpc",
+   "step": "move_aileron_l",
+   "joint": "aileron_l",
+   "range_deg": [
+    -17.3,
+    17.3
+   ],
+   "positive": "trailing edge up",
+   "moves": "left aileron (its horn, pushrod and servo arm follow)"
+  },
+  {
+   "file": "fuselage.wpc",
+   "step": "move_elevator",
+   "joint": "elevator",
+   "range_deg": [
+    -21.4,
+    21.4
+   ],
+   "positive": "trailing edge down (nose down)",
+   "moves": "elevator (its horn, pushrod and servo arm follow)"
+  },
+  {
+   "file": "fuselage.wpc",
+   "step": "move_rudder",
+   "joint": "rudder",
+   "range_deg": [
+    -15.8,
+    15.8
+   ],
+   "positive": "trailing edge to the right (nose right)",
+   "moves": "rudder (its horn, pushrod and servo arm follow)"
+  },
+  {
+   "file": "fuselage.wpc",
+   "step": "prop",
+   "joint": "propeller",
+   "range_deg": [
+    -180.0,
+    180.0
+   ],
+   "positive": "turns about the motor's axis",
+   "moves": "propeller about the motor's shaft (free: any angle)"
+  }
+ ]
+}

@@ -24,7 +24,8 @@ MADE = [  # file, qty, process, stock
     ("joiner", 1, "cut to length, sanded to fit", "carbon tube 8 x 6 x 1000 pultruded"),
     ("bolt_plate", 1, LASER, "birch ply 3 x 300 x 600"),
     ("dowel", 1, "cut to length, ends chamfered", "beech dowel Ø6 x 1000"),
-    ("side", 2, LASER, "lite-ply 3 x 300 x 900 (or 152 x 1220)"),
+    ("side_r", 1, LASER, "lite-ply 3 x 300 x 900 (or 152 x 1220)"),
+    ("side_l", 1, LASER, "lite-ply 3 x 300 x 900 (or 152 x 1220)"),
     ("f1", 1, LASER, "birch ply 3 x 300 x 600"),
     ("f2", 1, LASER, "lite-ply 3 x 300 x 900"),
     ("f3", 1, LASER, "lite-ply 3 x 300 x 900"),
@@ -42,7 +43,8 @@ MADE = [  # file, qty, process, stock
     ("motor_mount", 1, PRINT, "PETG filament 1,75"),
     ("servo_tray", 1, PRINT, "PETG filament 1,75"),
     ("aileron_mount", 2, PRINT, "PETG filament 1,75"),
-    ("horn", 4, PRINT, "PETG filament 1,75"),
+    ("horn", 3, PRINT, "PETG filament 1,75"),
+    ("horn_tall", 1, PRINT, "PETG filament 1,75"),
     ("gear_strap", 2, PRINT, "PETG filament 1,75"),
     ("bolt_block", 1, PRINT, "PETG filament 1,75 + 2 x M5 heat-set inserts"),
     ("dowel_block", 1, PRINT, "PETG filament 1,75"),
@@ -59,7 +61,8 @@ BOUGHT = [  # file or None, qty, maker's class / standard, designation
     ("servo_arm", 4, "with the servo", "single arm, outer hole 10 from the axis, opened to Ø1,8"),
     ("wheel", 2, B.WHEEL["name"], "65 x 22 foam wheel, Ø3,2 bore"),
     ("collar", 2, B.COLLAR["name"], "wheel collar 3 mm with M3 set screw"),
-    ("clevis", 4, B.CLEVIS["name"], "steel clevis M2 with lock tube"),
+    ("ball_link", 4, B.BALL_LINK["name"], "M2 ball link, ball Ø4,8 (the pushrods' horn ends)"),
+    ("ball_stud", 4, B.BALL_LINK["name"], "M2 ball stud with nut, through the horn's Ø2,1 hole"),
     (None, 2, "ISO 4017 (nylon 6.6)", "hex screw M5 x 30, wing bolts"),
     (None, 2, "heat-set insert", "M5 x 8, OD 6,4 (in the bolt block)"),
     (None, 4, "ISO 4762", "socket screw M3 x 12 (motor mount to firewall)"),
@@ -99,7 +102,7 @@ def main():
         bought.append(e)
     for n in ("aileron", "elevator", "rudder"):
         bought.append(dict(qty=2 if n == "aileron" else 1, maker_or_standard="music wire Ø1,6 (EN 10270-1 SH)",
-                           designation=f"pushrod {n}, Z-bend at the servo, M2 thread rolled at the clevis end",
+                           designation=f"pushrod {n}, Z-bend at the servo, M2 thread rolled at the ball link's end",
                            file=f"pushrod_{n}.wpc", cut_length_mm=round(json.load(open(os.path.join(
                                HERE, ".workpiece-built", f"pushrod_{n}.wpc.json")))["raw"]["extent"][1][2] + 8)))
     cables = [dict(label=c["label"], kind=c["kind"], cut_length_mm=c["length"], plugs=c["plugs"]) for c in calc["cables"]]

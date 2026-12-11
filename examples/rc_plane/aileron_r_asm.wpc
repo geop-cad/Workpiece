@@ -34,6 +34,50 @@
           "mode": "AtPose",
           "pose": {
             "rotation": [
+              -0.5,
+              -0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              244.0,
+              164.0,
+              -15.0
+            ]
+          },
+          "references": []
+        },
+        "id": "ball"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            "translation": [
+              248.75,
+              164.0,
+              -15.0
+            ]
+          },
+          "references": []
+        },
+        "id": "nut_at"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
               0.5,
               0.5,
               0.5,

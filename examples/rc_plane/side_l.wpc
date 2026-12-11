@@ -4,23 +4,23 @@
       "Sketch": {
         "args": {
           "constraints": {
-            "121": {
+            "113": {
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 1
                 }
               }
             },
-            "122": {
+            "114": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  84.32740427115677,
+                  -105.40925533894595,
                   -47.5
                 ],
                 "name": "to_saddle",
@@ -29,39 +29,39 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 1
                 }
               }
             },
-            "123": {
+            "115": {
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
-                  "b": 48
+                  "b": 44
                 }
               }
             },
-            "124": {
+            "116": {
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 56,
+                  "a": 52,
                   "axis": "V",
-                  "b": 57
+                  "b": 53
                 }
               }
             },
-            "125": {
+            "117": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  198.14271414979086,
+                  118.8856284898745,
                   -242.57295747452434
                 ],
                 "name": "kink_u",
@@ -70,20 +70,20 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
-                  "b": 48
+                  "b": 44
                 }
               }
             },
-            "126": {
+            "118": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   395.2847075210474,
-                  -326.9003617456811
+                  115.81851067789191
                 ],
                 "name": "length",
                 "tolerance": "General",
@@ -91,13 +91,13 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
-                  "b": 56
+                  "b": 52
                 }
               }
             },
-            "127": {
+            "119": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -112,19 +112,19 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 56,
+                  "a": 52,
                   "axis": "V",
-                  "b": 57
+                  "b": 53
                 }
               }
             },
-            "128": {
+            "120": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -126.49110640673516,
+                  105.40925533894595,
                   -47.5
                 ],
                 "name": "height",
@@ -133,43 +133,43 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
-                  "axis": "V",
-                  "b": 57
-                }
-              }
-            },
-            "129": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 51,
-                  "axis": "U",
-                  "b": 52
-                }
-              }
-            },
-            "130": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 52,
+                  "a": 43,
                   "axis": "V",
                   "b": 53
                 }
               }
             },
-            "131": {
+            "121": {
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 53,
+                  "a": 47,
                   "axis": "U",
-                  "b": 54
+                  "b": 48
                 }
               }
             },
-            "132": {
+            "122": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 48,
+                  "axis": "V",
+                  "b": 49
+                }
+              }
+            },
+            "123": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 49,
+                  "axis": "U",
+                  "b": 50
+                }
+              }
+            },
+            "124": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -184,13 +184,13 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 52,
+                  "a": 48,
                   "axis": "U",
-                  "b": 51
+                  "b": 47
                 }
               }
             },
-            "133": {
+            "125": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -205,9 +205,121 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 54,
+                  "a": 50,
                   "axis": "U",
-                  "b": 53
+                  "b": 49
+                }
+              }
+            },
+            "126": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -126.49110640673516,
+                  -17.30000000000001
+                ],
+                "name": "f2_top",
+                "tolerance": "General",
+                "value": 111.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 43,
+                  "axis": "V",
+                  "b": 49
+                }
+              }
+            },
+            "127": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 43,
+                  "axis": "V",
+                  "b": 51
+                }
+              }
+            },
+            "128": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -84.32740427115677,
+                  17.501187062841666
+                ],
+                "name": "nose_h",
+                "tolerance": "General",
+                "value": 80.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 43,
+                  "axis": "V",
+                  "b": 51
+                }
+              }
+            },
+            "129": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 19,
+                  "axis": "U",
+                  "b": 20
+                }
+              }
+            },
+            "130": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 21,
+                  "axis": "U",
+                  "b": 22
+                }
+              }
+            },
+            "131": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 20,
+                  "axis": "V",
+                  "b": 21
+                }
+              }
+            },
+            "132": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 22,
+                  "axis": "V",
+                  "b": 19
+                }
+              }
+            },
+            "133": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  91.48747022322998,
+                  -179.32740427115675
+                ],
+                "tolerance": "General",
+                "value": 182.97494044645995
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 43,
+                  "axis": "U",
+                  "b": 19
                 }
               }
             },
@@ -217,28 +329,37 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -147.57295747452434,
-                  -17.30000000000001
+                  -21.08185106778919,
+                  -49.08517109252679
                 ],
-                "name": "f2_top",
                 "tolerance": "General",
-                "value": 111.0
+                "value": 9.900000000000006
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
-                  "b": 53
+                  "b": 19
                 }
               }
             },
             "135": {
-              "dimension": null,
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  229.333139429432,
+                  -64.0181489322108
+                ],
+                "tolerance": "General",
+                "value": 3.3160863862357814
+              },
               "kind": {
-                "Along": {
-                  "a": 47,
-                  "axis": "V",
-                  "b": 55
+                "DistanceAlong": {
+                  "a": 19,
+                  "axis": "U",
+                  "b": 20
                 }
               }
             },
@@ -248,18 +369,17 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -105.40925533894595,
-                  -127.50118706284167
+                  165.20917576490655,
+                  -124.62847075210473
                 ],
-                "name": "nose_h",
                 "tolerance": "General",
-                "value": 80.0
+                "value": 10.2
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 20,
                   "axis": "V",
-                  "b": 55
+                  "b": 21
                 }
               }
             },
@@ -309,15 +429,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  54.89248213393798,
-                  -158.2455532033676
+                  27.44624106696899,
+                  -200.40925533894597
                 ],
                 "tolerance": "General",
                 "value": 182.97494044645995
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 23
                 }
@@ -329,15 +449,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -21.08185106778919,
-                  -49.08517109252679
+                  84.32740427115677,
+                  31.428470752104744
                 ],
                 "tolerance": "General",
-                "value": 9.900000000000006
+                "value": 86.9
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 23
                 }
@@ -350,7 +470,7 @@
                 "formula": null,
                 "label": [
                   229.333139429432,
-                  -64.0181489322108
+                  -29.18185106778919
                 ],
                 "tolerance": "General",
                 "value": 3.3160863862357814
@@ -370,7 +490,7 @@
                 "formula": null,
                 "label": [
                   165.20917576490655,
-                  -124.62847075210473
+                  -47.62847075210473
                 ],
                 "tolerance": "General",
                 "value": 10.2
@@ -429,15 +549,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  128.08245831252196,
-                  -179.32740427115675
+                  277.28992639198566,
+                  -158.2455532033676
                 ],
                 "tolerance": "General",
-                "value": 182.97494044645995
+                "value": 396.12846627426524
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 27
                 }
@@ -449,15 +569,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  105.40925533894595,
-                  -134.52847075210474
+                  -21.08185106778919,
+                  -131.0148289074732
                 ],
                 "tolerance": "General",
-                "value": 86.9
+                "value": 9.900000000000006
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 27
                 }
@@ -469,11 +589,11 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  229.333139429432,
-                  -29.18185106778919
+                  353.08635367752896,
+                  -64.0181489322108
                 ],
                 "tolerance": "General",
-                "value": 3.3160863862357814
+                "value": 3.3160863862358383
               },
               "kind": {
                 "DistanceAlong": {
@@ -489,8 +609,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  165.20917576490655,
-                  -47.62847075210473
+                  420.5264037282903,
+                  -124.62847075210473
                 ],
                 "tolerance": "General",
                 "value": 10.2
@@ -550,14 +670,14 @@
                 "formula": null,
                 "label": [
                   198.06423313713262,
-                  -200.40925533894597
+                  -221.49110640673516
                 ],
                 "tolerance": "General",
                 "value": 396.12846627426524
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 31
                 }
@@ -569,15 +689,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -21.08185106778919,
-                  -131.0148289074732
+                  42.16370213557838,
+                  21.428470752104744
                 ],
                 "tolerance": "General",
-                "value": 9.900000000000006
+                "value": 76.9
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 31
                 }
@@ -589,8 +709,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  353.08635367752896,
-                  -64.0181489322108
+                  442.48666525723735,
+                  24.06370213557838
                 ],
                 "tolerance": "General",
                 "value": 3.3160863862358383
@@ -609,8 +729,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  420.5264037282903,
-                  -124.62847075210473
+                  378.36270159271186,
+                  31.628470752104732
                 ],
                 "tolerance": "General",
                 "value": 10.2
@@ -669,15 +789,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  118.83853988227956,
-                  -221.49110640673516
+                  272.6179311379378,
+                  73.65480854231353
                 ],
                 "tolerance": "General",
-                "value": 396.12846627426524
+                "value": 545.2358622758755
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 35
                 }
@@ -689,15 +809,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  63.24555320336758,
-                  21.428470752104744
+                  -42.16370213557838,
+                  -5.5715292478952705
                 ],
                 "tolerance": "General",
-                "value": 76.9
+                "value": 49.9
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 35
                 }
@@ -709,8 +829,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  442.48666525723735,
-                  24.06370213557838
+                  591.5940612588477,
+                  -87.26370213557838
                 ],
                 "tolerance": "General",
                 "value": 3.3160863862358383
@@ -729,8 +849,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  378.36270159271186,
-                  31.628470752104732
+                  632.8793529332681,
+                  -84.62847075210473
                 ],
                 "tolerance": "General",
                 "value": 10.2
@@ -789,15 +909,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  290.13054476228797,
-                  73.65480854231353
+                  272.6179311379378,
+                  -284.7366596101027
                 ],
                 "tolerance": "General",
-                "value": 580.2610895245759
+                "value": 545.2358622758755
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 39
                 }
@@ -809,15 +929,15 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -42.16370213557838,
-                  -5.5715292478952705
+                  63.24555320336758,
+                  -134.52847075210474
                 ],
                 "tolerance": "General",
-                "value": 49.9
+                "value": 76.9
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 39
                 }
@@ -829,8 +949,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  626.619288507548,
-                  -87.26370213557838
+                  502.1937496791393,
+                  -39.1818510677892
                 ],
                 "tolerance": "General",
                 "value": 3.3160863862358383
@@ -849,8 +969,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  667.9045801819685,
-                  -84.62847075210473
+                  632.8793529332681,
+                  31.628470752104732
                 ],
                 "tolerance": "General",
                 "value": 10.2
@@ -867,133 +987,13 @@
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 43,
-                  "axis": "U",
-                  "b": 44
-                }
-              }
-            },
-            "178": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 45,
-                  "axis": "U",
-                  "b": 46
-                }
-              }
-            },
-            "179": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 44,
-                  "axis": "V",
-                  "b": 45
-                }
-              }
-            },
-            "180": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 46,
-                  "axis": "V",
-                  "b": 43
-                }
-              }
-            },
-            "181": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  290.13054476228797,
-                  -284.7366596101027
-                ],
-                "tolerance": "General",
-                "value": 580.2610895245759
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "U",
-                  "b": 43
-                }
-              }
-            },
-            "182": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -84.32740427115677,
-                  21.428470752104744
-                ],
-                "tolerance": "General",
-                "value": 76.9
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "V",
-                  "b": 43
-                }
-              }
-            },
-            "183": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  537.2189769278397,
-                  -39.1818510677892
-                ],
-                "tolerance": "General",
-                "value": 3.3160863862358383
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 43,
-                  "axis": "U",
-                  "b": 44
-                }
-              }
-            },
-            "184": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  646.8227291141793,
-                  31.628470752104732
-                ],
-                "tolerance": "General",
-                "value": 10.2
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 44,
-                  "axis": "V",
-                  "b": 45
-                }
-              }
-            },
-            "185": {
-              "dimension": null,
-              "kind": {
-                "Along": {
                   "a": 7,
                   "axis": "U",
                   "b": 8
                 }
               }
             },
-            "186": {
+            "178": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1003,7 +1003,7 @@
                 }
               }
             },
-            "187": {
+            "179": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1013,7 +1013,7 @@
                 }
               }
             },
-            "188": {
+            "180": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1023,23 +1023,143 @@
                 }
               }
             },
+            "181": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  192.33,
+                  -305.81851067789194
+                ],
+                "tolerance": "General",
+                "value": 641.1
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 43,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "182": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -63.24555320336758,
+                  -134.52847075210474
+                ],
+                "tolerance": "General",
+                "value": 60.6
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 43,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "183": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  702.6,
+                  -118.72740427115676
+                ],
+                "tolerance": "General",
+                "value": 123.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "184": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  785.1818510677892,
+                  -66.90118706284167
+                ],
+                "tolerance": "General",
+                "value": 13.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 9
+                }
+              }
+            },
+            "185": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 11,
+                  "axis": "U",
+                  "b": 12
+                }
+              }
+            },
+            "186": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 13,
+                  "axis": "U",
+                  "b": 14
+                }
+              }
+            },
+            "187": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 12,
+                  "axis": "V",
+                  "b": 13
+                }
+              }
+            },
+            "188": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 14,
+                  "axis": "V",
+                  "b": 11
+                }
+              }
+            },
             "189": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  198.23999999999998,
-                  -305.81851067789194
+                  210.5,
+                  -263.6548085423135
                 ],
                 "tolerance": "General",
-                "value": 660.8
+                "value": 421.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
-                  "b": 7
+                  "b": 11
                 }
               }
             },
@@ -1050,16 +1170,16 @@
                 "formula": null,
                 "label": [
                   21.08185106778919,
-                  17.328470752104728
+                  -30.498812937158334
                 ],
                 "tolerance": "General",
-                "value": 72.8
+                "value": 32.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
-                  "b": 7
+                  "b": 11
                 }
               }
             },
@@ -1069,17 +1189,17 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  753.3011870628416,
-                  -64.36370213557838
+                  475.5,
+                  -147.32740427115675
                 ],
                 "tolerance": "General",
-                "value": 60.0
+                "value": 109.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 7,
+                  "a": 11,
                   "axis": "U",
-                  "b": 8
+                  "b": 12
                 }
               }
             },
@@ -1089,141 +1209,21 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  741.8818510677892,
-                  15.787545218210138
+                  319.18148932210806,
+                  20.501187062841666
                 ],
                 "tolerance": "General",
-                "value": 9.0
+                "value": 51.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 8,
+                  "a": 12,
                   "axis": "V",
-                  "b": 9
+                  "b": 13
                 }
               }
             },
             "193": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 11,
-                  "axis": "U",
-                  "b": 12
-                }
-              }
-            },
-            "194": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 13,
-                  "axis": "U",
-                  "b": 14
-                }
-              }
-            },
-            "195": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 12,
-                  "axis": "V",
-                  "b": 13
-                }
-              }
-            },
-            "196": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 14,
-                  "axis": "V",
-                  "b": 11
-                }
-              }
-            },
-            "197": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  352.65,
-                  115.81851067789191
-                ],
-                "tolerance": "General",
-                "value": 705.3
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "U",
-                  "b": 11
-                }
-              }
-            },
-            "198": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  63.24555320336758,
-                  -127.50118706284167
-                ],
-                "tolerance": "General",
-                "value": 63.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "V",
-                  "b": 11
-                }
-              }
-            },
-            "199": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  797.8011870628416,
-                  -95.24555320336758
-                ],
-                "tolerance": "General",
-                "value": 60.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 11,
-                  "axis": "U",
-                  "b": 12
-                }
-              }
-            },
-            "200": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  786.3818510677892,
-                  -60.98754521821014
-                ],
-                "tolerance": "General",
-                "value": 9.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 12,
-                  "axis": "V",
-                  "b": 13
-                }
-              }
-            },
-            "201": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1233,7 +1233,7 @@
                 }
               }
             },
-            "202": {
+            "194": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1243,7 +1243,7 @@
                 }
               }
             },
-            "203": {
+            "195": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1253,7 +1253,7 @@
                 }
               }
             },
-            "204": {
+            "196": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -1263,27 +1263,27 @@
                 }
               }
             },
-            "205": {
+            "197": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  126.3,
-                  -263.6548085423135
+                  168.9,
+                  94.73665961010272
                 ],
                 "tolerance": "General",
-                "value": 421.0
+                "value": 563.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "U",
                   "b": 15
                 }
               }
             },
-            "206": {
+            "198": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -1293,27 +1293,27 @@
                   -127.50118706284167
                 ],
                 "tolerance": "General",
-                "value": 38.0
+                "value": 47.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 47,
+                  "a": 43,
                   "axis": "V",
                   "b": 15
                 }
               }
             },
-            "207": {
+            "199": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  493.0,
-                  -162.40925533894597
+                  530.4988129371584,
+                  -111.24555320336758
                 ],
                 "tolerance": "General",
-                "value": 144.0
+                "value": 62.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -1323,143 +1323,23 @@
                 }
               }
             },
-            "208": {
+            "200": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  501.7544467966324,
+                  582.8362978644216,
                   20.501187062841666
                 ],
                 "tolerance": "General",
-                "value": 45.0
+                "value": 36.0
               },
               "kind": {
                 "DistanceAlong": {
                   "a": 16,
                   "axis": "V",
                   "b": 17
-                }
-              }
-            },
-            "209": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 19,
-                  "axis": "U",
-                  "b": 20
-                }
-              }
-            },
-            "210": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 21,
-                  "axis": "U",
-                  "b": 22
-                }
-              }
-            },
-            "211": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 20,
-                  "axis": "V",
-                  "b": 21
-                }
-              }
-            },
-            "212": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 22,
-                  "axis": "V",
-                  "b": 19
-                }
-              }
-            },
-            "213": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  179.4,
-                  94.73665961010272
-                ],
-                "tolerance": "General",
-                "value": 598.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "U",
-                  "b": 19
-                }
-              }
-            },
-            "214": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -63.24555320336758,
-                  -127.50118706284167
-                ],
-                "tolerance": "General",
-                "value": 50.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 47,
-                  "axis": "V",
-                  "b": 19
-                }
-              }
-            },
-            "215": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  565.4988129371584,
-                  -108.24555320336758
-                ],
-                "tolerance": "General",
-                "value": 47.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 19,
-                  "axis": "U",
-                  "b": 20
-                }
-              }
-            },
-            "216": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  602.8362978644216,
-                  20.501187062841666
-                ],
-                "tolerance": "General",
-                "value": 33.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 20,
-                  "axis": "V",
-                  "b": 21
                 }
               }
             }
@@ -1473,8 +1353,8 @@
               "section": false,
               "shape": {
                 "Line": [
-                  43,
-                  44
+                  47,
+                  48
                 ]
               },
               "tolerance": 1e-7
@@ -1487,69 +1367,13 @@
               "section": false,
               "shape": {
                 "Line": [
-                  44,
-                  45
+                  48,
+                  49
                 ]
               },
               "tolerance": 1e-7
             },
             "102": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  45,
-                  46
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "103": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  46,
-                  43
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "104": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  47,
-                  48
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "105": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  48,
-                  56
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "106": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1563,7 +1387,7 @@
               },
               "tolerance": 1e-7
             },
-            "107": {
+            "103": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1577,7 +1401,7 @@
               },
               "tolerance": 1e-7
             },
-            "108": {
+            "104": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1586,12 +1410,12 @@
               "shape": {
                 "Line": [
                   51,
-                  52
+                  43
                 ]
               },
               "tolerance": 1e-7
             },
-            "109": {
+            "105": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1605,7 +1429,7 @@
               },
               "tolerance": 1e-7
             },
-            "110": {
+            "106": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1619,7 +1443,7 @@
               },
               "tolerance": 1e-7
             },
-            "111": {
+            "107": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1633,7 +1457,7 @@
               },
               "tolerance": 1e-7
             },
-            "112": {
+            "108": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1642,12 +1466,12 @@
               "shape": {
                 "Line": [
                   55,
-                  47
+                  56
                 ]
               },
               "tolerance": 1e-7
             },
-            "113": {
+            "109": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1661,7 +1485,7 @@
               },
               "tolerance": 1e-7
             },
-            "114": {
+            "110": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1675,7 +1499,7 @@
               },
               "tolerance": 1e-7
             },
-            "115": {
+            "111": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1689,7 +1513,7 @@
               },
               "tolerance": 1e-7
             },
-            "116": {
+            "112": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1698,63 +1522,7 @@
               "shape": {
                 "Line": [
                   59,
-                  60
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "117": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  60,
-                  61
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "118": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  61,
-                  62
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "119": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  62,
-                  63
-                ]
-              },
-              "tolerance": 1e-7
-            },
-            "120": {
-              "auto": false,
-              "axis": null,
-              "construction": false,
-              "projected": null,
-              "section": false,
-              "shape": {
-                "Line": [
-                  63,
-                  49
+                  45
                 ]
               },
               "tolerance": 1e-7
@@ -1798,7 +1566,7 @@
               },
               "tolerance": 1e-7
             },
-            "64": {
+            "60": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1812,7 +1580,7 @@
               },
               "tolerance": 1e-7
             },
-            "65": {
+            "61": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1826,7 +1594,7 @@
               },
               "tolerance": 1e-7
             },
-            "66": {
+            "62": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1840,7 +1608,7 @@
               },
               "tolerance": 1e-7
             },
-            "67": {
+            "63": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1854,7 +1622,7 @@
               },
               "tolerance": 1e-7
             },
-            "68": {
+            "64": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1868,7 +1636,7 @@
               },
               "tolerance": 1e-7
             },
-            "69": {
+            "65": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1882,7 +1650,7 @@
               },
               "tolerance": 1e-7
             },
-            "70": {
+            "66": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1896,7 +1664,7 @@
               },
               "tolerance": 1e-7
             },
-            "71": {
+            "67": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1910,7 +1678,7 @@
               },
               "tolerance": 1e-7
             },
-            "72": {
+            "68": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1924,7 +1692,7 @@
               },
               "tolerance": 1e-7
             },
-            "73": {
+            "69": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1938,7 +1706,7 @@
               },
               "tolerance": 1e-7
             },
-            "74": {
+            "70": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1952,7 +1720,7 @@
               },
               "tolerance": 1e-7
             },
-            "75": {
+            "71": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1966,7 +1734,7 @@
               },
               "tolerance": 1e-7
             },
-            "76": {
+            "72": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1980,7 +1748,7 @@
               },
               "tolerance": 1e-7
             },
-            "77": {
+            "73": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -1994,7 +1762,7 @@
               },
               "tolerance": 1e-7
             },
-            "78": {
+            "74": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2008,7 +1776,7 @@
               },
               "tolerance": 1e-7
             },
-            "79": {
+            "75": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2022,7 +1790,7 @@
               },
               "tolerance": 1e-7
             },
-            "80": {
+            "76": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2036,7 +1804,7 @@
               },
               "tolerance": 1e-7
             },
-            "81": {
+            "77": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2050,7 +1818,7 @@
               },
               "tolerance": 1e-7
             },
-            "82": {
+            "78": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2064,7 +1832,7 @@
               },
               "tolerance": 1e-7
             },
-            "83": {
+            "79": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2078,7 +1846,7 @@
               },
               "tolerance": 1e-7
             },
-            "84": {
+            "80": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2092,7 +1860,7 @@
               },
               "tolerance": 1e-7
             },
-            "85": {
+            "81": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2106,7 +1874,7 @@
               },
               "tolerance": 1e-7
             },
-            "86": {
+            "82": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2120,7 +1888,7 @@
               },
               "tolerance": 1e-7
             },
-            "87": {
+            "83": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2134,7 +1902,7 @@
               },
               "tolerance": 1e-7
             },
-            "88": {
+            "84": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2148,7 +1916,7 @@
               },
               "tolerance": 1e-7
             },
-            "89": {
+            "85": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2162,7 +1930,7 @@
               },
               "tolerance": 1e-7
             },
-            "90": {
+            "86": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2176,7 +1944,7 @@
               },
               "tolerance": 1e-7
             },
-            "91": {
+            "87": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2190,7 +1958,7 @@
               },
               "tolerance": 1e-7
             },
-            "92": {
+            "88": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2204,7 +1972,7 @@
               },
               "tolerance": 1e-7
             },
-            "93": {
+            "89": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2218,7 +1986,7 @@
               },
               "tolerance": 1e-7
             },
-            "94": {
+            "90": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2232,7 +2000,7 @@
               },
               "tolerance": 1e-7
             },
-            "95": {
+            "91": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2246,7 +2014,7 @@
               },
               "tolerance": 1e-7
             },
-            "96": {
+            "92": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2260,7 +2028,7 @@
               },
               "tolerance": 1e-7
             },
-            "97": {
+            "93": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2274,7 +2042,7 @@
               },
               "tolerance": 1e-7
             },
-            "98": {
+            "94": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2288,7 +2056,7 @@
               },
               "tolerance": 1e-7
             },
-            "99": {
+            "95": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -2301,9 +2069,65 @@
                 ]
               },
               "tolerance": 1e-7
+            },
+            "96": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  43,
+                  44
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "97": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  44,
+                  52
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "98": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  45,
+                  46
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "99": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  46,
+                  47
+                ]
+              },
+              "tolerance": 1e-7
             }
           },
-          "next": 216,
+          "next": 200,
           "plane": {
             "FrameAxis": {
               "axis": "X",
@@ -2321,63 +2145,63 @@
             },
             "10": {
               "at": [
-                660.8,
-                -13.2
+                641.1,
+                -21.4
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "11": {
               "at": [
-                705.3,
-                -32.0
+                421.0,
+                -63.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "12": {
               "at": [
-                765.3,
-                -32.0
+                530.0,
+                -63.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "13": {
               "at": [
-                765.3,
-                -23.0
+                530.0,
+                -12.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "14": {
               "at": [
-                705.3,
-                -23.0
+                421.0,
+                -12.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "15": {
               "at": [
-                421.0,
-                -57.0
+                563.0,
+                -48.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "16": {
               "at": [
-                565.0,
-                -57.0
+                625.0,
+                -48.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "17": {
               "at": [
-                565.0,
+                625.0,
                 -12.0
               ],
               "fixed": false,
@@ -2385,7 +2209,7 @@
             },
             "18": {
               "at": [
-                421.0,
+                563.0,
                 -12.0
               ],
               "fixed": false,
@@ -2393,32 +2217,32 @@
             },
             "19": {
               "at": [
-                598.0,
-                -45.0
+                182.97494044645995,
+                -85.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "20": {
               "at": [
-                645.0,
-                -45.0
+                186.29102683269574,
+                -85.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "21": {
               "at": [
-                645.0,
-                -12.0
+                186.29102683269574,
+                -74.89999999999999
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "22": {
               "at": [
-                598.0,
-                -12.0
+                182.97494044645995,
+                -74.89999999999999
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2426,7 +2250,7 @@
             "23": {
               "at": [
                 182.97494044645995,
-                -85.1
+                -8.1
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2434,7 +2258,7 @@
             "24": {
               "at": [
                 186.29102683269574,
-                -85.1
+                -8.1
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2442,7 +2266,7 @@
             "25": {
               "at": [
                 186.29102683269574,
-                -74.89999999999999
+                2.0999999999999996
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2450,31 +2274,31 @@
             "26": {
               "at": [
                 182.97494044645995,
-                -74.89999999999999
+                2.0999999999999996
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "27": {
               "at": [
-                182.97494044645995,
-                -8.1
+                396.12846627426524,
+                -85.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "28": {
               "at": [
-                186.29102683269574,
-                -8.1
+                399.4445526605011,
+                -85.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "29": {
               "at": [
-                186.29102683269574,
-                2.0999999999999996
+                399.4445526605011,
+                -74.89999999999999
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2489,8 +2313,8 @@
             },
             "30": {
               "at": [
-                182.97494044645995,
-                2.0999999999999996
+                396.12846627426524,
+                -74.89999999999999
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2498,7 +2322,7 @@
             "31": {
               "at": [
                 396.12846627426524,
-                -85.1
+                -18.1
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2506,7 +2330,7 @@
             "32": {
               "at": [
                 399.4445526605011,
-                -85.1
+                -18.1
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2514,7 +2338,7 @@
             "33": {
               "at": [
                 399.4445526605011,
-                -74.89999999999999
+                -7.900000000000002
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2522,108 +2346,76 @@
             "34": {
               "at": [
                 396.12846627426524,
-                -74.89999999999999
+                -7.900000000000002
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "35": {
               "at": [
-                396.12846627426524,
-                -18.1
+                545.2358622758755,
+                -45.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "36": {
               "at": [
-                399.4445526605011,
-                -18.1
+                548.5519486621114,
+                -45.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "37": {
               "at": [
-                399.4445526605011,
-                -7.900000000000002
+                548.5519486621114,
+                -34.900000000000006
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "38": {
               "at": [
-                396.12846627426524,
-                -7.900000000000002
+                545.2358622758755,
+                -34.900000000000006
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "39": {
               "at": [
-                580.2610895245759,
-                -45.1
+                545.2358622758755,
+                -18.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "40": {
               "at": [
-                583.5771759108118,
-                -45.1
+                548.5519486621114,
+                -18.1
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "41": {
               "at": [
-                583.5771759108118,
-                -34.900000000000006
+                548.5519486621114,
+                -7.900000000000002
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "42": {
               "at": [
-                580.2610895245759,
-                -34.900000000000006
+                545.2358622758755,
+                -7.900000000000002
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "43": {
-              "at": [
-                580.2610895245759,
-                -18.1
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "44": {
-              "at": [
-                583.5771759108118,
-                -18.1
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "45": {
-              "at": [
-                583.5771759108118,
-                -7.900000000000002
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "46": {
-              "at": [
-                580.2610895245759,
-                -7.900000000000002
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "47": {
               "at": [
                 0.0,
                 -95.0
@@ -2631,7 +2423,7 @@
               "fixed": false,
               "tolerance": 1e-7
             },
-            "48": {
+            "44": {
               "at": [
                 396.2854282995817,
                 -95.0
@@ -2639,12 +2431,44 @@
               "fixed": false,
               "tolerance": 1e-7
             },
-            "49": {
+            "45": {
               "at": [
                 191.38784889468434,
                 2.8869999999999996
               ],
               "fixed": true,
+              "tolerance": 1e-7
+            },
+            "46": {
+              "at": [
+                188.7609568510318,
+                3.8529999999999998
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "47": {
+              "at": [
+                186.13406480737927,
+                7.1499999999999995
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "48": {
+              "at": [
+                185.63370441811213,
+                7.1499999999999995
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "49": {
+              "at": [
+                185.63370441811213,
+                16.0
+              ],
+              "fixed": false,
               "tolerance": 1e-7
             },
             "5": {
@@ -2657,45 +2481,13 @@
             },
             "50": {
               "at": [
-                188.7609568510318,
-                3.8529999999999998
-              ],
-              "fixed": true,
-              "tolerance": 1e-7
-            },
-            "51": {
-              "at": [
-                186.13406480737927,
-                7.1499999999999995
-              ],
-              "fixed": true,
-              "tolerance": 1e-7
-            },
-            "52": {
-              "at": [
-                185.63370441811213,
-                7.1499999999999995
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "53": {
-              "at": [
-                185.63370441811213,
-                16.0
-              ],
-              "fixed": false,
-              "tolerance": 1e-7
-            },
-            "54": {
-              "at": [
                 183.13190247177639,
                 16.0
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
-            "55": {
+            "51": {
               "at": [
                 0.0,
                 -15.0
@@ -2703,7 +2495,7 @@
               "fixed": false,
               "tolerance": 1e-7
             },
-            "56": {
+            "52": {
               "at": [
                 790.5694150420948,
                 -35.0
@@ -2711,7 +2503,7 @@
               "fixed": false,
               "tolerance": 1e-7
             },
-            "57": {
+            "53": {
               "at": [
                 790.5694150420948,
                 0.0
@@ -2719,7 +2511,7 @@
               "fixed": false,
               "tolerance": 1e-7
             },
-            "58": {
+            "54": {
               "at": [
                 249.17947385504002,
                 -0.2
@@ -2727,7 +2519,7 @@
               "fixed": true,
               "tolerance": 1e-7
             },
-            "59": {
+            "55": {
               "at": [
                 228.16433750581976,
                 -0.137
@@ -2735,7 +2527,7 @@
               "fixed": true,
               "tolerance": 1e-7
             },
-            "60": {
+            "56": {
               "at": [
                 217.65676933120966,
                 0.11499999999999999
@@ -2743,7 +2535,7 @@
               "fixed": true,
               "tolerance": 1e-7
             },
-            "61": {
+            "57": {
               "at": [
                 207.14920115659953,
                 0.6819999999999999
@@ -2751,7 +2543,7 @@
               "fixed": true,
               "tolerance": 1e-7
             },
-            "62": {
+            "58": {
               "at": [
                 201.89541706929447,
                 1.1230000000000002
@@ -2759,7 +2551,7 @@
               "fixed": true,
               "tolerance": 1e-7
             },
-            "63": {
+            "59": {
               "at": [
                 196.6416329819894,
                 1.7530000000000001
@@ -2769,24 +2561,24 @@
             },
             "7": {
               "at": [
-                660.8,
-                -22.2
+                641.1,
+                -34.4
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "8": {
               "at": [
-                720.8,
-                -22.2
+                764.1,
+                -34.4
               ],
               "fixed": false,
               "tolerance": 1e-7
             },
             "9": {
               "at": [
-                720.8,
-                -13.2
+                764.1,
+                -21.4
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -3117,6 +2909,10 @@
           "format": "A2",
           "general_tolerance": "±0,2 (LASER CUT)",
           "left_off": [
+            "outline/d133",
+            "outline/d134",
+            "outline/d135",
+            "outline/d136",
             "outline/d141",
             "outline/d142",
             "outline/d143",
@@ -3149,22 +2945,14 @@
             "outline/d198",
             "outline/d199",
             "outline/d200",
-            "outline/d205",
-            "outline/d206",
-            "outline/d207",
-            "outline/d208",
-            "outline/d213",
-            "outline/d214",
-            "outline/d215",
-            "outline/d216",
             "side/distance"
           ],
           "name": "drawing",
           "notes": [
             {
               "at": [
-                -123.33883595435213,
-                37.75
+                -105.45095203805158,
+                44.75
               ],
               "decimals": 1,
               "note": "outline/f2_t",
@@ -3180,7 +2968,7 @@
             },
             {
               "at": [
-                -221.6423537605237,
+                -214.6423537605237,
                 -4.0
               ],
               "note": "outline/height",
@@ -3188,7 +2976,7 @@
             },
             {
               "at": [
-                -107.57748369243694,
+                -98.57099668562827,
                 -37.75
               ],
               "decimals": 1,
@@ -3207,7 +2995,7 @@
             {
               "at": [
                 -104.70041145415084,
-                44.75
+                37.75
               ],
               "decimals": 1,
               "note": "outline/nose_gap",
@@ -3231,7 +3019,7 @@
             },
             {
               "at": [
-                -214.6423537605237,
+                -221.6423537605237,
                 -4.0
               ],
               "note": "outline/to_saddle",
@@ -3320,6 +3108,10 @@
               ]
             },
             "left_off": [
+              "outline/d133",
+              "outline/d134",
+              "outline/d135",
+              "outline/d136",
               "outline/d141",
               "outline/d142",
               "outline/d143",
@@ -3352,14 +3144,6 @@
               "outline/d198",
               "outline/d199",
               "outline/d200",
-              "outline/d205",
-              "outline/d206",
-              "outline/d207",
-              "outline/d208",
-              "outline/d213",
-              "outline/d214",
-              "outline/d215",
-              "outline/d216",
               "side/distance"
             ],
             "notes": [
@@ -3744,20 +3528,20 @@
                 },
                 {
                   "at": [
-                    84.34818941504179,
+                    101.72632311977716,
                     23.45
                   ],
                   "height": 3.5,
-                  "text": "LEFT AND RIGHT SIDES ALIKE (TURN ONE OVER)",
+                  "text": "LEFT AND RIGHT SIDES ALIKE BUT FOR THE PUSHROD EXIT E1",
                   "view": null
                 },
                 {
                   "at": [
-                    53.12604456824513,
+                    52.175487465181064,
                     17.849999999999998
                   ],
                   "height": 3.5,
-                  "text": "QTY 2 PER AEROPLANE",
+                  "text": "QTY 1 PER AEROPLANE",
                   "view": null
                 },
                 {
@@ -3834,17 +3618,8 @@
                 },
                 {
                   "at": [
-                    32.33286908077994,
-                    166.75
-                  ],
-                  "height": 2.5,
-                  "text": "E2",
-                  "view": null
-                },
-                {
-                  "at": [
                     31.653899721448468,
-                    162.75
+                    166.75
                   ],
                   "height": 2.5,
                   "text": "L1",
@@ -3853,7 +3628,7 @@
                 {
                   "at": [
                     32.33286908077994,
-                    158.75
+                    162.75
                   ],
                   "height": 2.5,
                   "text": "L2",
@@ -3910,7 +3685,7 @@
                     178.75
                   ],
                   "height": 2.5,
-                  "text": "580,26",
+                  "text": "545,24",
                   "view": null
                 },
                 {
@@ -3919,31 +3694,22 @@
                     174.75
                   ],
                   "height": 2.5,
-                  "text": "580,26",
+                  "text": "545,24",
                   "view": null
                 },
                 {
                   "at": [
-                    50.319637883008355,
+                    48.961699164345404,
                     170.75
                   ],
                   "height": 2.5,
-                  "text": "660,80",
-                  "view": null
-                },
-                {
-                  "at": [
-                    50.319637883008355,
-                    166.75
-                  ],
-                  "height": 2.5,
-                  "text": "705,30",
+                  "text": "641,10",
                   "view": null
                 },
                 {
                   "at": [
                     49.64066852367688,
-                    162.75
+                    166.75
                   ],
                   "height": 2.5,
                   "text": "421,00",
@@ -3952,10 +3718,10 @@
                 {
                   "at": [
                     50.319637883008355,
-                    158.75
+                    162.75
                   ],
                   "height": 2.5,
-                  "text": "598,00",
+                  "text": "563,00",
                   "view": null
                 },
                 {
@@ -4027,7 +3793,7 @@
                     170.75
                   ],
                   "height": 2.5,
-                  "text": "72,8",
+                  "text": "60,6",
                   "view": null
                 },
                 {
@@ -4036,7 +3802,7 @@
                     166.75
                   ],
                   "height": 2.5,
-                  "text": "63,0",
+                  "text": "32,0",
                   "view": null
                 },
                 {
@@ -4045,16 +3811,7 @@
                     162.75
                   ],
                   "height": 2.5,
-                  "text": "38,0",
-                  "view": null
-                },
-                {
-                  "at": [
-                    69.98676880222841,
-                    158.75
-                  ],
-                  "height": 2.5,
-                  "text": "50,0",
+                  "text": "47,0",
                   "view": null
                 },
                 {
@@ -4122,38 +3879,29 @@
                 },
                 {
                   "at": [
-                    89.15320334261838,
+                    89.64066852367688,
                     170.75
                   ],
                   "height": 2.5,
-                  "text": "60,00",
-                  "view": null
-                },
-                {
-                  "at": [
-                    89.15320334261838,
-                    166.75
-                  ],
-                  "height": 2.5,
-                  "text": "60,00",
+                  "text": "123,00",
                   "view": null
                 },
                 {
                   "at": [
                     89.64066852367688,
-                    162.75
+                    166.75
                   ],
                   "height": 2.5,
-                  "text": "144,00",
+                  "text": "109,00",
                   "view": null
                 },
                 {
                   "at": [
                     89.15320334261838,
-                    158.75
+                    162.75
                   ],
                   "height": 2.5,
-                  "text": "47,00",
+                  "text": "62,00",
                   "view": null
                 },
                 {
@@ -4221,20 +3969,20 @@
                 },
                 {
                   "at": [
-                    106.82033426183844,
+                    107.30779944289694,
                     170.75
                   ],
                   "height": 2.5,
-                  "text": "9,0",
+                  "text": "13,0",
                   "view": null
                 },
                 {
                   "at": [
-                    106.82033426183844,
+                    107.30779944289694,
                     166.75
                   ],
                   "height": 2.5,
-                  "text": "9,0",
+                  "text": "51,0",
                   "view": null
                 },
                 {
@@ -4243,16 +3991,7 @@
                     162.75
                   ],
                   "height": 2.5,
-                  "text": "45,0",
-                  "view": null
-                },
-                {
-                  "at": [
-                    107.98676880222841,
-                    158.75
-                  ],
-                  "height": 2.5,
-                  "text": "33,0",
+                  "text": "36,0",
                   "view": null
                 },
                 {
@@ -4320,17 +4059,8 @@
                 },
                 {
                   "at": [
-                    141.11559888579387,
-                    170.75
-                  ],
-                  "height": 2.5,
-                  "text": "ELEVATOR PUSHROD",
-                  "view": null
-                },
-                {
-                  "at": [
                     139.23537604456826,
-                    166.75
+                    170.75
                   ],
                   "height": 2.5,
                   "text": "RUDDER PUSHROD",
@@ -4339,7 +4069,7 @@
                 {
                   "at": [
                     133.43802228412255,
-                    162.75
+                    166.75
                   ],
                   "height": 2.5,
                   "text": "LIGHTENING",
@@ -4348,7 +4078,7 @@
                 {
                   "at": [
                     133.43802228412255,
-                    158.75
+                    162.75
                   ],
                   "height": 2.5,
                   "text": "LIGHTENING",
@@ -4401,7 +4131,7 @@
                 },
                 {
                   "at": [
-                    93.31721259832324,
+                    75.80459897397304,
                     5.299999999999997
                   ],
                   "height": 2.5,
@@ -4410,7 +4140,7 @@
                 },
                 {
                   "at": [
-                    93.31721259832324,
+                    75.80459897397304,
                     18.799999999999997
                   ],
                   "height": 2.5,
@@ -4419,8 +4149,8 @@
                 },
                 {
                   "at": [
-                    147.7576462394763,
-                    16.15
+                    153.65764623947632,
+                    12.05
                   ],
                   "height": 2.5,
                   "text": "E1",
@@ -4428,16 +4158,7 @@
                 },
                 {
                   "at": [
-                    170.0076462394763,
-                    11.25
-                  ],
-                  "height": 2.5,
-                  "text": "E2",
-                  "view": "front"
-                },
-                {
-                  "at": [
-                    48.85764623947631,
+                    40.10764623947631,
                     16.75
                   ],
                   "height": 2.5,
@@ -4446,7 +4167,7 @@
                 },
                 {
                   "at": [
-                    113.10764623947631,
+                    99.35764623947631,
                     16.75
                   ],
                   "height": 2.5,
@@ -4517,20 +4238,20 @@
             },
             {
               "at": [
-                84.34818941504179,
+                101.72632311977716,
                 23.45
               ],
               "height": 3.5,
-              "text": "LEFT AND RIGHT SIDES ALIKE (TURN ONE OVER)",
+              "text": "LEFT AND RIGHT SIDES ALIKE BUT FOR THE PUSHROD EXIT E1",
               "view": null
             },
             {
               "at": [
-                53.12604456824513,
+                52.175487465181064,
                 17.849999999999998
               ],
               "height": 3.5,
-              "text": "QTY 2 PER AEROPLANE",
+              "text": "QTY 1 PER AEROPLANE",
               "view": null
             },
             {
@@ -4607,17 +4328,8 @@
             },
             {
               "at": [
-                32.33286908077994,
-                166.75
-              ],
-              "height": 2.5,
-              "text": "E2",
-              "view": null
-            },
-            {
-              "at": [
                 31.653899721448468,
-                162.75
+                166.75
               ],
               "height": 2.5,
               "text": "L1",
@@ -4626,7 +4338,7 @@
             {
               "at": [
                 32.33286908077994,
-                158.75
+                162.75
               ],
               "height": 2.5,
               "text": "L2",
@@ -4683,7 +4395,7 @@
                 178.75
               ],
               "height": 2.5,
-              "text": "580,26",
+              "text": "545,24",
               "view": null
             },
             {
@@ -4692,31 +4404,22 @@
                 174.75
               ],
               "height": 2.5,
-              "text": "580,26",
+              "text": "545,24",
               "view": null
             },
             {
               "at": [
-                50.319637883008355,
+                48.961699164345404,
                 170.75
               ],
               "height": 2.5,
-              "text": "660,80",
-              "view": null
-            },
-            {
-              "at": [
-                50.319637883008355,
-                166.75
-              ],
-              "height": 2.5,
-              "text": "705,30",
+              "text": "641,10",
               "view": null
             },
             {
               "at": [
                 49.64066852367688,
-                162.75
+                166.75
               ],
               "height": 2.5,
               "text": "421,00",
@@ -4725,10 +4428,10 @@
             {
               "at": [
                 50.319637883008355,
-                158.75
+                162.75
               ],
               "height": 2.5,
-              "text": "598,00",
+              "text": "563,00",
               "view": null
             },
             {
@@ -4800,7 +4503,7 @@
                 170.75
               ],
               "height": 2.5,
-              "text": "72,8",
+              "text": "60,6",
               "view": null
             },
             {
@@ -4809,7 +4512,7 @@
                 166.75
               ],
               "height": 2.5,
-              "text": "63,0",
+              "text": "32,0",
               "view": null
             },
             {
@@ -4818,16 +4521,7 @@
                 162.75
               ],
               "height": 2.5,
-              "text": "38,0",
-              "view": null
-            },
-            {
-              "at": [
-                69.98676880222841,
-                158.75
-              ],
-              "height": 2.5,
-              "text": "50,0",
+              "text": "47,0",
               "view": null
             },
             {
@@ -4895,38 +4589,29 @@
             },
             {
               "at": [
-                89.15320334261838,
+                89.64066852367688,
                 170.75
               ],
               "height": 2.5,
-              "text": "60,00",
-              "view": null
-            },
-            {
-              "at": [
-                89.15320334261838,
-                166.75
-              ],
-              "height": 2.5,
-              "text": "60,00",
+              "text": "123,00",
               "view": null
             },
             {
               "at": [
                 89.64066852367688,
-                162.75
+                166.75
               ],
               "height": 2.5,
-              "text": "144,00",
+              "text": "109,00",
               "view": null
             },
             {
               "at": [
                 89.15320334261838,
-                158.75
+                162.75
               ],
               "height": 2.5,
-              "text": "47,00",
+              "text": "62,00",
               "view": null
             },
             {
@@ -4994,20 +4679,20 @@
             },
             {
               "at": [
-                106.82033426183844,
+                107.30779944289694,
                 170.75
               ],
               "height": 2.5,
-              "text": "9,0",
+              "text": "13,0",
               "view": null
             },
             {
               "at": [
-                106.82033426183844,
+                107.30779944289694,
                 166.75
               ],
               "height": 2.5,
-              "text": "9,0",
+              "text": "51,0",
               "view": null
             },
             {
@@ -5016,16 +4701,7 @@
                 162.75
               ],
               "height": 2.5,
-              "text": "45,0",
-              "view": null
-            },
-            {
-              "at": [
-                107.98676880222841,
-                158.75
-              ],
-              "height": 2.5,
-              "text": "33,0",
+              "text": "36,0",
               "view": null
             },
             {
@@ -5093,17 +4769,8 @@
             },
             {
               "at": [
-                141.11559888579387,
-                170.75
-              ],
-              "height": 2.5,
-              "text": "ELEVATOR PUSHROD",
-              "view": null
-            },
-            {
-              "at": [
                 139.23537604456826,
-                166.75
+                170.75
               ],
               "height": 2.5,
               "text": "RUDDER PUSHROD",
@@ -5112,7 +4779,7 @@
             {
               "at": [
                 133.43802228412255,
-                162.75
+                166.75
               ],
               "height": 2.5,
               "text": "LIGHTENING",
@@ -5121,7 +4788,7 @@
             {
               "at": [
                 133.43802228412255,
-                158.75
+                162.75
               ],
               "height": 2.5,
               "text": "LIGHTENING",
@@ -5174,7 +4841,7 @@
             },
             {
               "at": [
-                93.31721259832324,
+                75.80459897397304,
                 5.299999999999997
               ],
               "height": 2.5,
@@ -5183,7 +4850,7 @@
             },
             {
               "at": [
-                93.31721259832324,
+                75.80459897397304,
                 18.799999999999997
               ],
               "height": 2.5,
@@ -5192,8 +4859,8 @@
             },
             {
               "at": [
-                147.7576462394763,
-                16.15
+                153.65764623947632,
+                12.05
               ],
               "height": 2.5,
               "text": "E1",
@@ -5201,16 +4868,7 @@
             },
             {
               "at": [
-                170.0076462394763,
-                11.25
-              ],
-              "height": 2.5,
-              "text": "E2",
-              "view": "front"
-            },
-            {
-              "at": [
-                48.85764623947631,
+                40.10764623947631,
                 16.75
               ],
               "height": 2.5,
@@ -5219,7 +4877,7 @@
             },
             {
               "at": [
-                113.10764623947631,
+                99.35764623947631,
                 16.75
               ],
               "height": 2.5,
@@ -5234,252 +4892,236 @@
   ],
   "material": "Lite-ply",
   "properties": {
-    "Title": "FUSELAGE SIDE"
+    "Title": "FUSELAGE SIDE, LEFT"
   },
   "cache": {
     "outline/args": [
-      2489076943.0,
-      2592125876.0
+      506806420.0,
+      1924608772.0
     ],
     "outline/p1": [
       0.0,
       0.0
     ],
     "outline/p10": [
-      660.8,
-      -13.2
+      641.1,
+      -21.4
     ],
     "outline/p11": [
-      705.3,
-      -32.0
+      421.0,
+      -63.0
     ],
     "outline/p12": [
-      765.3,
-      -32.0
+      530.0,
+      -63.0
     ],
     "outline/p13": [
-      765.3,
-      -23.0
+      530.0,
+      -12.0
     ],
     "outline/p14": [
-      705.3,
-      -23.0
+      421.0,
+      -12.0
     ],
     "outline/p15": [
-      421.0,
-      -57.0
+      563.0,
+      -48.0
     ],
     "outline/p16": [
-      565.0,
-      -57.0
+      625.0,
+      -48.0
     ],
     "outline/p17": [
-      565.0,
+      625.0,
       -12.0
     ],
     "outline/p18": [
-      421.0,
+      563.0,
       -12.0
     ],
     "outline/p19": [
-      598.0,
-      -45.0
+      182.97494044645995,
+      -85.1
     ],
     "outline/p20": [
-      645.0,
-      -45.0
+      186.29102683269574,
+      -85.1
     ],
     "outline/p21": [
-      645.0,
-      -12.0
+      186.29102683269574,
+      -74.89999999999999
     ],
     "outline/p22": [
-      598.0,
-      -12.0
+      182.97494044645995,
+      -74.89999999999999
     ],
     "outline/p23": [
       182.97494044645995,
-      -85.1
+      -8.1
     ],
     "outline/p24": [
       186.29102683269574,
-      -85.1
+      -8.1
     ],
     "outline/p25": [
       186.29102683269574,
-      -74.89999999999999
+      2.0999999999999996
     ],
     "outline/p26": [
       182.97494044645995,
-      -74.89999999999999
+      2.0999999999999996
     ],
     "outline/p27": [
-      182.97494044645995,
-      -8.1
+      396.12846627426524,
+      -85.1
     ],
     "outline/p28": [
-      186.29102683269574,
-      -8.1
+      399.4445526605011,
+      -85.1
     ],
     "outline/p29": [
-      186.29102683269574,
-      2.0999999999999996
+      399.4445526605011,
+      -74.89999999999999
     ],
     "outline/p3": [
       1.0,
       0.0
     ],
     "outline/p30": [
-      182.97494044645995,
-      2.0999999999999996
+      396.12846627426524,
+      -74.89999999999999
     ],
     "outline/p31": [
       396.12846627426524,
-      -85.1
+      -18.1
     ],
     "outline/p32": [
       399.4445526605011,
-      -85.1
+      -18.1
     ],
     "outline/p33": [
       399.4445526605011,
-      -74.89999999999999
+      -7.900000000000002
     ],
     "outline/p34": [
       396.12846627426524,
-      -74.89999999999999
+      -7.900000000000002
     ],
     "outline/p35": [
-      396.12846627426524,
-      -18.1
+      545.2358622758755,
+      -45.1
     ],
     "outline/p36": [
-      399.4445526605011,
-      -18.1
+      548.5519486621114,
+      -45.1
     ],
     "outline/p37": [
-      399.4445526605011,
-      -7.900000000000002
+      548.5519486621114,
+      -34.900000000000006
     ],
     "outline/p38": [
-      396.12846627426524,
-      -7.900000000000002
+      545.2358622758755,
+      -34.900000000000006
     ],
     "outline/p39": [
-      580.2610895245759,
-      -45.1
+      545.2358622758755,
+      -18.1
     ],
     "outline/p40": [
-      583.5771759108118,
-      -45.1
+      548.5519486621114,
+      -18.1
     ],
     "outline/p41": [
-      583.5771759108118,
-      -34.900000000000006
+      548.5519486621114,
+      -7.900000000000002
     ],
     "outline/p42": [
-      580.2610895245759,
-      -34.900000000000006
+      545.2358622758755,
+      -7.900000000000002
     ],
     "outline/p43": [
-      580.2610895245759,
-      -18.1
-    ],
-    "outline/p44": [
-      583.5771759108118,
-      -18.1
-    ],
-    "outline/p45": [
-      583.5771759108118,
-      -7.900000000000002
-    ],
-    "outline/p46": [
-      580.2610895245759,
-      -7.900000000000002
-    ],
-    "outline/p47": [
       0.0,
       -95.0
     ],
-    "outline/p48": [
+    "outline/p44": [
       396.2854282995817,
       -95.0
     ],
-    "outline/p49": [
+    "outline/p45": [
       191.38784889468434,
       2.8869999999999996
+    ],
+    "outline/p46": [
+      188.7609568510318,
+      3.8529999999999998
+    ],
+    "outline/p47": [
+      186.13406480737927,
+      7.1499999999999995
+    ],
+    "outline/p48": [
+      185.63370441811213,
+      7.1499999999999995
+    ],
+    "outline/p49": [
+      185.63370441811213,
+      16.0
     ],
     "outline/p5": [
       0.0,
       1.0
     ],
     "outline/p50": [
-      188.7609568510318,
-      3.8529999999999998
-    ],
-    "outline/p51": [
-      186.13406480737927,
-      7.1499999999999995
-    ],
-    "outline/p52": [
-      185.63370441811213,
-      7.1499999999999995
-    ],
-    "outline/p53": [
-      185.63370441811213,
-      16.0
-    ],
-    "outline/p54": [
       183.13190247177639,
       16.0
     ],
-    "outline/p55": [
+    "outline/p51": [
       0.0,
       -15.0
     ],
-    "outline/p56": [
+    "outline/p52": [
       790.5694150420948,
       -35.0
     ],
-    "outline/p57": [
+    "outline/p53": [
       790.5694150420948,
       0.0
     ],
-    "outline/p58": [
+    "outline/p54": [
       249.17947385504002,
       -0.2
     ],
-    "outline/p59": [
+    "outline/p55": [
       228.16433750581976,
       -0.137
     ],
-    "outline/p60": [
+    "outline/p56": [
       217.65676933120966,
       0.11499999999999999
     ],
-    "outline/p61": [
+    "outline/p57": [
       207.14920115659953,
       0.6819999999999999
     ],
-    "outline/p62": [
+    "outline/p58": [
       201.89541706929447,
       1.1230000000000002
     ],
-    "outline/p63": [
+    "outline/p59": [
       196.6416329819894,
       1.7530000000000001
     ],
     "outline/p7": [
-      660.8,
-      -22.2
+      641.1,
+      -34.4
     ],
     "outline/p8": [
-      720.8,
-      -22.2
+      764.1,
+      -34.4
     ],
     "outline/p9": [
-      720.8,
-      -13.2
+      764.1,
+      -21.4
     ]
   }
 }

@@ -1,6 +1,6 @@
 {
  "product": "rc_plane: 1180 span high-wing electric trainer, 4 channels",
- "all_up_mass_g": 1124.1,
+ "all_up_mass_g": 1126.1,
  "made": [
   {
    "file": "rib.wpc",
@@ -84,13 +84,22 @@
    "mass_g": 0.7
   },
   {
-   "file": "side.wpc",
-   "drawing": "side.wpc.views/drawing.pdf",
-   "qty": 2,
+   "file": "side_r.wpc",
+   "drawing": "side_r.wpc.views/drawing.pdf",
+   "qty": 1,
    "material": "Lite-ply",
    "process": "laser cut",
    "stock": "lite-ply 3 x 300 x 900 (or 152 x 1220)",
-   "mass_g": 73.0
+   "mass_g": 74.1
+  },
+  {
+   "file": "side_l.wpc",
+   "drawing": "side_l.wpc.views/drawing.pdf",
+   "qty": 1,
+   "material": "Lite-ply",
+   "process": "laser cut",
+   "stock": "lite-ply 3 x 300 x 900 (or 152 x 1220)",
+   "mass_g": 72.6
   },
   {
    "file": "f1.wpc",
@@ -126,7 +135,7 @@
    "material": "Lite-ply",
    "process": "laser cut",
    "stock": "lite-ply 3 x 300 x 900",
-   "mass_g": 1.7
+   "mass_g": 1.6
   },
   {
    "file": "f5.wpc",
@@ -171,7 +180,7 @@
    "material": "Lite-ply",
    "process": "laser cut",
    "stock": "lite-ply 3 x 300 x 900",
-   "mass_g": 19.6
+   "mass_g": 18.0
   },
   {
    "file": "stab.wpc",
@@ -189,7 +198,7 @@
    "material": "Balsa (light)",
    "process": "laser cut",
    "stock": "balsa 5 x 100 x 1000 light",
-   "mass_g": 9.9
+   "mass_g": 8.8
   },
   {
    "file": "fin.wpc",
@@ -198,7 +207,7 @@
    "material": "Balsa (light)",
    "process": "laser cut",
    "stock": "balsa 5 x 100 x 1000 light, edge-glued to width",
-   "mass_g": 9.1
+   "mass_g": 9.0
   },
   {
    "file": "rudder.wpc",
@@ -207,7 +216,7 @@
    "material": "Balsa (light)",
    "process": "laser cut",
    "stock": "balsa 5 x 100 x 1000 light",
-   "mass_g": 7.2
+   "mass_g": 7.1
   },
   {
    "file": "gear_wire.wpc",
@@ -248,11 +257,20 @@
   {
    "file": "horn.wpc",
    "drawing": "horn.wpc.views/drawing.pdf",
-   "qty": 4,
+   "qty": 3,
    "material": "PETG",
    "process": "3D printed (FDM, PETG)",
    "stock": "PETG filament 1,75",
    "mass_g": 0.4
+  },
+  {
+   "file": "horn_tall.wpc",
+   "drawing": "horn_tall.wpc.views/drawing.pdf",
+   "qty": 1,
+   "material": "PETG",
+   "process": "3D printed (FDM, PETG)",
+   "stock": "PETG filament 1,75",
+   "mass_g": 0.5
   },
   {
    "file": "gear_strap.wpc",
@@ -357,10 +375,17 @@
   },
   {
    "qty": 4,
-   "maker_or_standard": "Clevis M2, steel, with lock tube (Du-Bro 2-56 class)",
-   "designation": "steel clevis M2 with lock tube",
-   "file": "clevis.wpc",
-   "mass_g": 0.9
+   "maker_or_standard": "Ball link M2 with ball stud (Du-Bro 2-56 ball link class)",
+   "designation": "M2 ball link, ball Ø4,8 (the pushrods' horn ends)",
+   "file": "ball_link.wpc",
+   "mass_g": 1.2
+  },
+  {
+   "qty": 4,
+   "maker_or_standard": "Ball link M2 with ball stud (Du-Bro 2-56 ball link class)",
+   "designation": "M2 ball stud with nut, through the horn's Ø2,1 hole",
+   "file": "ball_stud.wpc",
+   "mass_g": 0.6
   },
   {
    "qty": 2,
@@ -420,23 +445,23 @@
   {
    "qty": 2,
    "maker_or_standard": "music wire Ø1,6 (EN 10270-1 SH)",
-   "designation": "pushrod aileron, Z-bend at the servo, M2 thread rolled at the clevis end",
+   "designation": "pushrod aileron, Z-bend at the servo, M2 thread rolled at the ball link's end",
    "file": "pushrod_aileron.wpc",
-   "cut_length_mm": 30
+   "cut_length_mm": 32
   },
   {
    "qty": 1,
    "maker_or_standard": "music wire Ø1,6 (EN 10270-1 SH)",
-   "designation": "pushrod elevator, Z-bend at the servo, M2 thread rolled at the clevis end",
+   "designation": "pushrod elevator, Z-bend at the servo, M2 thread rolled at the ball link's end",
    "file": "pushrod_elevator.wpc",
-   "cut_length_mm": 427
+   "cut_length_mm": 430
   },
   {
    "qty": 1,
    "maker_or_standard": "music wire Ø1,6 (EN 10270-1 SH)",
-   "designation": "pushrod rudder, Z-bend at the servo, M2 thread rolled at the clevis end",
+   "designation": "pushrod rudder, Z-bend at the servo, M2 thread rolled at the ball link's end",
    "file": "pushrod_rudder.wpc",
-   "cut_length_mm": 472
+   "cut_length_mm": 490
   }
  ],
  "cables": [
@@ -529,7 +554,7 @@
   ],
   [
    "film, tail",
-   10.4
+   10.2
   ],
   [
    "film, fuselage",

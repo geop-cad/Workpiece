@@ -833,6 +833,15 @@
           "notes": [
             {
               "at": [
+                -32.0,
+                8.5
+              ],
+              "decimals": 1,
+              "note": "outline/d35",
+              "view": "front"
+            },
+            {
+              "at": [
                 -31.0,
                 50.75
               ],
@@ -882,15 +891,6 @@
               ],
               "decimals": 1,
               "note": "outline/w_front",
-              "view": "front"
-            },
-            {
-              "at": [
-                -32.0,
-                8.5
-              ],
-              "decimals": 1,
-              "note": "outline/d35",
               "view": "front"
             }
           ],
@@ -971,13 +971,13 @@
               "deck/distance"
             ],
             "notes": [
+              "outline/d35",
               "outline/d37",
               "outline/d40",
               "outline/hole0_d",
               "outline/length",
               "outline/w_back",
-              "outline/w_front",
-              "outline/d35"
+              "outline/w_front"
             ],
             "sheet": {
               "block": [

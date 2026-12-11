@@ -17,7 +17,7 @@ sub-assemblies and the aeroplane.
 | `design.py` | every number, each from the one before it (aerofoil table, stations, taper, tail outlines, areas, volumes) |
 | `parts_wing.py`, `parts_fuse.py`, `parts_tail.py`, `parts_print.py`, `parts_gear.py` | the made parts and their drawings |
 | `bought.py` | bought parts as bodies of their datasheet size and mass, with ports |
-| `linkage.py` | servos, arms, horns, clevises, pushrods placed from the numbers; throws |
+| `linkage.py` | servos, arms, horns, ball links, pushrods placed from the numbers; throws |
 | `wiring.py` | the nine cables and their routes |
 | `assemblies.py` | wing, fuselage (in build order), control-surface sub-assemblies, the aeroplane |
 | `calc.py` | mass properties, CG, loading, tail volumes, T/W, gear angles, throws -> `calc.json` |
@@ -48,7 +48,7 @@ solid PETG (4 perimeters + 40 % infill). That brought it to 28 % with the batter
 
 ## How it is made
 
-Made parts (32 kinds, 60 pieces; each `.wpc` with its drawing `<part>.wpc.views/drawing.pdf`):
+Made parts (34 kinds, 60 pieces; each `.wpc` with its drawing `<part>.wpc.views/drawing.pdf`):
 
 | part | qty | material | process | stock | g each |
 |---|---|---|---|---|---|
@@ -60,7 +60,7 @@ Made parts (32 kinds, 60 pieces; each `.wpc` with its drawing `<part>.wpc.views/
 | spar | 2 | carbon | cut | tube 10 x 8 | 25.9 |
 | joiner | 1 | carbon | cut, sanded to fit | tube 8 x 6 | 6.8 |
 | bolt_plate, dowel | 1, 1 | birch ply 3, beech | laser cut, cut | | 4.3, 0.7 |
-| side | 2 | lite-ply 3 | laser cut | 3 x 300 x 900 | 73.0 |
+| side_r, side_l (alike but for their pushrod exit) | 1 each | lite-ply 3 | laser cut | 3 x 300 x 900 | ~72 |
 | f1 (firewall), f5 (tail post) | 1, 1 | birch ply 3 | laser cut | | 12.3, 1.3 |
 | f2, f3, f4 | 1 each | lite-ply 3 | laser cut | | 7.2, 2.6, 1.7 |
 | bottom_front / bottom_rear | 1, 1 | birch ply / lite-ply 3 | laser cut | | 55.6, 20.9 |
@@ -69,7 +69,7 @@ Made parts (32 kinds, 60 pieces; each `.wpc` with its drawing `<part>.wpc.views/
 | gear_wire | 1 | music wire Ø3 | bent cold | cut 345 | 18.8 |
 | motor_mount, servo_tray, bolt_block | 1 each | PETG | FDM printed | | 14.1, 9.6, 23.9 |
 | aileron_mount, gear_strap | 2 each | PETG | FDM printed | | 6.7, 0.8 |
-| horn | 4 | PETG | FDM printed | | 0.4 |
+| horn (3), horn_tall (rudder, 1) | | PETG | FDM printed | | 0.4, 0.5 |
 | dowel_block, tail_skid | 1 each | PETG | FDM printed | | 3.3, 2.1 |
 
 - **Laser-cut parts** have cutting drawings: the outline dimensioned (symmetric parts across, from their
@@ -84,7 +84,7 @@ Made parts (32 kinds, 60 pieces; each `.wpc` with its drawing `<part>.wpc.views/
 
 Bought parts (bodies of datasheet size, each weighing its datasheet mass, ports where leads come out):
 motor 2212 (56 g), propeller 10x4.7 (14 g), ESC 30 A (32 g), LiPo 3S 2200 (188 g), receiver 6 ch (15 g), four
-9 g servos with their arms, two 65 mm foam wheels, two collars, four M2 clevises; standard parts: wing bolts
+9 g servos with their arms, two 65 mm foam wheels, two collars, four M2 ball links with ball studs; standard parts: wing bolts
 M5x30 (nylon), M3 screws, washers, nyloc nuts; pushrods of Ø1.6 music wire cut to length (aileron 30,
 elevator 427, rudder 472 with the Z-bend). Full list in `bom.json`.
 
@@ -108,15 +108,38 @@ firewall with the motor unit (the motor screwed to its mount from inside the tub
 screws, washers and nuts; the right side; formers F2-F5 into its slots from the left; the left side onto the
 tabs; bottoms, top deck, bolt block, servo tray; ESC and receiver on the nose bay's walls, nose deck; servos,
 arms and pushrods (in through the exits from the tail); stab, fin through it, elevator and rudder on their
-hinges, clevises; gear wire, straps, nuts, wheels and collars, tail skid; the battery last (lowered behind F2,
+hinges, the pushrods' ball links on their studs; gear wire, straps, nuts, wheels and collars, tail skid; the battery last (lowered behind F2,
 slid forward through its opening over the gear nuts). The wing: ribs on the spars and joiner, leading edges,
 webs, trailing edges, ailerons on their hinges, the dowel and bolt holes drilled through the glued-up centre
-(`CutParts`), the dowel, aileron servo trays, servos, rods and clevises. The aeroplane: the wing lowered onto
+(`CutParts`), the dowel, aileron servo trays, servos, rods with their ball links. The aeroplane: the wing lowered onto
 the saddle 14 behind its place and slid forward onto its dowel, the two nylon bolts. The film:
 `assembly.mp4`.
 
-Moving parts: ailerons, elevator and rudder (with their horns, as sub-assemblies) hang on revolute mates on
-their hinge lines (frames on the web, stab and fin), so they turn in the app.
+## What moves (`motion.json`)
+
+Every Drive is at 0 (neutral) in the saved files; set its `at` to move it:
+
+| file | Drive | joint | range (deg) | + is | moves |
+|---|---|---|---|---|---|
+| wing.wpc | move_aileron_r / move_aileron_l | aileron_r / aileron_l | ±17.3 | trailing edge up | the aileron; its horn, ball link, pushrod and servo arm follow |
+| fuselage.wpc | move_elevator | elevator | ±21.4 | trailing edge down | the elevator; the same linkage follows |
+| fuselage.wpc | move_rudder | rudder | ±15.8 | trailing edge right | the rudder; the same linkage follows |
+| fuselage.wpc | prop | propeller | any | | the propeller on the motor's shaft |
+
+Each linkage is a real four-bar: the servo arm on a revolute joint on its servo's output shaft, the pushrod
+(with its ball link screwed on) between a ball joint over the arm's hole (the Z-bend) and a ball joint on the
+horn's M2 ball stud; the Drive sits on the surface's hinge and the arm turns with it (about ±41° of servo for
+the ailerons and the elevator, 24-34° for the rudder at its limits). The joint limits are the surfaces' throws.
+At neutral and at both ends of every throw (and the four elevator x rudder corners, the propeller at 0, 45,
+90 and 135°) `workpiece overlaps` reports nothing.
+
+What the motion needed: the elevator got a V-bevelled nose and a notch over the fuselage's end (joined by a
+4 mm bridge at the hinge), the rear top deck now ends under the stab's trailing edge, the rudder a V nose,
+its horn the tall one (hole 22 up) 18.5 behind its leading edge and higher (z -18), its rod on the arm's
+13 mm hole; the fin's cut-away clears 24° of up elevator; F4 moved to x 545 with a ±13 opening; each side
+carries only its own pushrod exit (the rudder's 123 long, as the rod's crossing travels along the slanted
+side), so the sides are now two parts; ball links and studs replaced the clevises (a clevis on a pin cannot
+follow an arm that swings across it).
 
 ## What was checked
 
@@ -135,5 +158,5 @@ their hinge lines (frames on the web, stab and fin), so they turn in the app.
 
 Not done / simplified: no dihedral (a flat wing, ailerons carry the roll); the wing has no sheeting or
 cap strips (open structure under film); no spinner or cowl; the servo leads' extensions are in the cable
-lengths, not modelled as plugs; Z-bends and the clevis pins are not drawn; downthrust/side-thrust are 0
+lengths, not modelled as plugs; the Z-bends are not drawn (the rod starts 3 above the arm, on its ball joint); downthrust/side-thrust are 0
 (shim the mount if it needs it); the CA hinges are listed, not modelled.

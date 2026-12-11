@@ -397,6 +397,29 @@
       }
     },
     {
+      "Chamfer": {
+        "args": {
+          "angle": 45.0,
+          "by_angle": false,
+          "distance": 2.3,
+          "edges": [
+            {
+              "Topology": "sheet/start/e18"
+            },
+            {
+              "Topology": "sheet/end/e18"
+            }
+          ],
+          "flip": false,
+          "mitered": false,
+          "second": 1.0,
+          "tangent": false,
+          "two": false
+        },
+        "id": "v_nose"
+      }
+    },
+    {
       "AddFrame": {
         "args": {
           "mode": "AtPose",
@@ -720,7 +743,8 @@
           "left_off": [
             "hinge/y",
             "hinge/z",
-            "sheet/distance"
+            "sheet/distance",
+            "v_nose/distance"
           ],
           "name": "drawing",
           "notes": [
@@ -833,7 +857,8 @@
             "left_off": [
               "hinge/y",
               "hinge/z",
-              "sheet/distance"
+              "sheet/distance",
+              "v_nose/distance"
             ],
             "notes": [
               "outline/d23",
@@ -1396,6 +1421,18 @@
     "outline/p9": [
       847.0,
       -23.0
+    ],
+    "v_nose@refs/sheet/end/e18": [
+      1.0,
+      2.5,
+      792.0,
+      76.5
+    ],
+    "v_nose@refs/sheet/start/e18": [
+      1.0,
+      -2.5,
+      792.0,
+      76.5
     ]
   }
 }

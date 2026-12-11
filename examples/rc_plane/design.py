@@ -75,7 +75,7 @@ Z_BOTTOM = -95.0                   # flat bottom under the wing and nose
 X_BOTTOM_KINK = X_LE + CHORD       # 360: bottom turns up toward the tail at the wing's trailing edge
 Z_TAIL_BOTTOM = -35.0              # tail post 35 deep
 Z_NOSE_TOP = -15.0                 # top of the firewall
-X_F = {"F1": 0.0, "F2": X_LE - 3.0, "F3": X_LE + CHORD, "F4": 580.0, "F5": FUSE_L - 3.0}   # formers' front faces
+X_F = {"F1": 0.0, "F2": X_LE - 3.0, "F3": X_LE + CHORD, "F4": 545.0, "F5": FUSE_L - 3.0}   # formers' front faces
 THRUST_Z = -52.0                   # thrust line: middle of the firewall
 SADDLE_GAP = 0.2                   # the side's saddle under the wing's lower surface (film)
 SLOT_CLEAR = 0.2                   # a slot is the tab plus 0.2 (lite-ply 3.0 +0.1 / kerf)
@@ -123,6 +123,7 @@ def bottom_z(x):
 # Decks: lite-ply laid on the sides' edges (outer width), the bottoms under them.
 Z_DECK = 0.0                       # rear top deck's underside: on the sides' top edges
 X_DECK = X_F["F3"] + 3.0 + 12.0    # it starts 12 behind F3: the wing slides 13 forward onto its dowel
+X_DECK_END = 745.0                 # and ends under the stab's trailing edge: the elevator goes down behind it
 F2_TOP = 16.0                      # F2 stands up ahead of the wing's leading edge: the wing dowel's hole
 DOWEL_D, DOWEL_Z = 6.0, 7.35       # beech dowel Ø6 at the aerofoil's nose height (3.5 % chord)
 
@@ -150,7 +151,7 @@ STAB_CHORD = 95.0                  # fixed part: 650 - 745
 ELEV_CHORD = 45.0                  # elevator 746 - 791, 32 % of the tail chord
 X_ELEV_HINGE = STAB_X_LE + STAB_CHORD + 0.5
 Z_STAB = Z_DECK + SKIN_T           # stab's underside
-ELEV_UP = 20.0                     # largest elevator travel the fin's cut-away clears
+ELEV_UP = 24.0                     # elevator travel the fin's cut-away clears: its throw (21.3) + 2.7
 FIN_X_LE = 665.0
 FIN_H = 180.0                      # above the stab
 FIN_TIP = 45.0                     # tip chord of the fixed fin
@@ -162,7 +163,13 @@ H = STAB_SPAN / 2
 STAB_PLAN = [(STAB_X_LE, -H + 20), (STAB_X_LE, H - 20), (STAB_X_LE + 20, H), (STAB_X_LE + STAB_CHORD, H),
              (STAB_X_LE + STAB_CHORD, -H), (STAB_X_LE + 20, -H)]
 X_ELEV = X_ELEV_HINGE + 0.5
-ELEV_PLAN = [(X_ELEV, -H), (X_ELEV, H), (X_ELEV + ELEV_CHORD, H - 15), (X_ELEV + ELEV_CHORD, -H + 15)]
+# The elevator is one piece with a notch over the fuselage's end (it goes down past the sides there), the
+# halves joined by a 4 wide bridge along the hinge line (and a Ø1,5 wire U-joiner let into it).
+ELEV_NOTCH = 17.0                  # half-width of the notch: the sides' outside at the hinge (14,4) + 2,6
+ELEV_BRIDGE = 4.0
+ELEV_PLAN = [(X_ELEV, -H), (X_ELEV, H), (X_ELEV + ELEV_CHORD, H - 15), (X_ELEV + ELEV_CHORD, ELEV_NOTCH),
+             (X_ELEV + ELEV_BRIDGE, ELEV_NOTCH), (X_ELEV + ELEV_BRIDGE, -ELEV_NOTCH), (X_ELEV + ELEV_CHORD, -ELEV_NOTCH),
+             (X_ELEV + ELEV_CHORD, -H + 15)]
 Z_FIN = Z_STAB + TAIL_T            # fin's foot: on the stab
 FIN_CUT_Z = round(Z_FIN + (FUSE_L - X_ELEV_HINGE) * math.tan(math.radians(ELEV_UP)) + 2.0, 1)
 FIN_SIDE = [(FIN_X_LE, Z_FIN), (STAB_X_LE + STAB_CHORD, Z_FIN), (FUSE_L, FIN_CUT_Z), (FUSE_L, Z_FIN + FIN_H),

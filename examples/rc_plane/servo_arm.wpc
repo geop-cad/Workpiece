@@ -208,11 +208,11 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  6.25,
-                  -2.8333333333333335
+                  7.75,
+                  -2.913333333333333
                 ],
                 "tolerance": "General",
-                "value": 12.5
+                "value": 15.5
               },
               "kind": {
                 "DistanceAlong": {
@@ -228,7 +228,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  0.3333333333333333,
+                  0.41333333333333333,
                   0.0
                 ],
                 "tolerance": "General",
@@ -258,7 +258,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -0.3333333333333333,
+                  -0.41333333333333333,
                   -1.25
                 ],
                 "tolerance": "General",
@@ -417,7 +417,7 @@
             },
             "8": {
               "at": [
-                12.5,
+                15.5,
                 -2.5
               ],
               "fixed": false,
@@ -425,7 +425,7 @@
             },
             "9": {
               "at": [
-                12.5,
+                15.5,
                 2.5
               ],
               "fixed": false,
@@ -614,16 +614,221 @@
         },
         "id": "hole"
       }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "9": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  13.72,
+                  0.7200000000000001
+                ],
+                "tolerance": "General",
+                "value": 0.9
+              },
+              "kind": {
+                "Size": 8
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 7,
+                  "radius": 0.9
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 9,
+          "plane": {
+            "Datum": "hole_plane"
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                13.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "hole_13_sketch"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "Cut",
+          "curves": [],
+          "direction": null,
+          "distance": 3.6,
+          "extent": "Distance",
+          "flip": false,
+          "sketch": {
+            "Profile": "hole_13_sketch"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "hole_13"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "references": []
+        },
+        "id": "pivot"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              10.0,
+              0.0,
+              3.8
+            ]
+          },
+          "references": []
+        },
+        "id": "rod_end"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              13.0,
+              0.0,
+              3.8
+            ]
+          },
+          "references": []
+        },
+        "id": "rod_end_13"
+      }
     }
   ],
   "material": "Servo arm (bought)",
   "properties": {
-    "Title": "Servo arm, single, 10 mm hole (with the SG90)"
+    "Title": "Servo arm, single, holes at 10 and 13 (with the SG90)"
   },
   "cache": {
     "bar_sketch/args": [
-      2184610375.0,
-      1757821248.0
+      654766850.0,
+      815158279.0
     ],
     "bar_sketch/p1": [
       0.0,
@@ -646,12 +851,35 @@
       -2.5
     ],
     "bar_sketch/p8": [
-      12.5,
+      15.5,
       -2.5
     ],
     "bar_sketch/p9": [
-      12.5,
+      15.5,
       2.5
+    ],
+    "hole_13_sketch/args": [
+      694935855.0,
+      33997993.0
+    ],
+    "hole_13_sketch/p1": [
+      0.0,
+      0.0
+    ],
+    "hole_13_sketch/p3": [
+      1.0,
+      0.0
+    ],
+    "hole_13_sketch/p5": [
+      0.0,
+      1.0
+    ],
+    "hole_13_sketch/p7": [
+      13.0,
+      0.0
+    ],
+    "hole_13_sketch/r8": [
+      0.9
     ],
     "hole_sketch/args": [
       128245042.0,

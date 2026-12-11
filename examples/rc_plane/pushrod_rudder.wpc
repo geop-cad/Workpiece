@@ -146,7 +146,7 @@
             },
             "10": {
               "at": [
-                463.6,
+                482.5,
                 0.0
               ],
               "fixed": true,
@@ -186,7 +186,7 @@
             },
             "9": {
               "at": [
-                463.6,
+                482.5,
                 0.8
               ],
               "fixed": true,
@@ -225,7 +225,7 @@
   ],
   "material": "Music wire",
   "properties": {
-    "Title": "PUSHROD RUDDER Ø1,6 x 464"
+    "Title": "PUSHROD RUDDER Ø1,6 x 482"
   },
   "cache": {
     "wire_profile/a15": [
@@ -233,15 +233,15 @@
       0.0
     ],
     "wire_profile/args": [
-      4201736403.0,
-      2974224590.0
+      1761685216.0,
+      3511830330.0
     ],
     "wire_profile/p1": [
       0.0,
       0.0
     ],
     "wire_profile/p10": [
-      463.6,
+      482.5,
       0.0
     ],
     "wire_profile/p3": [
@@ -261,7 +261,7 @@
       0.8
     ],
     "wire_profile/p9": [
-      463.6,
+      482.5,
       0.8
     ]
   }

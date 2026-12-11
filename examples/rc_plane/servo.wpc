@@ -1008,6 +1008,72 @@
         },
         "id": "lead"
       }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              13.999999999999996
+            ]
+          },
+          "references": []
+        },
+        "id": "shaft_l"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              13.999999999999996
+            ]
+          },
+          "references": []
+        },
+        "id": "shaft_r"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              14.0
+            ]
+          },
+          "references": []
+        },
+        "id": "shaft_b"
+      }
     }
   ],
   "material": "Servo SG90 (bought)",

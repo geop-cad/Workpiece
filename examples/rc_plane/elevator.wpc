@@ -4,7 +4,7 @@
       "Sketch": {
         "args": {
           "constraints": {
-            "15": {
+            "23": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -14,7 +14,7 @@
                 }
               }
             },
-            "16": {
+            "24": {
               "dimension": null,
               "kind": {
                 "Along": {
@@ -24,14 +24,54 @@
                 }
               }
             },
-            "17": {
+            "25": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 10,
+                  "axis": "V",
+                  "b": 11
+                }
+              }
+            },
+            "26": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 11,
+                  "axis": "U",
+                  "b": 12
+                }
+              }
+            },
+            "27": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 12,
+                  "axis": "V",
+                  "b": 13
+                }
+              }
+            },
+            "28": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 13,
+                  "axis": "U",
+                  "b": 14
+                }
+              }
+            },
+            "29": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   -76.0,
-                  -715.6
+                  -695.3333333333334
                 ],
                 "tolerance": "General",
                 "value": 380.0
@@ -44,14 +84,14 @@
                 }
               }
             },
-            "18": {
+            "30": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   -7.5,
-                  -725.7333333333333
+                  -705.4666666666667
                 ],
                 "tolerance": "General",
                 "value": 365.0
@@ -64,7 +104,7 @@
                 }
               }
             },
-            "19": {
+            "31": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -84,7 +124,77 @@
                 }
               }
             },
-            "20": {
+            "32": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -86.5,
+                  -715.6
+                ],
+                "tolerance": "General",
+                "value": 207.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 10
+                }
+              }
+            },
+            "33": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  17.0,
+                  -732.0666666666667
+                ],
+                "tolerance": "General",
+                "value": 4.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 11,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "34": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -103.5,
+                  -725.7333333333333
+                ],
+                "tolerance": "General",
+                "value": 173.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 12
+                }
+              }
+            },
+            "35": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 13
+                }
+              }
+            },
+            "36": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
@@ -100,13 +210,13 @@
                 "DistanceAlong": {
                   "a": 7,
                   "axis": "U",
-                  "b": 10
+                  "b": 14
                 }
               }
             }
           },
           "entities": {
-            "11": {
+            "15": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -120,7 +230,7 @@
               },
               "tolerance": 1e-7
             },
-            "12": {
+            "16": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -134,7 +244,7 @@
               },
               "tolerance": 1e-7
             },
-            "13": {
+            "17": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -148,7 +258,7 @@
               },
               "tolerance": 1e-7
             },
-            "14": {
+            "18": {
               "auto": false,
               "axis": null,
               "construction": false,
@@ -157,7 +267,21 @@
               "shape": {
                 "Line": [
                   10,
-                  7
+                  11
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "19": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  11,
+                  12
                 ]
               },
               "tolerance": 1e-7
@@ -170,6 +294,48 @@
               "section": false,
               "shape": {
                 "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "20": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  12,
+                  13
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "21": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  13,
+                  14
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "22": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  14,
+                  7
+                ]
               },
               "tolerance": 1e-7
             },
@@ -202,7 +368,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 20,
+          "next": 36,
           "plane": {
             "FrameAxis": {
               "axis": "X",
@@ -219,6 +385,38 @@
               "tolerance": 1e-7
             },
             "10": {
+              "at": [
+                17.0,
+                -791.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                17.0,
+                -750.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "12": {
+              "at": [
+                -17.0,
+                -750.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "13": {
+              "at": [
+                -17.0,
+                -791.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "14": {
               "at": [
                 -175.0,
                 -791.0
@@ -290,6 +488,29 @@
           "up_to": null
         },
         "id": "sheet"
+      }
+    },
+    {
+      "Chamfer": {
+        "args": {
+          "angle": 45.0,
+          "by_angle": false,
+          "distance": 2.3,
+          "edges": [
+            {
+              "Topology": "sheet/start/e15"
+            },
+            {
+              "Topology": "sheet/end/e15"
+            }
+          ],
+          "flip": false,
+          "mitered": false,
+          "second": 1.0,
+          "tangent": false,
+          "two": false
+        },
+        "id": "v_nose"
       }
     },
     {
@@ -617,32 +838,57 @@
             "hinge/angle",
             "hinge/x",
             "hinge/z",
-            "sheet/distance"
+            "sheet/distance",
+            "v_nose/distance"
           ],
           "name": "drawing",
           "notes": [
             {
               "at": [
                 0.0,
-                35.25
+                49.25
               ],
-              "note": "outline/d17",
+              "note": "outline/d29",
               "view": "front"
             },
             {
               "at": [
                 -3.75,
-                28.25
+                42.25
               ],
-              "note": "outline/d18",
+              "note": "outline/d30",
               "view": "front"
             },
             {
               "at": [
-                -105.0,
+                101.0,
                 0.0
               ],
-              "note": "outline/d19",
+              "note": "outline/d31",
+              "view": "front"
+            },
+            {
+              "at": [
+                -43.25,
+                35.25
+              ],
+              "note": "outline/d32",
+              "view": "front"
+            },
+            {
+              "at": [
+                -14.0,
+                8.0
+              ],
+              "note": "outline/d33",
+              "view": "front"
+            },
+            {
+              "at": [
+                -51.75,
+                28.25
+              ],
+              "note": "outline/d34",
               "view": "front"
             },
             {
@@ -650,7 +896,7 @@
                 -91.25,
                 21.25
               ],
-              "note": "outline/d20",
+              "note": "outline/d36",
               "view": "front"
             }
           ],
@@ -668,28 +914,55 @@
           ],
           "scripted": {
             "asked": {
-              "outline/d17": [
+              "outline/d29": [
                 "front",
                 null,
                 null,
                 null,
                 null
               ],
-              "outline/d18": [
+              "outline/d30": [
                 "front",
                 null,
                 null,
                 null,
                 null
               ],
-              "outline/d19": [
+              "outline/d31": [
+                "front",
+                [
+                  101.0,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "outline/d32": [
                 "front",
                 null,
                 null,
                 null,
                 null
               ],
-              "outline/d20": [
+              "outline/d33": [
+                "front",
+                [
+                  -14.0,
+                  8.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "outline/d34": [
+                "front",
+                null,
+                null,
+                null,
+                null
+              ],
+              "outline/d36": [
                 "front",
                 null,
                 null,
@@ -701,13 +974,17 @@
               "hinge/angle",
               "hinge/x",
               "hinge/z",
-              "sheet/distance"
+              "sheet/distance",
+              "v_nose/distance"
             ],
             "notes": [
-              "outline/d17",
-              "outline/d18",
-              "outline/d19",
-              "outline/d20"
+              "outline/d29",
+              "outline/d30",
+              "outline/d31",
+              "outline/d32",
+              "outline/d33",
+              "outline/d34",
+              "outline/d36"
             ],
             "sheet": {
               "block": [
@@ -1045,7 +1322,7 @@
                 {
                   "at": [
                     121.39554317548748,
-                    51.45
+                    68.25
                   ],
                   "height": 3.5,
                   "text": "BALSA 5 mm SHEET 5 x 100 x 1000, LIGHT GRADE (110-130 kg PER CUBIC METRE);",
@@ -1054,7 +1331,7 @@
                 {
                   "at": [
                     56.07520891364903,
-                    45.85
+                    62.65
                   ],
                   "height": 3.5,
                   "text": "  EDGE-GLUED TO WIDTH",
@@ -1063,7 +1340,7 @@
                 {
                   "at": [
                     88.29665738161562,
-                    40.25
+                    57.05
                   ],
                   "height": 3.5,
                   "text": "GRAIN SPANWISE (LEFT-RIGHT IN THE FRONT VIEW)",
@@ -1072,7 +1349,7 @@
                 {
                   "at": [
                     85.88370473537606,
-                    34.650000000000006
+                    51.45
                   ],
                   "height": 3.5,
                   "text": "LASER CUT, KERF COMPENSATED; EDGES AS CUT",
@@ -1080,17 +1357,26 @@
                 },
                 {
                   "at": [
-                    118.69011142061281,
-                    29.05
+                    113.83983286908078,
+                    45.849999999999994
                   ],
                   "height": 3.5,
-                  "text": "LEADING EDGE V-BEVELLED 2,5 EACH FACE; TRAILING EDGE SANDED TO 2",
+                  "text": "LEADING EDGE V-BEVELLED 2,3 EACH FACE (SECTION); TRAILING EDGE",
+                  "view": null
+                },
+                {
+                  "at": [
+                    42.69428969359332,
+                    40.25
+                  ],
+                  "height": 3.5,
+                  "text": "  SANDED TO 2",
                   "view": null
                 },
                 {
                   "at": [
                     103.16434540389973,
-                    23.45
+                    34.65
                   ],
                   "height": 3.5,
                   "text": "HORN SCREWED THROUGH AT ASSEMBLY (SEE THE FUSELAGE)",
@@ -1098,8 +1384,26 @@
                 },
                 {
                   "at": [
+                    119.64066852367688,
+                    29.049999999999997
+                  ],
+                  "height": 3.5,
+                  "text": "NOTCH OVER THE FUSELAGE'S END: THE HALVES JOINED BY THE 4 BRIDGE",
+                  "view": null
+                },
+                {
+                  "at": [
+                    58.853760445682454,
+                    23.449999999999996
+                  ],
+                  "height": 3.5,
+                  "text": "  AND A Ø1,5 WIRE U-JOINER",
+                  "view": null
+                },
+                {
+                  "at": [
                     52.175487465181064,
-                    17.85
+                    17.849999999999994
                   ],
                   "height": 3.5,
                   "text": "QTY 1 PER AEROPLANE",
@@ -1134,7 +1438,7 @@
             {
               "at": [
                 121.39554317548748,
-                51.45
+                68.25
               ],
               "height": 3.5,
               "text": "BALSA 5 mm SHEET 5 x 100 x 1000, LIGHT GRADE (110-130 kg PER CUBIC METRE);",
@@ -1143,7 +1447,7 @@
             {
               "at": [
                 56.07520891364903,
-                45.85
+                62.65
               ],
               "height": 3.5,
               "text": "  EDGE-GLUED TO WIDTH",
@@ -1152,7 +1456,7 @@
             {
               "at": [
                 88.29665738161562,
-                40.25
+                57.05
               ],
               "height": 3.5,
               "text": "GRAIN SPANWISE (LEFT-RIGHT IN THE FRONT VIEW)",
@@ -1161,7 +1465,7 @@
             {
               "at": [
                 85.88370473537606,
-                34.650000000000006
+                51.45
               ],
               "height": 3.5,
               "text": "LASER CUT, KERF COMPENSATED; EDGES AS CUT",
@@ -1169,17 +1473,26 @@
             },
             {
               "at": [
-                118.69011142061281,
-                29.05
+                113.83983286908078,
+                45.849999999999994
               ],
               "height": 3.5,
-              "text": "LEADING EDGE V-BEVELLED 2,5 EACH FACE; TRAILING EDGE SANDED TO 2",
+              "text": "LEADING EDGE V-BEVELLED 2,3 EACH FACE (SECTION); TRAILING EDGE",
+              "view": null
+            },
+            {
+              "at": [
+                42.69428969359332,
+                40.25
+              ],
+              "height": 3.5,
+              "text": "  SANDED TO 2",
               "view": null
             },
             {
               "at": [
                 103.16434540389973,
-                23.45
+                34.65
               ],
               "height": 3.5,
               "text": "HORN SCREWED THROUGH AT ASSEMBLY (SEE THE FUSELAGE)",
@@ -1187,8 +1500,26 @@
             },
             {
               "at": [
+                119.64066852367688,
+                29.049999999999997
+              ],
+              "height": 3.5,
+              "text": "NOTCH OVER THE FUSELAGE'S END: THE HALVES JOINED BY THE 4 BRIDGE",
+              "view": null
+            },
+            {
+              "at": [
+                58.853760445682454,
+                23.449999999999996
+              ],
+              "height": 3.5,
+              "text": "  AND A Ø1,5 WIRE U-JOINER",
+              "view": null
+            },
+            {
+              "at": [
                 52.175487465181064,
-                17.85
+                17.849999999999994
               ],
               "height": 3.5,
               "text": "QTY 1 PER AEROPLANE",
@@ -1206,14 +1537,30 @@
   },
   "cache": {
     "outline/args": [
-      3122038438.0,
-      2857816725.0
+      1654076303.0,
+      2987341940.0
     ],
     "outline/p1": [
       0.0,
       0.0
     ],
     "outline/p10": [
+      17.0,
+      -791.0
+    ],
+    "outline/p11": [
+      17.0,
+      -750.0
+    ],
+    "outline/p12": [
+      -17.0,
+      -750.0
+    ],
+    "outline/p13": [
+      -17.0,
+      -791.0
+    ],
+    "outline/p14": [
       -175.0,
       -791.0
     ],
@@ -1236,6 +1583,18 @@
     "outline/p9": [
       175.0,
       -791.0
+    ],
+    "v_nose@refs/sheet/end/e15": [
+      1.0,
+      5.0,
+      0.0,
+      -746.0
+    ],
+    "v_nose@refs/sheet/start/e15": [
+      1.0,
+      0.0,
+      0.0,
+      -746.0
     ]
   }
 }

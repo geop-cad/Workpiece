@@ -205,6 +205,10 @@
           "hold": {
             "mates": [
               {
+                "angle": [
+                  -17.3,
+                  17.3
+                ],
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
@@ -237,6 +241,10 @@
           "hold": {
             "mates": [
               {
+                "angle": [
+                  -17.3,
+                  17.3
+                ],
                 "kind": "Revolute",
                 "offset": [
                   0.0,
@@ -679,6 +687,13 @@
         "args": {
           "bodies": [],
           "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
             "fixed": true,
             "mates": []
           },
@@ -693,8 +708,33 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "ail_servo_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft_b"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pivot"
+                  }
+                }
+              }
+            ]
           },
           "part": "servo_arm.wpc",
           "variant": null
@@ -710,17 +750,53 @@
             "approach": [
               [
                 0.0,
-                -1.0,
-                0.0
+                0.0,
+                1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "ail_arm_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "a"
+                  }
+                }
+              },
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "aileron_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "b"
+                  }
+                }
+              }
+            ]
           },
-          "part": "clevis.wpc",
+          "part": "linkage_aileron_r.wpc",
           "variant": null
         },
-        "id": "ail_clevis_r"
+        "id": "ail_link_r"
       }
     },
     {
@@ -728,13 +804,43 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "approach": [
+              [
+                0.0,
+                40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "aileron_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                }
+              }
+            ]
           },
-          "part": "pushrod_aileron.wpc",
+          "part": "ball_stud.wpc",
           "variant": null
         },
-        "id": "ail_rod_r"
+        "id": "aileron_r_stud"
       }
     },
     {
@@ -742,6 +848,57 @@
         "args": {
           "bodies": [],
           "hold": {
+            "approach": [
+              [
+                0.0,
+                -40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "aileron_r"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_at"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "face"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "stud_nut.wpc",
+          "variant": null
+        },
+        "id": "aileron_r_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
             "fixed": true,
             "mates": []
           },
@@ -756,8 +913,33 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "ail_servo_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "shaft_b"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "pivot"
+                  }
+                }
+              }
+            ]
           },
           "part": "servo_arm.wpc",
           "variant": null
@@ -773,17 +955,53 @@
             "approach": [
               [
                 0.0,
-                -1.0,
-                0.0
+                0.0,
+                1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "ail_arm_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "rod_end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "a"
+                  }
+                }
+              },
+              {
+                "kind": "Ball",
+                "onto": {
+                  "instance": [
+                    "aileron_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "b"
+                  }
+                }
+              }
+            ]
           },
-          "part": "clevis.wpc",
+          "part": "linkage_aileron_l.wpc",
           "variant": null
         },
-        "id": "ail_clevis_l"
+        "id": "ail_link_l"
       }
     },
     {
@@ -791,13 +1009,107 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "approach": [
+              [
+                0.0,
+                40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "aileron_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "ball"
+                  }
+                }
+              }
+            ]
           },
-          "part": "pushrod_aileron.wpc",
+          "part": "ball_stud.wpc",
           "variant": null
         },
-        "id": "ail_rod_l"
+        "id": "aileron_l_stud"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -40.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "aileron_l"
+                  ],
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "nut_at"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "face"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "stud_nut.wpc",
+          "variant": null
+        },
+        "id": "aileron_l_nut"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 0.0,
+          "joint": "aileron_r",
+          "slide": false
+        },
+        "id": "move_aileron_r"
+      }
+    },
+    {
+      "Drive": {
+        "args": {
+          "at": 0.0,
+          "joint": "aileron_l",
+          "slide": false
+        },
+        "id": "move_aileron_l"
       }
     },
     {
@@ -819,6 +1131,9 @@
     "Title": "WING"
   },
   "cache": {
+    "ail_arm_l/made": [
+      1.0
+    ],
     "ail_arm_l/pose": [
       120.0,
       -331.99999999999994,
@@ -828,50 +1143,47 @@
       -4.329780281177466e-17,
       4.329780281177467e-17
     ],
+    "ail_arm_r/made": [
+      1.0
+    ],
     "ail_arm_r/pose": [
       120.0,
-      331.99999999999994,
-      -11.6,
-      0.7071067811865476,
-      0.7071067811865475,
-      4.329780281177466e-17,
-      4.329780281177467e-17
+      332.0,
+      -11.599999999999998,
+      -0.7071067811865475,
+      -0.7071067811865476,
+      4.329780281177467e-17,
+      4.329780281177466e-17
     ],
-    "ail_clevis_l/pose": [
-      164.0,
+    "ail_link_l/2/made": [
+      1.0
+    ],
+    "ail_link_l/made": [
+      1.0
+    ],
+    "ail_link_l/pose": [
+      119.99999999999996,
       -342.0,
-      -15.000000000000028,
-      0.7070994767794336,
-      -0.0032140221298450045,
-      0.003214022129845004,
-      0.7070994767794337
+      -15.400000000000006,
+      -0.454078346190282,
+      -0.5378959245036574,
+      -0.5427381592659317,
+      -0.45816604020822216
     ],
-    "ail_clevis_r/pose": [
-      164.0,
-      342.0,
-      -14.999999999999972,
-      0.7070994767794336,
-      -0.0032140221298450045,
-      0.003214022129845004,
-      0.7070994767794337
+    "ail_link_r/2/made": [
+      1.0
     ],
-    "ail_rod_l/pose": [
+    "ail_link_r/made": [
+      1.0
+    ],
+    "ail_link_r/pose": [
       120.0,
-      -342.0,
-      -15.399999999999977,
-      0.4977221781613002,
-      0.49772217816130015,
-      0.5022674918470943,
-      0.5022674918470944
-    ],
-    "ail_rod_r/pose": [
-      119.99999999999997,
       342.00000000000006,
-      -15.399999999999991,
-      0.4977221781613002,
-      0.49772217816130015,
-      0.5022674918470943,
-      0.5022674918470944
+      -15.400000000000013,
+      -0.454078346190282,
+      -0.5378959245036576,
+      -0.5427381592659317,
+      -0.458166040208222
     ],
     "ail_servo_l/pose": [
       120.0,
@@ -921,6 +1233,30 @@
       -0.7071067811865476,
       0.7071067811865476
     ],
+    "aileron_l_nut/made": [
+      1.0
+    ],
+    "aileron_l_nut/pose": [
+      164.0,
+      -342.74999999999994,
+      -15.0,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "aileron_l_stud/made": [
+      1.0
+    ],
+    "aileron_l_stud/pose": [
+      164.0,
+      -337.99999999999994,
+      -15.0,
+      -0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
     "aileron_r/made": [
       1.0
     ],
@@ -931,6 +1267,30 @@
       0.0,
       0.0,
       -0.7071067811865476,
+      0.7071067811865476
+    ],
+    "aileron_r_nut/made": [
+      1.0
+    ],
+    "aileron_r_nut/pose": [
+      164.00000000000006,
+      341.2499999999999,
+      -15.0,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "aileron_r_stud/made": [
+      1.0
+    ],
+    "aileron_r_stud/pose": [
+      164.00000000000006,
+      345.9999999999999,
+      -15.0,
+      -0.7071067811865476,
+      0.0,
+      0.0,
       0.7071067811865476
     ],
     "bolt_plate/pose": [

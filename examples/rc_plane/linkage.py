@@ -105,7 +105,7 @@ def fuselage_servo(name):
     servo = ((PP.servo_x(), y, z), ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
     out = -1.0 if name == "elevator" else 1.0
     arm = ((PP.servo_x(), y, z + TOP), ((0, out, 0), (-out, 0, 0), (0, 0, 1)))
-    hole = apply(arm, (B.SERVO["arm_r"], 0, 0.8))
+    hole = apply(arm, (ARM_R[name], 0, 0.8))
     return servo, arm, add(hole, (0, 0, ROD_LIFT))
 
 
@@ -123,22 +123,27 @@ def aileron_servo(side):
 # ------------------------------------------------------------------------------------------------ the horns
 # Each horn in its surface's own part frame (as that surface's file has it), and in the parent's frame at
 # neutral. Horn frame: x aft, z away from the surface, y = z x x; its hole at (-0.5, 0, HORN_H).
+HORN_HEIGHT = {"aileron": PP.HORN_H, "elevator": PP.HORN_H, "rudder": PP.HORN_H_TALL}   # each surface's horn
+ARM_R = {"aileron": 10.0, "elevator": 10.0, "rudder": 13.0}    # the servo arm's hole each rod is in
+RUDDER_HORN_Z = -18.0          # the rudder horn's height: its rod crosses the left side well above its bottom edge
 HORN_FRONT_GAP = 2.5          # its base's front edge behind the surface's leading edge (on the flat)
 
 
 def horn_elevator():
-    """Under the elevator, right of the fuselage (y = 18)."""
+    """Under the elevator, right of its notch (y = 23: the base 19 .. 27)."""
     x0 = D.X_ELEV + HORN_FRONT_GAP
-    in_part = ((0.0, 18.0, -x0), ((0, 0, -1), (0, -1, 0), (-1, 0, 0)))     # elevator part frame (= the stab's)
-    world = ((x0, 18.0, D.Z_STAB), ((1, 0, 0), (0, 1, 0), (0, 0, -1)))
+    y = D.ELEV_NOTCH + 6.0
+    in_part = ((0.0, y, -x0), ((0, 0, -1), (0, -1, 0), (-1, 0, 0)))     # elevator part frame (= the stab's)
+    world = ((x0, y, D.Z_STAB), ((1, 0, 0), (0, -1, 0), (0, 0, -1)))   # (= the stab's turn of in_part)
     return in_part, world
 
 
 def horn_rudder():
-    """On the rudder's left face, low (z = -25)."""
-    x0 = D.X_RUD + HORN_FRONT_GAP
-    in_part = ((D.TAIL_T / 2, x0, -25.0), ((0, 1, 0), (0, 0, 1), (1, 0, 0)))  # rudder part frame (= the fin's)
-    world = ((x0, -D.TAIL_T / 2, -25.0), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+    """On the rudder's left face, low (z = -18), 18,5 behind its leading edge: its hole clears the fuselage's left
+    side when the rudder is full over (and its ball link the side's end)."""
+    x0 = D.X_RUD + HORN_FRONT_GAP + 16.0
+    in_part = ((D.TAIL_T / 2, x0, RUDDER_HORN_Z), ((0, 1, 0), (0, 0, 1), (1, 0, 0)))  # rudder part frame (= the fin's)
+    world = ((x0, -D.TAIL_T / 2, RUDDER_HORN_Z), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
     return in_part, world
 
 
@@ -156,8 +161,8 @@ def horn_aileron(side):
     return in_part, world
 
 
-def horn_hole(world_pose):
-    return apply(world_pose, (-0.5, 0.0, PP.HORN_H))
+def horn_hole(world_pose, h=PP.HORN_H):
+    return apply(world_pose, (-0.5, 0.0, h))
 
 
 def horn_hole_axis(world_pose):
@@ -165,28 +170,39 @@ def horn_hole_axis(world_pose):
 
 
 # ------------------------------------------------------------------------------------- clevises and rods
-def linkage(start, horn_world):
-    """The clevis's pose on the horn's hole and the rod from `start` (the arm's end) to the clevis's
-    barrel end; and the rod's length."""
-    h = horn_hole(horn_world)
-    a = norm(horn_hole_axis(horn_world))
-    d = sub(h, start)
+def stud_in_horn(h=PP.HORN_H):
+    """The ball stud in its horn's frame: through the hole, the ball 4 off the web on its -y side."""
+    return ((-0.5, -B.BALL_LINK["offset"], h), ((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+
+
+STUD_IN_HORN = stud_in_horn()
+
+
+def ball_centre(horn_world, h=PP.HORN_H):
+    return apply(horn_world, stud_in_horn(h)[0])
+
+
+def linkage(start, horn_world, h=PP.HORN_H):
+    """The ball link's pose on the horn's ball (x from the arm toward the ball, square to the stud's axis; z the
+    stud's axis), the rod from `start` (over the arm's hole) to the link's shank end, and the rod's length."""
+    c = ball_centre(horn_world, h)
+    a = norm(vec(horn_world, (0, -1, 0)))
+    d = sub(c, start)
     dp = norm(sub(d, tuple(dot(d, a) * v for v in a)))
-    clevis = (h, (dp, cross(a, dp), a))
-    end = apply(clevis, (-B.CLEVIS["l"] - 0.5, 0, 0))        # 0,5 short of the barrel's end (it screws in)
+    link = (c, (dp, cross(a, dp), a))
+    end = apply(link, (-B.BALL_LINK["l"] - 0.5, 0, 0))     # 0,5 short of the shank's end (it screws in)
     rod = sub(end, start)
     L = math.sqrt(dot(rod, rod))
     z = norm(rod)
     xr = norm(cross((0, 0, 1), z)) if abs(z[2]) < 0.99 else (1, 0, 0)
     rod_pose = (start, (xr, cross(z, xr), z))
-    return clevis, rod_pose, L
+    return link, rod_pose, L
 
 
-def throw(arm_r, horn_world, hinge_point, hinge_axis, servo_deg=40.0):
+def throw(arm_r, horn_world, hinge_point, hinge_axis, servo_deg=40.0, h=PP.HORN_H):
     """Surface deflection (deg) for the servo's arm swung ±servo_deg: the horn's hole's arm about the hinge
     is its distance from the hinge line; the arm's end moves arm_r sin(servo_deg) along the rod."""
-    h = horn_hole(horn_world)
-    r = sub(h, hinge_point)
+    r = sub(horn_hole(horn_world, h), hinge_point)
     a = norm(hinge_axis)
     rp = sub(r, tuple(dot(r, a) * v for v in a))
     lever = math.sqrt(dot(rp, rp))
@@ -209,12 +225,35 @@ def report():
     out = {}
     for name, horn in (("elevator", horn_elevator()), ("rudder", horn_rudder())):
         servo, arm, start = fuselage_servo(name)
-        clevis, rod, L = linkage(start, horn[1])
-        out[name] = dict(start=start, hole=horn_hole(horn[1]), rod=L,
-                         exit=side_crossing(start, apply(clevis, (-B.CLEVIS["l"], 0, 0)), 1 if name == "elevator" else -1))
+        clevis, rod, L = linkage(start, horn[1], HORN_HEIGHT[name])
+        out[name] = dict(start=start, hole=horn_hole(horn[1], HORN_HEIGHT[name]), rod=L,
+                         exit=side_crossing(start, apply(clevis, (-B.BALL_LINK["l"], 0, 0)), 1 if name == "elevator" else -1))
     return out
 
 
 if __name__ == "__main__":
     for k, v in report().items():
         print(k, {a: (tuple(round(c, 1) for c in b) if isinstance(b, tuple) else round(b, 1)) for a, b in v.items()})
+
+
+# ------------------------------------------------------------------------------ the linkage as a sub-assembly
+def rod_asm(parts, name, start, horn_world, arm_pose=None, h=PP.HORN_H):
+    """The pushrod with its ball link screwed on (one rigid piece), in the rod's frame: frame `a` at the rod's
+    servo end (a ball joint on the arm's `rod_end`: the Z-bend in the arm's hole), frame `b` at the ball link's
+    ball (a ball joint on the horn's ball stud)."""
+    from workpiece import Part
+    import shop_ext
+    link, rod, L = linkage(start, horn_world, h)
+    o, R = rod
+    inv = lambda q: tuple(dot(R[i], sub(q, o)) for i in range(3))
+    invv = lambda v: tuple(dot(R[i], v) for i in range(3))
+    a = Part(file=f"linkage_{name}.wpc", title=f"PUSHROD {name.upper()} WITH BALL LINK")
+    a.add_part(parts[f"pushrod_{name.split('_')[0]}"], id="rod")
+    co, cR = link
+    a.add_part(parts["ball_link"], id="link", **place((inv(co), tuple(invv(c) for c in cR))))
+    # (Each frame turned as the one it joins is at neutral: the joints start where they stand, no turn to make.)
+    aR = arm_pose[1] if arm_pose else ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    shop_ext.frame(a, "a", (0.0, 0.0, 0.0), tuple(invv(c) for c in aR))
+    bR = tuple(vec(horn_world, c) for c in stud_in_horn(h)[1])
+    shop_ext.frame(a, "b", inv(co), tuple(invv(c) for c in bR))
+    return a, rod

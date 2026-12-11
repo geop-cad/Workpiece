@@ -146,7 +146,7 @@
             },
             "10": {
               "at": [
-                21.5,
+                23.8,
                 0.0
               ],
               "fixed": true,
@@ -186,7 +186,7 @@
             },
             "9": {
               "at": [
-                21.5,
+                23.8,
                 0.8
               ],
               "fixed": true,
@@ -225,7 +225,7 @@
   ],
   "material": "Music wire",
   "properties": {
-    "Title": "PUSHROD AILERON Ø1,6 x 22"
+    "Title": "PUSHROD AILERON Ø1,6 x 24"
   },
   "cache": {
     "wire_profile/a15": [
@@ -233,15 +233,15 @@
       0.0
     ],
     "wire_profile/args": [
-      3250921553.0,
-      1092289872.0
+      2829548805.0,
+      3129991948.0
     ],
     "wire_profile/p1": [
       0.0,
       0.0
     ],
     "wire_profile/p10": [
-      21.5,
+      23.8,
       0.0
     ],
     "wire_profile/p3": [
@@ -261,7 +261,7 @@
       0.8
     ],
     "wire_profile/p9": [
-      21.5,
+      23.8,
       0.8
     ]
   }

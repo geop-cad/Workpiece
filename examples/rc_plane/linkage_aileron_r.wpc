@@ -1,0 +1,90 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_aileron.wpc",
+          "variant": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "ball_link.wpc",
+          "variant": null
+        },
+        "id": "link"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.707746146766267,
+              -0.05980151888502256,
+              0.05926797800802236,
+              0.7014317335702646
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "references": []
+        },
+        "id": "a"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.6450541917217908,
+              -0.0034239770359988904,
+              0.7641236886147523,
+              -0.0028904361589990627
+            ],
+            "translation": [
+              -3.439624009674885,
+              0.0052465752067405586,
+              44.04916524913403
+            ]
+          },
+          "references": []
+        },
+        "id": "b"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "PUSHROD AILERON_R WITH BALL LINK"
+  },
+  "cache": {
+    "link/pose": [
+      -3.439624000000001,
+      0.005247,
+      44.04916500000001,
+      0.6450630913653107,
+      -0.000491968025328734,
+      0.7641289331639926,
+      0.0005827755569607491
+    ]
+  }
+}

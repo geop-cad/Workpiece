@@ -73,15 +73,15 @@ def main(report_json):
     prop_clear = (D.THRUST_Z - B.PROP["d"] / 2) - z_ground
     # Throws: each surface's deflection for ±40 deg at the servo (the arm's 10 mm hole).
     throws = {}
-    a = B.SERVO["arm_r"]
     for name, horn, hinge_pt, hinge_ax, chord in (
             ("aileron", K.horn_aileron("r")[1], (D.X_HINGE + D.HINGE_GAP / 2, 0.0, D.WEB_H / 2), (0, 1, 0), D.CHORD - D.X_HINGE),
             ("elevator", K.horn_elevator()[1], (D.X_ELEV_HINGE, 0.0, D.Z_STAB + D.TAIL_T / 2), (0, 1, 0), D.ELEV_CHORD),
             ("rudder", K.horn_rudder()[1], (D.X_RUDDER_HINGE, 0.0, 0.0), (0, 0, 1), D.RUDDER_CHORD)):
-        deg, lever = K.throw(a, horn, hinge_pt, hinge_ax)
-        throws[name] = dict(deg=round(deg, 1), lever=round(lever, 1),
+        a, hh = K.ARM_R[name], K.HORN_HEIGHT[name]
+        deg, lever = K.throw(a, horn, hinge_pt, hinge_ax, h=hh)
+        throws[name] = dict(deg=round(deg, 1), lever=round(lever, 1), arm=a, horn=hh,
                             te_mm=round(chord * math.sin(math.radians(deg)), 1),
-                            low_rate_deg=round(K.throw(a, horn, hinge_pt, hinge_ax, 25.0)[0], 1))
+                            low_rate_deg=round(K.throw(a, horn, hinge_pt, hinge_ax, 25.0, h=hh)[0], 1))
     cables = [dict(name=c["name"], label=c["label"], kind=c["kind"], length=round(c["length"]), plugs=c["plugs"])
               for c in raw.get("cables", [])]
     out = dict(mass_model_g=round(m_model, 1), mass_extras_g=round(m_extra, 1), auw_g=round(M, 1),

@@ -1,0 +1,90 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pushrod_rudder.wpc",
+          "variant": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "ball_link.wpc",
+          "variant": null
+        },
+        "id": "link"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              -0.6839912994220337,
+              0.03105744002000153,
+              0.03305927563600163,
+              0.7280785823170358
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "references": []
+        },
+        "id": "a"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.5382057407769705,
+              -0.491452864809973,
+              0.4616939596489747,
+              0.5056158125379723
+            ],
+            "translation": [
+              -1.4210854715202004e-14,
+              -1.2788448471198421,
+              502.9658284176541
+            ]
+          },
+          "references": []
+        },
+        "id": "b"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "PUSHROD RUDDER WITH BALL LINK"
+  },
+  "cache": {
+    "link/pose": [
+      0.0,
+      -1.2788449999999614,
+      502.9658280000002,
+      0.5153597470385968,
+      -0.5153597470385967,
+      0.484153210391415,
+      0.48415321039141507
+    ]
+  }
+}

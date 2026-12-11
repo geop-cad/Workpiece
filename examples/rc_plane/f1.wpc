@@ -946,6 +946,14 @@
             },
             {
               "at": [
+                -48.0,
+                0.0
+              ],
+              "note": "outline/d39",
+              "view": "front"
+            },
+            {
+              "at": [
                 -55.80000000000001,
                 -18.5
               ],
@@ -992,14 +1000,6 @@
               ],
               "decimals": 1,
               "note": "outline/pw0",
-              "view": "front"
-            },
-            {
-              "at": [
-                -48.0,
-                0.0
-              ],
-              "note": "outline/d39",
               "view": "front"
             }
           ],
@@ -1099,13 +1099,13 @@
               "outline/d32",
               "outline/d33",
               "outline/d35",
+              "outline/d39",
               "outline/d44",
               "outline/d45",
               "outline/hole0_d",
               "outline/hole4_d",
               "outline/ph3",
-              "outline/pw0",
-              "outline/d39"
+              "outline/pw0"
             ],
             "sheet": {
               "block": [
