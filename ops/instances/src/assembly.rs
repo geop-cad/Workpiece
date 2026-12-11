@@ -415,6 +415,7 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
         }
         held.extend(moved.clone());
     }
+    led(world);
     let solved = solve(world, None);
     for (name, pose) in solved.poses {
         if let Some(instance) = world.instances.get_mut(&name) {
@@ -423,6 +424,71 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
     }
     keep(cache, world, &BTreeMap::new());
     cut_cables(world, cache);
+}
+
+/// Brings the instances of `world` near where its driven joints (those
+/// held at one angle) put them, a few degrees at a time from where they
+/// stand: a crank driven half a turn on takes its rod and its slide
+/// along the way they go, where solving for the end at once may close
+/// the loop the other way round (the rod folded back, a slide turned
+/// end for end).
+fn led(world: &mut World) {
+    use glam::DVec3 as Vec3;
+    const STEP: f64 = 0.14;
+    let angle_of = |world: &World, joint: &Joint| -> Option<f64> {
+        let at = |c: &workpiece_core::world::Connector| match &c.instance {
+            Some(name) => world.instances.get(name).map(|i| i.pose * c.frame),
+            None => Some(c.frame),
+        };
+        let (a, b) = (at(&joint.a)?, at(&joint.b)?);
+        let (ax, ay) = (a.rotation() * Vec3::X, a.rotation() * Vec3::Y);
+        let bx = b.rotation() * Vec3::X;
+        Some(libm::atan2(bx.dot(ay), bx.dot(ax)))
+    };
+    // Each driven joint: where it stands, and how far it has to go (the
+    // short way round).
+    let going: Vec<(usize, f64, f64)> = world
+        .joints
+        .iter()
+        .enumerate()
+        .filter_map(|(k, joint)| {
+            let (lo, hi) = joint.limits.angle.filter(|_| joint.kind.turns())?;
+            if (hi - lo).abs() > 1e-12 {
+                return None;
+            }
+            let now = angle_of(world, joint)?;
+            let tau = std::f64::consts::TAU;
+            let by = (lo - now + tau / 2.0).rem_euclid(tau) - tau / 2.0;
+            (by.abs() > STEP).then_some((k, now, by))
+        })
+        .collect();
+    let steps = going
+        .iter()
+        .map(|g| (g.2.abs() / STEP).ceil() as usize)
+        .max()
+        .unwrap_or(0);
+    if steps < 2 {
+        return;
+    }
+    let ends: Vec<Option<(f64, f64)>> = going
+        .iter()
+        .map(|g| world.joints[g.0].limits.angle)
+        .collect();
+    for step in 1..steps {
+        for (k, now, by) in &going {
+            let at = now + by * step as f64 / steps as f64;
+            world.joints[*k].limits.angle = Some((at, at));
+        }
+        let solved = solve(world, None);
+        for (name, pose) in solved.poses {
+            if let Some(instance) = world.instances.get_mut(&name) {
+                instance.pose = pose;
+            }
+        }
+    }
+    for ((k, _, _), end) in going.iter().zip(ends) {
+        world.joints[*k].limits.angle = end;
+    }
 }
 
 /// Each cable of `world` cut to length: as long as the part's `cache`

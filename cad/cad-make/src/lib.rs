@@ -2083,7 +2083,42 @@ fn said(
             };
             let samples = arg(args, "--samples").map_or(Ok(256), |n| n.parse())?;
             let seconds: f64 = arg(args, "--seconds").map_or(Ok(5.0), |n| n.parse())?;
-            let passes = traced(world, &workspace.library, &file, size, samples, seconds)?;
+            // (`--from x,y,z`: the way towards the eye, z up;
+            // `--framed x,y,z,x,y,z`: the box it is framed on, not the
+            // model's own — for the frames of a film of what moves.)
+            let numbers = |name: &str, count: usize| -> anyhow::Result<Option<Vec<f32>>> {
+                let Some(text) = arg(args, name) else {
+                    return Ok(None);
+                };
+                let all: Vec<f32> = text
+                    .split(',')
+                    .map(|n| n.trim().parse())
+                    .collect::<Result<_, _>>()
+                    .with_context(|| format!("{name} is {count} numbers with commas between"))?;
+                ensure!(
+                    all.len() == count,
+                    "{name} is {count} numbers with commas between"
+                );
+                Ok(Some(all))
+            };
+            let from =
+                numbers("--from", 3)?.map(|n| (glam::Vec3::new(n[0], n[1], n[2]), glam::Vec3::Z));
+            let framed = numbers("--framed", 6)?.map(|n| {
+                (
+                    glam::Vec3::new(n[0], n[1], n[2]),
+                    glam::Vec3::new(n[3], n[4], n[5]),
+                )
+            });
+            let passes = traced(
+                world,
+                &workspace.library,
+                &file,
+                size,
+                samples,
+                seconds,
+                from,
+                framed,
+            )?;
             say!(
                 say,
                 "picture {file}: {}×{}, {passes} samples a pixel",
@@ -2348,9 +2383,13 @@ fn traced(
     size: [usize; 2],
     samples: usize,
     seconds: f64,
+    from: Option<(glam::Vec3, glam::Vec3)>,
+    framed: Option<(glam::Vec3, glam::Vec3)>,
 ) -> anyhow::Result<usize> {
     let taking = workpiece_ui::preview::Taking {
         ground: true,
+        from,
+        framed,
         ..workpiece_ui::preview::Taking::new(size, samples)
     };
     let started = web_time::Instant::now();

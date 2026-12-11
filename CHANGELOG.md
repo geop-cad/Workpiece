@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- `--picture` with `--from x,y,z` (the way towards the eye) and `--framed x,y,z,x,y,z` (the box it is framed on, not the model's own): the frames of a film of a model that moves all look at the same place.
 - Three whole products in the examples, each designed through the Python layer with every made part's drawing, its assembly, instructions and bill of materials: a model steam engine (`examples/steam_engine`), a radio-controlled trainer aeroplane (`examples/rc_plane`) and an espresso machine (`examples/espresso_machine`).
 - A cable's warning that it bends too tight says where; the build report has each cable's laid centre line and tightest bend.
 - `workpiece overlaps asm.wpc`: the placed parts of an assembly that stand in one another where they are placed (deeper than `--margin`; touching faces, press fits and a thread in its tapped bore are none). Python: `Part.overlaps(path)`, and `Part.verify` lists them.
@@ -113,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
 
 ### Fixed
+- A joint driven far from where its parts stand (a crank half a turn on) closed its loop the other way round — the rod folded back, a slide turned end for end: the parts are now led there a few degrees at a time from where they stand.
 - A tapped hole's callout found no view to stand in (its leader ends on the thread's circle, which a view draws in part only): it ends on the tap drill's bore there.
 - An internal thread on a big bore took the part's outline out of the view along its axis (all of it within a third of the thread's diameter counted as the chamfer at its mouth).
 - A hole through a wall (`next`, or deburred where it comes out) of a part with many faces took seconds: the solid was made ready to be asked again for every point along the bore. Once now: a part with 30 holes builds in 2 s, not 11.

@@ -46,6 +46,10 @@ pub struct Taking {
     pub from: Option<(glam::Vec3, glam::Vec3)>,
     /// Whether the model stands on a floor that catches its shadow.
     pub ground: bool,
+    /// The box the picture is framed on, where it is not the model's
+    /// own: the frames of a film of a model that moves all look at the
+    /// same place from the same distance.
+    pub framed: Option<(glam::Vec3, glam::Vec3)>,
 }
 
 impl Taking {
@@ -57,6 +61,7 @@ impl Taking {
             samples,
             from: None,
             ground: false,
+            framed: None,
         }
     }
 }
@@ -77,6 +82,7 @@ pub fn shot(
     };
     let scene = crate::view::scene(world, &visibility, library);
     let (lo, hi) = scene.bounds()?;
+    let (lo, hi) = taking.framed.unwrap_or((lo, hi));
     let fov_y = 30f32.to_radians();
     let start = Camera {
         target: (lo + hi) / 2.0,
