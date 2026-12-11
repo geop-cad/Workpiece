@@ -1108,44 +1108,16 @@ PROJECTS = [("rc_plane", "Aeroplane", "plane"), ("steam_engine", "Steam engine",
             ("espresso_machine", "Espresso machine", "espresso")]
 
 
-# Where the bought parts can be bought: the first whose words are all in a row's text. A product's own
-# page where one was found, else the shop that has its kind (checked December 2026; shops change).
-ACCU = ("Accu", "https://www.accu.co.uk/")
-WHEELSPIN_AERO = ("Wheelspin Models", "https://wheelspinmodels.co.uk/c/aero-accessories-247/")
-ESPRESSO_SHOP = ("The Espresso Shop", "https://www.theespressoshop.co.uk/")
-RS = ("RS", "https://uk.rs-online.com/")
-PID_KIT = ("Amazon (kit: controller, SSR, K probe)",
-           "https://www.amazon.co.uk/Temperature-Controller-Thermostat-110V-240V-Thermocouple/dp/B07WSRF4FY")
-BUY = [
-    (("pushrod",), ("Wheelspin Models (1.6 mm piano wire)", "https://wheelspinmodels.co.uk/i/j-perkins-16-swg-piano-wire-.064th-10-90975/")),
-    (("jr, 300",), WHEELSPIN_AERO),
-    (("outrunner",), ("ReadyMadeRC (SunnySky X2212)", "https://www.readymaderc.com/products/details/sunnysky-x2212-980kv-ii-brushless-motor")),
-    (("slow-flyer",), ("Wheelspin Models", "https://wheelspinmodels.co.uk/i/apc-slow-flyer-propeller-10x4.7-lp10047sf-132541/")),
-    (("esc",), ("Wheelspin Models", "https://wheelspinmodels.co.uk/i/hobbywing-skywalker-30a-4s-v2-mini-speed-381719/")),
-    (("2200 mah",), ("HobbyKing", "https://hobbyking.com/en_us/turnigy-2200mah-3s-25c-lipo-pack.html")),
-    (("receiver",), ("GetFPV", "https://www.getfpv.com/flysky-fs-ia6b-receiver-6ch-2-4g-afhds-2a-telemetry-receiver.html")),
-    (("micro servo",), ("The Pi Hut", "https://thepihut.com/products/towerpro-servo-motor-sg90-analog")),
-    (("ball",), ("Motion RC (Du-Bro 181)", "https://motionrc.com/products/du-bro-2-56-threaded-ball-link-dub181")),
-    (("wheel",), WHEELSPIN_AERO), (("hinge",), WHEELSPIN_AERO), (("film",), WHEELSPIN_AERO),
-    (("servo extension",), WHEELSPIN_AERO),
-    (("m3 x 6",), ("Accu", "https://www.accu.co.uk/metric-cap-head-screws/3817-SSCF-M3-6-A2")),
-    (("m3 x 16",), ("Accu", "https://www.accu.co.uk/metric-cap-head-screws/3822-SSCF-M3-16-A2")),
-    (("ep5",), ("Spares2Repair", "https://spares2repair.co.uk/ceme-pump-for-coffee-machine-ep5-ulka-espresso-pump-230v-50hz-SKU100122")),
-    (("3-way",), ("The Espresso Shop", "https://www.theespressoshop.co.uk/en/Gaggia-Classic-Olab-3-Way-Solenoid-Valve---DIS6126L/m-2116.aspx")),
-    (("rex-c100",), PID_KIT), (("ssr-25da",), PID_KIT), (("k-type",), PID_KIT),
-    (("221-415",), ("RS", "https://uk.rs-online.com/web/p/non-fused-terminal-blocks/8837557")),
-    (("c14",), ("RS (Schurter, fused)", "https://uk.rs-online.com/web/p/iec-connectors/8671710")),
-    (("opv",), ESPRESSO_SHOP), (("basket",), ESPRESSO_SHOP), (("e61",), ESPRESSO_SHOP), (("element",), ESPRESSO_SHOP),
-    (("ksd301",), RS), (("kcd3",), RS), (("compression",), RS), (("banjo",), RS),
-    (("screw",), ACCU), (("nut",), ACCU), (("washer",), ACCU), (("dowel",), ACCU), (("insert",), ACCU),
-    (("oring",), ACCU), (("iso ",), ACCU),
-]
-
-
-def shop(text):
-    """Where a bought part is to be had: (the shop's name, its page), or None."""
-    low = text.lower()
-    return next((where for words, where in BUY if all(w in low for w in words)), None)
+# Where the bought parts can be bought (blog/buy_links.json: for each project's part a shop's page for
+# that product, looked up in December 2026; `exact` false where the page is of something near it — another
+# length, a pack, a kit — which `note` says).
+def shop(name, part):
+    """Where a bought part of the project `name` is to be had: (the shop's name, its page, whether it is
+    just that part, what differs), or None."""
+    path = BLOG_DIR / "buy_links.json"
+    links = json.loads(path.read_text()) if path.exists() else []
+    found = next((x for x in links if x["project"] == name and x["part"] == part and x.get("url")), None)
+    return (found["shop"], found["url"], found.get("exact", True), found.get("note", "")) if found else None
 
 
 def bill(name):
@@ -1165,12 +1137,12 @@ def bill(name):
     for x in raw:
         maker = x.get("maker") or x.get("maker_or_standard") or x.get("standard") or ""
         row = (pic(x.get("file")), x["designation"], x.get("quantity", x.get("qty", 1)), maker,
-               shop(f"{maker} {x['designation']} {x.get('file', '')}"))
+               shop(name, x["designation"]))
         (standard if x.get("standard") or maker.startswith(("ISO", "DIN")) else bought).append(row)
     for what, count in b.get("standard", {}).items():
-        standard.append((None, what, count, "", shop(what)))
+        standard.append((None, what, count, "", shop(name, what)))
     for what, count in b.get("sundries", {}).items():
-        bought.append((None, what, count, "", shop(what)))
+        bought.append((None, what, count, "", shop(name, what)))
     cables = [(None, c["label"], f"{c.get('cut_length_mm', c.get('cut_mm'))} mm", c["kind"], None)
               for c in b.get("cables", []) + b.get("cables_and_tubes", [])]
     return [("Made parts", made), ("Bought parts", bought), ("Standard parts", standard), ("Cables and tubes", cables)]
@@ -1197,7 +1169,8 @@ def projects_tabs(root):
                              if (REPO / sheet).exists() else "")
                     link = f'<a class="bom-sheet" href="{root}{drawing}">{small}<span>Drawing (PDF)</span></a>'
                 elif drawing:
-                    link = f'<a href="{e(drawing[1])}" rel="noopener">Buy: {e(drawing[0])}</a>'
+                    near = "" if drawing[2] else f' <span class="small" title="{e(drawing[3])}">(similar)</span>'
+                    link = f'<a href="{e(drawing[1])}" rel="noopener">Buy at {e(drawing[0])}</a>{near}'
                 else:
                     link = ""
                 rows.append(f"<tr><td class=bom-pic>{img}</td><td>{e(what)}</td>"

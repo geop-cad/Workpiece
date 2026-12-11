@@ -1,0 +1,618 @@
+[
+ {
+  "project": "rc_plane",
+  "part": "brushless outrunner 2212, 1000 KV, 3.17 shaft, M6 prop adapter, 4 x M3 on 16/19",
+  "shop": "ReadyMadeRC",
+  "url": "https://www.readymaderc.com/products/details/sunnysky-x2212-980kv-ii-brushless-motor",
+  "exact": false,
+  "note": "existing link kept: SunnySky X2212 980 KV (not 1000 KV), US shop; no UK shop with a 2212 1000 KV motor found"
+ },
+ {
+  "project": "rc_plane",
+  "part": "10 x 4.7 slow-flyer, reamed to the adapter",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/apc-slow-flyer-propeller-10x4.7-lp10047sf-132541/",
+  "exact": true,
+  "note": "existing link kept"
+ },
+ {
+  "project": "rc_plane",
+  "part": "30 A brushless ESC, 2-4S, 5 V 2 A linear BEC, XT60 + 3.5 mm bullets",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/hobbywing-skywalker-30a-4s-v2-mini-speed-381719/",
+  "exact": true,
+  "note": "existing link kept; connectors may need fitting"
+ },
+ {
+  "project": "rc_plane",
+  "part": "3S1P 2200 mAh 25C, XT60",
+  "shop": "HobbyKing",
+  "url": "https://hobbyking.com/en_us/turnigy-2200mah-3s-25c-lipo-pack.html",
+  "exact": true,
+  "note": "existing link kept; check the connector is XT60"
+ },
+ {
+  "project": "rc_plane",
+  "part": "6-channel 2.4 GHz receiver (CH1 right aileron, CH2 elevator, CH3 throttle, CH4 rudder, CH5 left aileron)",
+  "shop": "Flying Tech",
+  "url": "https://www.flyingtech.co.uk/product/flysky-fs-ia6b-6ch-2-4ghz-afhds-receiver-rx-with-ppm-telemetry/",
+  "exact": true,
+  "note": "UK shop, FlySky FS-iA6B"
+ },
+ {
+  "project": "rc_plane",
+  "part": "9 g analogue micro servo, 250 lead, with arms and screws",
+  "shop": "The Pi Hut",
+  "url": "https://thepihut.com/products/towerpro-servo-motor-sg90-analog",
+  "exact": true,
+  "note": "existing link kept"
+ },
+ {
+  "project": "rc_plane",
+  "part": "single arm, outer hole 10 from the axis, opened to Ø1,8",
+  "shop": "The Pi Hut",
+  "url": "https://thepihut.com/products/towerpro-servo-motor-sg90-analog",
+  "exact": false,
+  "note": "not sold separately: the arm comes with the servo (same link as the servo row)"
+ },
+ {
+  "project": "rc_plane",
+  "part": "65 x 22 foam wheel, Ø3,2 bore",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/dubro-212in-super-lite-wheels-64mm-1-pair-per-379813/",
+  "exact": false,
+  "note": "Du-Bro 2-1/2 in Super Lite wheels, 64 mm (not 65 x 22), sold as a pair; bore not verified"
+ },
+ {
+  "project": "rc_plane",
+  "part": "wheel collar 3 mm with M3 set screw",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/jp-10-swg-wheel-collets-3mm-4pcs-307012/",
+  "exact": true,
+  "note": "pack of 4"
+ },
+ {
+  "project": "rc_plane",
+  "part": "M2 ball link, ball Ø4,8 (the pushrods' horn ends)",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/ball-joint-whardware-m2-pk2-bulk-pack-of-10-267338/",
+  "exact": false,
+  "note": "Radio Active M2 ball joint with hardware: ball 4.7 mm (not 4.8); 2 joints per pack, listing sells in bulk lots of 10 packs"
+ },
+ {
+  "project": "rc_plane",
+  "part": "M2 ball stud with nut, through the horn's Ø2,1 hole",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/ball-joint-whardware-m2-pk2-bulk-pack-of-10-267338/",
+  "exact": false,
+  "note": "the M2 bolt and nut come with the ball joint (same link as the ball link row)"
+ },
+ {
+  "project": "rc_plane",
+  "part": "M5 x 8, OD 6,4 (in the bolt block)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/brass-threaded-inserts/845143-HTFBI-M5-BR",
+  "exact": false,
+  "note": "M5 heat-fix brass insert for a 6.4 mm hole, but flanged and 9.5 mm long (not 8 mm)"
+ },
+ {
+  "project": "rc_plane",
+  "part": "25 x 20 x 0,3 polyester CA hinge (ailerons 2 x 3, elevator 4, rudder 2)",
+  "shop": "Motion RC Europe",
+  "url": "https://motionrc.com/eu/products/benchcraft-25mm-x-20mm-ca-hinges-10-pack-bct5044-022",
+  "exact": true,
+  "note": "25 x 20 mm CA hinges, pack of 10 (2 packs needed); EU shop, thickness not verified"
+ },
+ {
+  "project": "rc_plane",
+  "part": "JR, 300 long (aileron servos to the receiver)",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/jr-twisted-servo-extension-lead-30cm-300mm-70658/",
+  "exact": true,
+  "note": ""
+ },
+ {
+  "project": "rc_plane",
+  "part": "20 x 250 battery strap + 50 x 50 pad",
+  "shop": "Appliance Electronics",
+  "url": "https://www.applianceelectronics.co.uk/viewproduct/52498/corally-pro-battery-straps-250-x20mm-metal-buckle-silicone-b-c-50530",
+  "exact": true,
+  "note": "250 x 20 mm battery straps; the 50 x 50 hook-and-loop pad is not included"
+ },
+ {
+  "project": "rc_plane",
+  "part": "polyester covering film, 60 g/m2, 2 rolls 2 m x 0,64 m",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/2mtr-oracover-red-20-91781/",
+  "exact": false,
+  "note": "Oracover 2 m roll (red shown as an example colour; 2 rolls needed); roll width and weight not verified against 0.64 m / 60 g/m2"
+ },
+ {
+  "project": "rc_plane",
+  "part": "pushrod aileron, Z-bend at the servo, M2 thread rolled at the ball link's end",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/j-perkins-16-swg-piano-wire-.064th-10-90975/",
+  "exact": true,
+  "note": "16 SWG (0.064 in = 1.6 mm) piano wire; cut, bend and thread it yourself"
+ },
+ {
+  "project": "rc_plane",
+  "part": "pushrod elevator, Z-bend at the servo, M2 thread rolled at the ball link's end",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/j-perkins-16-swg-piano-wire-.064th-10-90975/",
+  "exact": true,
+  "note": "16 SWG (0.064 in = 1.6 mm) piano wire; cut, bend and thread it yourself"
+ },
+ {
+  "project": "rc_plane",
+  "part": "pushrod rudder, Z-bend at the servo, M2 thread rolled at the ball link's end",
+  "shop": "Wheelspin Models",
+  "url": "https://wheelspinmodels.co.uk/i/j-perkins-16-swg-piano-wire-.064th-10-90975/",
+  "exact": true,
+  "note": "16 SWG (0.064 in = 1.6 mm) piano wire; cut, bend and thread it yourself"
+ },
+ {
+  "project": "rc_plane",
+  "part": "hex screw M5 x 30, wing bolts",
+  "shop": "Westfield Fasteners",
+  "url": "https://www.westfieldfasteners.co.uk/Bolts-Screws-Metric/Plastic-Hex-Head-Setscrew-M5x30-Nylon.html",
+  "exact": true,
+  "note": "M5 x 30 nylon hex head setscrew; listing says nylon polyamide, 6.6 grade not confirmed"
+ },
+ {
+  "project": "rc_plane",
+  "part": "socket screw M3 x 12 (motor mount to firewall)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3820-SSCF-M3-12-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "rc_plane",
+  "part": "washer M3 (behind the firewall)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-flat-washers/72482-HPW-M3-A2",
+  "exact": true,
+  "note": "M3 form A, DIN 125, A2"
+ },
+ {
+  "project": "rc_plane",
+  "part": "nut M3 (firewall 4, gear straps 4)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/hexagon-nylon-locking-nuts/7944-HNN-M3-A2",
+  "exact": true,
+  "note": "nyloc M3 (DIN 985, A2); plain M3 nut: https://www.accu.co.uk/hexagon-nuts/7888-HPN-M3-A2"
+ },
+ {
+  "project": "rc_plane",
+  "part": "socket screw M3 x 6 (motor to mount)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3817-SSCF-M3-6-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "rc_plane",
+  "part": "socket screw M3 x 16 (gear straps)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3822-SSCF-M3-16-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 8734 dowel pin (m6) 3 x 8",
+  "shop": "Fusion Fixings",
+  "url": "https://www.fusionfixings.co.uk/products/m3-x-8mm-dowel-pin-hard-ground-din-6325",
+  "exact": true,
+  "note": "hardened and ground, DIN 6325 (the DIN equivalent of ISO 8734)"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 8734 dowel pin (m6) 4 x 10",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/dowel-pins/72654-HDP-4-10-A1",
+  "exact": false,
+  "note": "4 x 10 m6 but DIN 7 in A1 stainless (unhardened), not hardened ISO 8734"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4032 hexagon nut M2.5",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/hexagon-nuts/7886-HPN-M2-5-A2",
+  "exact": true,
+  "note": "DIN 934, A2"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4032 hexagon nut M3",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/hexagon-nuts/7888-HPN-M3-A2",
+  "exact": true,
+  "note": "DIN 934, A2"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4762 socket head cap screw M2.5 x 20",
+  "shop": "Accu",
+  "url": "https://accu.co.uk/en/cap-head-screws/2789-SSC-M2-5-20-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4762 socket head cap screw M2.5 x 8",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3805-SSCF-M2-5-8-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4762 socket head cap screw M3 x 10",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3819-SSCF-M3-10-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4762 socket head cap screw M3 x 8",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3818-SSCF-M3-8-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "steam_engine",
+  "part": "ISO 4762 socket head cap screw M4 x 35",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/cap-head-screws/15808-SSCF-M4-35-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912, full thread"
+ },
+ {
+  "project": "steam_engine",
+  "part": "hexagon socket set screw, cup point M4 x 5",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/cup-point-set-screws/5027-SSU-M4-5-A2",
+  "exact": true,
+  "note": "cup point, DIN 916 / ISO 4029, A2"
+ },
+ {
+  "project": "steam_engine",
+  "part": "hexagon socket set screw, cup point M3 x 3",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/cup-point-set-screws/5008-SSU-M3-3-A2",
+  "exact": true,
+  "note": "cup point, DIN 916 / ISO 4029, A2"
+ },
+ {
+  "project": "steam_engine",
+  "part": "PTFE-graphite packing yarn 1.5 mm, 0.3 m",
+  "shop": "Heritage Steam Supplies",
+  "url": "https://heritagesteamsupplies.co.uk/klinger-k49-ptfe-graphite-gland-packing",
+  "exact": false,
+  "note": "Klinger K49 PTFE/graphite gland packing in several sizes; a 1.5 mm size and a 0.3 m cut length were not confirmed"
+ },
+ {
+  "project": "steam_engine",
+  "part": "silicone tube 3 mm bore x 5 mm, 1 m",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/hose-pipe-flexible-tubes/2732521",
+  "exact": false,
+  "note": "RS PRO silicone tube 3 mm ID x 5 mm OD, sold as a 5 m length (1 m needed)"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "G 1/8 male x 6 mm tube 90°, brass",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/brass-pipe-fittings/0439739",
+  "exact": false,
+  "note": "Legris 0109 06 10 brass compression elbow, 6 mm tube x 1/8 BSPT (taper, not G parallel) male; pack of 5"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "Ø60 x 1,5 flat, stainless",
+  "shop": "The Espresso Shop",
+  "url": "https://www.theespressoshop.co.uk/en/IMS-E61-Nanoquartz-Precision-Shower-Screen-%C3%B8-60mm---E61200RNT/m-2731.aspx",
+  "exact": true,
+  "note": "IMS E61 60 mm shower screen; thickness and flat profile not verified"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "73 x 57 x 8, food-grade silicone",
+  "shop": "The Espresso Shop",
+  "url": "https://www.theespressoshop.co.uk/en/Universal-E61-Silicone-Groupseal-85mm-Yellow/m-3853.aspx",
+  "exact": false,
+  "note": "E61 silicone gasket 73 x 57 x 8.5 mm (not 8 mm)"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "230 V 1000 W, G 1/2 boss hex 27, Ø6 sheath, 90 mm immersion",
+  "shop": "The Espresso Shop",
+  "url": null,
+  "exact": false,
+  "note": "no matching screw-in element found"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "M4 x 6 screw tip, hex 7, 1 m lead",
+  "shop": "Amazon UK",
+  "url": "https://www.amazon.co.uk/Temperature-Controller-Thermostat-110V-240V-Thermocouple/dp/B07WSRF4FY",
+  "exact": false,
+  "note": "existing link kept, not re-checked: a kit (PID controller + SSR + K thermocouple) that covers the probe, SSR and controller rows together; probe tip style and exact models not verified"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "125 °C NC, manual reset, 16 A 250 V",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/thermostatic-switches/2228261",
+  "exact": false,
+  "note": "RS PRO bimetallic thermostat, NC, manual reset, 16 A 250 V, but opens at 120 C (not 125 C)"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "G 1/8 hollow bolt, banjo eye for 6 mm tube, 2 bonded seals",
+  "shop": "Hydraquip",
+  "url": "https://hydraquip.co.uk/product/1-8-bspp-male-x-6mm-complete-banjo/",
+  "exact": false,
+  "note": "1/8 BSPP x 6 mm tube complete banjo, but steel (hydraulic), not brass; bonded seals not confirmed as included"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SSR-25DA, 24-380 V AC, 3-32 V DC in",
+  "shop": "Amazon UK",
+  "url": "https://www.amazon.co.uk/Temperature-Controller-Thermostat-110V-240V-Thermocouple/dp/B07WSRF4FY",
+  "exact": false,
+  "note": "existing link kept, not re-checked: a kit (PID controller + SSR + K thermocouple) that covers the probe, SSR and controller rows together; probe tip style and exact models not verified"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "EP5 230 V 50 Hz 48 W, 15 bar",
+  "shop": "Spares2Repair",
+  "url": "https://spares2repair.co.uk/ceme-pump-for-coffee-machine-ep5-ulka-espresso-pump-230v-50hz-SKU100122",
+  "exact": true,
+  "note": "existing link kept"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "brass, adjustable 8-14 bar, G 1/8 ports, return barb",
+  "shop": "The Espresso Shop",
+  "url": "https://www.theespressoshop.co.uk/en/gb/VBM-Bypass-Valve-%C3%B8-18M-18F----ASSBYPASSNEW/m-4414.aspx",
+  "exact": false,
+  "note": "VBM bypass (over-pressure) valve kit with 1/8 M - 1/8 F ports; pressure range and return barb not verified"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "3-way NC, 230 V 50 Hz 8 W, G 1/8 ports",
+  "shop": "The Espresso Shop",
+  "url": "https://www.theespressoshop.co.uk/en/Gaggia-Classic-Olab-3-Way-Solenoid-Valve---DIS6126L/m-2116.aspx",
+  "exact": true,
+  "note": "existing link kept"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "221-415 5-way + 221-500 carrier",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/non-fused-terminal-blocks/8837557",
+  "exact": true,
+  "note": "existing link kept (Wago 221-415); the 221-500 carrier is a separate item: https://uk.rs-online.com/web/p/din-rail-terminal-accessories/2475860"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "C14 snap-in, fuse drawer 5x20 T6,3A",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/iec-connectors/8671710",
+  "exact": true,
+  "note": "existing link kept"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "48 x 48, 230 V, K input, SSR drive out",
+  "shop": "Amazon UK",
+  "url": "https://www.amazon.co.uk/Temperature-Controller-Thermostat-110V-240V-Thermocouple/dp/B07WSRF4FY",
+  "exact": false,
+  "note": "existing link kept, not re-checked: a kit (PID controller + SSR + K thermocouple) that covers the probe, SSR and controller rows together; probe tip style and exact models not verified"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "1-pole on/off 16(6) A 250 V, cut-out 30 x 22",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/rocker-switches/2789828",
+  "exact": false,
+  "note": "Arcolectric C1350ALAAF on-off rocker, 16 A, 30 x 22 cut-out, but 2-pole (DPST) not 1-pole; check the AC rating on the datasheet"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "double, 18 g, stainless",
+  "shop": "The Espresso Shop",
+  "url": "https://www.theespressoshop.co.uk/en/au/VST-Precision-18-Gram-Filter-Basket---Ridgeless/m-3133.aspx",
+  "exact": true,
+  "note": "VST 18 g 58 mm ridgeless basket (link opens the shop's AU-locale view)"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "rivet nut M4 flat head, set into base 8, frame 4, front 4, back 4",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/knurled-flat-rivet-nuts/69614-HRKN-M4-10-A2",
+  "exact": true,
+  "note": "M4 x 10 knurled flat-head rivet nut, A2; check grip range against sheet thickness"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "rubber grommet 16/24 for 1,5 panel (pump)",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/cable-grommets/1366430?gb=s",
+  "exact": false,
+  "note": "SES Sterling neoprene grommet for 16 mm cable but 22 mm panel hole (not 24); bag of 100"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "bonded seal G 1/8",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/gaskets-o-rings/0689467",
+  "exact": true,
+  "note": "RS PRO nitrile bonded seal 10.37 x 15.88 mm (the 1/8 BSP size); sold in bags"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "bonded seal G 1/2",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/gaskets-o-rings/0689495",
+  "exact": true,
+  "note": "RS PRO nitrile bonded seal 21.54 x 28.58 mm (the 1/2 BSP size); bag of 50"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "PTFE washer M10 (spout)",
+  "shop": "RCT Reichelt Chemietechnik",
+  "url": "https://rct-online.de/en/fasteners/washers-and-rings/30444/washer-din-125-made-of-ptfe",
+  "exact": false,
+  "note": "DIN 125 PTFE washer range (choose M10); German shop, UK delivery not verified; no UK product page found"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "Wago 221-500 carrier",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/din-rail-terminal-accessories/2475860",
+  "exact": true,
+  "note": "Wago 221-500"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "thermal pad 62 x 45 (SSR)",
+  "shop": "DigiKey UK",
+  "url": "https://www.digikey.co.uk/en/products/detail/picker-components/HTP100/20994016",
+  "exact": true,
+  "note": "thermal pad 62.0 x 45.8 mm for panel SSRs"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "6,3 receptacles, ring lugs M4, ferrules, cable ties",
+  "shop": null,
+  "url": null,
+  "exact": false,
+  "note": "not one product: an assortment (6.3 mm receptacles, M4 ring lugs, ferrules, cable ties) bought per the wiring list"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "M4 x 16 A2, 3 nuts, toothed washer",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3841-SSCF-M4-16-A2",
+  "exact": false,
+  "note": "link is the M4 x 16 A2 screw only; M4 nuts: https://www.accu.co.uk/hexagon-nuts/7890-HPN-M4-A2 ; toothed washer not linked"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M5 x 10 A2-70",
+  "shop": "Accu",
+  "url": "https://accu.co.uk/en/cap-head-screws/3849-SSCF-M5-10-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M4 x 10 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3838-SSCF-M4-10-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "HexNut M4 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/hexagon-nuts/7890-HPN-M4-A2",
+  "exact": true,
+  "note": "DIN 934, A2"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M5 x 25 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/cap-head-screws/10647-SSC-M5-25-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M3 x 6 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3817-SSCF-M3-6-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M4 x 30 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/608073-SSCF-M4-30-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M4 x 8 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3837-SSCF-M4-8-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M4 x 12 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3839-SSCF-M4-12-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "HexScrew M4 x 8 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/full-thread-hexagon-bolts/18817-SEBF-M4-8-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 933"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M4 x 16 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/3841-SSCF-M4-16-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "HexScrew M4 x 10 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/full-thread-hexagon-bolts/18818-SEBF-M4-10-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 933"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "HexScrew M4 x 12 A2-70",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/full-thread-hexagon-bolts/18819-SEBF-M4-12-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 933"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "SocketScrew M8 x 80 A2-70 (portafilter handle)",
+  "shop": "Accu",
+  "url": "https://www.accu.co.uk/metric-cap-head-screws/2910-SSC-M8-80-A2",
+  "exact": true,
+  "note": "A2 stainless, DIN 912 / ISO 4762"
+ },
+ {
+  "project": "espresso_machine",
+  "part": "ORing 66x2 EPDM 70 (boiler lid)",
+  "shop": "RS",
+  "url": "https://uk.rs-online.com/web/p/gaskets-o-rings/0771812",
+  "exact": false,
+  "note": "RS PRO EPDM O-ring 65 x 2 mm (65 ID / 69 OD), not 66 x 2; a 66 x 2 was found only in nitrile (RS 2556012), not EPDM"
+ }
+]

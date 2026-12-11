@@ -117,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
 
 ### Fixed
+- A cable was drawn whole where a section shown in the view took the parts about it away: it is cut there too, and a connector on the side taken away goes with it.
 - A joint driven far from where its parts stand (a crank half a turn on) closed its loop the other way round — the rod folded back, a slide turned end for end: the parts are now led there a few degrees at a time from where they stand.
 - A tapped hole's callout found no view to stand in (its leader ends on the thread's circle, which a view draws in part only): it ends on the tap drill's bore there.
 - An internal thread on a big bore took the part's outline out of the view along its axis (all of it within a third of the thread's diameter counted as the chamfer at its mouth).

@@ -117,20 +117,66 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
             color
         }
     };
-    tube(
-        scene,
-        &laid.line,
-        cable.diameter / 2.0,
-        color,
-        &tinted,
-        pick,
-    );
+    // Where the model is cut open, the cable is too: what of it lies
+    // where a section takes the parts away is not drawn, and it ends at
+    // the cut.
+    let away = |p: Point3| world.cut_away.iter().any(|c| c.takes_away(p));
+    let crossing = |kept: Point3, gone: Point3| {
+        let (mut a, mut b) = (kept, gone);
+        for _ in 0..24 {
+            let m = (a + b) / 2.0;
+            if away(m) { b = m } else { a = m }
+        }
+        a
+    };
+    let mut runs: Vec<(usize, Vec<Point3>)> = Vec::new();
+    let mut run: Option<(usize, Vec<Point3>)> = None;
+    for (k, p) in laid.line.iter().enumerate() {
+        match (away(*p), &mut run) {
+            (false, None) => {
+                let mut points = Vec::new();
+                if k > 0 {
+                    points.push(crossing(*p, laid.line[k - 1]));
+                }
+                points.push(*p);
+                run = Some((k.saturating_sub(1), points));
+            }
+            (false, Some((_, points))) => points.push(*p),
+            (true, Some((_, points))) => {
+                if let Some(last) = points.last().copied() {
+                    points.push(crossing(last, *p));
+                }
+                runs.extend(run.take());
+            }
+            (true, None) => {}
+        }
+    }
+    runs.extend(run);
+    for (start, points) in &runs {
+        tube(
+            scene,
+            points,
+            cable.diameter / 2.0,
+            color,
+            &|k| tinted(k + start),
+            pick,
+        );
+    }
     // Each connector: its hull where it is known (housing, nut, body,
     // boot), else a short, thicker tube at the port.
     let plug = shade(linear([40, 40, 44]));
     let line = &laid.line;
     for (end, p) in [(0usize, &cable.plugs[0]), (1, &cable.plugs[1])] {
         if line.len() < 2 || p.length <= 0.0 {
+            continue;
+        }
+        // (A connector where the section took the parts away is gone
+        // with them.)
+        if away(if end == 0 {
+            line[0]
+        } else {
+            line[line.len() - 1]
+        }) {
             continue;
         }
         let (at, next) = if end == 0 {
