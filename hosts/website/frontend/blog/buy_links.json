@@ -273,11 +273,11 @@
  },
  {
   "project": "steam_engine",
-  "part": "hexagon socket set screw, cup point M4 x 5",
+  "part": "hexagon socket set screw, cup point M4 x 6",
   "shop": "Accu",
-  "url": "https://www.accu.co.uk/cup-point-set-screws/5027-SSU-M4-5-A2",
+  "url": "https://www.accu.co.uk/sruby-kup-punktowe/4916-SSU-M4-6-A4",
   "exact": true,
-  "note": "cup point, DIN 916 / ISO 4029, A2"
+  "note": "cup point, DIN 916 / ISO 4029, A4 stainless"
  },
  {
   "project": "steam_engine",
