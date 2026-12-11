@@ -1148,6 +1148,14 @@ def bill(name):
     return [("Made parts", made), ("Bought parts", bought), ("Standard parts", standard), ("Cables and tubes", cables)]
 
 
+# A picture of each project open in the app: what it shows, its width and height.
+SHOTS = {
+    "plane": ("The plane in Workpiece, with its span and length dimensioned and the servo leads laid.", 1674, 994),
+    "steam": ("The steam engine cut open along the cylinder: piston, rod, gland and crosshead.", 1676, 995),
+    "espresso": ("The espresso machine with its cover lifted: boiler, pump, valve, wiring and hoses.", 1673, 997),
+}
+
+
 def projects_tabs(root):
     """The projects as tabs: each its film and its bill of materials, in a box that scrolls."""
     tabs, panels = [], []
@@ -1189,6 +1197,8 @@ def projects_tabs(root):
     <a class="button plain" href="{root}examples/{name}/drawing.pdf">Assembly drawing</a>
     <a class="button plain" href="{GH}/tree/main/examples/{name}">Scripts and files</a>
   </p>
+  <figure class="shot"><a href="{root}assets/blog/three-machines/{short}-app.webp"><img src="{root}assets/blog/three-machines/{short}-app.webp" alt="{e(SHOTS[short][0])}" width="{SHOTS[short][1]}" height="{SHOTS[short][2]}" loading="lazy" decoding="async"></a>
+  <figcaption>{e(SHOTS[short][0])}</figcaption></figure>
   <div class="bom"><table>
   <thead><tr><th></th><th>Part</th><th>Qty</th><th>Material / maker</th><th>Drawing / where to buy</th></tr></thead>
   <tbody>{"".join(rows)}</tbody></table></div>

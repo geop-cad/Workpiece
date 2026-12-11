@@ -322,3 +322,8 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .bom .bom-pic { width: 104px; padding: .15rem .4rem; }
 .bom .bom-pic img { display: block; width: 96px; height: 72px; border: 0; border-radius: 4px; }
 .bom .num { text-align: right; white-space: nowrap; }
+
+/* A picture of the app in a post: as wide as its column, with a hairline about it. */
+.shot { margin: 1.25rem 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
+.shot figcaption { font-size: .875rem; opacity: .75; margin-top: .4rem; }
