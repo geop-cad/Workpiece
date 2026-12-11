@@ -27,6 +27,8 @@ struct Placed {
     /// screw, a nut): what it stands in by design is no overlap.
     soft: bool,
     threaded: bool,
+    /// How deep the threads of its part are cut, the deepest.
+    thread: f64,
 }
 
 /// Two solids of which one stands in the other.
@@ -62,8 +64,17 @@ fn walk(world: &World, path: &str, pose: Pose, soft: bool, threaded: bool, out: 
             let steps = ((length / 3.0).ceil() as usize).clamp(2, 48);
             points.extend((0..=steps).map(|k| pose.transform_point(at(k, steps))));
         }
+        // (A face's middle where it is on the face: not in the hole
+        // of a ring, nor on the axis of a bore.)
+        let reach = points
+            .iter()
+            .fold(0.0f64, |m, p: &Point3| m.max(p.length()))
+            .max(1.0);
         for f in 0..solid.faces.len() {
-            points.push(pose.transform_point(workpiece_shape::on::middle(&solid, f).0));
+            let middle = workpiece_shape::on::middle(&solid, f).0;
+            if workpiece_boolean::lies_on(&solid, f, middle, reach * 1e-6) {
+                points.push(pose.transform_point(middle));
+            }
         }
         if points.is_empty() {
             continue;
@@ -88,6 +99,11 @@ fn walk(world: &World, path: &str, pose: Pose, soft: bool, threaded: bool, out: 
             points,
             soft,
             threaded,
+            thread: world
+                .threads
+                .values()
+                .map(|t| (t.major - t.minor) / 2.0)
+                .fold(0.0, f64::max),
         });
     }
     for (name, instance) in &world.instances {
@@ -137,6 +153,12 @@ pub fn overlaps(world: &World, margin: f64) -> Vec<Overlap> {
             } else {
                 margin
             };
+            // (A thread cut on a made part too: in the bore tapped for
+            // it as deep as the thread.)
+            let margin = margin.max(match a.thread.max(b.thread) {
+                deep if deep > 0.0 => deep + 0.05,
+                _ => 0.0,
+            });
             let back = b.pose.inverse();
             let deep = |p: Point3| {
                 let q = back.transform_point(p);
