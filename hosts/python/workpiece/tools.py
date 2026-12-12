@@ -96,8 +96,10 @@ def examples(name: str | None = None, out: str | None = None) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list) -> int:
+def main(argv: list | None = None) -> int:
     import argparse
+    # (As the console script `workpiece-tools` calls it: with the command line's own.)
+    argv = sys.argv[1:] if argv is None else argv
     ap = argparse.ArgumentParser(prog="python -m workpiece.tools", description="Helpers beside the layer.")
     sub = ap.add_subparsers(dest="command", required=True)
     h = sub.add_parser("help", help="print one section of README.md (no topic: list the topics)")
