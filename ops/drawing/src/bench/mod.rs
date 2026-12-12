@@ -347,6 +347,19 @@ pub fn laid_so_far() -> u64 {
     LAID_BESIDE.load(std::sync::atomic::Ordering::Acquire)
 }
 
+/// Whether sheets are laid out where they are asked for, not beside the
+/// interface (see [`lay_at_once`]).
+static AT_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From here on a sheet is laid out where it is asked for, and waited
+/// for however long it takes: for tests, which look at the sheet right
+/// after an event and would find none where the machine is busy (many
+/// tests at once, each with a sheet, and one place beside the interface
+/// for them all).
+pub fn lay_at_once() {
+    AT_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Whether a sheet (or a document of instructions) is being laid out
 /// beside the interface.
 pub fn laying_out() -> bool {
@@ -384,7 +397,7 @@ fn laid_beside(
         let ink = paint::ink(&laid);
         (laid, ink)
     };
-    if cfg!(target_arch = "wasm32") {
+    if cfg!(target_arch = "wasm32") || AT_ONCE.load(std::sync::atomic::Ordering::Relaxed) {
         return Some(lay(sheet, subject, state));
     }
     {

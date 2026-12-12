@@ -233,6 +233,7 @@ fn choose(m: &mut Model, label: &str, option: &str) -> anyhow::Result<()> {
 /// Adds a drawing to the part `m` shows and lays it out as the sheet
 /// template `template`.
 fn new_drawing(m: &mut Model, template: &str) -> anyhow::Result<()> {
+    workpiece_ops_drawing::bench::lay_at_once();
     click(m, "Drawing")?;
     choose(m, "Template", template)
 }

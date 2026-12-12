@@ -304,6 +304,10 @@ fn all_seen(
             _ => std::sync::Arc::new(make()),
         }
     };
+    // (Without threads — in the browser — one after the other.)
+    if !workpiece_core::HAS_THREADS {
+        return shots.iter().map(one).collect();
+    }
     let threads = workpiece_core::threads()
         .clamp(1, 4)
         .min(shots.len().max(1));
