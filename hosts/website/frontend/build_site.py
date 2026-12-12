@@ -87,7 +87,7 @@ def page(title, description, body, root="", path="", extra_head="", script="", b
     here = lambda h: path == h or (h.endswith("/") and path.startswith(h))
     nav = "".join(f'<a href="{root}{h}"{" aria-current=page" if here(h) else ""}>{t}</a>' for t, h in NAV
                   if h != "blog/" or posts())   # (no blog in the menu while it has no post)
-    nav += f'<a href="{root}docs/">Documentation</a><a href="{GH}">GitHub</a><a href="{DISCORD}">Discord</a>'
+    nav += f'<a href="{root}docs/">Documentation</a><a href="{GH}">GitHub</a><a href="{DISCORD}">Discord</a><a class="sponsor" href="{KOFI}">Sponsor</a>'
     base_tag = f'<base href="{SITE_URL}">' if base else ""
     return f"""<!doctype html>
 <html lang="en">
@@ -210,7 +210,7 @@ def sheets(ex):
         w, h = (float(box.group(1)), float(box.group(2))) if box else (420.0, 297.0)
         pdf = f.with_suffix(".pdf")
         if f == main:
-            label = "Assembly" if "assembly" in ex["title"].lower() else "Part"
+            label = "Assembly" if "assembly" in ex["title"].lower() or ex.get("project") else "Part"
         else:
             label = f.stem[len("drawing-"):].replace("_", " ").capitalize()
         out.append({"svg": rel, "pdf": pdf.relative_to(REPO / "examples").as_posix() if pdf.exists() else None,
@@ -304,29 +304,6 @@ def examples_page():
 </div>"""
     return page(f"Examples and their drawings – {NAME}", "Every Workpiece example with its ISO drawing sheets, made by the same script as the part.",
                 body, root="../", path="examples/", script=LIGHTBOX)
-
-
-def drawing_feature():
-    """Near the top of the home page: one part and its sheet side by side."""
-    ex = next((x for x in EXAMPLES if x["name"] == "bearing_housing"), None)
-    if not ex or not sheets(ex):
-        return ""
-    n = ex["name"]
-    return f"""<section id="drawings" class="drawings" aria-labelledby="dr-h" data-example="{e(n)}">
-  <div class="wrap">
-    <h2 id="dr-h">ISO drawings from the same script</h2>
-    <p class="lead">The script that builds the part also lays out its sheet: projected and section views, dimensions
-    with tolerances, datums, surface texture and the title block. Change a dimension and the drawing follows.</p>
-    <div class="dr-row">
-      <figure class="dr-part">
-        <a href="{app(n)}"><img src="assets/x-bearing_housing.webp" alt="The flanged bearing housing, rendered" width="1200" height="900" loading="lazy" decoding="async"></a>
-        <figcaption>{e(ex['title'])}, as built by <a href="scripts/{n}.html">its script</a></figcaption>
-      </figure>
-      {sheet_figure(ex)}
-    </div>
-    <p><a class="button" href="examples/">All examples with their drawings</a></p>
-  </div>
-</section>"""
 
 
 def script_pages():
@@ -590,6 +567,92 @@ cargo run --release -p workpiece-app</code></pre>
 
 # ---------------------------------------------------------------- the home page
 
+# What each of the three projects is, in a line, for its card on the home page.
+PROJECT_LINES = {
+    "rc_plane": "A 1.18 m electric trainer from a laser cutter and a 3D printer, with moving control surfaces, wiring and its centre of gravity checked.",
+    "steam_engine": "A working mill engine from bar and plate: 31 made parts with their drawings and fits, and a valve gear that turns.",
+    "espresso_machine": "A single-boiler machine from turned brass, bent stainless sheet and bought parts, with its wiring and plumbing.",
+}
+
+
+def projects_cards():
+    """The home page's examples: the three machines, each a card with its picture, and the way to the rest."""
+    by_name = {x["name"]: x for x in EXAMPLES}
+    cards = []
+    for name, title, short in PROJECTS:
+        if name not in by_name:
+            continue
+        post = f"blog/{posts()[0]['slug']}.html#{short}" if posts() else f"examples/#{name}"
+        cards.append(f"""<article class="card project">
+  <a class="card-main" href="{post}">
+    <img src="assets/blog/three-machines/{short}.webp" alt="{e(title)}, rendered" width="1200" height="900" loading="lazy" decoding="async">
+  </a>
+  <h3><a href="{post}">{e(title)}</a></h3>
+  <p>{e(PROJECT_LINES[name])}</p>
+  <p class="card-links"><a href="{post}">Assembly video and parts list</a>
+  <a href="examples/{name}/drawing.pdf">Assembly drawing</a>
+  <a class="needs-desktop" href="{app(name)}">Open in the app</a></p>
+</article>""")
+    return f"""<section id="examples" aria-labelledby="ex-h">
+  <div class="wrap">
+    <h2 id="ex-h">Examples</h2>
+    <p class="lead">Three machines designed by AI agents with Workpiece, each down to its drawings, parts list and
+    assembly instructions.</p>
+    <div class="grid projects">
+{chr(10).join(cards)}
+    </div>
+    <p><a class="button" href="examples/">All {len(EXAMPLES)} examples with their drawings</a></p>
+  </div>
+</section>"""
+
+
+def apart():
+    """Near the top of the home page: what sets it apart, the two that show best each with its picture."""
+    ex = next((x for x in EXAMPLES if x["name"] == "bearing_housing"), None)
+    drawing = ""
+    if ex and sheets(ex):
+        n = ex["name"]
+        drawing = f"""<div class="usp" data-example="{e(n)}">
+      <div class="usp-text">
+        <h3>ISO drawings from the same script</h3>
+        <p>The script that builds the part also lays out its sheet: projected and section views, dimensions with
+        tolerances, datums, surface texture and the title block. Change a dimension and the drawing follows.</p>
+        <p><a href="examples/">All examples with their drawings</a></p>
+      </div>
+      {sheet_figure(ex)}
+    </div>"""
+    return f"""<section id="apart" class="drawings" aria-labelledby="ap-h">
+  <div class="wrap">
+    <h2 id="ap-h">What sets it apart</h2>
+    <div class="usp">
+      <div class="usp-text">
+        <h3>Assembly instructions and their video, made for you</h3>
+        <p>Workpiece takes the order the parts go together in from the assembly&rsquo;s history, works out which way
+        each one goes in, and makes the instructions from it: a page a step as a PDF, and a video. This one is the
+        aeroplane&rsquo;s, as it came out.</p>
+        <p><a href="blog/three-machines-in-an-evening.html">The three machines and their videos</a></p>
+      </div>
+      <video controls preload="none" playsinline muted poster="assets/blog/three-machines/plane-assembly.jpg" width="1280" height="720">
+        <source src="assets/blog/three-machines/plane-assembly.mp4" type="video/mp4">
+      </video>
+    </div>
+    {drawing}
+    <ul class="usp-list">
+      <li><strong>Made for AI agents.</strong> A part is a Python script; every build answers with each step&rsquo;s
+      result, what is left free in each sketch, problems on the sheets, and pictures to look at.</li>
+      <li><strong>Checked to go together.</strong> Parts that run into each other are found, and so is a part that
+      has no way in at its step of the assembly.</li>
+      <li><strong>A parts list you can order from.</strong> Made parts with their drawings, bought and standard parts
+      (screws, nuts, bearings) counted, with their masses.</li>
+      <li><strong>Mechanisms that move.</strong> Joints with limits and drives; drag a crank and the linkage follows.</li>
+      <li><strong>Wiring in the model.</strong> Cables run from connector to connector, with their lengths.</li>
+      <li><strong>Its own kernel, in the open.</strong> B-reps on NURBS written in Rust, measured against other
+      people&rsquo;s test suites, MIT or Apache-2.0; it runs in the browser too.</li>
+    </ul>
+  </div>
+</section>"""
+
+
 def features():
     items = [
         ("f-modeling.webp", "The Modeling tab: a cast bracket with its steps listed at the left", "Modelling",
@@ -699,18 +762,8 @@ def home():
 </section>
 
 {blog_teaser()}
-{drawing_feature()}
-<section id="examples" aria-labelledby="ex-h">
-  <div class="wrap">
-    <h2 id="ex-h">Examples</h2>
-    <p class="lead">{len(EXAMPLES)} original parts and assemblies, each written as a Python script that also draws its sheets. Click a part to open it in the web app, already built, or a sheet to see it full size.</p>
-    <p class="small mobile-note">The web app needs a desktop browser. On this screen a part's picture opens its drawing sheet instead.</p>
-    <div class="grid examples">
-{gallery(limit=6)}
-    </div>
-    <p><a class="button" href="examples/">All {len(EXAMPLES)} examples with their drawings</a></p>
-  </div>
-</section>
+{apart()}
+{projects_cards()}
 
 <section aria-labelledby="more-h">
   <div class="wrap">

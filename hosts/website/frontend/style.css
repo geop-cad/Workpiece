@@ -327,3 +327,22 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .shot { margin: 1.25rem 0; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
 .shot figcaption { font-size: .875rem; opacity: .75; margin-top: .4rem; }
+
+/* the home page: what sets it apart, and the three machines */
+.usp { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 1.5rem; align-items: center; margin: 1.75rem 0; }
+.usp h3 { margin-top: 0; }
+.usp video { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); background: #000; }
+.usp .sheet-fig { margin: 0; }
+.usp-list { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem 1.5rem; }
+.usp-list li { font-size: .95rem; }
+.usp-list strong { display: block; }
+.grid.projects { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card.project .card-main img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.card.project .card-links { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+/* many sheets: their small pictures keep their size and the row scrolls */
+.sheet-thumbs { overflow-x: auto; }
+.sheet-thumb { flex: 0 0 4.5rem; }
+.sheet-thumb span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 800px) { .usp, .grid.projects { grid-template-columns: 1fr; } }
+.usp h3 { font-size: 1.3rem; }
+.grid.projects + p { margin-top: 1.5rem; }
