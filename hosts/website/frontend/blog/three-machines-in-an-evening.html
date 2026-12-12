@@ -73,6 +73,8 @@ parts still needs a hand, and the bought parts are typical data-sheet outlines. 
   quite often designed something you could not put together: a crosshead pin with no way in, a pump that did not fit
   through its bracket.</li>
   <li><strong>Agents still struggle with drawings a lot,</strong> and with keeping text from overlapping.</li>
+  <li><strong>Agents still struggle with cost.</strong> They put a 0.4 mm fillet where a 3 mm one would have done
+  the job: the part is right, and costs more to make than it should.</li>
   <li><strong>Benchmarks are what makes these projects grow,</strong> because agents can be sent out to benchmax them.
   Closed-source tests are probably needed as well, to avoid overfitting.</li>
   <li><strong>With recent models, I have barely looked at the CAD code itself.</strong> But I made a few architectural
@@ -82,6 +84,15 @@ parts still needs a hand, and the bought parts are typical data-sheet outlines. 
   <li><strong>Agents are quite good at adjusting the tools to their needs.</strong> The check for parts that stand in
   one another did not exist when the evening began. An agent asked for it twenty minutes in.</li>
 </ul>
+
+<h2>Try it with your own agent</h2>
+
+<p>You don't need my setup for this. Copy the prompt below, put what you want built in the place it leaves for it,
+and paste it into the coding agent you use (Claude Code, Codex, or another that can run commands). It installs
+Workpiece with pip, reads the examples, designs the thing, and leaves you a folder with the drawings, the bill of
+materials and the assembly video, open in the app.</p>
+
+<!--prompt-->
 
 <h2>What's next</h2>
 

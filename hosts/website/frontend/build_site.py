@@ -181,6 +181,32 @@ def highlight(code):
     return "".join(out)
 
 
+def agent_prompt(root=""):
+    """The prompt to paste into an agent (blog/agent_prompt.txt), in a box that scrolls, with a button
+    that copies it."""
+    text = (BLOG_DIR / "agent_prompt.txt").read_text().strip()
+    return f"""<div class="prompt">
+  <div class="prompt-bar"><span>Prompt for your agent</span>
+  <button type="button" class="button copy-prompt" data-copy="agent-prompt">Copy the prompt</button></div>
+  <pre class="code" id="agent-prompt" tabindex="0" aria-label="The prompt to paste into an agent"><code>{e(text)}</code></pre>
+</div>
+<script>
+document.querySelectorAll('.copy-prompt').forEach(function (b) {{
+  b.addEventListener('click', function () {{
+    var text = document.getElementById(b.dataset.copy).textContent;
+    var said = function (t) {{ var was = b.textContent; b.textContent = t; setTimeout(function () {{ b.textContent = was; }}, 1600); }};
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      navigator.clipboard.writeText(text).then(function () {{ said('Copied'); }}, function () {{ said('Select it and copy'); }});
+    }} else {{
+      var r = document.createRange(); r.selectNodeContents(document.getElementById(b.dataset.copy));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      try {{ document.execCommand('copy'); said('Copied'); }} catch (e) {{ said('Select it and copy'); }}
+    }}
+  }});
+}});
+</script>"""
+
+
 def code_block(code, label):
     return f'<pre class="code" tabindex="0" aria-label="{e(label)}"><code>{highlight(code)}</code></pre>'
 
@@ -559,6 +585,11 @@ cargo run --release -p workpiece-app</code></pre>
     </div>
   </div>
   <p><a class="button big-button" href="app/">Or try it in your browser</a></p>
+  <h3 id="agent">Or let your agent design something</h3>
+  <p>Copy this prompt, say what you want built where it leaves room for it, and paste it into the coding agent you
+  use (Claude Code, Codex, or another that can run commands). It installs {NAME} with pip, reads the examples,
+  designs the thing, and leaves you a folder with the drawings, the bill of materials and the assembly video.</p>
+  {agent_prompt()}
   <p class="small">{NAME} is free and stays free. If it is useful to you, you can
   <a href="{KOFI}">sponsor its development on Ko-fi</a>.</p>
 </div>
@@ -1267,6 +1298,7 @@ def blog():
         body_html = (BLOG_DIR / f"{p['slug']}.html").read_text()
         # (A post's own words for the projects' tabs and the buttons at its end.)
         body_html = body_html.replace("<!--projects-->", projects_tabs("../"))
+        body_html = body_html.replace("<!--prompt-->", agent_prompt("../"))
         body_html = body_html.replace("<!--actions-->", f"""<p class="actions">
   <a class="button" href="../download.html">Download {NAME}</a>
   <a class="button plain" href="{DISCORD}">Join the Discord</a>

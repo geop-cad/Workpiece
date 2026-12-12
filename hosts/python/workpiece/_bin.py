@@ -71,6 +71,15 @@ def readme() -> str:
     raise RuntimeError("README.md was not found beside the package")
 
 
+def examples() -> str:
+    """The folder of the examples' scripts (the wheel has a copy of them; a checkout has the
+    repository's examples/), or "" where there is none."""
+    for path in (os.path.join(_HERE, "examples"), os.path.join(_CHECKOUT, "examples")):
+        if os.path.isfile(os.path.join(path, "index.json")):
+            return os.path.normpath(path)
+    return ""
+
+
 def run(path: str, args: list) -> int:
     """Runs a program with `args` in place of this process (so signals and the exit code are its own)."""
     if sys.platform == "win32":

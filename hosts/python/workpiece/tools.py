@@ -2,6 +2,8 @@
 (or the console script `workpiece-tools`).
 
     python -m workpiece.tools help [topic]     one section of the README (no topic: the topics)
+    python -m workpiece.tools examples [name] [-o dir]   the worked examples: which there are;
+                                               one's files; a copy of them in a folder of yours
     python -m workpiece.tools sheet part.wpc
     python -m workpiece.tools crop sheet.pdf X Y W H -o out.png
     python -m workpiece.tools tile picture.png --grid 3x2 -o tiles
@@ -54,6 +56,46 @@ def help_topic(topic: str | None = None) -> str:
     return "\n".join(lines[hit[3]:hit[4]]).rstrip()
 
 
+def examples(name: str | None = None, out: str | None = None) -> str:
+    """The worked examples that come with the package: scripts that build a part or a whole
+    product, with its drawings, bill of materials and assembly instructions.
+
+    Without `name`: which there are, a line each. With one: where its files are and what they
+    are. With `out` as well: a copy of them in that folder, to run and change (`python
+    <name>.py` there builds it)."""
+    root = _bin.examples()
+    if not root:
+        raise SystemExit("this installation has no examples: read them at "
+                         "https://github.com/geop-cad/Workpiece/tree/main/examples")
+    with open(os.path.join(root, "index.json"), encoding="utf-8") as f:
+        index = json.load(f)["examples"]
+    if not name:
+        lines = ["examples (python -m workpiece.tools examples <name> [-o <folder>]):"]
+        for ex in index:
+            if os.path.isdir(os.path.join(root, ex["name"])):
+                kind = "product" if ex.get("project") else "part"
+                lines.append(f"  {ex['name']:<18} {kind:<8} {ex.get('description', ex.get('title', ''))}")
+        return "\n".join(lines)
+    folder = os.path.join(root, name)
+    if not os.path.isdir(folder):
+        raise SystemExit(f"no example {name!r}\n" + examples())
+    keep = (".py", ".md", ".json", ".csv", ".txt")
+    files = sorted(f for f in os.listdir(folder) if f.endswith(keep) and os.path.isfile(os.path.join(folder, f)))
+    if out:
+        import shutil
+        os.makedirs(out, exist_ok=True)
+        for f in files:
+            shutil.copy(os.path.join(folder, f), os.path.join(out, f))
+        return f"copied {len(files)} files of {name} to {out}"
+    entry = next((ex for ex in index if ex["name"] == name), {})
+    lines = [f"{name}: {entry.get('description', '')}".rstrip(), f"in {folder}"]
+    for f in files:
+        size = os.path.getsize(os.path.join(folder, f))
+        main_script = "   <- builds it" if f == f"{name}.py" else ""
+        lines.append(f"  {f:<28} {size:>7} bytes{main_script}")
+    return "\n".join(lines)
+
+
 def main(argv: list) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python -m workpiece.tools", description="Helpers beside the layer.")
@@ -73,9 +115,14 @@ def main(argv: list) -> int:
     t.add_argument("--scale", type=float, default=2.0)
     s = sub.add_parser("sheet", help="print the sheet inventory of a built part's drawings")
     s.add_argument("part")
+    x = sub.add_parser("examples", help="the worked examples: list them, show one's files, or copy them (-o)")
+    x.add_argument("name", nargs="?")
+    x.add_argument("-o", "--out", help="copy the example's files into this folder")
     a = ap.parse_args(argv)
     if a.command == "help":
         print(help_topic(a.topic))
+    elif a.command == "examples":
+        print(examples(a.name, a.out))
     elif a.command == "crop":
         print(crop(a.path, (a.x, a.y, a.w, a.h), a.out, a.long_side, a.margin))
     elif a.command == "tile":

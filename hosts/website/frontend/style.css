@@ -358,3 +358,9 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
   .bom .bom-sheet img { display: none; }
   .bom td { overflow-wrap: anywhere; }
 }
+
+/* the prompt to paste into an agent: a box that scrolls, its copy button above it */
+.prompt { margin: 1.25rem 0 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--code-bg); }
+.prompt-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem .75rem; border-bottom: 1px solid var(--border); background: var(--surface); font-size: .9rem; font-weight: 600; }
+.prompt-bar .button { padding: .35rem .9rem; font-size: .9rem; }
+.prompt pre.code { margin: 0; border: 0; border-radius: 0; max-height: 22rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }

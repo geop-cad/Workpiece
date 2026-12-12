@@ -42,4 +42,4 @@ packages = ["workpiece"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-workpiece = ["README.md", "bin/*"]
+workpiece = ["README.md", "bin/*", "examples/*", "examples/*/*"]

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Touch: a tap picks, two taps open; one finger dragged moves a handle or a part that can move and turns the view where nothing does; two fingers move the view and zoom as they spread; a finger held still opens the menu, which stays for a tap. On a drawing sheet two fingers move and zoom the sheet.
 - Trackpads: two fingers turn the view (with Shift, move it) and a pinch zooms; on a drawing sheet two fingers move the sheet. A mouse's wheel zooms as before.
 - In the browser, a part whose files are being fetched (an example's) says so with a spinner and how many files have come.
+- The Python package carries the examples' scripts: `python -m workpiece.tools examples` lists them, `examples <name>` says where one's files are, `examples <name> -o <folder>` copies them to run and change.
 - `WORKPIECE_WINDOW=390x844` opens the desktop app in a window of that size (a phone's, to see the narrow layout); `WORKPIECE_SAMPLES=0` starts it without antialiasing.
 
 ### Changed

@@ -53,6 +53,36 @@ def version() -> str:
     return m[1]
 
 
+# What the wheel carries of each example: the scripts that build it and what they read or say,
+# not what they build (the part files, sheets, pictures and films).
+EXAMPLE_FILES = (".py", ".md", ".json", ".csv", ".txt")
+
+
+def examples() -> str:
+    """The examples' folder: the repository's of a checkout, this folder's own in an sdist."""
+    for path in (os.path.join(HERE, "..", "..", "examples"), os.path.join(HERE, "examples")):
+        if os.path.isfile(os.path.join(path, "index.json")):
+            return os.path.normpath(path)
+    raise SystemExit("the examples were not found above hosts/python/ or beside setup.py")
+
+
+def copy_examples(dest: str) -> None:
+    """The examples' scripts and notes into `dest`, a folder each, with the index that says what
+    each is."""
+    src = examples()
+    os.makedirs(dest, exist_ok=True)
+    shutil.copy(os.path.join(src, "index.json"), dest)
+    for name in sorted(os.listdir(src)):
+        folder = os.path.join(src, name)
+        if not os.path.isdir(folder) or name.startswith(("_", ".")):
+            continue
+        for file in sorted(os.listdir(folder)):
+            path = os.path.join(folder, file)
+            if file.endswith(EXAMPLE_FILES) and os.path.isfile(path) and os.path.getsize(path) < 400_000:
+                os.makedirs(os.path.join(dest, name), exist_ok=True)
+                shutil.copy(path, os.path.join(dest, name, file))
+
+
 def readme() -> str:
     path = os.path.join(HERE, "agent", "README.md")
     if os.path.isfile(path):
@@ -66,6 +96,7 @@ class BuildPy(build_py):
         bin_dir = os.path.join(self.build_lib, "workpiece", "bin")
         os.makedirs(bin_dir, exist_ok=True)
         shutil.copy(readme(), os.path.join(self.build_lib, "workpiece", "README.md"))
+        copy_examples(os.path.join(self.build_lib, "workpiece", "examples"))
         prebuilt = os.environ.get("WORKPIECE_PREBUILT")
         if prebuilt is None:
             root = workspace()
@@ -104,6 +135,7 @@ class Sdist(sdist):
                 shutil.copy(src, dest)
         os.makedirs(os.path.join(base_dir, "agent"), exist_ok=True)
         shutil.copy(readme(), os.path.join(base_dir, "agent", "README.md"))
+        copy_examples(os.path.join(base_dir, "examples"))
 
 
 setup(version=version(), cmdclass={"build_py": BuildPy, "bdist_wheel": Wheel, "sdist": Sdist})

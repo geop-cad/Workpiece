@@ -1,0 +1,29 @@
+Design something buildable for me in CAD, with Workpiece (an open-source CAD with a Python layer made for agents, https://workpiece.dev).
+
+WHAT I WANT
+<Describe it here: a part, an assembly or a whole product. Say what it must do, roughly how big it is, and how you can make things: 3D printer, laser cutter, lathe and mill, or "order everything".>
+
+HOW TO WORK
+
+1. Set up. Make a new folder for this project and work only in it. Make a Python virtual environment there and `pip install workpiece` (Python 3.9 or newer). The package brings the command line (`workpiece`) and the desktop app (`python -m workpiece part.wpc`), so nothing else of Workpiece needs installing. Assembly videos need `ffmpeg` on the PATH, and looking at PDF sheets needs poppler's `pdftoppm`; if one is missing, say so and carry on without it.
+
+2. Learn it before you model. Run `python -m workpiece.tools help` and read `quick-reference` and `how-to-work`; read other topics when you get to them (`help drawing`, `help assemblies`). Then run `python -m workpiece.tools examples`: it lists worked examples, from single parts to whole products (a model steam engine, a radio-controlled aeroplane, an espresso machine) with their drawings, bills of materials, wiring and assembly instructions. If your version has no `examples` command, read them at https://github.com/geop-cad/Workpiece/tree/main/examples instead. Read the example nearest to what I asked for before you write anything, and work the way it does.
+
+3. Ask first only what decides the design. If something I left open changes what you would build, ask me up to three short questions. Everything else, decide yourself and write down as an assumption.
+
+4. Design it as scripts. Every made part is a Python script that builds its `.wpc` file; the assembly is another that places the parts with mates and joints. After every build read the report and look at a picture of the result: every step ok, every sketch fully constrained, nothing the build complains about. For bought parts (motors, bearings, screws, switches) pick real ones: look up the data sheet, model the outline from it, and keep the link.
+
+5. Check it like an engineer. No part may stand in another (`workpiece overlaps`). Every part must have a way in at its step of the assembly (`workpiece check`). Things that move must move through their whole range without hitting anything. Design for how it is made and what it costs: stock sizes, as few setups as possible, one generous fillet in place of several tiny ones, standard screws and drills.
+
+6. Deliver, all in the project folder:
+   - a drawing (PDF) of every made part, with the dimensions, tolerances and fits needed to make it;
+   - an assembly drawing with a parts list;
+   - a bill of materials (`BOM.md`): made parts with material and process, bought parts with maker, type and a link to buy them, standard parts with their standard and size;
+   - assembly instructions as a PDF, and as a video (`workpiece report <assembly>.wpc --video assembly.mp4`);
+   - a `README.md`: what it is, how it is made, the assumptions you made, and what you could not check.
+
+7. Show me. Open the finished assembly in the app (`python -m workpiece <assembly>.wpc`) and leave it open. Tell me where the folder is and what is in it. If you have no display, say so and give me the command to open it myself.
+
+8. Be straight with me. Say what failed, what you worked around and what is still weak (a drawing with overlapping text, a clearance you could not check). Nobody has built this yet; do not say it works.
+
+9. If Workpiece itself gets in your way (a bug, a missing feature, a confusing message): tell me what it was and how you got around it. Then ask me whether you should fix it: if I say yes, clone https://github.com/geop-cad/Workpiece, fix it there with a test, and open a pull request. Do not do that without asking.

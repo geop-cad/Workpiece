@@ -3,7 +3,7 @@
 The `workpiece` Python package (`hosts/python/workpiece/`, installed by `pip install workpiece`) is a
 small layer over the `workpiece` command line (in a checkout: `cargo build --release -p workpiece-cli`).
 `python -m workpiece` starts the desktop app, `workpiece` (or `python -m workpiece.cli`) is the command line, and
-`python -m workpiece.tools` has the helpers (`help`, `sheet`, `crop`, `tile`). A script is the model: it says sketches with their
+`python -m workpiece.tools` has the helpers (`help`, `examples`, `sheet`, `crop`, `tile`). A script is the model: it says sketches with their
 constraints and driving dimensions, features, and patterns; `Part.build(path)` writes the
 `.wpc` file, solves and builds it, and returns a `Report`. `hosts/python/agent/examples/` has complete
 scripts: `flange.py`, `pinned_plate.py` (assembly), `bracket.py` (a drawing built to a
@@ -11,6 +11,12 @@ declared original), `wood_box.py` (parts + assembly sheet with detail, section, 
 The browser app's assistant runs the same layer in Pyodide, on the page's WebAssembly kernel
 (`_backend.py`): there `import workpiece` works as it is, and there are no PDF tools, so sheets
 are looked at with its `view` tool rather than as files (docs/assistant.md).
+
+**Worked examples** come with the package: `python -m workpiece.tools examples` lists them (parts,
+and three whole products: a model steam engine, a radio-controlled aeroplane, an espresso machine,
+each with its made parts and their drawings, bought parts, bill of materials, wiring and assembly
+instructions); `examples <name>` says where one's files are, and `examples <name> -o <folder>`
+copies them to run and change. Read the one nearest to what you are making before you start.
 
 **Read the quick reference below; read a long section only when you need it** with
 `python -m workpiece.tools help <topic>` (`help` alone lists the topics; `help drawing`,
