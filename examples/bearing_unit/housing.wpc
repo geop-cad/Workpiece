@@ -138,8 +138,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  0.0,
-                  50.0
+                  -3.2,
+                  -20.0
                 ],
                 "tolerance": "General",
                 "value": 100.0
@@ -157,8 +157,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  12.0,
-                  40.0
+                  -0.8000000000000007,
+                  0.0
                 ],
                 "tolerance": "General",
                 "value": 80.0
@@ -177,7 +177,7 @@
                 "formula": null,
                 "label": [
                   60.0,
-                  23.5
+                  0.0
                 ],
                 "name": "seat",
                 "tolerance": {
@@ -199,7 +199,7 @@
                 "formula": null,
                 "label": [
                   46.0,
-                  18.0
+                  0.0
                 ],
                 "tolerance": "General",
                 "value": 36.0
@@ -218,7 +218,7 @@
                 "formula": null,
                 "label": [
                   6.0,
-                  50.0
+                  51.6
                 ],
                 "tolerance": "General",
                 "value": 12.0
@@ -238,7 +238,7 @@
                 "formula": null,
                 "label": [
                   30.0,
-                  23.5
+                  25.1
                 ],
                 "tolerance": "General",
                 "value": 60.0
@@ -258,7 +258,7 @@
                 "formula": null,
                 "label": [
                   7.0,
-                  23.5
+                  21.9
                 ],
                 "name": "depth1",
                 "tolerance": "General",
@@ -279,7 +279,7 @@
                 "formula": null,
                 "label": [
                   53.0,
-                  23.5
+                  21.9
                 ],
                 "name": "depth2",
                 "tolerance": "General",
@@ -1384,6 +1384,571 @@
             1,
             1
           ],
+          "scripted": {
+            "asked": {
+              "datumfeature1": [
+                "secA",
+                [
+                  -44.0,
+                  -42.0
+                ],
+                null,
+                null,
+                [
+                  -30.0,
+                  -40.0
+                ]
+              ],
+              "datumfeature2": [
+                "secA",
+                [
+                  50.0,
+                  52.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "geometrictolerance1": [
+                "secA",
+                [
+                  -44.0,
+                  40.0
+                ],
+                null,
+                null,
+                [
+                  -30.0,
+                  40.0
+                ]
+              ],
+              "geometrictolerance2": [
+                "secA",
+                [
+                  58.0,
+                  -52.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "geometrictolerance3": [
+                "left",
+                [
+                  -62.0,
+                  32.0
+                ],
+                null,
+                null,
+                [
+                  -44.0,
+                  0.0
+                ]
+              ],
+              "housing_profile/d41": [
+                "left",
+                [
+                  -42.0,
+                  -50.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "housing_profile/d42": [
+                "secA",
+                [
+                  62.0,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "housing_profile/d44": [
+                "secA",
+                null,
+                null,
+                null,
+                null
+              ],
+              "housing_profile/d45": [
+                "secA",
+                null,
+                null,
+                null,
+                null
+              ],
+              "housing_profile/d46": [
+                "secA",
+                null,
+                null,
+                null,
+                null
+              ],
+              "housing_profile/depth1": [
+                "secA",
+                [
+                  -23.0,
+                  10.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "housing_profile/depth2": [
+                "secA",
+                [
+                  23.0,
+                  -10.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "housing_profile/seat": [
+                "secA",
+                [
+                  50.0,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "tap/callout": [
+                null,
+                [
+                  -28.0,
+                  62.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "tap_place/d10": [
+                "left",
+                null,
+                null,
+                null,
+                null
+              ]
+            },
+            "left_off": [],
+            "notes": [
+              "datumfeature1",
+              "datumfeature2",
+              "geometrictolerance1",
+              "geometrictolerance2",
+              "geometrictolerance3",
+              "housing_profile/d41",
+              "housing_profile/d42",
+              "housing_profile/d44",
+              "housing_profile/d45",
+              "housing_profile/d46",
+              "housing_profile/depth1",
+              "housing_profile/depth2",
+              "housing_profile/seat",
+              "tap/callout",
+              "tap_place/d10"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "ISO 8062-3 DCTG 9",
+              "lines": [
+                {
+                  "of": {
+                    "Pitch": "taps"
+                  },
+                  "view": null
+                },
+                {
+                  "of": {
+                    "Datum": "origin/y"
+                  },
+                  "view": "secA"
+                }
+              ],
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    100.0,
+                    165.0
+                  ],
+                  "id": "left",
+                  "kind": {
+                    "Base": {
+                      "side": "Left"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    225.0,
+                    165.0
+                  ],
+                  "caption_at": [
+                    0.0,
+                    -68.0
+                  ],
+                  "id": "secA",
+                  "kind": {
+                    "Section": {
+                      "letter": "A",
+                      "of": "left",
+                      "section": "HA",
+                      "turn": 0.0
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    360.0,
+                    205.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "IsometricFrontLeft"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    2
+                  ],
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "dimension": "housing_profile/seat",
+                  "height": 3.5,
+                  "text": "2×",
+                  "view": null
+                }
+              ]
+            }
+          },
           "spacing": {
             "gap": 1.0,
             "pitch": 8.0
@@ -1463,5 +2028,117 @@
   "material": "Cast iron",
   "properties": {
     "Title": "HOUSING"
+  },
+  "cache": {
+    "datumfeature1@refs/housing/side/e19": [
+      2.0,
+      -4.736951571734001e-15,
+      0.0,
+      -12.249999999999995
+    ],
+    "datumfeature2@refs/housing/side/e18": [
+      2.0,
+      -3.552713678800501e-15,
+      7.0,
+      1.7763568394002505e-15
+    ],
+    "geometrictolerance1@refs/housing/side/e19": [
+      2.0,
+      -4.736951571734001e-15,
+      0.0,
+      -12.249999999999995
+    ],
+    "geometrictolerance2@refs/housing/side/e24": [
+      2.0,
+      -3.552713678800501e-15,
+      53.0,
+      1.7763568394002505e-15
+    ],
+    "geometrictolerance3@refs/tap/side/e1": [
+      2.0,
+      -3.552713678800501e-15,
+      5.000000000000001,
+      44.000000000000014
+    ],
+    "housing_profile/a27": [
+      1.0,
+      0.0
+    ],
+    "housing_profile/args": [
+      763342688.0,
+      2053956524.0
+    ],
+    "housing_profile/p1": [
+      0.0,
+      0.0
+    ],
+    "housing_profile/p10": [
+      12.0,
+      40.0
+    ],
+    "housing_profile/p11": [
+      60.0,
+      40.0
+    ],
+    "housing_profile/p12": [
+      60.0,
+      23.5
+    ],
+    "housing_profile/p13": [
+      46.0,
+      23.5
+    ],
+    "housing_profile/p14": [
+      46.0,
+      18.0
+    ],
+    "housing_profile/p15": [
+      14.0,
+      18.0
+    ],
+    "housing_profile/p16": [
+      14.0,
+      23.5
+    ],
+    "housing_profile/p3": [
+      1.0,
+      0.0
+    ],
+    "housing_profile/p5": [
+      0.0,
+      1.0
+    ],
+    "housing_profile/p7": [
+      0.0,
+      23.5
+    ],
+    "housing_profile/p8": [
+      0.0,
+      50.0
+    ],
+    "housing_profile/p9": [
+      12.0,
+      50.0
+    ],
+    "tap_place/args": [
+      1924144143.0,
+      1416948293.0
+    ],
+    "tap_place/p1": [
+      0.0,
+      0.0
+    ],
+    "tap_place/p3": [
+      1.0,
+      0.0
+    ],
+    "tap_place/p5": [
+      0.0,
+      1.0
+    ],
+    "tap_place/p7": [
+      0.0,
+      44.0
+    ]
   }
 }

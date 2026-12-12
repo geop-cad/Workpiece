@@ -240,7 +240,15 @@ pub fn carried(
             })
             .collect())
     };
-    let (degree, knots, mut rings) = sweep::along(path, range, size * 1e-9, size, &mut flat)?;
+    // (Of the path's own degree where that is all there is to it: what
+    // is carried straight along a line makes flat faces of straight
+    // sides, which what is built on them — a blend that ends on one —
+    // knows as flat.)
+    let plain = sweep::along_plain(path, range, size * 1e-9, size, &mut flat)?;
+    let (degree, knots, mut rings) = match plain {
+        Some(plain) => plain,
+        None => sweep::along(path, range, size * 1e-9, size, &mut flat)?,
+    };
     if around {
         let first = rings[0].clone();
         *rings.last_mut().context("a sweep has sections")? = first;

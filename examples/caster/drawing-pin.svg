@@ -59,6 +59,7 @@
 <text transform="translate(331.200 252.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Document type</text>
 <text transform="translate(332.000 258.200) rotate(-0.000) translate(0 0.000)" font-family="Helvetica, Arial, sans-serif" font-size="4.875" text-anchor="start">Part drawing</text>
 <text transform="translate(383.200 252.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Document status</text>
+<text transform="translate(384.000 258.200) rotate(-0.000) translate(0 0.000)" font-family="Helvetica, Arial, sans-serif" font-size="3.482" text-anchor="start">Draft</text>
 <text transform="translate(231.200 261.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Legal owner</text>
 <text transform="translate(279.200 261.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Created by</text>
 <text transform="translate(279.200 274.700) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Approved by</text>
@@ -66,6 +67,7 @@
 <text transform="translate(332.000 276.200) rotate(-0.000) translate(0 0.000)" font-family="Helvetica, Arial, sans-serif" font-size="6.964" text-anchor="start">AXLE PIN</text>
 <text transform="translate(383.200 261.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Identification number</text>
 <text transform="translate(331.200 279.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Rev.</text>
+<text transform="translate(332.000 285.200) rotate(-0.000) translate(0 0.000)" font-family="Helvetica, Arial, sans-serif" font-size="4.875" text-anchor="start">A</text>
 <text transform="translate(344.200 279.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Date of issue</text>
 <text transform="translate(371.200 279.200) rotate(-0.000) translate(0 1.800)" font-family="Helvetica, Arial, sans-serif" font-size="2.507" text-anchor="start">Lang.</text>
 <text transform="translate(372.000 285.200) rotate(-0.000) translate(0 0.000)" font-family="Helvetica, Arial, sans-serif" font-size="4.875" text-anchor="start">en</text>

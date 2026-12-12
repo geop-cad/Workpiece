@@ -117,6 +117,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The box, cylinder, sphere, cone and torus operations (`ops/basic-shapes`). They had no tool; a part that still holds one of them no longer opens. Sketch and extrude or revolve instead. The tests, the demo and the benchmarks build their shapes that way, or as the kernel's block (`workpiece_boolean::block`).
 
 ### Fixed
+- What is swept straight along a line (a rib's sides among it) has flat faces of straight sides again, not cubic ones: a round that ends on one could not be made (the cast bracket's rib roots).
+- Assembly instructions are laid out in the browser, where there are no threads to do it on.
 - A flat face whose parameters run round a centre (the end of a part turned through less than a full turn) was drawn, and measured, with its arcs as chords.
 - A cable was drawn whole where a section shown in the view took the parts about it away: it is cut there too, and a connector on the side taken away goes with it.
 - A joint driven far from where its parts stand (a crank half a turn on) closed its loop the other way round — the rod folded back, a slide turned end for end: the parts are now led there a few degrees at a time from where they stand.

@@ -1,15 +1,19 @@
 %PDF-1.4
+%‚„œ”
 1 0 obj
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
 endobj
 3 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.551 841.890] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
 4 0 obj
-<< /Length 26888 >>
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.551 841.890] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> /XObject <<  >> >> >>
+endobj
+5 0 obj
+<< /Length 27049 >>
 stream
 1 j 1 J 0.15 w
 0.000 0.000 0.000 rg 0.000 0.000 0.000 RG
@@ -191,6 +195,7 @@ BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 791.433 121.890 Tm (Technical r
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 938.835 121.890 Tm (Document type) Tj ET
 BT /F1 13.818 Tf 1.00000 0.00000 -0.00000 1.00000 941.102 109.984 Tm (Part drawing) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 1086.236 121.890 Tm (Document status) Tj ET
+BT /F1 9.870 Tf 1.00000 0.00000 -0.00000 1.00000 1088.504 109.984 Tm (Draft) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 655.370 96.378 Tm (Legal owner) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 791.433 96.378 Tm (Created by) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 791.433 58.110 Tm (Approved by) Tj ET
@@ -198,6 +203,7 @@ BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 938.835 96.378 Tm (Title) Tj ET
 BT /F1 19.740 Tf 1.00000 0.00000 -0.00000 1.00000 941.102 58.961 Tm (SHAFT) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 1086.236 96.378 Tm (Identification number) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 938.835 45.354 Tm (Rev.) Tj ET
+BT /F1 13.818 Tf 1.00000 0.00000 -0.00000 1.00000 941.102 33.449 Tm (A) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 975.685 45.354 Tm (Date of issue) Tj ET
 BT /F1 7.106 Tf 1.00000 0.00000 -0.00000 1.00000 1052.220 45.354 Tm (Lang.) Tj ET
 BT /F1 13.818 Tf 1.00000 0.00000 -0.00000 1.00000 1054.488 33.449 Tm (en) Tj ET
@@ -218,19 +224,16 @@ BT /F1 13.818 Tf 1.00000 0.00000 -0.00000 1.00000 839.282 527.953 Tm (2\327 1\32
 BT /F1 13.818 Tf 0.00000 1.00000 -1.00000 0.00000 233.858 543.404 Tm (2\327) Tj ET
 endstream
 endobj
-5 0 obj
-<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
-endobj
 xref
 0 6
 0000000000 65535 f 
-0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000250 00000 n 
-0000027190 00000 n 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000369 00000 n 
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-27287
+27470
 %%EOF

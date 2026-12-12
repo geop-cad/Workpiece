@@ -4,7 +4,7 @@
    "steps": 12,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 83470.51581458478
+    "(own bodies)": 83470.51581565103
    },
    "bodies": [
     [
@@ -13,7 +13,7 @@
      71
     ]
    ],
-   "drawing_problems": 7
+   "drawing_problems": 0
   }
  },
  "bearing_housing": {
@@ -21,7 +21,7 @@
    "steps": 17,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 220717.45340007255
+    "(own bodies)": 220717.45340007247
    },
    "bodies": [
     [
@@ -30,7 +30,7 @@
      62
     ]
    ],
-   "drawing_problems": 2
+   "drawing_problems": 0
   }
  },
  "bearing_unit": {
@@ -38,8 +38,8 @@
    "steps": 9,
    "failed": 0,
    "volumes": {
-    "bearing1": 14321.515598066726,
-    "bearing2": 14321.515598066726,
+    "bearing1": 14321.515598066719,
+    "bearing2": 14321.515598066719,
     "cover": 58452.4729126917,
     "housing": 253794.12980730113,
     "screw": 519.344535546563,
@@ -150,7 +150,7 @@
      17
     ]
    ],
-   "drawing_problems": 1
+   "drawing_problems": 0
   }
  },
  "bench_vise": {
@@ -251,7 +251,7 @@
      9
     ]
    ],
-   "drawing_problems": 1
+   "drawing_problems": 0
   }
  },
  "butt_hinge": {
@@ -295,7 +295,7 @@
      46
     ]
    ],
-   "drawing_problems": 5
+   "drawing_problems": 0
   },
   "pin.wpc": {
    "steps": 4,
@@ -318,16 +318,16 @@
    "steps": 20,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 171145.91339226993
+    "(own bodies)": 171145.9133901621
    },
    "bodies": [
     [
      "bracket",
-     36,
-     102
+     44,
+     118
     ]
    ],
-   "drawing_problems": 2
+   "drawing_problems": 0
   }
  },
  "caster": {
@@ -335,7 +335,7 @@
    "steps": 5,
    "failed": 0,
    "volumes": {
-    "fork": 31269.424416228587,
+    "fork": 31269.424416228594,
     "pin": 3430.619177720055,
     "wheel": 127517.45337163158
    },
@@ -367,7 +367,7 @@
    "steps": 9,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 31269.424416228587
+    "(own bodies)": 31269.424416228594
    },
    "bodies": [
     [
@@ -419,7 +419,7 @@
    "steps": 28,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 96422.60103659605
+    "(own bodies)": 96422.60103407151
    },
    "bodies": [
     [
@@ -449,7 +449,7 @@
    "steps": 22,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 125344.9940855511
+    "(own bodies)": 125344.99408263821
    },
    "bodies": [
     [
@@ -494,7 +494,7 @@
    "steps": 16,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 286049.9853947576
+    "(own bodies)": 286049.9853901
    },
    "bodies": [
     [
@@ -554,14 +554,14 @@
    "steps": 114,
    "failed": 0,
    "volumes": {
-    "back": 96422.60103659605,
+    "back": 96422.60103407151,
     "back_screw": 304.73448739821,
     "back_screws/2": 304.73448739821,
-    "base": 125344.9940855511,
+    "base": 125344.99408263821,
     "boiler": 266890.0312641773,
     "bus_L": 5130.0,
     "bus_N": 5130.0,
-    "cover": 286049.9853947576,
+    "cover": 286049.9853901,
     "cover_back_l": 269.61513277153506,
     "cover_back_ls/2": 269.61513277153506,
     "cover_back_r": 269.61513277153506,
@@ -570,10 +570,10 @@
     "cover_base_ls/2": 219.3496503140984,
     "cover_base_r": 219.3496503140984,
     "cover_base_rs/2": 219.3496503140984,
-    "cover_front_l": 244.48239154281677,
-    "cover_front_ls/2": 244.48239154281677,
-    "cover_front_r": 244.48239154281677,
-    "cover_front_rs/2": 244.48239154281677,
+    "cover_front_l": 244.48239154281674,
+    "cover_front_ls/2": 244.48239154281674,
+    "cover_front_r": 244.48239154281674,
+    "cover_front_rs/2": 244.48239154281674,
     "cover_shelf_l": 354.9999698556467,
     "cover_shelf_ls/2": 354.9999698556467,
     "cover_shelf_r": 354.9999698556467,
@@ -590,23 +590,23 @@
     "foot_backs/2": 9058.304319493162,
     "foot_front": 9058.304319493162,
     "foot_fronts/2": 9058.304319493162,
-    "foot_screw_back": 480.07462737669044,
-    "foot_screw_backs/2": 480.07462737669044,
-    "foot_screw_front": 480.07462737669044,
-    "foot_screw_fronts/2": 480.07462737669044,
-    "frame": 179595.95040908665,
-    "frame_nut": 95.58039734745064,
-    "frame_nuts/2": 95.58039734745064,
+    "foot_screw_back": 480.0746273766904,
+    "foot_screw_backs/2": 480.0746273766904,
+    "foot_screw_front": 480.0746273766904,
+    "foot_screw_fronts/2": 480.0746273766904,
+    "frame": 179595.95038735168,
+    "frame_nut": 95.58039734745063,
+    "frame_nuts/2": 95.58039734745063,
     "frame_screw": 279.6017461694916,
     "frame_screws/2": 279.6017461694916,
-    "front": 35212.392784179,
+    "front": 35212.39278223537,
     "gasket": 12583.583924106963,
-    "grate": 33789.52742708404,
+    "grate": 33789.52742708405,
     "group": 280801.35403164726,
-    "group_screw": 774.5989386507338,
-    "group_screws/2": 774.5989386507338,
-    "group_screws/3": 774.5989386507338,
-    "group_screws/4": 774.5989386507338,
+    "group_screw": 774.5989386507337,
+    "group_screws/2": 774.5989386507337,
+    "group_screws/3": 774.5989386507337,
+    "group_screws/4": 774.5989386507337,
     "heater": 15512.255420569663,
     "inlet": 28861.43999999999,
     "lid": 88849.94506703183,
@@ -626,22 +626,22 @@
     "portafilter/handle_screw": 5083.096913508286,
     "portafilter/spout": 2822.984804635987,
     "pump": 139491.12550201634,
-    "pump_bracket": 10192.746372019068,
+    "pump_bracket": 10192.746371700698,
     "screen": 4100.956510179777,
     "sol_screw": 254.46900494077326,
     "sol_screws/2": 254.46900494077326,
     "solenoid": 60135.55523153941,
     "ssr": 63955.90161079528,
-    "ssr_nut": 95.58039734745064,
-    "ssr_nuts/2": 95.58039734745064,
-    "ssr_screw": 530.929158456675,
-    "ssr_screws/2": 530.929158456675,
+    "ssr_nut": 95.58039734745063,
+    "ssr_nuts/2": 95.58039734745063,
+    "ssr_screw": 530.9291584566752,
+    "ssr_screws/2": 530.9291584566752,
     "switch_brew": 21202.08,
     "switch_power": 21202.08,
-    "tank": 98839.35390627346,
-    "tank_lid": 13298.853951489626,
+    "tank": 98839.35390627309,
+    "tank_lid": 13298.85395148963,
     "thermocouple": 405.3604281609844,
-    "tray": 32489.442360233174
+    "tray": 32489.442360233144
    },
    "bodies": [
     [
@@ -1086,14 +1086,14 @@
    "steps": 109,
    "failed": 0,
    "volumes": {
-    "back": 96422.60103659605,
+    "back": 96422.60103407151,
     "back_screw": 304.73448739821,
     "back_screws/2": 304.73448739821,
-    "base": 125344.9940855511,
+    "base": 125344.99408263821,
     "boiler": 266890.0312641773,
     "bus_L": 5130.0,
     "bus_N": 5130.0,
-    "cover": 286049.9853947576,
+    "cover": 286049.9853901,
     "cover_back_l": 269.61513277153506,
     "cover_back_ls/2": 269.61513277153506,
     "cover_back_r": 269.61513277153506,
@@ -1102,10 +1102,10 @@
     "cover_base_ls/2": 219.3496503140984,
     "cover_base_r": 219.3496503140984,
     "cover_base_rs/2": 219.3496503140984,
-    "cover_front_l": 244.48239154281677,
-    "cover_front_ls/2": 244.48239154281677,
-    "cover_front_r": 244.48239154281677,
-    "cover_front_rs/2": 244.48239154281677,
+    "cover_front_l": 244.48239154281674,
+    "cover_front_ls/2": 244.48239154281674,
+    "cover_front_r": 244.48239154281674,
+    "cover_front_rs/2": 244.48239154281674,
     "cover_shelf_l": 354.9999698556467,
     "cover_shelf_ls/2": 354.9999698556467,
     "cover_shelf_r": 354.9999698556467,
@@ -1122,23 +1122,23 @@
     "foot_backs/2": 9058.304319493162,
     "foot_front": 9058.304319493162,
     "foot_fronts/2": 9058.304319493162,
-    "foot_screw_back": 480.07462737669044,
-    "foot_screw_backs/2": 480.07462737669044,
-    "foot_screw_front": 480.07462737669044,
-    "foot_screw_fronts/2": 480.07462737669044,
-    "frame": 179595.95040908665,
-    "frame_nut": 95.58039734745064,
-    "frame_nuts/2": 95.58039734745064,
+    "foot_screw_back": 480.0746273766904,
+    "foot_screw_backs/2": 480.0746273766904,
+    "foot_screw_front": 480.0746273766904,
+    "foot_screw_fronts/2": 480.0746273766904,
+    "frame": 179595.95038735168,
+    "frame_nut": 95.58039734745063,
+    "frame_nuts/2": 95.58039734745063,
     "frame_screw": 279.6017461694916,
     "frame_screws/2": 279.6017461694916,
-    "front": 35212.392784179,
+    "front": 35212.39278223537,
     "gasket": 12583.583924106963,
-    "grate": 33789.52742708404,
+    "grate": 33789.52742708405,
     "group": 280801.35403164726,
-    "group_screw": 774.5989386507338,
-    "group_screws/2": 774.5989386507338,
-    "group_screws/3": 774.5989386507338,
-    "group_screws/4": 774.5989386507338,
+    "group_screw": 774.5989386507337,
+    "group_screws/2": 774.5989386507337,
+    "group_screws/3": 774.5989386507337,
+    "group_screws/4": 774.5989386507337,
     "heater": 15512.255420569663,
     "inlet": 28861.43999999999,
     "lid": 88849.94506703183,
@@ -1158,22 +1158,22 @@
     "portafilter/handle_screw": 5083.096913508286,
     "portafilter/spout": 2822.984804635987,
     "pump": 139491.12550201634,
-    "pump_bracket": 10192.746372019068,
+    "pump_bracket": 10192.746371700698,
     "screen": 4100.956510179777,
     "sol_screw": 254.46900494077326,
     "sol_screws/2": 254.46900494077326,
     "solenoid": 60135.55523153941,
     "ssr": 63955.90161079528,
-    "ssr_nut": 95.58039734745064,
-    "ssr_nuts/2": 95.58039734745064,
-    "ssr_screw": 530.929158456675,
-    "ssr_screws/2": 530.929158456675,
+    "ssr_nut": 95.58039734745063,
+    "ssr_nuts/2": 95.58039734745063,
+    "ssr_screw": 530.9291584566752,
+    "ssr_screws/2": 530.9291584566752,
     "switch_brew": 21202.08,
     "switch_power": 21202.08,
-    "tank": 98839.35390627346,
-    "tank_lid": 13298.853951489626,
+    "tank": 98839.35390627309,
+    "tank_lid": 13298.85395148963,
     "thermocouple": 405.3604281609844,
-    "tray": 32489.442360233174
+    "tray": 32489.442360233144
    },
    "bodies": [
     [
@@ -1633,7 +1633,7 @@
    "steps": 29,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 179595.95040908665
+    "(own bodies)": 179595.95038735168
    },
    "bodies": [
     [
@@ -1648,7 +1648,7 @@
    "steps": 19,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 35212.392784179
+    "(own bodies)": 35212.39278223537
    },
    "bodies": [
     [
@@ -1678,7 +1678,7 @@
    "steps": 14,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 33789.52742708404
+    "(own bodies)": 33789.52742708405
    },
    "bodies": [
     [
@@ -1882,7 +1882,7 @@
    "steps": 18,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 10192.746372019068
+    "(own bodies)": 10192.746371700698
    },
    "bodies": [
     [
@@ -1987,7 +1987,7 @@
    "steps": 15,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 98839.35390627346
+    "(own bodies)": 98839.35390627309
    },
    "bodies": [
     [
@@ -2002,7 +2002,7 @@
    "steps": 8,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 13298.853951489626
+    "(own bodies)": 13298.85395148963
    },
    "bodies": [
     [
@@ -2032,7 +2032,7 @@
    "steps": 13,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 32489.442360233174
+    "(own bodies)": 32489.442360233144
    },
    "bodies": [
     [
@@ -2073,7 +2073,7 @@
      59
     ]
    ],
-   "drawing_problems": 1
+   "drawing_problems": 0
   }
  },
  "pipe_elbow": {
@@ -2090,7 +2090,7 @@
      58
     ]
    ],
-   "drawing_problems": 2
+   "drawing_problems": 0
   }
  },
  "rc_plane": {
@@ -2468,22 +2468,22 @@
     "f4": 3481.0800000000004,
     "f5": 1869.0,
     "fin": 75297.50000000001,
-    "fw_nut": 45.908843985365365,
-    "fw_nuts/2": 45.908843985365365,
-    "fw_nuts/3": 45.908843985365365,
-    "fw_nuts/4": 45.908843985365365,
-    "fw_screw": 156.09788497524295,
-    "fw_screws/2": 156.09788497524295,
-    "fw_screws/3": 156.09788497524295,
-    "fw_screws/4": 156.09788497524295,
-    "fw_washer": 15.221016406642544,
-    "fw_washers/2": 15.221016406642544,
-    "fw_washers/3": 15.221016406642544,
-    "fw_washers/4": 15.221016406642544,
-    "gear_nut": 45.908843985365365,
-    "gear_nuts/2": 45.908843985365365,
-    "gear_nuts/3": 45.908843985365365,
-    "gear_nuts/4": 45.908843985365365,
+    "fw_nut": 45.90884398536536,
+    "fw_nuts/2": 45.90884398536536,
+    "fw_nuts/3": 45.90884398536536,
+    "fw_nuts/4": 45.90884398536536,
+    "fw_screw": 156.09788497524292,
+    "fw_screws/2": 156.09788497524292,
+    "fw_screws/3": 156.09788497524292,
+    "fw_screws/4": 156.09788497524292,
+    "fw_washer": 15.22101640664254,
+    "fw_washers/2": 15.22101640664254,
+    "fw_washers/3": 15.22101640664254,
+    "fw_washers/4": 15.22101640664254,
+    "gear_nut": 45.90884398536536,
+    "gear_nuts/2": 45.90884398536536,
+    "gear_nuts/3": 45.90884398536536,
+    "gear_nuts/4": 45.90884398536536,
     "gear_strap0": 0.0,
     "gear_strap0/screw": 184.37221885755105,
     "gear_strap0/screws/2": 184.37221885755105,
@@ -2492,7 +2492,7 @@
     "gear_strap1/screw": 184.37221885755105,
     "gear_strap1/screws/2": 184.37221885755105,
     "gear_strap1/strap": 1012.8119584668823,
-    "gear_wire": 2390.6361553035713,
+    "gear_wire": 2390.6361553035686,
     "lipo": 86496.0,
     "motor_unit": 0.0,
     "motor_unit/motor": 18453.150573567473,
@@ -2923,7 +2923,7 @@
    "steps": 5,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 2390.6361553035713
+    "(own bodies)": 2390.6361553035686
    },
    "bodies": [
     [
@@ -3275,22 +3275,22 @@
     "fuselage/f4": 3481.0800000000004,
     "fuselage/f5": 1869.0,
     "fuselage/fin": 75297.50000000001,
-    "fuselage/fw_nut": 45.908843985365365,
-    "fuselage/fw_nuts/2": 45.908843985365365,
-    "fuselage/fw_nuts/3": 45.908843985365365,
-    "fuselage/fw_nuts/4": 45.908843985365365,
-    "fuselage/fw_screw": 156.09788497524295,
-    "fuselage/fw_screws/2": 156.09788497524295,
-    "fuselage/fw_screws/3": 156.09788497524295,
-    "fuselage/fw_screws/4": 156.09788497524295,
-    "fuselage/fw_washer": 15.221016406642544,
-    "fuselage/fw_washers/2": 15.221016406642544,
-    "fuselage/fw_washers/3": 15.221016406642544,
-    "fuselage/fw_washers/4": 15.221016406642544,
-    "fuselage/gear_nut": 45.908843985365365,
-    "fuselage/gear_nuts/2": 45.908843985365365,
-    "fuselage/gear_nuts/3": 45.908843985365365,
-    "fuselage/gear_nuts/4": 45.908843985365365,
+    "fuselage/fw_nut": 45.90884398536536,
+    "fuselage/fw_nuts/2": 45.90884398536536,
+    "fuselage/fw_nuts/3": 45.90884398536536,
+    "fuselage/fw_nuts/4": 45.90884398536536,
+    "fuselage/fw_screw": 156.09788497524292,
+    "fuselage/fw_screws/2": 156.09788497524292,
+    "fuselage/fw_screws/3": 156.09788497524292,
+    "fuselage/fw_screws/4": 156.09788497524292,
+    "fuselage/fw_washer": 15.22101640664254,
+    "fuselage/fw_washers/2": 15.22101640664254,
+    "fuselage/fw_washers/3": 15.22101640664254,
+    "fuselage/fw_washers/4": 15.22101640664254,
+    "fuselage/gear_nut": 45.90884398536536,
+    "fuselage/gear_nuts/2": 45.90884398536536,
+    "fuselage/gear_nuts/3": 45.90884398536536,
+    "fuselage/gear_nuts/4": 45.90884398536536,
     "fuselage/gear_strap0": 0.0,
     "fuselage/gear_strap0/screw": 184.37221885755105,
     "fuselage/gear_strap0/screws/2": 184.37221885755105,
@@ -3299,7 +3299,7 @@
     "fuselage/gear_strap1/screw": 184.37221885755105,
     "fuselage/gear_strap1/screws/2": 184.37221885755105,
     "fuselage/gear_strap1/strap": 1012.8119584668823,
-    "fuselage/gear_wire": 2390.6361553035713,
+    "fuselage/gear_wire": 2390.6361553035686,
     "fuselage/lipo": 86496.0,
     "fuselage/motor_unit": 0.0,
     "fuselage/motor_unit/motor": 18453.150573567473,
@@ -3382,8 +3382,8 @@
     "wing/te_r": 106251.48824013205,
     "wing/web_l": 22479.0,
     "wing/web_r": 22479.0,
-    "wing_bolt": 783.0383129958007,
-    "wing_bolts/2": 783.0383129958007
+    "wing_bolt": 783.0383129958005,
+    "wing_bolts/2": 783.0383129958005
    },
    "bodies": [
     [
@@ -4557,7 +4557,7 @@
    "steps": 20,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 50442.80940799413
+    "(own bodies)": 50442.809407994086
    },
    "bodies": [
     [
@@ -4566,7 +4566,7 @@
      156
     ]
    ],
-   "drawing_problems": 15
+   "drawing_problems": 0
   }
  },
  "steam_engine": {
@@ -5018,16 +5018,16 @@
     "chest_cover": 2700.013545940849,
     "chest_gasket1": 282.5488947776653,
     "chest_gasket2": 282.5488947776653,
-    "chest_screw1": 137.9355524466769,
-    "chest_screw2": 137.9355524466769,
-    "chest_screw3": 137.9355524466769,
-    "chest_screw4": 137.9355524466769,
+    "chest_screw1": 137.93555244667687,
+    "chest_screw2": 137.93555244667687,
+    "chest_screw3": 137.93555244667687,
+    "chest_screw4": 137.93555244667687,
     "conrod": 4030.9644174027503,
     "crank_pin": 389.25046560433566,
     "crank_web": 5485.8407141481175,
     "crankshaft": 3217.8132610444954,
     "crosshead": 1191.050702007721,
-    "crosshead_pin": 125.66370614359177,
+    "crosshead_pin": 125.66370614359175,
     "cylinder": 35522.0931329438,
     "cylinder_support": 20449.935197801664,
     "eccentric_cap": 856.5851834157932,
@@ -5037,7 +5037,7 @@
     "exhaust": 287.67898535138875,
     "flywheel": 40213.111268692905,
     "flywheel_screw": 64.96190865937092,
-    "fork_nut": 45.908843985365365,
+    "fork_nut": 45.90884398536536,
     "fork_pin": 56.54866776461631,
     "front_cover": 4470.187395176294,
     "front_cover_screw1": 127.82355109293472,
@@ -5046,20 +5046,20 @@
     "front_cover_screw4": 127.82355109293472,
     "front_gasket": 277.05312912926695,
     "guide": 37789.91764274005,
-    "guide_screw1": 141.96071803408884,
-    "guide_screw2": 141.96071803408884,
-    "guide_screw3": 141.96071803408884,
-    "guide_screw4": 141.96071803408884,
+    "guide_screw1": 141.9607180340888,
+    "guide_screw2": 141.9607180340888,
+    "guide_screw3": 141.9607180340888,
+    "guide_screw4": 141.9607180340888,
     "pedestal1": 7571.181831186356,
-    "pedestal1_screw1": 141.96071803408884,
-    "pedestal1_screw2": 141.96071803408884,
+    "pedestal1_screw1": 141.9607180340888,
+    "pedestal1_screw2": 141.9607180340888,
     "pedestal2": 7571.181831186356,
-    "pedestal2_screw1": 141.96071803408884,
-    "pedestal2_screw2": 141.96071803408884,
+    "pedestal2_screw1": 141.9607180340888,
+    "pedestal2_screw2": 141.9607180340888,
     "piston": 2292.3130833748637,
     "piston_rod": 799.7971297264016,
     "piston_rod_gland": 409.41654648579527,
-    "piston_rod_nut": 45.908843985365365,
+    "piston_rod_nut": 45.90884398536536,
     "rear_cover": 3943.1479268417193,
     "rear_cover_screw1": 127.82355109293472,
     "rear_cover_screw2": 127.82355109293472,
@@ -5070,10 +5070,10 @@
     "slide_valve": 1105.7967551504655,
     "steam_chest": 6002.646475370923,
     "steam_inlet": 287.67898535138875,
-    "support_screw1": 593.7610115284708,
-    "support_screw2": 593.7610115284708,
-    "valve_nut1": 33.483793146753854,
-    "valve_nut2": 33.483793146753854,
+    "support_screw1": 593.7610115284709,
+    "support_screw2": 593.7610115284709,
+    "valve_nut1": 33.48379314675383,
+    "valve_nut2": 33.48379314675383,
     "valve_rod": 283.798390355912,
     "valve_rod_fork": 777.0051116027458,
     "valve_rod_gland": 204.81082889226624
@@ -5497,7 +5497,7 @@
      41
     ]
    ],
-   "drawing_problems": 3
+   "drawing_problems": 0
   }
  }
 }

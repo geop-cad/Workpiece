@@ -70,7 +70,7 @@
                 "formula": null,
                 "label": [
                   0.0,
-                  4.0
+                  3.2
                 ],
                 "name": "width",
                 "tolerance": "General",
@@ -91,7 +91,7 @@
                 "formula": null,
                 "label": [
                   -15.0,
-                  4.0
+                  0.0
                 ],
                 "tolerance": {
                   "Fit": "F8"
@@ -111,8 +111,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -15.0,
-                  20.0
+                  -15.8,
+                  -8.0
                 ],
                 "tolerance": "General",
                 "value": 40.0
@@ -407,8 +407,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -15.0,
-                  37.5
+                  15.79999999999999,
+                  0.0
                 ],
                 "tolerance": "General",
                 "value": 75.0
@@ -672,9 +672,11 @@
           ],
           "mitered": false,
           "rho": 0.5,
+          "second": 1.0,
           "section": "Circular",
           "size": 6.0,
-          "tangent": true
+          "tangent": true,
+          "two": false
         },
         "id": "tyre_round"
       }
@@ -1064,6 +1066,436 @@
             2,
             1
           ],
+          "scripted": {
+            "asked": {
+              "hub_profile/d23": [
+                "secW",
+                [
+                  -35.0,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "hub_profile/d24": [
+                "secW",
+                null,
+                null,
+                null,
+                null
+              ],
+              "hub_profile/width": [
+                "secW",
+                [
+                  0.0,
+                  -90.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "tyre_profile/d26": [
+                "secW",
+                null,
+                null,
+                null,
+                null
+              ],
+              "tyre_round/radius": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            },
+            "left_off": [],
+            "notes": [
+              "hub_profile/d23",
+              "hub_profile/d24",
+              "hub_profile/width",
+              "tyre_profile/d26",
+              "tyre_round/radius"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "ISO 2768-mK",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                2,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    118.0,
+                    165.0
+                  ],
+                  "id": "right",
+                  "kind": {
+                    "Base": {
+                      "side": "Right"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    265.0,
+                    165.0
+                  ],
+                  "id": "secW",
+                  "kind": {
+                    "Section": {
+                      "letter": "A",
+                      "of": "right",
+                      "section": "W",
+                      "turn": 0.0
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    362.0,
+                    225.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "Isometric"
+                    }
+                  },
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    0.0,
+                    -102.0
+                  ],
+                  "height": 3.5,
+                  "text": "HUB ALUMINIUM, TYRE RUBBER",
+                  "view": "secW"
+                }
+              ]
+            }
+          },
           "spacing": {
             "gap": 1.0,
             "pitch": 8.0
@@ -1138,5 +1570,99 @@
   "material": "Aluminium",
   "properties": {
     "Title": "WHEEL"
+  },
+  "cache": {
+    "hub_profile/a15": [
+      1.0,
+      0.0
+    ],
+    "hub_profile/args": [
+      318187638.0,
+      1315029230.0
+    ],
+    "hub_profile/p1": [
+      0.0,
+      0.0
+    ],
+    "hub_profile/p10": [
+      -15.0,
+      20.0
+    ],
+    "hub_profile/p3": [
+      1.0,
+      0.0
+    ],
+    "hub_profile/p5": [
+      0.0,
+      1.0
+    ],
+    "hub_profile/p7": [
+      -15.0,
+      4.0
+    ],
+    "hub_profile/p8": [
+      15.0,
+      4.0
+    ],
+    "hub_profile/p9": [
+      15.0,
+      20.0
+    ],
+    "tyre_profile/a18": [
+      1.0,
+      0.0
+    ],
+    "tyre_profile/args": [
+      1180855341.0,
+      537951028.0
+    ],
+    "tyre_profile/p1": [
+      0.0,
+      0.0
+    ],
+    "tyre_profile/p10": [
+      15.0,
+      20.0
+    ],
+    "tyre_profile/p11": [
+      -15.0,
+      20.0
+    ],
+    "tyre_profile/p12": [
+      -14.99999999999999,
+      37.5
+    ],
+    "tyre_profile/p13": [
+      14.99999999999999,
+      37.5
+    ],
+    "tyre_profile/p3": [
+      1.0,
+      0.0
+    ],
+    "tyre_profile/p5": [
+      0.0,
+      1.0
+    ],
+    "tyre_profile/p7": [
+      15.0,
+      20.0
+    ],
+    "tyre_profile/p8": [
+      -15.0,
+      20.0
+    ],
+    "tyre_round@refs/tyre/ring/p12": [
+      1.0,
+      4.592425496802574e-15,
+      -14.99999999999999,
+      -37.5
+    ],
+    "tyre_round@refs/tyre/ring/p13": [
+      1.0,
+      4.592425496802574e-15,
+      14.99999999999999,
+      -37.5
+    ]
   }
 }

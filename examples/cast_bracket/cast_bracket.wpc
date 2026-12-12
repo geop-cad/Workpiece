@@ -89,7 +89,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  0.0,
+                  -2.1333333333333333,
                   0.0
                 ],
                 "tolerance": "General",
@@ -110,7 +110,7 @@
                 "formula": null,
                 "label": [
                   6.0,
-                  35.0
+                  37.13333333333333
                 ],
                 "tolerance": "General",
                 "value": 12.0
@@ -129,7 +129,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  80.0,
+                  82.13333333333334,
                   -30.0
                 ],
                 "tolerance": "General",
@@ -150,7 +150,7 @@
                 "formula": null,
                 "label": [
                   40.0,
-                  -35.0
+                  -37.13333333333333
                 ],
                 "tolerance": "General",
                 "value": 80.0
@@ -461,7 +461,7 @@
                 "formula": null,
                 "label": [
                   37.0,
-                  -0.5
+                  23.0
                 ],
                 "tolerance": "General",
                 "value": 50.0
@@ -481,7 +481,7 @@
                 "formula": null,
                 "label": [
                   12.0,
-                  23.0
+                  -6.0
                 ],
                 "tolerance": "General",
                 "value": 58.0
@@ -780,7 +780,7 @@
                 "formula": null,
                 "label": [
                   17.0,
-                  22.0
+                  27.52
                 ],
                 "tolerance": "General",
                 "value": 14.0
@@ -834,7 +834,7 @@
                 "formula": null,
                 "label": [
                   5.0,
-                  11.0
+                  0.0
                 ],
                 "tolerance": "General",
                 "value": 10.0
@@ -853,7 +853,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  5.0,
+                  0.0,
                   11.0
                 ],
                 "tolerance": {
@@ -1289,9 +1289,11 @@
           ],
           "mitered": false,
           "rho": 0.5,
+          "second": 1.0,
           "section": "Circular",
           "size": 6.0,
-          "tangent": true
+          "tangent": true,
+          "two": false
         },
         "id": "corner"
       }
@@ -1340,9 +1342,11 @@
           ],
           "mitered": false,
           "rho": 0.5,
+          "second": 1.0,
           "section": "Circular",
           "size": 3.0,
-          "tangent": true
+          "tangent": true,
+          "two": false
         },
         "id": "rib_roots"
       }
@@ -1367,9 +1371,11 @@
           ],
           "mitered": false,
           "rho": 0.5,
+          "second": 1.0,
           "section": "Circular",
           "size": 2.0,
-          "tangent": true
+          "tangent": true,
+          "two": false
         },
         "id": "rib_crests"
       }
@@ -1388,9 +1394,11 @@
           ],
           "mitered": false,
           "rho": 0.5,
+          "second": 1.0,
           "section": "Circular",
           "size": 10.0,
-          "tangent": true
+          "tangent": true,
+          "two": false
         },
         "id": "base_corners"
       }
@@ -1733,6 +1741,10 @@
           },
           "format": "A3",
           "general_tolerance": "ISO 8062-3 DCTG 9",
+          "left_off": [
+            "rib_crests/radius",
+            "rib_roots/radius"
+          ],
           "name": "drawing",
           "notes": [
             {
@@ -1916,6 +1928,605 @@
             1,
             1
           ],
+          "scripted": {
+            "asked": {
+              "base_corners/radius": [
+                null,
+                [
+                  -50.0,
+                  -42.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "bore/callout": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "bore_place/d10": [
+                "front",
+                [
+                  27.0,
+                  0.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "bracket/distance": [
+                "front",
+                [
+                  0.0,
+                  -76.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "corner/radius": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "datumfeature1": [
+                "front",
+                [
+                  20.0,
+                  -45.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "draft/angle": [
+                null,
+                [
+                  -6.0,
+                  92.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "geometrictolerance1": [
+                "front",
+                [
+                  -30.0,
+                  -45.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "geometrictolerance2": [
+                "front",
+                [
+                  -16.0,
+                  -16.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "l_profile/d27": [
+                "right",
+                null,
+                null,
+                null,
+                null
+              ],
+              "l_profile/d28": [
+                "right",
+                null,
+                null,
+                null,
+                null
+              ],
+              "l_profile/d29": [
+                "right",
+                [
+                  34.0,
+                  66.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "l_profile/d30": [
+                "right",
+                null,
+                null,
+                null,
+                null
+              ],
+              "rib/thickness": [
+                "front",
+                [
+                  58.0,
+                  32.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "rib_edge/d21": [
+                "right",
+                null,
+                null,
+                null,
+                null
+              ],
+              "rib_edge/d22": [
+                "right",
+                null,
+                null,
+                null,
+                null
+              ],
+              "rib_plane/distance": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "slot_outline/d21": [
+                "top",
+                [
+                  11.0,
+                  -31.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "slot_outline/d22": [
+                "top",
+                [
+                  21.0,
+                  9.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "slot_outline/d25": [
+                "top",
+                [
+                  11.0,
+                  5.0
+                ],
+                null,
+                null,
+                null
+              ],
+              "slot_outline/d26": [
+                "top",
+                null,
+                null,
+                null,
+                null
+              ]
+            },
+            "left_off": [
+              "rib_crests/radius",
+              "rib_roots/radius"
+            ],
+            "notes": [
+              "base_corners/radius",
+              "bore/callout",
+              "bore_place/d10",
+              "bracket/distance",
+              "corner/radius",
+              "datumfeature1",
+              "draft/angle",
+              "geometrictolerance1",
+              "geometrictolerance2",
+              "l_profile/d27",
+              "l_profile/d28",
+              "l_profile/d29",
+              "l_profile/d30",
+              "rib/thickness",
+              "rib_edge/d21",
+              "rib_edge/d22",
+              "rib_plane/distance",
+              "slot_outline/d21",
+              "slot_outline/d22",
+              "slot_outline/d25",
+              "slot_outline/d26"
+            ],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "ISO 8062-3 DCTG 9",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                1
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    85.0,
+                    120.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Base": {
+                      "side": "Front"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    85.0,
+                    235.0
+                  ],
+                  "id": "top",
+                  "kind": {
+                    "Projected": {
+                      "beside": "Above",
+                      "of": "front"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    205.0,
+                    120.0
+                  ],
+                  "id": "right",
+                  "kind": {
+                    "Projected": {
+                      "beside": "Right",
+                      "of": "front"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    330.0,
+                    205.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "Isometric"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                }
+              ],
+              "words": [
+                {
+                  "at": [
+                    95.0,
+                    -45.0
+                  ],
+                  "height": 3.5,
+                  "text": "UNSPECIFIED FILLETS R3, RIB EDGES R2",
+                  "view": "right"
+                }
+              ]
+            }
+          },
           "spacing": {
             "gap": 1.0,
             "pitch": 8.0
@@ -1998,5 +2609,173 @@
   "material": "Aluminium",
   "properties": {
     "Title": "CAST ANGLE BRACKET"
+  },
+  "cache": {
+    "bore_place/args": [
+      3326342067.0,
+      2731804318.0
+    ],
+    "bore_place/p1": [
+      0.0,
+      0.0
+    ],
+    "bore_place/p3": [
+      1.0,
+      0.0
+    ],
+    "bore_place/p5": [
+      0.0,
+      1.0
+    ],
+    "bore_place/p7": [
+      0.0,
+      55.0
+    ],
+    "datumfeature1@refs/bracket/side/e13": [
+      2.0,
+      13.581581115980782,
+      7.61295788314393e-16,
+      -1.3876373071871486e-16
+    ],
+    "geometrictolerance1@refs/bracket/side/e13": [
+      2.0,
+      13.581581115980782,
+      7.61295788314393e-16,
+      -1.3876373071871486e-16
+    ],
+    "geometrictolerance2@refs/bore/side/e1": [
+      2.0,
+      -29.563490386053445,
+      -3.9968028886505635e-15,
+      55.000000134598615
+    ],
+    "l_profile/args": [
+      519665933.0,
+      1365620569.0
+    ],
+    "l_profile/p1": [
+      0.0,
+      0.0
+    ],
+    "l_profile/p10": [
+      12.0,
+      -25.0
+    ],
+    "l_profile/p11": [
+      80.0,
+      -25.0
+    ],
+    "l_profile/p12": [
+      80.0,
+      -35.0
+    ],
+    "l_profile/p3": [
+      1.0,
+      0.0
+    ],
+    "l_profile/p5": [
+      0.0,
+      1.0
+    ],
+    "l_profile/p7": [
+      0.0,
+      -35.0
+    ],
+    "l_profile/p8": [
+      0.0,
+      35.0
+    ],
+    "l_profile/p9": [
+      12.0,
+      35.0
+    ],
+    "rib_edge/args": [
+      1712230061.0,
+      3362313718.0
+    ],
+    "rib_edge/p1": [
+      0.0,
+      0.0
+    ],
+    "rib_edge/p10": [
+      12.0,
+      35.0
+    ],
+    "rib_edge/p11": [
+      12.0,
+      -22.625387674561154
+    ],
+    "rib_edge/p13": [
+      12.0,
+      -22.625387674561154
+    ],
+    "rib_edge/p14": [
+      80.0,
+      -25.0
+    ],
+    "rib_edge/p16": [
+      62.0,
+      -24.37142614914854
+    ],
+    "rib_edge/p17": [
+      12.0,
+      23.0
+    ],
+    "rib_edge/p3": [
+      1.0,
+      0.0
+    ],
+    "rib_edge/p5": [
+      0.0,
+      1.0
+    ],
+    "rib_edge/p7": [
+      80.0,
+      -35.0
+    ],
+    "rib_edge/p8": [
+      0.0,
+      -35.0
+    ],
+    "slot_outline/args": [
+      3772215255.0,
+      967132647.0
+    ],
+    "slot_outline/p1": [
+      0.0,
+      0.0
+    ],
+    "slot_outline/p10": [
+      24.0,
+      17.5
+    ],
+    "slot_outline/p11": [
+      10.0,
+      22.0
+    ],
+    "slot_outline/p12": [
+      24.0,
+      22.0
+    ],
+    "slot_outline/p3": [
+      1.0,
+      0.0
+    ],
+    "slot_outline/p5": [
+      0.0,
+      1.0
+    ],
+    "slot_outline/p7": [
+      10.0,
+      26.5
+    ],
+    "slot_outline/p8": [
+      24.0,
+      26.5
+    ],
+    "slot_outline/p9": [
+      10.0,
+      17.5
+    ]
   }
 }
