@@ -313,7 +313,7 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .bom .bom-sheet { display: flex; align-items: center; gap: .6rem; }
 .bom .bom-sheet img { width: 100px; height: 71px; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
 @media (max-width: 640px) {
-  .bom th:nth-child(1) { width: 60px; } .bom th:nth-child(4), .bom td:nth-child(4) { display: none; }
+  .bom th:nth-child(1) { width: 60px; }
   .bom th:nth-child(5) { width: 7rem; } .bom .bom-sheet img { display: none; }
   .bom .bom-pic img { width: 52px; height: 39px; }
 }
@@ -346,3 +346,17 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 @media (max-width: 800px) { .usp, .grid.projects { grid-template-columns: 1fr; } }
 .usp h3 { font-size: 1.3rem; }
 .grid.projects + p { margin-top: 1.5rem; }
+/* the parts table on a phone: no maker column, small pictures, the link's words wrap */
+@media (max-width: 640px) {
+  .bom table { font-size: .85rem; }
+  .bom th, .bom td { padding: .3rem .4rem; }
+  .bom thead th:nth-child(1), .bom .bom-pic { width: 52px; padding: .15rem .25rem; }
+  .bom thead th:nth-child(3) { width: 2.6rem; }
+  .bom thead th:nth-child(4), .bom td:nth-child(4) { display: table-cell; width: 0; padding: 0; font-size: 0; overflow: hidden; border-left: 0; border-right: 0; }
+  .bom thead th:nth-child(5) { width: 7rem; }
+  .bom td:nth-child(2) { white-space: normal; }
+  .bom thead th { white-space: normal; line-height: 1.2; font-size: .78rem; }
+  .bom .bom-pic img { width: 44px; height: 33px; }
+  .bom .bom-sheet img { display: none; }
+  .bom td { overflow-wrap: anywhere; }
+}
