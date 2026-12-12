@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-12
+
+(With what 0.2.0, of the day before, brought.)
+
 ### Added
 - `--picture` with `--from x,y,z` (the way towards the eye) and `--framed x,y,z,x,y,z` (the box it is framed on, not the model's own): the frames of a film of a model that moves all look at the same place.
 - Three whole products in the examples, each designed through the Python layer with every made part's drawing, its assembly, instructions and bill of materials: a model steam engine (`examples/steam_engine`), a radio-controlled trainer aeroplane (`examples/rc_plane`) and an espresso machine (`examples/espresso_machine`).
