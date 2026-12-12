@@ -9,6 +9,18 @@ picture (`render.png`).
     python3 examples/build_all.py                # rebuild all; one line each: steps, mass, drawing problems, time
     node examples/wasm_check.mjs                 # after hosts/website/frontend/app/build.sh: they build the same in the browser
 
+Three of them are whole products, each a folder of scripts with its made parts and their drawings,
+bought parts, bill of materials, wiring and assembly instructions: start there for anything of
+several parts (`common.py`, the assembly's script, `bom.py` and the bought parts' script show how).
+
+| | Product | What it shows |
+|---|---|---|
+| <img src="rc_plane/thumbnail.png" width="200"> | **[Radio-controlled trainer aeroplane](rc_plane/)**<br>[script](rc_plane/rc_plane.py) · [drawing](rc_plane/drawing.pdf) | A 1.18 m high-wing electric trainer from a laser cutter and a 3D printer: ribs on a carbon spar, a tab-and-slot fuselage, hinged control surfaces with their linkages, cables with cut lengths, and the centre of gravity from the model's masses. |
+| <img src="steam_engine/thumbnail.png" width="200"> | **[Model steam engine](steam_engine/)**<br>[script](steam_engine/steam_engine.py) · [drawing](steam_engine/drawing.pdf) | A horizontal mill engine from bar and plate: 31 made parts with their drawings and fits, a slide valve worked out from the linkage, joints that turn, and assembly instructions checked for what goes through what. |
+| <img src="espresso_machine/thumbnail.png" width="200"> | **[Espresso machine](espresso_machine/)**<br>[script](espresso_machine/espresso_machine.py) · [drawing](espresso_machine/drawing.pdf) | A single-boiler machine: a turned brass boiler and group head, bent stainless sheets with their flat patterns, bought parts from their data sheets, wires and tubes from port to port. |
+
+The parts and small assemblies:
+
 | | Example | What it shows |
 |---|---|---|
 | <img src="bearing_housing/thumbnail.png" width="200"> | **[Flanged bearing housing](bearing_housing/)**<br>[script](bearing_housing/bearing_housing.py) · [drawing](bearing_housing/drawing.pdf) | A turned hub on a square flange: a revolved profile dimensioned by diameters about its drawn axis, counterbored holes for M8 cap screws in a circular pattern, fillets and a section through the bore. |

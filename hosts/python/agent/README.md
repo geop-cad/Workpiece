@@ -25,7 +25,8 @@ copies them to run and change. Read the one nearest to what you are making befor
 ## Quick reference
 
 ```python
-import sys; sys.path.insert(0, "path/to/Workpiece/hosts/python")   # the hosts/python/ folder of this repository
+# (After `pip install workpiece` the import below is all. Only in a checkout without it:
+#  import sys; sys.path.insert(0, "path/to/Workpiece/hosts/python"), the repository's hosts/python/ folder.)
 from workpiece import (Part, original, view, projected, section_view, detail_view, note, balloon,
                    topo, datum, axis, placed, anchor, profile, material)
 p = Part(unit="Inch" | "Millimetre", material="6061 Aluminium", title="NAME", file="x.wpc")
