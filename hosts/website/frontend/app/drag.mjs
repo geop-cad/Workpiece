@@ -100,7 +100,8 @@ const chrome = spawn(
 );
 children.push(chrome);
 let target = null;
-for (let i = 0; i < 50 && !target; i++) {
+// (A busy runner takes its time: a minute at most.)
+for (let i = 0; i < 300 && !target; i++) {
   await sleep(200);
   try {
     target = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((t) => t.type === "page");

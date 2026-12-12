@@ -7,7 +7,10 @@ name: CI
 #   Builds         the programs compile and start on Windows and macOS
 #   Site           the website with the app for the browser (site.yml); deployed from main
 #   Release        on main, when Cargo.toml's version has no tag yet and the lints and tests
-#                  passed: the programs, wheels, GitHub release and PyPI (release.yml)
+#                  passed: the programs, wheels and GitHub release (release.yml)
+#   Upload to PyPI after a release, its wheels and sdist. (Here and not in release.yml: PyPI
+#                  holds an upload to the workflow the run started from.) By hand for a release
+#                  that is out already: Run workflow, with its tag.
 #
 # The jobs run side by side, each with its own build cache.
 
@@ -16,6 +19,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      pypi_tag:
+        description: "Only upload this release's wheels and sdist to PyPI (for example v0.2.1), and run nothing else"
+        default: ""
 
 permissions:
   contents: read
@@ -32,6 +39,7 @@ env:
 jobs:
   lint:
     name: Lints
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -50,6 +58,7 @@ jobs:
 
   test:
     name: Tests
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     runs-on: ubuntu-latest
     # The tests took 46 s with a warm build cache on a developer machine;
     # a cold build of the dependencies and the workspace takes much longer.
@@ -75,6 +84,7 @@ jobs:
 
   build:
     name: Builds (${{ matrix.os }})
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -100,6 +110,7 @@ jobs:
 
   site:
     name: Site
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     uses: ./.github/workflows/site.yml
     secrets: inherit
 
@@ -114,3 +125,29 @@ jobs:
     permissions:
       contents: write
       id-token: write
+
+  pypi:
+    name: Upload to PyPI
+    # After a release of this run (not a trial tag such as v0.0.0-test1), or by hand for a tag.
+    needs: release
+    if: ${{ always() && ((needs.release.outputs.released == 'true' && !contains(needs.release.outputs.tag, '-')) || (github.event_name == 'workflow_dispatch' && inputs.pypi_tag != '')) }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Fetch the release's wheels and sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.pypi_tag || needs.release.outputs.tag }}
+        run: |
+          version=${TAG#v}
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern "workpiece-$version-*.whl" --pattern "workpiece-$version.tar.gz"
+          ls -l dist
+      # A version that is on PyPI already is left as it is.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true

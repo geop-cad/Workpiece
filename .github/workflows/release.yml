@@ -8,9 +8,9 @@ name: Release
 # a manual run on a tag, does the same for that tag.)
 #
 # PyPI: by trusted publishing, no token is stored. Once, on PyPI: project workpiece > Publishing
-# > add a GitHub publisher: repository geop-cad/Workpiece, workflow ci.yml (the workflow that
-# calls this one on a push to main; release.yml as well, for a tag pushed by hand), environment
-# pypi. A version that is on PyPI already is left as it is. publish-pypi.yml still uploads a
+# > add a GitHub publisher: repository geop-cad/Workpiece, workflow ci.yml (whose own job
+# uploads after this workflow has released; release.yml as well, for a tag pushed by hand),
+# environment pypi. A version that is on PyPI already is left as it is. publish-pypi.yml still uploads a
 # release's files by hand.
 #
 #   Linux x86_64   workpiece-<version>-linux-x86_64.tar.gz   built on glibc 2.28
@@ -44,6 +44,13 @@ on:
       platforms:
         type: string
         default: "linux,windows,macos,sdist"
+    outputs:
+      tag:
+        description: "The release's tag (v<version>)"
+        value: ${{ jobs.version.outputs.tag }}
+      released:
+        description: "true if a GitHub release was published by this run"
+        value: ${{ jobs.release.outputs.released }}
   workflow_dispatch:
     inputs:
       platforms:
@@ -214,6 +221,8 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+    outputs:
+      released: ${{ steps.publish.outputs.released }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -221,6 +230,7 @@ jobs:
           merge-multiple: true
           path: files
       - name: Publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
@@ -232,11 +242,14 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Workpiece ${{ needs.version.outputs.version }}" \
             --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The archives are unsigned; the wheels are for pip install workpiece."
+          echo "released=true" >> "$GITHUB_OUTPUT"
 
   pypi:
     name: Upload to PyPI
-    # (Not for a trial tag such as v0.0.0-test1.)
-    if: ${{ always() && needs.release.result == 'success' && !contains(needs.version.outputs.tag, '-') }}
+    # (Not for a trial tag such as v0.0.0-test1. And not when ci.yml called this workflow: PyPI
+    # holds what is uploaded to the workflow the run started from, so ci.yml uploads in a job of
+    # its own; this one is for a tag pushed by hand.)
+    if: ${{ always() && needs.release.result == 'success' && !contains(needs.version.outputs.tag, '-') && !contains(github.workflow_ref, '/ci.yml@') }}
     needs: [version, release]
     runs-on: ubuntu-latest
     environment: pypi
