@@ -93,6 +93,9 @@ pub struct Gestures {
     /// Two (or more) fingers moved on the screen: how far their middle
     /// went, in points.
     pub fingers: egui::Vec2,
+    /// Two fingers turned about each other on the screen: by how much, in
+    /// radians, clockwise as seen.
+    pub twist: f32,
     /// Whether fingers are on the screen: one of them is the pointer.
     pub touch: bool,
     /// Whether more than one finger is on the screen.
@@ -164,6 +167,7 @@ impl Scrolled {
                 scroll,
                 pinch: i.zoom_delta(),
                 fingers: many.map_or(egui::Vec2::ZERO, |m| m.translation_delta),
+                twist: many.map_or(0.0, |m| m.rotation_delta),
                 touch: i.any_touches(),
                 many: many.is_some(),
             }

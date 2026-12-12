@@ -14,8 +14,8 @@
 //!   zooms.
 //! * On a touch screen a tap picks; one finger dragged moves a handle or
 //!   a part that can move, and turns the view where nothing does; two
-//!   fingers move the view and, spread or pinched, zoom; a finger held
-//!   still opens the menu.
+//!   fingers move the view, spread or pinched zoom, and turned about each
+//!   other turn it; a finger held still opens the menu.
 
 use std::sync::{Arc, Mutex};
 
@@ -593,6 +593,10 @@ impl ViewportPanel {
                     let d = gestures.fingers;
                     out.push(Message::Camera(CameraMove::Pan([d.x, d.y])));
                 }
+                // Turned about each other, they turn what is seen with them.
+                if gestures.twist != 0.0 {
+                    out.push(Message::Camera(CameraMove::Twist(gestures.twist)));
+                }
             }
             return true;
         }
@@ -620,8 +624,11 @@ impl ViewportPanel {
                 }
             }
             // The model took nothing under the finger: it turns the view.
+            // (Up and down the other way round than a mouse's drag, which
+            // takes what is seen along: a finger moved down brings the eye
+            // down with it.)
             Some(Finger::Dragging) if view.dragging.is_none() && delta != egui::Vec2::ZERO => {
-                out.push(Message::Camera(CameraMove::Orbit([delta.x, delta.y])));
+                out.push(Message::Camera(CameraMove::Orbit([delta.x, -delta.y])));
             }
             _ => {}
         }

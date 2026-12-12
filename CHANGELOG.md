@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - The app on a phone: in a narrow window (under 700 points wide) the view has the upper part and a sheet the lower, with tabs for the tools, the history and the dialog of the step that is edited; a step that starts being edited shows its dialog there. The line between the two is dragged.
-- Touch: a tap picks, two taps open; one finger dragged moves a handle or a part that can move and turns the view where nothing does; two fingers move the view and zoom as they spread; a finger held still opens the menu, which stays for a tap. On a drawing sheet two fingers move and zoom the sheet.
+- Touch: a tap picks, two taps open; one finger dragged moves a handle or a part that can move and turns the view where nothing does; two fingers move the view, zoom as they spread and turn it as they turn about each other; a finger held still opens the menu, which stays for a tap. On a drawing sheet two fingers move and zoom the sheet.
 - Trackpads: two fingers turn the view (with Shift, move it) and a pinch zooms; on a drawing sheet two fingers move the sheet. A mouse's wheel zooms as before.
 - In the browser, a part whose files are being fetched (an example's) says so with a spinner and how many files have come.
 - The Python package carries the examples' scripts: `python -m workpiece.tools examples` lists them, `examples <name>` says where one's files are, `examples <name> -o <folder>` copies them to run and change.
@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - The website opens the app on phones too.
+- The view turns as a turntable by default (z stays up); the toggle under the cube turns it freely again. A setting saved before keeps its choice.
 
 ## [0.2.1] - 2026-12-12
 

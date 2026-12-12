@@ -2004,7 +2004,9 @@ fn sketch_dimensions_lie_in_their_plane_and_are_drawn_once_while_edited() -> any
 #[test]
 fn dragging_the_view_turns_it_as_set() -> anyhow::Result<()> {
     let mut m = Model::default();
-    // A trackball by default: the drag rolls the view.
+    // A turntable by default; as a trackball the drag rolls the view.
+    assert!(View::new(&m).viewport.turntable);
+    m.update(Message::SetTurntable(false))?;
     m.update(Message::Camera(CameraMove::Orbit([120.0, 60.0])))?;
     assert!(m.viewport.camera.right().z.abs() > 1e-3);
     // As a turntable, the view comes upright and stays so.

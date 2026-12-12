@@ -184,7 +184,7 @@ def highlight(code):
 def agent_prompt(root=""):
     """The prompt to paste into an agent (blog/agent_prompt.txt), in a box that scrolls, with a button
     that copies it."""
-    text = (BLOG_DIR / "agent_prompt.txt").read_text().strip()
+    text = (BLOG_DIR / "agent_prompt.txt").read_text().strip() + " "
     return f"""<div class="prompt">
   <div class="prompt-bar"><span>Prompt for your agent</span>
   <button type="button" class="button copy-prompt" data-copy="agent-prompt">Copy the prompt</button></div>
@@ -586,9 +586,10 @@ cargo run --release -p workpiece-app</code></pre>
   </div>
   <p><a class="button big-button" href="app/">Or try it in your browser</a></p>
   <h3 id="agent">Or let your agent design something</h3>
-  <p>Copy this prompt, say what you want built where it leaves room for it, and paste it into the coding agent you
-  use (Claude Code, Codex, or another that can run commands). It installs {NAME} with pip, reads the examples,
-  designs the thing, and leaves you a folder with the drawings, the bill of materials and the assembly video.</p>
+  <p>Copy this prompt, paste it into the coding agent you use (Claude Code, Codex, or another that can run
+  commands), and type what you want built after it. The agent installs {NAME} with pip, reads
+  <a href="agent.txt">how to go about it</a> and the examples, designs the thing, and leaves you a folder with the
+  drawings, the bill of materials and the assembly video.</p>
   {agent_prompt()}
   <p class="small">{NAME} is free and stays free. If it is useful to you, you can
   <a href="{KOFI}">sponsor its development on Ko-fi</a>.</p>
@@ -1407,6 +1408,8 @@ def main():
     write("404.html", not_found())
     write("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}sitemap.xml\n")
     write("privacy.html", privacy())
+    # What the prompt for agents sends an agent to read (blog/agent_guide.txt), as plain text.
+    write("agent.txt", (BLOG_DIR / "agent_guide.txt").read_text())
     write("licenses.html", licenses())
     write("examples/index.html", examples_page())
     urls = (["", "features.html", "benchmarks.html", "download.html", "examples/", "app/", "docs/",

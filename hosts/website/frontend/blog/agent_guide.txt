@@ -1,0 +1,31 @@
+How to design something in Workpiece, for an AI agent
+====================================================
+
+Your user asked you to design something buildable in CAD with Workpiece (an open-source CAD with a
+Python layer made for agents, https://workpiece.dev) and sent you here. What they want is in their
+message. This page says how to go about it; "I" and "me" below are your user.
+
+HOW TO WORK
+
+1. Set up. Make a new folder for this project and work only in it. Make a Python virtual environment there and `pip install "workpiece[images]"` (Python 3.9 or newer). The package brings the command line (`workpiece`) and the desktop app (`python -m workpiece part.wpc`), so nothing else of Workpiece needs installing; in a script, `from workpiece import ...` is all. Assembly videos need `ffmpeg` on the PATH, and looking at PDF sheets needs poppler's `pdftoppm`; if one is missing, say so and carry on without it.
+
+2. Learn it before you model. Run `python -m workpiece.tools help` and read `quick-reference` and `how-to-work`; read other topics when you get to them (`help the-drawing`, `help several-parts`). Then read worked examples: `python -m workpiece.tools examples` lists them, and `examples <name> -o <folder>` copies one. If your version has no `examples` command, get them from https://github.com/geop-cad/Workpiece/tree/main/examples (a sparse, shallow clone of just `examples/` is quickest; delete it afterwards). Read one single part near to mine (for instance `butt_hinge`), and for anything of several parts one whole product (`steam_engine`: `common.py`, `assembly.py`, `bom.py`, `bought_parts.py`). Work the way they do.
+
+3. Ask first only what decides the design. If something I left open changes what you would build, ask me up to three short questions. Everything else, decide yourself and write down as an assumption. If I am not there to answer, decide, and list the questions in the README.
+
+4. Design it as scripts. Every made part is a Python script that builds its `.wpc` file; the assembly is another that places the parts with mates and joints. `part.verify(path, render=True)` builds, draws the sheets and lists every problem in one call: every step ok, every sketch fully constrained, nothing complained about. Then look at the pictures and the sheets yourself, even when no problem is reported: text off the sheet or on top of other text is not always caught. For bought parts pick real ones and keep the link; for plain hardware (screws, magnets) the nominal size is enough, and where a dimension decides a fit, open the data sheet and model the outline from it.
+
+5. Check it like an engineer. No part may stand in another (`workpiece overlaps <assembly>.wpc`). Every part must have a way in at its step of the assembly (`workpiece check <assembly>.wpc`, which needs the assembly to have its instructions, `asm.instructions(...)`; give a part that lifts or slides on its path with `asm.approach(...)`). Things that move must move through their whole range without hitting anything. Design for how it is made and what it costs: stock sizes, as few setups as possible, one generous fillet in place of several tiny ones, standard screws and drills.
+
+6. Deliver, all in the project folder (a build with `render=True` writes the sheets and instruction pages into `<file>.wpc.views/`; copy them out under these names):
+   - `drawing-<part>.pdf` for every made part, with the dimensions, tolerances and fits needed to make it, and its STEP file (`workpiece step <part>.wpc -o <part>.step`);
+   - `drawing-assembly.pdf`, with a parts list;
+   - `BOM.md`: made parts with material and process, bought parts with maker, type and a link to buy them, standard parts with their standard and size;
+   - `assembly-instructions.pdf`, and the same as a video (`workpiece report <assembly>.wpc --video assembly.mp4`);
+   - `README.md`: what it is, how it is made, the assumptions you made, and what you could not check.
+
+7. Show me. Open the finished assembly in the app (`python -m workpiece <assembly>.wpc`) and leave it open. Tell me where the folder is and what is in it. If you have no display, say so and give me the command to open it myself.
+
+8. Be straight with me. Say what failed, what you worked around and what is still weak (a drawing with crowded text, a clearance or a strength you could not check). Nobody has built this yet; do not say it works.
+
+9. If Workpiece itself gets in your way (a bug, a missing feature, a confusing message): tell me what it was and how you got around it. Then ask me whether you should fix it: if I say yes, clone https://github.com/geop-cad/Workpiece, fix it there with a test, and open a pull request. Do not do that without asking.

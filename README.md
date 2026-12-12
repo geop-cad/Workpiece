@@ -43,7 +43,7 @@ p.build("plate.wpc").show()
 
 `python -m workpiece.tools help` is the guide to the Python layer, by topic, and `python -m workpiece.tools examples` lists worked examples, from single parts to whole products.
 
-**Or let your agent do it.** Copy [the prompt](https://workpiece.dev/download#agent), say what you want built, and paste it into Claude Code, Codex or another coding agent. It installs Workpiece, reads the examples, and leaves you a folder with the drawings, the bill of materials and the assembly video.
+**Or let your agent do it.** Copy [the prompt](https://workpiece.dev/download#agent), paste it into Claude Code, Codex or another coding agent, and type what you want built after it. It installs Workpiece, reads the examples, and leaves you a folder with the drawings, the bill of materials and the assembly video.
 
 ## What it does
 

@@ -225,6 +225,20 @@ impl Camera {
         self.rotation = (Quat::from_axis_angle(axis, -angle) * self.rotation).normalize();
     }
 
+    /// Turns what is seen about the line of sight by `angle` radians,
+    /// clockwise as seen: the camera rolls the other way.
+    pub fn roll(&mut self, angle: f32) {
+        self.rotation = (Quat::from_axis_angle(self.back(), angle) * self.rotation).normalize();
+    }
+
+    /// Turns what is seen about the world's up by `angle` radians,
+    /// clockwise as seen from where the eye is (from above, or from
+    /// below): how a turntable takes two fingers turned on the screen.
+    pub fn swivel(&mut self, angle: f32) {
+        let above = if self.back().dot(UP) < 0.0 { -1.0 } else { 1.0 };
+        self.rotation = (Quat::from_axis_angle(UP, above * angle) * self.rotation).normalize();
+    }
+
     /// Orbits by a pointer movement of `delta` pixels like a turntable:
     /// across turns about the world's up (z), up and down tilts towards
     /// or away from it, no further than looking straight down or up. The

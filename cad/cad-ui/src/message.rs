@@ -395,6 +395,11 @@ pub enum CameraMove {
     Pan([f32; 2]),
     /// Zoom by a scroll amount (positive is closer).
     Zoom(f32),
+    /// Turn what is seen about the middle of the view by an angle in
+    /// radians, clockwise as seen (two fingers turned on the screen).
+    /// As a turntable the view stays upright: it turns about the world's
+    /// up instead, the way the fingers turn it seen from above.
+    Twist(f32),
     /// Look at the target from this direction (towards the eye).
     LookFrom([f32; 3]),
     /// Switch between orthographic and perspective projection.

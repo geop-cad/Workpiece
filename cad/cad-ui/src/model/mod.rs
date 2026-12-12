@@ -223,7 +223,9 @@ impl Default for Settings {
             sketch_section: true,
             recent: Vec::new(),
             snaps: workpiece_core::handles::SnapKinds::default(),
-            turntable: false,
+            // (Upright by default: z stays up, as most parts are looked
+            // at. Turning freely is a click on the toggle under the cube.)
+            turntable: true,
         }
     }
 }
@@ -3026,7 +3028,10 @@ impl Model {
                 to.home(extent.map(|(lo, hi)| (lo.as_vec3(), hi.as_vec3())));
             }
             CameraMove::FacePlane => {}
-            CameraMove::Orbit(_) | CameraMove::Pan(_) | CameraMove::Zoom(_) => {
+            CameraMove::Orbit(_)
+            | CameraMove::Pan(_)
+            | CameraMove::Zoom(_)
+            | CameraMove::Twist(_) => {
                 // Moving the view by hand ends a flight where it is.
                 if let Some(transition) = self.viewport.transition.take() {
                     self.viewport.camera = self.viewport.camera.settled(&transition.to);
@@ -3039,6 +3044,8 @@ impl Model {
                     CameraMove::Orbit([x, y]) => camera.orbit(Vec2::new(x, y)),
                     CameraMove::Pan([x, y]) => camera.pan(Vec2::new(x, y), self.viewport.size[1]),
                     CameraMove::Zoom(delta) => camera.zoom(delta),
+                    CameraMove::Twist(angle) if self.settings.turntable => camera.swivel(angle),
+                    CameraMove::Twist(angle) => camera.roll(angle),
                     _ => {}
                 }
                 return;

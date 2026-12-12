@@ -772,11 +772,11 @@ mod tests {
             .snaps
             .with(workpiece_core::handles::SnapKind::Grid, false);
         // (And how the view turns.)
-        assert!(!here.turntable);
-        here.turntable = true;
+        assert!(here.turntable);
+        here.turntable = false;
         let text = settings_into(None, "/a", &here)?;
         assert_eq!(settings_from(Some(&text), "/a").snaps, here.snaps);
-        assert!(settings_from(Some(&text), "/a").turntable);
+        assert!(!settings_from(Some(&text), "/a").turntable);
         // Another workspace has its own; the first keeps its.
         let mut there = settings_from(Some(&text), "/b");
         assert!(there.recent.is_empty());
