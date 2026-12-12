@@ -23,87 +23,100 @@ pub fn show(
     out: &mut Vec<Message>,
     choose_file: &mut Option<Vec<usize>>,
 ) {
-    window(ctx, area, |ui| {
-        ui.horizontal(|ui| {
-            ui.add(icons::widget(icons::image(dialog.icon), 20.0, color::TEXT));
-            ui.heading(&dialog.title);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (icon, hint) = if dialog.preview {
-                    (
-                        icons::EYE,
-                        "On: the step shows applied as it changes. Turn off for large parts.",
-                    )
-                } else {
-                    (
-                        icons::EYE_OFF,
-                        "Off: the step applies when the dialog closes.",
-                    )
-                };
-                let hint = tip(
-                    &dialog.toggle_preview.label,
-                    dialog.toggle_preview.hotkey,
-                    hint,
-                );
-                let tint = if dialog.preview {
-                    color::ACCENT
-                } else {
-                    color::TEXT_WEAK
-                };
-                let button = egui::Button::image(icons::widget(icon, 16.0, tint)).frame(false);
-                if ui.add(button).on_hover_text(hint).clicked() {
-                    out.push(dialog.toggle_preview.click());
-                }
-            });
-        });
-        ui.separator();
-        let mut fields = Fields {
-            picking: dialog.picking.as_deref(),
-            out: &mut *out,
-            choose_file: &mut *choose_file,
-            pointed: None,
-            cell: false,
-        };
-        // A dialog longer than the window has room for (a part placed
-        // by several mates) scrolls, its buttons below staying in view.
-        let room = (area.height() - 120.0).max(160.0);
-        egui::ScrollArea::vertical()
-            .max_height(room)
-            .auto_shrink([false, true])
-            .show(ui, |ui| fields.widget(ui, dialog.fields(), &mut Vec::new()));
-        // What a row under the pointer stands for shows in the view.
-        let pointed = fields.pointed.take();
-        if pointed != dialog.pointed {
-            out.push(Message::Point(pointed));
-        }
-        if let Some(error) = &dialog.error {
-            ui.add_space(4.0);
-            ui.colored_label(color::ERROR, error);
-        }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let label = egui::RichText::new(&dialog.finish.label).color(egui::Color32::WHITE);
-            let finish = egui::Button::new(label).fill(color::ACCENT);
+    let room = (area.height() - 120.0).max(160.0);
+    window(ctx, area, |ui| body(ui, dialog, room, out, choose_file));
+}
+
+/// What a step's dialog holds, drawn into `ui`: its title, its fields
+/// (scrolling where they are higher than `room`) and the buttons that
+/// close it. In a window of its own ([`show`]) or wherever else the
+/// dialog shows (the sheet at the bottom of a narrow window).
+pub fn body(
+    ui: &mut egui::Ui,
+    dialog: &EditDialog,
+    room: f32,
+    out: &mut Vec<Message>,
+    choose_file: &mut Option<Vec<usize>>,
+) {
+    ui.horizontal(|ui| {
+        ui.add(icons::widget(icons::image(dialog.icon), 20.0, color::TEXT));
+        ui.heading(&dialog.title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let (icon, hint) = if dialog.preview {
+                (
+                    icons::EYE,
+                    "On: the step shows applied as it changes. Turn off for large parts.",
+                )
+            } else {
+                (
+                    icons::EYE_OFF,
+                    "Off: the step applies when the dialog closes.",
+                )
+            };
             let hint = tip(
-                &dialog.finish.label,
-                dialog.finish.hotkey,
-                "Keep the changes",
+                &dialog.toggle_preview.label,
+                dialog.toggle_preview.hotkey,
+                hint,
             );
-            if ui.add(finish).on_hover_text(hint).clicked() {
-                out.push(dialog.finish.click());
-            }
-            let hint = tip(
-                &dialog.cancel.label,
-                dialog.cancel.hotkey,
-                "Undo the changes",
-            );
-            if ui
-                .button(&dialog.cancel.label)
-                .on_hover_text(hint)
-                .clicked()
-            {
-                out.push(dialog.cancel.click());
+            let tint = if dialog.preview {
+                color::ACCENT
+            } else {
+                color::TEXT_WEAK
+            };
+            let button = egui::Button::image(icons::widget(icon, 16.0, tint)).frame(false);
+            if ui.add(button).on_hover_text(hint).clicked() {
+                out.push(dialog.toggle_preview.click());
             }
         });
+    });
+    ui.separator();
+    let mut fields = Fields {
+        picking: dialog.picking.as_deref(),
+        out: &mut *out,
+        choose_file: &mut *choose_file,
+        pointed: None,
+        cell: false,
+    };
+    // A dialog longer than the window has room for (a part placed
+    // by several mates) scrolls, its buttons below staying in view.
+    // (`room`: how high the fields may stand before they scroll.)
+    egui::ScrollArea::vertical()
+        .max_height(room)
+        .auto_shrink([false, true])
+        .show(ui, |ui| fields.widget(ui, dialog.fields(), &mut Vec::new()));
+    // What a row under the pointer stands for shows in the view.
+    let pointed = fields.pointed.take();
+    if pointed != dialog.pointed {
+        out.push(Message::Point(pointed));
+    }
+    if let Some(error) = &dialog.error {
+        ui.add_space(4.0);
+        ui.colored_label(color::ERROR, error);
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let label = egui::RichText::new(&dialog.finish.label).color(egui::Color32::WHITE);
+        let finish = egui::Button::new(label).fill(color::ACCENT);
+        let hint = tip(
+            &dialog.finish.label,
+            dialog.finish.hotkey,
+            "Keep the changes",
+        );
+        if ui.add(finish).on_hover_text(hint).clicked() {
+            out.push(dialog.finish.click());
+        }
+        let hint = tip(
+            &dialog.cancel.label,
+            dialog.cancel.hotkey,
+            "Undo the changes",
+        );
+        if ui
+            .button(&dialog.cancel.label)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            out.push(dialog.cancel.click());
+        }
     });
 }
 
@@ -117,37 +130,52 @@ pub fn inspector(
     out: &mut Vec<Message>,
     choose_file: &mut Option<Vec<usize>>,
 ) {
-    let Some(inspector) = dialog.inspector() else {
+    if dialog.inspector().is_none() {
         return;
-    };
+    }
     window(ctx, area, |ui| {
-        let mut fields = Fields {
-            // (Nothing in it is picked in the model.)
-            picking: None,
-            out: &mut *out,
-            choose_file: &mut *choose_file,
-            pointed: None,
-            cell: false,
-        };
-        // (Its own widget paths, apart from the ribbon's.)
-        let mut path = vec![usize::MAX];
-        let rows: &[Widget<Message>] = match inspector {
-            Widget::VBox(b) => &b.children,
-            other => std::slice::from_ref(other),
-        };
-        for (i, row) in rows.iter().enumerate() {
-            path.push(i);
-            if i == 0
-                && let Widget::Label(title) = row
-            {
-                ui.heading(&title.text);
-                ui.separator();
-            } else {
-                fields.widget(ui, row, &mut path);
-            }
-            path.pop();
-        }
+        inspector_body(ui, dialog, out, choose_file);
     });
+}
+
+/// What [`inspector`] shows, drawn into `ui`; whether there was anything
+/// to show.
+pub fn inspector_body(
+    ui: &mut egui::Ui,
+    dialog: &EditDialog,
+    out: &mut Vec<Message>,
+    choose_file: &mut Option<Vec<usize>>,
+) -> bool {
+    let Some(inspector) = dialog.inspector() else {
+        return false;
+    };
+    let mut fields = Fields {
+        // (Nothing in it is picked in the model.)
+        picking: None,
+        out: &mut *out,
+        choose_file: &mut *choose_file,
+        pointed: None,
+        cell: false,
+    };
+    // (Its own widget paths, apart from the ribbon's.)
+    let mut path = vec![usize::MAX];
+    let rows: &[Widget<Message>] = match inspector {
+        Widget::VBox(b) => &b.children,
+        other => std::slice::from_ref(other),
+    };
+    for (i, row) in rows.iter().enumerate() {
+        path.push(i);
+        if i == 0
+            && let Widget::Label(title) = row
+        {
+            ui.heading(&title.text);
+            ui.separator();
+        } else {
+            fields.widget(ui, row, &mut path);
+        }
+        path.pop();
+    }
+    true
 }
 
 /// The window every dialog of a step shows in: at the top right of

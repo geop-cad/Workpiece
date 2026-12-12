@@ -853,10 +853,9 @@ LIGHTBOX = """<dialog id="lightbox" aria-labelledby="lb-title">
 <script>
 (function () {
   // A sheet (.sheet-open) opens full size here; a thumbnail (.sheet-thumb) puts its sheet in the
-  // large place of its figure. On a phone a card's picture opens its sheet (the app needs a desktop).
+  // large place of its figure.
   var box = document.getElementById('lightbox');
   var img = document.getElementById('lb-img'), zoom = document.getElementById('lb-zoom');
-  var small = window.matchMedia('(max-width: 820px), (pointer: coarse)');
   var last = null;
   function show(b) {
     if (!box || !box.showModal) { window.location.href = b.dataset.svg; return; }
@@ -884,11 +883,6 @@ LIGHTBOX = """<dialog id="lightbox" aria-labelledby="lb-title">
     if (t) { swap(t); return; }
     var b = ev.target.closest('.sheet-open');
     if (b) { show(b); return; }
-    var a = ev.target.closest('a.card-main');
-    if (a && small.matches && a.dataset.sheet) {
-      var s = a.parentNode.querySelector('.sheet-open');
-      if (s) { ev.preventDefault(); show(s); }
-    }
   });
   if (!box) return;
   zoom.addEventListener('click', function () {

@@ -93,12 +93,21 @@ fn main() -> anyhow::Result<()> {
         // editor's is the widest, about 1580 — and still within a
         // 1920 × 1080 screen.)
         .with_inner_size([1680.0, 1000.0]);
+    // (WORKPIECE_WINDOW=390x844 opens a window of that size instead: a
+    // phone's, to see the narrow layout on a desktop.)
+    let asked = std::env::var("WORKPIECE_WINDOW").ok().and_then(|size| {
+        let (w, h) = size.split_once('x')?;
+        Some([w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?])
+    });
+    if let Some(size) = asked {
+        viewport = viewport.with_inner_size(size);
+    }
     // (Maximised from the start, but not on Windows: there a window
     // made maximised came up with the size above inside a maximised
     // frame, its title bar off the screen; it is maximised once it
     // shows — see `create`.)
     #[cfg(not(target_os = "windows"))]
-    {
+    if asked.is_none() {
         viewport = viewport.with_maximized(true);
     }
     if let Some(icon) = icon() {
@@ -107,7 +116,12 @@ fn main() -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         depth_buffer: 24,
-        multisampling: 4,
+        // (WORKPIECE_SAMPLES=0: without antialiasing, where the display
+        // has no such surface — a software one, as tests have.)
+        multisampling: std::env::var("WORKPIECE_SAMPLES")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(4),
         viewport,
         ..Default::default()
     };
@@ -130,8 +144,10 @@ fn create(
 ) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
     theme::apply(&cc.egui_ctx);
     #[cfg(target_os = "windows")]
-    cc.egui_ctx
-        .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+    if std::env::var_os("WORKPIECE_WINDOW").is_none() {
+        cc.egui_ctx
+            .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+    }
     egui_extras::install_image_loaders(&cc.egui_ctx);
     Ok(Box::new(App::new(cc.gl.as_deref())?))
 }
@@ -189,6 +205,23 @@ enum Then {
     Quit,
 }
 
+/// What the sheet at the bottom of a narrow window shows: on a phone the
+/// view has the upper part of the screen, and below it one of these at a
+/// time, chosen by the tabs above it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sheet {
+    /// The tools (the ribbon's, or the edited sketch's).
+    Tools,
+    /// The steps and what the part holds.
+    History,
+    /// The dialog of the step that is edited.
+    Edit,
+}
+
+/// Below this width (in points) the window is laid out for a phone held
+/// upright: the view above, the [`Sheet`] below.
+const COMPACT_WIDTH: f32 = 700.0;
+
 /// The application state handed to eframe.
 struct App {
     model: Model,
@@ -223,6 +256,9 @@ struct App {
     from: Option<[f32; 3]>,
     /// `--perspective` after the file: the view starts in perspective.
     perspective: bool,
+    /// What the sheet at the bottom of a narrow window shows, and
+    /// whether a step was being edited when it was last drawn.
+    sheet: (Sheet, bool),
     file_dialog: Option<FileDialog>,
     /// The previews of part files, as the file dialog shows them.
     previews: ui::previews::Previews,
@@ -367,6 +403,7 @@ impl App {
             properties: ui::properties::PropertiesPanel::default(),
             kept,
             rested: None,
+            sheet: (Sheet::Tools, false),
             fit,
             from,
             perspective,
@@ -758,6 +795,9 @@ impl eframe::App for App {
                         });
                 });
         }
+        ui::note_touch(ui.ctx());
+        let screen = ui.ctx().content_rect();
+        let compact = screen.width() < COMPACT_WIDTH;
         let view = View::new(&self.model);
         let mut actions = Vec::new();
         let mut out = shortcuts(ui, &view, &mut actions);
@@ -849,49 +889,74 @@ impl eframe::App for App {
                         assistant::button(ui);
                         ui.separator();
                     }
-                    document_tabs(ui, &view.tabs, &mut actions);
-                    if view.document.is_some() {
-                        focus_crumbs(ui, &view.timeline.focus, &mut out);
+                    // (In a narrow window the open parts and the focus
+                    // scroll sideways where they are wider than it.)
+                    let mut rest = |ui: &mut egui::Ui| {
+                        document_tabs(ui, &view.tabs, &mut actions);
+                        if view.document.is_some() {
+                            focus_crumbs(ui, &view.timeline.focus, &mut out);
+                        }
+                    };
+                    if compact {
+                        egui::ScrollArea::horizontal()
+                            .id_salt("open parts")
+                            .scroll_bar_visibility(
+                                egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                            )
+                            .show(ui, |ui| ui.horizontal(|ui| rest(ui)));
+                    } else {
+                        rest(ui);
                     }
                 });
                 // A step that is a workbench of its own (a sketch) shows
-                // its tools in place of the ribbon's.
+                // its tools in place of the ribbon's. (In a narrow window
+                // the tools are in the sheet below the view.)
                 match &view.edit_dialog {
+                    _ if compact => {}
                     Some(dialog) if dialog.placement != Placement::Popup => {
                         ui::edit_dialog::show_ribbon(ui, dialog, &mut out, &mut choose);
                     }
                     _ => ui::ribbon::show(ui, &view.ribbon, &mut out),
                 }
             });
-        egui::Panel::left("timeline")
-            .resizable(true)
-            .default_size(300.0)
-            .max_size(460.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::color::PANEL)
-                    .inner_margin(egui::Margin::same(8)),
-            )
-            .show(ui, |ui| {
-                let height = ui.available_height();
-                // The timeline above, and the part's contents below it.
-                let section =
-                    |ui: &mut egui::Ui, share: f32, show: &mut dyn FnMut(&mut egui::Ui)| {
-                        let size = egui::vec2(ui.available_width(), height * share);
-                        ui.allocate_ui(size, |ui| {
-                            ui.set_min_height(size.y);
-                            show(ui);
-                        });
-                    };
-                section(ui, 0.56, &mut |ui| {
-                    ui::timeline::show(ui, &view.timeline, &mut out)
-                });
-                ui.separator();
-                ui::overview::show(ui, &view.overview, &mut out);
-            });
-        // (The assistant's panel, at the right, in a browser.)
+        if !compact {
+            egui::Panel::left("timeline")
+                .resizable(true)
+                .default_size(300.0)
+                .max_size(460.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::color::PANEL)
+                        .inner_margin(egui::Margin::same(8)),
+                )
+                .show(ui, |ui| history(ui, &view, &mut out));
+        }
+        // (The assistant's panel, at the right, in a browser; in a narrow
+        // window, in place of the sheet below the view.)
         #[cfg(target_arch = "wasm32")]
-        assistant::show(ui, &mut self.model, &mut self.fit);
+        assistant::show(
+            ui,
+            &mut self.model,
+            &mut self.fit,
+            compact.then_some(screen.height() * 0.5),
+        );
+        #[cfg(target_arch = "wasm32")]
+        let sheet_shows = compact && !assistant::is_open();
+        #[cfg(not(target_arch = "wasm32"))]
+        let sheet_shows = compact;
+        if sheet_shows {
+            // A step that starts being edited shows its dialog (a sketch,
+            // its tools); when it ends, the tools are back.
+            let editing = view.edit_dialog.as_ref().map(|d| d.placement);
+            if editing.is_some() != self.sheet.1 {
+                self.sheet = match editing {
+                    Some(Placement::Popup) => (Sheet::Edit, true),
+                    Some(_) => (Sheet::Tools, true),
+                    None => (Sheet::Tools, false),
+                };
+            }
+            sheet(ui, screen, &mut self.sheet.0, &view, &mut out, &mut choose);
+        }
         let area = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::color::CANVAS))
             .show(ui, |ui| {
@@ -936,6 +1001,7 @@ impl eframe::App for App {
         let area = area.intersect(ui.ctx().content_rect());
         if let Some(dialog) = &view.edit_dialog
             && dialog.placement == Placement::Popup
+            && !compact
         {
             ui::edit_dialog::show(ui.ctx(), area, dialog, &mut out, &mut choose);
         }
@@ -943,6 +1009,7 @@ impl eframe::App for App {
         // sketch, also one drawn on a sheet): its panel at the side.
         if let Some(dialog) = &view.edit_dialog
             && dialog.placement != Placement::Popup
+            && !compact
         {
             ui::edit_dialog::inspector(ui.ctx(), area, dialog, &mut out, &mut choose);
         }
@@ -1136,7 +1203,18 @@ fn context_menu(
     const GAP: f32 = 7.0;
     let [x, y] = menu.position;
     let pointer = ctx.input(|i| i.pointer.latest_pos());
-    let held = ctx.input(|i| i.pointer.secondary_down() || i.pointer.middle_down());
+    // How it was opened: by a button held (0); by a finger held, which is
+    // still down (1); by a finger that has lifted since without choosing
+    // — it stays for a tap to choose from (2).
+    let by = ui::viewport::touch_menu();
+    let phase: u8 = ctx.data(|d| d.get_temp(by)).unwrap_or(0);
+    let (finger_down, tapped) =
+        ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_released()));
+    let held = match phase {
+        0 => ctx.input(|i| i.pointer.secondary_down() || i.pointer.middle_down()),
+        1 => finger_down,
+        _ => !tapped,
+    };
     let rows: usize = menu.groups.iter().map(Vec::len).sum();
     let gaps = menu.groups.len().saturating_sub(1) as f32 * GAP;
     let height = (rows.max(1) as f32) * ROW + gaps + 8.0;
@@ -1150,9 +1228,16 @@ fn context_menu(
     egui::Area::new(egui::Id::new("context-menu"))
         .order(egui::Order::Foreground)
         .fixed_pos(min)
-        .interactable(false)
+        // (Waiting for a tap, it takes the tap: what is behind it does
+        // not.)
+        .interactable(phase == 2)
         .show(ctx, |ui| {
-            ui.allocate_rect(frame, egui::Sense::hover());
+            let sense = if phase == 2 {
+                egui::Sense::click()
+            } else {
+                egui::Sense::hover()
+            };
+            ui.allocate_rect(frame, sense);
             let painter = ui.painter();
             let color = theme::color::PANEL;
             painter.rect_filled(frame.expand(1.0), 9.0, theme::color::BORDER);
@@ -1225,11 +1310,118 @@ fn context_menu(
         });
     if held {
         ctx.request_repaint();
+    } else if phase == 1 && chosen.is_none() {
+        // A finger lifted where it was held: the menu stays for a tap.
+        ctx.data_mut(|d| d.insert_temp(by, 2u8));
     } else {
         // Let go: over an item, that is the choice.
         out.extend(chosen);
         out.push(Message::ContextMenu(None));
+        ctx.data_mut(|d| d.insert_temp(by, 0u8));
     }
+}
+
+/// The steps above and what the part holds below them: the panel at the
+/// left of a wide window, a tab of the sheet below the view in a narrow
+/// one.
+fn history(ui: &mut egui::Ui, view: &View, out: &mut Vec<Message>) {
+    let height = ui.available_height();
+    let section = |ui: &mut egui::Ui, share: f32, show: &mut dyn FnMut(&mut egui::Ui)| {
+        let size = egui::vec2(ui.available_width(), height * share);
+        ui.allocate_ui(size, |ui| {
+            ui.set_min_height(size.y);
+            show(ui);
+        });
+    };
+    section(ui, 0.56, &mut |ui| {
+        ui::timeline::show(ui, &view.timeline, out)
+    });
+    ui.separator();
+    ui::overview::show(ui, &view.overview, out);
+}
+
+/// The sheet below the view in a narrow window (a phone held upright):
+/// tabs for the tools, the history and the dialog of the step that is
+/// edited, and under them the one that `tab` says. It has the lower part
+/// of `screen`; the line between it and the view is dragged to give
+/// either more room.
+fn sheet(
+    ui: &mut egui::Ui,
+    screen: egui::Rect,
+    tab: &mut Sheet,
+    view: &View,
+    out: &mut Vec<Message>,
+    choose: &mut Option<Vec<usize>>,
+) {
+    use theme::color;
+    egui::Panel::bottom("sheet")
+        .resizable(true)
+        .default_size(screen.height() * 0.46)
+        .min_size(150.0)
+        .max_size(screen.height() * 0.72)
+        .frame(
+            egui::Frame::new()
+                .fill(color::PANEL)
+                .inner_margin(egui::Margin::symmetric(8, 6)),
+        )
+        .show(ui, |ui| {
+            // (As high as it was made, whatever it holds.)
+            ui.set_min_height(ui.available_height());
+            // (Buttons and rows a finger can hit.)
+            ui.spacing_mut().interact_size.y = 30.0;
+            let editing = view.edit_dialog.is_some();
+            ui.columns(3, |columns| {
+                let tabs = [
+                    (Sheet::Tools, "Tools", true),
+                    (Sheet::History, "History", true),
+                    (Sheet::Edit, "Edit", editing),
+                ];
+                for (column, (which, name, there)) in columns.iter_mut().zip(tabs) {
+                    let on = *tab == which;
+                    let ink = match (on, there) {
+                        (true, _) => egui::Color32::WHITE,
+                        (false, true) => color::TEXT,
+                        (false, false) => color::TEXT_WEAK,
+                    };
+                    let fill = if on { color::ACCENT } else { color::CANVAS };
+                    let button = egui::Button::new(egui::RichText::new(name).size(13.5).color(ink))
+                        .fill(fill)
+                        .min_size(egui::vec2(column.available_width(), 32.0));
+                    if column.add(button).clicked() {
+                        *tab = which;
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            match (*tab, &view.edit_dialog) {
+                // A step that is a workbench of its own (a sketch) shows
+                // its tools in place of the ribbon's, as in a wide window.
+                (Sheet::Tools, Some(dialog)) if dialog.placement != Placement::Popup => {
+                    ui::edit_dialog::show_ribbon(ui, dialog, out, choose);
+                }
+                (Sheet::Tools, _) => ui::ribbon::show_stacked(ui, &view.ribbon, out),
+                (Sheet::History, _) => history(ui, view, out),
+                (Sheet::Edit, Some(dialog)) if dialog.placement == Placement::Popup => {
+                    let room = (ui.available_height() - 96.0).max(80.0);
+                    ui::edit_dialog::body(ui, dialog, room, out, choose);
+                }
+                (Sheet::Edit, Some(dialog)) => {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            if !ui::edit_dialog::inspector_body(ui, dialog, out, choose) {
+                                ui.weak("Pick something in the sketch to change it here.");
+                            }
+                        });
+                }
+                (Sheet::Edit, None) => {
+                    ui.add_space(8.0);
+                    ui.weak(
+                        "Nothing is being edited. Pick a tool, or tap a step in the history twice.",
+                    );
+                }
+            }
+        });
 }
 
 /// The parts opened, as tabs in the top bar: the one worked on stands

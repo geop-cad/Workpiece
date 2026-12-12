@@ -106,6 +106,9 @@ struct Page {
     /// a frame saying so was drawn: where parts build on the page's
     /// thread, it builds as it opens, which keeps the page busy.
     opening: Option<(String, Option<String>, bool)>,
+    /// The part whose files are being fetched to open it (an example's,
+    /// a link's): its name, and how many files have come so far.
+    loading: Option<(String, usize)>,
     /// When the page started, and whether the first frame was drawn.
     started: f64,
     drawn: bool,
@@ -422,6 +425,14 @@ pub fn thread(work: u32) {
 /// What a link (or the start screen) asks for: a part file's URL, or the
 /// name of an example.
 async fn open_named(open: String, tab: Option<String>) {
+    // (Said while its files come: an assembly's are many.)
+    let name = open.rsplit('/').next().unwrap_or(&open).to_owned();
+    page(|p| {
+        p.loading = Some((name, 0));
+        if let Some(ctx) = &p.ctx {
+            ctx.request_repaint();
+        }
+    });
     let url = if open.contains('/') || open.contains('.') {
         open.clone()
     } else {
@@ -525,6 +536,11 @@ async fn fetch_part(url: &str) -> Result<String, String> {
             Err(_) => {
                 let bytes = fetch(&format!("{base}{path}")).await?;
                 files::write(&path, &bytes).map_err(|e| e.to_string())?;
+                page(|p| {
+                    if let Some((_, files)) = &mut p.loading {
+                        *files += 1;
+                    }
+                });
                 bytes
             }
         };
@@ -757,6 +773,22 @@ pub fn state() -> String {
     })
 }
 
+/// A spinner and what is waited for, in the middle of the window, over
+/// everything.
+fn waiting(ctx: &egui::Context, said: &str) {
+    egui::Area::new(egui::Id::new("opening"))
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(said);
+                });
+            });
+        });
+}
+
 impl crate::App {
     /// Takes what happened on the page since the last frame.
     pub(crate) fn web_frame(&mut self, ctx: &egui::Context) {
@@ -771,7 +803,10 @@ impl crate::App {
         }
         for event in page(|p| std::mem::take(&mut p.events)) {
             match event {
-                Event::Open { path, tab } => page(|p| p.opening = Some((path, tab, false))),
+                Event::Open { path, tab } => page(|p| {
+                    p.loading = None;
+                    p.opening = Some((path, tab, false));
+                }),
                 Event::Examples(list) => page(|p| p.examples = Some(list)),
                 Event::Thumbnail(name, pixels) => {
                     let texture = pixels.map(|(w, h, rgba)| {
@@ -784,8 +819,23 @@ impl crate::App {
                     });
                     page(|p| p.thumbnails.insert(name, texture));
                 }
-                Event::Failed(e) => self.error = Some(e),
+                Event::Failed(e) => {
+                    page(|p| p.loading = None);
+                    self.error = Some(e);
+                }
             }
+        }
+        // A part's files are on their way: said, with a spinner that
+        // turns, until they are all there (then it opens, and builds as
+        // any part does, with its progress shown).
+        if let Some((name, files)) = page(|p| p.loading.clone()) {
+            let said = match files {
+                0 => format!("Loading {name}…"),
+                1 => format!("Loading {name}… 1 file"),
+                n => format!("Loading {name}… {n} files"),
+            };
+            waiting(ctx, &said);
+            ctx.request_repaint();
         }
         match page(|p| p.opening.take()) {
             Some((path, tab, true)) => {
@@ -818,17 +868,7 @@ impl crate::App {
                 page(|p| p.window = false);
             }
             Some((path, tab, false)) => {
-                egui::Area::new(egui::Id::new("opening"))
-                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-                    .order(egui::Order::Foreground)
-                    .show(ctx, |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.label(format!("Opening and building {path}…"));
-                            });
-                        });
-                    });
+                waiting(ctx, &format!("Opening {path}…"));
                 page(|p| p.opening = Some((path, tab, true)));
                 ctx.request_repaint();
             }
@@ -885,17 +925,25 @@ pub fn start_screen(ui: &mut egui::Ui) {
             ui.add_space(4.0);
             ui.weak(ABOUT);
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let width = 3.0 * 190.0;
-                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-                if ui.button("Open from this computer…").clicked() {
+            let width = 3.0 * 190.0;
+            if ui.available_width() < width {
+                // (A narrow window: one below the other.)
+                if ui.button("Open from this device…").clicked() {
                     pick(false);
                 }
-                if ui.button("Open a folder…").clicked() {
-                    pick(true);
-                }
-                ui.weak("or File > New");
-            });
+                ui.weak("or File > New, or one of the examples below");
+            } else {
+                ui.horizontal(|ui| {
+                    ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                    if ui.button("Open from this computer…").clicked() {
+                        pick(false);
+                    }
+                    if ui.button("Open a folder…").clicked() {
+                        pick(true);
+                    }
+                    ui.weak("or File > New");
+                });
+            }
         });
         ui.add_space(16.0);
         ui.separator();

@@ -10,6 +10,12 @@
 //!   zooms.
 //! * The right or middle button held still for a moment opens the menu
 //!   at the pointer; letting go over one of its items chooses it.
+//! * On a trackpad two fingers moved orbit (with Shift, pan) and a pinch
+//!   zooms.
+//! * On a touch screen a tap picks; one finger dragged moves a handle or
+//!   a part that can move, and turns the view where nothing does; two
+//!   fingers move the view and, spread or pinched, zoom; a finger held
+//!   still opens the menu.
 
 use std::sync::{Arc, Mutex};
 
@@ -189,6 +195,26 @@ pub struct ViewportPanel {
     /// Whether Alt was held, as the model was last told: snapping is
     /// held off while it is.
     alt: bool,
+    /// Which of a wheel and a trackpad scrolls.
+    scrolled: super::Scrolled,
+    /// What a finger on the screen, while it is down, is doing.
+    finger: Option<Finger>,
+}
+
+/// What a finger down on the viewport is doing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Finger {
+    /// Nothing yet: it went down at this time (in seconds) and has not
+    /// moved.
+    Since(f64),
+    /// It drags: a handle or a part if the model took one, else the
+    /// view, turned.
+    Dragging,
+    /// It was held still: the menu is open.
+    Menu,
+    /// More fingers came: together they move the view, and what is left
+    /// of them when some lift does nothing more.
+    Many,
 }
 
 /// What a right or middle button held down over the viewport is doing.
@@ -207,6 +233,18 @@ enum Hold {
 /// in seconds, and how far the pointer may stray meanwhile, in points.
 const HOLD_SECONDS: f64 = 0.25;
 const HOLD_SLACK: f32 = 4.0;
+/// The same for a finger, which rests less still and is down for every
+/// tap.
+const TOUCH_SECONDS: f64 = 0.5;
+const TOUCH_SLACK: f32 = 8.0;
+
+/// Where the context menu keeps how it was opened, for the host that
+/// draws it (a `u8`): 0 by a button held, 1 by a finger held that is
+/// still down, 2 by a finger that has lifted since (it stays, for a tap
+/// to choose from).
+pub fn touch_menu() -> egui::Id {
+    egui::Id::new("context menu by touch")
+}
 
 impl ViewportPanel {
     /// A viewport drawing with `gl`; without it, or if the shaders do not
@@ -227,6 +265,8 @@ impl ViewportPanel {
             entry: None,
             held: None,
             alt: false,
+            scrolled: super::Scrolled::default(),
+            finger: None,
         }
     }
 
@@ -345,6 +385,7 @@ impl ViewportPanel {
         view: &Viewport,
         out: &mut Vec<Message>,
     ) {
+        let gestures = self.scrolled.gestures(ui);
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let dragging = response.dragged_by(egui::PointerButton::Primary);
         let over = pointer.is_some_and(|p| rect.contains(p))
@@ -352,7 +393,9 @@ impl ViewportPanel {
             && !view_buttons(rect, view, ui).contains(pointer.unwrap_or_default());
         // While the view is being turned nothing is looked for under the
         // pointer: that is found again when the view rests.
-        let turning = matches!(self.held, Some(Hold::Turning));
+        let turning = matches!(self.held, Some(Hold::Turning))
+            || (matches!(self.finger, Some(Finger::Dragging | Finger::Many))
+                && view.dragging.is_none());
         match pointer {
             Some(p) if (over || dragging) && !turning => {
                 let position = p - rect.min;
@@ -379,29 +422,35 @@ impl ViewportPanel {
             }
             _ => {}
         }
+        // A finger on the screen: what it does is told the model in place
+        // of what a mouse's left button does (after where it is, above:
+        // a tap is there before anything was under it).
+        let touched = self.touch(ui, rect, response, view, gestures, out);
         // Alt held: what is moved or placed goes free of snapping.
         let alt = ui.input(|i| i.modifiers.alt);
         if alt != self.alt {
             self.alt = alt;
             out.push(Message::SuspendSnaps(alt));
         }
-        if response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
-            out.push(Message::Pointer(Pointer::Press));
-        }
-        if response.drag_started_by(egui::PointerButton::Primary) {
-            // With Shift, what a placed part is in moves, not the part.
-            let outer = ui.input(|i| i.modifiers.shift);
-            out.push(Message::Pointer(Pointer::DragStart { outer }));
-        }
-        if response.drag_stopped_by(egui::PointerButton::Primary) {
-            out.push(Message::Pointer(Pointer::DragEnd));
-        }
-        if response.double_clicked() {
-            out.push(Message::Pointer(Pointer::DoubleClick));
-        } else if response.clicked() {
-            // Ctrl (or Shift) adds to, or removes from, the selection.
-            let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-            out.push(Message::Pointer(Pointer::Click { add }));
+        if !touched {
+            if response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
+                out.push(Message::Pointer(Pointer::Press));
+            }
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                // With Shift, what a placed part is in moves, not the part.
+                let outer = ui.input(|i| i.modifiers.shift);
+                out.push(Message::Pointer(Pointer::DragStart { outer }));
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                out.push(Message::Pointer(Pointer::DragEnd));
+            }
+            if response.double_clicked() {
+                out.push(Message::Pointer(Pointer::DoubleClick));
+            } else if response.clicked() {
+                // Ctrl (or Shift) adds to, or removes from, the selection.
+                let add = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+                out.push(Message::Pointer(Pointer::Click { add }));
+            }
         }
         // The right and the middle button do the same. A click goes on
         // to the next candidate under the pointer; a drag turns the view
@@ -441,6 +490,7 @@ impl ViewportPanel {
                     self.held = Some(Hold::Menu);
                     if let Some(p) = origin {
                         let at = p - rect.min;
+                        ui.data_mut(|d| d.insert_temp(touch_menu(), 0u8));
                         out.push(Message::ContextMenu(Some([at.x, at.y])));
                     }
                 } else {
@@ -461,12 +511,121 @@ impl ViewportPanel {
             }
             Some(Hold::Menu) | None => {}
         }
-        if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                out.push(Message::Camera(CameraMove::Zoom(scroll * 2.0)));
+        if response.hovered() || gestures.touch {
+            if gestures.wheel != 0.0 {
+                out.push(Message::Camera(CameraMove::Zoom(gestures.wheel * 2.0)));
+            }
+            // Two fingers on a trackpad turn the view (with Shift, move
+            // it), as a right drag does.
+            if gestures.scroll != egui::Vec2::ZERO && !gestures.touch {
+                let d = gestures.scroll;
+                let shift = ui.input(|i| i.modifiers.shift);
+                out.push(Message::Camera(if shift {
+                    CameraMove::Pan([d.x, d.y])
+                } else {
+                    CameraMove::Orbit([d.x, d.y])
+                }));
+            }
+            // A pinch, on a trackpad or of two fingers on the screen:
+            // closer by as much as they spread.
+            if gestures.pinch != 1.0 && (response.hovered() || self.finger.is_some()) {
+                out.push(Message::Camera(CameraMove::Zoom(zoom_of(gestures.pinch))));
             }
         }
+    }
+
+    /// What fingers on the screen do, told the model in `out`; whether
+    /// they are what the pointer is (then a mouse's left button is not
+    /// read this frame).
+    ///
+    /// One finger is the pointer: a tap picks, two taps are a double
+    /// click. Dragged, it moves what the model takes hold of under it (a
+    /// handle, a part that can move) and turns the view where it takes
+    /// nothing. Held still it opens the menu. Two fingers move the view,
+    /// and zoom as they spread ([`Gestures::pinch`]).
+    fn touch(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        response: &egui::Response,
+        view: &Viewport,
+        gestures: super::Gestures,
+        out: &mut Vec<Message>,
+    ) -> bool {
+        let (down, pressed, origin, now, time, delta) = ui.input(|i| {
+            let p = &i.pointer;
+            (
+                p.primary_down(),
+                p.primary_pressed(),
+                p.press_origin(),
+                p.latest_pos(),
+                i.time,
+                p.delta(),
+            )
+        });
+        if !gestures.touch && self.finger.is_none() {
+            return false;
+        }
+        // The fingers are off: what one was doing ends.
+        if !down && !gestures.many {
+            match self.finger.take() {
+                Some(Finger::Dragging) => out.push(Message::Pointer(Pointer::DragEnd)),
+                // (A tap: down and up again, where it went down.)
+                Some(Finger::Since(_)) if response.double_clicked() => {
+                    out.push(Message::Pointer(Pointer::DoubleClick));
+                }
+                Some(Finger::Since(_)) if response.clicked() => {
+                    out.push(Message::Pointer(Pointer::Click { add: false }));
+                }
+                _ => {}
+            }
+            return true;
+        }
+        if gestures.many {
+            // More fingers: what one dragged is let go, and together
+            // they move the view.
+            if self.finger == Some(Finger::Dragging) {
+                out.push(Message::Pointer(Pointer::DragEnd));
+            }
+            if self.finger.is_some() || response.hovered() {
+                self.finger = Some(Finger::Many);
+                if gestures.fingers != egui::Vec2::ZERO {
+                    let d = gestures.fingers;
+                    out.push(Message::Camera(CameraMove::Pan([d.x, d.y])));
+                }
+            }
+            return true;
+        }
+        if pressed && response.hovered() {
+            self.finger = Some(Finger::Since(time));
+            out.push(Message::Pointer(Pointer::Press));
+        }
+        match self.finger {
+            Some(Finger::Since(since)) => {
+                let moved = origin
+                    .zip(now)
+                    .is_some_and(|(from, to)| from.distance(to) > TOUCH_SLACK);
+                if moved {
+                    self.finger = Some(Finger::Dragging);
+                    out.push(Message::Pointer(Pointer::TouchStart));
+                } else if time - since >= TOUCH_SECONDS {
+                    self.finger = Some(Finger::Menu);
+                    if let Some(p) = origin {
+                        let at = p - rect.min;
+                        ui.data_mut(|d| d.insert_temp(touch_menu(), 1u8));
+                        out.push(Message::ContextMenu(Some([at.x, at.y])));
+                    }
+                } else {
+                    ui.ctx().request_repaint();
+                }
+            }
+            // The model took nothing under the finger: it turns the view.
+            Some(Finger::Dragging) if view.dragging.is_none() && delta != egui::Vec2::ZERO => {
+                out.push(Message::Camera(CameraMove::Orbit([delta.x, delta.y])));
+            }
+            _ => {}
+        }
+        true
     }
 
     fn paint(&mut self, ui: &egui::Ui, rect: egui::Rect, view: &Viewport) {
@@ -1261,4 +1420,11 @@ fn labels(ui: &egui::Ui, rect: egui::Rect, view: &Viewport) {
             );
         }
     }
+}
+
+/// How far a pinch that shows things `factor` times as large zooms, as
+/// [`CameraMove::Zoom`] takes it (the camera comes closer by the same
+/// factor).
+fn zoom_of(factor: f32) -> f32 {
+    libm::logf(factor.clamp(0.2, 5.0)) / 0.0015
 }

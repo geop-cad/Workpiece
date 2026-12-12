@@ -377,6 +377,10 @@ pub enum Pointer {
         /// Move what the grabbed part is in, not the part.
         outer: bool,
     },
+    /// A finger's drag starts: as [`Pointer::DragStart`], but where
+    /// nothing moves — a part that is held where it is — nothing is said
+    /// of it: the host turns the view with the finger instead.
+    TouchStart,
     /// The left drag ends.
     DragEnd,
 }

@@ -256,8 +256,14 @@ fn row(
     state: &mut State,
 ) -> (egui::Rect, egui::Response) {
     let width = ui.available_width();
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click_and_drag());
+    // (A finger dragged over the rows scrolls the list: it does not take
+    // a step along.)
+    let sense = if super::touch_mode(ui.ctx()) {
+        egui::Sense::click()
+    } else {
+        egui::Sense::click_and_drag()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
     // Over the row or one of its buttons.
     let over = ui.rect_contains_pointer(rect);
     let painter = ui.painter_at(rect);
@@ -529,9 +535,15 @@ fn scrub_bar(ui: &mut egui::Ui, at: usize, of: usize, rows: &[egui::Rect], out: 
     let Some(first) = rows.first() else {
         return;
     };
+    // (Wide enough for a finger, where one points.)
+    let reach = if super::touch_mode(ui.ctx()) {
+        14.0
+    } else {
+        4.0
+    };
     let line = egui::Rect::from_min_max(
-        egui::pos2(first.left(), y - 4.0),
-        egui::pos2(first.right(), y + 4.0),
+        egui::pos2(first.left(), y - reach),
+        egui::pos2(first.right(), y + reach),
     );
     let response = ui
         .interact(line, ui.id().with("scrubber"), egui::Sense::drag())

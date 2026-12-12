@@ -41,6 +41,11 @@ pub struct BoardPanel {
     /// [`Lines`]); and when the zoom last changed.
     lines: Option<Lines>,
     zoomed_at: f64,
+    /// Which of a wheel and a trackpad scrolls.
+    scrolled: super::Scrolled,
+    /// Whether two fingers are on the sheet, or were since the last was
+    /// lifted: they move it, and none of them is the step's pointer.
+    fingers: bool,
 }
 
 /// What is on a sheet but its text, made into triangles once: a sheet
@@ -368,17 +373,35 @@ impl BoardPanel {
             let d = p - rect.min - pan;
             Point2::new(f64::from(d.x / zoom), f64::from(-d.y / zoom))
         };
-        // The wheel looks closer where the pointer is; the right or the
-        // middle button moves the sheet.
-        if let Some(pointer) = response.hover_pos() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                let factor = libm::expf(scroll * 0.004);
+        // The wheel looks closer where the pointer is, and so does a
+        // pinch (on a trackpad, or of two fingers on the screen); the
+        // right or the middle button moves the sheet, and so do two
+        // fingers, on a trackpad or on the screen.
+        let gestures = self.scrolled.gestures(ui);
+        let down = ui.input(|i| i.pointer.any_down());
+        if gestures.many && (response.hovered() || self.fingers) {
+            self.fingers = true;
+        } else if !down && !gestures.touch {
+            self.fingers = false;
+        }
+        let at = response
+            .hover_pos()
+            .or_else(|| ui.input(|i| i.multi_touch().map(|m| m.center_pos)))
+            .filter(|p| rect.contains(*p));
+        if let Some(pointer) = at {
+            let factor = libm::expf(gestures.wheel * 0.004) * gestures.pinch;
+            if factor != 1.0 {
                 let new = (zoom * factor).clamp(0.2, 60.0);
                 let at = pointer - rect.min;
                 self.pan = at - (at - self.pan) * (new / zoom);
                 self.zoom = Some(new);
             }
+            if !gestures.touch {
+                self.pan += gestures.scroll;
+            }
+        }
+        if self.fingers {
+            self.pan += gestures.fingers;
         }
         if response.dragged_by(egui::PointerButton::Secondary)
             || response.dragged_by(egui::PointerButton::Middle)
@@ -435,7 +458,8 @@ impl BoardPanel {
         };
         let primary = egui::PointerButton::Primary;
         let origin = ui.input(|i| i.pointer.press_origin()).map(to_sheet);
-        if let Some(p) = pointer {
+        // (Two fingers move the sheet: none of them is the step's.)
+        if let Some(p) = pointer.filter(|_| !self.fingers) {
             if response.drag_started_by(primary) {
                 send(CanvasEventKind::Press, origin.unwrap_or(p));
             }

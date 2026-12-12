@@ -229,8 +229,6 @@ dialog#lightbox::backdrop { background: rgba(5, 8, 12, .7); }
   .hero .wrap { grid-template-columns: 1fr; gap: 1.8rem; }
   .script-row { grid-template-columns: 1fr; }
   .dr-row, .ex-row { grid-template-columns: 1fr; }
-  .mobile-note { display: block; }
-  .needs-desktop { display: none; }
   section { padding: 2.5rem 0; }
   .bar { grid-template-columns: 6.5rem minmax(0, 1fr) 6.5rem; }
   .bar-num { white-space: normal; font-size: .8rem; }

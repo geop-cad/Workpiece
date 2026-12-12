@@ -160,10 +160,14 @@ pub fn button(ui: &mut egui::Ui) {
 
 /// Takes what the page changed and answers what it asks; draws the panel
 /// if it is open. Call before the central panel.
-pub fn show(ui: &mut egui::Ui, model: &mut Model, fit: &mut bool) {
+///
+/// `below`: in a narrow window, how high the panel stands below the
+/// view, in place of the sheet there; `None` in a wide one, where it is
+/// at the right.
+pub fn show(ui: &mut egui::Ui, model: &mut Model, fit: &mut bool, below: Option<f32>) {
     let Some(bridge) = bridge() else {
         if is_open() {
-            side(ui, |ui| {
+            side(ui, below, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label("Loading the assistant…");
@@ -215,17 +219,25 @@ pub fn show(ui: &mut egui::Ui, model: &mut Model, fit: &mut bool) {
         panel(|p| p.version = version);
     }
     if is_open() {
-        side(ui, |ui| conversation(ui, &bridge));
+        side(ui, below, |ui| conversation(ui, &bridge));
     }
 }
 
-/// The panel at the right.
-fn side(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Panel::right("assistant")
-        .resizable(true)
-        .default_size(380.0)
-        .min_size(280.0)
-        .max_size(640.0)
+/// The panel at the right; `below`: below the view instead, that high.
+fn side(ui: &mut egui::Ui, below: Option<f32>, add: impl FnOnce(&mut egui::Ui)) {
+    let panel = match below {
+        Some(height) => egui::Panel::bottom("assistant below")
+            .resizable(true)
+            .default_size(height)
+            .min_size(160.0)
+            .max_size(height * 1.5),
+        None => egui::Panel::right("assistant")
+            .resizable(true)
+            .default_size(380.0)
+            .min_size(280.0)
+            .max_size(640.0),
+    };
+    panel
         .frame(
             egui::Frame::new()
                 .fill(color::PANEL)

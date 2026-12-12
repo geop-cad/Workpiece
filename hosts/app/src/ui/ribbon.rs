@@ -187,6 +187,53 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
         });
 }
 
+/// Draws the tools for a narrow window (a phone held upright): the tabs
+/// as a row of names that scrolls sideways, and below them every tool of
+/// the tab that shows as an icon with its name, row after row, each
+/// large enough for a finger; scrolling down where there are more.
+pub fn show_stacked(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
+    egui::ScrollArea::horizontal()
+        .id_salt("ribbon-tabs")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.spacing_mut().button_padding = egui::vec2(10.0, 6.0);
+                for tab in &ribbon.tabs {
+                    let text = egui::RichText::new(&tab.button.label).size(13.0);
+                    let button = if tab.active {
+                        egui::Button::new(text.color(egui::Color32::WHITE)).fill(color::ACCENT)
+                    } else {
+                        egui::Button::new(text.color(color::TEXT)).fill(color::CANVAS)
+                    };
+                    if ui.add(button).clicked() && !tab.active {
+                        out.push(tab.button.click());
+                    }
+                }
+            });
+        });
+    ui.add_space(4.0);
+    egui::ScrollArea::vertical()
+        .id_salt("ribbon-tools-stacked")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(2.0, 4.0);
+                let mut group = None;
+                for tool in ribbon.tools.iter().filter(|t| !is_history(t)) {
+                    // (A gap between two groups, where they share a row.)
+                    if group.is_some_and(|g| g != tool.group) {
+                        ui.add_space(8.0);
+                    }
+                    group = Some(tool.group);
+                    let hint = hint_of(tool, ribbon.unit);
+                    let response = tool_button(ui, tool).on_hover_text(hint);
+                    clicked(tool, &response, out);
+                }
+            });
+        });
+}
+
 /// What `tool` says where it is pointed at: its name and key, its hint,
 /// and what it reads of the model (Mass properties: the assembly as a
 /// whole).

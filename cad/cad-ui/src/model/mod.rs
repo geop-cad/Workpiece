@@ -3151,7 +3151,11 @@ impl Model {
                     None => Gesture::Idle,
                 };
             }
-            Pointer::DragStart { outer } => {
+            Pointer::DragStart { .. } | Pointer::TouchStart => {
+                let (outer, quiet) = match pointer {
+                    Pointer::DragStart { outer } => (outer, false),
+                    _ => (false, true),
+                };
                 // What was pressed, not what is under the pointer now: by
                 // the time a drag starts the pointer has moved, and hovering
                 // there starts again at the first candidate.
@@ -3195,8 +3199,9 @@ impl Model {
                                     return self.move_part(now);
                                 }
                             }
-                            // Nothing moves: the user is told why.
-                            Err(why) => self.unmoved = Some(why),
+                            // Nothing moves: the user is told why (but
+                            // where a finger turns the view instead).
+                            Err(why) => self.unmoved = (!quiet).then_some(why),
                         }
                     }
                     _ => {}
