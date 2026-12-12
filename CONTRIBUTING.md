@@ -4,7 +4,7 @@ Thank you for looking at Workpiece. This page says how to build the project, wha
 
 ## Build
 
-You need Rust 1.95 or newer and a C compiler; see the build section of the [README](README.md#build-and-run) for the system libraries the app loads when it runs.
+You need Rust 1.95 or newer and a C compiler; see [the install page](docs/book/src/install.md) for the system libraries the app loads when it runs.
 
 ```bash
 cargo build --workspace
