@@ -8,7 +8,8 @@ name: Release
 # a manual run on a tag, does the same for that tag.)
 #
 # PyPI: by trusted publishing, no token is stored. Once, on PyPI: project workpiece > Publishing
-# > add a GitHub publisher: repository geop-cad/Workpiece, workflow release.yml, environment
+# > add a GitHub publisher: repository geop-cad/Workpiece, workflow ci.yml (the workflow that
+# calls this one on a push to main; release.yml as well, for a tag pushed by hand), environment
 # pypi. A version that is on PyPI already is left as it is. publish-pypi.yml still uploads a
 # release's files by hand.
 #
@@ -33,10 +34,16 @@ name: Release
 #   SmartScreen warns on the first start ("More info" > "Run anyway").
 #   The wheels carry unsigned programs; pip does not set the macOS quarantine flag.
 
+# Called by ci.yml on a push to main, once the lints and the tests have passed.
+
 on:
   push:
-    branches: [main]
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      platforms:
+        type: string
+        default: "linux,windows,macos,sdist"
   workflow_dispatch:
     inputs:
       platforms:

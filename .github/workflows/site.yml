@@ -14,10 +14,10 @@ name: Site
 # repository variable POSTHOG_KEY.
 # Build it by hand: hosts/website/frontend/app/build.sh, then hosts/website/frontend/assemble.sh <dir> (see assemble.sh).
 
+# Called by ci.yml on every push and pull request (and run by hand).
+
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 env:

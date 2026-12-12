@@ -206,10 +206,12 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: "/tmp/sdist-build/*/rust -> target"
+          workspaces: "/tmp/sdist-build/src/rust -> target"
       - name: Build a wheel from the sdist and try it
         run: |
-          mkdir /tmp/sdist-build /tmp/wheelhouse
-          tar xzf dist/*.tar.gz -C /tmp/sdist-build
-          python -m pip wheel --no-deps --wheel-dir /tmp/wheelhouse /tmp/sdist-build/*/
+          # (One folder whatever the version, which the cache above may have put there already
+          # with the last build in it.)
+          mkdir -p /tmp/sdist-build/src /tmp/wheelhouse
+          tar xzf dist/*.tar.gz -C /tmp/sdist-build/src --strip-components=1
+          python -m pip wheel --no-deps --wheel-dir /tmp/wheelhouse /tmp/sdist-build/src/
           python hosts/python/scripts/smoke_wheel.py /tmp/wheelhouse/*.whl

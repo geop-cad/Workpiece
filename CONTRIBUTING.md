@@ -67,6 +67,6 @@ A release is made by raising the version and pushing to `main`:
 2. In `CHANGELOG.md`, give what is under "Unreleased" the new version's heading.
 3. Commit and push to `main`.
 
-`.github/workflows/release.yml` sees a version with no tag `v<version>`, builds the programs and wheels for Linux, Windows and macOS, publishes a GitHub release `v<version>` with the archives (which makes the tag), and uploads the wheels and the sdist to PyPI, so that `pip install --upgrade workpiece` gets it. A push that leaves the version as it is releases nothing. The site's download buttons point at the files of the version in `Cargo.toml`.
+The CI run (`.github/workflows/ci.yml`, which calls `release.yml` once the lints and the tests have passed) sees a version with no tag `v<version>`, builds the programs and wheels for Linux, Windows and macOS, publishes a GitHub release `v<version>` with the archives (which makes the tag), and uploads the wheels and the sdist to PyPI, so that `pip install --upgrade workpiece` gets it. A push that leaves the version as it is releases nothing. The site's download buttons point at the files of the version in `Cargo.toml`.
 
-PyPI needs setting up once (trusted publishing, no token): on pypi.org, project `workpiece` > Publishing > add a GitHub publisher with repository `geop-cad/Workpiece`, workflow `release.yml` and environment `pypi`; in the repository's settings, an environment named `pypi`.
+PyPI needs setting up once (trusted publishing, no token): on pypi.org, project `workpiece` > Publishing > add a GitHub publisher with repository `geop-cad/Workpiece`, workflow `ci.yml` and environment `pypi`; in the repository's settings, an environment named `pypi`.
