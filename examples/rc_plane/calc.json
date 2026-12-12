@@ -2,13 +2,13 @@
  "mass_model_g": 1033.1,
  "mass_extras_g": 93.0,
  "auw_g": 1126.1,
- "x_cg": 245.1,
+ "x_cg": 249.2,
  "z_cg": -43.6,
- "cg_percent_mac": 28.1,
- "cg_target_percent_mac": 28.000000000000004,
- "x_cg_target": 244.8,
- "x_batt": 15.0,
- "x_batt_for_target": 13.4,
+ "cg_percent_mac": 30.1,
+ "cg_target_percent_mac": 30.5,
+ "x_cg_target": 250.05,
+ "x_batt": 40.0,
+ "x_batt_for_target": 44.8,
  "wing_area_dm2": 24.78,
  "aspect": 5.62,
  "mac": 210.0,
@@ -22,7 +22,7 @@
  "V_v": 0.0495,
  "thrust_g": 880.0,
  "thrust_to_weight": 0.78,
- "tipback_deg": 14.4,
+ "tipback_deg": 15.7,
  "three_point_deg": 15.8,
  "prop_clearance_level_mm": 36,
  "throws": {
@@ -76,7 +76,7 @@
    "name": "w_batt",
    "label": "W1 BATTERY",
    "kind": "12 AWG silicone pair, red / black",
-   "length": 73,
+   "length": 93,
    "plugs": [
     "XT60 female (battery)",
     "XT60 male (ESC)"
@@ -173,7 +173,7 @@
   [
    "fuselage/lipo",
    188.0,
-   68.0
+   93.0
   ],
   [
    "fuselage/side_r",

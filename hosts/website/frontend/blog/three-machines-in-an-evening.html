@@ -62,6 +62,42 @@ assembly film is that check, drawn.</p>
 parts still needs a hand, and the bought parts are typical data-sheet outlines. Everything is in the
 <a href="../examples/">examples</a>, with the scripts that build it.</p>
 
+<h2>Does the aeroplane fly?</h2>
+
+<p>Just for fun, I had the agent put the aeroplane through a flow simulation (OpenFOAM, the covered outer shape
+at 12 m/s, half a million cells) and ask the questions you would ask before a first flight.</p>
+
+<figure class="shot"><a href="../assets/blog/three-machines/plane-pressure.webp"><img src="../assets/blog/three-machines/plane-pressure.webp" alt="The pressure on the top of the aeroplane, seen from above: strong suction along the front of the wing" width="966" height="597" loading="lazy" decoding="async"></a>
+<figcaption>The pressure on the upper side at 5° angle of attack: the wing's suction is what carries it.</figcaption></figure>
+
+<ul>
+  <li><strong>Is it stable?</strong> Yes, in all three axes. Nose up, and the pitching moment pushes it back down:
+  the neutral point is at 51 % of the chord and the centre of gravity at 28 %. A gust from the side turns the nose
+  into it and rolls the aeroplane away from it.</li>
+  <li><strong>Is the centre of gravity right?</strong> On the safe side, and further forward than it needs to be.
+  With the elevator in line it trims at 18 m/s; level at 12 m/s takes 5° of up elevator, and at 8 m/s 18° of the
+  21° there are. So the battery went to the back of its bay: 30 % of the chord, still a wide margin, and a little
+  more elevator left for the landing. Two degrees more incidence on the wing would do more; that is not done.</li>
+  <li><strong>Is it controllable?</strong> Yes. Full aileron rolls it at about 180° a second at 12 m/s, a degree of
+  rudder holds half a degree of sideslip, and the elevator has authority to spare down to the stall.</li>
+  <li><strong>How does it perform?</strong> Best glide 8.3 : 1 at 9.6 m/s, 1.5 N of drag and 17 W at 12 m/s, a
+  minimum of 12 W. A box of a fuselage with a flat firewall is not a glider.</li>
+</ul>
+
+<figure class="shot"><a href="../assets/blog/three-machines/plane-lift-pitch.webp"><img src="../assets/blog/three-machines/plane-lift-pitch.webp" alt="Two plots: lift coefficient rising with angle of attack, and pitching moment about the centre of gravity falling with it" width="1359" height="520" loading="lazy" decoding="async"></a>
+<figcaption>Lift against angle of attack, and the pitching moment about the centre of gravity: it falls as the nose comes up, which is what stable means.</figcaption></figure>
+
+<figure class="shot"><a href="../assets/blog/three-machines/plane-drag-power.webp"><img src="../assets/blog/three-machines/plane-drag-power.webp" alt="Two plots against speed: drag in level flight, and the power to hold level flight" width="1341" height="536" loading="lazy" decoding="async"></a>
+<figcaption>Drag and the power to hold level flight, against speed.</figcaption></figure>
+
+<figure class="shot narrow"><a href="../assets/blog/three-machines/plane-trim.webp"><img src="../assets/blog/three-machines/plane-trim.webp" alt="The elevator angle needed to fly level against speed, before and after the battery was moved" width="700" height="520" loading="lazy" decoding="async"></a>
+<figcaption>The elevator it takes to fly level, before and after the battery moved.</figcaption></figure>
+
+<p>Take the numbers for what they are: a coarse, steady simulation without the propeller and the landing gear.
+The slopes (stability, what the controls do) are the trustworthy part. The stall is not: the simulation lets go
+of the wing at a lift coefficient of 0.87, which would mean 9.2 m/s, where the aerofoil's own data say 1.2 and
+7.8 m/s. The scripts and results are with <a href="https://github.com/geop-cad/Workpiece/tree/main/examples/rc_plane/cfd">the example</a>.</p>
+
 <h2>Lessons learned</h2>
 
 <ul>

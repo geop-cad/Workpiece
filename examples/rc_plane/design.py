@@ -139,7 +139,9 @@ GEAR_TRACK = 220.0                 # between the wheels' middles
 WHEEL_D, WHEEL_W = 65.0, 22.0      # foam wheels 65 x 22, Ø3,2 bore (Du-Bro / generic "2.5 in")
 Z_GROUND = -215.0                  # ground line in the three-point attitude's mains (wheel bottoms)
 
-X_BATT = 15.0                      # the battery's front end aft of the firewall: set for the CG (see rc_plane.py cg)
+X_BATT = 40.0                      # the battery's front end aft of the firewall: at the back of its bay, for the CG
+                                   # (was 15: the flow simulation put the neutral point at 51 % MAC, so 28 % was
+                                   # further forward than a trainer needs; see README, "In the wind")
 
 # --- Tail: flat balsa 5 mm sheet surfaces (stiff enough at this size, no ribs). The stab lies on the rear top
 # deck; the fin stands on the stab (tab through a slot); the rudder hangs on the fin's trailing edge and the
@@ -204,7 +206,7 @@ L_H = X_STAB_C - X_MAC_25
 L_V = X_FIN_C - X_MAC_25
 V_H = S_STAB * L_H / (S_WING * MAC)        # horizontal tail volume (trainers 0.45 - 0.6)
 V_V = S_FIN * L_V / (S_WING * SPAN)        # vertical tail volume (0.03 - 0.05)
-CG_TARGET = 0.28                           # CG at 28 % MAC (trainer range 25 - 30 %)
+CG_TARGET = 0.305                          # CG at 30.5 % MAC (trainer range 25 - 33 %; neutral point 51 % by simulation)
 X_CG_TARGET = X_LE + CG_TARGET * MAC
 
 if __name__ == "__main__":

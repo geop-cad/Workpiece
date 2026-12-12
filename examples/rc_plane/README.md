@@ -34,13 +34,32 @@ flat underside).
 | aerofoil | Clark Y 11.7 %, from its ordinate table (no spline in the script layer: straight between stations) |
 | all-up mass | **1124 g** = 1031 g modelled (every part weighed by its material; bought parts at datasheet mass) + 93 g not modelled (film 60 g/m², glue, CA hinges, strap) |
 | wing loading | **45 g/dm²**; stall at C_L 1.2 about 7.8 m/s |
-| CG | **x 245 = 28.0 % MAC** (target 28 %, trainer range 25-30 %), z -44; with the battery's front 15 behind the firewall. It slides in its bay 4..40: ±0.5 % MAC per 5 mm of battery |
+| CG | **x 249 = 30.1 % MAC** (trainer range 25-33 %), z -44; with the battery's front 40 behind the firewall, the back of its bay (4..40: ±0.5 % MAC per 5 mm of battery). It was at 28 % with the battery at 15, until the flow simulation below put the neutral point at 51 % |
 | horizontal tail | 5.21 dm², arm 482 → **V_h 0.48** (trainers 0.45-0.6) |
 | vertical tail | 2.70 dm², arm 539 → **V_v 0.050** (0.03-0.05: generous, steady on the ground and in a crosswind) |
 | power | 2212 1000 KV, 10x4.7 SF on 3S: ~880 g static (makers' tables) → **T/W 0.78**; 30 A ESC (the motor draws ~17 A) |
 | gear | mains 15 ahead of the wing's leading edge: tip-back angle **14°** (CG behind the wheels' contact, level), three-point attitude 16°, prop tip 36 above the ground level |
 | throws (servo ±40°, arm hole 10) | aileron **±17°** (15 mm at the TE; lever 21.6), elevator **±21°** (16 mm), rudder **±21°** (20 mm); at ±25° servo: about 11° / 14° / 14° (low rate) |
 | spar | carbon tube 10x8: at 5 g and 1.12 kg the root moment is about 1.12 x 9.81 x 5 / 2 x 0.25 m ≈ 6.9 N·m: σ = M / (π(10⁴-8⁴)/(32·10)) ≈ 6900 / 58 ≈ **119 MPa** (pultruded carbon > 1000 MPa); the 8x6 joiner inside it takes the same moment at 200 MPa |
+
+## In the wind
+
+A flow simulation of the covered aeroplane (`cfd/`: OpenFOAM, steady, 12 m/s; coarse, so the slopes are
+worth more than the drag and the stall) says:
+
+| | |
+|---|---|
+| pitch | stable: lift slope 4.0 / rad, neutral point at **51 % MAC**; with the CG at 28 % the margin was 22 % of the chord, more than a trainer needs |
+| trim | elevator neutral trims 18 m/s; level at 12 m/s takes 5° up, at 8 m/s 18° of the 21° there are |
+| yaw and roll | stable both ways: a 6° sideslip turns the nose into the wind (C_n 0.0020 / °) and rolls away from it (C_l -0.0017 / °) |
+| controls | elevator C_m -0.013 / °; rudder holds 0.55° of sideslip a degree; full aileron about 180 °/s at 12 m/s |
+| performance | C_D0 0.047, best glide **8.3 : 1** at 9.6 m/s, least power 12 W at 9.2 m/s, 1.5 N and 17 W at 12 m/s (no propeller, no gear) |
+| stall | lift tops out at 0.87 in the simulation (9.2 m/s), early for want of boundary-layer cells; the aerofoil's data (C_L 1.2) give 7.8 m/s |
+
+What was changed for it: the battery went to the back of its bay (15 → 40 behind the firewall), the CG from
+28 to 30 % MAC. The margin is still 20 %, level flight at 12 m/s takes 4.5° of up elevator in place of 5.3°,
+and at 8 m/s 16° in place of 18°: more left for the flare. What would do more, and is not done: 2° more
+incidence on the wing (or 2° less on the tail), so that cruise trims with the elevator in line.
 
 The first build put the CG at 45 % MAC (tail heavy): the wing was moved 36 aft (X_LE 150 → 186), the tail
 cut from light balsa, the sides lightened between the rear formers and the printed parts weighed at 60 % of

@@ -1,0 +1,90 @@
+{
+ "speed_ms": 12.0,
+ "reynolds": 168000,
+ "CL_alpha_per_deg": 0.0693,
+ "CL_alpha_per_rad": 3.97,
+ "CL0": 0.308,
+ "Cm_alpha_per_deg": -0.0156,
+ "Cm0": -0.017,
+ "static_margin_percent": 22.4,
+ "neutral_point_percent_mac": 50.6,
+ "cg_percent_mac": 28.1,
+ "CD0": 0.047,
+ "k": 0.0775,
+ "oswald": 0.73,
+ "CLmax_cfd": 0.87,
+ "stall_ms_cfd": 9.2,
+ "stall_ms_at_CL_1_2": 7.8,
+ "best_glide": {
+  "ratio": 8.3,
+  "speed_ms": 9.6,
+  "sink_ms": 1.16
+ },
+ "min_power": {
+  "speed_ms": 9.2,
+  "watts": 12.3,
+  "sink_ms": 1.11
+ },
+ "cruise_12": {
+  "alpha": 3.3,
+  "elevator": -5.3,
+  "CL": 0.51,
+  "drag_N": 1.46,
+  "power_W": 17.5
+ },
+ "elevator": {
+  "Cm_per_deg": -0.013,
+  "CL_per_deg": 0.0064,
+  "Cm_per_deg_up_only": -0.013,
+  "to_trim_at_stall": -12.4,
+  "throw_deg": 21.3
+ },
+ "lateral": {
+  "Cn_beta_per_deg": 0.00201,
+  "Cl_beta_per_deg": -0.00165,
+  "CY_beta_per_deg": -0.0089,
+  "Cn_rudder_per_deg": 0.0011,
+  "Cl_aileron_per_deg": -0.00599,
+  "Cn_aileron_per_deg": 0.0003,
+  "Cl_p": -0.662,
+  "roll_rate_deg_s_at_12": 182,
+  "sideslip_per_deg_rudder": -0.55
+ },
+ "cg_moved": {
+  "aft_mm": 4.099999999999994,
+  "cg_percent_mac": 30.1,
+  "static_margin_percent": 20.5,
+  "elevator_at_12": -4.5,
+  "elevator_at_stall": -10.9,
+  "elevator_at_8": -15.7,
+  "elevator_at_8_before": -17.6,
+  "neutral_trim_speed_before": 17.8
+ },
+ "drift": {
+  "-2": {
+   "CL": -0.0036,
+   "CD": -0.0005,
+   "Cm": -0.0074
+  },
+  "2": {
+   "CL": -0.0004,
+   "CD": 0.0002,
+   "Cm": 0.0042
+  },
+  "5": {
+   "CL": -0.0007,
+   "CD": 0.0002,
+   "Cm": -0.0008
+  },
+  "9": {
+   "CL": 0.0044,
+   "CD": -0.0008,
+   "Cm": 0.0092
+  },
+  "12": {
+   "CL": 0.0497,
+   "CD": 0.0144,
+   "Cm": -0.0036
+  }
+ }
+}

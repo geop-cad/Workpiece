@@ -113,7 +113,7 @@
           "via": [
             {
               "at": [
-                111.0,
+                136.0,
                 16.0,
                 -48.0
               ],
@@ -1709,25 +1709,25 @@
                     131.5
                   ],
                   "height": 5.0,
-                  "text": "ALL-UP MASS 1125 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+                  "text": "ALL-UP MASS 1126 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
                   "view": null
                 },
                 {
                   "at": [
-                    607.8133704735376,
+                    606.4554317548747,
                     123.5
                   ],
                   "height": 5.0,
-                  "text": "CG 245 AFT OF THE FIREWALL = 28,0 % MAC (59 BEHIND THE LEADING EDGE)",
+                  "text": "CG 245 AFT OF THE FIREWALL = 28,1 % MAC (59 BEHIND THE LEADING EDGE)",
                   "view": null
                 },
                 {
                   "at": [
-                    571.566852367688,
+                    572.924791086351,
                     115.5
                   ],
                   "height": 5.0,
-                  "text": "BATTERY FRONT 15 BEHIND THE FIREWALL FOR THAT CG",
+                  "text": "BATTERY FRONT 40 BEHIND THE FIREWALL FOR THAT CG",
                   "view": null
                 },
                 {
@@ -1802,7 +1802,7 @@
                   "text": "CG 28 % MAC",
                   "to": [
                     [
-                      244.8,
+                      245.1,
                       0.0,
                       -43.6
                     ]
@@ -1914,25 +1914,25 @@
                 131.5
               ],
               "height": 5.0,
-              "text": "ALL-UP MASS 1125 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
+              "text": "ALL-UP MASS 1126 g WITH 3S 2200 BATTERY; WING LOADING 45,4 g/dm2",
               "view": null
             },
             {
               "at": [
-                607.8133704735376,
+                606.4554317548747,
                 123.5
               ],
               "height": 5.0,
-              "text": "CG 245 AFT OF THE FIREWALL = 28,0 % MAC (59 BEHIND THE LEADING EDGE)",
+              "text": "CG 245 AFT OF THE FIREWALL = 28,1 % MAC (59 BEHIND THE LEADING EDGE)",
               "view": null
             },
             {
               "at": [
-                571.566852367688,
+                572.924791086351,
                 115.5
               ],
               "height": 5.0,
-              "text": "BATTERY FRONT 15 BEHIND THE FIREWALL FOR THAT CG",
+              "text": "BATTERY FRONT 40 BEHIND THE FIREWALL FOR THAT CG",
               "view": null
             },
             {
@@ -2007,7 +2007,7 @@
               "text": "CG 28 % MAC",
               "to": [
                 [
-                  244.8,
+                  245.1,
                   0.0,
                   -43.6
                 ]
@@ -2047,9 +2047,9 @@
       99.3719999975442
     ],
     "w_batt/lengths": [
-      393172337.0,
-      34.34769473313452,
-      38.43312890974251
+      986633875.0,
+      34.3476947331345,
+      58.68088301200653
     ],
     "w_bec/lengths": [
       2269817543.0,

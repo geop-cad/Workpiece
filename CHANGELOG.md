@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - The website opens the app on phones too.
+- The aeroplane example: its battery at the back of its bay (centre of gravity 28 → 30 % of the chord), after a flow simulation of it (`examples/rc_plane/cfd/`).
 - The view turns as a turntable by default (z stays up); the toggle under the cube turns it freely again. A setting saved before keeps its choice.
 
 ## [0.2.1] - 2026-12-12
