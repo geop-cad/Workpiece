@@ -133,6 +133,15 @@ class Sdist(sdist):
                 shutil.copytree(src, os.path.join(dest, name), ignore=skip)
             else:
                 shutil.copy(src, dest)
+        # What the application carries of this layer: it includes these files by their path in
+        # the repository (hosts/app/src/agent.rs), so they are at that path in rust/ too.
+        layer = os.path.join(dest, "hosts", "python")
+        os.makedirs(os.path.join(layer, "workpiece"), exist_ok=True)
+        os.makedirs(os.path.join(layer, "agent"), exist_ok=True)
+        for name in sorted(os.listdir(os.path.join(HERE, "workpiece"))):
+            if name.endswith(".py"):
+                shutil.copy(os.path.join(HERE, "workpiece", name), os.path.join(layer, "workpiece"))
+        shutil.copy(readme(), os.path.join(layer, "agent", "README.md"))
         os.makedirs(os.path.join(base_dir, "agent"), exist_ok=True)
         shutil.copy(readme(), os.path.join(base_dir, "agent", "README.md"))
         copy_examples(os.path.join(base_dir, "examples"))
