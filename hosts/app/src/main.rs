@@ -85,6 +85,12 @@ fn icon() -> Option<egui::IconData> {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> anyhow::Result<()> {
+    // (Started with a command in place of a file, this is the command
+    // line: one file is the whole of Workpiece, see `agent`.)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if workpiece_make::program::is_command(&args) {
+        std::process::exit(workpiece_make::program::run(&args, true));
+    }
     if about() {
         return Ok(());
     }

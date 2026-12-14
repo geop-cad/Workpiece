@@ -7,6 +7,6 @@
     {"label": "Linux", "detail": "x86_64, .tar.gz", "file": "workpiece-{version}-linux-x86_64.tar.gz"},
     {"label": "macOS", "detail": "Apple silicon, .dmg", "file": "Workpiece-{version}-macos-arm64.dmg"},
     {"label": "macOS", "detail": "Intel, .dmg", "file": "Workpiece-{version}-macos-x86_64.dmg"},
-    {"label": "Windows", "detail": "x86_64, .zip", "file": "workpiece-{version}-windows-x86_64.zip"}
+    {"label": "Windows", "detail": "x86_64, one .exe", "file": "Workpiece-{version}-windows-x86_64.exe"}
   ]
 }

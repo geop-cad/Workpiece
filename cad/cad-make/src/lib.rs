@@ -33,6 +33,8 @@ use workpiece_part::{AnyOperation, Part, Workspace, registry};
 mod inventory;
 mod merge;
 mod overlap;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod program;
 #[cfg(test)]
 mod tests;
 
@@ -654,8 +656,28 @@ fn disk_cache(path: &str) -> Option<std::path::PathBuf> {
 /// it is to be written: the folder it is in is what every build on the
 /// way is made in (the parts it places, its materials).
 fn made(recipe: &Value, path: &str) -> anyhow::Result<(Part, Names)> {
+    made_after(None, recipe, path)
+}
+
+/// The kinds of steps there are, each with its arguments as by default
+/// (what `workpiece kinds` prints).
+pub fn kinds() -> BTreeMap<String, Value> {
+    defaults()
+}
+
+/// `part` with steps added at its end, said as a recipe says them
+/// (`steps`: a list of `{"sketch": {...}}` and `{"op": kind, "id": name,
+/// "args": {...}}`). `path`: the part's file, for what its steps refer
+/// to beside it. What an agent adds to the part that is open.
+pub fn extended(part: &Part, steps: &Value, path: &str) -> anyhow::Result<Part> {
+    Ok(made_after(Some(part), &json!({ "steps": steps }), path)?.0)
+}
+
+/// [`made`], as more steps of `base` (a part that is there already,
+/// which stays what it is in all else).
+fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result<(Part, Names)> {
     let defaults = defaults();
-    let mut program = Vec::new();
+    let mut program = base.map(|part| part.program.clone()).unwrap_or_default();
     let mut names = Names::new();
     let mut poses: Vec<(String, workpiece_core::Pose)> = Vec::new();
     let steps = recipe["steps"].as_array().context("a recipe has steps")?;
@@ -745,11 +767,20 @@ fn made(recipe: &Value, path: &str) -> anyhow::Result<(Part, Names)> {
             op.id()
         );
     }
-    let mut part = Part::new(program);
+    let mut part = match base {
+        Some(base) => {
+            let mut part = base.clone();
+            part.program = program;
+            part
+        }
+        None => Part::new(program),
+    };
     if let Some(unit) = recipe.get("unit").filter(|u| !u.is_null()) {
         part.unit = serde_json::from_value(unit.clone()).context("the unit")?;
     }
-    part.material = recipe["material"].as_str().map(str::to_owned);
+    if base.is_none() || recipe["material"].is_string() {
+        part.material = recipe["material"].as_str().map(str::to_owned);
+    }
     // (What the part says of itself: its title, ...)
     for (key, value) in recipe["properties"].as_object().into_iter().flatten() {
         if let Some(value) = value.as_str() {

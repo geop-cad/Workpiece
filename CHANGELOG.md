@@ -6,11 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-14
+
 ### Added
-- The desktop app is a Model Context Protocol server: an agent connected to it sees the part that is open (`part`), gets a picture of the window (`look`), runs scripts whose part shows in the window as one change the user can undo (`run`), changes single values (`edit`), and reads the documentation and the examples. It listens on this machine alone (127.0.0.1:47821, `WORKPIECE_MCP_PORT` names another port or `off`) and turns away requests that come from web pages. File, Connect an agent has the line to copy for each agent.
-- `workpiece mcp`: the same over standard input and output, for agents that start a program (Claude Desktop, Codex, Cursor); it starts the app if it does not run.
+- The desktop app is a Model Context Protocol server: an agent connected to it works in the open window, and what it does shows there and can be undone. Without anything else installed it reads what is open (`part`), adds, changes and removes steps (`kinds`, `add`, `edit`, `delete`), asks what was built and what the faces and edges are called (`inspect`), gets a picture of the window from any side (`look`), and opens, saves and exports. With a Python on the machine it runs whole scripts whose part shows in the window (`run`, with `help` and `examples`). It listens on this machine alone (127.0.0.1:47821; `WORKPIECE_MCP_PORT` names another port or `off`) and turns away requests that come from web pages. File, Connect an agent has the line to copy for each agent.
+- The application is one file that is the whole of Workpiece: started with a command (`make`, `report`, `step`, `check`, `overlaps`, `kinds`, `materials`, `serve`, `mcp`) it is the command line, and it carries the Python layer for the scripts it runs. Releases have it as a single file for Windows and Linux beside the archives.
+- `mcp` (of `workpiece` and of the application): the server over standard input and output, for agents that start a program (Claude Desktop, Codex, Cursor); it starts the window if none is open.
 - `workpiece-mcp` (`python -m workpiece.mcp`), in the Python package: a server that needs no window, for machines without a screen. Its tools: `help`, `examples`, `run`, `look`, `check`, `export`, `open`, `files`.
-- The downloaded archives and the macOS app carry the Python layer (`python/workpiece`), so scripts run through the app need no pip install, only a Python.
 - The app on a phone: in a narrow window (under 700 points wide) the view has the upper part and a sheet the lower, with tabs for the tools, the history and the dialog of the step that is edited; a step that starts being edited shows its dialog there. The line between the two is dragged.
 - Touch: a tap picks, two taps open; one finger dragged moves a handle or a part that can move and turns the view where nothing does; two fingers move the view, zoom as they spread and turn it as they turn about each other; a finger held still opens the menu, which stays for a tap. On a drawing sheet two fingers move and zoom the sheet.
 - Trackpads: two fingers turn the view (with Shift, move it) and a pinch zooms; on a drawing sheet two fingers move the sheet. A mouse's wheel zooms as before.

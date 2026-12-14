@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use workpiece_part::Part;
 use workpiece_ui::{Message, View};
 
-use crate::App;
+use crate::{App, files};
 
 /// The port the application listens on where nothing else is said.
 pub const PORT: u16 = 47821;
@@ -47,21 +47,43 @@ const OUTPUT_LIMIT: usize = 20_000;
 const FILE_LIMIT: usize = 60_000;
 
 const INSTRUCTIONS: &str = "\
-This is the Workpiece CAD application running on the user's screen. A part or an assembly is a \
-Python script (`import workpiece as wp`) that builds a .wpc file, with ISO drawings, a bill of \
-materials and assembly instructions from the same script; what you build shows in the user's \
-window as you build it.
+This is the Workpiece CAD application running on the user's screen: what you do shows in the \
+user's window as you do it, and the user can undo each change. Lengths are millimetres.
 
-How to work:
-1. `part` says what is open in the window: its steps, bodies, what failed, and the script it was made of.
-2. `help` without a topic lists the documentation's sections; read `quick-reference` and `how-to-work` first.
-3. `examples` lists worked examples; read the script of one near what is asked for before writing.
-4. `run` runs a script and shows the part it builds in the window; it answers with what the script \
-printed and a picture of the window. A script ends with `part.verify(\"name.wpc\", render=True)`.
-5. `look` is a picture of the window as the user sees it; `edit` changes one value of the open part \
-without a script; `undo` takes the last change back.
-Lengths are millimetres. Fix what a script's `verify` reports before calling a design done, and say \
-plainly what was not checked.";
+A part is a list of steps (sketches, extrudes, holes, fillets, placed parts, drawings, ...). Two ways to build:
+- Step by step, with nothing but this application: `kinds` says how steps are said, `add` adds steps, \
+`edit` changes one, `delete` removes one, `inspect` says what was built (volumes, and what the faces \
+and edges are called, to refer to them), `look` is a picture from any side. For changes to what is \
+open and for parts of a handful of steps.
+- As a Python script (`run`), for whole products: loops, parameters, standard parts, drawings and \
+assembly instructions. Needs a Python on this machine; `help` is its documentation, `examples` its \
+worked examples. A script ends with `part.verify(\"name.wpc\", render=True)`.
+Start with `part` (what is open). Look after every change that matters, fix what is reported wrong \
+before calling a design done, and say plainly what was not checked.";
+
+/// How steps are said: what `kinds` answers without a kind.
+const STEPS: &str = r#"Steps are added with `add`, as a list. Each is one of two things.
+
+A sketch (flat curves on a plane):
+  {"sketch": {"id": "base", "plane": "XY",
+              "points": {"a": [0, 0], "b": [60, 0], "c": [60, 40], "d": [0, 40], "m": [20, 20]},
+              "lines": {"ab": ["a", "b"], "bc": ["b", "c"], "cd": ["c", "d"], "da": ["d", "a"]},
+              "circles": {"hole": {"center": "m", "radius": 4}}}}
+  plane: "XY", "YZ" or "ZX" of the origin, a datum {"Datum": name}, or a flat face
+  {"Topology": "body/end"} (what faces are called: `inspect`). Points are in the plane's own
+  millimetres. Closed outlines are profiles; a circle inside an outline is a hole in it.
+
+Any other step:
+  {"op": "Extrude", "id": "body", "args": {"sketch": {"Profile": "base"}, "distance": 10}}
+  {"op": "Extrude", "id": "pocket", "args": {"sketch": {"Profile": "s2"}, "combine": "Cut", "extent": "ThroughAll"}}
+  "op" is a kind of step, "id" the step's name (every step its own), "args" its arguments; those not
+  said are as by default. kinds(kind="Fillet") shows a kind's arguments with their defaults.
+  Arguments that refer to the model do so by name: a sketch's outline {"Profile": sketch}, a face
+  or an edge {"Topology": name} (names: `inspect` with a body).
+
+After `add`, read what the answer says went wrong, `look`, and `inspect` for volumes and names.
+The kinds of steps:
+"#;
 
 /// One message of the protocol, and where its answer goes (`None`: it
 /// asks for none).
@@ -178,11 +200,10 @@ pub fn menu(ui: &mut egui::Ui, door: Option<&Door>) {
             return;
         };
         let address = format!("http://127.0.0.1:{}/mcp", door.port);
+        // (This program itself is what an agent starts: `mcp` makes it
+        // the go-between to this window.)
         let program = std::env::current_exe()
-            .ok()
-            .map(|exe| exe.with_file_name(if cfg!(windows) { "workpiece.exe" } else { "workpiece" }))
-            .filter(|p| p.is_file())
-            .map_or_else(|| "workpiece".to_owned(), |p| p.to_string_lossy().into_owned());
+            .map_or_else(|_| "workpiece".to_owned(), |p| p.to_string_lossy().into_owned());
         let ways = [
             ("Claude Code", format!("claude mcp add --transport http workpiece {address}")),
             ("Codex", format!("codex mcp add workpiece -- \"{program}\" mcp")),
@@ -347,7 +368,7 @@ fn tools() -> Value {
             "part",
             "What is open in the Workpiece window: the part's file, its steps in order (with what went wrong), \
               its bodies, and whether it has changes not saved. With `script`: the Python script it was made of. With `pointer`: \
-              that piece of the part's file (JSON), for `edit`.",
+              that piece of the part's file (JSON).",
             &[
                 (
                     "script",
@@ -357,50 +378,135 @@ fn tools() -> Value {
                 (
                     "pointer",
                     "string",
-                    "A JSON pointer into the part's file: /program is its steps, /program/0 the first, /parameters its parameters."
+                    "A JSON pointer into the part's file: /program is its steps, /program/0 the first."
                 )
             ],
             &[]
         ),
         tool(
             "look",
-            "A picture of the Workpiece window as the user sees it now: the model (or the drawing sheet that is open), \
-              the steps at the left, what is selected.",
-            &[],
-            &[]
-        ),
-        tool(
-            "help",
-            "Workpiece's documentation for writing parts as Python scripts. Without `topic`: the list of topics. Read \
-              `quick-reference` and `how-to-work` before the first script.",
-            &[(
-                "topic",
-                "string",
-                "A topic from the list, or the start of one: quick-reference, how-to-work, the-drawing, several-parts-and-assemblies, ..."
-            )],
-            &[]
-        ),
-        tool(
-            "examples",
-            "The worked examples that come with Workpiece: parts and whole products as scripts. Without arguments: \
-              the list. With `name`: that example's files. With `name` and `file`: the file's text.",
+            "A picture of the Workpiece window as the user sees it. With `view`, the model is turned first to be seen \
+              from that side and fitted to the window (the user sees it turn).",
             &[
-                ("name", "string", "An example's name from the list."),
                 (
-                    "file",
+                    "view",
                     "string",
-                    "One of that example's files, for its text."
+                    "iso, front, back, left, right, top or bottom."
+                ),
+                (
+                    "from",
+                    "array",
+                    "Or the direction to look from, as [x, y, z] (z is up)."
                 )
             ],
             &[]
         ),
         tool(
+            "inspect",
+            "What the open part builds to: each step's result, the bodies with their volumes, mass and extent, lint, \
+              and with `body` that body's faces and edges by name (where each is, its normal, area or length): the names steps \
+              refer to faces and edges by.",
+            &[(
+                "body",
+                "string",
+                "A body's name: its faces and edges are listed."
+            )],
+            &[]
+        ),
+        tool(
+            "kinds",
+            "How steps are said, and the kinds of steps there are. With `kind`: that kind's arguments with their defaults.",
+            &[(
+                "kind",
+                "string",
+                "A kind of step: Extrude, Revolve, Fillet, Chamfer, Hole, Pattern, Mirror, ..."
+            )],
+            &[]
+        ),
+        tool(
+            "add",
+            "Adds steps at the end of the open part (see `kinds` for how they are said). The window shows the part rebuilt; \
+              the user can undo it as one change. Answers with what went wrong, the steps, and a picture of the window.",
+            &[(
+                "steps",
+                "array",
+                "The steps, in order: {\"sketch\": {...}} or {\"op\": kind, \"id\": name, \"args\": {...}}."
+            )],
+            &["steps"]
+        ),
+        tool(
+            "edit",
+            "Changes a step of the open part: `args` are laid over the step's arguments (those not said stay). Or, with \
+              `pointer` and `value`, sets one value of the part's file. The window shows the part rebuilt; the user can undo it.",
+            &[
+                ("step", "string", "The step's name."),
+                (
+                    "args",
+                    "object",
+                    "The arguments that change, as `kinds` shows them: {\"distance\": 25}."
+                ),
+                (
+                    "pointer",
+                    "string",
+                    "Or: where in the part's file, as a JSON pointer (see `part` with `pointer`)."
+                ),
+                (
+                    "value",
+                    "",
+                    "What stands at `pointer` from now on (any JSON)."
+                )
+            ],
+            &[]
+        ),
+        tool(
+            "delete",
+            "Removes a step from the open part (steps that build on it fail until they are changed too).",
+            &[("step", "string", "The step's name.")],
+            &["step"]
+        ),
+        tool(
+            "undo",
+            "Takes back the last change to what is open (the agent's or the user's).",
+            &[],
+            &[]
+        ),
+        tool(
+            "open",
+            "Opens a .wpc file in the window; one that is open already is read again from its file. Without `path`: a \
+              new, empty part.",
+            &[(
+                "path",
+                "string",
+                "The file: in the work folder, or with its folder."
+            )],
+            &[]
+        ),
+        tool(
+            "save",
+            "Writes the open part to its file; with `path`, to that file (a part that has none yet needs it).",
+            &[(
+                "path",
+                "string",
+                "The file to write: name.wpc in the work folder, or with its folder."
+            )],
+            &[]
+        ),
+        tool(
+            "export",
+            "Writes the bodies the window shows for other programs: as STEP (name.step) or STL (name.stl).",
+            &[(
+                "to",
+                "string",
+                "The file to write, in the work folder or with its folder."
+            )],
+            &["to"]
+        ),
+        tool(
             "run",
-            "Writes a Python script into the work folder, runs it, and shows the part it builds in the window (in place of \
-              the open part if it is the same file, as one change the user can undo). A Workpiece script imports `workpiece`, builds \
-              parts and ends with `part.verify('name.wpc', render=True)`, which writes the file and prints everything wrong with it. \
-              Answers with what the script printed, the files it wrote, and a picture of the window. Say `code` to write and run; \
-              `file` alone runs a script that is there.",
+            "Runs a Python script (needs a Python on this machine) and shows the part it builds in the window, as one \
+              change the user can undo. For whole products; see `help` and `examples`. A script imports `workpiece`, builds \
+              parts and ends with `part.verify('name.wpc', render=True)`. Answers with what the script printed, the files it \
+              wrote, and a picture of the window. Say `code` to write and run; `file` alone runs a script that is there.",
             &[
                 (
                     "code",
@@ -422,37 +528,30 @@ fn tools() -> Value {
             &[]
         ),
         tool(
-            "edit",
-            "Changes one value of the open part without a script: the value at a JSON pointer into its file (see `part` with \
-              `pointer`) becomes `value`. The window shows the part rebuilt; the user can undo it. For small changes (a dimension, \
-              a count, a material); a new feature is a script's work.",
-            &[
-                (
-                    "pointer",
-                    "string",
-                    "Where in the part's file, as a JSON pointer."
-                ),
-                ("value", "", "What stands there from now on (any JSON).")
-            ],
-            &["pointer", "value"]
-        ),
-        tool(
-            "undo",
-            "Takes back the last change to what is open (the agent's or the user's).",
-            &[],
+            "help",
+            "The documentation of the Python layer scripts are written with. Without `topic`: the list of topics; read \
+              `quick-reference` and `how-to-work` before the first script.",
+            &[(
+                "topic",
+                "string",
+                "A topic from the list, or the start of one."
+            )],
             &[]
         ),
         tool(
-            "open",
-            "Opens a .wpc file in the window; one that is open already is read again from its file.",
-            &[(
-                "path",
-                "string",
-                "The file: in the work folder, or with its folder."
-            )],
-            &["path"]
+            "examples",
+            "The worked examples (Python scripts: parts and whole products). Without arguments: the list. With \
+              `name`: that example's files. With `name` and `file`: the file's text. Needs a Python on this machine.",
+            &[
+                ("name", "string", "An example's name from the list."),
+                (
+                    "file",
+                    "string",
+                    "One of that example's files, for its text."
+                )
+            ],
+            &[]
         ),
-        tool("save", "Writes the open part to its file.", &[], &[]),
     ])
 }
 
@@ -557,30 +656,59 @@ impl App {
                 args["script"].as_bool().unwrap_or(false),
                 args["pointer"].as_str(),
             )),
-            "look" => Outcome::Later(String::new(), Stage::Settle { shot: true }),
+            "look" => match self.turn(text("view").as_deref(), &args["from"]) {
+                Ok(()) => Outcome::Later(String::new(), Stage::Settle { shot: true }),
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
             "undo" => match self.model.update(Message::Undo) {
                 Ok(()) => Outcome::Later("undone".into(), Stage::Settle { shot: false }),
                 Err(e) => Outcome::Now(Err(format!("{e:#}"))),
             },
-            "edit" => match self.edit(args["pointer"].as_str().unwrap_or_default(), &args["value"])
-            {
+            "kinds" => now(kinds_said(text("kind").as_deref())),
+            "add" => match self.add(&args["steps"]) {
+                Ok(said) => Outcome::Later(said, Stage::Settle { shot: true }),
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            "delete" => match self.delete(&text("step").unwrap_or_default()) {
                 Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
                 Err(e) => Outcome::Now(Err(format!("{e:#}"))),
             },
-            "open" => match self.show_file(&text("path").unwrap_or_default(), None) {
-                Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "save" => now(self.save_open()),
-            "help" => {
-                let mut command = vec![
-                    "-m".to_owned(),
-                    "workpiece.tools".to_owned(),
-                    "help".to_owned(),
-                ];
-                command.extend(text("topic"));
-                self.python(command, 60.0, After::Say)
+            "edit" => {
+                let done = match text("step") {
+                    Some(step) => self.edit_step(&step, &args["args"]),
+                    None => self.edit(args["pointer"].as_str().unwrap_or_default(), &args["value"]),
+                };
+                match done {
+                    Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
+                    Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+                }
             }
+            "open" => {
+                let done = match text("path") {
+                    Some(path) => self.show_file(&path, None),
+                    None => self.new_part(),
+                };
+                match done {
+                    Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
+                    Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+                }
+            }
+            "save" => now(self.save_open(text("path").as_deref())),
+            "export" => now(self.export(&text("to").unwrap_or_default())),
+            "inspect" => match self.copy_for_command() {
+                Ok((copy, remove)) => {
+                    let body = text("body");
+                    job(move || {
+                        let said = inspected(&copy, body.as_deref());
+                        for file in remove {
+                            let _ = std::fs::remove_file(file);
+                        }
+                        said
+                    })
+                }
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            "help" => now(help(text("topic").as_deref())),
             "examples" => match (text("name"), text("file")) {
                 (Some(name), Some(file)) => now(example_file(&name, &file)),
                 (name, _) => {
@@ -614,7 +742,12 @@ impl App {
             Stage::Settle { shot } => {
                 let shot = *shot;
                 // (A change starts its build with the frame after it.)
-                let building = self.model.is_building() || w.frames < 3;
+                // (And a view that was asked for is flown to: the picture
+                // is of where it lands.)
+                let building = self.model.is_building()
+                    || w.frames < 3
+                    || self.fit
+                    || self.model.viewport.transition.is_some();
                 if building && w.since.elapsed() < Duration::from_secs(900) {
                     return Some(w);
                 }
@@ -979,21 +1112,256 @@ impl App {
     }
 
     /// The `save` tool.
-    fn save_open(&mut self) -> anyhow::Result<String> {
+    fn save_open(&mut self, to: Option<&str>) -> anyhow::Result<String> {
         let path = self
             .model
             .active_part
             .clone()
             .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        if let Some(to) = to {
+            anyhow::ensure!(
+                to.ends_with(".wpc"),
+                "a part's file ends in .wpc, not {to:?}"
+            );
+            let full = work_folder(&self.model).join(to);
+            if let Some(folder) = full.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            // (The application works in the folder of what is open.)
+            let here = std::env::current_dir().ok();
+            let name = match (full.parent(), full.file_name()) {
+                (Some(folder), Some(name)) if here.as_deref() != Some(folder) => {
+                    anyhow::ensure!(
+                        self.model.workspace.parts.len() <= 1,
+                        "other parts are open in {}: save beside them, as {:?}",
+                        here.unwrap_or_default().display(),
+                        name
+                    );
+                    std::env::set_current_dir(folder)?;
+                    name.to_string_lossy().into_owned()
+                }
+                _ => to.to_owned(),
+            };
+            self.file(crate::FileAction::SaveAs(name.clone()))?;
+            return Ok(format!(
+                "saved as {name} in {}",
+                work_folder(&self.model).display()
+            ));
+        }
         anyhow::ensure!(
             self.model.saved.contains_key(&path),
-            "{path} has no file yet: the user gives it one with File, Save as (or a script writes it)"
+            "{path} has no file yet: say `path` (name.wpc) to give it one"
         );
         self.save_all(&path, false)?;
         Ok(format!(
             "saved {path} in {}",
             work_folder(&self.model).display()
         ))
+    }
+
+    /// The `export` tool.
+    fn export(&mut self, to: &str) -> anyhow::Result<String> {
+        let lower = to.to_lowercase();
+        anyhow::ensure!(
+            lower.ends_with(".step") || lower.ends_with(".stp") || lower.ends_with(".stl"),
+            "say the file to write: name.step or name.stl"
+        );
+        let full = work_folder(&self.model).join(to);
+        if let Some(folder) = full.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        self.file(crate::FileAction::Export(
+            full.to_string_lossy().into_owned(),
+        ))?;
+        let size = std::fs::metadata(&full).map(|m| m.len()).unwrap_or(0);
+        Ok(format!("wrote {} ({size} bytes)", full.display()))
+    }
+
+    /// A new, empty part in the window.
+    fn new_part(&mut self) -> anyhow::Result<String> {
+        let name = files::untitled(&self.model.workspace, "");
+        self.model.update(Message::New(name.clone()))?;
+        self.fit = true;
+        Ok(format!(
+            "the window shows a new, empty part ({name}, not saved yet)"
+        ))
+    }
+
+    /// Turns the view for `look`: to a side by name, or to be seen from
+    /// a direction.
+    fn turn(&mut self, view: Option<&str>, from: &Value) -> anyhow::Result<()> {
+        let direction = match (view, from.as_array()) {
+            (None, None) => return Ok(()),
+            (_, Some(xyz)) => {
+                let xyz: Vec<f32> = xyz
+                    .iter()
+                    .filter_map(Value::as_f64)
+                    .map(|v| v as f32)
+                    .collect();
+                anyhow::ensure!(
+                    xyz.len() == 3 && xyz.iter().any(|v| v.abs() > 1e-6),
+                    "`from` is a direction [x, y, z]"
+                );
+                [xyz[0], xyz[1], xyz[2]]
+            }
+            (Some(view), None) => match view.to_lowercase().as_str() {
+                "iso" | "home" => {
+                    self.from = None;
+                    self.fit = true;
+                    return Ok(());
+                }
+                // (As the cube in the window's corner names the sides.)
+                "front" => [1.0, 0.0, 0.0],
+                "back" => [-1.0, 0.0, 0.0],
+                "right" => [0.0, 1.0, 0.0],
+                "left" => [0.0, -1.0, 0.0],
+                "top" => [0.0, 0.0, 1.0],
+                "bottom" => [0.0, 0.0, -1.0],
+                other => anyhow::bail!(
+                    "there is no view {other:?}: iso, front, back, left, right, top or bottom"
+                ),
+            },
+        };
+        // (Fitted to the window and seen from there, once what is
+        // building is built: as a part opened with `--from` is.)
+        self.from = Some(direction);
+        self.fit = true;
+        Ok(())
+    }
+
+    /// The `add` tool: steps, said as a recipe says them, at the end of
+    /// the open part.
+    fn add(&mut self, steps: &Value) -> anyhow::Result<String> {
+        let path = self.model.active_part.clone().ok_or_else(|| {
+            anyhow::anyhow!("nothing is open in the window: `open` without a path makes a new part")
+        })?;
+        let part = self
+            .model
+            .active_part()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        // (A list, or one step by itself; a list said as text, as some
+        // agents' programs hand it on.)
+        let parsed;
+        let steps = match steps {
+            Value::String(text) => {
+                parsed = serde_json::from_str::<Value>(text)
+                    .map_err(|e| anyhow::anyhow!("`steps` is a list of steps (JSON): {e}"))?;
+                &parsed
+            }
+            other => other,
+        };
+        let steps = match steps {
+            Value::Array(_) => steps.clone(),
+            Value::Object(_) => json!([steps]),
+            _ => anyhow::bail!("`steps` is a list of steps: see `kinds`"),
+        };
+        let count = steps.as_array().map_or(0, Vec::len);
+        anyhow::ensure!(count > 0, "`steps` is empty");
+        let was_empty = part.program.is_empty();
+        let extended = workpiece_make::extended(part, &steps, &path)?;
+        let names: Vec<String> = extended
+            .program
+            .iter()
+            .skip(extended.program.len() - count)
+            .map(|op| op.id().to_owned())
+            .collect();
+        self.model.update(Message::ReplacePart {
+            part: Box::new(extended),
+            placed: BTreeMap::new(),
+        })?;
+        if was_empty {
+            self.fit = true;
+        }
+        Ok(format!("added {}", names.join(", ")))
+    }
+
+    /// The `delete` tool: a step out of the open part.
+    fn delete(&mut self, step: &str) -> anyhow::Result<String> {
+        let mut whole = self.part_value()?;
+        let program = whole["program"]
+            .as_array_mut()
+            .ok_or_else(|| anyhow::anyhow!("the part has no steps"))?;
+        let before = program.len();
+        program.retain(|op| step_id(op) != Some(step));
+        anyhow::ensure!(
+            program.len() < before,
+            "there is no step {step:?} (see `part`)"
+        );
+        self.replace_with(&whole)?;
+        Ok(format!("deleted {step}"))
+    }
+
+    /// The `edit` tool by a step's name: `args` laid over its arguments.
+    fn edit_step(&mut self, step: &str, args: &Value) -> anyhow::Result<String> {
+        anyhow::ensure!(
+            args.is_object(),
+            "say `args`: the arguments that change, like {{\"distance\": 25}}"
+        );
+        let mut whole = self.part_value()?;
+        let op = whole["program"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .find(|op| step_id(op) == Some(step))
+            .ok_or_else(|| anyhow::anyhow!("there is no step {step:?} (see `part`)"))?;
+        let inner = op
+            .as_object_mut()
+            .and_then(|kinds| kinds.values_mut().next())
+            .ok_or_else(|| anyhow::anyhow!("the step {step:?} has no arguments"))?;
+        let known = inner["args"].clone();
+        for key in args.as_object().into_iter().flatten().map(|(key, _)| key) {
+            anyhow::ensure!(
+                known.get(key).is_some(),
+                "the step {step} has no argument {key:?}; it has: {}",
+                keys(&known)
+            );
+        }
+        overlay(&mut inner["args"], args);
+        self.replace_with(&whole)?;
+        Ok(format!("changed {step}: {args}"))
+    }
+
+    /// The open part as its file's JSON.
+    fn part_value(&self) -> anyhow::Result<Value> {
+        let part = self
+            .model
+            .active_part()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        Ok(serde_json::to_value(part)?)
+    }
+
+    /// The open part becomes what `whole` says, as one change.
+    fn replace_with(&mut self, whole: &Value) -> anyhow::Result<()> {
+        let changed = Part::from_text(&whole.to_string())
+            .map_err(|e| anyhow::anyhow!("with that the part's file does not read: {e:#}"))?;
+        self.model.update(Message::ReplacePart {
+            part: Box::new(changed),
+            placed: BTreeMap::new(),
+        })
+    }
+
+    /// The open part as a file a command can read: its own file if it
+    /// is saved as it is, else a copy beside it (so that what it places
+    /// is found), to be removed after.
+    fn copy_for_command(&self) -> anyhow::Result<(PathBuf, Vec<PathBuf>)> {
+        let path = self
+            .model
+            .active_part
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        let part = self
+            .model
+            .active_part()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        let here = std::env::current_dir()?;
+        let saved = self.model.saved.contains_key(&path) && here.join(&path).is_file();
+        if saved && !self.model.is_dirty(&path) {
+            return Ok((here.join(&path), Vec::new()));
+        }
+        let folder = if saved { here } else { std::env::temp_dir() };
+        let copy = folder.join(format!(".workpiece-agent-{}.wpc", std::process::id()));
+        std::fs::write(&copy, part.to_text()?)?;
+        Ok((copy.clone(), vec![copy]))
     }
 
     /// The `run` tool: writes the script and starts it.
@@ -1096,22 +1464,324 @@ fn home() -> Option<PathBuf> {
         .filter(|p| p.is_dir())
 }
 
-/// The folder that holds the Python package `workpiece`, as it comes
-/// with the application: beside the program in a downloaded archive
-/// (`python/`), around it in a pip install (the program is in the
-/// package's `bin/`), in the repository in a source checkout.
+/// The Python package `workpiece` (the authoring layer scripts import)
+/// with its documentation, as this program carries it: one file is the
+/// whole of Workpiece.
+const LAYER: [(&str, &str); 11] = [
+    (
+        "__init__.py",
+        include_str!("../../python/workpiece/__init__.py"),
+    ),
+    (
+        "__main__.py",
+        include_str!("../../python/workpiece/__main__.py"),
+    ),
+    (
+        "_backend.py",
+        include_str!("../../python/workpiece/_backend.py"),
+    ),
+    ("_bin.py", include_str!("../../python/workpiece/_bin.py")),
+    (
+        "_check.py",
+        include_str!("../../python/workpiece/_check.py"),
+    ),
+    (
+        "_images.py",
+        include_str!("../../python/workpiece/_images.py"),
+    ),
+    ("cli.py", include_str!("../../python/workpiece/cli.py")),
+    ("mcp.py", include_str!("../../python/workpiece/mcp.py")),
+    ("shop.py", include_str!("../../python/workpiece/shop.py")),
+    ("tools.py", include_str!("../../python/workpiece/tools.py")),
+    ("README.md", README),
+];
+
+/// The layer's documentation: what `help` reads.
+const README: &str = include_str!("../../python/agent/README.md");
+
+/// The folder that holds the Python package `workpiece` for the scripts
+/// run here: the repository's in a source checkout, the package the
+/// program is installed in (pip puts it in the package's `bin/`), and
+/// else the copy this program carries, written where the machine keeps
+/// what programs can make again.
 fn layer() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
     let dir = exe.parent()?;
-    [
-        dir.join("python"),
-        dir.join("../Resources/python"),
-        dir.join("../.."),
-        dir.join("../../hosts/python"),
-    ]
-    .into_iter()
-    .find(|at| at.join("workpiece/__init__.py").is_file())
-    .and_then(|at| at.canonicalize().ok())
+    let installed = [dir.join("../../hosts/python"), dir.join("../..")]
+        .into_iter()
+        .find(|at| at.join("workpiece/__init__.py").is_file())
+        .and_then(|at| at.canonicalize().ok());
+    if installed.is_some() {
+        return installed;
+    }
+    let base = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        home().map(|home| home.join("Library/Caches"))
+    } else {
+        std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|home| home.join(".cache")))
+    };
+    let at = base
+        .unwrap_or_else(std::env::temp_dir)
+        .join("workpiece")
+        .join(concat!("layer-", env!("CARGO_PKG_VERSION")));
+    let package = at.join("workpiece");
+    std::fs::create_dir_all(&package).ok()?;
+    for (name, text) in LAYER {
+        let file = package.join(name);
+        // (Written again where it is not what this program carries: a
+        // build of the same version with other files.)
+        if std::fs::read_to_string(&file).ok().as_deref() != Some(text) {
+            std::fs::write(&file, text).ok()?;
+        }
+    }
+    Some(at)
+}
+
+/// The `help` tool: the layer's documentation by topic (a heading, by
+/// its name with dashes or the start of it), or the list of topics.
+fn help(topic: Option<&str>) -> anyhow::Result<String> {
+    let slug = |title: &str| {
+        let mut out = String::new();
+        for c in title.to_lowercase().chars() {
+            if c.is_alphanumeric() {
+                out.push(c);
+            } else if !out.ends_with('-') && !out.is_empty() {
+                out.push('-');
+            }
+        }
+        out.trim_end_matches('-').to_owned()
+    };
+    let lines: Vec<&str> = README.lines().collect();
+    // (Level, title, slug, the line it starts at.)
+    let mut sections: Vec<(usize, &str, String, usize)> = Vec::new();
+    let mut fenced = false;
+    for (n, line) in lines.iter().enumerate() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let level = line.chars().take_while(|c| *c == '#').count();
+        if !fenced && (2..=3).contains(&level) && line[level..].starts_with(' ') {
+            let title = line[level..].trim();
+            sections.push((level, title, slug(title), n));
+        }
+    }
+    let listed = || {
+        let mut said = vec![
+            "topics (the Python layer's documentation; `kinds` is the steps' own):".to_owned(),
+        ];
+        for (level, title, slug, _) in &sections {
+            said.push(format!("{}{slug}  - {title}", "  ".repeat(level - 2)));
+        }
+        said.join("\n")
+    };
+    let Some(topic) = topic else {
+        return Ok(listed());
+    };
+    let want = slug(topic);
+    let hit = sections
+        .iter()
+        .position(|s| s.2 == want)
+        .or_else(|| sections.iter().position(|s| s.2.starts_with(&want)))
+        .or_else(|| sections.iter().position(|s| s.2.contains(&want)))
+        .ok_or_else(|| anyhow::anyhow!("no topic {topic:?}\n{}", listed()))?;
+    let (level, _, _, from) = sections[hit];
+    let to = sections[hit + 1..]
+        .iter()
+        .find(|s| s.0 <= level)
+        .map_or(lines.len(), |s| s.3);
+    Ok(lines[from..to].join("\n").trim_end().to_owned())
+}
+
+/// The `kinds` tool: how steps are said and which kinds there are, or
+/// one kind's arguments as by default.
+fn kinds_said(kind: Option<&str>) -> anyhow::Result<String> {
+    let kinds = workpiece_make::kinds();
+    let Some(kind) = kind else {
+        let names: Vec<&str> = kinds.keys().map(String::as_str).collect();
+        return Ok(format!(
+            "{STEPS}{}\n(\"Sketch\" is said as a sketch, above.)",
+            names.join(", ")
+        ));
+    };
+    let found = kinds
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(kind))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "there is no kind of step {kind:?}; there are: {}",
+                kinds.keys().cloned().collect::<Vec<_>>().join(", ")
+            )
+        })?;
+    Ok(format!(
+        "{{\"op\": \"{}\", \"id\": \"a name\", \"args\": {{...}}}} with these arguments (as by default; say those that differ):\n{}",
+        found.0,
+        serde_json::to_string_pretty(&found.1["args"])?
+    ))
+}
+
+/// The name of a step as the part's file has it (`{"Kind": {"id": ...}}`).
+fn step_id(op: &Value) -> Option<&str> {
+    op.as_object()?.values().next()?.get("id")?.as_str()
+}
+
+/// Lays `over` on `under`: objects key by key, anything else whole.
+fn overlay(under: &mut Value, over: &Value) {
+    match (under, over) {
+        (Value::Object(under), Value::Object(over)) => {
+            for (key, value) in over {
+                match under.get_mut(key) {
+                    Some(inner) if inner.is_object() && value.is_object() => overlay(inner, value),
+                    _ => {
+                        under.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+        }
+        (under, over) => *under = over.clone(),
+    }
+}
+
+/// Runs `work` beside the interface, for a tool whose answer it is.
+fn job(work: impl FnOnce() -> anyhow::Result<String> + Send + 'static) -> Outcome {
+    let (done_in, done) = mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("tool".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let (code, output) = match work() {
+                Ok(said) => (0, said),
+                Err(e) => (1, format!("{e:#}")),
+            };
+            let _ = done_in.send(Ran {
+                code: Some(code),
+                output,
+                seconds: started.elapsed().as_secs_f32(),
+                failed: None,
+            });
+        });
+    match spawned {
+        Ok(_) => Outcome::Later(
+            String::new(),
+            Stage::Job {
+                done,
+                then: After::Say,
+            },
+        ),
+        Err(e) => Outcome::Now(Err(format!("no thread to run it on: {e}"))),
+    }
+}
+
+/// The `inspect` tool's answer of the part file at `path`: what the
+/// command line reports of it, and of `body` its faces and edges.
+fn inspected(path: &Path, body: Option<&str>) -> anyhow::Result<String> {
+    let report = path.with_extension("report.json");
+    let said = std::sync::Mutex::new(Vec::new());
+    let args = [
+        "report".to_owned(),
+        path.to_string_lossy().into_owned(),
+        "--report".to_owned(),
+        report.to_string_lossy().into_owned(),
+    ];
+    let done = workpiece_make::command(&args, &|line| {
+        if let Ok(mut said) = said.lock() {
+            said.push(line.to_owned());
+        }
+    });
+    let read = std::fs::read_to_string(&report);
+    let _ = std::fs::remove_file(&report);
+    done?;
+    let r: Value = serde_json::from_str(&read?)?;
+    let three = |v: &Value| {
+        let n: Vec<String> = v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| {
+                format!("{:.4}", c.as_f64().unwrap_or(0.0))
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_owned()
+            })
+            .map(|c| if c == "-0" { "0".to_owned() } else { c })
+            .collect();
+        format!("[{}]", n.join(", "))
+    };
+    let mut lines: Vec<String> = said.into_inner().unwrap_or_default();
+    // (The copy's name is none the agent knows.)
+    let own = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    lines.retain(|line| !line.contains(&own));
+    let bodies = r["bodies"].as_array().cloned().unwrap_or_default();
+    if !r["extent"].is_null() {
+        lines.push(format!(
+            "extent  {} to {}",
+            three(&r["extent"][0]),
+            three(&r["extent"][1])
+        ));
+    }
+    let Some(body) = body else {
+        if !bodies.is_empty() {
+            lines.push("bodies (inspect with `body` lists one's faces and edges by name):".into());
+        }
+        for b in &bodies {
+            lines.push(format!(
+                "  {}: volume {:.3}, centre {}, {} faces, {} edges",
+                b["name"].as_str().unwrap_or("?"),
+                b["volume"].as_f64().unwrap_or(0.0),
+                three(&b["centre"]),
+                b["faces"].as_array().map_or(0, Vec::len),
+                b["edges"].as_array().map_or(0, Vec::len)
+            ));
+        }
+        return Ok(lines.join("\n"));
+    };
+    let found = bodies.iter().find(|b| b["name"] == body).ok_or_else(|| {
+        let names: Vec<&str> = bodies.iter().filter_map(|b| b["name"].as_str()).collect();
+        anyhow::anyhow!(
+            "there is no body {body:?}; the bodies are: {}",
+            names.join(", ")
+        )
+    })?;
+    let mut said = vec![format!(
+        "{body}: volume {:.3}, centre {}",
+        found["volume"].as_f64().unwrap_or(0.0),
+        three(&found["centre"])
+    )];
+    said.push("faces (refer to one as {\"Topology\": name}):".into());
+    for f in found["faces"].as_array().into_iter().flatten().take(300) {
+        let mut line = format!(
+            "  {}  {} area {:.2} at {}",
+            f["name"].as_str().unwrap_or("?"),
+            f["surface"].as_str().unwrap_or("surface"),
+            f["area"].as_f64().unwrap_or(0.0),
+            three(&f["middle"])
+        );
+        if !f["normal"].is_null() {
+            line += &format!(" normal {}", three(&f["normal"]));
+        }
+        said.push(line);
+    }
+    said.push("edges:".into());
+    for e in found["edges"].as_array().into_iter().flatten().take(400) {
+        said.push(format!(
+            "  {}  {} length {:.2} from {} to {}",
+            e["name"].as_str().unwrap_or("?"),
+            if e["straight"] == true {
+                "line"
+            } else {
+                "curve"
+            },
+            e["length"].as_f64().unwrap_or(0.0),
+            three(&e["from"]),
+            three(&e["to"])
+        ));
+    }
+    Ok(said.join("\n"))
 }
 
 /// The text of a file of a worked example.
@@ -1189,14 +1859,14 @@ fn python(args: &[String], folder: &Path, limit: Duration) -> Ran {
         if std::env::var_os("WORKPIECE_BIN").is_none()
             && let Ok(exe) = std::env::current_exe()
         {
+            // (The command line beside this program, or this program
+            // itself, which is the command line too.)
             let beside = exe.with_file_name(if cfg!(windows) {
                 "workpiece.exe"
             } else {
                 "workpiece"
             });
-            if beside.is_file() {
-                command.env("WORKPIECE_BIN", beside);
-            }
+            command.env("WORKPIECE_BIN", if beside.is_file() { beside } else { exe });
         }
         #[cfg(windows)]
         {

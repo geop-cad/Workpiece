@@ -560,7 +560,7 @@ def downloads():
             buttons.append(f'<a class="button dl" data-download="{e(d["label"] + " " + d["detail"])}" href="{e(url)}"><strong>{e(d["label"])}</strong><small>{e(d["detail"])}</small></a>')
         else:
             buttons.append(f'<a class="button dl pending" data-download="{e(d["label"] + " " + d["detail"])}" href="{GH}/releases" aria-label="{e(d["label"])}, {e(d["detail"])}: no release yet"><strong>{e(d["label"])}</strong><small>{e(d["detail"])}</small><small class="soon">Coming with the first release</small></a>')
-    note = (f"Version {e(VERSION)}. Each archive holds the programs, the licences and the examples." if released else
+    note = (f"Version {e(VERSION)}. The Windows file is the whole of Workpiece in one program: nothing to unpack or install (the archives with the examples and licences are on the release page)." if released else
             "There is no release yet; these buttons will point at the files of the first one. Until then, build from source (below) or try it in the browser.")
     soon = "" if released else ' <span class="soon-tag">coming with the first release</span>'
     return f"""<section id="get-it" aria-labelledby="get-h">

@@ -28,40 +28,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 BUNDLE_ID = "io.github.geop-cad.wpc"
 
 
-def copy_layer(dest: str, examples: bool) -> None:
-    """The authoring layer (`import workpiece`) into `dest`, with its README: what the scripts
-    an agent runs through the application import (the application's `agent` module looks for
-    it in `python/` beside the programs, and in a macOS bundle's `Resources/python`). With
-    `examples`, the examples' scripts too, where the layer looks for them (an archive has the
-    whole examples folder beside `python/`; a bundle is moved without what is beside it)."""
-    layer = os.path.join(ROOT, "hosts", "python", "workpiece")
-    package = os.path.join(dest, "workpiece")
-    os.makedirs(package, exist_ok=True)
-    for name in sorted(os.listdir(layer)):
-        if name.endswith(".py"):
-            shutil.copy(os.path.join(layer, name), package)
-    shutil.copy(os.path.join(ROOT, "hosts", "python", "agent", "README.md"), package)
-    src = os.path.join(ROOT, "examples")
-    if examples and os.path.isfile(os.path.join(src, "index.json")):
-        os.makedirs(os.path.join(package, "examples"), exist_ok=True)
-        shutil.copy(os.path.join(src, "index.json"), os.path.join(package, "examples"))
-        for name in sorted(os.listdir(src)):
-            folder = os.path.join(src, name)
-            if not os.path.isdir(folder) or name.startswith(("_", ".")):
-                continue
-            for file in sorted(os.listdir(folder)):
-                path = os.path.join(folder, file)
-                if file.endswith((".py", ".md", ".json", ".csv", ".txt")) and os.path.isfile(path) \
-                        and os.path.getsize(path) < 400_000:
-                    os.makedirs(os.path.join(package, "examples", name), exist_ok=True)
-                    shutil.copy(path, os.path.join(package, "examples", name, file))
-
-
 def copy_docs(stage: str, third_party: str) -> None:
     for name in ("LICENSE-MIT", "LICENSE-APACHE", "README.md", "CHANGELOG.md"):
         shutil.copy(os.path.join(ROOT, name), stage)
     shutil.copy(third_party, os.path.join(stage, "THIRD-PARTY.txt"))
-    copy_layer(os.path.join(stage, "python"), examples=False)
     examples = os.path.join(ROOT, "examples")
     if os.path.isdir(examples):
         shutil.copytree(examples, os.path.join(stage, "examples"),
@@ -95,7 +65,6 @@ def macos_app(stage: str, bin_dir: str, version: str) -> str:
         shutil.copy(os.path.join(bin_dir, name), macos)
         os.chmod(os.path.join(macos, name), 0o755)
     icns(os.path.join(ROOT, "hosts", "app", "assets", "workpiece.png"), os.path.join(resources, "workpiece.icns"))
-    copy_layer(os.path.join(resources, "python"), examples=True)
     plist = {
         "CFBundleName": "Workpiece",
         "CFBundleDisplayName": "Workpiece",
@@ -160,6 +129,13 @@ def main() -> int:
             shutil.copy(os.path.join(a.bin, program + exe), stage)
             os.chmod(os.path.join(stage, program + exe), 0o755)
         copy_docs(stage, a.third_party)
+        # The application by itself: one file that is the whole of Workpiece (the window, the
+        # command line when started with a command, the server agents connect to, and the
+        # Python layer for scripts), for who wants nothing to unpack.
+        single = os.path.join(a.out, f"Workpiece-{a.version}-{a.platform}" + exe)
+        shutil.copy(os.path.join(a.bin, "workpiece-app" + exe), single)
+        os.chmod(single, 0o755)
+        print(single)
         if exe:
             out = os.path.join(a.out, name + ".zip")
             with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
