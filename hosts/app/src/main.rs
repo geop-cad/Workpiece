@@ -27,6 +27,8 @@
 // A Windows release build is a window application: no console opens beside it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(not(target_arch = "wasm32"))]
+mod agent;
 #[cfg(target_arch = "wasm32")]
 mod assistant;
 mod demo;
@@ -149,7 +151,13 @@ fn create(
             .send_viewport_cmd(egui::ViewportCommand::Maximized(true));
     }
     egui_extras::install_image_loaders(&cc.egui_ctx);
-    Ok(Box::new(App::new(cc.gl.as_deref())?))
+    #[cfg_attr(target_arch = "wasm32", expect(unused_mut))]
+    let mut app = App::new(cc.gl.as_deref())?;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app.door = agent::Door::open(&cc.egui_ctx);
+    }
+    Ok(Box::new(app))
 }
 
 /// What the host does with files, after the frame's messages.
@@ -272,6 +280,9 @@ struct App {
     after_save: Option<Then>,
     /// Whether the window closes now, the question answered.
     quitting: bool,
+    /// The door agents come in by (see [`agent`]), where it is open.
+    #[cfg(not(target_arch = "wasm32"))]
+    door: Option<agent::Door>,
 }
 
 /// Has `model` build its parts beside the interface, on all but one of
@@ -414,6 +425,8 @@ impl App {
             asking: None,
             after_save: None,
             quitting: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            door: None,
         })
     }
 
@@ -770,6 +783,8 @@ impl eframe::App for App {
         // there; until then, look again shortly.
         #[cfg(target_arch = "wasm32")]
         self.web_frame(ui.ctx());
+        #[cfg(not(target_arch = "wasm32"))]
+        self.agents(ui.ctx());
         let building = self.model.poll();
         // What is under the pointer is found beside the interface: look
         // again shortly for the answer.
@@ -874,6 +889,11 @@ impl eframe::App for App {
                             let dialog = FileDialog::new(Purpose::Export, &format!("{stem}.step"));
                             self.file_dialog = Some(dialog);
                             ui.close();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            ui.separator();
+                            agent::menu(ui, self.door.as_ref());
                         }
                         ui.separator();
                         if ui.add_enabled(open, item("Close", "Ctrl+W")).clicked() {

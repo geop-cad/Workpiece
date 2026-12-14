@@ -45,6 +45,14 @@ p.build("plate.wpc").show()
 
 **Or let your agent do it.** Copy [the prompt](https://workpiece.dev/download#agent), paste it into Claude Code, Codex or another coding agent, and type what you want built after it. It installs Workpiece, reads the examples, and leaves you a folder with the drawings, the bill of materials and the assembly video.
 
+**Or connect your agent to the app.** The running Workpiece window is an [MCP](https://modelcontextprotocol.io) server: the agent sees the part that is open, and what it builds shows in the window as it is built. File → Connect an agent has the line to copy for your agent, or:
+
+```sh
+claude mcp add workpiece -- workpiece mcp     # Claude Code; `workpiece mcp` starts the app if it is not running
+```
+
+For Claude Desktop, Cursor and others, the command is `workpiece` with the argument `mcp` (in the Windows download: the full path of `workpiece.exe`). Scripts run in the Python on your machine; reading the part, looking at the window and changing single values need none. On a machine without a screen, `workpiece-mcp` (from `pip install workpiece`) is the same toolbox without the window.
+
 ## What it does
 
 - **Parametric modelling.** Extrude, revolve, sweep, loft, shell, draft, rib; fillets and chamfers on any NURBS edge; holes and threads to the standards; booleans that are refused with a reason when they cannot be done exactly.

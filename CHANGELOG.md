@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- The desktop app is a Model Context Protocol server: an agent connected to it sees the part that is open (`part`), gets a picture of the window (`look`), runs scripts whose part shows in the window as one change the user can undo (`run`), changes single values (`edit`), and reads the documentation and the examples. It listens on this machine alone (127.0.0.1:47821, `WORKPIECE_MCP_PORT` names another port or `off`) and turns away requests that come from web pages. File, Connect an agent has the line to copy for each agent.
+- `workpiece mcp`: the same over standard input and output, for agents that start a program (Claude Desktop, Codex, Cursor); it starts the app if it does not run.
+- `workpiece-mcp` (`python -m workpiece.mcp`), in the Python package: a server that needs no window, for machines without a screen. Its tools: `help`, `examples`, `run`, `look`, `check`, `export`, `open`, `files`.
+- The downloaded archives and the macOS app carry the Python layer (`python/workpiece`), so scripts run through the app need no pip install, only a Python.
 - The app on a phone: in a narrow window (under 700 points wide) the view has the upper part and a sheet the lower, with tabs for the tools, the history and the dialog of the step that is edited; a step that starts being edited shows its dialog there. The line between the two is dragged.
 - Touch: a tap picks, two taps open; one finger dragged moves a handle or a part that can move and turns the view where nothing does; two fingers move the view, zoom as they spread and turn it as they turn about each other; a finger held still opens the menu, which stays for a tap. On a drawing sheet two fingers move and zoom the sheet.
 - Trackpads: two fingers turn the view (with Shift, move it) and a pinch zooms; on a drawing sheet two fingers move the sheet. A mouse's wheel zooms as before.

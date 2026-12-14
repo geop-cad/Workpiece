@@ -15,6 +15,8 @@ Starts the Workpiece desktop application; a part file named is opened.
   python -m workpiece --version        the version
   python -m workpiece.cli ...          the command line (also the console script `workpiece`)
   python -m workpiece.tools ...        helpers: help, sheet, crop, tile (also `workpiece-tools`)
+  python -m workpiece.mcp              a Model Context Protocol server for agents, without a window
+                                       (also `workpiece-mcp`); `workpiece mcp` is the one with the window
 
 The authoring layer is `import workpiece`; `python -m workpiece.tools help` prints its README.
 """

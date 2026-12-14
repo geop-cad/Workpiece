@@ -36,6 +36,7 @@ Issues = "https://github.com/geop-cad/Workpiece/issues"
 workpiece = "workpiece.cli:main"
 workpiece-app = "workpiece.__main__:main"
 workpiece-tools = "workpiece.tools:main"
+workpiece-mcp = "workpiece.mcp:main"
 
 [tool.setuptools]
 packages = ["workpiece"]

@@ -422,6 +422,8 @@ pub const USAGE: &str = "usage:
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece materials [--in folder]
   workpiece serve                      commands read from standard input, a line of JSON each, on one engine
+  workpiece mcp                        the Model Context Protocol on standard input and output, for an agent:
+                                       the Workpiece application's window is the server (started if it does not run)
   workpiece --version";
 
 /// The assembly instructions `args` of `world` as a film, written to

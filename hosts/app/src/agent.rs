@@ -1,0 +1,1419 @@
+//! The door for agents, on the desktop: the running application is a
+//! Model Context Protocol server. An agent (Claude Code, Claude Desktop,
+//! Codex, Cursor, ...) sees the part that is open and what the window
+//! shows, and what it changes shows in the window as it is made.
+//!
+//! The application listens on this machine alone (`127.0.0.1`, the port
+//! [`PORT`] or `WORKPIECE_MCP_PORT`; `WORKPIECE_MCP_PORT=off`: not at
+//! all) and answers the protocol's messages posted to it over HTTP, one a
+//! request. An agent's program that speaks HTTP is given the address
+//! (`http://127.0.0.1:47821/mcp`); one that starts a program and talks to
+//! it over standard input and output is given `workpiece mcp`, which
+//! starts the application if it does not run and hands the messages on.
+//!
+//! Requests that come from a web page are turned away (a browser says
+//! where a request is from, an agent's program does not), so no page the
+//! user visits can reach in.
+//!
+//! The requests are answered on the interface's thread, between two
+//! frames: the tools read and change the model as the user's own actions
+//! do. Scripts run beside it, in a Python the machine has (the authoring
+//! layer `workpiece` comes with the application).
+
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use serde_json::{Value, json};
+use workpiece_part::Part;
+use workpiece_ui::{Message, View};
+
+use crate::App;
+
+/// The port the application listens on where nothing else is said.
+pub const PORT: u16 = 47821;
+
+/// The protocol's revisions spoken; the newest first.
+const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// How much of a script's output goes back: the end of it, where the
+/// verdict is.
+const OUTPUT_LIMIT: usize = 20_000;
+
+/// How much of the part's file goes back at once.
+const FILE_LIMIT: usize = 60_000;
+
+const INSTRUCTIONS: &str = "\
+This is the Workpiece CAD application running on the user's screen. A part or an assembly is a \
+Python script (`import workpiece as wp`) that builds a .wpc file, with ISO drawings, a bill of \
+materials and assembly instructions from the same script; what you build shows in the user's \
+window as you build it.
+
+How to work:
+1. `part` says what is open in the window: its steps, bodies, what failed, and the script it was made of.
+2. `help` without a topic lists the documentation's sections; read `quick-reference` and `how-to-work` first.
+3. `examples` lists worked examples; read the script of one near what is asked for before writing.
+4. `run` runs a script and shows the part it builds in the window; it answers with what the script \
+printed and a picture of the window. A script ends with `part.verify(\"name.wpc\", render=True)`.
+5. `look` is a picture of the window as the user sees it; `edit` changes one value of the open part \
+without a script; `undo` takes the last change back.
+Lengths are millimetres. Fix what a script's `verify` reports before calling a design done, and say \
+plainly what was not checked.";
+
+/// One message of the protocol, and where its answer goes (`None`: it
+/// asks for none).
+struct Ask {
+    message: Value,
+    answer: Sender<Option<Value>>,
+}
+
+/// The door: the requests that came in, and those whose answer waits for
+/// something (a build, a picture of the window, a script).
+pub struct Door {
+    asks: Receiver<Ask>,
+    waiting: Vec<Waiting>,
+    /// The port listened on.
+    pub port: u16,
+}
+
+/// A tool's call whose answer is not there yet.
+struct Waiting {
+    answer: Sender<Option<Value>>,
+    id: Value,
+    /// What is said so far.
+    text: String,
+    /// Whether what is said is of something that went wrong.
+    wrong: bool,
+    stage: Stage,
+    since: Instant,
+    /// The frames it has waited at this stage.
+    frames: u32,
+}
+
+/// What a call waits for.
+enum Stage {
+    /// The build of what it changed, then (`shot`) a picture of the
+    /// window.
+    Settle { shot: bool },
+    /// The picture of the window that was asked for.
+    Shot,
+    /// A program run beside the interface, and what is done with what
+    /// it made.
+    Job { done: Receiver<Ran>, then: After },
+}
+
+/// What is done once a program has run.
+enum After {
+    /// What it printed is the answer.
+    Say,
+    /// A script: the part it built is shown.
+    Show {
+        folder: PathBuf,
+        before: BTreeMap<PathBuf, std::time::SystemTime>,
+        show: Option<String>,
+        script: String,
+        name: String,
+    },
+}
+
+/// What came of a program that ran.
+struct Ran {
+    /// Its exit code (`None`: it was stopped, or did not start).
+    code: Option<i32>,
+    output: String,
+    seconds: f32,
+    /// Why it did not run, if it did not.
+    failed: Option<String>,
+}
+
+/// What a tool answers: at once, or once something is there.
+enum Outcome {
+    Now(Result<String, String>),
+    Later(String, Stage),
+}
+
+impl Door {
+    /// Opens the door: listens for agents on this machine. `None` where
+    /// it is switched off, or the port is taken (by another window of the
+    /// application: the first one has the door).
+    pub fn open(ctx: &egui::Context) -> Option<Self> {
+        let port = match std::env::var("WORKPIECE_MCP_PORT") {
+            Ok(said) if said.eq_ignore_ascii_case("off") || said == "0" => return None,
+            Ok(said) => said.trim().parse().ok()?,
+            Err(_) => PORT,
+        };
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).ok()?;
+        let (asks_in, asks) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::Builder::new()
+            .name("agents".into())
+            .spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    let (asks_in, ctx) = (asks_in.clone(), ctx.clone());
+                    let _ = std::thread::Builder::new()
+                        .name("agent".into())
+                        .spawn(move || {
+                            let _ = connection(stream, &asks_in, &ctx);
+                        });
+                }
+            })
+            .ok()?;
+        Some(Self {
+            asks,
+            waiting: Vec::new(),
+            port,
+        })
+    }
+}
+
+/// The File menu's entry for agents: how one is connected to this
+/// window, each way with its line to copy.
+pub fn menu(ui: &mut egui::Ui, door: Option<&Door>) {
+    ui.menu_button("Connect an agent", |ui| {
+        let Some(door) = door else {
+            ui.label("This window does not listen for agents: another Workpiece window does,\nor WORKPIECE_MCP_PORT=off says not to.");
+            return;
+        };
+        let address = format!("http://127.0.0.1:{}/mcp", door.port);
+        let program = std::env::current_exe()
+            .ok()
+            .map(|exe| exe.with_file_name(if cfg!(windows) { "workpiece.exe" } else { "workpiece" }))
+            .filter(|p| p.is_file())
+            .map_or_else(|| "workpiece".to_owned(), |p| p.to_string_lossy().into_owned());
+        let ways = [
+            ("Claude Code", format!("claude mcp add --transport http workpiece {address}")),
+            ("Codex", format!("codex mcp add workpiece -- \"{program}\" mcp")),
+            (
+                "Claude Desktop, Cursor and others (their settings file)",
+                json!({"mcpServers": {"workpiece": {"command": program, "args": ["mcp"]}}}).to_string(),
+            ),
+            ("An agent that speaks HTTP", address.clone()),
+        ];
+        ui.label("An agent connected here sees the open part and what this window shows,\nand what it builds shows here.");
+        ui.separator();
+        for (who, line) in ways {
+            if ui.button(format!("Copy for {who}")).on_hover_text(&line).clicked() {
+                ui.ctx().copy_text(line);
+                ui.close();
+            }
+        }
+    });
+}
+
+/// Reads one HTTP request and answers it: the protocol's message in its
+/// body goes to the interface, the answer comes back from there.
+fn connection(
+    mut stream: std::net::TcpStream,
+    asks: &Sender<Ask>,
+    ctx: &egui::Context,
+) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let head_end = loop {
+        if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            break at;
+        }
+        if buffer.len() > 64 * 1024 {
+            return respond(&mut stream, "431 Request Header Fields Too Large", None);
+        }
+        let n = stream.read(&mut chunk)?;
+        if n == 0 {
+            return Ok(());
+        }
+        buffer.extend_from_slice(&chunk[..n]);
+    };
+    let head = String::from_utf8_lossy(&buffer[..head_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let method = lines
+        .next()
+        .and_then(|l| l.split(' ').next())
+        .unwrap_or_default()
+        .to_owned();
+    let headers: BTreeMap<String, String> = lines
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
+        .collect();
+    // A browser says where a request is from; no page may reach in.
+    let host = headers.get("host").map_or("", String::as_str);
+    let local = ["127.0.0.1", "localhost", "[::1]"]
+        .iter()
+        .any(|name| host == *name || host.starts_with(&format!("{name}:")));
+    if headers.contains_key("origin") || !local {
+        return respond(&mut stream, "403 Forbidden", None);
+    }
+    if method != "POST" {
+        // (No stream of the server's own messages: it sends none.)
+        return respond(&mut stream, "405 Method Not Allowed", None);
+    }
+    let length: usize = headers
+        .get("content-length")
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(0);
+    if length > 32 * 1024 * 1024 {
+        return respond(&mut stream, "413 Payload Too Large", None);
+    }
+    let mut body = buffer[head_end + 4..].to_vec();
+    while body.len() < length {
+        let n = stream.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
+        let error = json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "parse error"}});
+        return respond(&mut stream, "400 Bad Request", Some(&error));
+    };
+    let many = message.is_array();
+    let messages = match message {
+        Value::Array(all) => all,
+        one => vec![one],
+    };
+    let mut answers = Vec::new();
+    for message in messages {
+        // (What asks for no answer is not the interface's to hear.)
+        if message.get("id").is_none() || message.get("method").is_none() {
+            continue;
+        }
+        let id = message["id"].clone();
+        let (answer, answered) = mpsc::channel();
+        let gone = || json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": "the application was closed"}});
+        if asks.send(Ask { message, answer }).is_err() {
+            answers.push(gone());
+            continue;
+        }
+        ctx.request_repaint();
+        match answered.recv() {
+            Ok(Some(answer)) => answers.push(answer),
+            Ok(None) => {}
+            Err(_) => answers.push(gone()),
+        }
+    }
+    if answers.is_empty() {
+        return respond(&mut stream, "202 Accepted", None);
+    }
+    let body = if many {
+        Value::Array(answers)
+    } else {
+        answers.swap_remove(0)
+    };
+    respond(&mut stream, "200 OK", Some(&body))
+}
+
+/// Writes an HTTP answer.
+fn respond(
+    stream: &mut std::net::TcpStream,
+    status: &str,
+    body: Option<&Value>,
+) -> std::io::Result<()> {
+    let body = body.map(Value::to_string).unwrap_or_default();
+    let kind = if body.is_empty() {
+        String::new()
+    } else {
+        "Content-Type: application/json\r\n".to_owned()
+    };
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\n{kind}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )?;
+    stream.write_all(body.as_bytes())?;
+    stream.flush()
+}
+
+/// The tools, as the protocol lists them: name, what it does, its
+/// arguments (name, type, what it is), and which of them must be said.
+fn tools() -> Value {
+    let tool = |name: &str, does: &str, args: &[(&str, &str, &str)], required: &[&str]| {
+        let properties: serde_json::Map<String, Value> = args
+            .iter()
+            .map(|(arg, kind, what)| {
+                let mut said = json!({"description": what});
+                if !kind.is_empty() {
+                    said["type"] = json!(kind);
+                }
+                ((*arg).to_owned(), said)
+            })
+            .collect();
+        json!({"name": name, "description": does,
+               "inputSchema": {"type": "object", "properties": properties, "required": required}})
+    };
+    json!([
+        tool(
+            "part",
+            "What is open in the Workpiece window: the part's file, its steps in order (with what went wrong), \
+              its bodies, and whether it has changes not saved. With `script`: the Python script it was made of. With `pointer`: \
+              that piece of the part's file (JSON), for `edit`.",
+            &[
+                (
+                    "script",
+                    "boolean",
+                    "The script the part was made of, if a script made it."
+                ),
+                (
+                    "pointer",
+                    "string",
+                    "A JSON pointer into the part's file: /program is its steps, /program/0 the first, /parameters its parameters."
+                )
+            ],
+            &[]
+        ),
+        tool(
+            "look",
+            "A picture of the Workpiece window as the user sees it now: the model (or the drawing sheet that is open), \
+              the steps at the left, what is selected.",
+            &[],
+            &[]
+        ),
+        tool(
+            "help",
+            "Workpiece's documentation for writing parts as Python scripts. Without `topic`: the list of topics. Read \
+              `quick-reference` and `how-to-work` before the first script.",
+            &[(
+                "topic",
+                "string",
+                "A topic from the list, or the start of one: quick-reference, how-to-work, the-drawing, several-parts-and-assemblies, ..."
+            )],
+            &[]
+        ),
+        tool(
+            "examples",
+            "The worked examples that come with Workpiece: parts and whole products as scripts. Without arguments: \
+              the list. With `name`: that example's files. With `name` and `file`: the file's text.",
+            &[
+                ("name", "string", "An example's name from the list."),
+                (
+                    "file",
+                    "string",
+                    "One of that example's files, for its text."
+                )
+            ],
+            &[]
+        ),
+        tool(
+            "run",
+            "Writes a Python script into the work folder, runs it, and shows the part it builds in the window (in place of \
+              the open part if it is the same file, as one change the user can undo). A Workpiece script imports `workpiece`, builds \
+              parts and ends with `part.verify('name.wpc', render=True)`, which writes the file and prints everything wrong with it. \
+              Answers with what the script printed, the files it wrote, and a picture of the window. Say `code` to write and run; \
+              `file` alone runs a script that is there.",
+            &[
+                (
+                    "code",
+                    "string",
+                    "The script's whole text. Written to `file` (design.py if not said), replacing what was there."
+                ),
+                (
+                    "file",
+                    "string",
+                    "The script's name in the work folder, ending in .py."
+                ),
+                (
+                    "show",
+                    "string",
+                    "Which of the .wpc files it builds to show (if not said: the one it wrote last)."
+                ),
+                ("timeout", "number", "Seconds it may run (600 if not said).")
+            ],
+            &[]
+        ),
+        tool(
+            "edit",
+            "Changes one value of the open part without a script: the value at a JSON pointer into its file (see `part` with \
+              `pointer`) becomes `value`. The window shows the part rebuilt; the user can undo it. For small changes (a dimension, \
+              a count, a material); a new feature is a script's work.",
+            &[
+                (
+                    "pointer",
+                    "string",
+                    "Where in the part's file, as a JSON pointer."
+                ),
+                ("value", "", "What stands there from now on (any JSON).")
+            ],
+            &["pointer", "value"]
+        ),
+        tool(
+            "undo",
+            "Takes back the last change to what is open (the agent's or the user's).",
+            &[],
+            &[]
+        ),
+        tool(
+            "open",
+            "Opens a .wpc file in the window; one that is open already is read again from its file.",
+            &[(
+                "path",
+                "string",
+                "The file: in the work folder, or with its folder."
+            )],
+            &["path"]
+        ),
+        tool("save", "Writes the open part to its file.", &[], &[]),
+    ])
+}
+
+impl App {
+    /// Answers what agents asked since the last frame, and what waited
+    /// for this one.
+    pub(crate) fn agents(&mut self, ctx: &egui::Context) {
+        let Some(mut door) = self.door.take() else {
+            return;
+        };
+        while let Ok(ask) = door.asks.try_recv() {
+            self.asked(&mut door, ask);
+        }
+        let waiting = std::mem::take(&mut door.waiting);
+        door.waiting = waiting
+            .into_iter()
+            .filter_map(|w| self.waited(w, ctx))
+            .collect();
+        if !door.waiting.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+        self.door = Some(door);
+    }
+
+    /// Answers one message, or keeps it until its answer is there.
+    fn asked(&mut self, door: &mut Door, ask: Ask) {
+        let id = ask.message["id"].clone();
+        let method = ask.message["method"].as_str().unwrap_or_default();
+        let params = &ask.message["params"];
+        let result = match method {
+            "initialize" => {
+                let asked = params["protocolVersion"].as_str().unwrap_or_default();
+                let version = if PROTOCOLS.contains(&asked) {
+                    asked
+                } else {
+                    PROTOCOLS[0]
+                };
+                Ok(json!({
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "workpiece-app", "title": "Workpiece CAD (the open window)",
+                                   "version": env!("CARGO_PKG_VERSION")},
+                    "instructions": format!("{INSTRUCTIONS}\nThe work folder is {}.", work_folder(&self.model).display()),
+                }))
+            }
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(json!({"tools": tools()})),
+            "prompts/list" => Ok(json!({"prompts": []})),
+            "resources/list" => Ok(json!({"resources": []})),
+            "resources/templates/list" => Ok(json!({"resourceTemplates": []})),
+            "tools/call" => {
+                let name = params["name"].as_str().unwrap_or_default().to_owned();
+                let known = tools()
+                    .as_array()
+                    .is_some_and(|all| all.iter().any(|t| t["name"] == name.as_str()));
+                if !known {
+                    Err((-32602, format!("unknown tool {name:?}")))
+                } else {
+                    match self.tool(&name, &params["arguments"]) {
+                        Outcome::Now(said) => Ok(content(
+                            said.as_deref().unwrap_or_else(|e| e),
+                            said.is_err(),
+                            None,
+                        )),
+                        Outcome::Later(text, stage) => {
+                            door.waiting.push(Waiting {
+                                answer: ask.answer,
+                                id,
+                                text,
+                                wrong: false,
+                                stage,
+                                since: Instant::now(),
+                                frames: 0,
+                            });
+                            return;
+                        }
+                    }
+                }
+            }
+            other => Err((-32601, format!("method not found: {other}"))),
+        };
+        let answer = match result {
+            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Err((code, message)) => {
+                json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+            }
+        };
+        let _ = ask.answer.send(Some(answer));
+    }
+
+    /// One tool's work.
+    fn tool(&mut self, name: &str, args: &Value) -> Outcome {
+        let text = |key: &str| {
+            args[key]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let now = |said: anyhow::Result<String>| Outcome::Now(said.map_err(|e| format!("{e:#}")));
+        match name {
+            "part" => now(self.part_said(
+                args["script"].as_bool().unwrap_or(false),
+                args["pointer"].as_str(),
+            )),
+            "look" => Outcome::Later(String::new(), Stage::Settle { shot: true }),
+            "undo" => match self.model.update(Message::Undo) {
+                Ok(()) => Outcome::Later("undone".into(), Stage::Settle { shot: false }),
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            "edit" => match self.edit(args["pointer"].as_str().unwrap_or_default(), &args["value"])
+            {
+                Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            "open" => match self.show_file(&text("path").unwrap_or_default(), None) {
+                Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            "save" => now(self.save_open()),
+            "help" => {
+                let mut command = vec![
+                    "-m".to_owned(),
+                    "workpiece.tools".to_owned(),
+                    "help".to_owned(),
+                ];
+                command.extend(text("topic"));
+                self.python(command, 60.0, After::Say)
+            }
+            "examples" => match (text("name"), text("file")) {
+                (Some(name), Some(file)) => now(example_file(&name, &file)),
+                (name, _) => {
+                    let mut command = vec![
+                        "-m".to_owned(),
+                        "workpiece.tools".to_owned(),
+                        "examples".to_owned(),
+                    ];
+                    command.extend(name);
+                    self.python(command, 60.0, After::Say)
+                }
+            },
+            "run" => match self.run(
+                text("code"),
+                text("file"),
+                text("show"),
+                args["timeout"].as_f64(),
+            ) {
+                Ok(later) => later,
+                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+            },
+            _ => Outcome::Now(Err(format!("unknown tool {name:?}"))),
+        }
+    }
+
+    /// Looks at a call that waits: answers it if what it waited for is
+    /// there, else hands it back.
+    fn waited(&mut self, mut w: Waiting, ctx: &egui::Context) -> Option<Waiting> {
+        w.frames += 1;
+        match &w.stage {
+            Stage::Settle { shot } => {
+                let shot = *shot;
+                // (A change starts its build with the frame after it.)
+                let building = self.model.is_building() || w.frames < 3;
+                if building && w.since.elapsed() < Duration::from_secs(900) {
+                    return Some(w);
+                }
+                if building {
+                    push(&mut w.text, "(it is still building)");
+                }
+                if let Some(error) = self.model.error() {
+                    push(&mut w.text, &format!("the window shows an error: {error}"));
+                    w.wrong = true;
+                }
+                if !shot {
+                    push(&mut w.text, &self.summary());
+                    reply(&w, None);
+                    return None;
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                w.stage = Stage::Shot;
+                w.since = Instant::now();
+                w.frames = 0;
+                Some(w)
+            }
+            Stage::Shot => {
+                let image = ctx.input(|i| {
+                    i.events.iter().find_map(|e| match e {
+                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                        _ => None,
+                    })
+                });
+                match image {
+                    Some(image) => {
+                        push(&mut w.text, &self.summary());
+                        reply(&w, picture(&image).as_deref());
+                        None
+                    }
+                    None if w.since.elapsed() > Duration::from_secs(10) => {
+                        push(
+                            &mut w.text,
+                            "(the window gave no picture: is it minimised?)",
+                        );
+                        push(&mut w.text, &self.summary());
+                        reply(&w, None);
+                        None
+                    }
+                    None => Some(w),
+                }
+            }
+            Stage::Job { done, .. } => {
+                let ran = match done.try_recv() {
+                    Ok(ran) => ran,
+                    Err(mpsc::TryRecvError::Empty) => return Some(w),
+                    Err(mpsc::TryRecvError::Disconnected) => Ran {
+                        code: None,
+                        output: String::new(),
+                        seconds: 0.0,
+                        failed: Some("the program's thread ended without an answer".into()),
+                    },
+                };
+                let Stage::Job { then, .. } = std::mem::replace(&mut w.stage, Stage::Shot) else {
+                    return None;
+                };
+                if let Some(why) = &ran.failed {
+                    push(&mut w.text, why);
+                    w.wrong = true;
+                    reply(&w, None);
+                    return None;
+                }
+                match then {
+                    After::Say => {
+                        w.wrong = ran.code != Some(0);
+                        push(&mut w.text, ran.output.trim_end());
+                        reply(&w, None);
+                        None
+                    }
+                    After::Show {
+                        folder,
+                        before,
+                        show,
+                        script,
+                        name,
+                    } => {
+                        w.wrong = ran.code != Some(0);
+                        let head = match ran.code {
+                            Some(0) => format!("{name} ran in {:.1} s", ran.seconds),
+                            Some(code) => format!(
+                                "{name} ran in {:.1} s and ended with an error (exit code {code})",
+                                ran.seconds
+                            ),
+                            None => format!("{name} took too long and was stopped"),
+                        };
+                        push(&mut w.text, &head);
+                        let output = ran.output.trim_end();
+                        push(
+                            &mut w.text,
+                            if output.is_empty() {
+                                "(it printed nothing)"
+                            } else {
+                                output
+                            },
+                        );
+                        let after = stamps(&folder);
+                        let mut written: Vec<(&PathBuf, &std::time::SystemTime)> = after
+                            .iter()
+                            .filter(|(path, stamp)| before.get(*path) != Some(*stamp))
+                            .collect();
+                        written.sort_by_key(|(_, stamp)| **stamp);
+                        if !written.is_empty() {
+                            let names: Vec<String> = written
+                                .iter()
+                                .map(|(p, _)| format!("  {}", shown(p, &folder)))
+                                .collect();
+                            push(&mut w.text, &format!("written:\n{}", names.join("\n")));
+                        }
+                        let built = show.map(|s| folder.join(s)).or_else(|| {
+                            written
+                                .iter()
+                                .rev()
+                                .map(|(p, _)| (*p).clone())
+                                .find(|p| p.extension().is_some_and(|e| e == "wpc"))
+                        });
+                        let Some(built) = built else {
+                            push(
+                                &mut w.text,
+                                "It wrote no .wpc file, so the window shows what it showed before.",
+                            );
+                            reply(&w, None);
+                            return None;
+                        };
+                        match self.show_file(&built.to_string_lossy(), Some(script)) {
+                            Ok(said) => push(&mut w.text, &said),
+                            Err(e) => {
+                                push(
+                                    &mut w.text,
+                                    &format!(
+                                        "{} could not be shown: {e:#}",
+                                        shown(&built, &folder)
+                                    ),
+                                );
+                                w.wrong = true;
+                                reply(&w, None);
+                                return None;
+                            }
+                        }
+                        w.stage = Stage::Settle { shot: true };
+                        w.since = Instant::now();
+                        w.frames = 0;
+                        Some(w)
+                    }
+                }
+            }
+        }
+    }
+
+    /// What is open, in a few lines.
+    fn summary(&self) -> String {
+        let view = View::new(&self.model);
+        let Some((path, dirty)) = &view.document else {
+            return "Nothing is open in the window.".into();
+        };
+        let mut lines = vec![format!(
+            "open: {path}{} (work folder {})",
+            if *dirty {
+                ", with changes not saved"
+            } else {
+                ""
+            },
+            work_folder(&self.model).display()
+        )];
+        if self.model.is_building() {
+            lines.push("it is building".into());
+        }
+        lines.push(format!("steps ({}):", view.timeline.steps.len()));
+        for (n, step) in view.timeline.steps.iter().enumerate().take(200) {
+            let mut line = format!("  {n}. {}", step.title);
+            if !step.description.is_empty() {
+                line += &format!(" — {}", step.description);
+            }
+            if let Some((placed, _)) = &step.placed {
+                line += &format!(" [places {placed}]");
+            }
+            for warning in &step.warnings {
+                line += &format!("\n     warning: {warning}");
+            }
+            lines.push(line);
+        }
+        let names = |items: &[workpiece_ui::view::Item]| {
+            items
+                .iter()
+                .map(|i| i.name.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if !view.overview.bodies.is_empty() {
+            lines.push(format!("bodies: {}", names(&view.overview.bodies)));
+        }
+        if !view.overview.measured.is_empty() {
+            lines.push(format!(
+                "selected: {} thing(s)",
+                view.overview.measured.len()
+            ));
+        }
+        if let Some(error) = self.model.error() {
+            lines.push(format!("error: {error}"));
+        }
+        if self.model.active_part().is_some_and(|p| p.script.is_some()) {
+            lines.push("It was made of a script: part(script=true) says it.".into());
+        }
+        lines.join("\n")
+    }
+
+    /// The `part` tool: the summary, the script, or a piece of the file.
+    fn part_said(&self, script: bool, pointer: Option<&str>) -> anyhow::Result<String> {
+        let Some(part) = self.model.active_part() else {
+            return Ok(self.summary());
+        };
+        if script {
+            return Ok(part.script.clone().unwrap_or_else(|| {
+                "This part was not made of a script (or has been changed by hand since): `part` with `pointer` reads its file."
+                    .into()
+            }));
+        }
+        let Some(pointer) = pointer else {
+            return Ok(self.summary());
+        };
+        let mut part = part.clone();
+        // (Without the picture lists show and what the solver starts
+        // from: nothing an agent reads or sets.)
+        part.preview = Default::default();
+        part.cache = Default::default();
+        let whole = serde_json::to_value(&part)?;
+        let pointer = if pointer == "/" { "" } else { pointer };
+        let at = whole.pointer(pointer).ok_or_else(|| {
+            anyhow::anyhow!(
+                "the part's file has nothing at {pointer:?}; at its top are: {}",
+                keys(&whole)
+            )
+        })?;
+        let said = serde_json::to_string_pretty(at)?;
+        if said.len() > FILE_LIMIT {
+            let end = (0..=FILE_LIMIT)
+                .rev()
+                .find(|&n| said.is_char_boundary(n))
+                .unwrap_or(0);
+            return Ok(format!(
+                "{}\n... ({} characters more: say a pointer further in; here are: {})",
+                &said[..end],
+                said.len() - end,
+                keys(at)
+            ));
+        }
+        Ok(said)
+    }
+
+    /// The `edit` tool: one value of the open part's file becomes
+    /// another, as one change.
+    fn edit(&mut self, pointer: &str, value: &Value) -> anyhow::Result<String> {
+        let part = self
+            .model
+            .active_part()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        anyhow::ensure!(
+            pointer.starts_with('/'),
+            "say where as a JSON pointer, like /program/1/Extrude/args/distance (see `part` with `pointer`)"
+        );
+        let mut whole = serde_json::to_value(part)?;
+        let was = match whole.pointer_mut(pointer) {
+            Some(at) => std::mem::replace(at, value.clone()),
+            None => {
+                // (A key an object does not have yet, or the end of a list.)
+                let (parent, key) = pointer.rsplit_once('/').unwrap_or(("", pointer));
+                let key = key.replace("~1", "/").replace("~0", "~");
+                match whole.pointer_mut(parent) {
+                    Some(Value::Object(map)) => {
+                        map.insert(key, value.clone());
+                    }
+                    Some(Value::Array(list)) if key == "-" => list.push(value.clone()),
+                    _ => anyhow::bail!(
+                        "the part's file has nothing at {pointer:?} (see `part` with `pointer`)"
+                    ),
+                }
+                Value::Null
+            }
+        };
+        let changed = Part::from_text(&whole.to_string())
+            .map_err(|e| anyhow::anyhow!("with that value the part's file does not read: {e:#}"))?;
+        self.model.update(Message::ReplacePart {
+            part: Box::new(changed),
+            placed: BTreeMap::new(),
+        })?;
+        let brief = |v: &Value| {
+            let said = v.to_string();
+            if said.len() > 80 {
+                format!("{}…", said.chars().take(80).collect::<String>())
+            } else {
+                said
+            }
+        };
+        Ok(format!("{pointer}: {} -> {}", brief(&was), brief(value)))
+    }
+
+    /// Shows the part file at `path` in the window: read (again) from
+    /// its file with what it places. `script`: the script that made it,
+    /// kept in it.
+    fn show_file(&mut self, path: &str, script: Option<String>) -> anyhow::Result<String> {
+        anyhow::ensure!(!path.is_empty(), "say which file");
+        let full = work_folder(&self.model).join(path);
+        anyhow::ensure!(full.is_file(), "there is no file {}", full.display());
+        let full = full.canonicalize()?;
+        let folder = full.parent().map(Path::to_path_buf).unwrap_or_default();
+        let here = std::env::current_dir()
+            .ok()
+            .and_then(|d| d.canonicalize().ok());
+        if here.as_deref() != Some(folder.as_path()) {
+            // (The application works in one folder at a time.)
+            let unsaved = self.model.unsaved_all();
+            anyhow::ensure!(
+                unsaved.is_empty(),
+                "the window has changes not saved ({}) in another folder than {}: ask the user to save or discard them first",
+                unsaved.join(", "),
+                folder.display()
+            );
+            while self.model.active_part.is_some() {
+                self.model.update(Message::Close)?;
+            }
+        }
+        let path = self.enter_folder_of(&full.to_string_lossy())?;
+        let mut parts = workpiece_part::file_set::read(&path, &|_| false)?;
+        if let Some(script) = script
+            && let Some(part) = parts.get_mut(&path)
+        {
+            part.script = Some(script);
+        }
+        let again = self.model.workspace.parts.contains_key(&path);
+        if again {
+            // (Read again: what a script wrote takes the place of what
+            // was open, as one change.)
+            let part = parts
+                .remove(&path)
+                .ok_or_else(|| anyhow::anyhow!("{path} was not read"))?;
+            if self.model.active_part.as_deref() != Some(path.as_str()) {
+                self.model.update(Message::Open(path.clone()))?;
+            }
+            self.model.update(Message::ReplacePart {
+                part: Box::new(part),
+                placed: parts,
+            })?;
+            self.model.update(Message::Saved(path.clone()))?;
+        } else {
+            self.model.update(Message::Load {
+                parts,
+                open: Some(path.clone()),
+            })?;
+            self.fit = true;
+        }
+        Ok(format!(
+            "the window shows {path}{}",
+            if again {
+                " (read again from its file)"
+            } else {
+                ""
+            }
+        ))
+    }
+
+    /// The `save` tool.
+    fn save_open(&mut self) -> anyhow::Result<String> {
+        let path = self
+            .model
+            .active_part
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("nothing is open in the window"))?;
+        anyhow::ensure!(
+            self.model.saved.contains_key(&path),
+            "{path} has no file yet: the user gives it one with File, Save as (or a script writes it)"
+        );
+        self.save_all(&path, false)?;
+        Ok(format!(
+            "saved {path} in {}",
+            work_folder(&self.model).display()
+        ))
+    }
+
+    /// The `run` tool: writes the script and starts it.
+    fn run(
+        &mut self,
+        code: Option<String>,
+        file: Option<String>,
+        show: Option<String>,
+        timeout: Option<f64>,
+    ) -> anyhow::Result<Outcome> {
+        anyhow::ensure!(
+            code.is_some() || file.is_some(),
+            "say `code` (the script's text) or `file` (a script that is in the work folder)"
+        );
+        let folder = work_folder(&self.model);
+        std::fs::create_dir_all(&folder)?;
+        let name = file.unwrap_or_else(|| "design.py".into());
+        anyhow::ensure!(
+            name.ends_with(".py"),
+            "a script's name ends in .py, not {name:?}"
+        );
+        let full = folder.join(&name);
+        let script = match code {
+            Some(code) => {
+                if let Some(parent) = full.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&full, &code)?;
+                code
+            }
+            None => std::fs::read_to_string(&full).map_err(|_| {
+                anyhow::anyhow!(
+                    "there is no script {name:?} in {}: say its text as `code`",
+                    folder.display()
+                )
+            })?,
+        };
+        let run_in = full
+            .parent()
+            .map_or_else(|| folder.clone(), Path::to_path_buf);
+        let before = stamps(&run_in);
+        let then = After::Show {
+            folder: run_in.clone(),
+            before,
+            show,
+            script,
+            name,
+        };
+        Ok(start(
+            vec![full.to_string_lossy().into_owned()],
+            run_in,
+            timeout.unwrap_or(600.0),
+            then,
+        ))
+    }
+
+    /// Runs Python with `args` in the work folder, for a tool whose
+    /// answer is what it prints.
+    fn python(&self, args: Vec<String>, seconds: f64, then: After) -> Outcome {
+        let folder = work_folder(&self.model);
+        let _ = std::fs::create_dir_all(&folder);
+        start(args, folder, seconds, then)
+    }
+}
+
+/// Starts Python beside the interface.
+fn start(args: Vec<String>, folder: PathBuf, seconds: f64, then: After) -> Outcome {
+    let (done_in, done) = mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("script".into())
+        .spawn(move || {
+            let _ = done_in.send(python(
+                &args,
+                &folder,
+                Duration::from_secs_f64(seconds.clamp(1.0, 7200.0)),
+            ));
+        });
+    match spawned {
+        Ok(_) => Outcome::Later(String::new(), Stage::Job { done, then }),
+        Err(e) => Outcome::Now(Err(format!("no thread to run it on: {e}"))),
+    }
+}
+
+/// Where scripts run and what paths without a folder are in: the folder
+/// the application works in if the open part's file is there, else
+/// `workpiece-designs` in the user's home folder (the application may
+/// have been started anywhere: from a menu, in a system folder).
+fn work_folder(model: &workpiece_ui::Model) -> PathBuf {
+    let here = std::env::current_dir().unwrap_or_default();
+    if model.saved.keys().any(|path| here.join(path).is_file()) {
+        return here;
+    }
+    home().map_or(here, |home| home.join("workpiece-designs"))
+}
+
+/// The user's home folder.
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
+/// The folder that holds the Python package `workpiece`, as it comes
+/// with the application: beside the program in a downloaded archive
+/// (`python/`), around it in a pip install (the program is in the
+/// package's `bin/`), in the repository in a source checkout.
+fn layer() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let dir = exe.parent()?;
+    [
+        dir.join("python"),
+        dir.join("../Resources/python"),
+        dir.join("../.."),
+        dir.join("../../hosts/python"),
+    ]
+    .into_iter()
+    .find(|at| at.join("workpiece/__init__.py").is_file())
+    .and_then(|at| at.canonicalize().ok())
+}
+
+/// The text of a file of a worked example.
+fn example_file(name: &str, file: &str) -> anyhow::Result<String> {
+    let plain = |s: &str| {
+        !s.is_empty() && !s.contains("..") && !s.starts_with(['/', '\\']) && !s.contains(':')
+    };
+    anyhow::ensure!(
+        plain(name) && plain(file),
+        "say the example's name and one of its files"
+    );
+    let layer = layer();
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.canonicalize().ok());
+    let dir = exe.as_deref().and_then(Path::parent);
+    let roots = [
+        layer.as_ref().map(|l| l.join("workpiece/examples")),
+        dir.map(|d| d.join("examples")),
+        dir.map(|d| d.join("../Resources/examples")),
+        dir.map(|d| d.join("../../examples")),
+    ];
+    for root in roots.into_iter().flatten() {
+        let at = root.join(name).join(file);
+        if at.is_file() {
+            return Ok(std::fs::read_to_string(at)?);
+        }
+    }
+    anyhow::bail!("the example {name} has no file {file:?}: `examples` with `name` lists its files")
+}
+
+/// Runs the machine's Python with `args` in `folder`, the authoring
+/// layer and the command line that come with the application in reach.
+fn python(args: &[String], folder: &Path, limit: Duration) -> Ran {
+    let failed = |why: String| Ran {
+        code: None,
+        output: String::new(),
+        seconds: 0.0,
+        failed: Some(why),
+    };
+    let named = std::env::var("WORKPIECE_PYTHON")
+        .ok()
+        .filter(|p| !p.is_empty());
+    let candidates: Vec<Vec<String>> = match named {
+        Some(named) => vec![vec![named]],
+        None if cfg!(windows) => vec![
+            vec!["python".into()],
+            vec!["py".into(), "-3".into()],
+            vec!["python3".into()],
+        ],
+        None => vec![vec!["python3".into()], vec!["python".into()]],
+    };
+    let started = Instant::now();
+    let mut child = None;
+    for candidate in &candidates {
+        let mut command = std::process::Command::new(&candidate[0]);
+        command
+            .args(&candidate[1..])
+            .args(args)
+            .current_dir(folder)
+            .env("PYTHONUNBUFFERED", "1")
+            .env("PYTHONIOENCODING", "utf-8")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        if let Some(layer) = layer() {
+            let mut paths = vec![layer];
+            if let Some(more) = std::env::var_os("PYTHONPATH") {
+                paths.extend(std::env::split_paths(&more));
+            }
+            if let Ok(joined) = std::env::join_paths(paths) {
+                command.env("PYTHONPATH", joined);
+            }
+        }
+        if std::env::var_os("WORKPIECE_BIN").is_none()
+            && let Ok(exe) = std::env::current_exe()
+        {
+            let beside = exe.with_file_name(if cfg!(windows) {
+                "workpiece.exe"
+            } else {
+                "workpiece"
+            });
+            if beside.is_file() {
+                command.env("WORKPIECE_BIN", beside);
+            }
+        }
+        #[cfg(windows)]
+        {
+            // (No console window flashes up.)
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        if let Ok(spawned) = command.spawn() {
+            child = Some(spawned);
+            break;
+        }
+    }
+    let Some(mut child) = child else {
+        return failed(
+            "No Python was found on this machine: scripts need Python 3.9 or newer (python.org, or on Windows \
+             `winget install Python.Python.3.13`; WORKPIECE_PYTHON names one that is not on the PATH). Without it, \
+             `part`, `look`, `edit`, `undo`, `open` and `save` still work."
+                .into(),
+        );
+    };
+    let reader = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut said);
+            }
+            said
+        })
+    };
+    let out = reader(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let err = reader(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) if started.elapsed() > limit => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(_) => break None,
+        }
+    };
+    let mut output = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
+    output += &String::from_utf8_lossy(&err.join().unwrap_or_default());
+    if output.contains("No module named 'workpiece'") {
+        output += "\n(This Python does not have the `workpiece` package and the application found no copy beside itself: \
+                   pip install workpiece)";
+    }
+    if cfg!(windows) && code == Some(9009) {
+        output += "\n(`python` here is Windows' placeholder for the Store, not Python: install Python from python.org)";
+    }
+    if output.len() > OUTPUT_LIMIT {
+        let from = (output.len() - OUTPUT_LIMIT..output.len())
+            .find(|&n| output.is_char_boundary(n))
+            .unwrap_or(0);
+        output = format!(
+            "... ({from} characters before this left out)\n{}",
+            &output[from..]
+        );
+    }
+    Ran {
+        code,
+        output,
+        seconds: started.elapsed().as_secs_f32(),
+        failed: None,
+    }
+}
+
+/// The files of `folder` (and one folder further in) with when they
+/// were written.
+fn stamps(folder: &Path) -> BTreeMap<PathBuf, std::time::SystemTime> {
+    let mut found = BTreeMap::new();
+    let mut look = |dir: &Path, deeper: &mut Vec<PathBuf>| {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') || name == "__pycache__" {
+                continue;
+            }
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => deeper.push(path),
+                Ok(meta) => {
+                    if let Ok(at) = meta.modified() {
+                        found.insert(path, at);
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+    };
+    let mut inner = Vec::new();
+    look(folder, &mut inner);
+    for dir in inner {
+        look(&dir, &mut Vec::new());
+    }
+    found
+}
+
+/// A path as it is said: within `folder`, without it.
+fn shown(path: &Path, folder: &Path) -> String {
+    path.strip_prefix(folder)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// The keys of an object (or how long a list is), to say what there is.
+fn keys(value: &Value) -> String {
+    match value {
+        Value::Object(map) => map.keys().cloned().collect::<Vec<_>>().join(", "),
+        Value::Array(list) => format!("a list of {}", list.len()),
+        _ => "a single value".into(),
+    }
+}
+
+/// Adds a paragraph to what is said.
+fn push(text: &mut String, more: &str) {
+    if more.is_empty() {
+        return;
+    }
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
+    text.push_str(more);
+}
+
+/// A tool's answer as the protocol has it: text, and a picture (PNG, in
+/// base64) if there is one.
+fn content(text: &str, wrong: bool, picture: Option<&str>) -> Value {
+    let mut content = vec![
+        json!({"type": "text", "text": if text.is_empty() { "(nothing to say)" } else { text }}),
+    ];
+    if let Some(picture) = picture {
+        content.push(json!({"type": "image", "data": picture, "mimeType": "image/png"}));
+    }
+    json!({"content": content, "isError": wrong})
+}
+
+/// Sends a waiting call's answer.
+fn reply(w: &Waiting, picture: Option<&str>) {
+    let result = content(&w.text, w.wrong, picture);
+    let _ = w.answer.send(Some(
+        json!({"jsonrpc": "2.0", "id": w.id, "result": result}),
+    ));
+}
+
+/// The window's picture as a PNG in base64: at most 1600 pixels wide
+/// (a picture of every second pixel where the window has more).
+fn picture(image: &egui::ColorImage) -> Option<String> {
+    let [width, height] = image.size;
+    let step = width.div_ceil(1600).max(1);
+    let (w, h) = (width / step, height / step);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let p = image.pixels[y * step * width + x * step];
+            rgb.extend_from_slice(&[p.r(), p.g(), p.b()]);
+        }
+    }
+    let mut png_bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(
+            &mut png_bytes,
+            u32::try_from(w).ok()?,
+            u32::try_from(h).ok()?,
+        );
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(&rgb).ok()?;
+    }
+    Some(base64(&png_bytes))
+}
+
+/// `bytes` in base64.
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (k, b)| n | u32::from(*b) << (16 - 8 * k));
+        for k in 0..4 {
+            if k <= chunk.len() {
+                out.push(char::from(LETTERS[(n >> (18 - 6 * k) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn base64_pads() {
+        assert_eq!(super::base64(b""), "");
+        assert_eq!(super::base64(b"f"), "Zg==");
+        assert_eq!(super::base64(b"fo"), "Zm8=");
+        assert_eq!(super::base64(b"foo"), "Zm9v");
+        assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    }
+}

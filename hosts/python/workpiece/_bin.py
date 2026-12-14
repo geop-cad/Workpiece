@@ -74,7 +74,9 @@ def readme() -> str:
 def examples() -> str:
     """The folder of the examples' scripts (the wheel has a copy of them; a checkout has the
     repository's examples/), or "" where there is none."""
-    for path in (os.path.join(_HERE, "examples"), os.path.join(_CHECKOUT, "examples")):
+    # (A downloaded archive has the package in `python/` beside its `examples/`.)
+    for path in (os.path.join(_HERE, "examples"), os.path.join(_CHECKOUT, "examples"),
+                 os.path.join(_HERE, "..", "..", "examples")):
         if os.path.isfile(os.path.join(path, "index.json")):
             return os.path.normpath(path)
     return ""
