@@ -614,7 +614,7 @@ def projects_cards():
     for name, title, short in PROJECTS:
         if name not in by_name:
             continue
-        post = f"blog/{posts()[0]['slug']}.html#{short}" if posts() else f"examples/#{name}"
+        post = f"blog/{featured()['slug']}.html#{short}" if posts() else f"examples/#{name}"
         cards.append(f"""<article class="card project">
   <a class="card-main" href="{post}">
     <img src="assets/blog/three-machines/{short}.webp" alt="{e(title)}, rendered" width="1200" height="900" loading="lazy" decoding="async">
@@ -1157,6 +1157,13 @@ def posts():
     return sorted(json.loads(meta.read_text())["posts"], key=lambda p: p["date"], reverse=True)
 
 
+def featured():
+    """The post the home page shows and the projects' cards lead to: the one marked "featured"
+    in posts.json, or the newest."""
+    ps = posts()
+    return next((p for p in ps if p.get("featured")), ps[0] if ps else None)
+
+
 def when(date):
     import datetime
     d = datetime.date.fromisoformat(date)
@@ -1164,11 +1171,11 @@ def when(date):
 
 
 def blog_teaser():
-    """The newest post, near the top of the home page."""
+    """The featured post (see `featured`), near the top of the home page."""
     ps = posts()
     if not ps:
         return ""
-    p = ps[0]
+    p = featured()
     return f"""<section class="blog-teaser" aria-labelledby="post-h">
   <div class="wrap teaser-row">
     <a class="teaser-pic" href="blog/{p['slug']}.html"><img src="{e(p['image'])}" alt="{e(p['image_alt'])}" width="{p.get('image_w', 1200)}" height="{p.get('image_h', 800)}" loading="lazy" decoding="async"></a>

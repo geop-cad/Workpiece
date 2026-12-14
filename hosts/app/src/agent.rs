@@ -205,18 +205,24 @@ pub fn menu(ui: &mut egui::Ui, door: Option<&Door>) {
         let program = std::env::current_exe()
             .map_or_else(|_| "workpiece".to_owned(), |p| p.to_string_lossy().into_owned());
         let ways = [
-            ("Claude Code", format!("claude mcp add --transport http workpiece {address}")),
-            ("Codex", format!("codex mcp add workpiece -- \"{program}\" mcp")),
             (
-                "Claude Desktop, Cursor and others (their settings file)",
+                "Copy for Claude Code",
+                format!("claude mcp add --scope user workpiece -- \"{program}\" mcp"),
+            ),
+            (
+                "Copy for Codex",
+                format!("codex mcp add workpiece -- \"{program}\" mcp"),
+            ),
+            (
+                "Copy for Claude Desktop, Cursor and others (their settings file)",
                 json!({"mcpServers": {"workpiece": {"command": program, "args": ["mcp"]}}}).to_string(),
             ),
-            ("An agent that speaks HTTP", address.clone()),
+            ("Copy the address, for agents that speak HTTP", address.clone()),
         ];
         ui.label("An agent connected here sees the open part and what this window shows,\nand what it builds shows here.");
         ui.separator();
-        for (who, line) in ways {
-            if ui.button(format!("Copy for {who}")).on_hover_text(&line).clicked() {
+        for (what, line) in ways {
+            if ui.button(what).on_hover_text(&line).clicked() {
                 ui.ctx().copy_text(line);
                 ui.close();
             }

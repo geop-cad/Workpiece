@@ -1,6 +1,17 @@
 {
  "posts": [
   {
+   "slug": "connect-claude-or-codex",
+   "title": "Connect Workpiece to Claude or Codex",
+   "date": "2026-12-14",
+   "author": "Tobias Jacob",
+   "description": "The Workpiece app is an MCP server: connect Claude Code, Claude Desktop or Codex once, and your agent builds and changes parts in the window you have open. The setup, in about two minutes.",
+   "image": "assets/blog/connect-an-agent/hero.jpg",
+   "image_w": 1280,
+   "image_h": 800,
+   "image_alt": "The Workpiece window with a bracket an agent built and the menu entry Connect an agent"
+  },
+  {
    "slug": "three-machines-in-an-evening",
    "title": "I vibecoded a steam engine, an RC plane and an espresso machine in one evening",
    "date": "2026-12-11",
@@ -9,7 +20,8 @@
    "image": "assets/blog/three-machines/hero.jpg",
    "image_w": 1280,
    "image_h": 720,
-   "image_alt": "A model steam engine, a radio-controlled aeroplane and an espresso machine, modelled in Workpiece"
+   "image_alt": "A model steam engine, a radio-controlled aeroplane and an espresso machine, modelled in Workpiece",
+   "featured": true
   }
  ]
 }

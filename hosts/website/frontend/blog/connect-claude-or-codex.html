@@ -1,0 +1,124 @@
+<figure class="wide">
+  <a href="../assets/blog/connect-an-agent/menu.webp"><img src="../assets/blog/connect-an-agent/menu.webp" alt="The Workpiece window with an angle bracket an agent built, and the File menu open at Connect an agent" width="1280" height="800"></a>
+  <figcaption>File → Connect an agent copies the line for your agent. The bracket behind the menu was built by an agent in seven steps, through the connection this post sets up.</figcaption>
+</figure>
+
+<p class="lead">Since version 0.2.2 the Workpiece app is an MCP server. Connect Claude or Codex to it once, and your agent
+works in the window you have open: it sees your part, adds and changes steps, looks at the model from any side, and you
+watch it happen and can undo any of it. This post is the setup, which takes about two minutes.</p>
+
+<h2>1. Get Workpiece</h2>
+
+<p>Either one works:</p>
+<ul>
+  <li><a href="../download.html">Download the app</a>. On Windows it is a single <code>.exe</code>: no installer, nothing to
+  unpack. Put it somewhere it can stay, for example <code>C:\Tools\Workpiece.exe</code>, because your agent will remember
+  the path.</li>
+  <li>Or <code>pip install workpiece</code>, which puts <code>workpiece</code> and <code>workpiece-app</code> on your path.</li>
+</ul>
+<p>Start it once. In the File menu there is an entry <strong>Connect an agent</strong>. Each line in it copies the exact
+command for one agent, with the right path for your machine already filled in. The sections below show what those lines
+look like, in case you want to type them yourself.</p>
+
+<h2>2. Connect your agent</h2>
+
+<h3>Claude Code</h3>
+<p>In a terminal:</p>
+<pre class="shell" tabindex="0"><code>claude mcp add --scope user workpiece -- "C:\Tools\Workpiece.exe" mcp</code></pre>
+<p>With the pip install it is shorter:</p>
+<pre class="shell" tabindex="0"><code>claude mcp add --scope user workpiece -- workpiece mcp</code></pre>
+<p><code>--scope user</code> makes it available in every project; leave it out to add it to the current project only.
+Check it with <code>claude mcp list</code>, or type <code>/mcp</code> inside Claude Code.</p>
+
+<h3>Codex</h3>
+<pre class="shell" tabindex="0"><code>codex mcp add workpiece -- "C:\Tools\Workpiece.exe" mcp</code></pre>
+<p>Or put it in <code>~/.codex/config.toml</code> yourself:</p>
+<pre class="shell" tabindex="0"><code>[mcp_servers.workpiece]
+command = 'C:\Tools\Workpiece.exe'
+args = ["mcp"]</code></pre>
+<p><code>codex mcp list</code> shows it; inside Codex, <code>/mcp</code> does.</p>
+
+<h3>Claude Desktop</h3>
+<p>Open Settings, go to Developer, and press Edit Config. That opens <code>claude_desktop_config.json</code>. Add Workpiece
+to it (if the file already has an <code>mcpServers</code> block, add the <code>workpiece</code> entry inside it):</p>
+<pre class="shell" tabindex="0"><code>{
+  "mcpServers": {
+    "workpiece": {
+      "command": "C:\\Tools\\Workpiece.exe",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+<p>The backslashes are doubled because it is JSON. Quit Claude Desktop completely and start it again.</p>
+
+<h3>Anything else</h3>
+<p>Cursor and most other agents take the same JSON as Claude Desktop. An agent that connects over HTTP can use the
+address directly while the app is running: <code>http://127.0.0.1:47821/mcp</code>.</p>
+
+<h2>3. Try it</h2>
+
+<p>You don't have to start Workpiece first. The first time your agent uses it, the window opens by itself. Then ask for
+something small:</p>
+<blockquote><p>Build an angle bracket in Workpiece: 60 by 50 mm legs, 40 wide, 6 thick, two 5.5 mm holes in each leg,
+and round the inside corner.</p></blockquote>
+<p>The steps appear in the history on the left one by one, and the model with them. Some other things to try:</p>
+<ul>
+  <li>&ldquo;What is open in Workpiece right now?&rdquo;</li>
+  <li>&ldquo;Make the bracket 8 mm thick.&rdquo;</li>
+  <li>&ldquo;Show me the part from the front and tell me if the holes are centred.&rdquo;</li>
+  <li>&ldquo;Export it as STEP.&rdquo;</li>
+</ul>
+<p>If you don't like a change, Ctrl+Z takes it back, the same as your own.</p>
+
+<figure>
+  <a href="../assets/blog/connect-an-agent/bracket.webp"><img src="../assets/blog/connect-an-agent/bracket.webp" alt="An angle bracket with four holes and a rounded inside corner in the Workpiece window, its seven steps listed at the left" width="1280" height="800" loading="lazy" decoding="async"></a>
+  <figcaption>The bracket from the prompt above: two sketched hole patterns, two cuts and a fillet on an extruded profile.</figcaption>
+</figure>
+
+<h2>What the agent can do</h2>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>part</code></td><td>Reads what is open: the steps, the bodies, what failed.</td></tr>
+    <tr><td><code>kinds</code></td><td>Looks up how steps are written and what each kind takes.</td></tr>
+    <tr><td><code>add</code>, <code>edit</code>, <code>delete</code>, <code>undo</code></td><td>Builds and changes the part step by step.</td></tr>
+    <tr><td><code>inspect</code></td><td>Volumes and size, and every face and edge by name, so it can say which edge to round.</td></tr>
+    <tr><td><code>look</code></td><td>A picture of the window, turned to any side first if asked.</td></tr>
+    <tr><td><code>open</code>, <code>save</code>, <code>export</code></td><td>Files: parts, STEP and STL.</td></tr>
+    <tr><td><code>run</code>, <code>help</code>, <code>examples</code></td><td>Whole Python scripts, for bigger designs (see below).</td></tr>
+  </tbody>
+</table></div>
+
+<h2>Small parts and whole machines</h2>
+
+<p>Step by step is right for changing what is open and for parts of a handful of steps. It needs nothing but the app.</p>
+<p>The <a href="three-machines-in-an-evening.html">steam engine, the aeroplane and the espresso machine</a> were not built
+that way. They are Python scripts of a few thousand lines, with loops, standard parts, drawings and assembly instructions.
+The agent can run those through the same connection with <code>run</code>, and the result shows in the window too. That one
+tool needs a Python on your machine (3.9 or newer); the Workpiece package it imports is inside the app, so there is
+nothing to pip install.</p>
+
+<h2>What it can reach</h2>
+
+<p>The app listens on your own machine only (<code>127.0.0.1</code>, port 47821) and turns away requests that come from
+web pages. An agent connected to it can change the open part, write files where you save them, and run scripts with
+<code>run</code>, so let your agent ask before it uses a tool until you trust what it does; Claude Code and Codex both
+ask by default. To switch the server off, start the app with <code>WORKPIECE_MCP_PORT=off</code>.</p>
+
+<h2>If it doesn't work</h2>
+
+<ul>
+  <li><strong>The agent doesn't list Workpiece.</strong> Check the path in the command: it must be the full path of the
+  program, and the program must still be there. Restart the agent after adding it.</li>
+  <li><strong>&ldquo;The Workpiece application does not answer&rdquo;.</strong> The window didn't come up within a minute.
+  Start the app by hand once and ask again.</li>
+  <li><strong>Two Workpiece windows.</strong> Only the first one listens. Agents work in that one.</li>
+  <li><strong><code>run</code> says no Python was found.</strong> Install Python from python.org, or keep to the step-by-step tools.</li>
+</ul>
+
+<p>This is new, and so far I have tested it more on Linux than on Windows. If something doesn't work for you, tell me on
+<a href="https://discord.gg/btRDgrcwJ5">Discord</a> or <a href="https://github.com/geop-cad/Workpiece/issues">open an issue</a>; the setup above is exactly the part I want to be
+boring.</p>
+
+<!--actions-->
