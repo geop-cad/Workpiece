@@ -48,6 +48,9 @@ on:
       tag:
         description: "The release's tag (v<version>)"
         value: ${{ jobs.version.outputs.tag }}
+      wanted:
+        description: "'true' when this run was to make a release (the version has no tag yet)"
+        value: ${{ jobs.version.outputs.go }}
       released:
         description: "true if a GitHub release was published by this run"
         value: ${{ jobs.release.outputs.released }}
@@ -163,7 +166,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15 }
+          # (Both on the Intel machines: packing runs nothing of what it packs, and the Apple
+          # silicon machines are often not to be had, which has held a release up for hours.)
+          - { arch: arm64, runner: macos-15-intel }
           - { arch: x86_64, runner: macos-15-intel }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -112,9 +112,10 @@ jobs:
     name: Site
     # After the release, where a push makes one: the site's download buttons lead to the
     # release's files, which must be there when the site says so. (always(): a release that
-    # was skipped, as on a pull request, holds nothing up; one that failed holds the site back.)
+    # was not wanted, as on a pull request or with the version unchanged, holds nothing up; one
+    # that was wanted and not made, for whatever reason, holds the site back.)
     needs: [release]
-    if: ${{ always() && needs.release.result != 'failure' && needs.release.result != 'cancelled' && (github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '') }}
+    if: ${{ always() && (needs.release.outputs.wanted != 'true' || needs.release.outputs.released == 'true') && (github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '') }}
     uses: ./.github/workflows/site.yml
     secrets: inherit
 
