@@ -19,6 +19,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import time
 import sys
 import tarfile
 import zipfile
@@ -121,7 +122,17 @@ def main() -> int:
         out = os.path.join(a.out, f"Workpiece-{a.version}-{a.platform}.dmg")
         if os.path.exists(out):
             os.remove(out)
-        run("hdiutil", "create", "-volname", f"Workpiece {a.version}", "-srcfolder", stage_dmg, "-ov", "-format", "UDZO", out)
+        # (hdiutil fails now and then with "Resource busy" on a machine that has just been
+        # started, while something of the system still looks at the folder: tried again.)
+        for attempt in range(8):
+            try:
+                run("hdiutil", "create", "-volname", f"Workpiece {a.version}", "-srcfolder", stage_dmg, "-ov", "-format", "UDZO", out)
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 7:
+                    raise
+                print(f"hdiutil failed (attempt {attempt + 1} of 8): waiting to try again", flush=True)
+                time.sleep(10)
         if os.environ.get("MACOS_SIGN_IDENTITY"):
             run("codesign", "--force", "--timestamp", "--sign", os.environ["MACOS_SIGN_IDENTITY"], out)
     else:
