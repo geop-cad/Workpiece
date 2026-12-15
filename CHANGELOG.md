@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Exported meshes are closed along curved edges: each face is sampled by itself, and where two met at a curve their corners did not fit, so an STL file of anything round had slits. The faces now share their corners there. (Not yet for every part: one with many blends or twisted faces can still come out with slits.)
+- Mesh files of other programs are read as those programs write them, checked against 334 test files of other projects (`docs/benchmarks/mesh-files`): glTF with its numbers in a `.bin` beside it, with strips, fans, sparse accessors and whole numbers for places; 3MF with build items, components, transforms, its unit, several model files and large zip files; text PLY, UTF-16 OBJ, lines that go on in the next, numbers such as `3.1+e2`; a body said in pieces that close only together. A file that says it has billions of points is refused, not given the memory.
 - A mesh file read in is joined at corners that agree to a millionth of its size, not only where the numbers are the same to the last digit: a binary STL file written by Workpiece itself was refused as not closed.
 
 ## [0.2.2] - 2026-12-14

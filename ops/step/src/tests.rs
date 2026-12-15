@@ -830,3 +830,82 @@ fn a_sphere_is_written_with_its_poles_off_its_edges() -> anyhow::Result<()> {
     assert!((m.volume / volume - 1.0).abs() < 1e-9, "{}", m.volume);
     Ok(())
 }
+
+/// A zip file of `files`, stored as they are (the sums left out: the
+/// reader here does not look at them).
+fn stored_zip(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut directory: Vec<u8> = Vec::new();
+    for (name, text) in files {
+        let (at, size) = (out.len() as u32, text.len() as u32);
+        let mut about: Vec<u8> = vec![20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0, 0, 0, 0, 0];
+        about.extend(size.to_le_bytes());
+        about.extend(size.to_le_bytes());
+        about.extend((name.len() as u16).to_le_bytes());
+        about.extend(0_u16.to_le_bytes());
+        out.extend(b"PK\x03\x04");
+        out.extend(&about);
+        out.extend(name.as_bytes());
+        out.extend(text.as_bytes());
+        directory.extend(b"PK\x01\x02\x14\x00");
+        directory.extend(&about);
+        directory.extend([0; 10]);
+        directory.extend(at.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let (at, size, count) = (out.len() as u32, directory.len() as u32, files.len() as u16);
+    out.extend(directory);
+    out.extend(b"PK\x05\x06\0\0\0\0");
+    out.extend(count.to_le_bytes());
+    out.extend(count.to_le_bytes());
+    out.extend(size.to_le_bytes());
+    out.extend(at.to_le_bytes());
+    out.extend(0_u16.to_le_bytes());
+    out
+}
+
+#[test]
+fn a_3mf_file_is_what_it_says_to_build() -> anyhow::Result<()> {
+    // A tetrahedron of a centimetre along each axis, in another model
+    // file; put into an object twice (once moved), which is built twice
+    // (once moved): four of it, in millimetres. An object nothing builds
+    // and the vertices of a slice are passed over.
+    let tetrahedron = r#"<model unit="centimeter"><resources><object id="1"><mesh><vertices>
+        <vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><vertex x="0" y="0" z="1"/>
+        </vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/>
+        <triangle v1="1" v2="2" v3="3"/><triangle v1="0" v2="3" v3="2"/></triangles></mesh></object></resources></model>"#;
+    let model = r#"<model unit="centimeter" xmlns:p="p" xmlns:s="s"><resources>
+        <s:slicestack id="9"><s:slice ztop="1"><s:vertices><s:vertex x="0" y="0"/></s:vertices></s:slice></s:slicestack>
+        <object id="2"><components>
+          <component p:path="/3D/other.model" objectid="1"/>
+          <component p:path="/3D/other.model" objectid="1" transform="1 0 0 0 1 0 0 0 1 5 0 0"/>
+        </components></object>
+        <object id="3"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="9" y="0" z="0"/><vertex x="0" y="9" z="0"/></vertices>
+          <triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>
+        </resources><build><item objectid="2"/><item objectid="2" transform="1 0 0 0 1 0 0 0 1 0 0 7"/></build></model>"#;
+    let file = stored_zip(&[("3D/3dmodel.model", model), ("3D/other.model", tetrahedron)]);
+    let meshes = crate::read_3mf(&file)?;
+    assert_eq!(meshes.len(), 2);
+    for (points, triangles) in &meshes {
+        assert_eq!((points.len(), triangles.len()), (8, 8));
+    }
+    let reach = |mesh: &(Vec<workpiece_core::math::Point3>, Vec<[usize; 3]>)| {
+        mesh.0
+            .iter()
+            .fold(workpiece_core::math::Point3::splat(f64::MIN), |high, p| {
+                high.max(*p)
+            })
+    };
+    // (Ten millimetres to the centimetre; the second tetrahedron 50 mm
+    // along x, the second item 70 mm up.)
+    assert!(
+        (reach(&meshes[0]) - workpiece_core::math::Point3::new(60.0, 10.0, 10.0)).length() < 1e-9
+    );
+    assert!(
+        (reach(&meshes[1]) - workpiece_core::math::Point3::new(60.0, 10.0, 80.0)).length() < 1e-9
+    );
+    // And each is a solid: two tetrahedra of a sixth of a cubic centimetre.
+    let solids = crate::import_3mf(&file, "mesh")?;
+    assert_eq!(solids.len(), 2);
+    Ok(())
+}

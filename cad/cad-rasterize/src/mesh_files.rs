@@ -131,6 +131,7 @@ fn welded(name: String, found: &[[Point3; 3]]) -> Mesh {
 fn stitched(points: &[[f64; 3]], mut triangles: Vec<[u32; 3]>, size: f64) -> Vec<[u32; 3]> {
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    triangles = joined(points, triangles, size * 5e-5);
     // (Each pass closes what the one before opened up at a triangle
     // with two open sides; few are ever needed.)
     for _ in 0..6 {
@@ -313,6 +314,81 @@ fn three_mf(meshes: &[Mesh], unit: Unit) -> Vec<u8> {
         ("_rels/.rels", rels.into()),
         ("3D/3dmodel.model", model.into_bytes()),
     ])
+}
+
+/// `triangles` with the corners at open sides that are within `near`
+/// of one another made one corner (and the triangles that are nothing
+/// after that, or are there twice, left out). Where a face closes on
+/// itself — round a cylinder, at its seam — its first and its last
+/// samples are one place said twice, a little apart; so are the two
+/// ends of one edge as two faces sample it.
+fn joined(points: &[[f64; 3]], triangles: Vec<[u32; 3]>, near: f64) -> Vec<[u32; 3]> {
+    if near <= 0.0 {
+        return triangles;
+    }
+    let mut sides: HashMap<(u32, u32), u32> = HashMap::new();
+    for t in &triangles {
+        for k in 0..3 {
+            *sides.entry((t[k], t[(k + 1) % 3])).or_default() += 1;
+        }
+    }
+    let mut loose: Vec<u32> = sides
+        .keys()
+        .filter(|(a, b)| !sides.contains_key(&(*b, *a)))
+        .flat_map(|&(a, b)| [a, b])
+        .collect();
+    loose.sort_unstable();
+    loose.dedup();
+    if loose.is_empty() {
+        return triangles;
+    }
+    let cell = |p: [f64; 3]| p.map(|x| (x / near).floor() as i64);
+    let mut cells: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+    // Which corner each stands for from now on: the first that was
+    // found near it.
+    let mut stands: HashMap<u32, u32> = HashMap::new();
+    for &v in &loose {
+        let p = points[v as usize];
+        let at = cell(p);
+        let mut found = None;
+        'cells: for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for &w in cells
+                        .get(&[at[0] + dx, at[1] + dy, at[2] + dz])
+                        .into_iter()
+                        .flatten()
+                    {
+                        let q = points[w as usize];
+                        if (0..3).map(|k| (q[k] - p[k]).powi(2)).sum::<f64>() <= near * near {
+                            found = Some(w);
+                            break 'cells;
+                        }
+                    }
+                }
+            }
+        }
+        match found {
+            Some(w) => {
+                stands.insert(v, w);
+            }
+            None => cells.entry(at).or_default().push(v),
+        }
+    }
+    if stands.is_empty() {
+        return triangles;
+    }
+    let mut seen = std::collections::HashSet::new();
+    triangles
+        .into_iter()
+        .map(|t| t.map(|k| stands.get(&k).copied().unwrap_or(k)))
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2])
+        .filter(|t| {
+            let mut key = *t;
+            key.sort_unstable();
+            seen.insert(key)
+        })
+        .collect()
 }
 
 /// A number as files have it: short, and never `-0`.

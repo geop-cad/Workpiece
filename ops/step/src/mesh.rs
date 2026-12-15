@@ -26,10 +26,55 @@ pub fn is_mesh(path: &str) -> bool {
 /// file's one, the objects of a 3MF, OBJ, AMF or glTF file), their
 /// faces called `{id}/…`.
 pub fn import_mesh(bytes: &[u8], path: &str, id: &str) -> anyhow::Result<Vec<Solid>> {
+    let meshes = if path.trim().to_ascii_lowercase().ends_with(".3mf") {
+        read_3mf(bytes)?
+    } else {
+        read_mesh(bytes, path)?
+    };
+    solids_of(&meshes, id)
+}
+
+/// The solids `meshes` bound, called `{id}` (the first) and
+/// `{id}/body2`, …: each mesh a solid — or, where one does not close by
+/// itself, all of them one (a file may say one body in pieces: by
+/// group, by material, by strip).
+fn solids_of(meshes: &[crate::mesh_files::Mesh], id: &str) -> anyhow::Result<Vec<Solid>> {
+    let each: anyhow::Result<Vec<Solid>> = meshes
+        .iter()
+        .enumerate()
+        .map(|(k, (points, triangles))| {
+            let name = match k {
+                0 => id.to_owned(),
+                k => format!("{id}/body{}", k + 1),
+            };
+            faceted_of(&name, points, triangles, true)
+                .with_context(|| format!("the mesh {} of {}", k + 1, meshes.len()))
+        })
+        .collect();
+    match each {
+        Ok(solids) => Ok(solids),
+        Err(apart) if meshes.len() > 1 => {
+            let mut points = Vec::new();
+            let mut triangles = Vec::new();
+            for (p, t) in meshes {
+                let base = points.len();
+                points.extend_from_slice(p);
+                triangles.extend(t.iter().map(|t| t.map(|k| k + base)));
+            }
+            faceted_of(id, &points, &triangles, true)
+                .map(|solid| vec![solid])
+                .map_err(|_| apart)
+        }
+        Err(apart) => Err(apart),
+    }
+}
+
+/// The meshes a mesh file at `path` holds, as it says them: each its
+/// points and its triangles of them, before anything is made of them.
+/// (A 3MF file is read by [`read_3mf`].)
+pub fn read_mesh(bytes: &[u8], path: &str) -> anyhow::Result<Vec<crate::mesh_files::Mesh>> {
     let lower = path.trim().to_ascii_lowercase();
-    let ending = lower.rsplit('.').next().unwrap_or_default();
-    let meshes = match ending {
-        "3mf" => return import_3mf(bytes, id),
+    Ok(match lower.rsplit('.').next().unwrap_or_default() {
         "obj" => crate::mesh_files::obj(bytes)?,
         "ply" => crate::mesh_files::ply(bytes)?,
         "off" => crate::mesh_files::off(bytes)?,
@@ -44,26 +89,60 @@ pub fn import_mesh(bytes: &[u8], path: &str, id: &str) -> anyhow::Result<Vec<Sol
             };
             crate::mesh_files::amf(&String::from_utf8_lossy(text))?
         }
-        "glb" | "gltf" => crate::mesh_files::gltf(bytes)?,
-        _ => return Ok(vec![import_stl(bytes, id)?]),
-    };
-    meshes
-        .iter()
-        .enumerate()
-        .map(|(k, (points, triangles))| {
-            let name = match k {
-                0 => id.to_owned(),
-                k => format!("{id}/body{}", k + 1),
-            };
-            faceted_of(&name, points, triangles, true)
-                .with_context(|| format!("the mesh {} of {}", k + 1, meshes.len()))
-        })
-        .collect()
+        "glb" | "gltf" => crate::mesh_files::gltf(bytes, &|uri| {
+            // (Beside the file, by its name as an address writes it.)
+            let mut name = Vec::new();
+            let mut rest = uri.bytes();
+            while let Some(b) = rest.next() {
+                let coded = (b == b'%')
+                    .then(|| {
+                        let pair = [rest.next()?, rest.next()?];
+                        u8::from_str_radix(std::str::from_utf8(&pair).ok()?, 16).ok()
+                    })
+                    .flatten();
+                name.push(coded.unwrap_or(b));
+            }
+            let name = String::from_utf8_lossy(&name).into_owned();
+            let folder = path
+                .trim()
+                .rfind(['/', '\\'])
+                .map_or("", |at| &path.trim()[..=at]);
+            Ok(workpiece_core::files::read(&format!("{folder}{name}"))?)
+        })?,
+        _ => {
+            let found = triangles(bytes)?;
+            let points: Vec<Point3> = found.iter().flatten().copied().collect();
+            let faces = (0..found.len())
+                .map(|k| [3 * k, 3 * k + 1, 3 * k + 2])
+                .collect();
+            vec![(points, faces)]
+        }
+    })
 }
 
 /// The file called `name` (or, for a name that starts with a dot, the
 /// first whose name ends so) in a zip file, unpacked.
 fn unzipped(bytes: &[u8], name: &str) -> anyhow::Result<Vec<u8>> {
+    let wanted = |called: &str| {
+        if name.starts_with('.') {
+            called.to_ascii_lowercase().ends_with(name)
+        } else {
+            called.trim_start_matches('/') == name
+        }
+    };
+    unzipped_all(bytes, &wanted)?
+        .into_iter()
+        .next()
+        .map(|(_, data)| data)
+        .with_context(|| format!("there is no {name} in the file"))
+}
+
+/// The files of a zip file whose names are `wanted`, each by its name,
+/// unpacked.
+fn unzipped_all(
+    bytes: &[u8],
+    wanted: &dyn Fn(&str) -> bool,
+) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
     let word = |at: usize, n: usize| -> anyhow::Result<usize> {
         let b = bytes.get(at..at + n).context("the zip file is cut short")?;
         Ok(b.iter().rev().fold(0, |all, &x| all << 8 | usize::from(x)))
@@ -74,38 +153,61 @@ fn unzipped(bytes: &[u8], name: &str) -> anyhow::Result<Vec<u8>> {
         .find(|&at| bytes[at..at + 4] == *b"PK\x05\x06")
         .context("not a zip file")?;
     let (count, mut at) = (word(end + 10, 2)?, word(end + 16, 4)?);
+    let mut found = Vec::new();
     for _ in 0..count {
         anyhow::ensure!(
             word(at, 4)? == 0x0201_4b50,
             "the zip file's directory is broken"
         );
-        let (method, packed) = (word(at + 10, 2)?, word(at + 20, 4)?);
+        let (method, mut packed) = (word(at + 10, 2)?, word(at + 20, 4)?);
         let lengths = [word(at + 28, 2)?, word(at + 30, 2)?, word(at + 32, 2)?];
-        let local = word(at + 42, 4)?;
+        let mut local = word(at + 42, 4)?;
+        // (A file written for sizes of more than four bytes says them
+        // in what follows the name: in the order of the fields that say
+        // "see there", each eight bytes.)
+        let unpacked = word(at + 24, 4)?;
+        let (mut extra, extra_end) = (at + 46 + lengths[0], at + 46 + lengths[0] + lengths[1]);
+        while extra + 4 <= extra_end {
+            let (kind, size) = (word(extra, 2)?, word(extra + 2, 2)?);
+            if kind == 1 {
+                let mut field = extra + 4;
+                if unpacked == 0xFFFF_FFFF {
+                    field += 8;
+                }
+                if packed == 0xFFFF_FFFF {
+                    packed = word(field, 8)?;
+                    field += 8;
+                }
+                if local == 0xFFFF_FFFF {
+                    local = word(field, 8)?;
+                }
+            }
+            extra += 4 + size;
+        }
         let called = bytes
             .get(at + 46..at + 46 + lengths[0])
             .context("the zip file is cut short")?;
-        let called = String::from_utf8_lossy(called);
-        let wanted = if name.starts_with('.') {
-            called.to_ascii_lowercase().ends_with(name)
-        } else {
-            called.trim_start_matches('/') == name
-        };
-        if wanted {
+        let called = String::from_utf8_lossy(called).into_owned();
+        if wanted(&called) {
             let from = local + 30 + word(local + 26, 2)? + word(local + 28, 2)?;
             let data = bytes
                 .get(from..from + packed)
                 .context("the zip file is cut short")?;
-            return match method {
-                0 => Ok(data.to_vec()),
-                8 => miniz_oxide::inflate::decompress_to_vec(data)
-                    .map_err(|e| anyhow::anyhow!("{called} cannot be unpacked: {e}")),
-                other => anyhow::bail!("{called} is packed in a way ({other}) that is not read"),
-            };
+            found.push((
+                called.clone(),
+                match method {
+                    0 => data.to_vec(),
+                    8 => miniz_oxide::inflate::decompress_to_vec(data)
+                        .map_err(|e| anyhow::anyhow!("{called} cannot be unpacked: {e}"))?,
+                    other => {
+                        anyhow::bail!("{called} is packed in a way ({other}) that is not read")
+                    }
+                },
+            ));
         }
         at += 46 + lengths.iter().sum::<usize>();
     }
-    anyhow::bail!("there is no {name} in the file")
+    Ok(found)
 }
 
 /// The value of attribute `name` of an XML tag's text.
@@ -125,61 +227,199 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-/// The solids of a 3MF file: each object's mesh as the solid it bounds,
-/// called `{id}` (the first) and `{id}/body2`, … An object that is put
-/// together of others is not read.
+/// The solids of a 3MF file (see [`read_3mf`]), called `{id}` (the
+/// first) and `{id}/body2`, …
 pub fn import_3mf(bytes: &[u8], id: &str) -> anyhow::Result<Vec<Solid>> {
-    let model = unzipped(bytes, ".model")?;
-    let text = std::str::from_utf8(&model)
-        .ok()
-        .context("the model is not text")?;
-    let mut solids = Vec::new();
-    let mut points: Vec<Point3> = Vec::new();
-    let mut faces: Vec<[usize; 3]> = Vec::new();
-    for tag in text.split('<').skip(1) {
-        let tag = tag.split('>').next().unwrap_or_default();
-        let kind = tag
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or_default();
-        // (Without the prefix a file may give the names.)
-        let kind = kind.rsplit(':').next().unwrap_or_default();
-        let number = |name: &str| -> anyhow::Result<f64> {
-            let value = attribute(tag, name).with_context(|| format!("a {kind} without {name}"))?;
-            value
-                .trim()
-                .parse()
-                .ok()
-                .with_context(|| format!("{value:?} is no number"))
+    solids_of(&read_3mf(bytes)?, id)
+}
+
+/// What a 3MF object is: a mesh, or other objects, each placed (by the
+/// model file it is in, its number, and where: twelve numbers, three
+/// rows of what the axes become and one of how far it is moved).
+#[derive(Default)]
+struct Object3mf {
+    mesh: crate::mesh_files::Mesh,
+    parts: Vec<(String, String, [f64; 12])>,
+}
+
+/// The meshes of a 3MF file: what it says to build, each item's object
+/// where the item puts it, an object put together of others as all of
+/// them; in millimetres, whatever unit the file is in. (A file that
+/// says nothing to build: all its objects.)
+pub fn read_3mf(bytes: &[u8]) -> anyhow::Result<Vec<crate::mesh_files::Mesh>> {
+    let models = unzipped_all(bytes, &|name| name.to_ascii_lowercase().ends_with(".model"))?;
+    anyhow::ensure!(!models.is_empty(), "there is no model in the file");
+    const STILL: [f64; 12] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+    let placing = |tag: &str| -> anyhow::Result<[f64; 12]> {
+        let Some(said) = attribute(tag, "transform") else {
+            return Ok(STILL);
         };
-        match kind {
-            "vertex" => points.push(Point3::new(number("x")?, number("y")?, number("z")?)),
-            "triangle" => {
-                let corner = |name: &str| -> anyhow::Result<usize> {
-                    let k = number(name)? as usize;
-                    anyhow::ensure!(k < points.len(), "a triangle of a vertex that is not there");
-                    Ok(k)
-                };
-                faces.push([corner("v1")?, corner("v2")?, corner("v3")?]);
+        let numbers: Vec<f64> = said
+            .split_ascii_whitespace()
+            .map(|w| {
+                w.parse()
+                    .ok()
+                    .with_context(|| format!("{w:?} is no number"))
+            })
+            .collect::<anyhow::Result<_>>()?;
+        <[f64; 12]>::try_from(numbers)
+            .map_err(|n| anyhow::anyhow!("a transform of {} numbers", n.len()))
+    };
+    let path_of = |tag: &str, own: &str| {
+        // (The production extension: an object in another model file.)
+        ["p:path", "path"]
+            .iter()
+            .find_map(|name| attribute(tag, name))
+            .map_or_else(|| own.to_owned(), |p| p.trim_start_matches('/').to_owned())
+    };
+    let mut objects: std::collections::HashMap<(String, String), Object3mf> =
+        std::collections::HashMap::new();
+    let mut order: Vec<(String, String)> = Vec::new();
+    let mut items: Vec<(String, String, [f64; 12])> = Vec::new();
+    let mut scale = 1.0;
+    for (name, model) in &models {
+        let own = name.trim_start_matches('/').to_owned();
+        let text = String::from_utf8_lossy(model);
+        let mut open: Option<(String, String)> = None;
+        let mut in_mesh = false;
+        for tag in text.split('<').skip(1) {
+            let tag = tag.split('>').next().unwrap_or_default();
+            let kind = tag
+                .split(|c: char| c.is_whitespace() || c == '/')
+                .find(|k| !k.is_empty())
+                .unwrap_or_default();
+            let closing = tag.trim_start().starts_with('/');
+            let number = |name: &str| -> anyhow::Result<f64> {
+                let value =
+                    attribute(tag, name).with_context(|| format!("a {kind} without {name}"))?;
+                value
+                    .trim()
+                    .parse()
+                    .ok()
+                    .with_context(|| format!("{value:?} is no number"))
+            };
+            match (kind, closing) {
+                ("model", false) => {
+                    // (The first model's unit is the file's.)
+                    if order.is_empty() && items.is_empty() {
+                        scale = match attribute(tag, "unit").unwrap_or("millimeter") {
+                            "micron" => 0.001,
+                            "centimeter" => 10.0,
+                            "inch" => 25.4,
+                            "foot" => 304.8,
+                            "meter" => 1000.0,
+                            _ => 1.0,
+                        };
+                    }
+                }
+                ("object", false) => {
+                    let key = (
+                        own.clone(),
+                        attribute(tag, "id").unwrap_or_default().to_owned(),
+                    );
+                    objects.entry(key.clone()).or_default();
+                    order.push(key.clone());
+                    open = Some(key);
+                }
+                ("object", true) => open = None,
+                ("mesh", _) => in_mesh = !closing,
+                // (Only a mesh's own: the slice extension has vertices too.)
+                ("vertex", false) if in_mesh => {
+                    if let Some(object) = open.as_ref().and_then(|key| objects.get_mut(key)) {
+                        object
+                            .mesh
+                            .0
+                            .push(Point3::new(number("x")?, number("y")?, number("z")?));
+                    }
+                }
+                ("triangle", false) if in_mesh => {
+                    if let Some(object) = open.as_ref().and_then(|key| objects.get_mut(key)) {
+                        let count = object.mesh.0.len();
+                        let corner = |name: &str| -> anyhow::Result<usize> {
+                            let k = number(name)? as usize;
+                            anyhow::ensure!(k < count, "a triangle of a vertex that is not there");
+                            Ok(k)
+                        };
+                        object
+                            .mesh
+                            .1
+                            .push([corner("v1")?, corner("v2")?, corner("v3")?]);
+                    }
+                }
+                ("component", false) => {
+                    if let Some(object) = open.as_ref().and_then(|key| objects.get_mut(key)) {
+                        object.parts.push((
+                            path_of(tag, &own),
+                            attribute(tag, "objectid").unwrap_or_default().to_owned(),
+                            placing(tag)?,
+                        ));
+                    }
+                }
+                ("item", false) => items.push((
+                    path_of(tag, &own),
+                    attribute(tag, "objectid").unwrap_or_default().to_owned(),
+                    placing(tag)?,
+                )),
+                _ => {}
             }
-            _ => {}
-        }
-        // An object ends: what it held is a solid.
-        let closes = tag.trim().strip_prefix('/');
-        if closes.is_some_and(|name| name.rsplit(':').next() == Some("object")) {
-            if !faces.is_empty() {
-                let called = match solids.len() {
-                    0 => id.to_owned(),
-                    n => format!("{id}/body{}", n + 1),
-                };
-                solids.push(faceted_of(&called, &points, &faces, true)?);
-            }
-            points.clear();
-            faces.clear();
         }
     }
-    anyhow::ensure!(!solids.is_empty(), "the file has no mesh");
-    Ok(solids)
+    if items.is_empty() {
+        items = order
+            .iter()
+            .filter(|key| objects.get(*key).is_some_and(|o| !o.mesh.1.is_empty()))
+            .map(|(path, id)| (path.clone(), id.clone(), STILL))
+            .collect();
+    }
+    // `a` placed, then `b`: a point goes through both.
+    let then = |a: &[f64; 12], b: &[f64; 12]| -> [f64; 12] {
+        let mut out = [0.0; 12];
+        for row in 0..4 {
+            for column in 0..3 {
+                out[row * 3 + column] = (0..3)
+                    .map(|k| a[row * 3 + k] * b[k * 3 + column])
+                    .sum::<f64>()
+                    + if row == 3 { b[9 + column] } else { 0.0 };
+            }
+        }
+        out
+    };
+    let mut meshes = Vec::new();
+    for (path, id, placed) in items {
+        let mut mesh: crate::mesh_files::Mesh = Default::default();
+        let mut todo = vec![(path, id, placed, 0_usize)];
+        while let Some((path, id, placed, depth)) = todo.pop() {
+            anyhow::ensure!(
+                depth < 32,
+                "the file's objects are put together in a circle"
+            );
+            let Some(object) = objects.get(&(path, id)) else {
+                continue;
+            };
+            let base = mesh.0.len();
+            let m = placed;
+            mesh.0.extend(object.mesh.0.iter().map(|p| {
+                let at = |c: usize| p.x * m[c] + p.y * m[3 + c] + p.z * m[6 + c] + m[9 + c];
+                Point3::new(at(0), at(1), at(2)) * scale
+            }));
+            // (A placing that mirrors turns the triangles inside out.)
+            let mirrored = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
+                + m[2] * (m[3] * m[7] - m[4] * m[6])
+                < 0.0;
+            mesh.1.extend(object.mesh.1.iter().map(|t| {
+                let t = t.map(|k| k + base);
+                if mirrored { [t[0], t[2], t[1]] } else { t }
+            }));
+            for (path, id, within) in &object.parts {
+                todo.push((path.clone(), id.clone(), then(within, &placed), depth + 1));
+            }
+        }
+        if !mesh.1.is_empty() {
+            meshes.push(mesh);
+        }
+    }
+    anyhow::ensure!(!meshes.is_empty(), "the file has no mesh");
+    Ok(meshes)
 }
 
 /// The solid `triangles` of `points` bound, with points at one place

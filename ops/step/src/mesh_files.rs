@@ -39,14 +39,52 @@ fn fan(corners: &[usize], triangles: &mut Vec<[usize; 3]>) {
 }
 
 fn number(word: &str) -> anyhow::Result<f64> {
-    word.parse()
+    if let Ok(value) = word.parse() {
+        return Ok(value);
+    }
+    // (As some programs write them: `3.1+e2`, `1,5`, `2.d0`.)
+    let mended = word
+        .replace("+e", "e+")
+        .replace("-e", "e-")
+        .replace("+E", "e+")
+        .replace("-E", "e-")
+        .replace(['d', 'D'], "e")
+        .replace(',', ".");
+    mended
+        .parse()
         .ok()
         .with_context(|| format!("{word:?} is no number"))
 }
 
+/// The text of a file of text: UTF-8, or UTF-16 where it starts with
+/// that's mark.
+fn text_of(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    let wide = |big: bool| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| {
+                if big {
+                    u16::from_be_bytes(*b)
+                } else {
+                    u16::from_le_bytes(*b)
+                }
+            })
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xFE, 0xFF, ..] => wide(true).into(),
+        [0xFF, 0xFE, ..] => wide(false).into(),
+        _ => String::from_utf8_lossy(bytes),
+    }
+}
+
 /// A Wavefront OBJ file: each object (`o`) that has faces a mesh.
 pub fn obj(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
-    let text = String::from_utf8_lossy(bytes);
+    // (A line that ends in a backslash goes on in the next.)
+    let text = text_of(bytes).replace("\\\r\n", " ").replace("\\\n", " ");
     let mut points: Vec<Point3> = Vec::new();
     let mut groups: Vec<Vec<[usize; 3]>> = vec![Vec::new()];
     for line in text.lines() {
@@ -130,7 +168,8 @@ pub fn off(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
         counts.len() >= 2,
         "an OFF file says how many points and faces it has"
     );
-    let mut points = Vec::with_capacity(counts[0]);
+    // (What it says it has is not trusted with memory before it is read.)
+    let mut points = Vec::with_capacity(counts[0].min(1 << 20));
     for _ in 0..counts[0] {
         let line = lines.next().context("the OFF file ends among its points")?;
         let mut words = line.split_ascii_whitespace();
@@ -227,13 +266,22 @@ pub fn ply(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
         text || big || format == "binary_little_endian",
         "a PLY file written as {format:?} is not read"
     );
+    // (In a text file a row is a line: what a line has beyond what the
+    // head tells of is passed over, as other programs do.)
     let said = String::from_utf8_lossy(if text { body } else { &[] });
-    let mut words = said.split_ascii_whitespace();
-    let mut at = 0;
-    let mut read = |kind: &str| -> anyhow::Result<f64> {
+    let mut lines = said.lines().filter(|l| !l.trim().is_empty());
+    let words = std::cell::RefCell::new("".split_ascii_whitespace());
+    let mut next_row = || {
+        if text {
+            *words.borrow_mut() = lines.next().unwrap_or_default().split_ascii_whitespace();
+        }
+    };
+    let at = std::cell::Cell::new(0_usize);
+    let read = |kind: &str| -> anyhow::Result<f64> {
         if text {
             return number(
                 words
+                    .borrow_mut()
                     .next()
                     .context("the PLY file ends among its numbers")?,
             );
@@ -247,9 +295,9 @@ pub fn ply(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
         };
         let mut b = [0_u8; 8];
         let found = body
-            .get(at..at + size)
+            .get(at.get()..at.get() + size)
             .context("the PLY file ends among its numbers")?;
-        at += size;
+        at.set(at.get() + size);
         // (Laid so that the lowest byte comes first.)
         for (k, byte) in found.iter().enumerate() {
             b[if big { size - 1 - k } else { k }] = *byte;
@@ -269,6 +317,7 @@ pub fn ply(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
     let mut triangles = Vec::new();
     for (element, count, properties) in &elements {
         for _ in 0..*count {
+            next_row();
             let mut place = [0.0; 3];
             for (name, list, kind) in properties {
                 match list {
@@ -280,12 +329,29 @@ pub fn ply(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
                     }
                     Some(count_kind) => {
                         let n = read(count_kind)? as usize;
-                        let mut corners = Vec::with_capacity(n);
+                        let mut corners = Vec::with_capacity(n.min(64));
+                        let mut signed = Vec::with_capacity(n.min(64));
                         for _ in 0..n {
-                            corners.push(read(kind)? as usize);
+                            let k = read(kind)?;
+                            signed.push(k as i64);
+                            corners.push(k as usize);
                         }
                         if element == "face" && name.starts_with("vertex_ind") {
                             fan(&corners, &mut triangles);
+                        } else if element == "tristrips" && name.starts_with("vertex_ind") {
+                            // Strips, each ended by -1: every corner after a
+                            // strip's second with the two before it, turned
+                            // the same way every time.
+                            for strip in signed.split(|&k| k < 0) {
+                                for k in 2..strip.len() {
+                                    let (a, b) = if k % 2 == 0 {
+                                        (strip[k - 2], strip[k - 1])
+                                    } else {
+                                        (strip[k - 1], strip[k - 2])
+                                    };
+                                    triangles.push([a as usize, b as usize, strip[k] as usize]);
+                                }
+                            }
                         }
                     }
                 }
@@ -385,8 +451,12 @@ fn times(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
 
 /// A glTF file, as text (`.gltf`, its numbers within) or binary
 /// (`.glb`): the meshes of its scene, each where its node puts it, in
-/// millimetres with z up.
-pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
+/// millimetres with z up. `beside` reads a file the text names for its
+/// numbers (a `.bin` beside a `.gltf`).
+pub fn gltf(
+    bytes: &[u8],
+    beside: &dyn Fn(&str) -> anyhow::Result<Vec<u8>>,
+) -> anyhow::Result<Vec<Mesh>> {
     use serde_json::Value;
     let word = |at: usize| -> anyhow::Result<usize> {
         let b = bytes
@@ -419,16 +489,20 @@ pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
             None,
         )
     };
-    if let Some(needs) = json["extensionsRequired"]
+    // (What a file needs that packs its triangles another way is not
+    // read; what it needs for how things look takes nothing from them.)
+    let packed: Vec<&str> = json["extensionsRequired"]
         .as_array()
-        .filter(|n| !n.is_empty())
-    {
-        let names: Vec<&str> = needs.iter().filter_map(Value::as_str).collect();
-        anyhow::bail!(
-            "the glTF file is packed in a way that is not read ({}): export it without",
-            names.join(", ")
-        );
-    }
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|name| name.contains("draco") || name.contains("meshopt"))
+        .collect();
+    anyhow::ensure!(
+        packed.is_empty(),
+        "the glTF file's triangles are packed in a way that is not read ({}): export it without",
+        packed.join(", ")
+    );
     let mut buffers: Vec<std::borrow::Cow<'_, [u8]>> = Vec::new();
     for (k, buffer) in json["buffers"].as_array().into_iter().flatten().enumerate() {
         buffers.push(match (buffer["uri"].as_str(), own) {
@@ -440,37 +514,39 @@ pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
                     .1;
                 unbase64(data)?.into()
             }
-            (Some(uri), _) => anyhow::bail!(
-                "the glTF file's numbers are in another file ({uri}): export it as one .glb file"
-            ),
+            (Some(uri), _) => beside(uri)
+                .with_context(|| {
+                    format!("the glTF file's numbers are in another file, {uri}, which has to lie beside it")
+                })?
+                .into(),
             _ => anyhow::bail!("the glTF file's numbers are missing"),
         });
     }
-    // The numbers an accessor tells of, each a row of `width`.
-    let rows = |index: &Value, width: usize| -> anyhow::Result<Vec<Vec<f64>>> {
-        let accessor = &json["accessors"][index.as_u64().context("no accessor")? as usize];
-        anyhow::ensure!(accessor["sparse"].is_null(), "sparse numbers are not read");
-        let view = &json["bufferViews"][accessor["bufferView"]
-            .as_u64()
-            .context("an accessor without numbers")?
-            as usize];
+    // `count` rows of `width` numbers of type `kind`, from a view of a
+    // buffer (`offset` further in).
+    let read = |view: &Value,
+                offset: u64,
+                kind: u64,
+                count: usize,
+                width: usize,
+                whole: f64|
+     -> anyhow::Result<Vec<Vec<f64>>> {
+        let view =
+            &json["bufferViews"][view.as_u64().context("an accessor without numbers")? as usize];
         let buffer = buffers
             .get(view["buffer"].as_u64().unwrap_or(0) as usize)
             .context("a buffer that is not there")?;
-        let kind = accessor["componentType"].as_u64().unwrap_or(0);
         let size = match kind {
             5120 | 5121 => 1,
             5122 | 5123 => 2,
             5125 | 5126 => 4,
             other => anyhow::bail!("numbers of type {other} are not read"),
         };
-        let count = accessor["count"].as_u64().unwrap_or(0) as usize;
-        let from = (view["byteOffset"].as_u64().unwrap_or(0)
-            + accessor["byteOffset"].as_u64().unwrap_or(0)) as usize;
+        let from = (view["byteOffset"].as_u64().unwrap_or(0) + offset) as usize;
         let stride = view["byteStride"]
             .as_u64()
             .map_or(size * width, |s| s as usize);
-        let mut out = Vec::with_capacity(count);
+        let mut out = Vec::with_capacity(count.min(1 << 20));
         for row in 0..count {
             let mut values = Vec::with_capacity(width);
             for column in 0..width {
@@ -478,16 +554,70 @@ pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
                 let b = buffer
                     .get(at..at + size)
                     .context("the glTF file's numbers are cut short")?;
-                values.push(match kind {
-                    5120 => f64::from(b[0] as i8),
-                    5121 => f64::from(b[0]),
-                    5122 => f64::from(i16::from_le_bytes([b[0], b[1]])),
-                    5123 => f64::from(u16::from_le_bytes([b[0], b[1]])),
-                    5125 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                    _ => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
-                });
+                values.push(
+                    1.0 / whole
+                        * match kind {
+                            5120 => f64::from(b[0] as i8),
+                            5121 => f64::from(b[0]),
+                            5122 => f64::from(i16::from_le_bytes([b[0], b[1]])),
+                            5123 => f64::from(u16::from_le_bytes([b[0], b[1]])),
+                            5125 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                            _ => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                        },
+                );
             }
             out.push(values);
+        }
+        Ok(out)
+    };
+    // The numbers an accessor tells of, each a row of `width`.
+    let rows = |index: &Value, width: usize| -> anyhow::Result<Vec<Vec<f64>>> {
+        let accessor = &json["accessors"][index.as_u64().context("no accessor")? as usize];
+        let kind = accessor["componentType"].as_u64().unwrap_or(0);
+        // (Whole numbers that stand for parts of one.)
+        let whole = match (accessor["normalized"].as_bool().unwrap_or(false), kind) {
+            (true, 5120) => 127.0,
+            (true, 5121) => 255.0,
+            (true, 5122) => 32767.0,
+            (true, 5123) => 65535.0,
+            _ => 1.0,
+        };
+        let count = accessor["count"].as_u64().unwrap_or(0) as usize;
+        let offset = accessor["byteOffset"].as_u64().unwrap_or(0);
+        // (Without a view of its own it is all zeros, but for what is
+        // said of single rows.)
+        let mut out = if accessor["bufferView"].is_null() {
+            anyhow::ensure!(
+                count <= 1 << 24,
+                "an accessor of {count} rows without numbers"
+            );
+            vec![vec![0.0; width]; count]
+        } else {
+            read(&accessor["bufferView"], offset, kind, count, width, whole)?
+        };
+        let sparse = &accessor["sparse"];
+        if !sparse.is_null() {
+            let some = sparse["count"].as_u64().unwrap_or(0) as usize;
+            let which = read(
+                &sparse["indices"]["bufferView"],
+                sparse["indices"]["byteOffset"].as_u64().unwrap_or(0),
+                sparse["indices"]["componentType"].as_u64().unwrap_or(0),
+                some,
+                1,
+                1.0,
+            )?;
+            let values = read(
+                &sparse["values"]["bufferView"],
+                sparse["values"]["byteOffset"].as_u64().unwrap_or(0),
+                kind,
+                some,
+                width,
+                whole,
+            )?;
+            for (row, value) in which.iter().zip(values) {
+                *out.get_mut(row[0] as usize)
+                    .context("a single row that is not among the accessor's")? = value;
+            }
         }
         Ok(out)
     };
@@ -580,7 +710,10 @@ pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
             .into_iter()
             .flatten()
         {
-            if primitive["mode"].as_u64().unwrap_or(4) != 4 {
+            // (Triangles, a strip of them or a fan; points and lines
+            // bound nothing.)
+            let mode = primitive["mode"].as_u64().unwrap_or(4);
+            if !(4..=6).contains(&mode) {
                 continue;
             }
             let base = points.len();
@@ -611,13 +744,34 @@ pub fn gltf(bytes: &[u8]) -> anyhow::Result<Vec<Mesh>> {
             );
             // (A node that mirrors turns its triangles inside out; they
             // are turned back by the mending.)
-            triangles.extend(
-                corners
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .map(|t| t.map(|k| k + base)),
-            );
+            match mode {
+                4 => triangles.extend(
+                    corners
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
+                        .map(|t| t.map(|k| k + base)),
+                ),
+                5 => {
+                    for k in 2..corners.len() {
+                        let (a, b) = if k % 2 == 0 {
+                            (corners[k - 2], corners[k - 1])
+                        } else {
+                            (corners[k - 1], corners[k - 2])
+                        };
+                        triangles.push([a + base, b + base, corners[k] + base]);
+                    }
+                }
+                _ => {
+                    for k in 2..corners.len() {
+                        triangles.push([
+                            corners[0] + base,
+                            corners[k - 1] + base,
+                            corners[k] + base,
+                        ]);
+                    }
+                }
+            }
         }
         if !triangles.is_empty() {
             meshes.push((points, triangles));
@@ -686,6 +840,26 @@ mod tests {
     }
 
     #[test]
+    fn files_as_programs_really_write_them_are_read() {
+        // A line that goes on in the next, numbers written oddly.
+        let meshes = obj(b"v 0 0 0\nv 3.1+e2 0 0\nv 0 1,5 0\nf 1 \\\n 2 3\n").unwrap();
+        assert_eq!(meshes[0].0[1], Point3::new(310.0, 0.0, 0.0));
+        assert_eq!(meshes[0].0[2], Point3::new(0.0, 1.5, 0.0));
+        // UTF-16, as some editors save.
+        let mut wide = vec![0xFF, 0xFE];
+        for unit in "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".encode_utf16() {
+            wide.extend(unit.to_le_bytes());
+        }
+        assert_eq!(obj(&wide).unwrap()[0].1, vec![[0, 1, 2]]);
+        // A text PLY file whose rows have more than its head tells of.
+        let ply_file = b"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0 7 7\n1 0 0\n0 1 0\n3 0 1 2 9 9 9\n";
+        assert_eq!(ply(ply_file).unwrap()[0].1, vec![[0, 1, 2]]);
+        // A file that says it has more than it has is refused, not
+        // given the memory it asks for.
+        assert!(off(b"OFF\n4000000000 4000000000 0\n0 0 0\n").is_err());
+    }
+
+    #[test]
     fn amf_objects_are_meshes() {
         let file = "<amf unit=\"millimeter\"><object id=\"0\"><mesh><vertices>\
             <vertex><coordinates><x>0</x><y>0</y><z>0</z></coordinates></vertex>\
@@ -726,7 +900,7 @@ mod tests {
              \"bufferViews\":[{{\"buffer\":0,\"byteLength\":36}}],\
              \"buffers\":[{{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,{text}\"}}]}}"
         );
-        let meshes = gltf(file.as_bytes()).unwrap();
+        let meshes = gltf(file.as_bytes(), &|_| anyhow::bail!("no file")).unwrap();
         let near = |a: Point3, b: Point3| (a - b).length() < 1e-3;
         assert!(near(meshes[0].0[0], Point3::new(1000.0, 0.0, 0.0)));
         assert!(near(meshes[0].0[1], Point3::new(1000.0, 0.0, 2.0)));
