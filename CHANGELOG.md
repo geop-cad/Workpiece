@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-15
+
 ### Added
 
 - Mesh files out: OBJ, PLY, OFF, glTF (`.glb` and `.gltf`), AMF, VRML (`.wrl`), X3D, COLLADA (`.dae`) and USD (`.usda`), beside STL and 3MF. The kind is the ending of the file's name: in File, Export, in the agents' `export` tool, and in the new `workpiece export part.wpc -o part.stl` (which writes STEP and IGES too).
