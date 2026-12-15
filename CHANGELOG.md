@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Mesh files out: OBJ, PLY, OFF, glTF (`.glb` and `.gltf`), AMF, VRML (`.wrl`), X3D, COLLADA (`.dae`) and USD (`.usda`), beside STL and 3MF. The kind is the ending of the file's name: in File, Export, in the agents' `export` tool, and in the new `workpiece export part.wpc -o part.stl` (which writes STEP and IGES too).
+- Mesh files in: OBJ, PLY (text and binary), OFF, AMF and glTF (`.glb`, `.gltf`), beside STL and 3MF, read as solids of flat faces by the import step and by opening the file.
+- An assembly is written as a mesh with the parts placed in it, each where it stands (each a body of its own in the formats that have bodies).
+
+### Fixed
+
+- Exported meshes are closed along curved edges: each face is sampled by itself, and where two met at a curve their corners did not fit, so an STL file of anything round had slits. The faces now share their corners there. (Not yet for every part: one with many blends or twisted faces can still come out with slits.)
+- A mesh file read in is joined at corners that agree to a millionth of its size, not only where the numbers are the same to the last digit: a binary STL file written by Workpiece itself was refused as not closed.
+
 ## [0.2.2] - 2026-12-14
 
 ### Added

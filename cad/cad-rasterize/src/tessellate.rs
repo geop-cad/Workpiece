@@ -1035,7 +1035,7 @@ pub fn volume(topo: &Topo, body: BodyId) -> f64 {
 
 /// The solid bodies of `topo`, each by name with its sampled faces'
 /// triangles, wound to face out of it.
-fn solids(topo: &Topo) -> Vec<(String, Vec<[Point3; 3]>)> {
+pub(crate) fn solids(topo: &Topo) -> Vec<(String, Vec<[Point3; 3]>)> {
     let mut all = Vec::new();
     for (id, body) in topo.bodies().iter() {
         if body.kind != workpiece_core::world::topo::BodyKind::Solid {
@@ -1077,7 +1077,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 
 /// A zip file of `files` (each a name and its bytes), stored as they
 /// are.
-fn zip(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn zip(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     let mut directory: Vec<u8> = Vec::new();
     for (name, bytes) in files {

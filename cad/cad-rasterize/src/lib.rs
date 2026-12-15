@@ -16,6 +16,7 @@ pub mod buffers;
 pub mod cable;
 pub mod drawing;
 pub mod handles;
+pub mod mesh_files;
 pub mod palette;
 pub mod quads;
 pub mod tessellate;

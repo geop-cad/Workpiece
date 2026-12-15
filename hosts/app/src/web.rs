@@ -40,7 +40,7 @@ use crate::theme::color;
 const EXAMPLES: &str = "../examples/index.json";
 
 /// The file types "Open from this computer" offers.
-const ACCEPT: &str = ".wpc,.step,.stp,.igs,.iges,.stl,.3mf";
+const ACCEPT: &str = ".wpc,.step,.stp,.igs,.iges,.stl,.3mf,.obj,.ply,.off,.amf,.glb,.gltf";
 
 /// What the about text says of files.
 const ABOUT: &str = "Workpiece runs in this browser: parts build on your computer. \
@@ -170,7 +170,8 @@ pub fn track(event: &str, properties: serde_json::Value) {
 pub fn kind_of(path: &str) -> &'static str {
     let lower = path.to_lowercase();
     let known = [
-        "wpc", "step", "stp", "igs", "iges", "stl", "3mf", "dxf", "svg", "pdf", "png", "tap", "nc",
+        "wpc", "step", "stp", "igs", "iges", "stl", "3mf", "obj", "ply", "off", "amf", "glb",
+        "gltf", "wrl", "x3d", "dae", "usda", "dxf", "svg", "pdf", "png", "tap", "nc",
     ];
     known
         .into_iter()
@@ -640,7 +641,7 @@ async fn read_picked(list: web_sys::FileList, folder: bool) {
             tab: None,
         }),
         None if !others.is_empty() => send(Event::Failed(format!(
-            "{} {} in memory now: a STEP, IGES, STL or 3MF file is placed into a part \
+            "{} {} in memory now: a STEP, IGES or mesh file (STL, 3MF, OBJ, PLY, OFF, AMF, glTF) is placed into a part \
              (Assembly) or imported (Import), from its name",
             others.join(", "),
             if others.len() == 1 { "is" } else { "are" }
@@ -894,7 +895,7 @@ impl crate::App {
 pub fn file_menu(ui: &mut egui::Ui) {
     if ui
         .button("Open from this computer…")
-        .on_hover_text("Read a part file (or a STEP, IGES, STL or 3MF file) into the page")
+        .on_hover_text("Read a part file (or a STEP, IGES or mesh file: STL, 3MF, OBJ, PLY, OFF, AMF, glTF) into the page")
         .clicked()
     {
         pick(false);

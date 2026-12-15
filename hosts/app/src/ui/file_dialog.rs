@@ -29,7 +29,7 @@ pub enum Purpose {
     /// Name a new part, to add to the one worked on.
     NewPart,
     /// Name the file the part's bodies are written to for other
-    /// programs: STEP, or (named `.stl`) STL.
+    /// programs: STEP, or what the name's ending says (`.stl`, `.obj`, ...).
     Export,
 }
 
@@ -88,7 +88,7 @@ impl FileDialog {
     }
 
     /// The file the name stands for: a part file — or, exporting, a
-    /// STEP file unless it is named as an STL one.
+    /// STEP file unless its name ends as another kind does.
     fn chosen(&self) -> String {
         let name = if self.purpose != Purpose::Export {
             files::with_extension(&self.name)
@@ -96,10 +96,10 @@ impl FileDialog {
             let name = self.name.trim();
             let lower = name.to_lowercase();
             if [
-                ".step", ".stp", ".igs", ".iges", ".stl", ".3mf", ".dxf", ".pdf", ".nc", ".tap",
-                ".png",
+                ".step", ".stp", ".igs", ".iges", ".dxf", ".pdf", ".nc", ".tap", ".png",
             ]
             .iter()
+            .chain(&workpiece_rasterize::mesh_files::ENDINGS)
             .any(|e| lower.ends_with(e))
             {
                 name.to_owned()
@@ -214,7 +214,7 @@ impl FileDialog {
             Purpose::Field(_) => "Choose a part or a STEP file",
             Purpose::NewPart => "Name the new part",
             Purpose::Export => {
-                "Export as STEP (.step), IGES (.igs), STL (.stl), 3MF (.3mf), a drawing (.dxf, .pdf), a cut path (.nc), a milling path (.tap) or, of a Render step, a picture (.png)"
+                "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); or, of a Render step, a picture (.png)"
             }
         };
         let mut result = None;

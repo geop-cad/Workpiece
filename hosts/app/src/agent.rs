@@ -499,11 +499,13 @@ fn tools() -> Value {
         ),
         tool(
             "export",
-            "Writes the bodies the window shows for other programs: as STEP (name.step) or STL (name.stl).",
+            "Writes the bodies the window shows as a file for other programs, its kind by the name's ending: STEP \
+             (.step) or IGES (.igs), which keep the faces as they are, or a mesh of triangles (.stl, .3mf, .obj, .ply, \
+             .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda).",
             &[(
                 "to",
                 "string",
-                "The file to write, in the work folder or with its folder."
+                "The file to write, in the work folder or with its folder: name.stl, name.step, ..."
             )],
             &["to"]
         ),
@@ -1168,9 +1170,14 @@ impl App {
     /// The `export` tool.
     fn export(&mut self, to: &str) -> anyhow::Result<String> {
         let lower = to.to_lowercase();
+        let known = [".step", ".stp", ".igs", ".iges"]
+            .iter()
+            .chain(&workpiece_rasterize::mesh_files::ENDINGS)
+            .any(|ending| lower.ends_with(ending));
         anyhow::ensure!(
-            lower.ends_with(".step") || lower.ends_with(".stp") || lower.ends_with(".stl"),
-            "say the file to write: name.step or name.stl"
+            known,
+            "say the file to write, its kind by its ending: .step, .igs, {}",
+            workpiece_rasterize::mesh_files::ENDINGS.join(", ")
         );
         let full = work_folder(&self.model).join(to);
         if let Some(folder) = full.parent() {

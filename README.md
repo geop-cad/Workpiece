@@ -61,7 +61,7 @@ The app is one file that is everything: the window, the command line (`Workpiece
 - **ISO drawings from the same script**: projected, section and detail views, dimensions with tolerances, datums, balloons and parts lists, exported as PDF and DXF.
 - **Assembly instructions and their video**, worked out from the assembly's history.
 - **Sheet metal**: flange, bend, unfold, flat pattern.
-- **Exchange**: STEP, IGES, STL and 3MF in and out.
+- **Exchange**: STEP and IGES in and out; meshes out as STL, 3MF, OBJ, PLY, OFF, glTF/GLB, AMF, VRML, X3D, COLLADA and USD, and in from STL, 3MF, OBJ, PLY, OFF, AMF and glTF/GLB. `workpiece export part.wpc -o part.stl` picks the format by the file's ending.
 - **Made for agents**: every build reports each step's result, what is left free in each sketch, problems on the sheets, and pictures to look at.
 
 The full list is on [the features page](https://workpiece.dev/docs/features.html).

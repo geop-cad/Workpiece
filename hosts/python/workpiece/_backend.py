@@ -121,7 +121,7 @@ def _in_browser(args: list) -> "subprocess.CompletedProcess":
         if os.path.isdir(folder):
             for name in os.listdir(folder):
                 path = os.path.join(folder, name)
-                if os.path.isfile(path) and name.lower().endswith((".wpc", ".json", ".step", ".stp", ".igs", ".iges", ".stl", ".3mf")):
+                if os.path.isfile(path) and name.lower().endswith((".wpc", ".json", ".step", ".stp", ".igs", ".iges", ".stl", ".3mf", ".obj", ".ply", ".off", ".amf", ".glb", ".gltf")):
                     given[path] = None
     files = {}
     for path in given:

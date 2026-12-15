@@ -74,6 +74,10 @@ What I want: {what}"""
 OUTPUT_LIMIT = 20000
 # The most a picture may weigh to go back as it is (base64 makes it a third more).
 IMAGE_LIMIT = 900_000
+# The files of the solids `export` writes, by their endings: the faces as they are (STEP, IGES)
+# or a mesh of triangles.
+MODEL_FILES = (".step", ".stp", ".igs", ".iges", ".stl", ".3mf", ".obj", ".ply", ".off", ".glb", ".gltf",
+               ".amf", ".wrl", ".x3d", ".dae", ".usda")
 SKIPPED = {".workpiece-built", "__pycache__", ".git", "node_modules", ".venv"}
 
 
@@ -318,16 +322,17 @@ class Server:
         full, out = self.built(path), self.path(to)
         kind = os.path.splitext(out)[1].lower()
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        if kind in (".step", ".stp"):
-            done = self.command(["step", full, "-o", out])
+        if kind in MODEL_FILES:
+            done = self.command(["export", full, "-o", out])
         elif kind == ".mp4":
             import shutil
             if not shutil.which("ffmpeg"):
                 raise Failed("the assembly film needs ffmpeg on the PATH")
             done = self.command(["report", full, "--video", out], timeout=3600.0)
         else:
-            raise Failed(f"`to` ends in .step (the solids) or .mp4 (the assembly instructions as a film), not {kind!r}. "
-                         "Drawings and instruction pages are PDFs a build with render=True writes into <file>.views/")
+            raise Failed(f"`to` ends in one of {', '.join(MODEL_FILES)} (the solids) or in .mp4 (the assembly "
+                         f"instructions as a film), not {kind!r}. Drawings and instruction pages are PDFs a build with "
+                         "render=True writes into <file>.views/")
         if done.returncode != 0 or not os.path.isfile(out):
             raise Failed((done.stderr.strip() or done.stdout.strip() or "nothing was written"))
         return [_text(f"wrote {self.shown(out)} ({os.path.getsize(out)} bytes)")]
@@ -406,9 +411,11 @@ class Server:
                   "parts that cannot be put in by its instructions.",
          {"path": ("string", "A .wpc file in the work folder."),
           "margin": ("number", "Overlaps shallower than this many millimetres are let pass (0.05 if not said).")}, ["path"]),
-        ("export", "Writes a built .wpc file's solids as STEP (`to` ends in .step) or its assembly instructions as a film (`to` ends "
-                   "in .mp4; needs ffmpeg and takes minutes).",
-         {"path": ("string", "A .wpc file in the work folder."), "to": ("string", "The file to write: name.step or name.mp4.")}, ["path", "to"]),
+        ("export", "Writes a built .wpc file's solids as a file for other programs, its kind by the ending of `to`: STEP (.step) "
+                   "or IGES (.igs), or a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda; of an "
+                   "assembly with the parts placed in it). Or, with `to` ending in .mp4, its assembly instructions as a film "
+                   "(needs ffmpeg and takes minutes).",
+         {"path": ("string", "A .wpc file in the work folder."), "to": ("string", "The file to write: name.step, name.stl, ..., or name.mp4.")}, ["path", "to"]),
         ("open", "Starts the Workpiece desktop app on the user's screen, with a built .wpc file if `path` is said, so they can turn "
                  "it, read its drawings and change it by hand.",
          {"path": ("string", "A .wpc file in the work folder.")}, []),

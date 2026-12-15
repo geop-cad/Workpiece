@@ -11,20 +11,54 @@ use workpiece_core::math::Point3;
 /// a picture of a part, not a part to work on.
 const MOST: usize = 20_000;
 
+/// The endings of the mesh files that are read as solids.
+pub const MESH_ENDINGS: [&str; 8] = [
+    ".stl", ".3mf", ".obj", ".ply", ".off", ".amf", ".glb", ".gltf",
+];
+
 /// Whether `path` names a mesh file that is read as solids.
 pub fn is_mesh(path: &str) -> bool {
     let lower = path.trim().to_ascii_lowercase();
-    lower.ends_with(".stl") || lower.ends_with(".3mf")
+    MESH_ENDINGS.iter().any(|ending| lower.ends_with(ending))
 }
 
 /// The solids a mesh file at `path` holds (by what it is called: an STL
-/// file's one, a 3MF file's objects), their faces called `{id}/…`.
+/// file's one, the objects of a 3MF, OBJ, AMF or glTF file), their
+/// faces called `{id}/…`.
 pub fn import_mesh(bytes: &[u8], path: &str, id: &str) -> anyhow::Result<Vec<Solid>> {
-    if path.trim().to_ascii_lowercase().ends_with(".3mf") {
-        import_3mf(bytes, id)
-    } else {
-        Ok(vec![import_stl(bytes, id)?])
-    }
+    let lower = path.trim().to_ascii_lowercase();
+    let ending = lower.rsplit('.').next().unwrap_or_default();
+    let meshes = match ending {
+        "3mf" => return import_3mf(bytes, id),
+        "obj" => crate::mesh_files::obj(bytes)?,
+        "ply" => crate::mesh_files::ply(bytes)?,
+        "off" => crate::mesh_files::off(bytes)?,
+        "amf" => {
+            // (Often a zip file of the one model.)
+            let unpacked;
+            let text = if bytes.starts_with(b"PK") {
+                unpacked = unzipped(bytes, ".amf")?;
+                &unpacked[..]
+            } else {
+                bytes
+            };
+            crate::mesh_files::amf(&String::from_utf8_lossy(text))?
+        }
+        "glb" | "gltf" => crate::mesh_files::gltf(bytes)?,
+        _ => return Ok(vec![import_stl(bytes, id)?]),
+    };
+    meshes
+        .iter()
+        .enumerate()
+        .map(|(k, (points, triangles))| {
+            let name = match k {
+                0 => id.to_owned(),
+                k => format!("{id}/body{}", k + 1),
+            };
+            faceted_of(&name, points, triangles, true)
+                .with_context(|| format!("the mesh {} of {}", k + 1, meshes.len()))
+        })
+        .collect()
 }
 
 /// The file called `name` (or, for a name that starts with a dot, the
@@ -162,18 +196,42 @@ fn faceted_of(
         "the mesh has {} triangles: more than the {MOST} that are made faces of",
         triangles.len()
     );
-    let mut index: HashMap<[u64; 3], usize> = HashMap::new();
-    let mut merged = Vec::new();
+    // Points at one place are one: to a millionth of the mesh's size,
+    // which is what is left of a place in a file of single-precision
+    // numbers (an STL file, a glTF file) after a face or two.
+    let (mut low, mut high) = (Point3::splat(f64::MAX), Point3::splat(f64::MIN));
+    for &k in triangles.iter().flatten() {
+        low = low.min(points[k]);
+        high = high.max(points[k]);
+    }
+    let near = ((high - low).max_element() * 1e-6).max(1e-12);
+    let cell = |p: Point3| p.to_array().map(|x| (x / near).floor() as i64);
+    let mut index: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    let mut merged: Vec<Point3> = Vec::new();
     let mut faces = Vec::new();
     for triangle in triangles {
         let ids = triangle.map(|k| {
             let p = points[k];
-            // (Zero is zero, whatever its sign.)
-            let key = p.to_array().map(|x| (x + 0.0).to_bits());
-            *index.entry(key).or_insert_with(|| {
-                merged.push(p);
-                merged.len() - 1
-            })
+            let at = cell(p);
+            // (One that is near may lie in the next cell.)
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let there = [at[0] + dx, at[1] + dy, at[2] + dz];
+                        let found = index
+                            .get(&there)
+                            .into_iter()
+                            .flatten()
+                            .find(|&&m| (merged[m] - p).length() <= near);
+                        if let Some(&m) = found {
+                            return m;
+                        }
+                    }
+                }
+            }
+            merged.push(p);
+            index.entry(at).or_default().push(merged.len() - 1);
+            merged.len() - 1
         });
         if ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] {
             faces.push(ids);

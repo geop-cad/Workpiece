@@ -5,10 +5,11 @@
 
 /// The words a command starts with: an argument that is one of them is
 /// a command, any other a file for the application to open.
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 10] = [
     "make",
     "report",
     "step",
+    "export",
     "check",
     "overlaps",
     "kinds",

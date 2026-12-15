@@ -117,6 +117,13 @@ not work around them silently.
 Builds are quick (a second or two): build after every step or two. `workpiece report part.wpc
 --times` prints the seconds each step, the drawing and the pictures took.
 
+Files for other programs: `workpiece export part.wpc -o part.stl` writes the solids (of an
+assembly: with the parts placed in it) as the file its name ends as: `.step` or `.igs` (the faces
+as they are; a part's own solids), or a mesh: `.stl`, `.3mf`, `.obj`, `.ply`, `.off`, `.glb`,
+`.gltf`, `.amf`, `.wrl`, `.x3d`, `.dae`, `.usda`. The other way, `p.op("ImportStep", "imp",
+path="file.step")` adds a file's solids to a part: STEP, IGES, or a mesh (`.stl`, `.3mf`, `.obj`,
+`.ply`, `.off`, `.amf`, `.glb`, `.gltf`), whose triangles become flat faces.
+
 1. Write the script step by step and call `report = p.build("x.wpc")` often; `report.show()`
    prints every step (ok / FAILED with the error), each sketch's degrees of freedom, the bodies'
    volumes, and lint. `report.volumes_after(step_id)` says what a step added or took.

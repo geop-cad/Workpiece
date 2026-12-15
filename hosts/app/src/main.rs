@@ -527,8 +527,16 @@ impl App {
                         "a PNG file is a rendered picture: add a Render step (Properties) to save one"
                     );
                     self.picture.save(path);
-                } else if path.to_lowercase().ends_with(".stl") {
-                    files::export(&path, workpiece_rasterize::tessellate::stl(topo))?;
+                } else if let Some(file) =
+                    workpiece_rasterize::mesh_files::file(&world, unit, &path)
+                {
+                    // A mesh file: STL, 3MF, OBJ, PLY, OFF, glTF, AMF,
+                    // VRML, X3D, COLLADA or USD, by its ending.
+                    anyhow::ensure!(
+                        workpiece_rasterize::mesh_files::has_solids(&world),
+                        "there is no solid body to export"
+                    );
+                    files::export(&path, file)?;
                 } else if workpiece_ops_step::is_iges(&path) {
                     let mut bodies = Vec::new();
                     for (id, _) in topo.bodies().iter() {
@@ -573,8 +581,6 @@ impl App {
                     )?;
                     drawing.dimensions = sketch_dimensions(&self.model);
                     files::export(&path, drawing.pdf(unit))?;
-                } else if path.to_lowercase().ends_with(".3mf") {
-                    files::export(&path, workpiece_rasterize::tessellate::three_mf(topo, unit))?;
                 } else {
                     let mut bodies = Vec::new();
                     for (id, _) in topo.bodies().iter() {

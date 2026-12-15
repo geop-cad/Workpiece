@@ -15,7 +15,7 @@ use workpiece_core::{Builder, Operation};
 )]
 pub struct ImportStepArgs {
     /// The path of the STEP file.
-    #[arg(label = "STEP, IGES, STL or 3MF file")]
+    #[arg(label = "STEP, IGES or mesh file (STL, 3MF, OBJ, PLY, OFF, AMF, glTF)")]
     pub path: String,
 }
 
@@ -46,7 +46,7 @@ impl Operation for ImportStepArgs {
         let path = self.path.trim();
         anyhow::ensure!(
             !path.is_empty(),
-            "enter the path of a STEP, IGES, STL or 3MF file"
+            "enter the path of a STEP or IGES file, or of a mesh file (STL, 3MF, OBJ, PLY, OFF, AMF, GLB or glTF)"
         );
         let bytes = workpiece_core::files::read(path).with_context(|| format!("reading {path}"))?;
         // An IGES file: its trimmed surfaces, sewn.

@@ -29,6 +29,7 @@ mod export;
 mod geometry;
 mod iges;
 mod mesh;
+mod mesh_files;
 mod operation;
 pub mod part21;
 
@@ -38,7 +39,7 @@ mod tests;
 pub use brep::{Body, Imported, import, import_sheets};
 pub use export::export;
 pub use iges::{IgesImported, export_iges, import_iges, is_iges};
-pub use mesh::{import_3mf, import_mesh, import_stl, is_mesh, mended};
+pub use mesh::{MESH_ENDINGS, import_3mf, import_mesh, import_stl, is_mesh, mended};
 pub use operation::{ImportStep, ImportStepArgs};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that

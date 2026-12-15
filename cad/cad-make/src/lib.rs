@@ -150,9 +150,12 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 .collect();
             said(&out, part, &names, &all_notes, &layout, args, say, true)
         }
-        Some("step") => {
-            // A part's solids as a STEP file (AP214), in its unit: what a
-            // shop that makes it reads.
+        Some(command @ ("step" | "export")) => {
+            // A part's solids as a file for other programs, in its unit:
+            // by the ending of the file's name a STEP file (AP214; what
+            // a shop that makes it reads, and what `step` always
+            // writes), an IGES file, or a mesh (STL, 3MF, OBJ, PLY, OFF,
+            // glTF, AMF, VRML, X3D, COLLADA, USD).
             let path = args.get(1).context("which part?")?;
             let out = flag("-o").context("where to (-o part.step)?")?;
             let part = Part::from_text(&files::read_to_string(path)?)?;
@@ -166,22 +169,57 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let world = engine
                 .build(&workspace, path, None, &|_| true, &cancel)
                 .map(|built| built.world)?;
-            let topo = &world.topo;
-            let mut bodies = Vec::new();
-            for (id, body) in topo.bodies().iter() {
-                if body.kind != workpiece_core::world::topo::BodyKind::Solid {
-                    continue;
+            let lower = out.to_ascii_lowercase();
+            let exact = command == "step"
+                || lower.ends_with(".step")
+                || lower.ends_with(".stp")
+                || workpiece_ops_step::is_iges(&out);
+            let file: Vec<u8> = if exact {
+                // The faces as they are: of the part's own solids.
+                let topo = &world.topo;
+                let mut bodies = Vec::new();
+                for (id, body) in topo.bodies().iter() {
+                    if body.kind != workpiece_core::world::topo::BodyKind::Solid {
+                        continue;
+                    }
+                    if let Ok(solid) = workpiece_boolean::read(topo, id) {
+                        bodies.push((topo.name_of(id).unwrap_or("body").to_owned(), solid));
+                    }
                 }
-                if let Ok(solid) = workpiece_boolean::read(topo, id) {
-                    bodies.push((topo.name_of(id).unwrap_or("body").to_owned(), solid));
+                anyhow::ensure!(
+                    !bodies.is_empty(),
+                    "{path} has no solid of its own to write{}",
+                    if world.instances.is_empty() {
+                        ""
+                    } else {
+                        " (the parts placed in it are written as a mesh, like .stl or .glb, or each from its own file)"
+                    }
+                );
+                let name = std::path::Path::new(path)
+                    .file_stem()
+                    .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned());
+                if workpiece_ops_step::is_iges(&out) && command != "step" {
+                    workpiece_ops_step::export_iges(&name, &bodies, unit)?.into()
+                } else {
+                    workpiece_ops_step::export(&name, &bodies, unit)?.into()
                 }
-            }
-            anyhow::ensure!(!bodies.is_empty(), "{path} has no solid to write");
-            let name = std::path::Path::new(path)
-                .file_stem()
-                .map_or_else(|| "part".to_owned(), |n| n.to_string_lossy().into_owned());
-            files::write(&out, workpiece_ops_step::export(&name, &bodies, unit)?)?;
-            say!(say, "{out}: {} solid(s)", bodies.len());
+            } else {
+                // A mesh: of the part's solids and of what is placed in it.
+                let file = workpiece_rasterize::mesh_files::file(&world, unit, &out).with_context(|| {
+                    format!(
+                        "{out}: no kind of file is known by that ending; there are .step, .igs, {}",
+                        workpiece_rasterize::mesh_files::ENDINGS.join(", ")
+                    )
+                })?;
+                anyhow::ensure!(
+                    workpiece_rasterize::mesh_files::has_solids(&world),
+                    "{path} has no solid to write"
+                );
+                file
+            };
+            let size = file.len();
+            files::write(&out, file)?;
+            say!(say, "{out}: {size} bytes");
             Ok(())
         }
         Some("facets") => {
@@ -418,6 +456,8 @@ pub const USAGE: &str = "usage:
                   [--picture file.png [--size 1200x900] [--samples 256] [--seconds 5]]
   workpiece report part.wpc [--report r.json] [--render dir]
   workpiece step part.wpc -o part.step  its solids as a STEP file (AP214)
+  workpiece export part.wpc -o part.stl its solids as the file the name's ending says: .step, .igs, or a mesh
+                                       (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda)
   workpiece report part.wpc --video film.mp4  its assembly instructions as a film (needs ffmpeg)
   workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
   workpiece overlaps asm.wpc [--margin 0.05] [--json out.json]  the placed parts that stand in one another

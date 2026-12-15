@@ -33,8 +33,9 @@ What works today. Grouped as the tabs of the app are (see [`Ribbon.md`](https://
 - Export as PDF and DXF.
 
 **Exchange**
-- Import: STEP (AP203, AP214 and AP242 boundary representations), IGES (trimmed surfaces and the faces of its solids), STL and 3MF.
-- Export: STEP (AP214), IGES, STL, 3MF; a part's outline as G-code (`.nc`).
+- Import: STEP (AP203, AP214 and AP242 boundary representations), IGES (trimmed surfaces and the faces of its solids), and meshes read as solids of flat faces: STL (binary and text), 3MF, OBJ, PLY (text and binary), OFF, AMF and glTF (`.glb`, or `.gltf` with its numbers within; read as millimetres with z up).
+- Export: STEP (AP214) and IGES, which keep the faces as they are; meshes of triangles as STL, 3MF, OBJ, PLY, OFF, glTF (`.glb`, `.gltf`; in metres with y up, as the format has it), AMF, VRML (`.wrl`), X3D, COLLADA (`.dae`) and USD (`.usda`), of a part's solids and of the parts placed in an assembly, each where it stands; a part's outline as G-code (`.nc`). From the window (File, Export, the kind by the name's ending), from the command line (`workpiece export part.wpc -o part.stl`) and by an agent's `export` tool.
+- A mesh is made of the samples the window draws the faces with. It is closed along the edges where faces meet for most parts, and not yet for all: a part with many blends or twisted faces can come out with slits a slicer has to mend.
 
 **Python layer and command line**
 - `workpiece` (the command line) makes a part from a JSON recipe, builds it and reports what happened: which steps failed, the degrees of freedom of each sketch, the volumes after each step, the named faces and edges of the result.
