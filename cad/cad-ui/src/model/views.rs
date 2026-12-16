@@ -5,7 +5,7 @@
 use anyhow::Context;
 use workpiece_ops_drawing::{CameraView, Looking};
 
-use super::Model;
+use super::{Model, VIEW_PREFIX};
 
 impl Model {
     /// The camera view that is edited, if the step that is edited is
@@ -119,4 +119,85 @@ fn weighed(
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     format!("{unit:?}{densities:?}").hash(&mut hasher);
     KEPT.get_or((stamp, hasher.finish()), weigh)
+}
+
+impl Model {
+    /// Keeps the view as it is as a step. Whether the model is to be built again.
+    pub(super) fn on_save_view(&mut self) -> anyhow::Result<bool> {
+        let rebuild = {
+            let part = self.focused_part().context("no active part")?;
+            let hidden: Vec<String> = self
+                .user_hidden
+                .iter()
+                .filter(|(p, _)| *p == part)
+                .map(|(_, n)| n.clone())
+                .collect();
+            let c = self.viewport.camera;
+            let kept = serde_json::json!({
+                "hidden": hidden,
+                "camera": {
+                    "target": c.target.to_array(),
+                    "rotation": c.rotation.to_array(),
+                    "distance": c.distance,
+                    "fov_y": c.fov_y,
+                    "orthographic": c.orthographic,
+                },
+            })
+            .to_string();
+            self.change(None, |ws| {
+                let p = ws.part_mut(&part)?;
+                let n = (1..)
+                    .find(|n| !p.properties.contains_key(&format!("{VIEW_PREFIX}View {n}")))
+                    .unwrap_or(1);
+                p.properties.insert(format!("{VIEW_PREFIX}View {n}"), kept);
+                Ok(())
+            })?;
+            true
+        };
+        Ok(rebuild)
+    }
+
+    /// Looks as the camera view `name` does. Whether the model is to be built again.
+    pub(super) fn on_apply_view(&mut self, name: String) -> anyhow::Result<bool> {
+        let rebuild = {
+            let part = self.focused_part().context("no active part")?;
+            let text = self
+                .workspace
+                .part(&part)?
+                .properties
+                .get(&format!("{VIEW_PREFIX}{name}"))
+                .cloned()
+                .context("no such view")?;
+            let kept: serde_json::Value = serde_json::from_str(&text)?;
+            self.user_hidden.retain(|(p, _)| *p != part);
+            for name in kept["hidden"].as_array().into_iter().flatten() {
+                if let Some(name) = name.as_str() {
+                    self.user_hidden.insert((part.clone(), name.to_owned()));
+                }
+            }
+            let c = &kept["camera"];
+            let floats = |v: &serde_json::Value| -> Vec<f32> {
+                v.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_f64().map(|x| x as f32))
+                    .collect()
+            };
+            let (t, r) = (floats(&c["target"]), floats(&c["rotation"]));
+            if let ([x, y, z], [a, b, cc, d]) = (&t[..], &r[..]) {
+                let camera = &mut self.viewport.camera;
+                camera.target = glam::Vec3::new(*x, *y, *z);
+                camera.rotation = glam::Quat::from_xyzw(*a, *b, *cc, *d).normalize();
+                if let Some(distance) = c["distance"].as_f64() {
+                    camera.distance = distance as f32;
+                }
+                if let Some(fov) = c["fov_y"].as_f64() {
+                    camera.fov_y = fov as f32;
+                }
+                camera.orthographic = c["orthographic"].as_bool().unwrap_or(camera.orthographic);
+            }
+            true
+        };
+        Ok(rebuild)
+    }
 }

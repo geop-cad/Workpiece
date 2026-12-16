@@ -8,9 +8,12 @@
 
 pub mod camera;
 pub mod display;
+mod files;
 pub mod focus;
 mod history;
+mod notes;
 mod session;
+mod steps;
 pub mod viewport;
 mod views;
 
@@ -446,53 +449,7 @@ impl Model {
                 }
                 return Ok(());
             }
-            Message::Open(path) => {
-                self.workspace.part(&path)?;
-                // A part not open yet gets a tab of its own, beside the
-                // one worked on; one open already is turned to.
-                let mut tabs = std::mem::take(&mut self.tabs);
-                if !tabs.contains(&path) {
-                    let beside = (self.active_part.as_ref())
-                        .and_then(|active| tabs.iter().position(|t| t == active))
-                        .map_or(tabs.len(), |at| at + 1);
-                    tabs.insert(beside, path.clone());
-                }
-                *self = Self {
-                    workspace: std::mem::take(&mut self.workspace),
-                    active_part: Some(path),
-                    tabs,
-                    history: std::mem::take(&mut self.history),
-                    user_hidden: std::mem::take(&mut self.user_hidden),
-                    user_shown: std::mem::take(&mut self.user_shown),
-                    saved: std::mem::take(&mut self.saved),
-                    preview_disabled: self.preview_disabled,
-                    settings: self.settings.clone(),
-                    tab: self.tab,
-                    // (What builds the parts, and where, stays: a part
-                    // opened later builds beside the interface as the
-                    // first did.)
-                    engine: self.engine.clone(),
-                    // (And what was drawn of every part: going back to an
-                    // assembly after a part of it was opened draws it from
-                    // there, not anew.)
-                    scenes: self.scenes.clone(),
-                    background: self.background,
-                    datum_size: self.datum_size,
-                    viewport: Viewport {
-                        camera: self.viewport.camera,
-                        size: self.viewport.size,
-                        ..Viewport::default()
-                    },
-                    ..Self::default()
-                };
-                // A part read from its file is one opened recently.
-                if let Some(path) = self.active_part.clone()
-                    && self.saved.contains_key(&path)
-                {
-                    self.settings.remember(&path);
-                }
-                true
-            }
+            Message::Open(path) => self.on_open(path)?,
             Message::Load { parts, open } => {
                 for (path, part) in parts {
                     if !self.workspace.parts.contains_key(&path) {
@@ -528,90 +485,14 @@ impl Model {
                 })?;
                 true
             }
-            Message::Close => {
-                // (What is not saved of them is gone: the host asks
-                // first.)
-                for path in self.closing() {
-                    self.workspace.parts.remove(&path);
-                    self.saved.remove(&path);
-                }
-                let Some(closed) = self.active_part.take() else {
-                    return Ok(());
-                };
-                // Its tab goes, and those of the parts that went with it.
-                let at = self.tabs.iter().position(|t| *t == closed);
-                let parts = &self.workspace.parts;
-                self.tabs.retain(|t| *t != closed && parts.contains_key(t));
-                self.history = History::default();
-                self.finish_edit();
-                self.focus.clear();
-                self.scrub = None;
-                self.selection.clear();
-                // The tab that took its place is worked on next, or the
-                // one before it if it was the last.
-                let next = at.map_or(0, |at| at.min(self.tabs.len().saturating_sub(1)));
-                if let Some(next) = self.tabs.get(next).cloned() {
-                    return self.update(Message::Open(next));
-                }
-                true
-            }
+            Message::Close => self.on_close()?,
             Message::Saved(path) => {
                 let part = self.workspace.part(&path)?.clone();
                 self.settings.remember(&path);
                 self.saved.insert(path, part);
                 false
             }
-            Message::SaveAs(path) => {
-                let old = self.active_part.clone().context("no active part")?;
-                anyhow::ensure!(
-                    path == old || !self.workspace.parts.contains_key(&path),
-                    "{path:?} is open already"
-                );
-                // What it places that has no file yet goes along: beside
-                // the part where it is now, as it was beside it before.
-                let mut moves = Vec::new();
-                for placed in self.needed(&old) {
-                    if placed == old || self.saved.contains_key(&placed) {
-                        continue;
-                    }
-                    let named = workpiece_part::file_set::relative_to(&old, &placed);
-                    let to = workpiece_part::file_set::beside(&path, &named);
-                    anyhow::ensure!(
-                        to == placed || !self.workspace.parts.contains_key(&to),
-                        "{placed} has no file yet and would go along to {to}, \
-                         but there is a part {to:?} already"
-                    );
-                    moves.push((placed, to));
-                }
-                for (from, to) in &moves {
-                    if from == to {
-                        continue;
-                    }
-                    if let Some(part) = self.workspace.parts.remove(from) {
-                        self.workspace.parts.insert(to.clone(), part);
-                    }
-                    for part in self.workspace.parts.values_mut() {
-                        *part = std::mem::take(part).placing_moved(from, to);
-                    }
-                    self.rename_tab(from, to);
-                }
-                let part = self.workspace.part(&old)?.clone();
-                let placed = self
-                    .workspace
-                    .parts
-                    .values()
-                    .any(|p| p.placed_parts().contains(&old));
-                if !placed {
-                    self.workspace.parts.remove(&old);
-                }
-                self.workspace.parts.insert(path.clone(), part);
-                // (Its tab is the new file's now; the old file, if a part
-                // still places it, has none until it is opened again.)
-                self.rename_tab(&old, &path);
-                self.active_part = Some(path);
-                self.history = History::default();
-                true
-            }
+            Message::SaveAs(path) => self.on_save_as(path)?,
             Message::SetVisible { name, visible } => {
                 let part = self.focused_part().context("no active part")?;
                 let key = (part, name);
@@ -624,97 +505,7 @@ impl Model {
                 }
                 true
             }
-            Message::MoveNote { name, at, settled } => {
-                let part = self.focused_part().context("no active part")?;
-                // (Kept where it is in the part itself, wherever the
-                // part is placed.)
-                let back = self.viewport.shown.pose.inverse();
-                let at = back.transform_point(workpiece_core::math::Point3::from_array(at));
-                let key = (part.clone(), format!("note {name}"));
-                // A sketch's dimension stands where its sketch says: its
-                // text is moved there, in the sketch's plane.
-                let of = self
-                    .viewport
-                    .shown
-                    .world
-                    .annotations
-                    .get(&name)
-                    .and_then(|note| note.sketch.clone());
-                if let Some(of) = of {
-                    // (Where the line of sight through where it is
-                    // dropped meets the sketch's plane.)
-                    let camera = &self.viewport.camera;
-                    let seen = self.viewport.shown.pose.transform_point(at);
-                    let sight = if camera.orthographic {
-                        camera.back().as_dvec3()
-                    } else {
-                        seen - camera.eye().as_dvec3()
-                    };
-                    let sight = back.transform_vector(sight);
-                    let normal = of.x.cross(of.y);
-                    let across = sight.dot(normal);
-                    let at = if across.abs() > 1e-9 * sight.length() {
-                        at - sight * ((at - of.origin).dot(normal) / across)
-                    } else {
-                        at
-                    };
-                    // While it is dragged it is only shown there: the
-                    // sketch, and every step after it, is built again
-                    // once, when it is dropped.
-                    self.held_note = Some(HeldNote {
-                        name,
-                        at,
-                        dropped: settled,
-                    });
-                    if !settled {
-                        return Ok(());
-                    }
-                    let label = workpiece_core::math::Point2::new(
-                        (at - of.origin).dot(of.x),
-                        (at - of.origin).dot(of.y),
-                    );
-                    self.change(Some(key), |ws| {
-                        let sketch = ws
-                            .part_mut(&part)?
-                            .operation_mut(&of.id)
-                            .and_then(|op| op.downcast_mut::<workpiece_ops_sketch::Sketch>())
-                            .with_context(|| format!("there is no sketch {:?}", of.id))?;
-                        let dimension = sketch
-                            .args
-                            .constraints
-                            .get_mut(&of.constraint)
-                            .and_then(|c| c.dimension.as_mut())
-                            .context("the sketch has no such dimension")?;
-                        dimension.label = label;
-                        Ok(())
-                    })?;
-                    // (The sketch is built again, its dimension there;
-                    // till that shows, it is shown where it was dropped.)
-                    true
-                } else {
-                    // (Kept as far from what it is about as it is put.)
-                    let from = self
-                        .viewport
-                        .shown
-                        .world
-                        .annotations
-                        .get(&name)
-                        .map_or(workpiece_core::math::Point3::ZERO, |note| note.origin());
-                    // (Moved step by step while it is dragged: one change.)
-                    let was = std::mem::replace(&mut self.continuing, true);
-                    let moved = self.change(Some(key), |ws| {
-                        let places = &mut ws.part_mut(&part)?.note_places;
-                        places.insert(name, (at - from).to_array());
-                        Ok(())
-                    });
-                    self.continuing = was;
-                    moved?;
-                    if settled {
-                        self.history.seal();
-                    }
-                    false
-                }
-            }
+            Message::MoveNote { name, at, settled } => self.on_move_note(name, at, settled)?,
             Message::SetPartMaterial(material) => {
                 let part = self.focused_part().context("no active part")?;
                 self.change(None, |ws| {
@@ -857,76 +648,8 @@ impl Model {
                 self.context_menu = None;
                 true
             }
-            Message::SaveView => {
-                let part = self.focused_part().context("no active part")?;
-                let hidden: Vec<String> = self
-                    .user_hidden
-                    .iter()
-                    .filter(|(p, _)| *p == part)
-                    .map(|(_, n)| n.clone())
-                    .collect();
-                let c = self.viewport.camera;
-                let kept = serde_json::json!({
-                    "hidden": hidden,
-                    "camera": {
-                        "target": c.target.to_array(),
-                        "rotation": c.rotation.to_array(),
-                        "distance": c.distance,
-                        "fov_y": c.fov_y,
-                        "orthographic": c.orthographic,
-                    },
-                })
-                .to_string();
-                self.change(None, |ws| {
-                    let p = ws.part_mut(&part)?;
-                    let n = (1..)
-                        .find(|n| !p.properties.contains_key(&format!("{VIEW_PREFIX}View {n}")))
-                        .unwrap_or(1);
-                    p.properties.insert(format!("{VIEW_PREFIX}View {n}"), kept);
-                    Ok(())
-                })?;
-                true
-            }
-            Message::ApplyView(name) => {
-                let part = self.focused_part().context("no active part")?;
-                let text = self
-                    .workspace
-                    .part(&part)?
-                    .properties
-                    .get(&format!("{VIEW_PREFIX}{name}"))
-                    .cloned()
-                    .context("no such view")?;
-                let kept: serde_json::Value = serde_json::from_str(&text)?;
-                self.user_hidden.retain(|(p, _)| *p != part);
-                for name in kept["hidden"].as_array().into_iter().flatten() {
-                    if let Some(name) = name.as_str() {
-                        self.user_hidden.insert((part.clone(), name.to_owned()));
-                    }
-                }
-                let c = &kept["camera"];
-                let floats = |v: &serde_json::Value| -> Vec<f32> {
-                    v.as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|x| x.as_f64().map(|x| x as f32))
-                        .collect()
-                };
-                let (t, r) = (floats(&c["target"]), floats(&c["rotation"]));
-                if let ([x, y, z], [a, b, cc, d]) = (&t[..], &r[..]) {
-                    let camera = &mut self.viewport.camera;
-                    camera.target = glam::Vec3::new(*x, *y, *z);
-                    camera.rotation = glam::Quat::from_xyzw(*a, *b, *cc, *d).normalize();
-                    if let Some(distance) = c["distance"].as_f64() {
-                        camera.distance = distance as f32;
-                    }
-                    if let Some(fov) = c["fov_y"].as_f64() {
-                        camera.fov_y = fov as f32;
-                    }
-                    camera.orthographic =
-                        c["orthographic"].as_bool().unwrap_or(camera.orthographic);
-                }
-                true
-            }
+            Message::SaveView => self.on_save_view()?,
+            Message::ApplyView(name) => self.on_apply_view(name)?,
             Message::ForgetView(name) => {
                 let part = self.focused_part().context("no active part")?;
                 self.change(None, |ws| {
@@ -941,107 +664,11 @@ impl Model {
                 self.viewport.size = size;
                 false
             }
-            Message::AddOperation { part, op } => {
-                let depth = self.history.depth();
-                let id = op.id().to_owned();
-                // With the focused part scrubbed back, the step goes in at
-                // the scrubber (and the scrubber after it); else at the end.
-                let focused = self.focused_part().as_deref() == Some(&part);
-                let steps = self.workspace.part(&part)?.program.len();
-                let at = self.scrub.filter(|&s| focused && s < steps);
-                self.change(None, |ws| {
-                    let program = &mut ws.part_mut(&part)?.program;
-                    anyhow::ensure!(
-                        program.iter().all(|o| o.id() != op.id()),
-                        "operation {:?} exists",
-                        op.id()
-                    );
-                    program.insert(at.unwrap_or(program.len()), op);
-                    Ok(())
-                })?;
-                if focused {
-                    self.scrub = at.map(|k| k + 1);
-                    let path = self.focus.iter().cloned().chain([id.clone()]).collect();
-                    self.edit = Some(EditSession::added(path, depth));
-                    // The selection went into the step.
-                    self.selection.clear();
-                    self.pick_next();
-                    self.take_last_sketch(&part, &id)?;
-                }
-                true
-            }
-            Message::ReplaceOperation { part, op } => {
-                self.touched();
-                let key = (part.clone(), op.id().to_owned());
-                // The reference fields of the dialog before the change.
-                let before = (self.editing().last() == Some(&key.1))
-                    .then(|| self.session())
-                    .flatten()
-                    .map(|s| edit::reference_fields(&s.visualization.dialog));
-                self.change(Some(key), |ws| {
-                    let slot = ws
-                        .part_mut(&part)?
-                        .operation_mut(op.id())
-                        .with_context(|| format!("no operation {:?}", op.id()))?;
-                    *slot = op;
-                    Ok(())
-                })?;
-                // A mode chosen that brings up a new picker: picking goes
-                // to it at once, so the next click in the view fills it.
-                if let Some(before) = before
-                    && let Some(session) = self.session()
-                {
-                    let after = edit::reference_fields(&session.visualization.dialog);
-                    if let Some(field) = edit::brought_reference(&before, &after) {
-                        self.set_picking(Some(field));
-                        self.viewport.candidates.clear();
-                    }
-                }
-                // Without the preview, the shown world does not change.
-                !self.preview_disabled || self.editing().is_empty()
-            }
+            Message::AddOperation { part, op } => self.on_add_operation(part, op)?,
+            Message::ReplaceOperation { part, op } => self.on_replace_operation(part, op)?,
             // (Without a path it is the host's: it asks for one.)
             Message::NewPartHere(None) => false,
-            Message::NewPartHere(Some(path)) => {
-                let within = self.focused_part().context("no part to add it to")?;
-                anyhow::ensure!(
-                    !self.workspace.parts.contains_key(&path),
-                    "there is a part {path:?} already"
-                );
-                self.finish_edit();
-                let name = std::path::Path::new(&path)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .filter(|s| !s.is_empty() && !s.contains('/'))
-                    .unwrap_or_else(|| "part".to_owned());
-                let mut id = name.clone();
-                self.change(None, |ws| {
-                    ws.parts.insert(path.clone(), Part::default());
-                    let part = ws.part_mut(&within)?;
-                    if part.operation(&id).is_some() {
-                        id = part.fresh_id(&name);
-                    }
-                    part.program.push(
-                        workpiece_ops_instances::AddPart {
-                            id: id.clone(),
-                            args: workpiece_ops_instances::AddPartArgs {
-                                part: path.clone(),
-                                variant: None,
-                                hold: Default::default(),
-                                bodies: Vec::new(),
-                            },
-                        }
-                        .into(),
-                    );
-                    Ok(())
-                })?;
-                // On to the new part, where it is in the assembly.
-                let mut focus = self.focus.clone();
-                focus.push(id);
-                self.set_focus(focus);
-                self.tab = crate::message::Tab::Modeling;
-                true
-            }
+            Message::NewPartHere(Some(path)) => self.on_new_part_here(path)?,
             Message::Keep { part, id, kept } => {
                 self.touched();
                 let key = (part.clone(), format!("{id}/kept"));
@@ -1066,41 +693,7 @@ impl Model {
                 self.selection.clear();
                 true
             }
-            Message::RenameOperation { path, name } => {
-                let (part, id) = self.step_at(&path)?;
-                let name = name.trim().to_owned();
-                self.finish_edit();
-                self.change(None, |ws| ws.part_mut(&part)?.rename_operation(&id, &name))?;
-                // Whatever went by the old name goes by the new one.
-                let renamed = |p: &mut Vec<String>| {
-                    if p.starts_with(&path) {
-                        p[path.len() - 1].clone_from(&name);
-                    }
-                };
-                renamed(&mut self.focus);
-                self.step.iter_mut().for_each(renamed);
-                self.expanded = std::mem::take(&mut self.expanded)
-                    .into_iter()
-                    .map(|mut p| {
-                        renamed(&mut p);
-                        p
-                    })
-                    .collect();
-                for names in [&mut self.user_hidden, &mut self.user_shown] {
-                    *names = std::mem::take(names)
-                        .into_iter()
-                        .map(|(p, n)| {
-                            let mut source = workpiece_core::Source::Datum(n);
-                            if p == part {
-                                source.rename(&id, &name);
-                            }
-                            (p, source.name().to_owned())
-                        })
-                        .collect();
-                }
-                self.selection.clear();
-                true
-            }
+            Message::RenameOperation { path, name } => self.on_rename_operation(path, name)?,
             Message::SetTab(tab) => {
                 self.tab = tab;
                 false
@@ -1206,78 +799,14 @@ impl Model {
                 self.continuing = was;
                 return done;
             }
-            Message::Edit(path) => {
-                let (id, focus) = path.split_last().context("no step to edit")?;
-                let active = self.active_part.as_deref().context("no active part")?;
-                let part = locate(&self.workspace, active, focus)?.part;
-                self.workspace
-                    .part(&part)?
-                    .operation(id)
-                    .with_context(|| format!("no step {id:?} in part {part:?}"))?;
-                self.finish_edit();
-                // Within the part in focus, the scrubber stays where it
-                // is: where it shows again when the edit is done.
-                let scrub = (self.focus == focus).then_some(self.scrub).flatten();
-                // (Picked from the list of the kinds shown alone, in a
-                // part further down: back to this focus afterwards.)
-                if !self.step_filter.is_empty() && self.focus != focus && self.edit_from.is_none() {
-                    self.edit_from = Some(self.focus.clone());
-                }
-                self.set_focus(focus.to_vec());
-                self.scrub = scrub;
-                self.edit = Some(EditSession::of(path, self.history.depth()));
-                self.pick_next();
-                true
-            }
+            Message::Edit(path) => self.on_edit(path)?,
             Message::FinishEdit => {
                 // The sketch drawn for a step: on with that step, which
                 // now only goes with the sketch if it is cancelled.
                 self.end_edit(true);
                 true
             }
-            Message::CancelEdit => {
-                // Where the step that goes was: the scrubber after it
-                // comes back by one.
-                let added_at = self
-                    .editing()
-                    .last()
-                    .filter(|_| self.edit.as_ref().is_some_and(EditSession::is_added))
-                    .zip(self.focused_part())
-                    .and_then(|(id, part)| {
-                        let program = &self.workspace.part(&part).ok()?.program;
-                        program.iter().position(|op| op.id() == id)
-                    });
-                if let (Some(at), Some(s)) = (added_at, self.scrub)
-                    && at < s
-                {
-                    self.scrub = Some(s - 1);
-                }
-                let session = self.edit.clone();
-                let keeps = session.as_ref().is_some_and(|e| e.keeps && e.is_added());
-                match (keeps, self.editing().split_last()) {
-                    // What was made for the step on the way stays: only
-                    // the step goes.
-                    (true, Some((id, _))) => {
-                        let (id, part) = (id.clone(), self.focused_part());
-                        if let Some(part) = part {
-                            self.change(None, |ws| {
-                                ws.part_mut(&part)?.program.retain(|op| op.id() != id);
-                                Ok(())
-                            })?;
-                        }
-                    }
-                    _ => {
-                        if let Some(session) = &session {
-                            self.history
-                                .undo_to(session.checkpoint, &mut self.workspace);
-                        }
-                    }
-                }
-                // No sketch after all: back to the step that asked for
-                // one, as it was.
-                self.end_edit(false);
-                true
-            }
+            Message::CancelEdit => self.on_cancel_edit()?,
             Message::Toggle(path) => {
                 if !self.expanded.remove(&path) {
                     self.expanded.insert(path);
@@ -1294,36 +823,7 @@ impl Model {
                 self.viewport.candidates.clear();
                 false
             }
-            Message::PickNamed(source) => {
-                let picking = self.picking().cloned().zip(self.session());
-                let Some((field, session)) = picking else {
-                    // (No field asks: its step is selected, as before.)
-                    let name = match &source {
-                        Source::Topology(name) | Source::Profile(name) | Source::Datum(name) => {
-                            name.clone()
-                        }
-                        _ => return Ok(()),
-                    };
-                    return self.update(Message::SelectStep(Some(vec![name])));
-                };
-                let before = &self.viewport.shown.before;
-                let takes = match edit::widget_at(&session.visualization.dialog, &field) {
-                    Some(Widget::ReferenceInput(input)) => input.accepts(before, &source),
-                    Some(Widget::ReferenceList(list)) => list.accepts(before, &source),
-                    _ => false,
-                };
-                if !takes {
-                    self.notice = Some("The field that is picking takes no such thing.".to_owned());
-                    return Ok(());
-                }
-                self.viewport.candidates = vec![Candidate::Reference {
-                    instance: Vec::new(),
-                    source,
-                }];
-                self.viewport.candidate = 0;
-                self.confirm(false)?;
-                false
-            }
+            Message::PickNamed(source) => self.on_pick_named(source)?,
             Message::Focus(path) => {
                 let active = self.active_part.as_deref().context("no active part")?;
                 locate(&self.workspace, active, &path)?;
