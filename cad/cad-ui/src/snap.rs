@@ -237,26 +237,19 @@ fn circle_of(polyline: &[Point3]) -> Option<(Point3, Point3, f64)> {
 /// faces, the points and curves of its sketches, the origins of its
 /// datums. Made once for a world as it was built and kept.
 pub fn scene(world: &World, visibility: &Visibility) -> Rc<SnapTargets> {
-    type Kept = Option<((u64, Vec<String>), Rc<SnapTargets>)>;
+    type Kept = workpiece_core::Memo<(u64, Vec<String>), Rc<SnapTargets>>;
     thread_local! {
-        static KEPT: std::cell::RefCell<Kept> = const { std::cell::RefCell::new(None) };
+        static KEPT: Kept = const { workpiece_core::Memo::new(4) };
+    }
+    let targets = || Rc::new(targets_of(world, visibility));
+    if world.stamp == 0 {
+        return targets();
     }
     let key = (
         world.stamp,
         visibility.bodies.iter().cloned().collect::<Vec<_>>(),
     );
-    if world.stamp != 0
-        && let Some(found) = KEPT.with_borrow(|k| {
-            k.as_ref()
-                .filter(|(at, _)| *at == key)
-                .map(|(_, t)| t.clone())
-        })
-    {
-        return found;
-    }
-    let made = Rc::new(targets_of(world, visibility));
-    KEPT.set(Some((key, made.clone())));
-    made
+    KEPT.with(|kept| kept.get_or(key, targets))
 }
 
 fn targets_of(world: &World, visibility: &Visibility) -> SnapTargets {

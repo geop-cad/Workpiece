@@ -7,7 +7,6 @@
 //! one of its own (its ends are as far from its center), and every
 //! rotation axis one (its direction is one long).
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use workpiece_solver::{Pull, Scalar, System};
@@ -769,8 +768,8 @@ impl Overdefined {
 }
 
 thread_local! {
-    /// The last sketch diagnosed: views ask every frame.
-    static LAST: RefCell<Option<(SketchArgs, Diagnosis)>> = const { RefCell::new(None) };
+    /// The sketches diagnosed last: views ask every frame.
+    static LAST: workpiece_core::Memo<SketchArgs, Diagnosis> = const { workpiece_core::Memo::new(4) };
 }
 
 impl SketchArgs {
@@ -983,11 +982,7 @@ impl SketchArgs {
 
     /// What can still move, and which constraints are too many.
     pub fn diagnose(&self) -> Diagnosis {
-        if let Some(hit) = LAST.with_borrow(|last| {
-            last.as_ref()
-                .filter(|(args, _)| args == self)
-                .map(|(_, d)| d.clone())
-        }) {
+        if let Some(hit) = LAST.with(|last| last.get(self)) {
             return hit;
         }
         let tolerance = self.solve_tolerance() * 1e3;
@@ -1048,7 +1043,7 @@ impl SketchArgs {
         if !diagnosis.solved && diagnosis.conflicting.is_empty() {
             diagnosis.conflicting = broken;
         }
-        LAST.with_borrow_mut(|last| *last = Some((self.clone(), diagnosis.clone())));
+        LAST.with(|last| last.put(self.clone(), diagnosis.clone()));
         diagnosis
     }
 }

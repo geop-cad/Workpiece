@@ -696,32 +696,27 @@ pub(crate) fn used(args: &SketchArgs, id: Id) -> bool {
     })
 }
 
-/// What `sections` found for the world with this stamp and this plane:
-/// the plane's cut is worked out once, not for every build of the sketch.
-type Cut = (u64, [u64; 6], std::sync::Arc<Vec<Found>>);
-static CUT: std::sync::Mutex<Option<Cut>> = std::sync::Mutex::new(None);
+/// What `sections` found for the worlds with these stamps and these
+/// planes: a plane's cut is worked out once, not for every build of the
+/// sketch (nor again for each of a few sketches edited in turn).
+type Cut = std::sync::Arc<Vec<Found>>;
+static CUT: workpiece_core::Memo<(u64, [u64; 6]), Cut> = workpiece_core::Memo::new(8);
 
-fn cut_by(world: &World, plane: &DatumPlane) -> std::sync::Arc<Vec<Found>> {
+fn cut_by(world: &World, plane: &DatumPlane) -> Cut {
     let (o, n) = (plane.origin(), plane.normal());
     let key = [o.x, o.y, o.z, n.x, n.y, n.z].map(f64::to_bits);
-    if world.stamp != 0
-        && let Ok(guard) = CUT.lock()
-        && let Some((stamp, at, found)) = guard.as_ref()
-        && *stamp == world.stamp
-        && *at == key
-    {
-        return found.clone();
+    let cut = || {
+        let mut cut = sections(world, plane);
+        let through = pierced(world, plane, &cut);
+        cut.extend(through);
+        std::sync::Arc::new(cut)
+    };
+    // (A world that was not built by the engine has no stamp to know
+    // it by.)
+    if world.stamp == 0 {
+        return cut();
     }
-    let mut cut = sections(world, plane);
-    let through = pierced(world, plane, &cut);
-    cut.extend(through);
-    let found = std::sync::Arc::new(cut);
-    if world.stamp != 0
-        && let Ok(mut guard) = CUT.lock()
-    {
-        *guard = Some((world.stamp, key, found.clone()));
-    }
-    found
+    CUT.get_or((world.stamp, key), cut)
 }
 
 /// Whether entity `id` of the sketch is exactly where `found` is.

@@ -435,18 +435,16 @@ fn shown_from(
 /// shows most (the share of it in front, then how much of it), the
 /// instructions' own camera where that shows nearly as much.
 fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key: &str) -> Side {
-    use std::sync::{Mutex, OnceLock};
-    type Kept = std::collections::HashMap<(u64, String, Side), Side>;
-    static KEPT: OnceLock<Mutex<Kept>> = OnceLock::new();
+    // (As many as the steps of a few machines' instructions.)
+    static KEPT: workpiece_core::Memo<(u64, String, Side), Side> = workpiece_core::Memo::new(256);
     if new.is_empty() {
         return preferred;
     }
-    let memo = KEPT.get_or_init(Default::default);
     let name = (world.stamp, key.to_owned(), preferred);
     if world.stamp != 0
-        && let Some(side) = memo.lock().unwrap_or_else(|e| e.into_inner()).get(&name)
+        && let Some(side) = KEPT.get(&name)
     {
-        return *side;
+        return side;
     }
     let mut shape = crate::quick::Shape::default();
     crate::quick::shape(world, workpiece_core::Pose::IDENTITY, &mut shape);
@@ -489,9 +487,7 @@ fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key
     let top = scored.iter().find(|s| s.0 == best).map_or(0.0, |s| s.1.0);
     let side = if own >= 0.9 * top { preferred } else { best };
     if world.stamp != 0 {
-        memo.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(name, side);
+        KEPT.put(name, side);
     }
     side
 }

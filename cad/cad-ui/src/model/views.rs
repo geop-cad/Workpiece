@@ -111,24 +111,12 @@ fn weighed(
     weigh: impl FnOnce() -> (f64, usize),
 ) -> (f64, usize) {
     use std::hash::{Hash, Hasher};
-    /// The world's stamp, what it was weighed by, and what it weighs.
-    type Weighed = (u64, u64, (f64, usize));
-    static KEPT: std::sync::Mutex<Option<Weighed>> = std::sync::Mutex::new(None);
+    /// By the world's stamp and what it was weighed by: what it weighs.
+    static KEPT: workpiece_core::Memo<(u64, u64), (f64, usize)> = workpiece_core::Memo::new(8);
     if stamp == 0 {
         return weigh();
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     format!("{unit:?}{densities:?}").hash(&mut hasher);
-    let by = hasher.finish();
-    let mut kept = KEPT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match *kept {
-        Some((s, b, found)) if s == stamp && b == by => found,
-        _ => {
-            let found = weigh();
-            *kept = Some((stamp, by, found));
-            found
-        }
-    }
+    KEPT.get_or((stamp, hasher.finish()), weigh)
 }

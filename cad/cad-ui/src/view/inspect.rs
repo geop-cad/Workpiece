@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex};
 use workpiece_core::math::angle_between;
 
 use workpiece_boolean::{face_area, measure, read, read_sheet};
-use workpiece_core::Source;
 use workpiece_core::math::Point3;
 use workpiece_core::world::World;
 use workpiece_core::world::topo::{BodyId, BodyKind, EdgeId, EntityId, FaceId, Topo, VertexId};
+use workpiece_core::{Memo, Source};
 use workpiece_rasterize::tessellate;
 
 use crate::picking::Candidate;
@@ -526,16 +526,15 @@ pub fn measuring() -> bool {
 
 /// [`of_assembly`], worked out here and now.
 pub fn of_assembly_now(world: &Arc<World>) -> Vec<Reading> {
-    type Kept = Option<(Arc<World>, Vec<Reading>)>;
-    static KEPT: Mutex<Kept> = Mutex::new(None);
+    // (By the world itself, which is held with what it measures: no
+    // other is where it is while that is kept.)
+    static KEPT: Memo<usize, (Arc<World>, Vec<Reading>)> = Memo::new(4);
     if world.instances.is_empty() {
         return Vec::new();
     }
-    if let Ok(kept) = KEPT.lock()
-        && let Some((of, readings)) = &*kept
-        && Arc::ptr_eq(of, world)
-    {
-        return readings.clone();
+    let which = Arc::as_ptr(world) as usize;
+    if let Some((_, readings)) = KEPT.get(&which) {
+        return readings;
     }
     let mut solids = Vec::new();
     placed_solids(world, workpiece_core::Pose::IDENTITY, None, &mut solids);
@@ -605,9 +604,7 @@ pub fn of_assembly_now(world: &Arc<World>) -> Vec<Reading> {
     for ((a, b), shared) in clashes {
         made.push(reading(&format!("{a} in {b}"), number(shared)));
     }
-    if let Ok(mut kept) = KEPT.lock() {
-        *kept = Some((world.clone(), made.clone()));
-    }
+    KEPT.put(which, (world.clone(), made.clone()));
     made
 }
 
@@ -615,18 +612,19 @@ pub fn of_assembly_now(world: &Arc<World>) -> Vec<Reading> {
 /// part's parameter of that name: mass for each unit of volume), a
 /// body's mass too.
 pub fn readings(world: &Arc<World>, selection: &[Candidate], density: Option<f64>) -> Vec<Reading> {
-    type Kept = Option<(Arc<World>, Vec<Candidate>, Option<u64>, Vec<Reading>)>;
-    static KEPT: Mutex<Kept> = Mutex::new(None);
+    // (By the world itself, held with what is measured in it.)
+    type Asked = (usize, Vec<Candidate>, Option<u64>);
+    static KEPT: Memo<Asked, (Arc<World>, Vec<Reading>)> = Memo::new(4);
     if selection.is_empty() {
         return Vec::new();
     }
-    if let Ok(kept) = KEPT.lock()
-        && let Some((of, picked, dense, readings)) = &*kept
-        && Arc::ptr_eq(of, world)
-        && picked == selection
-        && *dense == density.map(f64::to_bits)
-    {
-        return readings.clone();
+    let asked = (
+        Arc::as_ptr(world) as usize,
+        selection.to_vec(),
+        density.map(f64::to_bits),
+    );
+    if let Some((_, readings)) = KEPT.get(&asked) {
+        return readings;
     }
     let topo = &world.topo;
     // What is selected: of the part itself, or of a part placed in it
@@ -696,14 +694,7 @@ pub fn readings(world: &Arc<World>, selection: &[Candidate], density: Option<f64
             .collect()
         }
     };
-    if let Ok(mut kept) = KEPT.lock() {
-        *kept = Some((
-            world.clone(),
-            selection.to_vec(),
-            density.map(f64::to_bits),
-            made.clone(),
-        ));
-    }
+    KEPT.put(asked, (world.clone(), made.clone()));
     made
 }
 

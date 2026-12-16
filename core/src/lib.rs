@@ -25,6 +25,7 @@ pub mod hotkey;
 pub mod kept;
 pub mod math;
 pub mod measure;
+pub mod memo;
 pub mod operation;
 pub mod pose;
 pub mod ray;
@@ -40,6 +41,7 @@ pub use cancel::{Activity, Cancel, Cancelled, Stopped};
 pub use hotkey::{Hotkey, Key};
 pub use math::Axis;
 pub use measure::{Measure, Parameters};
+pub use memo::Memo;
 pub use operation::{
     Edit, EditContext, EditVisualization, Kept, NoParts, Operation, Parts, Placement,
 };
