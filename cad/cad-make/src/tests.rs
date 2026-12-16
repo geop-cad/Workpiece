@@ -1,5 +1,7 @@
 //! The command line's own tests.
 use super::*;
+use crate::recipe::plane;
+use workpiece_core::Reference;
 
 #[test]
 fn a_step_with_an_argument_its_kind_lacks_is_refused() {

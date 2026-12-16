@@ -261,7 +261,7 @@ pub fn of_sheet(
     sheet: &Sheet,
     laid: &Laid,
     world: &World,
-    names: &BTreeMap<String, crate::Named>,
+    names: &BTreeMap<String, crate::recipe::Named>,
     sketches: &BTreeMap<String, workpiece_ops_sketch::Sketch>,
     steps: &BTreeMap<String, Value>,
     part_names: &BTreeMap<String, String>,
