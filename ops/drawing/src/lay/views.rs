@@ -5,7 +5,9 @@ use std::sync::Arc;
 use workpiece_core::math::{angle_to, from_angle};
 
 use crate::Sheet;
-use crate::sheet::{Beside, HalfSide, Projection, SheetView, Style, TangentEdges, ViewKind};
+use crate::sheet::{
+    Beside, Drafting, HalfSide, Projection, SheetView, Style, TangentEdges, ViewKind,
+};
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::{Cutting, World};
 
@@ -49,14 +51,18 @@ pub struct Seen {
     pub hi: Point2,
 }
 
-/// Of each view (by its name), the traces of datums it could draw.
-type Traces = std::collections::BTreeMap<String, Vec<(Point2, Point2, super::Pen)>>;
+/// The traces of datums a view could draw, on the sheet.
+type Traces = Vec<(Point2, Point2, super::Pen)>;
 
-thread_local! {
-    /// Of the sheet being laid out, the traces of datums each view (by
-    /// its name) could draw, on the sheet: what a dimension's extension
-    /// line may start on (see `lines::traces`).
-    pub(crate) static TRACES: std::cell::RefCell<Traces> = Default::default();
+/// Finds, for each of `frames`, the traces of datums it could draw (see
+/// [`Placed::traces`]): before what is said of the model is drawn in
+/// them.
+pub(crate) fn trace_all(frames: &[Placed<'_>], world: &World, drafting: &Drafting) {
+    for placed in frames {
+        placed
+            .traces
+            .get_or_init(|| super::lines::traces(world, placed, drafting));
+    }
 }
 
 /// A view where it stands: what it sees, how it looks at the model,
@@ -84,9 +90,19 @@ pub(crate) struct Placed<'a> {
     /// Of a half section, what the view sees of the model uncut: what
     /// its other half shows.
     pub(crate) outside: Option<Arc<Seen>>,
+    /// The traces of datums it could draw, on the sheet: what a
+    /// dimension's extension line may start on (see `lines::traces`).
+    /// Found once the view stands ([`trace_all`]).
+    pub(crate) traces: std::sync::OnceLock<Traces>,
 }
 
 impl Placed<'_> {
+    /// The traces of datums it could draw, if they were looked for
+    /// ([`trace_all`]).
+    pub(crate) fn traces(&self) -> &[(Point2, Point2, super::Pen)] {
+        self.traces.get().map_or(&[], Vec::as_slice)
+    }
+
     /// Where the point `p` of the view's own coordinates is on the
     /// sheet.
     pub(crate) fn sheet(&self, p: Point2) -> Point2 {
@@ -192,14 +208,12 @@ impl Placed<'_> {
         // (The traces of datums the view draws where dimensions end on
         // them: an extension line runs on from a trace's end.)
         if let Some(w) = way {
-            TRACES.with(|t| {
-                for (a, b, _) in t.borrow().get(&self.view.id).into_iter().flatten() {
-                    if (*a - p).perp_dot(w).abs() <= near && (*b - p).perp_dot(w).abs() <= near {
-                        let (s, t) = ((*a - p).dot(w), (*b - p).dot(w));
-                        along.push((s.min(t), s.max(t), true));
-                    }
+            for (a, b, _) in self.traces() {
+                if (*a - p).perp_dot(w).abs() <= near && (*b - p).perp_dot(w).abs() <= near {
+                    let (s, t) = ((*a - p).dot(w), (*b - p).dot(w));
+                    along.push((s.min(t), s.max(t), true));
                 }
-            });
+            }
         }
         if let (Some(w), false) = (way, along.is_empty()) {
             // The pieces they make, and the one `p` is on or nearest.
@@ -2037,20 +2051,15 @@ struct Job {
     shaded: bool,
 }
 
-thread_local! {
-    /// While the views of a sheet are only asked for: what they would
-    /// be seen as.
-    static ASKED: std::cell::RefCell<Option<Vec<Job>>> = const { std::cell::RefCell::new(None) };
-}
-
 /// What each view of `sheet` sees of the model, worked out all at once,
 /// each on a thread of its own, and kept in `kept` for [`frames`]: what
 /// takes long — cutting the model, what hides what, shading — is not
 /// done one view after the other.
 pub(crate) fn see_all(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept) {
-    ASKED.with(|a| *a.borrow_mut() = Some(Vec::new()));
-    let _ = frames(sheet, subject, kept, &mut Vec::new());
-    let mut jobs = ASKED.with(|a| a.borrow_mut().take()).unwrap_or_default();
+    // (The views only asked for: what they would be seen as.)
+    let asked = std::cell::RefCell::new(Vec::new());
+    let _ = frames_as(sheet, subject, kept, &mut Vec::new(), Some(&asked));
+    let mut jobs = asked.into_inner();
     jobs.sort_by(|a, b| a.key.cmp(&b.key));
     jobs.dedup_by(|a, b| a.key == b.key);
     // (Without threads, each view sees for itself as it is laid.)
@@ -2089,11 +2098,20 @@ pub(crate) fn frames<'a>(
     kept: &Kept,
     problems: &mut Vec<String>,
 ) -> Vec<Placed<'a>> {
-    // (What each view sees worked out first, all at once — unless that
-    // is what this is asked for.)
-    if ASKED.with(|a| a.borrow().is_none()) {
-        see_all(sheet, subject, kept);
-    }
+    // (What each view sees worked out first, all at once.)
+    see_all(sheet, subject, kept);
+    frames_as(sheet, subject, kept, problems, None)
+}
+
+/// [`frames`]; with `asked`, the views are only asked for: what each
+/// would be seen as is put there, and none sees anything yet.
+fn frames_as<'a>(
+    sheet: &'a Sheet,
+    subject: &Subject<'_>,
+    kept: &Kept,
+    problems: &mut Vec<String>,
+    asked: Option<&std::cell::RefCell<Vec<Job>>>,
+) -> Vec<Placed<'a>> {
     let world = subject.world;
     let stamp = world.stamp;
     let middle_key = format!("{stamp}/middle");
@@ -2158,11 +2176,9 @@ pub(crate) fn frames<'a>(
                 );
                 // (Where the views are only asked for, to be seen all at
                 // once: asked for, nothing seen yet.)
-                let asked = ASKED.with(|a| {
-                    let mut a = a.borrow_mut();
-                    let jobs = a.as_mut()?;
+                if let Some(jobs) = asked {
                     if !kept.has(&key) {
-                        jobs.push(Job {
+                        jobs.borrow_mut().push(Job {
                             key: key.clone(),
                             bodies: view.bodies.clone(),
                             basis,
@@ -2171,9 +2187,6 @@ pub(crate) fn frames<'a>(
                             shaded,
                         });
                     }
-                    Some(())
-                });
-                if asked.is_some() {
                     return Arc::new(Seen::default());
                 }
                 kept.seen(key, || {
@@ -2228,6 +2241,7 @@ pub(crate) fn frames<'a>(
                         reach: None,
                         cutting: cut.clone(),
                         tangent: sheet.tangent_edges,
+                        traces: Default::default(),
                         outside: None,
                     }
                 }),
@@ -2244,6 +2258,7 @@ pub(crate) fn frames<'a>(
                         reach: None,
                         cutting: cut,
                         tangent: sheet.tangent_edges,
+                        traces: Default::default(),
                         outside: None,
                     })
                 }
@@ -2283,6 +2298,7 @@ pub(crate) fn frames<'a>(
                         reach: None,
                         cutting: None,
                         tangent: sheet.tangent_edges,
+                        traces: Default::default(),
                         outside: None,
                     }
                 }),
@@ -2394,6 +2410,7 @@ pub(crate) fn frames<'a>(
                         reach: None,
                         cutting: Some(cut),
                         tangent: sheet.tangent_edges,
+                        traces: Default::default(),
                         outside,
                     })
                 }
@@ -2420,6 +2437,7 @@ pub(crate) fn frames<'a>(
                         reach: None,
                         cutting: None,
                         tangent: sheet.tangent_edges,
+                        traces: Default::default(),
                         outside: None,
                     }
                 }),
@@ -2436,6 +2454,7 @@ pub(crate) fn frames<'a>(
                     reach: Some(radius.abs().max(1e-9)),
                     cutting: None,
                     tangent: sheet.tangent_edges,
+                    traces: Default::default(),
                     outside: None,
                 }),
             };
@@ -2749,7 +2768,7 @@ fn hatch(laid: &mut Laid, corners: [Point2; 3], (angle, gap): (f64, f64)) {
 /// outside the circle, clear of it, of the lines and of what is written
 /// — near it, or farther off on a short leader to the circle.
 pub(crate) fn detail_letters(laid: &mut Laid, frames: &[Placed<'_>]) {
-    let height = super::title_letter();
+    let height = laid.title_letter();
     for placed in frames {
         let ViewKind::Detail {
             of,
@@ -3169,7 +3188,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
                         laid.text(
                             tail - looking * 3.5,
                             letter.clone(),
-                            super::title_letter(),
+                            laid.title_letter(),
                             [0.5, 0.5],
                         );
                     }
@@ -3199,7 +3218,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
                 laid.text(
                     tip - way * 16.0,
                     mark.clone(),
-                    super::title_letter(),
+                    laid.title_letter(),
                     [0.5, 0.5],
                 );
                 caption = Some(captioned(laid, placed, above, mark, [0.5, 0.0]));
@@ -3238,7 +3257,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
                     None => (at, [0.5, 1.0]),
                 };
                 let text = format!("({})", scale_text(scale));
-                laid.text(at, text, super::lettering(), anchor);
+                laid.text(at, text, laid.letter, anchor);
                 caption = laid.texts.last().map(super::notes::text_box);
             }
         }
@@ -3274,7 +3293,7 @@ fn captioned(
         Some(off) => (placed.centre + Point2::from_array(off), [0.5, 0.5]),
         None => (at, anchor),
     };
-    laid.text(at, text, super::title_letter(), anchor);
+    laid.text(at, text, laid.title_letter(), anchor);
     laid.texts
         .last()
         .map(super::notes::text_box)

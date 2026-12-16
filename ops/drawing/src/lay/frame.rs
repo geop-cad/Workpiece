@@ -360,7 +360,7 @@ pub(crate) fn title_block(laid: &mut Laid, sheet: &Sheet, subject: &Subject<'_>)
         .map(str::trim)
         .filter(|t| !t.is_empty())
     {
-        let h = super::lettering();
+        let h = laid.letter;
         let wide = super::notes::width(text, h);
         // (From the right: `(`, the basic symbol, `)`; the symbol with
         // its text before them.)

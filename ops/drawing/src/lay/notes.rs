@@ -10,7 +10,7 @@ use workpiece_notation::Tolerance;
 use workpiece_notation::number;
 
 use super::views::Placed;
-use super::{Laid, LaidNote, Pen, Subject, lettering};
+use super::{Laid, LaidNote, Pen, Subject};
 use workpiece_core::math::Point3;
 
 /// How something looks at the model and lays what it sees flat: a view
@@ -478,6 +478,7 @@ fn feature_tip(
     axis: Option<&workpiece_core::world::FeatureAxis>,
     rect: [Point2; 2],
     attach: &Attach,
+    letter: f64,
 ) -> (Point2, Point2) {
     let at = (rect[0] + rect[1]) / 2.0;
     let wanted = attach.to.unwrap_or(at);
@@ -535,7 +536,7 @@ fn feature_tip(
             (l.min(x), h.max(x))
         });
     let wanted = match attach.to {
-        None if off > 0.0 && off < ARROW * 2.0 + lettering() => {
+        None if off > 0.0 && off < ARROW * 2.0 + letter => {
             let t = (wanted - p).dot(along);
             let ends = [lo - ARROW * 2.0, hi + ARROW * 2.0];
             let t = if (ends[0] - t).abs() <= (ends[1] - t).abs() {
@@ -1091,23 +1092,25 @@ fn text_along(laid: &mut Laid, at: Point2, along: Point2, text: &str, height: f6
 /// its deviations, to be set small after it, the upper over the lower
 /// (ISO 129-1: as many decimals as each other, a zero bare; the unit of
 /// an angle after each).
-fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance) -> Said {
+fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance, letter: f64) -> Said {
     use workpiece_notation::{alike, deviations};
     let base = format!("{prefix}{}{unit}", number(value));
     let plain = |text: String| Said {
         text,
         over: None,
         after: String::new(),
-        high: lettering(),
+        high: letter,
         boxed: false,
+        letter,
     };
     match tolerance {
         Tolerance::Deviations { upper, lower } => Said {
             text: base,
             over: Some(deviations(*upper, *lower, unit)),
             after: String::new(),
-            high: lettering() * 0.7,
+            high: letter * 0.7,
             boxed: false,
+            letter,
         },
         // The two limits of size, the upper over the lower, as high as
         // any value.
@@ -1117,8 +1120,9 @@ fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance) -> Said {
                 text: prefix.to_owned(),
                 over: Some([format!("{u}{unit}"), format!("{l}{unit}")]),
                 after: String::new(),
-                high: lettering(),
+                high: letter,
                 boxed: false,
+                letter,
             }
         }
         // For reference: in brackets.
@@ -1126,6 +1130,7 @@ fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance) -> Said {
         // Theoretically exact (ISO 1101): in a box.
         Tolerance::Exact => Said {
             boxed: true,
+            letter,
             ..plain(base)
         },
         // A tolerance class after the size; with its deviations, where
@@ -1135,8 +1140,9 @@ fn said(value: f64, prefix: &str, unit: &str, tolerance: &Tolerance) -> Said {
                 text: format!("{base} {class} ("),
                 over: Some(over),
                 after: ")".to_owned(),
-                high: lettering() * 0.7,
+                high: letter * 0.7,
                 boxed: false,
+                letter,
             },
             None => plain(format!("{base} {class}")),
         },
@@ -1154,6 +1160,8 @@ struct Said {
     high: f64,
     /// Whether it is written in a box: a theoretically exact size.
     boxed: bool,
+    /// How high the sheet's lettering is.
+    letter: f64,
 }
 
 impl Said {
@@ -1162,9 +1170,9 @@ impl Said {
         let over = self.over.as_ref().map_or(0.0, |o| {
             width(&o[0], self.high).max(width(&o[1], self.high))
         });
-        width(&self.text, lettering())
+        width(&self.text, self.letter)
             + over
-            + width(&self.after, lettering())
+            + width(&self.after, self.letter)
             + 2.0
             + if self.boxed { 1.6 } else { 0.0 }
     }
@@ -1174,7 +1182,7 @@ impl Said {
 /// deviations if it has them. Gives its box.
 fn dimension_text(laid: &mut Laid, at: Point2, along: Point2, said: &Said) -> [Point2; 2] {
     let Some([upper, lower]) = &said.over else {
-        let rect = text_along(laid, at, along, &said.text, lettering());
+        let rect = text_along(laid, at, along, &said.text, laid.letter);
         if said.boxed {
             // (The box about the text, along its line, a little clear
             // of it all round: what is written is the box's.)
@@ -1183,8 +1191,8 @@ fn dimension_text(laid: &mut Laid, at: Point2, along: Point2, said: &Said) -> [P
                 along = -along;
             }
             let up = along.perp();
-            let half = width(&said.text, lettering()) / 2.0 + 0.8;
-            let (foot, top) = (at + up * (OFF - 0.8), at + up * (OFF + lettering() + 0.8));
+            let half = width(&said.text, laid.letter) / 2.0 + 0.8;
+            let (foot, top) = (at + up * (OFF - 0.8), at + up * (OFF + laid.letter + 0.8));
             let corners = [
                 foot - along * half,
                 foot + along * half,
@@ -1211,9 +1219,9 @@ fn dimension_text(laid: &mut Laid, at: Point2, along: Point2, said: &Said) -> [P
     }
     let small = said.high;
     let (w, d, a) = (
-        width(&said.text, lettering()),
+        width(&said.text, laid.letter),
         width(upper, small).max(width(lower, small)),
-        width(&said.after, lettering()),
+        width(&said.after, laid.letter),
     );
     let start = at - along * ((w + d + a) / 2.0);
     let up = along.perp();
@@ -1226,7 +1234,7 @@ fn dimension_text(laid: &mut Laid, at: Point2, along: Point2, said: &Said) -> [P
             start + along * (w / 2.0),
             along,
             &said.text,
-            lettering(),
+            laid.letter,
         )
     };
     // (The lower stands on the line the value stands on: nothing of
@@ -1247,7 +1255,7 @@ fn dimension_text(laid: &mut Laid, at: Point2, along: Point2, said: &Said) -> [P
             start + along * (w + 0.8 + d + a / 2.0),
             along,
             &said.after,
-            lettering(),
+            laid.letter,
         );
         rect = [rect[0].min(after[0]), rect[1].max(after[1])];
     }
@@ -1603,7 +1611,7 @@ fn round_dimension(
     // Outside, on a leader: its text level on a short shoulder at the
     // leader's end (ISO 129-1), as drawings mostly have it — unless the
     // sheet writes it along the leader.
-    if s > r && !ALIGNED.with(std::cell::Cell::get) {
+    if s > r && !laid.aligned {
         laid.arrow(tip, -way, ARROW);
         // (The leader out along the radius as far as the text is high,
         // where it is put off that line — an arc that does not reach
@@ -1642,7 +1650,7 @@ fn round_dimension(
     // Past the centre (the arrow on the far side of it, a hollow
     // round): the leader from the arrow straight through the centre on
     // to the text, level on a shoulder there.
-    if s < 0.0 && !diameter && !ALIGNED.with(std::cell::Cell::get) {
+    if s < 0.0 && !diameter && !laid.aligned {
         laid.arrow(tip, way, ARROW);
         let knee = c + way * s.min(-2.0 * ARROW);
         laid.line(tip, knee, Pen::Narrow);
@@ -1694,7 +1702,7 @@ fn on_leader(laid: &mut Laid, c: Point2, tip: Point2, at: Point2, said: &Said) -
     };
     laid.arrow(tip, tip - knee, ARROW);
     laid.line(tip, knee, Pen::Narrow);
-    if ALIGNED.with(std::cell::Cell::get) {
+    if laid.aligned {
         let text = dimension_text(laid, knee, knee - tip, said);
         return Drawn::led(text, (tip, knee)).at_tip(tip);
     }
@@ -1705,19 +1713,13 @@ fn on_leader(laid: &mut Laid, c: Point2, tip: Point2, at: Point2, said: &Said) -
     Drawn::led(text, (tip, knee)).at_tip(tip)
 }
 
-thread_local! {
-    /// Whether the sheet being laid out writes the text of a radius or
-    /// a diameter on a leader along the leader, not level on a shoulder.
-    static ALIGNED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// A hole's callout: its lines, one under the other, their first at
 /// `at`, on a leader that ends in an arrowhead at `tip` on the hole's
 /// rim (or wall), with a short shoulder under the text (ISO 129-1).
 /// The signs (depth, counterbore, countersink) are drawn, not set as
 /// letters: the PDF's fonts have none.
 fn callout(laid: &mut Laid, tip: Point2, at: Point2, lines: &[Vec<Callout>]) -> Drawn {
-    let h = lettering();
+    let h = laid.letter;
     let sign = h * 0.9;
     let length = |line: &[Callout]| -> f64 {
         line.iter()
@@ -2021,7 +2023,7 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
     };
     if triangle {
         // A datum's triangle on the outline, its line from the apex.
-        let h = lettering();
+        let h = laid.letter;
         let base = out.perp() * (h * 0.58);
         laid.fills.push(super::Fill {
             corners: [on + base, on - base, on + out * h],
@@ -2120,18 +2122,18 @@ pub(crate) fn draw_note(
             // put right over it; else on a leader to it, ending in an
             // arrow on the outline (ISO 1302, ISO 21920-1).
             let rect = [at - Point2::splat(1.0), at + Point2::splat(1.0)];
-            let (tip, way) = feature_tip(placed, *on, *out, None, rect, attach);
+            let (tip, way) = feature_tip(placed, *on, *out, None, rect, attach, laid.letter);
             let up = way.try_normalize().is_some_and(|w| w.y > 0.95);
             if up && (at.x - tip.x).abs() < 1.0 && at.y >= tip.y - 1e-6 {
-                let body = texture_symbol(laid, tip, lettering(), text, *removal);
+                let body = texture_symbol(laid, tip, laid.letter, text, *removal);
                 return Some(Drawn {
                     leader: Some((tip, tip)),
                     tip: Some(tip),
                     ..Drawn::of(body)
                 });
             }
-            let body = texture_symbol(laid, at, lettering(), text, *removal);
-            let h = lettering();
+            let body = texture_symbol(laid, at, laid.letter, text, *removal);
+            let h = laid.letter;
             // (Its reference line under the symbol, the leader from
             // its nearer end.)
             let (left, right) = (
@@ -2201,7 +2203,7 @@ pub(crate) fn draw_note(
                     (p, q),
                     along,
                     at,
-                    &said(*value, "", "", tolerance),
+                    &said(*value, "", "", tolerance, laid.letter),
                     starts,
                     half,
                 );
@@ -2219,7 +2221,7 @@ pub(crate) fn draw_note(
             } => {
                 let c = placed.place(*centre);
                 let r = radius * scale;
-                let text = said(*value, "Ø", "", tolerance);
+                let text = said(*value, "Ø", "", tolerance, laid.letter);
                 if square_on(*axis, towards) {
                     // (A round the view hides and does not draw — a tube
                     // behind its flange: its arrows point at nothing.)
@@ -2259,7 +2261,7 @@ pub(crate) fn draw_note(
                     (c, c + across * (radius * scale * side)),
                     across,
                     at,
-                    &said(*value, "R", "", tolerance),
+                    &said(*value, "R", "", tolerance, laid.letter),
                     starts,
                     None,
                 ))
@@ -2288,7 +2290,7 @@ pub(crate) fn draw_note(
                     (c + way * (inner * scale), c + way * (outer * scale)),
                     way,
                     at,
-                    &said(*value, "", "", tolerance),
+                    &said(*value, "", "", tolerance, laid.letter),
                     starts,
                     None,
                 ))
@@ -2321,7 +2323,7 @@ pub(crate) fn draw_note(
                         });
                     ("TRUE R", tip)
                 };
-                let text = said(*value, prefix, "", tolerance);
+                let text = said(*value, prefix, "", tolerance, laid.letter);
                 // (A round the view hides and does not draw: it points at
                 // nothing there.)
                 let wanted = (attach.to.unwrap_or(at) - c).normalize_or(Point2::X);
@@ -2407,7 +2409,7 @@ pub(crate) fn draw_note(
                     }
                     t
                 };
-                let text = said(shown, "", "°", tolerance);
+                let text = said(shown, "", "°", tolerance, laid.letter);
                 // (Room along the arc, as angles: half the text's, an
                 // arrow's.)
                 let half = (text.room() / 2.0 + 0.5) / radius;
@@ -2525,7 +2527,7 @@ pub(crate) fn draw_note(
                             u.perp()
                         };
                     if along.perp().dot(u) < 0.0 {
-                        text.high.max(lettering()) + 2.0 * OFF
+                        text.high.max(laid.letter) + 2.0 * OFF
                     } else {
                         0.0
                     }
@@ -2640,13 +2642,14 @@ pub(crate) fn draw_note(
         } => {
             // Its letter in a square, its triangle on the feature — of
             // an axis, on the extension of its diameter's dimension line.
-            let side = lettering() * 2.0;
+            let side = laid.letter * 2.0;
             let half = Point2::splat(side / 2.0)
-                .max(Point2::new(width(letter, lettering()) / 2.0 + 1.0, 0.0));
+                .max(Point2::new(width(letter, laid.letter) / 2.0 + 1.0, 0.0));
             let rect = [at - half, at + half];
             boxed(laid, rect[0], rect[1]);
-            laid.text(at, letter.clone(), lettering(), [0.5, 0.5]);
-            let (tip, way) = feature_tip(placed, *on, *out, axis.as_ref(), rect, attach);
+            laid.text(at, letter.clone(), laid.letter, [0.5, 0.5]);
+            let (tip, way) =
+                feature_tip(placed, *on, *out, axis.as_ref(), rect, attach, laid.letter);
             let knee = leader(laid, rect, tip, way, true);
             Some(Drawn::led(rect, (tip, knee)).at_tip(tip))
         }
@@ -2661,10 +2664,10 @@ pub(crate) fn draw_note(
         } => {
             // The frame: the symbol, the tolerance, each datum, in
             // compartments twice as high as the lettering.
-            let high = lettering() * 2.0;
+            let high = laid.letter * 2.0;
             let zone = format!("{}{}", if *diametral { "Ø" } else { "" }, number(*value));
-            let mut cells = vec![high, width(&zone, lettering()) + 3.0];
-            cells.extend(datums.iter().map(|d| width(d, lettering()) + 3.0));
+            let mut cells = vec![high, width(&zone, laid.letter) + 3.0];
+            cells.extend(datums.iter().map(|d| width(d, laid.letter) + 3.0));
             let whole: f64 = cells.iter().sum();
             let lo = at - Point2::new(whole / 2.0, high / 2.0);
             let rect = [lo, lo + Point2::new(whole, high)];
@@ -2681,14 +2684,15 @@ pub(crate) fn draw_note(
                 let middle = Point2::new(x + wide / 2.0, lo.y + high / 2.0);
                 match k {
                     0 => symbol(laid, *characteristic, middle, high),
-                    1 => laid.text(middle, zone.clone(), lettering(), [0.5, 0.5]),
-                    _ => laid.text(middle, datums[k - 2].clone(), lettering(), [0.5, 0.5]),
+                    1 => laid.text(middle, zone.clone(), laid.letter, [0.5, 0.5]),
+                    _ => laid.text(middle, datums[k - 2].clone(), laid.letter, [0.5, 0.5]),
                 }
                 x += wide;
             }
             // (Of an axis, the arrow on the extension of its diameter's
             // dimension line, in line with it.)
-            let (tip, way) = feature_tip(placed, *on, *out, axis.as_ref(), rect, attach);
+            let (tip, way) =
+                feature_tip(placed, *on, *out, axis.as_ref(), rect, attach, laid.letter);
             let knee = leader(laid, rect, tip, way, false);
             Some(Drawn::led(rect, (tip, knee)).at_tip(tip))
         }
@@ -2940,18 +2944,7 @@ pub(crate) fn draw(
     frames: &[Placed<'_>],
     previews: Option<Option<&str>>,
 ) -> Taken {
-    ALIGNED.with(|a| a.set(sheet.aligned_leaders));
-    super::views::TRACES.with(|t| {
-        *t.borrow_mut() = frames
-            .iter()
-            .map(|placed| {
-                (
-                    placed.view.id.to_owned(),
-                    super::lines::traces(subject.world, placed, &sheet.drafting),
-                )
-            })
-            .collect();
-    });
+    super::views::trace_all(frames, subject.world, &sheet.drafting);
     // (The traces dimensions end on, drawn once each.)
     let mut traced: Vec<(Point2, Point2)> = Vec::new();
     // (Of each length drawn: its view, name, value, the way its line
@@ -3200,20 +3193,18 @@ pub(crate) fn draw(
                 // (A trace of a datum its extension lines start on is
                 // drawn: chain, a little past the outline.)
                 if let Some(l) = drawn.linear {
-                    super::views::TRACES.with(|t| {
-                        for (a, b, pen) in t.borrow().get(&placed.view.id).into_iter().flatten() {
-                            let way = (*b - *a).normalize_or_zero();
-                            let on = l.from.iter().any(|p| {
-                                (*p - *a).perp_dot(way).abs() <= 0.05
-                                    && (*p - *a).dot(way) >= -0.05
-                                    && (*p - *a).dot(way) <= a.distance(*b) + 0.05
-                            });
-                            if on && !traced.contains(&(*a, *b)) {
-                                laid.line(*a, *b, *pen);
-                                traced.push((*a, *b));
-                            }
+                    for (a, b, pen) in placed.traces() {
+                        let way = (*b - *a).normalize_or_zero();
+                        let on = l.from.iter().any(|p| {
+                            (*p - *a).perp_dot(way).abs() <= 0.05
+                                && (*p - *a).dot(way) >= -0.05
+                                && (*p - *a).dot(way) <= a.distance(*b) + 0.05
+                        });
+                        if on && !traced.contains(&(*a, *b)) {
+                            laid.line(*a, *b, *pen);
+                            traced.push((*a, *b));
                         }
-                    });
+                    }
                 }
                 // (What ends on a datum plane or axis the view sees edge
                 // on ends on its trace, drawn: a plane's offset.)
@@ -3347,7 +3338,7 @@ pub(crate) fn draw(
                 };
                 let arrows = flip(b.6);
                 let common = a.6.1.min(arrows.1) - a.6.0.max(arrows.0);
-                if apart < lettering() + OFF + 0.5 && common > 0.5 {
+                if apart < laid.letter + OFF + 0.5 && common > 0.5 {
                     laid.problems.push(format!(
                         "the dimensions {} ({}) and {} ({}) in the view {} run side by side {apart:.1} mm apart: the \
                          one's text stands on the other's line (stack them 7 mm apart, the shorter inside)",
@@ -3616,7 +3607,13 @@ pub(crate) fn draw(
             laid.line(p - way * r, p + way * reach, Pen::Narrow);
             laid.arrow(p + way * r, way, ARROW);
             laid.arrow(p - way * r, -way, ARROW);
-            let text = said(from.distance(to) * 2.0, "Ø", "", &Tolerance::General);
+            let text = said(
+                from.distance(to) * 2.0,
+                "Ø",
+                "",
+                &Tolerance::General,
+                laid.letter,
+            );
             Drawn::of(dimension_text(laid, at, way, &text))
         } else {
             let (along, value) = match own.upright {
@@ -3627,7 +3624,7 @@ pub(crate) fn draw(
             if along == Point2::ZERO {
                 continue;
             }
-            let text = said(value, "", "", &Tolerance::General);
+            let text = said(value, "", "", &Tolerance::General, laid.letter);
             let gap = sheet.spacing.gap;
             linear(laid, (p, q), along, at, &text, [gap; 2], None)
         };
@@ -3666,7 +3663,7 @@ pub(crate) fn draw(
                 continue;
             }
             let there = taken.entry(&placed.view.id).or_default();
-            let at = place_by_itself(note, placed, there);
+            let at = place_by_itself(note, placed, there, laid);
             let (strokes, lettering, fills) =
                 (laid.strokes.len(), laid.texts.len(), laid.fills.len());
             let gap = [sheet.spacing.gap; 2];
@@ -3780,7 +3777,8 @@ pub(crate) fn place_all(
     frames: &[Placed<'_>],
     wanted: &[super::Wanted],
 ) -> Vec<Option<(String, [f64; 2], bool)>> {
-    let mut scratch = Laid::default();
+    super::views::trace_all(frames, subject.world, &sheet.drafting);
+    let mut scratch = Laid::of(sheet);
     // (What the views write of their own — their names, the letters of
     // their cuts and details — is in the way as well.)
     for placed in frames {
@@ -3873,7 +3871,7 @@ pub(crate) fn place_all(
                         [lo, hi]
                     })
                     .collect();
-                place_by_itself(note, placed, &here)
+                place_by_itself(note, placed, &here, &scratch)
             }
         };
         if let Some(drawn) = draw_note(
@@ -3898,7 +3896,12 @@ pub(crate) fn place_all(
 /// there already: going on outwards while it is in the way, a length
 /// on its other side where it would run onto another view first; a
 /// radius turned about its round before it goes farther out.
-pub(crate) fn place_by_itself(note: &Annotation, placed: &Placed<'_>, taken: &Taken) -> Point2 {
+pub(crate) fn place_by_itself(
+    note: &Annotation,
+    placed: &Placed<'_>,
+    taken: &Taken,
+    like: &Laid,
+) -> Point2 {
     // (Measured where this view sees it true.)
     let seen = as_seen(note, placed, None);
     let note = seen.as_deref().unwrap_or(note);
@@ -4130,7 +4133,7 @@ pub(crate) fn place_by_itself(note: &Annotation, placed: &Placed<'_>, taken: &Ta
         if given_up[ray] {
             continue;
         }
-        let mut scratch = Laid::default();
+        let mut scratch = like.scratch();
         let Some(drawn) = draw_note(&mut scratch, note, placed, at, [0.0; 2], &Attach::default())
         else {
             break;

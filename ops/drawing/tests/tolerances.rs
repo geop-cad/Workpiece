@@ -701,7 +701,7 @@ fn a_surface_texture_is_its_symbol_on_the_outline_and_the_sheet_says_the_others(
     }
     // Its apex on the top outline (y 160), its legs 60° off it: the
     // shorter 1,4 h high, the longer 3 h; a bar closes them at 1,4 h.
-    let h = workpiece_ops_drawing::lay::lettering();
+    let h = workpiece_ops_drawing::lay::LETTERING;
     let apex = Point2::new(150.0, 160.0);
     let leg = |height: f64, way: f64| {
         let top = apex + Point2::new(way * height * libm::tan(30f64.to_radians()), height);

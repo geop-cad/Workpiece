@@ -38,23 +38,16 @@ pub(crate) use views::world_reach;
 /// be.
 pub const PREVIEW: [u8; 3] = [0, 110, 220];
 
-thread_local! {
-    /// The height of the lettering of the sheet being laid out.
-    static LETTERING: std::cell::Cell<f64> = const { std::cell::Cell::new(3.5) };
-}
-
 /// The height of the lettering of dimensions and notes (ISO 3098), in
-/// millimetres: the sheet's ([`Drafting::letter`](crate::sheet::Drafting)),
-/// while it is laid out.
-pub fn lettering() -> f64 {
-    LETTERING.with(std::cell::Cell::get)
-}
+/// millimetres, of a sheet that says none of its own
+/// ([`Drafting::letter`](crate::sheet::Drafting)): a sheet laid out
+/// says its own as [`Laid::letter`].
+pub const LETTERING: f64 = 3.5;
 
 /// The height of the lettering of views' names, detail and section
-/// letters and balloons' numbers: the next of ISO 3098's heights over
-/// [`lettering`] (5 over 3.5).
-pub fn title_letter() -> f64 {
-    let own = lettering();
+/// letters and balloons' numbers, on a sheet lettered `own` high: the
+/// next of ISO 3098's heights over that (5 over 3.5).
+pub fn title_letter(own: f64) -> f64 {
     [2.5, 3.5, 5.0, 7.0, 10.0, 14.0, 20.0]
         .into_iter()
         .find(|h| *h > own + 1e-9)
@@ -67,14 +60,6 @@ pub fn title_letter() -> f64 {
 /// wider.
 pub fn text_width(text: &str, height: f64) -> f64 {
     notes::width(text, height)
-}
-
-/// `make`, with the lettering `height` (see [`lettering`]).
-fn lettered<T>(height: f64, make: impl FnOnce() -> T) -> T {
-    let before = LETTERING.with(|l| l.replace(height));
-    let made = make();
-    LETTERING.with(|l| l.set(before));
-    made
 }
 
 /// What a line is drawn with (ISO 128-2): how wide, and whether
@@ -459,8 +444,17 @@ pub struct LaidCell {
 }
 
 /// A sheet laid out.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Laid {
+    /// The height of its lettering: of its dimensions and notes, in
+    /// millimetres (see [`LETTERING`]).
+    pub letter: f64,
+    /// Whether the text of a radius or a diameter on a leader is
+    /// written along the leader, not level on a shoulder.
+    pub(crate) aligned: bool,
+    /// The words of its lines, to be put on them once all else stands
+    /// (see `lines::labels`).
+    pub(crate) labels: Vec<lines::Label>,
     /// The sheet's width and height.
     pub size: [f64; 2],
     /// How wide its wide lines are, in millimetres (see [`Pen::width`]).
@@ -489,7 +483,58 @@ pub struct Laid {
     pub pictures: Vec<raster::LaidPicture>,
 }
 
+impl Default for Laid {
+    fn default() -> Self {
+        Self {
+            letter: LETTERING,
+            aligned: false,
+            labels: Vec::new(),
+            size: Default::default(),
+            wide: Default::default(),
+            fills: Default::default(),
+            strokes: Default::default(),
+            texts: Default::default(),
+            views: Default::default(),
+            notes: Default::default(),
+            cuts: Default::default(),
+            cells: Default::default(),
+            missing: Default::default(),
+            problems: Default::default(),
+            pictures: Default::default(),
+        }
+    }
+}
+
 impl Laid {
+    /// Nothing yet, lettered as `sheet` asks.
+    pub(crate) fn of(sheet: &Sheet) -> Laid {
+        Laid {
+            letter: if sheet.drafting.letter > 0.0 {
+                sheet.drafting.letter
+            } else {
+                LETTERING
+            },
+            aligned: sheet.aligned_leaders,
+            ..Laid::default()
+        }
+    }
+
+    /// An empty sheet lettered as this one is: to lay something out on
+    /// and see how much room it takes.
+    pub(crate) fn scratch(&self) -> Laid {
+        Laid {
+            letter: self.letter,
+            aligned: self.aligned,
+            ..Laid::default()
+        }
+    }
+
+    /// The height of the lettering of its views' names, detail and
+    /// section letters and balloons' numbers (see [`title_letter`]).
+    pub(crate) fn title_letter(&self) -> f64 {
+        title_letter(self.letter)
+    }
+
     fn line(&mut self, a: Point2, b: Point2, pen: Pen) {
         self.strokes.push(Stroke {
             a,
@@ -775,14 +820,7 @@ pub fn lay_out(
     previews: Option<Option<&str>>,
 ) -> Laid {
     // Its numbers are written the sheet's way.
-    let height = if sheet.drafting.letter > 0.0 {
-        sheet.drafting.letter
-    } else {
-        3.5
-    };
-    workpiece_notation::written(sheet.numbers, || {
-        lettered(height, || laid_out(sheet, subject, kept, previews))
-    })
+    workpiece_notation::written(sheet.numbers, || laid_out(sheet, subject, kept, previews))
 }
 
 fn laid_out(
@@ -794,7 +832,7 @@ fn laid_out(
     let mut laid = Laid {
         size: sheet.size(),
         wide: sheet.drafting.wide(sheet.format),
-        ..Laid::default()
+        ..Laid::of(sheet)
     };
     // (ISO 5455: 1, 2 and 5 and those times ten, a hundred: 1:2, 5:1,
     // 1:20. Another is drawn as asked, and said.)

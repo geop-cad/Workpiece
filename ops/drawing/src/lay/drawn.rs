@@ -5,7 +5,7 @@ use workpiece_core::handles::{CanvasShape, CanvasView, Tone};
 use workpiece_core::math::Point2;
 
 use super::notes::width;
-use super::{Laid, Pen, Text, lettering};
+use super::{Laid, Pen, Text};
 use crate::Sheet;
 
 /// How many millimetres of the sheet one pixel of what a sketch draws
@@ -52,21 +52,21 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet) {
                 ..
             } => {
                 let angle = libm::atan2(along.y, along.x);
-                let small = lettering() * 0.7;
+                let small = laid.letter * 0.7;
                 let over = width(&upper, small).max(width(&lower, small));
-                let start = at - along * ((width(&text, lettering()) + over) / 2.0);
+                let start = at - along * ((width(&text, laid.letter) + over) / 2.0);
                 laid.texts.push(Text {
                     at: start,
                     text: text.clone(),
-                    height: lettering(),
+                    height: laid.letter,
                     anchor: [0.0, 0.5],
                     angle,
                     preview: false,
                 });
-                let after = start + along * (width(&text, lettering()) + 0.4);
+                let after = start + along * (width(&text, laid.letter) + 0.4);
                 for (text, lift) in [
-                    (lower, -lettering() / 2.0),
-                    (upper, small * 1.35 - lettering() / 2.0),
+                    (lower, -laid.letter / 2.0),
+                    (upper, small * 1.35 - laid.letter / 2.0),
                 ] {
                     if !text.is_empty() {
                         laid.texts.push(Text {

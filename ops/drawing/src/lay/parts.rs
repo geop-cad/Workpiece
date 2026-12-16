@@ -350,7 +350,7 @@ fn balloons(
         laid.text(
             centre,
             item.number.to_string(),
-            super::title_letter(),
+            laid.title_letter(),
             [0.5, 0.5],
         );
         if tip.distance(centre) > BALLOON + 1.0 {

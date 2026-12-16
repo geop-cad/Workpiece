@@ -5,8 +5,7 @@
 //! [`Centres`]), has others put on it one by one ([`SheetLine`]), and
 //! shows the rest a view could have as what they would be.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 use workpiece_core::math::{angle_between, from_angle};
 
 use workpiece_core::math::{Point2, Point3};
@@ -265,25 +264,12 @@ pub(crate) fn rounds(world: &World) -> Arc<Vec<Round>> {
 /// What is round of `world`'s own bodies, kept for the world it was
 /// found in (where the parts placed in it are is not: they move).
 fn own_rounds(world: &World) -> Arc<Vec<Round>> {
-    static KEPT: OnceLock<Mutex<BTreeMap<u64, Arc<Vec<Round>>>>> = OnceLock::new();
+    static KEPT: workpiece_core::Memo<u64, Arc<Vec<Round>>> = workpiece_core::Memo::new(16);
+    let rounds = || Arc::new(find_rounds(world));
     if world.stamp == 0 {
-        return Arc::new(find_rounds(world));
+        return rounds();
     }
-    let kept = KEPT.get_or_init(Default::default);
-    if let Some(found) = kept
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&world.stamp)
-    {
-        return found.clone();
-    }
-    let found = Arc::new(find_rounds(world));
-    let mut kept = kept.lock().unwrap_or_else(|e| e.into_inner());
-    if kept.len() > 16 {
-        kept.clear();
-    }
-    kept.insert(world.stamp, found.clone());
-    found
+    KEPT.get_or(world.stamp, rounds)
 }
 
 /// A line as it is drawn in a view: its pieces, and where its name
@@ -805,28 +791,18 @@ fn marked(
     }
     if let Some(label) = label {
         // (Its words once all else is written: see `labels`.)
-        LABELS.with(|l| {
-            l.borrow_mut().push((start, end, label.to_owned(), at));
-        });
+        laid.labels.push((start, end, label.to_owned(), at));
     }
 }
 
 /// Words to put on a line: its start and end, the words, where asked.
-type Label = (Point2, Point2, String, Option<LabelAt>);
-
-thread_local! {
-    /// The words of the lines of the sheet being laid out, to be put on
-    /// them once all else stands: the line's start and end, the words,
-    /// and where they are asked to stand.
-    static LABELS: std::cell::RefCell<Vec<Label>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
+pub(crate) type Label = (Point2, Point2, String, Option<LabelAt>);
 
 /// Writes the words of the lines on them (`CL SYM`): where they are
 /// asked to stand, else at whichever end they stand clear of what is
 /// written and drawn there (dimensions, their lines).
 pub(crate) fn labels(laid: &mut Laid) {
-    let pending = LABELS.with(|l| std::mem::take(&mut *l.borrow_mut()));
+    let pending = std::mem::take(&mut laid.labels);
     for (start, end, label, at) in pending {
         let way = (end - start).normalize_or_zero();
         if way == Point2::ZERO {
@@ -835,7 +811,7 @@ pub(crate) fn labels(laid: &mut Laid) {
         // (Upright or from the left, never upside down.)
         let flipped = way.x < -1e-9 || (way.x.abs() <= 1e-9 && way.y < 0.0);
         let read = if flipped { -way } else { way };
-        let height = super::lettering();
+        let height = laid.letter;
         // The words' box, their foot at `foot` going on along the line
         // the way `out` (on past an end) or centred (along it).
         let place = |foot: Point2, out: Point2| -> (Point2, [f64; 2]) {
