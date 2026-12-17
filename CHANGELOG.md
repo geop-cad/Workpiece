@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A loft held at an end (normal to its section, tangent or curvature to a face) follows its guides even where a guide leaves the section another way: the end is held as asked but beside the guide, not refused over a fraction of a micron.
+- Loft shows how it leaves its first and last section in the view, chosen where the section is (as Boundary's sides are); its guide rails are a box of rows as its sections are.
+- A Loft, Sweep or Boundary that fails after it made a surface shows that surface in red as it is edited, beside why it failed.
+- While a step is edited, only what the box being picked into holds is outlined.
 - Zebra stripes have a panel of their own while they show (at the bottom right of the view, out of its way): which way the stripes run (turned from across the screen, a quarter turn at a click), how many there are, and how finely the faces are drawn for them (Standard to Finest: smoother stripes on tight rounds). Each shows in the view as it is changed; the faces are drawn anew only when how finely changes.
 - Boundary and the corners of fillets are filled by a variational patch: over a domain polygon shaped like the hole (its sides as long, its corners as wide), the NURBS surface that bends least — a soap film's (membrane) energy where every side is free, a thin plate's where some side is held — while it runs through the sides and leaves each as asked: G1 its way across in the face's tangent plane, G2 the face's second fundamental form across the side, G3 its rate too (a quintic where curvature is held). Sides that run on into each other smoothly are one side of the polygon. A long narrow three-sided face is as flat as its sides let it be: no bump.
 - A surface lofted, swept or filled along curves takes them as its edges (named as the curves, its own names kept besides): no curve lies on top of an edge.

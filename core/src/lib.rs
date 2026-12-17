@@ -42,10 +42,10 @@ pub use hotkey::{Hotkey, Key};
 pub use math::Axis;
 pub use measure::{Measure, Parameters};
 pub use memo::Memo;
+pub use operation::{Attempted, Made, Shape, Step};
 pub use operation::{
     Edit, EditContext, EditVisualization, Kept, NoParts, Operation, Parts, Pinned, Placement,
 };
-pub use operation::{Made, Shape, Step};
 pub use pose::Pose;
 pub use ray::{Projection, Ray};
 pub use reference::{

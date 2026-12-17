@@ -2559,9 +2559,12 @@ impl Model {
                 .collect()
         });
         self.draw_outline(scene, implied, workpiece_rasterize::palette::IMPLIED);
-        // What every box and field of the dialog holds stays outlined while
-        // it is edited — what the box being picked into holds the most.
-        let active = self.picking();
+        // What the box or field being picked into holds stays outlined
+        // while it is picked into (the others' picks show as the step's
+        // preview does: not as a selection).
+        let Some(active) = self.picking() else {
+            return;
+        };
         let mut held: Vec<(Vec<usize>, Vec<workpiece_core::Source>)> = Vec::new();
         fn gather<M: 'static>(
             widget: &Widget<M>,
@@ -2582,20 +2585,16 @@ impl Model {
             }
         }
         gather(&session.visualization.dialog, &mut Vec::new(), &mut held);
-        let mut soft = workpiece_rasterize::palette::SELECTION;
-        soft[3] = 0.45;
         for (path, sources) in held {
+            if &path != active {
+                continue;
+            }
             let lines: Vec<Vec<Point3>> = sources
                 .iter()
                 .filter(|s| s.instance().is_none())
                 .flat_map(|s| outline_of(world, s.name()))
                 .collect();
-            let color = if active == Some(&path) {
-                workpiece_rasterize::palette::SELECTION
-            } else {
-                soft
-            };
-            self.draw_outline(scene, &lines, color);
+            self.draw_outline(scene, &lines, workpiece_rasterize::palette::SELECTION);
         }
     }
 

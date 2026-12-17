@@ -63,6 +63,18 @@ pub fn ghost([r, g, b, a]: Color) -> Color {
     [fade(r), fade(g), fade(b), a * OPACITY]
 }
 
+/// `color` as what a failed step got: red, half see-through (its edges a
+/// darker red).
+#[must_use]
+pub fn failed([r, g, b, a]: Color) -> Color {
+    let dark = (r + g + b) / 3.0 < 0.2;
+    if dark {
+        [0.45, 0.02, 0.02, a]
+    } else {
+        [0.85, 0.12, 0.10, a * 0.55]
+    }
+}
+
 /// Sketch curves that can still move (blue, `#2F6FE4`).
 pub const SKETCH_FREE: Color = [0.028, 0.159, 0.776, 1.0];
 /// Sketch curves that are fully constrained, and finished sketches

@@ -166,15 +166,13 @@ impl SweepArgs {
     }
 }
 
-impl Operation for SweepArgs {
-    const KIND: &'static str = "Sweep";
-    type EditState = ();
-
-    fn make<'a>(
-        &'a self,
-        id: &'a str,
+impl SweepArgs {
+    /// What it makes (see [`Operation::make`]).
+    fn made(
+        &self,
+        id: &str,
         builder: &dyn Builder,
-    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+    ) -> anyhow::Result<workpiece_core::Made<'static>> {
         if self.rails.is_empty() {
             // (Built as the step that did both always built a sweep.)
             return self.along_path()?.made(id, builder);
@@ -245,6 +243,19 @@ impl Operation for SweepArgs {
             bodies::put_sheet(topo, &mut out, &sheet, id, self.joined)?;
         }
         Ok(out.made)
+    }
+}
+
+impl Operation for SweepArgs {
+    const KIND: &'static str = "Sweep";
+    type EditState = ();
+
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        crate::swept_loft::or_attempt(self.made(id, builder), || self.made(id, builder))
     }
 
     fn summary(&self) -> String {

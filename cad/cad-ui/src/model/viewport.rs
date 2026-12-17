@@ -261,6 +261,9 @@ pub(crate) fn shown(
     };
     // The build that shows what is edited also leaves what it worked out.
     let mut cache = None;
+    // What the step edited got, where it failed after it had made
+    // something: shown in red over the part.
+    let mut attempted: Option<Arc<World>> = None;
     let after = match edited {
         Some(step) if preview => {
             match engine.build(workspace, &located.part, variant, &|i| i <= step, cancel) {
@@ -278,6 +281,7 @@ pub(crate) fn shown(
                 }
                 Err(e) => {
                     errors.push(format!("{e:#}"));
+                    attempted = workpiece_core::Attempted::in_error(&e).map(|a| a.world.clone());
                     before.clone()
                 }
             }
@@ -321,6 +325,9 @@ pub(crate) fn shown(
             }
             Err(e) => errors.push(format!("{e:#}")),
         }
+    }
+    if let Some(world) = &attempted {
+        ghosts.extend(scenes.draw(world, located.pose, Style::Failed, &Visibility::ALL));
     }
     // The steps after what is shown, as ghosts of what they add.
     let shown_steps = edited.map_or(steps, |step| step + 1);

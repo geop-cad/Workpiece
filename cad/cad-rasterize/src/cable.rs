@@ -106,6 +106,7 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
     let shade = |c: Color| match style {
         Style::Normal => c,
         Style::Ghost => palette::ghost(c),
+        Style::Failed => palette::failed(c),
     };
     let color = shade(linear(cable.colour));
     // (Too tight: orange, so it shows.)

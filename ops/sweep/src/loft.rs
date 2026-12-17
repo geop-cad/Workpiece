@@ -27,7 +27,7 @@ pub struct LoftArgs {
     /// Guide rails it runs along, from the first section to the last
     /// (each touching every section).
     #[serde(default)]
-    #[arg(label = "Guide rails")]
+    #[arg(with = "guides_field")]
     pub guides: Vec<Reference<Anything>>,
     /// Points that go to each other across the sections: of each point,
     /// its share of the way around each section from where the section
@@ -123,7 +123,8 @@ impl Operation for LoftArgs {
             self.sections.len() >= 2,
             "a loft goes through two sections or more"
         );
-        self.as_swept().made(id, builder)
+        let swept = self.as_swept();
+        crate::swept_loft::or_attempt(swept.made(id, builder), || swept.made(id, builder))
     }
 
     fn visualize_edit(
@@ -201,8 +202,22 @@ impl Operation for LoftArgs {
                 }
             }
         }
-        workpiece_core::EditVisualization::new(workpiece_core::widgets::VBox::new(fields), handles)
-            .map(workpiece_core::Edit::args)
+        let mut shown = workpiece_core::EditVisualization::new(
+            workpiece_core::widgets::VBox::new(fields),
+            handles,
+        );
+        // How it leaves its first section and arrives at its last, chosen
+        // where the section is (as a boundary's sides are).
+        if n >= 2 {
+            for (k, said) in [(0, "Start"), (n - 1, "End")] {
+                let Some(curves) = section_curves(context.world, &self.sections[k], self.surface)
+                else {
+                    continue;
+                };
+                shown = shown.pinning(point_at(&curves, 0.5), end_choice(self, k, said));
+            }
+        }
+        shown.map(workpiece_core::Edit::args)
     }
 
     fn summary(&self) -> String {
@@ -214,6 +229,71 @@ impl Operation for LoftArgs {
         };
         format!("through {}{along}", names.join(", "))
     }
+}
+
+/// How the loft leaves section `k` (its first or last), to choose from a
+/// list labelled `label`.
+fn end_choice(args: &LoftArgs, k: usize, label: &str) -> workpiece_core::widgets::Choice<LoftArgs> {
+    use crate::swept_loft::SectionEnd;
+    use workpiece_core::arguments::Choices;
+    let (now, all) = (args.clone(), SectionEnd::ALL);
+    workpiece_core::widgets::Choice::new(
+        label.to_owned(),
+        all.iter().map(|c| c.label().to_owned()).collect(),
+        all.iter()
+            .position(|c| *c == args.sections[k].end)
+            .unwrap_or(0),
+        move |i| {
+            let mut new = now.clone();
+            new.sections[k].end = all[i.min(all.len() - 1)];
+            new
+        },
+    )
+    .with_icons(all.iter().map(|c| c.icon()).collect())
+    .with_icon("f-extent")
+    .drop_down()
+}
+
+/// The box of the guide rails, as the sections' is: a row each, named,
+/// with a ✕ that takes it out, dragged up or down by its handle.
+fn guides_field(args: &LoftArgs, context: &EditContext<'_>) -> Vec<Widget<LoftArgs>> {
+    use workpiece_core::Source;
+    use workpiece_core::widgets::ReferenceList;
+    let picked: Vec<Source> = args.guides.iter().map(|g| g.source.clone()).collect();
+    let captions = picked
+        .iter()
+        .map(|g| crate::swept_loft::caption(context.world, std::slice::from_ref(g)))
+        .collect();
+    let (was, gone, moved) = (args.clone(), args.clone(), args.clone());
+    let set = move |picked: Vec<Source>| LoftArgs {
+        guides: picked.into_iter().map(Reference::new).collect(),
+        ..was.clone()
+    };
+    let kinds = vec![
+        workpiece_core::ReferenceKind::Profile,
+        workpiece_core::ReferenceKind::SketchCurve,
+        workpiece_core::ReferenceKind::Edge,
+    ];
+    vec![
+        ReferenceList::new("Guide rails", kinds, picked, set)
+            .with_icon("f-sketch")
+            .shown_as_sets(
+                captions,
+                move |i| {
+                    let mut new = gone.clone();
+                    if i < new.guides.len() {
+                        new.guides.remove(i);
+                    }
+                    new
+                },
+                move |from, to| {
+                    let mut new = moved.clone();
+                    crate::swept_loft::reorder(&mut new.guides, from, to);
+                    new
+                },
+            )
+            .into(),
+    ]
 }
 
 /// The curves of the section `source` (of the first outline, of one that

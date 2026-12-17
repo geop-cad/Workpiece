@@ -392,6 +392,46 @@ where
     }
 }
 
+/// The error of a step that failed after it had made something: what it
+/// got, in a world of its own, to show as the step is edited (a surface
+/// that cannot be run through its guides closely enough, drawn where
+/// it is), and why it failed.
+#[derive(Debug)]
+pub struct Attempted {
+    /// What it got.
+    pub world: std::sync::Arc<crate::world::World>,
+    /// Why it failed.
+    pub why: String,
+}
+
+impl Attempted {
+    /// What `made` holds of bodies, written into a world of their own,
+    /// and why the step failed.
+    pub fn of(made: &Made<'_>, why: String) -> Self {
+        let mut world = crate::world::World::new();
+        for (name, body) in &made.bodies {
+            let _ = body.write(&mut world.topo, name);
+        }
+        Self {
+            world: std::sync::Arc::new(world),
+            why,
+        }
+    }
+
+    /// What `error` (or what it was said of) got, if it is an attempt.
+    pub fn in_error(error: &anyhow::Error) -> Option<&Self> {
+        error.chain().find_map(|e| e.downcast_ref::<Self>())
+    }
+}
+
+impl std::fmt::Display for Attempted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+impl std::error::Error for Attempted {}
+
 /// What an operation made, for the builder to put in the world.
 #[derive(Default)]
 pub struct Made<'a> {
@@ -752,5 +792,28 @@ mod tests {
         op.args = button.click().args.expect("new arguments");
         assert_eq!(op.args, Datum::Plane(DatumPlane::xy()));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod attempted_tests {
+    use super::*;
+
+    #[test]
+    fn what_a_failed_step_got_is_found_through_what_is_said_of_it() {
+        let made = Made {
+            bodies: vec![(
+                "sheet".to_owned(),
+                Box::new(|_: &mut crate::world::topo::Topo, _: &str| anyhow::Ok(()))
+                    as Box<dyn Shape>,
+            )],
+            ..Made::default()
+        };
+        let error = anyhow::Error::new(Attempted::of(&made, "off by 1e-3".into()))
+            .context("operation \"loft1\"");
+        let found = Attempted::in_error(&error).expect("the attempt");
+        assert_eq!(found.why, "off by 1e-3");
+        assert_eq!(format!("{error:#}"), "operation \"loft1\": off by 1e-3");
+        assert!(Attempted::in_error(&anyhow::anyhow!("plain")).is_none());
     }
 }

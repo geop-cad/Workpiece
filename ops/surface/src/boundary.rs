@@ -508,7 +508,15 @@ impl Operation for BoundaryArgs {
         // or not): one surface with them, named as the first of them —
         // closed, still a surface, where it closes them all around.
         let mut out = workpiece_shape::bodies::Out::default();
-        put_sheet(topo, &mut out, &sheet, id, self.joined)?;
+        if let Err(error) = put_sheet(topo, &mut out, &sheet, id, self.joined) {
+            // (The face it made, shown as the step is edited.)
+            let mut world = workpiece_core::World::new();
+            let _ = workpiece_boolean::write_sheet(&mut world.topo, &sheet, id);
+            return Err(anyhow::Error::new(workpiece_core::Attempted {
+                world: std::sync::Arc::new(world),
+                why: format!("{error:#}"),
+            }));
+        }
         Ok(out.made)
     }
 

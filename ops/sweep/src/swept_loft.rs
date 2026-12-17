@@ -1279,7 +1279,27 @@ fn regrouped(section: &Section, left: &[Source]) -> Option<Section> {
 
 /// How a set of a box is told: a sketch or a face picked whole by its
 /// name, else how many edges (curves) it is.
-fn caption(world: &workpiece_core::World, set: &[Source]) -> String {
+/// `made`, or where it failed, the same error with what `again` makes
+/// when it does not hold the guides so closely (see
+/// [`workpiece_core::Attempted`]): shown as the step is edited.
+pub(crate) fn or_attempt(
+    made: anyhow::Result<workpiece_core::Made<'static>>,
+    again: impl FnOnce() -> anyhow::Result<workpiece_core::Made<'static>>,
+) -> anyhow::Result<workpiece_core::Made<'static>> {
+    let error = match made {
+        Ok(made) => return Ok(made),
+        Err(error) => error,
+    };
+    match workpiece_shape::swept::leniently(again) {
+        Ok(attempt) => Err(anyhow::Error::new(workpiece_core::Attempted::of(
+            &attempt,
+            format!("{error:#}"),
+        ))),
+        Err(_) => Err(error),
+    }
+}
+
+pub(crate) fn caption(world: &workpiece_core::World, set: &[Source]) -> String {
     if let [one] = set {
         let whole_sketch = matches!(one, Source::Profile(n) if world.profiles.contains_key(n));
         let face = matches!(one, Source::Topology(n) if world.topo.resolve::<FaceId>(n).is_some());
@@ -1309,7 +1329,7 @@ fn set_hint(what: &str, sets: &[Vec<Source>]) -> Vec<Widget<SweptLoftArgs>> {
 }
 
 /// `list` with its item at `from` put at `to`.
-fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) {
+pub(crate) fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) {
     if from < list.len() && to < list.len() {
         let item = list.remove(from);
         list.insert(to, item);

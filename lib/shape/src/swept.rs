@@ -756,6 +756,21 @@ pub fn through_sections(
     lofted_from(id, sections, Starts::Matched, true, None, how)
 }
 
+std::thread_local! {
+    /// Whether a loft that cannot be run through its guides closely
+    /// enough is made all the same (see [`leniently`]).
+    static LENIENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `make`, with lofts made as closely as they can be run through their
+/// guides, however far that is: to show what a step that failed got.
+pub fn leniently<T>(make: impl FnOnce() -> T) -> T {
+    let was = LENIENT.replace(true);
+    let out = make();
+    LENIENT.set(was);
+    out
+}
+
 /// A solid through closed sections that each start where they are to
 /// meet: as [`through_sections`], but each section from its own start
 /// (only turned around, to go the way the others do), not from the
@@ -1472,9 +1487,18 @@ fn gordon(
         // The differences, fitted by least squares along, and added;
         // again, as the blends of the rational sections are not quite
         // one where they are.
-        let free: Vec<usize> = (held[0] + 1..rows_n.saturating_sub(held[1] + 1)).collect();
+        // (First with the rows that hold an end as asked left alone; where a
+        // guide leaves its section another way than the end is held, the
+        // guide is followed: those rows too then move, by the blends,
+        // only beside the guide.)
+        let kept: Vec<usize> = (held[0] + 1..rows_n.saturating_sub(held[1] + 1)).collect();
+        let loose: Vec<usize> = (1..rows_n.saturating_sub(1)).collect();
         let mut worst = 0.0_f64;
-        for _ in 0..4 {
+        for round in 0..8 {
+            if round == 4 && kept.len() == loose.len() {
+                break;
+            }
+            let free = if round < 4 { &kept } else { &loose };
             for (g, blend) in blend.iter().enumerate() {
                 let mut normal = vec![vec![0.0; free.len()]; free.len()];
                 let mut right = vec![vec![0.0; 3]; free.len()];
@@ -1521,7 +1545,7 @@ fn gordon(
         }
         if worst <= tolerance * 1e3 || spans >= 512 {
             anyhow::ensure!(
-                worst <= size * 1e-6,
+                worst <= size * 1e-6 || LENIENT.get(),
                 "the loft cannot be run through the guides closely enough (off by {worst:.2e})"
             );
             return Ok((vdeg, vknots, rows));

@@ -46,6 +46,9 @@ pub enum Style {
     /// Faded and translucent, and not pickable: context around what is
     /// edited.
     Ghost,
+    /// Red and translucent, and not pickable: what a step that failed
+    /// got, shown as it is edited.
+    Failed,
 }
 
 /// Adds `world`, placed by `pose`, to `scene`, leaving out what
@@ -99,6 +102,7 @@ impl Painter<'_> {
         match self.style {
             Style::Normal => color,
             Style::Ghost => palette::ghost(color),
+            Style::Failed => palette::failed(color),
         }
     }
 
