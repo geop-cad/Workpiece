@@ -40,15 +40,16 @@ const GENTLEST: usize = 48;
 
 #[cfg(test)]
 fn samples(surface: &NurbsSurface, along_v: bool) -> Vec<f64> {
-    samples_by(surface, along_v, 1)
+    samples_by(surface, along_v, 1, 1)
 }
 
 /// As [`samples`], `coarse` times as few steps where the surface turns
 /// (two to a span at least).
-fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> {
+fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize, fine: usize) -> Vec<f64> {
     let coarse = coarse.max(1);
-    let finest = (FINEST / coarse).max(2);
-    let gentlest = (GENTLEST / coarse).max(4);
+    let fine = fine.max(1);
+    let finest = (FINEST * fine / coarse).max(2);
+    let gentlest = (GENTLEST * fine / coarse).max(4);
     let (du, dv) = surface.degrees();
     let (ku, kv) = surface.knots();
     let (degree, knots, across_degree, across) = if along_v {
@@ -160,9 +161,10 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
         // facets.)
         let per_span = if bends > 1e-3 && long > 0.0 {
             let radius = long / bends;
-            let step = 2.0 * libm::acos(1.0 - (ROUND / radius).min(1.0));
+            let round = ROUND / (fine * fine) as f64;
+            let step = 2.0 * libm::acos(1.0 - (round / radius).min(1.0));
             let enough = (bends / step.max(1e-6)).ceil() as usize;
-            let mirrored = (bends / ZEBRA_STEP).ceil() as usize;
+            let mirrored = (bends * fine as f64 / ZEBRA_STEP).ceil() as usize;
             per_span.min(enough.max(mirrored).max(2))
         } else {
             per_span
@@ -171,7 +173,7 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
         // few steps has long thin triangles, and the light mirrored in
         // them breaks at each one's sides). Coarsely, as many fewer.
         let per_span = if bends > 1e-3 && longest > 0.0 && long > 0.0 {
-            let most = (long / (longest / LONGEST_STEPS as f64)).ceil() as usize / coarse;
+            let most = (long / (longest / (LONGEST_STEPS * fine) as f64)).ceil() as usize / coarse;
             per_span.max(most.min(finest))
         } else {
             per_span
@@ -702,23 +704,36 @@ pub fn face(topo: &Topo, id: FaceId) -> Option<Arc<FaceMesh>> {
     face_by(topo, id, 1)
 }
 
+/// As [`face`], `fine` times as finely where the face bends (1 as
+/// usual; more for a zebra analysis looked at closely, whose stripes
+/// follow the normals from corner to corner of each triangle).
+pub fn face_fine(topo: &Topo, id: FaceId, fine: usize) -> Option<Arc<FaceMesh>> {
+    kept(topo, id, 1, fine)
+}
+
 /// `face` sampled `coarse` times as coarsely where it turns (see
 /// [`face`]): for a picture of so many faces — a whole machine — that
 /// the fine triangles of all of them would not fit in memory.
 pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> {
+    kept(topo, id, coarse, 1)
+}
+
+/// The face's mesh, `coarse` times as coarse and `fine` times as fine,
+/// made once.
+fn kept(topo: &Topo, id: FaceId, coarse: usize, fine: usize) -> Option<Arc<FaceMesh>> {
     static KEPT: Mutex<Kept> = Mutex::new(Kept {
         meshes: None,
         triangles: 0,
     });
-    let coarse = coarse.max(1);
-    let key = made_of(topo, id)? ^ (coarse as u128 - 1);
+    let (coarse, fine) = (coarse.max(1), fine.max(1));
+    let key = made_of(topo, id)? ^ ((coarse as u128 - 1) | ((fine as u128 - 1) << 16));
     {
         let kept = crate::drawing::held(&KEPT);
         if let Some(mesh) = kept.meshes.as_ref().and_then(|m| m.get(&key)) {
             return Some(mesh.clone());
         }
     }
-    let mesh = sample(topo, id, coarse)?;
+    let mesh = sample(topo, id, coarse, fine)?;
     let mesh = Arc::new(mesh);
     let mut kept = crate::drawing::held(&KEPT);
     // (No more than some millions of triangles are held: each is 144
@@ -798,12 +813,12 @@ fn made_of(topo: &Topo, id: FaceId) -> Option<u128> {
     Some((u128::from(hash(1)) << 64) | u128::from(hash(2)))
 }
 
-fn sample(topo: &Topo, id: FaceId, coarse: usize) -> Option<FaceMesh> {
+fn sample(topo: &Topo, id: FaceId, coarse: usize, fine: usize) -> Option<FaceMesh> {
     let face = topo.face(id)?;
     let surface = topo.surface(face.surface)?;
     let (us, vs) = (
-        samples_by(surface, false, coarse),
-        samples_by(surface, true, coarse),
+        samples_by(surface, false, coarse, fine),
+        samples_by(surface, true, coarse, fine),
     );
     let mut rings = loop_polygons(topo, id);
     if rings.is_empty() {

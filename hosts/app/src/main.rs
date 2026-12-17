@@ -1148,6 +1148,10 @@ impl eframe::App for App {
         {
             ui::edit_dialog::inspector(ui.ctx(), area, dialog, &mut out, &mut choose);
         }
+        // How zebra stripes show, while they do.
+        if view.picture.is_none() && !compact {
+            ui::viewport::zebra_panel(ui.ctx(), area, &view.viewport, &mut out);
+        }
         // The panels over the view: the materials, the parameters.
         if let Some(materials) = &view.materials {
             self.materials.show(ui.ctx(), materials, &mut out);

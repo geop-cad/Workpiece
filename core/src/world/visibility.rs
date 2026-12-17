@@ -40,6 +40,11 @@ pub struct Visibility {
     /// Whether datums are drawn in front of everything: while one is to
     /// be picked.
     pub datums_in_front: bool,
+    /// How finely faces are drawn where they bend: 0 or 1 as usual, more
+    /// for that many times as finely (a zebra analysis looked at
+    /// closely). Drawn anew only when it changes.
+    #[serde(default)]
+    pub fineness: u8,
 }
 
 impl Visibility {
@@ -70,12 +75,14 @@ impl Visibility {
         profiles: BTreeSet::new(),
         cables: BTreeSet::new(),
         within: BTreeMap::new(),
+        fineness: 0,
     };
 
     /// What shows of the part placed here as `name` (its world `world`):
     /// what shows of a placed part, less what is hidden of it here.
     pub fn inside(&self, name: &str, world: &World) -> Self {
         let mut placed = Self::placed(world, &self.shades);
+        placed.fineness = self.fineness;
         if let Some(hidden) = self.within.get(name) {
             placed.instances.extend(hidden.instances.iter().cloned());
             placed.bodies.extend(hidden.bodies.iter().cloned());

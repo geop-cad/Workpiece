@@ -108,6 +108,9 @@ pub struct Frame {
     pub analysis: f32,
     /// About how big what is looked at is: what a bend is tight beside.
     pub reach: f32,
+    /// The zebra stripes: which way they run (radians from across the
+    /// screen) and how many there are.
+    pub zebra: [f32; 2],
     /// The background, as the sRGB bytes egui uses.
     pub background: egui::Color32,
     /// The focused part: its own scene and those of what it places,
@@ -136,6 +139,7 @@ uniform vec3 u_eye;
 uniform vec3 u_back;
 uniform float u_ortho;
 uniform float u_analysis;
+uniform vec2 u_zebra;
 uniform float u_reach;
 uniform float u_hovered;
 uniform float u_selected[16];
@@ -275,9 +279,12 @@ void main() {
         // the axis — looking down on a near flat face, all over it).
         vec3 r = reflect(-v, n);
         vec3 up = normalize(vec3(u_view_proj[0][1], u_view_proj[1][1], u_view_proj[2][1]));
-        // Sixteen stripes from straight down to straight up, their
-        // borders a pixel soft.
-        float along = asin(clamp(dot(r, up), -1.0, 1.0)) * 5.0929581789;
+        vec3 right = normalize(vec3(u_view_proj[0][0], u_view_proj[1][0], u_view_proj[2][0]));
+        // (Turned as asked: the lamps run that much off across.)
+        vec3 across = normalize(cos(u_zebra.x) * up - sin(u_zebra.x) * right);
+        // As many stripes as asked from straight down to straight up,
+        // their borders a pixel soft.
+        float along = asin(clamp(dot(r, across), -1.0, 1.0)) * (u_zebra.y / 3.14159265);
         float soft = clamp(fwidth(along), 1e-4, 0.25);
         float stripe = smoothstep(-soft, soft, 0.25 - abs(fract(along) - 0.75));
         rgb = mix(vec3(0.02), vec3(0.9), stripe) * (0.55 + 0.45 * diffuse);
@@ -654,6 +661,7 @@ impl Renderer {
                 if frame.orthographic { 1.0 } else { 0.0 },
             );
             gl.uniform_1_f32(loc("u_analysis").as_ref(), frame.analysis);
+            gl.uniform_2_f32(loc("u_zebra").as_ref(), frame.zebra[0], frame.zebra[1]);
             gl.uniform_1_f32(loc("u_reach").as_ref(), frame.reach);
             gl.uniform_1_f32(loc("u_hovered").as_ref(), highlight.hovered);
             gl.uniform_1_f32_slice(loc("u_selected").as_ref(), &highlight.selected);

@@ -1181,6 +1181,15 @@ impl Model {
                         | ReferenceKind::Point
                 )
             }),
+            // (Finer while zebra stripes show, as asked; as usual, the
+            // same as without them, so turning them on draws nothing anew.)
+            fineness: if self.display.analysis == display::Analysis::Zebra
+                && self.display.zebra.fineness > 1
+            {
+                self.display.zebra.fineness
+            } else {
+                0
+            },
             ..Visibility::default()
         };
         // What was hidden of placed parts and cables, by its path.

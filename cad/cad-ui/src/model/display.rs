@@ -26,6 +26,29 @@ pub enum Analysis {
     Draft,
 }
 
+/// How zebra stripes are mirrored in the faces.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Zebra {
+    /// Which way the stripes run on the screen: turned this many degrees
+    /// from across it.
+    pub angle: f64,
+    /// How many stripes, from straight down to straight up.
+    pub stripes: u32,
+    /// How finely the faces are drawn for them where they bend: 1 as
+    /// usual, up to 4 times as finely (drawn anew when it changes).
+    pub fineness: u8,
+}
+
+impl Default for Zebra {
+    fn default() -> Self {
+        Self {
+            angle: 0.0,
+            stripes: 16,
+            fineness: 1,
+        }
+    }
+}
+
 /// A way of displaying a world that is not the world's own.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Display {
@@ -41,6 +64,8 @@ pub struct Display {
     pub explode: f64,
     /// What the faces are painted to show.
     pub analysis: Analysis,
+    /// How zebra stripes show, when they do.
+    pub zebra: Zebra,
     /// Whether what is selected is measured (one or two things, a click
     /// adding to the selection): nothing of how the model is drawn.
     pub measure: bool,

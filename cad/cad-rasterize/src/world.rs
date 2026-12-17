@@ -286,7 +286,8 @@ impl Painter<'_> {
             if let Some(opacity) = look.opacity.filter(|o| *o < 100) {
                 color[3] *= f32::from(opacity) / 100.0;
             }
-            let Some(mesh) = tessellate::face(topo, id) else {
+            let fine = usize::from(visibility.fineness.max(1));
+            let Some(mesh) = tessellate::face_fine(topo, id, fine) else {
                 continue;
             };
             let pick = self.named(topo, id);

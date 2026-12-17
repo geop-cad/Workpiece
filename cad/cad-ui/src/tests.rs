@@ -2114,6 +2114,82 @@ fn a_sketch_on_a_plane_cuts_the_model_open_there() -> anyhow::Result<()> {
 }
 
 #[test]
+fn zebra_stripes_turn_and_thicken_without_drawing_the_faces_anew() -> anyhow::Result<()> {
+    use crate::model::display::{Analysis, Zebra};
+    let mut m = with_box()?;
+    m.update(Message::Tick(1.0))?;
+    let scenes = |m: &Model| -> Vec<usize> {
+        m.viewport
+            .shown
+            .scene
+            .items
+            .iter()
+            .map(|i| std::sync::Arc::as_ptr(&i.scene) as usize)
+            .collect()
+    };
+    let zebra = |m: &mut Model, zebra: Zebra| -> anyhow::Result<()> {
+        m.update(Message::SetDisplay(Display {
+            analysis: Analysis::Zebra,
+            zebra,
+            ..Display::default()
+        }))?;
+        m.update(Message::Tick(1.0))?;
+        Ok(())
+    };
+    // Zebra stripes on, as they are at first: the faces as drawn.
+    let plain = scenes(&m);
+    zebra(&mut m, Zebra::default())?;
+    assert_eq!(scenes(&m), plain);
+    // Turned and made finer: the same faces, only the stripes change.
+    zebra(
+        &mut m,
+        Zebra {
+            angle: 45.0,
+            stripes: 40,
+            ..Zebra::default()
+        },
+    )?;
+    assert_eq!(scenes(&m), plain);
+    assert_eq!(View::new(&m).viewport.display.zebra.stripes, 40);
+    // Drawn more finely: anew, with more triangles.
+    zebra(
+        &mut m,
+        Zebra {
+            fineness: 3,
+            ..Zebra::default()
+        },
+    )?;
+    let fine = scenes(&m);
+    assert_ne!(fine, plain);
+    let triangles = |m: &Model| -> usize {
+        m.viewport
+            .shown
+            .scene
+            .items
+            .iter()
+            .map(|i| i.scene.triangles.triangles.len())
+            .sum()
+    };
+    let many = triangles(&m);
+    // As fine again: not drawn anew.
+    zebra(
+        &mut m,
+        Zebra {
+            fineness: 3,
+            angle: 10.0,
+            ..Zebra::default()
+        },
+    )?;
+    assert_eq!(scenes(&m), fine);
+    // Off: as at first (kept, not drawn again).
+    m.update(Message::SetDisplay(Display::default()))?;
+    m.update(Message::Tick(1.0))?;
+    assert_eq!(scenes(&m), plain);
+    assert!(many >= triangles(&m));
+    Ok(())
+}
+
+#[test]
 fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> {
     let mut m = sketching()?;
     m.update(Message::Tick(1.0))?;

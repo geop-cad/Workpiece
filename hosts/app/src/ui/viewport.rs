@@ -690,6 +690,10 @@ impl ViewportPanel {
                 }
             },
             reach: camera.distance,
+            zebra: [
+                view.display.zebra.angle.to_radians() as f32,
+                view.display.zebra.stripes.max(2) as f32,
+            ],
             background: color::CANVAS,
             scene,
             ghosts,
@@ -1242,6 +1246,100 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
             });
         });
     });
+    if display != view.display {
+        out.push(Message::SetDisplay(display));
+    }
+}
+
+/// While zebra stripes show, a small panel at the bottom right of `area`
+/// (beside the view, not in its way): which way the stripes run, how
+/// many there are, and how finely the faces are drawn for them — each
+/// shown in the view as it is changed. The faces are drawn anew only
+/// when how finely changes.
+pub fn zebra_panel(ctx: &egui::Context, area: egui::Rect, view: &Viewport, out: &mut Vec<Message>) {
+    use workpiece_ui::model::display::{Analysis, Zebra};
+    if view.display.analysis != Analysis::Zebra {
+        return;
+    }
+    let mut display = view.display.clone();
+    egui::Window::new("zebra")
+        .title_bar(false)
+        .resizable(false)
+        .collapsible(false)
+        .fixed_pos(area.right_bottom() + egui::vec2(-12.0, -12.0))
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .constrain_to(area)
+        .show(ctx, |ui| {
+            ui.set_min_width(240.0);
+            ui.set_max_width(240.0);
+            ui.horizontal(|ui| {
+                ui.strong("Zebra");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .small_button("✕")
+                        .on_hover_text("Stop the zebra analysis")
+                        .clicked()
+                    {
+                        display.analysis = Analysis::None;
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            let zebra = &mut display.zebra;
+            egui::Grid::new("zebra-fields")
+                .num_columns(2)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label("Direction").on_hover_text(
+                        "Which way the stripes run: turned this far from across the screen",
+                    );
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::Slider::new(&mut zebra.angle, 0.0..=180.0)
+                                .step_by(1.0)
+                                .suffix("°"),
+                        );
+                        if ui
+                            .small_button("⟳")
+                            .on_hover_text("Turn the stripes a quarter turn")
+                            .clicked()
+                        {
+                            zebra.angle = (zebra.angle + 90.0) % 180.0;
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Stripes")
+                        .on_hover_text("How many stripes, from straight down to straight up: more show finer changes");
+                    ui.add(egui::Slider::new(&mut zebra.stripes, 4..=64));
+                    ui.end_row();
+                    ui.label("Quality").on_hover_text(
+                        "How finely the faces are drawn where they bend: finer shows the stripes smoother on tight rounds, and takes longer to draw",
+                    );
+                    egui::ComboBox::from_id_salt("zebra-fineness")
+                        .selected_text(match zebra.fineness {
+                            0 | 1 => "Standard",
+                            2 => "Fine",
+                            3 => "Finer",
+                            _ => "Finest",
+                        })
+                        .show_ui(ui, |ui| {
+                            for (k, name) in [(1u8, "Standard"), (2, "Fine"), (3, "Finer"), (4, "Finest")] {
+                                ui.selectable_value(&mut zebra.fineness, k, name);
+                            }
+                        });
+                    ui.end_row();
+                });
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .small_button("Reset")
+                    .on_hover_text("The stripes as they are at first")
+                    .clicked()
+                {
+                    display.zebra = Zebra::default();
+                }
+            });
+        });
     if display != view.display {
         out.push(Message::SetDisplay(display));
     }
