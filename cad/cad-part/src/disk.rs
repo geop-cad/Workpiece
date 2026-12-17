@@ -9,6 +9,10 @@
 //! and what its references were pointed at, on the first line, then the
 //! world ([`workpiece_core::world::store`]), compressed. A world that
 //! cannot be written (it keeps something that is no data) is not.
+//!
+//! A key is a hash of everything a world is made from, wherever it was
+//! made, so one folder serves every project: [`shared_cache`], the
+//! user's.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -55,6 +59,31 @@ pub(crate) fn keep_edits_in(root: Option<&Path>) {
 /// The file of `key` in the folder `root`.
 fn file(root: &Path, key: Key) -> PathBuf {
     root.join(this_build()).join(format!("{key:016x}.wpk"))
+}
+
+/// Where what is built is kept for every project of the user, if
+/// anywhere: `$WORKPIECE_CACHE` if that is set (`off` for nowhere), else
+/// the system's folder of caches for the user (`%LOCALAPPDATA%` on
+/// Windows, `~/Library/Caches` on macOS, `$XDG_CACHE_HOME` or `~/.cache`
+/// elsewhere), in `workpiece/builds`.
+pub fn shared_cache() -> Option<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    if let Some(set) = var("WORKPIECE_CACHE") {
+        return (set != "off").then(|| PathBuf::from(set));
+    }
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    let base = if cfg!(target_os = "windows") {
+        PathBuf::from(var("LOCALAPPDATA").or_else(|| var("APPDATA"))?)
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(var("HOME")?).join("Library/Caches")
+    } else if let Some(xdg) = var("XDG_CACHE_HOME") {
+        PathBuf::from(xdg)
+    } else {
+        PathBuf::from(var("HOME")?).join(".cache")
+    };
+    Some(base.join("workpiece").join("builds"))
 }
 
 /// What was built under `key`, if it is kept in `root`.
@@ -126,34 +155,65 @@ pub(crate) fn write(root: PathBuf, keys: Vec<Key>, built: Built) {
 /// How many files are kept: past that, the oldest go.
 const MOST: usize = 2000;
 
-/// Takes away the oldest files of `dir` while it has more than [`MOST`].
+/// How many bytes the files take at most: past that, the oldest go.
+const MOST_BYTES: u64 = 2 << 30;
+
+/// Takes away the oldest files of `dir` while it has more than [`MOST`],
+/// or they take more than [`MOST_BYTES`]: down to three quarters of that.
 fn prune(dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut all: Vec<(std::time::SystemTime, PathBuf)> = entries
+    let mut all: Vec<(std::time::SystemTime, u64, PathBuf)> = entries
         .flatten()
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file()
+                .then(|| Some((meta.modified().ok()?, meta.len(), e.path())))
+                .flatten()
+        })
         .collect();
-    if all.len() <= MOST {
+    let mut bytes: u64 = all.iter().map(|f| f.1).sum();
+    if all.len() <= MOST && bytes <= MOST_BYTES {
         return;
     }
     all.sort();
-    for (_, path) in &all[..all.len() - MOST * 3 / 4] {
-        let _ = std::fs::remove_file(path);
+    let mut left = all.len();
+    for (_, len, path) in &all {
+        if left <= MOST * 3 / 4 && bytes <= MOST_BYTES / 4 * 3 {
+            break;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            left -= 1;
+            bytes = bytes.saturating_sub(*len);
+        }
     }
 }
 
-/// Clears away what other builds of the program wrote in `root`, once.
+/// How long what another build of the program wrote is kept: the folder
+/// is shared, and two builds (an app and a command line) may be at work
+/// at once.
+const OTHER_BUILDS: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// Clears away what other builds of the program wrote in `root` and have
+/// not written to for a while, once.
 fn clear_other_builds(root: &Path) {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
         let Ok(entries) = std::fs::read_dir(root) else {
             return;
         };
+        let now = std::time::SystemTime::now();
         for entry in entries.flatten() {
-            if entry.file_name().to_string_lossy() != this_build() && entry.path().is_dir() {
-                let _ = std::fs::remove_dir_all(entry.path());
+            let path = entry.path();
+            let old = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|at| now.duration_since(at).ok())
+                .is_some_and(|age| age > OTHER_BUILDS);
+            if entry.file_name().to_string_lossy() != this_build() && path.is_dir() && old {
+                let _ = std::fs::remove_dir_all(path);
             }
         }
     });

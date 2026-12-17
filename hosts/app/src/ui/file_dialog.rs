@@ -1,8 +1,11 @@
 //! A file dialog for part files: a folder's folders and part files, each
 //! file a card with a preview of its part; the system's places at the
 //! side, the folder's path above (each folder of it a step back up).
-//! Choose a file, or (to save) type a new name. (In a browser, the files
-//! in the page's memory, in one list.)
+//! Choose a file, or (to save) type a new name. A right click on a file,
+//! a folder, a place or the folder's background offers what a file
+//! manager does there: open, a new folder, rename, duplicate, delete,
+//! show it in the system's file manager — and make a folder the working
+//! folder. (In a browser, the files in the page's memory, in one list.)
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +34,32 @@ pub enum Purpose {
     /// Name the file the part's bodies are written to for other
     /// programs: STEP, or what the name's ending says (`.stl`, `.obj`, ...).
     Export,
+    /// Choose the folder to work in: the folder shown is chosen.
+    WorkingFolder,
+}
+
+/// What a right click's menu asks for, done once the dialog is drawn.
+enum Act {
+    /// Show this folder.
+    Go(PathBuf),
+    /// Choose this file (the path the program reads it by).
+    Choose(String),
+    /// Make this folder the working folder.
+    Working(PathBuf),
+    /// Start renaming this file or folder.
+    Rename(PathBuf),
+    /// Copy this file beside it.
+    Duplicate(PathBuf),
+    /// Ask whether to delete this file or folder.
+    Delete(PathBuf),
+    /// Make a new folder in the one shown, and name it.
+    NewFolder,
+    /// Show this in the system's file manager.
+    Reveal(PathBuf),
+    /// Make this folder a project's root, and work in it.
+    MakeProject(PathBuf),
+    /// Read the folder shown again.
+    Refresh,
 }
 
 /// An open file dialog.
@@ -53,6 +82,21 @@ pub struct FileDialog {
     /// Whether the files shown changed: their previews are looked at
     /// again.
     fresh_cards: bool,
+    /// The parts open, by the paths the program reads them by: their
+    /// files (and the folders they are in) are not renamed or deleted
+    /// from under them.
+    pub open: Vec<String>,
+    /// The file or folder being renamed, and the name typed so far; and
+    /// whether the field has not been drawn yet (it then takes the
+    /// keyboard).
+    renaming: Option<(PathBuf, String, bool)>,
+    /// The file or folder to delete, once the user says yes.
+    deleting: Option<PathBuf>,
+    /// What went wrong last, said under the files.
+    problem: Option<String>,
+    /// The folder the user asked to work in, for the application to take
+    /// (it closes and opens the parts again from there first).
+    pub working: Option<PathBuf>,
 }
 
 impl FileDialog {
@@ -67,6 +111,11 @@ impl FileDialog {
             places: Vec::new(),
             fresh: true,
             fresh_cards: true,
+            open: Vec::new(),
+            renaming: None,
+            deleting: None,
+            problem: None,
+            working: None,
             purpose,
         };
         if workpiece_core::files::IN_MEMORY {
@@ -76,6 +125,244 @@ impl FileDialog {
             made.enter(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         }
         made
+    }
+
+    /// Reads again what it shows and the places beside it: after the
+    /// working folder changed, its paths are read from there.
+    pub fn refresh(&mut self) {
+        if let Some(dir) = self.dir.clone() {
+            self.places = files::places();
+            self.enter(dir);
+        }
+    }
+
+    /// Whether the file or folder at `path` holds a part that is open.
+    fn holds_open(&self, path: &Path) -> bool {
+        let at = files::path_for(path);
+        let within = format!("{at}/");
+        self.open.iter().any(|p| *p == at || p.starts_with(&within))
+    }
+
+    /// What a right click on the file or folder at `path` offers.
+    fn item_menu(&self, ui: &mut egui::Ui, path: &Path, file: Option<&str>, acts: &mut Vec<Act>) {
+        let mut act = |ui: &mut egui::Ui, act: Act| {
+            acts.push(act);
+            ui.close();
+        };
+        match file {
+            Some(file) => {
+                if self.purpose != Purpose::WorkingFolder && ui.button("Open").clicked() {
+                    act(ui, Act::Choose(file.to_owned()));
+                }
+            }
+            None => {
+                if ui.button("Open").clicked() {
+                    act(ui, Act::Go(path.to_path_buf()));
+                }
+                if ui
+                    .button("Set as working folder")
+                    .on_hover_text(
+                        "Work in this folder from now on: parts are read and saved, and the materials and templates kept, relative to it",
+                    )
+                    .clicked()
+                {
+                    act(ui, Act::Working(path.to_path_buf()));
+                }
+                project_item(ui, path, &mut act);
+            }
+        }
+        ui.separator();
+        let busy = self.holds_open(path);
+        let why = "A part open in Workpiece is in it: close it first";
+        if ui
+            .add_enabled(!busy, egui::Button::new("Rename…"))
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            act(ui, Act::Rename(path.to_path_buf()));
+        }
+        if file.is_some() && ui.button("Duplicate").clicked() {
+            act(ui, Act::Duplicate(path.to_path_buf()));
+        }
+        if ui
+            .add_enabled(!busy, egui::Button::new("Delete…"))
+            .on_disabled_hover_text(why)
+            .clicked()
+        {
+            act(ui, Act::Delete(path.to_path_buf()));
+        }
+        ui.separator();
+        if ui.button("Copy path").clicked() {
+            ui.ctx().copy_text(path.display().to_string());
+            ui.close();
+        }
+        if ui.button("Show in file manager").clicked() {
+            act(ui, Act::Reveal(path.to_path_buf()));
+        }
+    }
+
+    /// What a right click on the folder shown, beside its files, offers.
+    fn folder_menu(&self, ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
+        let mut act = |ui: &mut egui::Ui, act: Act| {
+            acts.push(act);
+            ui.close();
+        };
+        if ui.button("New folder").clicked() {
+            act(ui, Act::NewFolder);
+        }
+        if ui
+            .button("Set as working folder")
+            .on_hover_text("Work in the folder shown from now on")
+            .clicked()
+        {
+            act(ui, Act::Working(dir.to_path_buf()));
+        }
+        project_item(ui, dir, &mut act);
+        if ui.button("Refresh").clicked() {
+            act(ui, Act::Refresh);
+        }
+        ui.separator();
+        if ui.button("Copy path").clicked() {
+            ui.ctx().copy_text(dir.display().to_string());
+            ui.close();
+        }
+        if ui.button("Show in file manager").clicked() {
+            act(ui, Act::Reveal(dir.to_path_buf()));
+        }
+    }
+
+    /// Does what a menu asked for: where the folder shown goes next, if
+    /// it goes; a file, if one was chosen.
+    fn act(&mut self, act: Act) -> Option<String> {
+        let dir = self.dir.clone()?;
+        let done = match act {
+            Act::Go(to) => {
+                self.enter(to);
+                Ok(())
+            }
+            Act::Choose(file) => return Some(file),
+            Act::Working(to) => {
+                self.working = Some(to);
+                Ok(())
+            }
+            Act::Rename(path) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                self.renaming = Some((path.clone(), name.into_owned(), true));
+                Ok(())
+            }
+            Act::Duplicate(path) => files::duplicate(&path).map(drop),
+            Act::Delete(path) => {
+                self.deleting = Some(path);
+                Ok(())
+            }
+            Act::NewFolder => files::new_folder(&dir).map(|made| {
+                // Named right away.
+                let name = made.file_name().unwrap_or_default().to_string_lossy();
+                self.renaming = Some((made.clone(), name.into_owned(), true));
+            }),
+            Act::Reveal(path) => files::reveal(&path),
+            Act::MakeProject(path) => files::make_project(&path).map(|()| {
+                self.working = Some(path);
+            }),
+            Act::Refresh => Ok(()),
+        };
+        self.problem = done.err().map(|e| format!("{e:#}"));
+        if self.dir.as_ref() == Some(&dir) {
+            self.enter(dir);
+        }
+        None
+    }
+
+    /// The row that renames a file or folder, while one is renamed.
+    fn rename_row(&mut self, ui: &mut egui::Ui) {
+        let Some((path, name, fresh)) = &mut self.renaming else {
+            return;
+        };
+        let mut done = None;
+        ui.horizontal(|ui| {
+            let old = path.file_name().unwrap_or_default().to_string_lossy();
+            ui.label(format!("Rename {old} to"));
+            let mut output = egui::TextEdit::singleline(name)
+                .desired_width(220.0)
+                .show(ui);
+            if std::mem::take(fresh) {
+                output.response.request_focus();
+                let stem = match path.is_file() {
+                    true => name.rsplit_once('.').map_or(&**name, |n| n.0),
+                    false => name,
+                };
+                let all = egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(0),
+                    egui::text::CCursor::new(stem.chars().count()),
+                );
+                output.state.cursor.set_char_range(Some(all));
+                output.state.store(ui.ctx(), output.response.id);
+            }
+            let enter =
+                output.response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.button("Rename").clicked() || enter {
+                done = Some(true);
+            }
+            if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                done = Some(false);
+            }
+        });
+        match done {
+            Some(true) => {
+                let (path, name, _) = self.renaming.take().unwrap_or_default();
+                match files::rename(&path, &name) {
+                    Ok(_) => self.problem = None,
+                    Err(e) => self.problem = Some(format!("{e:#}")),
+                }
+                self.refresh_here();
+            }
+            Some(false) => self.renaming = None,
+            None => {}
+        }
+    }
+
+    /// The row that asks whether to delete, while that is asked.
+    fn delete_row(&mut self, ui: &mut egui::Ui) {
+        let Some(path) = &self.deleting else {
+            return;
+        };
+        let mut done = None;
+        ui.horizontal(|ui| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let what = match path.is_dir() {
+                true => format!("Delete the folder {name} and everything in it?"),
+                false => format!("Delete {name}?"),
+            };
+            ui.colored_label(color::ERROR, what);
+            let button =
+                egui::Button::new(egui::RichText::new("Delete").color(egui::Color32::WHITE))
+                    .fill(color::ERROR);
+            if ui.add(button).clicked() {
+                done = Some(true);
+            }
+            if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                done = Some(false);
+            }
+        });
+        match done {
+            Some(true) => {
+                let path = self.deleting.take().unwrap_or_default();
+                match files::delete(&path) {
+                    Ok(()) => self.problem = None,
+                    Err(e) => self.problem = Some(format!("{e:#}")),
+                }
+                self.refresh_here();
+            }
+            Some(false) => self.deleting = None,
+            None => {}
+        }
+    }
+
+    /// Reads the folder shown again.
+    fn refresh_here(&mut self) {
+        if let Some(dir) = self.dir.clone() {
+            self.enter(dir);
+        }
     }
 
     /// Shows the folder `dir`.
@@ -172,7 +459,7 @@ impl FileDialog {
 
     /// The system's places, at the side: where the folder shown goes to,
     /// if one is clicked.
-    fn sidebar(&self, ui: &mut egui::Ui) -> Option<PathBuf> {
+    fn sidebar(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) -> Option<PathBuf> {
         let mut go = None;
         ui.vertical(|ui| {
             ui.set_width(150.0);
@@ -192,6 +479,20 @@ impl FileDialog {
                 if row.clicked() {
                     go = Some(path.clone());
                 }
+                row.context_menu(|ui| {
+                    if ui.button("Open").clicked() {
+                        acts.push(Act::Go(path.clone()));
+                        ui.close();
+                    }
+                    if ui.button("Set as working folder").clicked() {
+                        acts.push(Act::Working(path.clone()));
+                        ui.close();
+                    }
+                    if ui.button("Show in file manager").clicked() {
+                        acts.push(Act::Reveal(path.clone()));
+                        ui.close();
+                    }
+                });
             }
         });
         go
@@ -213,12 +514,14 @@ impl FileDialog {
             Purpose::SaveAs => "Save part as",
             Purpose::Field(_) => "Choose a part or a STEP file",
             Purpose::NewPart => "Name the new part",
+            Purpose::WorkingFolder => "Choose the folder to work in",
             Purpose::Export => {
                 "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); or, of a Render step, a picture (.png)"
             }
         };
         let mut result = None;
         let mut go: Option<PathBuf> = None;
+        let mut acts: Vec<Act> = Vec::new();
         egui::Modal::new(egui::Id::new("file-dialog")).show(ctx, |ui| {
             let side = if self.dir.is_some() { 150.0 + 12.0 } else { 0.0 };
             ui.set_width(4.0 * (CARD.x + 6.0) + 10.0 + side);
@@ -235,13 +538,21 @@ impl FileDialog {
             ui.horizontal_top(|ui| {
                 ui.set_height(high);
                 if self.dir.is_some() {
-                    go = go.take().or(self.sidebar(ui));
+                    go = go.take().or(self.sidebar(ui, &mut acts));
                     ui.add_sized([8.0, high], egui::Separator::default().vertical());
                 }
                 egui::ScrollArea::vertical()
                     .max_height(high)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
+                        // (Under the cards: a right click beside them is
+                        // on the folder shown.)
+                        ui.set_min_height(high);
+                        let background = ui.interact(
+                            ui.max_rect(),
+                            ui.id().with("folder background"),
+                            egui::Sense::click(),
+                        );
                         if self.files.is_empty() && self.folders.is_empty() {
                             ui.weak("No folders or part files here.");
                         }
@@ -252,6 +563,12 @@ impl FileDialog {
                                 if response.double_clicked() || response.clicked() {
                                     go = self.dir.as_ref().map(|d| d.join(folder));
                                 }
+                                if let Some(dir) = &self.dir {
+                                    let path = dir.join(folder);
+                                    response.context_menu(|ui| {
+                                        self.item_menu(ui, &path, None, &mut acts);
+                                    });
+                                }
                             }
                             let chosen = self.chosen();
                             for file in &self.files {
@@ -259,11 +576,23 @@ impl FileDialog {
                                 if response.clicked() {
                                     self.name = file.rsplit('/').next().unwrap_or(file).to_owned();
                                 }
-                                if response.double_clicked() {
+                                if response.double_clicked()
+                                    && self.purpose != Purpose::WorkingFolder
+                                {
                                     result = Some(Some(file.clone()));
+                                }
+                                if let Some(dir) = &self.dir {
+                                    let name = file.rsplit('/').next().unwrap_or(file);
+                                    let path = dir.join(name);
+                                    response.context_menu(|ui| {
+                                        self.item_menu(ui, &path, Some(file), &mut acts);
+                                    });
                                 }
                             }
                         });
+                        if let Some(dir) = &self.dir {
+                            background.context_menu(|ui| self.folder_menu(ui, dir, &mut acts));
+                        }
                     });
             });
             // Backspace (while no field takes the keyboard) goes up.
@@ -272,6 +601,31 @@ impl FileDialog {
                 go = go.take().or_else(|| self.dir.as_ref()?.parent().map(Path::to_path_buf));
             }
             ui.separator();
+            self.rename_row(ui);
+            self.delete_row(ui);
+            if let Some(problem) = &self.problem {
+                ui.colored_label(color::ERROR, problem);
+            }
+            if self.purpose == Purpose::WorkingFolder {
+                // The folder shown is what is chosen.
+                ui.horizontal(|ui| {
+                    let button = egui::Button::new(
+                        egui::RichText::new("Set as working folder").color(egui::Color32::WHITE),
+                    )
+                    .fill(color::ACCENT);
+                    if ui.add_enabled(self.dir.is_some(), button).clicked() {
+                        self.working = self.dir.clone();
+                        result = Some(None);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        result = Some(None);
+                    }
+                    if let Ok(here) = std::env::current_dir() {
+                        ui.weak(format!("Now: {}", here.display()));
+                    }
+                });
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.label("Name");
                 let mut output = egui::TextEdit::singleline(&mut self.name)
@@ -298,6 +652,7 @@ impl FileDialog {
                         self.files.contains(&chosen) || workpiece_core::files::exists(&chosen)
                     }
                     Purpose::SaveAs | Purpose::Export => true,
+                    Purpose::WorkingFolder => false,
                 };
                 if field.lost_focus()
                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -343,7 +698,32 @@ impl FileDialog {
         if let Some(dir) = go {
             self.enter(dir);
         }
+        for act in acts {
+            if let Some(file) = self.act(act) {
+                result = Some(Some(file));
+            }
+        }
         result
+    }
+}
+
+/// The menu's item that makes the folder at `dir` a project's root, if
+/// it is not one; else what says it is.
+fn project_item(ui: &mut egui::Ui, dir: &Path, act: &mut impl FnMut(&mut egui::Ui, Act)) {
+    if dir.join(files::PROJECT_FILE).is_file() {
+        ui.add_enabled(false, egui::Button::new("A project folder"))
+            .on_disabled_hover_text(format!("It has a {}", files::PROJECT_FILE));
+        return;
+    }
+    if ui
+        .button("Make project folder")
+        .on_hover_text(format!(
+            "Write a {} here and work in it: the parts in it and in its folders are worked on from here, wherever Workpiece is started, with the materials and templates kept here",
+            files::PROJECT_FILE
+        ))
+        .clicked()
+    {
+        act(ui, Act::MakeProject(dir.to_path_buf()));
     }
 }
 

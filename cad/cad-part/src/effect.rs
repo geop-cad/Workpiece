@@ -316,7 +316,8 @@ fn named(
     match source {
         Source::Datum(name) => world.datums.get(name).map(text).hash(h),
         Source::FrameAxis { frame, .. } => world.datums.get(frame).map(text).hash(h),
-        Source::Profile(name) => world.profiles.get(name).map(text).hash(h),
+        // (A curve of a sketch, `sketch1/e7`: the sketch it is of.)
+        Source::Profile(name) => world.profile_named(name).map(|(p, _)| text(p)).hash(h),
         Source::Topology(name) => {
             let topo = &world.topo;
             let Some(id) = topo.referred(name) else {

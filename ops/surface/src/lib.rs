@@ -6,9 +6,9 @@ mod surface;
 
 pub use boundary::{Boundary, BoundaryArgs, BoundarySide, Continuity};
 pub use curve::{
-    CurveEnd, CurveIntersection, CurveIntersectionArgs, CurveProjection, CurveProjectionArgs,
-    CurveThrough, CurveThroughArgs, EndHeld, EndWay, EquationCurve, EquationCurveArgs, Helix,
-    HelixArgs, crossing, through, write_wire,
+    CurveEnd, CurveFromViews, CurveFromViewsArgs, CurveIntersection, CurveIntersectionArgs,
+    CurveProjection, CurveProjectionArgs, CurveThrough, CurveThroughArgs, EndHeld, EndWay,
+    EquationCurve, EquationCurveArgs, Helix, HelixArgs, crossing, through, write_wire,
 };
 pub use surface::{SplitBy, Surface, SurfaceArgs, SurfaceWay};
 
@@ -87,22 +87,11 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<EquationCurve>("curve-equation");
     r.kind::<CurveIntersection>("curve-crossing");
     r.kind::<CurveProjection>("curve-projection");
+    r.kind::<CurveFromViews>("curve-crossing");
     // The curves: each way its own step, offered in one menu.
     for tab in ["Modeling", "Surfacing"] {
         curve_tools(r, tab);
     }
-    // In surfacing, the curve through points is a button of its own as
-    // well: a curve to build surfaces on, held at its ends.
-    r.tool(Tool {
-        tab: "Surfacing",
-        group: "Construct",
-        label: THROUGH,
-        icon: "curve-through",
-        key: 'J',
-        hint: "A smooth curve through points picked one after another, each end free or held: tangent (G1) or curvature (G2) to an edge or an axis, lying in or square to a face or a plane",
-        small: false,
-        make: |cx| CurveThrough { id: (cx.fresh_id)("curve"), args: Default::default() }.into(),
-    });
     r.icon("curve-through", include_str!("../icons/curve-through.svg"));
     r.icon("helix", include_str!("../icons/helix.svg"));
     r.icon(
@@ -168,13 +157,14 @@ fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
     const EQUATION: &str = "Curve from equations";
     const CROSSING: &str = "Where faces cross";
     const PROJECTION: &str = "Curve onto faces";
+    const VIEWS: &str = "Curve from two views";
     r.tool(Tool {
         tab,
         group: "Construct",
         label: THROUGH,
         icon: "curve-through",
         key: 'j',
-        hint: "A smooth curve through points picked one after another — vertices, frames, places on faces — open or closed; a sweep can follow it",
+        hint: "A smooth curve through points picked one after another — vertices, frames, places on faces — open or closed, each end free or held: tangent (G1) or curvature (G2) to an edge or an axis, lying in or square to a face or a plane; a sweep can follow it",
         small: true,
         make: |cx| CurveThrough { id: (cx.fresh_id)("curve"), args: Default::default() }.into(),
     });
@@ -224,6 +214,16 @@ fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
         small: true,
         make: |cx| CurveProjection { id: (cx.fresh_id)("projection"), args: Default::default() }.into(),
     });
+    r.tool(Tool {
+        tab,
+        group: "Construct",
+        label: VIEWS,
+        icon: "curve-crossing",
+        key: 'v',
+        hint: "The curve in space that two views make: pick the curves seen from one side (sketch curves, sketches, edges) and the way they are seen along (a sketch's normal unless one is picked), then those of the other side; it is where the two, swept along their ways, cross",
+        small: true,
+        make: |cx| CurveFromViews { id: (cx.fresh_id)("views"), args: Default::default() }.into(),
+    });
     r.menu(workpiece_core::Menu {
         tab,
         group: "Construct",
@@ -231,6 +231,6 @@ fn curve_tools(r: &mut workpiece_core::Registry, tab: &'static str) {
         icon: "curve",
         hint: "A curve in space as a body of its own, to sweep along or build on: through points, a helix, from equations, where faces cross, or thrown onto faces",
         small: true,
-        tools: &[THROUGH, HELIX, EQUATION, CROSSING, PROJECTION],
+        tools: &[THROUGH, HELIX, EQUATION, CROSSING, PROJECTION, VIEWS],
     });
 }

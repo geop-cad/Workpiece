@@ -18,6 +18,8 @@ pub struct EditDialog {
     pub placement: Placement,
     /// The reference field being picked, by widget path.
     pub picking: Option<Vec<usize>>,
+    /// Of the box of sets picked, the row selected (none: the box whole).
+    pub picking_row: Option<usize>,
     /// What the view shows of a row of the dialog under the pointer.
     pub pointed: Option<workpiece_core::widgets::Pointed>,
     /// Why the step cannot be applied, if it cannot.
@@ -65,6 +67,7 @@ impl EditDialog {
             title: session.op.id().to_owned(),
             placement: session.visualization.placement,
             picking: model.picking().cloned(),
+            picking_row: model.picking_row(),
             pointed: model.edit.as_ref().and_then(|e| e.pointed.clone()),
             error: model.error(),
             finish: Button::new("Done", || Message::FinishEdit)

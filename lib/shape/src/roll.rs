@@ -4039,6 +4039,7 @@ impl Rolled {
             knots,
             rings,
             closed,
+            flat_ends: true,
             tolerance: tolerance.max(1e-9),
             joints,
         };

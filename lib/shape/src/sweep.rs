@@ -1181,6 +1181,10 @@ pub struct Loft {
     /// Whether the last section is the first again: a sweep all the
     /// way around.
     pub closed: bool,
+    /// Whether its open ends are closed with flat faces, a solid; else
+    /// it is a surface of its sides only (what lofts through sections
+    /// that lie in no plane).
+    pub flat_ends: bool,
     /// How far the surfaces may be from what they stand for.
     pub tolerance: f64,
     /// Control sections (by their place in `rings`) the sweep passes
@@ -1702,7 +1706,7 @@ pub fn loft(topo: &mut Topo, id: &str, loft: &Loft) -> anyhow::Result<BodyId> {
             maker.face(surface, vec![coedges], tolerance, outward, &name)?;
         }
     }
-    if !loft.closed {
+    if !loft.closed && loft.flat_ends {
         // The flat ends: each the outline of its section, in its plane.
         for (end, name) in [(0, "start"), (1, "end")] {
             // (An end that closes to a point has no face.)
@@ -1771,7 +1775,11 @@ pub fn loft(topo: &mut Topo, id: &str, loft: &Loft) -> anyhow::Result<BodyId> {
             maker.face(surface, vec![coedges], tolerance, true, name)?;
         }
     }
-    maker.body(BodyKind::Solid)
+    maker.body(if loft.closed || loft.flat_ends {
+        BodyKind::Solid
+    } else {
+        BodyKind::Sheet
+    })
 }
 
 #[cfg(test)]

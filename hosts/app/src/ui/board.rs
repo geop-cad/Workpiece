@@ -448,11 +448,14 @@ impl BoardPanel {
         // What the pointer does on the sheet is the step's.
         let pointer = response.hover_pos().map(to_sheet);
         let add = ui.input(|i| i.modifiers.ctrl || i.modifiers.shift);
+        // (Shift or Alt held: what is drawn goes free of snapping.)
+        let free = ui.input(|i| i.modifiers.shift || i.modifiers.alt);
         let mut send = |kind: CanvasEventKind, at: Point2| {
             out.push(Message::Board(CanvasEvent {
                 kind,
                 at,
                 add,
+                free,
                 view,
             }));
         };

@@ -317,6 +317,7 @@ fn sketches_sweep_along_paths() -> anyhow::Result<()> {
             sections: vec![Section::of(Source::Profile("section".into()))],
             rails: vec![Rail {
                 of: Source::Profile("path".into()).into(),
+                also: Vec::new(),
                 role: Role::Path,
             }],
             twist: Measure::new(twist),
@@ -1079,5 +1080,356 @@ fn areas_are_picked_by_a_point_inside_them() -> anyhow::Result<()> {
     assert_eq!(serde_json::to_string(&pick)?, r#"{"inside":[0.5,0.0]}"#);
     let anchors: AreaPick = serde_json::from_str(r#"[{"entity": "e7", "left": true, "at": 0.5}]"#)?;
     assert!(matches!(anchors, AreaPick::Bounded(ref a) if a.len() == 1 && a[0].entity == "e7"));
+    Ok(())
+}
+
+#[test]
+fn surfaces_are_made_of_sketch_curves_picked_one_by_one() -> anyhow::Result<()> {
+    use workpiece_core::{ReferenceKind, Source};
+    let mut b = Standalone::new();
+    // A triangle with a line beside it, at x = 3.
+    lines(
+        &mut b,
+        "both",
+        &[
+            &[[1.0, 0.0], [2.0, 0.0], [1.0, 1.0], [1.0, 0.0]],
+            &[[3.0, 0.0], [3.0, 1.0]],
+        ],
+    )?;
+    let profile = &b.world.profiles["both"];
+    let curve_at = |x: f64| {
+        profile
+            .edges
+            .iter()
+            .find(|e| {
+                let (t0, t1) = (e.t0, e.t1);
+                (e.curve.point_at(t0).x - x).abs() < 1e-9
+                    && (e.curve.point_at(t1).x - x).abs() < 1e-9
+            })
+            .map(|e| Source::Profile(format!("both/{}", e.entity)))
+            .expect("a curve there")
+    };
+    let (beside, upright) = (curve_at(3.0), curve_at(1.0));
+    // Curves and points of a sketch are kinds of their own; the sketch
+    // whole is not one of its curves.
+    let world = &b.world;
+    assert!(ReferenceKind::SketchCurve.accepts(world, &beside));
+    assert!(!ReferenceKind::Profile.accepts(world, &beside));
+    assert!(!ReferenceKind::SketchCurve.accepts(world, &Source::Profile("both".into())));
+    let corner = Source::Profile(format!("both/{}", profile.vertices[0].name));
+    assert!(ReferenceKind::SketchPoint.accepts(world, &corner));
+    let faces = |b: &Standalone, id: &str| {
+        let topo = &b.world.topo;
+        topo.body_faces(body(b, id)).map(|f| f.len())
+    };
+    for (id, picked, wanted) in [
+        ("one", vec![beside.clone()], 1),
+        ("two", vec![beside.clone(), upright.clone()], 2),
+    ] {
+        let mut up = ExtrudeArgs::of(id, None, true);
+        up.args.curves = picked.iter().cloned().map(Reference::new).collect();
+        up.apply(&mut b)?;
+        check(&b);
+        assert_eq!(faces(&b, id), Some(wanted), "{id}");
+        let turned = format!("{id}-turned");
+        let mut around = RevolveArgs::of(&*turned, None, true);
+        around.args.curves = picked.into_iter().map(Reference::new).collect();
+        around.args.axis = Some(Reference::frame_axis(ORIGIN, Axis::Y));
+        around.args.angle = Measure::new(90.0);
+        around.apply(&mut b)?;
+        check(&b);
+        assert_eq!(faces(&b, &turned), Some(wanted), "{turned}");
+    }
+    // A point is no curve to sweep.
+    let mut point = ExtrudeArgs::of("point", None, true);
+    point.args.curves = vec![Reference::new(corner)];
+    assert!(point.apply(&mut b).is_err());
+    Ok(())
+}
+
+#[test]
+fn sections_and_paths_are_sets_of_curves_picked_one_by_one() -> anyhow::Result<()> {
+    use workpiece_ops_sweep::{SweptLoft, SweptLoftArgs};
+    let yz = || Reference::frame_axis(ORIGIN, Axis::X);
+    // The square bar around a corner, its section and its path each
+    // picked as the sketches' curves one by one.
+    let mut b = Standalone::new();
+    sketch(
+        &mut b,
+        "section",
+        yz(),
+        Some(([-0.5, -0.5], [0.5, 0.5])),
+        &[],
+    )?;
+    let mut path = SketchArgs::new("path");
+    path.args.plane = Some(xy());
+    let corners =
+        [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0]].map(|p| path.args.add_point(Point2::from_array(p)));
+    path.args.add_line(corners[0], corners[1]);
+    path.args.add_line(corners[1], corners[2]);
+    path.apply(&mut b)?;
+    let curves = |b: &Standalone, sketch: &str| -> Vec<Reference<workpiece_core::Anything>> {
+        let mut names: Vec<String> = b.world.profiles[sketch]
+            .edges
+            .iter()
+            .map(|e| format!("{sketch}/{}", e.entity))
+            .collect();
+        names.dedup();
+        names
+            .into_iter()
+            .map(|n| Source::Profile(n).into())
+            .collect()
+    };
+    let (square, run) = (curves(&b, "section"), curves(&b, "path"));
+    assert_eq!((square.len(), run.len()), (4, 2));
+    let set = |all: &[Reference<workpiece_core::Anything>]| {
+        let mut section = Section::of(all[0].source.clone());
+        section.also = all[1..].to_vec();
+        section
+    };
+    // (The path's curves picked in the other order: they are chained.)
+    let along = Rail {
+        of: run[1].clone(),
+        also: vec![run[0].clone()],
+        role: Role::Path,
+    };
+    SweptLoft {
+        id: "bar".into(),
+        args: SweptLoftArgs {
+            sections: vec![set(&square)],
+            rails: vec![along.clone()],
+            ..SweptLoftArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    close(volume(&b.world.topo, body(&b, "bar")), 7.0, 0.01);
+    // Two sides of the square only, as a surface: those two swept, not
+    // the sides that close them to sweep.
+    SweptLoft {
+        id: "half".into(),
+        args: SweptLoftArgs {
+            sections: vec![set(&square[..2])],
+            rails: vec![along],
+            surface: true,
+            ..SweptLoftArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let half = workpiece_boolean::read_sheet(&b.world.topo, body(&b, "half"))?;
+    let area: f64 = (0..half.faces.len())
+        .map(|f| workpiece_boolean::face_area(&half, f))
+        .sum();
+    // (Two sides of the four; one round the outside of the corner is 8
+    // long, one round its inside 6, one over or under it 7.)
+    assert!(
+        [13.0, 14.0, 15.0].iter().any(|a| (area - a).abs() < 0.05),
+        "{area}"
+    );
+    // Curves that do not close make no solid.
+    let open = SweptLoft {
+        id: "open".into(),
+        args: SweptLoftArgs {
+            sections: vec![set(&square[..2])],
+            rails: vec![Rail {
+                of: run[0].clone(),
+                also: vec![run[1].clone()],
+                role: Role::Path,
+            }],
+            ..SweptLoftArgs::default()
+        },
+    };
+    assert!(open.apply(&mut b).is_err());
+    Ok(())
+}
+
+#[test]
+fn sections_show_as_rows_that_are_taken_out_and_moved() -> anyhow::Result<()> {
+    use workpiece_core::{EditContext, Operation, Widget};
+    use workpiece_ops_sweep::{SweptLoft, SweptLoftArgs};
+    let mut b = Standalone::new();
+    sketch(&mut b, "a", xy(), Some(([0.0, 0.0], [1.0, 1.0])), &[])?;
+    let curves: Vec<String> = {
+        let mut names: Vec<String> = b.world.profiles["a"]
+            .edges
+            .iter()
+            .map(|e| format!("a/{}", e.entity))
+            .collect();
+        names.dedup();
+        names
+    };
+    // A sketch whole; three of its curves as one section; one curve.
+    let mut set = Section::of(Source::Profile(curves[0].clone()));
+    set.also = curves[1..3]
+        .iter()
+        .map(|c| Source::Profile(c.clone()).into())
+        .collect();
+    let args = SweptLoftArgs {
+        sections: vec![
+            Section::of(Source::Profile("a".into())),
+            set,
+            Section::of(Source::Profile(curves[3].clone())),
+        ],
+        ..SweptLoftArgs::default()
+    };
+    let world = std::sync::Arc::new(b.world.clone());
+    let cache = workpiece_core::Cache::default();
+    let context = EditContext::standalone(&world, &cache);
+    let shown = SweptLoft {
+        id: "s".into(),
+        args: args.clone(),
+    }
+    .args
+    .visualize_edit(&context, &());
+    let mut list = None;
+    shown.dialog.visit(&mut |w| {
+        if let Widget::ReferenceList(l) = w
+            && l.label.starts_with("Sections")
+        {
+            list = Some((l.set_captions.clone(), l.remove_set(1), l.move_set(2, 0)));
+        }
+    });
+    let (captions, removed, moved) = list.expect("the sections' box");
+    assert_eq!(captions, ["a", "3 edges", "1 edge"]);
+    let removed = removed.expect("taken out").args.expect("args");
+    assert_eq!(removed.sections.len(), 2);
+    assert_eq!(
+        removed.sections[1].of.source,
+        Source::Profile(curves[3].clone())
+    );
+    let moved = moved.expect("moved").args.expect("args");
+    assert_eq!(
+        moved.sections[0].of.source,
+        Source::Profile(curves[3].clone())
+    );
+    assert_eq!(moved.sections[1].of.source, Source::Profile("a".into()));
+    Ok(())
+}
+
+/// How far `p` is from the faces of `solid`.
+fn off_faces(solid: &workpiece_boolean::Solid, p: workpiece_core::math::Point3) -> f64 {
+    solid
+        .faces
+        .iter()
+        .map(|f| {
+            let s = &f.surface;
+            let ((u0, u1), (v0, v1)) = s.domain();
+            let guess = workpiece_core::math::Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+            let mut best = f64::INFINITY;
+            for gu in 0..=8 {
+                for gv in 0..=8 {
+                    let g = workpiece_core::math::Point2::new(
+                        u0 + (u1 - u0) * f64::from(gu) / 8.0,
+                        v0 + (v1 - v0) * f64::from(gv) / 8.0,
+                    );
+                    let (uv, _) = workpiece_boolean::geometry::foot(s, p, g);
+                    best = best.min(s.point_at(uv.x, uv.y).distance(p));
+                }
+            }
+            let _ = guess;
+            best
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn guides_shape_lofts_through_closed_and_open_sections_smoothly() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::topo::Curve3;
+    use workpiece_shape::swept::{Shaping, circle, through_open_sections, through_sections};
+    // Two circles of radius 1, at heights 0 and 3; two guides bulging out
+    // to 1.5 from the axis halfway up, on either side.
+    let raised = |z: f64| -> anyhow::Result<Vec<Curve3>> {
+        let (sides, points) = circle(Point2::ZERO, 1.0);
+        let mut curves = Vec::new();
+        let mut at = 0;
+        for (degree, knots, count) in sides {
+            let (p, w): (Vec<Point3>, Vec<f64>) = points[at..at + count]
+                .iter()
+                .map(|(p, w)| (Point3::new(p.x, p.y, z), *w))
+                .unzip();
+            curves.push(Curve3::new(degree, knots, p, Some(w))?);
+            at += count;
+        }
+        Ok(curves)
+    };
+    let bulge = |x: f64| {
+        Curve3::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![
+                Point3::new(x, 0.0, 0.0),
+                Point3::new(2.0 * x, 0.0, 1.5),
+                Point3::new(x, 0.0, 3.0),
+            ],
+            None,
+        )
+    };
+    let how = Shaping {
+        ends: [None, None],
+        guides: vec![vec![bulge(1.0)?], vec![bulge(-1.0)?]],
+    };
+    let solid = through_sections("barrel", &[raised(0.0)?, raised(3.0)?], &how)?;
+    let mut topo = workpiece_core::world::Topo::new();
+    let made = workpiece_boolean::write(&mut topo, &solid, "barrel")?;
+    assert_eq!(topo.validate(), Ok(()));
+    // Through the guides, all along them.
+    for g in [bulge(1.0)?, bulge(-1.0)?] {
+        for k in 1..10 {
+            let p = g.point_at(f64::from(k) / 10.0);
+            let off = off_faces(&solid, p);
+            assert!(off < 1e-5, "{p} is {off} off the loft");
+        }
+    }
+    // Fuller than the cylinder between the circles.
+    let v = volume(&topo, made);
+    assert!(v > 3.0 * PI * 1.05 && v < 3.0 * PI * 2.25, "{v}");
+
+    // Open: two straight sections, the guides along their ends arching
+    // up — a Coons patch: through all four, and bent no more than they.
+    let line = |a: Point3, b: Point3| Curve3::line(a, b);
+    let arch = |x: f64, h: f64| {
+        Curve3::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![
+                Point3::new(x, 0.0, 0.0),
+                Point3::new(x, 2.0, 2.0 * h),
+                Point3::new(x, 4.0, 0.0),
+            ],
+            None,
+        )
+    };
+    let runs = vec![
+        (
+            vec![line(Point3::ZERO, Point3::new(4.0, 0.0, 0.0))?],
+            Point3::Z,
+        ),
+        (
+            vec![line(
+                Point3::new(0.0, 4.0, 0.0),
+                Point3::new(4.0, 4.0, 0.0),
+            )?],
+            Point3::Z,
+        ),
+    ];
+    let how = Shaping {
+        ends: [None, None],
+        guides: vec![vec![arch(0.0, 1.0)?], vec![arch(4.0, 2.0)?]],
+    };
+    let sheet = through_open_sections("patch", &runs, &how)?;
+    for g in [arch(0.0, 1.0)?, arch(4.0, 2.0)?] {
+        for k in 1..10 {
+            let p = g.point_at(f64::from(k) / 10.0);
+            assert!(off_faces(&sheet, p) < 1e-5, "{p}");
+        }
+    }
+    // Across, halfway: as high as the two arches' middles blend there
+    // (1 and 2: 1.5 in the middle), and straight between them.
+    let s = &sheet.faces[0].surface;
+    let mid = Point3::new(2.0, 2.0, 1.5);
+    assert!(off_faces(&sheet, mid) < 1e-6, "the middle");
+    let _ = s;
     Ok(())
 }

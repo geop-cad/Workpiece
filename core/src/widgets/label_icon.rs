@@ -85,6 +85,8 @@ pub fn kind_icon(kind: ReferenceKind) -> &'static str {
         ReferenceKind::Frame => "f-frame",
         ReferenceKind::Profile => "f-sketch",
         ReferenceKind::Body => "f-body",
+        ReferenceKind::SketchCurve => "f-edge",
+        ReferenceKind::SketchPoint => "f-point",
     }
 }
 

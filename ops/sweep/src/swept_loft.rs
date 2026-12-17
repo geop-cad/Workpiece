@@ -9,8 +9,7 @@ use workpiece_core::widgets::{Choice, Label, Mood, ReferenceInput, ReferenceList
 use workpiece_core::world::DatumAxis;
 use workpiece_core::world::topo::{Curve3, FaceId};
 use workpiece_core::{
-    Anything, Builder, EditContext, Measure, Operation, Reference, ReferenceKind, SketchOrBody,
-    Source, Widget,
+    Anything, Builder, EditContext, Measure, Operation, Reference, ReferenceKind, Source, Widget,
 };
 
 use workpiece_shape::bodies::{self, Combine};
@@ -65,6 +64,12 @@ pub struct Section {
     /// too), a face (its outline), or an edge or a curve (for a
     /// surface).
     pub of: Reference<Anything>,
+    /// The rest of the set, where the section is several curves (edges,
+    /// sketch curves) one after the other: with `of`, they make one
+    /// outline (or, for a surface, one run).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(hidden)]
+    pub also: Vec<Reference<Anything>>,
     /// How a loft leaves it (the first) or arrives at it (the last).
     #[serde(default)]
     #[arg(hidden)]
@@ -100,12 +105,21 @@ impl Section {
     pub fn of(source: impl Into<Source>) -> Self {
         Self {
             of: Reference::new(source.into()),
+            also: Vec::new(),
             end: SectionEnd::Free,
             face: None,
             flip: false,
             magnitude: 1.0,
             angle: 0.0,
         }
+    }
+
+    /// What it is of: `of`, then the rest of the set.
+    pub fn sources(&self) -> Vec<Source> {
+        std::iter::once(&self.of)
+            .chain(&self.also)
+            .map(|r| r.source.clone())
+            .collect()
     }
 
     /// How a loft is held at it, the way and bend at a place given by
@@ -154,12 +168,56 @@ impl workpiece_core::arguments::Choices for Role {
     Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
 )]
 pub struct Rail {
-    /// The curves of a sketch, or a curve body.
-    pub of: Reference<SketchOrBody>,
+    /// The curves of a sketch, a curve body, a curve of a sketch, an
+    /// edge.
+    pub of: Reference<Anything>,
+    /// The rest of the set, where it is several curves one after the
+    /// other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(hidden)]
+    pub also: Vec<Reference<Anything>>,
     /// What it does.
     #[serde(default)]
     #[arg(hidden)]
     pub role: Role,
+}
+
+impl Rail {
+    /// What it is of: `of`, then the rest of the set.
+    pub fn sources(&self) -> Vec<Source> {
+        std::iter::once(&self.of)
+            .chain(&self.also)
+            .map(|r| r.source.clone())
+            .collect()
+    }
+}
+
+/// Whether `sources` are a set to chain (several, or a part of a
+/// sketch), not one thing taken as it always was (a sketch, a face, an
+/// edge, a curve body).
+fn is_set(world: &workpiece_core::World, sources: &[Source]) -> bool {
+    match sources {
+        [one] => matches!(one, Source::Profile(name) if !world.profiles.contains_key(name)),
+        _ => true,
+    }
+}
+
+/// The curves of a set (see [`is_set`]), one after the other: closed
+/// around an area, or (for a surface) left open, with its normal.
+fn set_curves(
+    world: &workpiece_core::World,
+    sources: &[Source],
+    surface: bool,
+) -> anyhow::Result<Curves> {
+    let (curves, closes, normal) = workpiece_shape::paths::path_of(world, sources, Point3::ZERO)?;
+    if closes {
+        return Ok(Curves::Closed(vec![(curves, false)]));
+    }
+    anyhow::ensure!(
+        surface,
+        "the curves picked for a section do not close around an area: a solid is swept through areas (a surface through curves left open)"
+    );
+    Ok(Curves::Open(curves, normal))
 }
 
 /// What is swept or lofted, and what it becomes.
@@ -238,19 +296,13 @@ pub struct SweptLoftArgs {
 
 impl SweptLoftArgs {
     /// The path, if a curve is one.
-    pub fn path(&self) -> Option<&Reference<SketchOrBody>> {
-        self.rails
-            .iter()
-            .find(|r| r.role == Role::Path)
-            .map(|r| &r.of)
+    pub fn path(&self) -> Option<&Rail> {
+        self.rails.iter().find(|r| r.role == Role::Path)
     }
 
     /// The guides.
-    fn guides(&self) -> impl Iterator<Item = &Reference<SketchOrBody>> {
-        self.rails
-            .iter()
-            .filter(|r| r.role == Role::Guide)
-            .map(|r| &r.of)
+    fn guides(&self) -> impl Iterator<Item = &Rail> {
+        self.rails.iter().filter(|r| r.role == Role::Guide)
     }
 }
 
@@ -329,12 +381,19 @@ fn open_outline(
     if !sweep::regions(profile, &[]).is_ok_and(|r| r.is_empty()) || profile.edges.is_empty() {
         return Ok(None);
     }
-    let Ok((mut curves, closes, normal)) = path(world, source, Point3::ZERO) else {
+    let Ok((curves, closes, normal)) = path(world, source, Point3::ZERO) else {
         return Ok(None);
     };
     if closes {
         return Ok(None);
     }
+    close_open(curves, normal).map(Some)
+}
+
+/// An open run of `curves` (lying in the plane with `normal`) closed by
+/// two straight sides after them, as [`open_outline`] closes a sketch's;
+/// with how many sides are the run's own.
+fn close_open(mut curves: Vec<Curve3>, normal: Point3) -> anyhow::Result<(Vec<Curve3>, usize)> {
     let own = curves.len();
     let start = curves[0].point_at(curves[0].domain().0);
     let end = curves[own - 1].point_at(curves[own - 1].domain().1);
@@ -361,7 +420,7 @@ fn open_outline(
     let apex = middle + across * (side * (reach + chord.length()));
     curves.push(Curve3::line(end, apex)?);
     curves.push(Curve3::line(apex, start)?);
-    Ok(Some((curves, own)))
+    Ok((curves, own))
 }
 
 /// The outlines a sweep or a loft is of: those of the sketch's areas —
@@ -489,6 +548,34 @@ fn section_curves(
             of.name()
         ),
     }
+}
+
+/// Section `section` as curves (see [`section_curves`]; a set chained,
+/// see [`set_curves`]).
+fn curves_of(
+    world: &workpiece_core::World,
+    section: &Section,
+    surface: bool,
+) -> anyhow::Result<Curves> {
+    let sources = section.sources();
+    if is_set(world, &sources) {
+        return set_curves(world, &sources, surface);
+    }
+    section_curves(world, &section.of.source, surface)
+}
+
+/// The sides of section `section` that are its own, where it is a run
+/// left open that a surface closes to sweep (see [`close_open`]): how
+/// many; none for a section that closes.
+fn own_sides(world: &workpiece_core::World, section: &Section) -> anyhow::Result<Option<usize>> {
+    let sources = section.sources();
+    if is_set(world, &sources) {
+        return Ok(match set_curves(world, &sources, true)? {
+            Curves::Open(curves, normal) => Some(close_open(curves, normal)?.1),
+            Curves::Closed(_) => None,
+        });
+    }
+    Ok(open_outline(world, &section.of.source)?.map(|(_, own)| own))
 }
 
 /// At a place of a section, the way a loft leaves it and its bend.
@@ -619,7 +706,6 @@ impl SweptLoftArgs {
     ) -> anyhow::Result<Solid> {
         let args = self;
         let first = args.sections.first().context("pick the section to sweep")?;
-        let first = &first.of.source;
         anyhow::ensure!(
             args.rails.iter().filter(|r| r.role == Role::Path).count() <= 1,
             "a sweep goes along one path: make the other curves guides"
@@ -697,7 +783,7 @@ impl SweptLoftArgs {
             let mut sections = Vec::new();
             let mut normals = Vec::new();
             for section in &args.sections {
-                let mut loops = closed_loops(world, &section.of.source, args.surface)?;
+                let mut loops = closed_loops(world, section, args.surface)?;
                 anyhow::ensure!(
                     loops.len() == 1,
                     "the section {:?} has several outlines: a loft goes through one of each",
@@ -730,7 +816,8 @@ impl SweptLoftArgs {
         );
         let loops = closed_loops(world, first, args.surface)?;
         let start = |sides: &[Curve3]| sides[0].point_at(sides[0].domain().0);
-        let (curves, closes, up) = path(world, &along.source, start(&loops[0].0))?;
+        let (curves, closes, up) =
+            workpiece_shape::paths::path_of(world, &along.sources(), start(&loops[0].0))?;
         // What the outlines around the areas sweep, less what those
         // around their holes do.
         workpiece_shape::swept::area_along_path(id, &loops, &curves, closes, up, twist, scale)
@@ -753,7 +840,8 @@ impl SweptLoftArgs {
         let mut out = Vec::new();
         for guide in self.guides() {
             let start = sections[0][0].point_at(sections[0][0].domain().0);
-            let (mut curves, _, _) = path(world, &guide.source, start)?;
+            let (mut curves, _, _) =
+                workpiece_shape::paths::path_of(world, &guide.sources(), start)?;
             let first = curves[0].point_at(curves[0].domain().0);
             let last = curves[curves.len() - 1].point_at(curves[curves.len() - 1].domain().1);
             if near(&sections[0], last) < near(&sections[0], first) {
@@ -773,9 +861,19 @@ impl SweptLoftArgs {
 /// as [`open_outline`] closes it.
 fn closed_loops(
     world: &workpiece_core::World,
-    of: &Source,
+    section: &Section,
     surface: bool,
 ) -> anyhow::Result<Vec<(Vec<Curve3>, bool)>> {
+    let sources = section.sources();
+    if is_set(world, &sources) {
+        // (A run left open, for a surface: closed to sweep, the sides
+        // that close it left out of the surface after.)
+        return match set_curves(world, &sources, surface)? {
+            Curves::Closed(loops) => Ok(loops),
+            Curves::Open(curves, normal) => Ok(vec![(close_open(curves, normal)?.0, false)]),
+        };
+    }
+    let of = &section.of.source;
     match of {
         Source::Profile(_) => outlines_of(world, of, surface),
         _ => match section_curves(world, of, false)? {
@@ -809,7 +907,7 @@ impl Operation for SweptLoftArgs {
         {
             let mut runs = Vec::new();
             for section in &args.sections {
-                match section_curves(world, &section.of.source, true)? {
+                match curves_of(world, section, true)? {
                     Curves::Open(curves, normal) => runs.push((curves, normal)),
                     Curves::Closed(_) => break,
                 }
@@ -859,7 +957,7 @@ impl Operation for SweptLoftArgs {
             // All of it but its flat ends, as a surface — and, of an
             // outline that was left open, but the sides that closed it.
             let own = match args.sections.first() {
-                Some(first) => open_outline(world, &first.of.source)?.map(|(_, own)| own),
+                Some(first) => own_sides(world, first)?,
                 None => None,
             };
 
@@ -909,7 +1007,7 @@ impl Operation for SweptLoftArgs {
             return format!("{} coiled, {} turns", names.join(", "), self.turns);
         }
         match self.path() {
-            Some(path) => format!("{} along {}", names.join(", "), path.name()),
+            Some(path) => format!("{} along {}", names.join(", "), path.of.name()),
             None => {
                 let guides = self.guides().count();
                 let along = match guides {
@@ -938,38 +1036,85 @@ fn short(name: &str) -> String {
 
 /// The box of the sections, in order, and how a loft leaves the first
 /// and arrives at the last of them.
-fn sections_field(args: &SweptLoftArgs, _: &EditContext<'_>) -> Vec<Widget<SweptLoftArgs>> {
-    let picked: Vec<Source> = args.sections.iter().map(|s| s.of.source.clone()).collect();
-    let was = args.clone();
+fn sections_field(args: &SweptLoftArgs, context: &EditContext<'_>) -> Vec<Widget<SweptLoftArgs>> {
+    let sets: Vec<Vec<Source>> = args.sections.iter().map(Section::sources).collect();
+    let picked: Vec<Source> = sets.iter().flatten().cloned().collect();
+    let (was, also) = (args.clone(), args.clone());
+    // (What is left of each set, after one of the box's references was
+    // taken out: a set with nothing left goes.)
     let set = move |picked: Vec<Source>| {
         let mut new = was.clone();
-        new.sections = picked
-            .into_iter()
-            .map(|source| {
-                was.sections
-                    .iter()
-                    .find(|s| s.of.source == source)
-                    .cloned()
-                    .unwrap_or_else(|| Section::of(source))
+        new.sections = was
+            .sections
+            .iter()
+            .filter_map(|section| {
+                let left: Vec<Source> = section
+                    .sources()
+                    .into_iter()
+                    .filter(|s| picked.contains(s))
+                    .collect();
+                regrouped(section, &left)
             })
             .collect();
         new
     };
-    let kinds = if args.surface {
-        vec![
-            ReferenceKind::Profile,
-            ReferenceKind::Face,
-            ReferenceKind::Edge,
-        ]
-    } else {
-        vec![ReferenceKind::Profile, ReferenceKind::Face]
+    // A click: a section of its own, after the one selected (with none,
+    // first); with Shift, one more curve of the one selected. One already
+    // picked comes out of its section.
+    let pick = move |source: Source, add: bool, row: Option<usize>| {
+        let mut new = also.clone();
+        let sections = &mut new.sections;
+        if let Some(k) = sections.iter().position(|s| s.sources().contains(&source)) {
+            let left: Vec<Source> = sections[k]
+                .sources()
+                .into_iter()
+                .filter(|s| *s != source)
+                .collect();
+            match regrouped(&sections[k], &left) {
+                Some(section) => sections[k] = section,
+                None => {
+                    sections.remove(k);
+                }
+            }
+        } else if let (true, Some(into)) = (add, sections.get_mut(row.unwrap_or(0))) {
+            into.also.push(Reference::new(source));
+        } else {
+            let at = row.map_or(0, |r| r + 1).min(sections.len());
+            sections.insert(at, Section::of(source));
+        }
+        new
     };
+    let kinds = vec![
+        ReferenceKind::Profile,
+        ReferenceKind::SketchCurve,
+        ReferenceKind::Face,
+        ReferenceKind::Edge,
+    ];
+    let captions = sets.iter().map(|s| caption(context.world, s)).collect();
+    let (gone, moved) = (args.clone(), args.clone());
     let mut out: Vec<Widget<SweptLoftArgs>> = vec![
-        ReferenceList::new("In order", kinds, picked, set)
+        ReferenceList::new("Sections, in order", kinds, picked, set)
             .with_icon("f-sketch")
             .required()
+            .in_sets(pick)
+            .shown_as_sets(
+                captions,
+                move |i| {
+                    let mut new = gone.clone();
+                    if i < new.sections.len() {
+                        new.sections.remove(i);
+                    }
+                    new
+                },
+                move |from, to| {
+                    let mut new = moved.clone();
+                    reorder(&mut new.sections, from, to);
+                    new
+                },
+            )
             .into(),
     ];
+    out.extend(set_hint("section", &sets));
     let n = args.sections.len();
     // A loft's ends: how it leaves the first and arrives at the last.
     if n >= 2 && args.path().is_none() {
@@ -978,7 +1123,7 @@ fn sections_field(args: &SweptLoftArgs, _: &EditContext<'_>) -> Vec<Widget<Swept
             let section = &args.sections[k];
             let (now, all) = (args.clone(), SectionEnd::ALL);
             let choice = Choice::new(
-                format!("{said}: {}", short(section.of.name())),
+                format!("{said}: {}", caption(context.world, &section.sources())),
                 all.iter().map(|c| c.label().to_owned()).collect(),
                 all.iter().position(|c| *c == section.end).unwrap_or(0),
                 move |i| {
@@ -1026,13 +1171,63 @@ fn sections_field(args: &SweptLoftArgs, _: &EditContext<'_>) -> Vec<Widget<Swept
     out
 }
 
+/// Section `section` with only `left` of its set, the first of them its
+/// `of`; none if nothing is left.
+fn regrouped(section: &Section, left: &[Source]) -> Option<Section> {
+    let (first, rest) = left.split_first()?;
+    Some(Section {
+        of: Reference::new(first.clone()),
+        also: rest.iter().cloned().map(Reference::new).collect(),
+        ..section.clone()
+    })
+}
+
+/// How a set of a box is told: a sketch or a face picked whole by its
+/// name, else how many edges (curves) it is.
+fn caption(world: &workpiece_core::World, set: &[Source]) -> String {
+    if let [one] = set {
+        let whole_sketch = matches!(one, Source::Profile(n) if world.profiles.contains_key(n));
+        let face = matches!(one, Source::Topology(n) if world.topo.resolve::<FaceId>(n).is_some());
+        if whole_sketch {
+            return short(one.name());
+        }
+        if face {
+            return "1 face".to_owned();
+        }
+    }
+    match set.len() {
+        1 => "1 edge".to_owned(),
+        n => format!("{n} edges"),
+    }
+}
+
+/// How a set is made, while a box holds no more than one: each click
+/// one of its own, Shift+click one more curve of the last.
+fn set_hint(what: &str, sets: &[Vec<Source>]) -> Vec<Widget<SweptLoftArgs>> {
+    if sets.len() > 1 {
+        return Vec::new();
+    }
+    let said = format!(
+        "Each click a {what} of its own, after the row selected (first, with the box selected); Shift+click adds a curve to the row selected"
+    );
+    vec![Label::new("", said, Mood::Plain).into()]
+}
+
+/// `list` with its item at `from` put at `to`.
+fn reorder<T>(list: &mut Vec<T>, from: usize, to: usize) {
+    if from < list.len() && to < list.len() {
+        let item = list.remove(from);
+        list.insert(to, item);
+    }
+}
+
 /// The curves of section `k`, and the middle of them.
 fn section_middle(
     world: &workpiece_core::World,
     args: &SweptLoftArgs,
     k: usize,
 ) -> Option<(Vec<Curve3>, Point3)> {
-    let curves = match section_curves(world, &args.sections[k].of.source, args.surface).ok()? {
+    let curves = match curves_of(world, &args.sections[k], args.surface).ok()? {
         Curves::Open(curves, _) => curves,
         Curves::Closed(loops) => loops.into_iter().next()?.0,
     };
@@ -1164,47 +1359,110 @@ fn leaving_row(args: &SweptLoftArgs, k: usize) -> Widget<SweptLoftArgs> {
 }
 
 /// The box of the curves it goes along, and what each does.
-fn rails_field(args: &SweptLoftArgs, _: &EditContext<'_>) -> Vec<Widget<SweptLoftArgs>> {
-    let picked: Vec<Source> = args.rails.iter().map(|r| r.of.source.clone()).collect();
-    let was = args.clone();
+fn rails_field(args: &SweptLoftArgs, context: &EditContext<'_>) -> Vec<Widget<SweptLoftArgs>> {
+    let sets: Vec<Vec<Source>> = args.rails.iter().map(Rail::sources).collect();
+    let picked: Vec<Source> = sets.iter().flatten().cloned().collect();
+    let (was, also) = (args.clone(), args.clone());
+    let rerailed = |rail: &Rail, left: &[Source]| {
+        let (first, rest) = left.split_first()?;
+        Some(Rail {
+            of: Reference::new(first.clone()),
+            also: rest.iter().cloned().map(Reference::new).collect(),
+            ..rail.clone()
+        })
+    };
     let set = move |picked: Vec<Source>| {
         let mut new = was.clone();
-        // (A curve picked to one section is its path; to more, a guide.)
-        let role = if was.sections.len() >= 2 || was.path().is_some() {
-            Role::Guide
-        } else {
-            Role::Path
-        };
-        new.rails = picked
-            .into_iter()
-            .map(|source| {
-                was.rails
-                    .iter()
-                    .find(|r| r.of.source == source)
-                    .cloned()
-                    .unwrap_or(Rail {
-                        of: Reference::new(source),
-                        role,
-                    })
+        new.rails = was
+            .rails
+            .iter()
+            .filter_map(|rail| {
+                let left: Vec<Source> = rail
+                    .sources()
+                    .into_iter()
+                    .filter(|s| picked.contains(s))
+                    .collect();
+                rerailed(rail, &left)
             })
             .collect();
         new
     };
+    // A click: a curve of its own (a path to one section, a guide to
+    // more) after the one selected (with none, first); with Shift, one
+    // more curve of the one selected.
+    let pick = move |source: Source, add: bool, row: Option<usize>| {
+        let mut new = also.clone();
+        let role = if new.sections.len() >= 2 || new.path().is_some() {
+            Role::Guide
+        } else {
+            Role::Path
+        };
+        let rails = &mut new.rails;
+        if let Some(k) = rails.iter().position(|r| r.sources().contains(&source)) {
+            let left: Vec<Source> = rails[k]
+                .sources()
+                .into_iter()
+                .filter(|s| *s != source)
+                .collect();
+            match rerailed(&rails[k], &left) {
+                Some(rail) => rails[k] = rail,
+                None => {
+                    rails.remove(k);
+                }
+            }
+        } else if let (true, Some(into)) = (add, rails.get_mut(row.unwrap_or(0))) {
+            into.also.push(Reference::new(source));
+        } else {
+            let at = row.map_or(0, |r| r + 1).min(rails.len());
+            rails.insert(
+                at,
+                Rail {
+                    of: Reference::new(source),
+                    also: Vec::new(),
+                    role,
+                },
+            );
+        }
+        new
+    };
+    let (gone, moved) = (args.clone(), args.clone());
     let mut out: Vec<Widget<SweptLoftArgs>> = vec![
         ReferenceList::new(
             "Paths and guides",
-            vec![ReferenceKind::Profile, ReferenceKind::Body],
+            vec![
+                ReferenceKind::Profile,
+                ReferenceKind::SketchCurve,
+                ReferenceKind::Edge,
+                ReferenceKind::Body,
+            ],
             picked,
             set,
         )
         .with_icon("rail-path")
+        .in_sets(pick)
+        .shown_as_sets(
+            sets.iter().map(|s| caption(context.world, s)).collect(),
+            move |i| {
+                let mut new = gone.clone();
+                if i < new.rails.len() {
+                    new.rails.remove(i);
+                }
+                new
+            },
+            move |from, to| {
+                let mut new = moved.clone();
+                reorder(&mut new.rails, from, to);
+                new
+            },
+        )
         .into(),
     ];
+    out.extend(set_hint("path", &sets));
     use workpiece_core::arguments::Choices;
     for (k, rail) in args.rails.iter().enumerate() {
         let (now, all) = (args.clone(), Role::ALL);
         let choice = Choice::new(
-            short(rail.of.name()),
+            format!("{}. {}", k + 1, caption(context.world, &rail.sources())),
             all.iter().map(|c| c.label().to_owned()).collect(),
             all.iter().position(|c| *c == rail.role).unwrap_or(0),
             move |i| {

@@ -661,6 +661,7 @@ fn curves_in_space_are_bodies_of_their_own() -> anyhow::Result<()> {
     ))];
     sweep.args.rails = vec![workpiece_ops_sweep::Rail {
         of: Source::Topology("way".into()).into(),
+        also: Vec::new(),
         role: workpiece_ops_sweep::Role::Path,
     }];
     sweep.apply(&mut s)?;
@@ -1364,6 +1365,7 @@ fn a_loft_follows_its_guides() -> anyhow::Result<()> {
             rails: (0..2)
                 .map(|k| Rail {
                     of: Source::Topology(format!("guide{k}")).into(),
+                    also: Vec::new(),
                     role: Role::Guide,
                 })
                 .collect(),
@@ -1541,5 +1543,164 @@ fn a_curve_follows_its_equations_and_closes_where_it_ends_where_it_starts() -> a
     }
     .apply(&mut b);
     assert!(failed.is_err());
+    Ok(())
+}
+
+#[test]
+fn a_curve_is_made_from_two_views_of_it() -> anyhow::Result<()> {
+    use workpiece_core::math::{Axis, Point2, Point3};
+    use workpiece_ops_surface::{CurveFromViews, CurveFromViewsArgs};
+    let mut b = Standalone::new();
+    // Seen from the top (on z = 0): a line from (0, 0) to (4, 4). Seen
+    // from the front (on y = 0): a line rising as it goes.
+    let line = |b: &mut Standalone, id: &str, axis: Axis, from: [f64; 2], to: [f64; 2]| {
+        let mut s = SketchArgs::new(id);
+        s.args.plane = Some(Reference::frame_axis("origin", axis));
+        let (p, q) = (
+            s.args.add_point(Point2::from_array(from)),
+            s.args.add_point(Point2::from_array(to)),
+        );
+        s.args.add_line(p, q);
+        s.apply(b)
+    };
+    line(&mut b, "top", Axis::Z, [0.0, 0.0], [4.0, 4.0])?;
+    line(&mut b, "front", Axis::Y, [0.5, 0.5], [3.5, 2.0])?;
+    let curve_of = |b: &Standalone, sketch: &str| {
+        let p = &b.world.profiles[sketch];
+        let e = &p.edges[0];
+        Source::Profile(format!("{sketch}/{}", e.entity))
+    };
+    let (top, front) = (curve_of(&b, "top"), curve_of(&b, "front"));
+    CurveFromViews {
+        id: "views".into(),
+        args: CurveFromViewsArgs {
+            first: vec![top.into()],
+            second: vec![front.into()],
+            ..Default::default()
+        },
+    }
+    .apply(&mut b)?;
+    // A wire: every point of it is on the top line seen from above, and
+    // on the front line seen from the front.
+    let topo = &b.world.topo;
+    let wire = topo.body(body(&b, "views")).expect("the curve");
+    assert!(!wire.free_edges.is_empty());
+    let front_line = {
+        let p = &b.world.profiles["front"];
+        let e = &p.edges[0];
+        let pose = p.plane.pose();
+        let at = |t: f64| pose.transform_point(e.curve.point_at(t).extend(0.0));
+        (at(e.t0), at(e.t1), p.plane.normal())
+    };
+    for &id in &wire.free_edges {
+        let edge = topo.edge(id).expect("an edge");
+        let curve = topo.curve(edge.curve).expect("a curve");
+        for k in 0..=10 {
+            let p = curve.point_at(edge.t0 + (edge.t1 - edge.t0) * f64::from(k) / 10.0);
+            assert!((p.x - p.y).abs() < 1e-6, "seen from the top: {p}");
+            // Seen along the front's normal: on its line.
+            let (a, c, n) = front_line;
+            let flat = |q: Point3| q - n * (q - a).dot(n);
+            let (q, d) = (flat(p), c - a);
+            let s = (q - a).dot(d) / d.length_squared();
+            assert!((-1e-6..=1.0 + 1e-6).contains(&s), "{p} past the front line");
+            assert!((a + d * s).distance(q) < 1e-6, "seen from the front: {p}");
+        }
+    }
+    // Two views seen the same way make nothing.
+    let same = CurveFromViews {
+        id: "same".into(),
+        args: CurveFromViewsArgs {
+            first: vec![curve_of(&b, "top").into()],
+            second: vec![curve_of(&b, "top").into()],
+            ..Default::default()
+        },
+    };
+    assert!(same.apply(&mut b).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_boundary_goes_around_curves_of_a_sketch() -> anyhow::Result<()> {
+    use workpiece_ops_surface::{Boundary, BoundaryArgs, BoundarySide};
+    // A rectangle 3 × 2 sketched on z = 0, its four lines the sides:
+    // a flat face as large.
+    let mut b = Standalone::new();
+    sketch(&mut b, "rect", xy(), Some(([0.0, 0.0], [3.0, 2.0])), &[])?;
+    let mut names: Vec<String> = b.world.profiles["rect"]
+        .edges
+        .iter()
+        .map(|e| format!("rect/{}", e.entity))
+        .collect();
+    names.dedup();
+    assert_eq!(names.len(), 4);
+    Boundary {
+        id: "patch".into(),
+        args: BoundaryArgs {
+            sides: names
+                .into_iter()
+                .map(|n| BoundarySide::free(Source::Profile(n).into()))
+                .collect(),
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let sheet = workpiece_boolean::read_sheet(&b.world.topo, body(&b, "patch"))?;
+    let area: f64 = (0..sheet.faces.len())
+        .map(|f| workpiece_boolean::face_area(&sheet, f))
+        .sum();
+    close(area, 6.0, 1e-6);
+    Ok(())
+}
+
+#[test]
+fn a_surface_is_lofted_from_a_flat_curve_to_one_that_lies_in_no_plane() -> anyhow::Result<()> {
+    use workpiece_core::math::{Point2, Point3};
+    use workpiece_ops_sweep::{Section, SweptLoft, SweptLoftArgs};
+    // A line sketched on z = 0, and a curve in space above it that bends
+    // up and sideways (no plane holds it): the surface between them.
+    let mut b = Standalone::new();
+    let mut s = SketchArgs::new("flat");
+    s.args.plane = Some(xy());
+    let (p, q) = (
+        s.args.add_point(Point2::new(0.0, 0.0)),
+        s.args.add_point(Point2::new(4.0, 0.0)),
+    );
+    s.args.add_line(p, q);
+    s.apply(&mut b)?;
+    let curve = workpiece_ops_surface::through(
+        &[
+            Point3::new(0.0, 3.0, 2.0),
+            Point3::new(1.0, 3.5, 3.0),
+            Point3::new(2.5, 2.5, 2.2),
+            Point3::new(4.0, 3.0, 3.0),
+        ],
+        false,
+        [Default::default(); 2],
+    )?;
+    let range = curve.domain();
+    workpiece_ops_surface::write_wire(
+        &mut b.world.topo,
+        "bent",
+        &[(std::sync::Arc::new(curve), range)],
+    )?;
+    let line = format!("flat/{}", b.world.profiles["flat"].edges[0].entity);
+    SweptLoft {
+        id: "skin".into(),
+        args: SweptLoftArgs {
+            sections: vec![
+                Section::of(Source::Profile(line)),
+                Section::of(Source::Topology("bent".into())),
+            ],
+            surface: true,
+            ..SweptLoftArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let sheet = workpiece_boolean::read_sheet(&b.world.topo, body(&b, "skin"))?;
+    assert_eq!(sheet.faces.len(), 1);
+    let area = workpiece_boolean::face_area(&sheet, 0);
+    assert!(area > 4.0 * 3.0 && area < 4.0 * 6.0, "{area}");
     Ok(())
 }

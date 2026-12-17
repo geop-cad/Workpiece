@@ -221,6 +221,9 @@ pub enum Message {
     SetSnaps(workpiece_core::handles::SnapKinds),
     /// Whether snapping is held off for now (while a key is held).
     SuspendSnaps(bool),
+    /// Whether Shift is held: in a sketch, what is drawn goes free of
+    /// snapping while it is.
+    HoldShift(bool),
     /// Close the edit dialog, undoing every change since it opened.
     CancelEdit,
     /// Expand or collapse the tree node of the placed part at this step
@@ -249,6 +252,9 @@ pub enum Message {
     /// this widget path (child indices from the dialog's root), or stop
     /// picking.
     Pick(Option<Vec<usize>>),
+    /// Pick into the box of sets at this widget path, after the row
+    /// given (None: the box whole, first).
+    PickRow(Vec<usize>, Option<usize>),
     /// Show this in the view, highlighted over everything (what a row of
     /// the edit dialog's table under the pointer stands for), or nothing.
     Point(Option<workpiece_core::widgets::Pointed>),
@@ -391,6 +397,11 @@ pub enum CameraMove {
     /// Turn by a pointer movement in pixels: like a trackball, or like a
     /// turntable if that is set ([`Message::SetTurntable`]).
     Orbit([f32; 2]),
+    /// Turn by the pointer moved from the first place to the second
+    /// (pixels from the view's top left): like a ball under the pointer
+    /// (see [`crate::model::Camera::arcball`]), or like a turntable if
+    /// that is set.
+    Turn([f32; 2], [f32; 2]),
     /// Move the view with the pointer by a movement in pixels.
     Pan([f32; 2]),
     /// Zoom by a scroll amount (positive is closer).

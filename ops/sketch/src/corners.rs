@@ -140,6 +140,43 @@ pub(crate) fn split(args: &mut SketchArgs, entity: Id, point: Id) -> Option<Vec<
                 end,
             })
         }
+        // A spline: two, the point the end of the first and the start of
+        // the second, running on smoothly into each other (G2), as the
+        // one did.
+        Shape::Spline { ref control, .. }
+            if !control.contains(&point) && args.entities[&entity].equation.is_none() =>
+        {
+            let curve = args.curve(entity)?;
+            let (t0, t1) = curve.domain();
+            let t = crate::geometry::nearest_parameter(&curve, args.at(point)) - t0;
+            let (first, last) = (control[0], control[control.len() - 1]);
+            let length = t1 - t0;
+            if t <= 1e-9 * length || t >= length * (1.0 - 1e-9) {
+                return None;
+            }
+            // (On it exactly, where it is split.)
+            if let Some(p) = args.points.get_mut(&point) {
+                p.at = curve.point_at(t0 + t);
+            }
+            let made = crate::trim::respline(
+                args,
+                entity,
+                &curve,
+                &[
+                    (0.0, t, Some(first), Some(point)),
+                    (t, length, Some(point), Some(last)),
+                ],
+            )?;
+            let other = made[1];
+            args.constraints.retain(|_, c| {
+                !matches!(c.kind, Kind::PointOn { point: p, entity: e } if p == point && e == other)
+            });
+            args.constrain(Kind::Smooth {
+                spline: other,
+                other: entity,
+            });
+            other
+        }
         _ => return None,
     };
     args.entities.get_mut(&other)?.construction = construction;

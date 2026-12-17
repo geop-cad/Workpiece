@@ -74,7 +74,13 @@ impl Extent {
 )]
 pub struct ExtrudeArgs {
     /// The sketch.
-    #[arg(with = "sketch_fields", when = "self.curves.is_empty()")]
+    // (A surface is made of curves picked one by one: sketch curves,
+    // edges, curves in space. One made of a whole sketch before keeps
+    // its sketch.)
+    #[arg(
+        with = "sketch_fields",
+        when = "self.curves.is_empty() && (!self.surface || self.sketch.is_some())"
+    )]
     pub sketch: Option<workpiece_core::Reference<workpiece_core::Sketched>>,
     /// The areas of it to extrude, each by a point inside it or by its
     /// boundary; none for the whole sketch (areas inside others are
@@ -132,7 +138,7 @@ pub struct ExtrudeArgs {
         label = "Ends",
         options = "Open|Closed",
         icons = "ends-open|ends-closed",
-        when = "self.surface && self.curves.is_empty()"
+        when = "self.surface && self.sketch.is_some()"
     )]
     pub caps: bool,
 }
@@ -429,7 +435,7 @@ impl Operation for ExtrudeArgs {
         // Of curves: an arrow from their middle along the way they go.
         let names: Vec<&str> = args.curves.iter().map(|c| c.name()).collect();
         let pieces = (!names.is_empty())
-            .then(|| workpiece_shape::outline::curve_pieces(&world.topo, &names).ok())
+            .then(|| workpiece_shape::outline::curve_pieces(world, &names).ok())
             .flatten();
         if let Some(pieces) = pieces {
             let value = args
@@ -553,7 +559,7 @@ impl ExtrudeArgs {
     ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let args = self;
         let world = builder.tracked();
-        let pieces = workpiece_shape::outline::curve_pieces(&world.topo, curves)?;
+        let pieces = workpiece_shape::outline::curve_pieces(world, curves)?;
         let (direction, range) = curves_way(world, args, &pieces, distance)?;
         let sheet = workpiece_shape::outline::swept_curves(&pieces, id, |curve, t, name| {
             let start = direction * range.0;
@@ -592,8 +598,20 @@ fn curves_way(
     pieces: &[(Curve3, f64, f64)],
     distance: f64,
 ) -> anyhow::Result<(Point3, (f64, f64))> {
+    // Curves of one sketch go along its normal, as the sketch would.
+    let sketch = || {
+        let mut planes = args.curves.iter().map(|c| match &c.source {
+            Source::Profile(name) => world.profile_named(name).map(|(p, _)| &p.plane),
+            _ => None,
+        });
+        let first = planes.next()??;
+        planes
+            .all(|p| p.is_some_and(|p| p.normal().cross(first.normal()).length() < 1e-9))
+            .then(|| first.normal())
+    };
     let way = match &args.direction {
         Some(way) => workpiece_shape::outline::direction_of(world, way)?,
+        None if sketch().is_some() => sketch().unwrap_or_default(),
         None => {
             workpiece_shape::outline::plane_of(pieces)
                 .context("the curves lie in no plane: pick the direction to extrude them along")?
@@ -628,7 +646,14 @@ fn curves_field(args: &ExtrudeArgs, _: &EditContext<'_>) -> Vec<Widget<ExtrudeAr
     let set = ui::set(args, |a, picked: Vec<Source>| {
         a.curves = Reference::each(picked);
     });
-    vec![ui::curves_list(&args.curves, set).into()]
+    let list = ui::curves_list(&args.curves, set).with_sketch_curves();
+    // (A surface is made of curves: they are picked first.)
+    let list = if args.surface && args.sketch.is_none() {
+        list.required()
+    } else {
+        list
+    };
+    vec![list.into()]
 }
 
 /// The field that picks the way curves are extruded.

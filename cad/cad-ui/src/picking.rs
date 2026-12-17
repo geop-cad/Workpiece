@@ -245,8 +245,20 @@ pub fn references(
         &mut Vec::new(),
         &mut HashMap::new(),
     );
-    if accepted.contains(&ReferenceKind::Profile) {
-        profiles(&mut hits, world, &local, visibility);
+    let parts = |k: &ReferenceKind| {
+        matches!(
+            k,
+            ReferenceKind::Profile | ReferenceKind::SketchCurve | ReferenceKind::SketchPoint
+        )
+    };
+    if accepted.iter().any(parts) {
+        // (A curve or a point of a sketch asked for: the sketches' come
+        // before the bodies' edges they lie on.)
+        let front = visibility.sketches_in_front
+            || accepted
+                .iter()
+                .any(|k| matches!(k, ReferenceKind::SketchCurve | ReferenceKind::SketchPoint));
+        profiles(&mut hits, world, &local, visibility, front);
     }
     if accepted.contains(&ReferenceKind::Body) {
         bodies(&mut hits, world, &local, visibility, cut);
@@ -310,28 +322,55 @@ pub fn hit_point(world: &World, ray: &Ray, instance: &[String], source: &Source)
 }
 
 /// The shown sketches of `world` that `ray` hits: on a curve, or inside
-/// an area.
-fn profiles(hits: &mut Hits, world: &World, ray: &Ray, visibility: &Visibility) {
+/// an area — each the sketch whole, and on a curve that curve
+/// (`sketch1/e7`), near a vertex that vertex (`sketch1/p3`), for the
+/// fields that take one of them.
+fn profiles(hits: &mut Hits, world: &World, ray: &Ray, visibility: &Visibility, front: bool) {
     for (name, profile) in world.shown_profiles(visibility) {
         let candidate = || Candidate::Reference {
             instance: Vec::new(),
             source: Source::Profile(name.clone()),
         };
+        let part = |part: &str| {
+            let source = Source::Profile(format!("{name}/{part}"));
+            move || Candidate::Reference {
+                instance: Vec::new(),
+                source,
+            }
+        };
         let pose = profile.plane.pose();
+        let place = |p: Point2| pose.transform_point(p.extend(0.0));
         let outlines: Vec<Vec<Point2>> = profile
             .edges
             .iter()
             .map(|e| e.curve.polyline(e.t0, e.t1))
             .collect();
-        let on_curve = outlines
-            .iter()
-            .flat_map(|points| points.windows(2))
-            .filter_map(|p| {
-                let place = |p: Point2| pose.transform_point(p.extend(0.0));
-                ray.hit_segment(place(p[0]), place(p[1]))
-            })
-            .min_by(f64::total_cmp);
-        let front = visibility.sketches_in_front;
+        // Each curve it is on (all the pieces of it), the nearest first.
+        let mut on_curve: Option<f64> = None;
+        for (edge, points) in profile.edges.iter().zip(&outlines) {
+            let t = points
+                .windows(2)
+                .filter_map(|p| ray.hit_segment(place(p[0]), place(p[1])))
+                .min_by(f64::total_cmp);
+            if let Some(t) = t {
+                on_curve = Some(on_curve.map_or(t, |u| u.min(t)));
+                // (A hair behind: a vertex at its end, as near, comes
+                // first.)
+                hits.add(
+                    part(&edge.entity),
+                    front,
+                    SKETCH,
+                    Some(t * (1.0 + 1e-6) + 1e-9),
+                );
+            }
+        }
+        for vertex in &profile.vertices {
+            let t = ray.hit_point(place(vertex.point));
+            hits.add(part(&vertex.name), front, SKETCH, t);
+        }
+        // (The sketch whole after the curve and the vertex there: a box
+        // that takes both gets what is under the pointer first.)
+        let on_curve = on_curve.map(|t| t * (1.0 + 2e-6) + 2e-9);
         hits.add(candidate, front, SKETCH, on_curve);
         // Inside an area: inside an odd number of the outlines' turns.
         let plane = &profile.plane;
@@ -933,6 +972,7 @@ pub fn handles<M: 'static>(
                     normal,
                     radius,
                 } => (PLANE, ray.hit_circle(center, normal, radius)),
+                Shape::Quad([a, b, c, d]) => (PLANE, hit_quad(&ray, [a, b, c, d])),
             };
             // (Handles are drawn in front of everything.)
             hits.add(candidate, true, class, t);
@@ -973,6 +1013,56 @@ mod tests {
     fn down(x: f64, y: f64) -> Ray {
         let ortho = Projection::Orthographic { radius: 0.02 };
         Ray::new(Point3::new(x, y, 10.0), -Point3::Z, ortho).expect("ray")
+    }
+
+    #[test]
+    fn a_sketch_is_picked_whole_by_its_curves_or_by_its_points() -> anyhow::Result<()> {
+        // A line on the plane z = 0 from (0, 0) to (2, 0).
+        let mut b = Standalone::new();
+        let mut sketch = workpiece_ops_sketch::SketchArgs::new("s");
+        sketch.args.plane = Some(workpiece_core::Reference::frame_axis("origin", Axis::Z));
+        let (p, q) = (
+            sketch.args.add_point(Point2::new(0.0, 0.0)),
+            sketch.args.add_point(Point2::new(2.0, 0.0)),
+        );
+        let line = sketch.args.add_line(p, q);
+        sketch.apply(&mut b)?;
+        let world = b.world;
+        let all = Visibility::ALL;
+        let pick = |x: f64, kinds: &[ReferenceKind]| {
+            references(&world, Pose::IDENTITY, &all, None, &down(x, 0.0), kinds)
+        };
+        let curve = reference(Source::Profile(format!("s/e{line}")));
+        let whole = reference(Source::Profile("s".into()));
+        // A field of sketches gets the sketch; one of sketch curves the
+        // curve; one that takes both the curve first.
+        assert_eq!(pick(1.0, &[ReferenceKind::Profile])[0], whole);
+        assert_eq!(
+            pick(1.0, &[ReferenceKind::SketchCurve]),
+            std::slice::from_ref(&curve)
+        );
+        let both = [ReferenceKind::SketchCurve, ReferenceKind::Profile];
+        assert_eq!(pick(1.0, &both), [curve.clone(), whole.clone()]);
+        // At its end: the point there, before the curve.
+        let kinds = [
+            ReferenceKind::SketchPoint,
+            ReferenceKind::SketchCurve,
+            ReferenceKind::Profile,
+        ];
+        let at_end = pick(2.0, &kinds);
+        let Candidate::Reference {
+            source: Source::Profile(name),
+            ..
+        } = &at_end[0]
+        else {
+            panic!("{at_end:?}");
+        };
+        assert!(
+            ReferenceKind::SketchPoint.accepts(&world, &Source::Profile(name.clone())),
+            "{at_end:?}"
+        );
+        assert_eq!(at_end[1..], [curve, whole]);
+        Ok(())
     }
 
     #[test]

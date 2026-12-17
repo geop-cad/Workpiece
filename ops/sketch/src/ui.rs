@@ -157,6 +157,12 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
             Hotkey::key('W'),
             "Click a piece of a curve, or drag across pieces, to cut them away",
         ),
+        Tool::Split => (
+            "sketch-split",
+            "Split",
+            Hotkey::key('K'),
+            "Click a line, an arc or a spline where to cut it in two: at a point on it, where another curve crosses it, its middle, or where clicked. Both pieces stay, meeting there (a spline's run on smoothly)",
+        ),
     }
 }
 
@@ -203,7 +209,7 @@ fn action_info(action: Action) -> (&'static str, &'static str, Hotkey, &'static 
             "tangent",
             "Tangent",
             Hotkey::key('T'),
-            "A line and a circle, or two circles, touch",
+            "A line and a circle, or two circles, touch; a spline runs on from a line, an arc or another spline in its direction (G1)",
         ),
         Action::Curvature => (
             "curvature",
@@ -275,7 +281,7 @@ fn action_info(action: Action) -> (&'static str, &'static str, Hotkey, &'static 
             "sketch-split",
             "Split",
             Hotkey::shift('S'),
-            "Split a line or an arc at a point (select both)",
+            "Split a line, an arc or a spline at a point on it (select both), or pick the Split tool and click where to split",
         ),
         Action::Rotate => (
             "sketch-rotate",
@@ -1015,7 +1021,8 @@ impl Session {
             });
             draw.push(text.into());
         }
-        let mut modify: Vec<Widget<SketchEdit>> = vec![self.tool(Tool::Trim).into()];
+        let mut modify: Vec<Widget<SketchEdit>> =
+            vec![self.tool(Tool::Trim).into(), self.tool(Tool::Split).into()];
         modify.extend(MODIFY.map(|a| self.action(a).into()));
         // The grid: shown, and what clicks free of anything land on.
         let state = self.state.clone();

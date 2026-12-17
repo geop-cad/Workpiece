@@ -115,18 +115,25 @@ fn add_box(m: &mut Model) -> anyhow::Result<()> {
 
 /// Clicks the ribbon's tool `label`, on whichever tab it is.
 fn click(m: &mut Model, label: &str) -> anyhow::Result<()> {
+    // A tool of the ribbon, or one a menu of it offers.
+    let find = |view: &View| {
+        view.ribbon
+            .tools
+            .iter()
+            .flat_map(|t| std::iter::once(t).chain(&t.menu))
+            .find(|t| t.button.label == label)
+            .map(|t| t.button.click())
+    };
     for tab in crate::Tab::ALL {
-        let view = View::new(m);
-        if let Some(tool) = view.ribbon.tools.iter().find(|t| t.button.label == label) {
-            return m.update(scaled(tool.button.click()));
+        if let Some(message) = find(&View::new(m)) {
+            return m.update(scaled(message));
         }
         m.update(Message::SetTab(tab))?;
     }
-    let view = View::new(m);
-    let Some(tool) = view.ribbon.tools.iter().find(|t| t.button.label == label) else {
+    let Some(message) = find(&View::new(m)) else {
         anyhow::bail!("no tool {label:?}");
     };
-    m.update(scaled(tool.button.click()))
+    m.update(scaled(message))
 }
 
 /// The drawing that is edited, as its own workbench has it: the part
@@ -484,7 +491,10 @@ fn placed_parts_are_tree_nodes_and_edit_in_context() -> anyhow::Result<()> {
         instance: Vec::new(),
         source: Source::Datum("g".into()),
     };
-    assert!(shown.scene.index_of(&g).is_some());
+    // (The frame edited shows as its gizmo only, as large as it.)
+    assert!(shown.scene.index_of(&g).is_none());
+    let gizmo = m.handle_scene();
+    assert!(!gizmo.front.triangles.is_empty(), "the gizmo's squares");
     // The dialog's edits go to the nut's definition.
     let dialog = View::new(&m)
         .edit_dialog
@@ -644,7 +654,7 @@ fn a_placed_part_brings_the_bodies_ticked() -> anyhow::Result<()> {
 }
 
 #[test]
-fn used_datums_hide_until_shown() -> anyhow::Result<()> {
+fn used_frames_stay_and_hide_when_hidden() -> anyhow::Result<()> {
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
     let datum = |m: &Model, name: &str| {
@@ -658,21 +668,21 @@ fn used_datums_hide_until_shown() -> anyhow::Result<()> {
     click(&mut m, "Frame")?;
     m.update(Message::FinishEdit)?;
     assert_eq!(datum(&m, "frame1"), Some((true, false)));
-    // A box standing on the frame hides it; the origin, used or not,
-    // always shows.
+    // A box standing on the frame leaves it showing: a frame is where
+    // things are put, again and again (the origin, used or not, always
+    // shows).
     add_box_on(&mut m, "frame1")?;
     m.update(Message::FinishEdit)?;
-    assert_eq!(datum(&m, "frame1"), Some((false, true)));
-    assert!(m.viewport.shown.visibility.datums.contains("frame1"));
-    assert_eq!(datum(&m, "origin"), Some((true, false)));
-    // Back in time, before the box, nothing uses the frame yet; forward
-    // again, the box does.
-    m.update(Message::Scrub(Some(1)))?;
     assert_eq!(datum(&m, "frame1"), Some((true, false)));
     assert!(!m.viewport.shown.visibility.datums.contains("frame1"));
-    m.update(Message::Scrub(None))?;
-    assert_eq!(datum(&m, "frame1"), Some((false, true)));
-    // The user overrides that, and hides the box.
+    assert_eq!(datum(&m, "origin"), Some((true, false)));
+    // The user hides it, and shows it again; and hides the box.
+    m.update(Message::SetVisible {
+        name: "frame1".into(),
+        visible: false,
+    })?;
+    assert_eq!(datum(&m, "frame1"), Some((false, false)));
+    assert!(m.viewport.shown.visibility.datums.contains("frame1"));
     m.update(Message::SetVisible {
         name: "frame1".into(),
         visible: true,
@@ -2153,9 +2163,26 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
     press_key(&mut m, workpiece_core::Hotkey::ctrl('2'))?;
     press_key(&mut m, workpiece_core::Hotkey::key('E'))?;
     assert_eq!(m.editing(), ["surface1"]);
-    // The first sketch is used by now, and shows again to be picked.
-    click_at(&mut m, 0.5, 0.75)?;
-    assert_eq!(m.picking().cloned(), None);
+    // It is made of curves picked one by one: the sketch's (used by
+    // now, it shows again to be picked), each by itself, before the
+    // edge of the body where it is.
+    click_at(&mut m, 1.0, 0.5)?;
+    click_at(&mut m, 1.5, 0.75)?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let surface = match m.workspace.parts["bolt"]
+        .program
+        .last()
+        .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::Extrude>())
+    {
+        Some(extrude) => extrude.args.clone(),
+        None => panic!("expected an extrusion, found another step"),
+    };
+    assert!(surface.sketch.is_none());
+    assert_eq!(surface.curves.len(), 2);
+    assert!(surface.curves.iter().all(|c| matches!(
+        &c.source,
+        Source::Profile(name) if name.starts_with("sketch1/e")
+    )));
     m.update(Message::FinishEdit)?;
     let world = &m.viewport.shown.world;
     let sheet = world.topo.resolve("surface1").expect("the sheet");
@@ -3716,6 +3743,7 @@ fn what_the_pointer_does_on_a_sheet_is_its_step_s_and_a_drag_is_one_change() -> 
             kind,
             at,
             add: false,
+            free: false,
             view: CanvasView {
                 pixel: 0.5,
                 ..CanvasView::default()
@@ -3789,6 +3817,7 @@ fn sheet_templates_are_worked_on_where_a_drawing_is_and_are_the_workspace_s() ->
             kind,
             at: workpiece_core::math::Point2::from_array(at),
             add: false,
+            free: false,
             view: CanvasView {
                 pixel: 0.25,
                 ..CanvasView::default()
@@ -5577,5 +5606,88 @@ fn the_ghost_of_later_steps_is_cut_open_too() -> anyhow::Result<()> {
         cut.1 - cut.0 < whole.1 - whole.0 - 5.0,
         "cut {cut:?}, whole {whole:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_curve_from_two_views_picks_its_second_view_after_its_first() -> anyhow::Result<()> {
+    let mut m = with_box()?;
+    click(&mut m, "Curve from two views")?;
+    let label = |m: &Model| -> Option<String> {
+        let path = m.picking()?.clone();
+        let view = View::new(m);
+        match view.edit_dialog.as_ref()?.fields().at(&path)? {
+            Widget::ReferenceList(list) => Some(list.label.clone()),
+            _ => None,
+        }
+    };
+    assert_eq!(label(&m).as_deref(), Some("First view"));
+    // An edge of the box picked: the second view is picked next.
+    select(&mut m, Vec3::new(0.5, 0.0, 0.5), false)?;
+    let views = |m: &Model| {
+        m.workspace.parts["bolt"]
+            .program
+            .last()
+            .and_then(|op| op.downcast_ref::<workpiece_ops_surface::CurveFromViews>())
+            .expect("the curve")
+            .args
+            .clone()
+    };
+    assert_eq!(views(&m).first.len(), 1, "{:?}", m.error());
+    assert_eq!(label(&m).as_deref(), Some("Second view"));
+    Ok(())
+}
+
+#[test]
+fn sections_go_after_the_row_selected_and_first_with_the_box_selected() -> anyhow::Result<()> {
+    let mut m = with_box()?;
+    click(&mut m, "Sweep / Loft")?;
+    let field = m.picking().cloned().expect("picking the sections");
+    let sections = |m: &Model| -> Vec<String> {
+        m.workspace.parts["bolt"]
+            .program
+            .last()
+            .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::SweptLoft>())
+            .expect("the sweep")
+            .args
+            .sections
+            .iter()
+            .map(|s| s.of.name().to_owned())
+            .collect()
+    };
+    // Three of the box's top edges, picked one after the other: in that
+    // order, each after the one before (the row just put in selected).
+    let edges = [
+        Vec3::new(0.5, 0.0, 0.5),
+        Vec3::new(-0.5, 0.0, 0.5),
+        Vec3::new(0.0, 0.5, 0.5),
+    ];
+    select(&mut m, edges[0], false)?;
+    assert_eq!(m.picking_row(), Some(0));
+    select(&mut m, edges[1], false)?;
+    assert_eq!(m.picking_row(), Some(1));
+    let two = sections(&m);
+    assert_eq!(two.len(), 2, "{two:?}");
+    // The box whole selected: the next goes first.
+    m.update(Message::PickRow(field.clone(), None))?;
+    select(&mut m, edges[2], false)?;
+    let three = sections(&m);
+    assert_eq!(three.len(), 3, "{three:?}");
+    assert_eq!(three[1..], two[..]);
+    assert_eq!(m.picking_row(), Some(0));
+    // The first row selected, Shift held: into it.
+    select(&mut m, edges[1], false)?;
+    assert_eq!(sections(&m).len(), 2, "picked again, it comes out");
+    m.update(Message::PickRow(field, Some(1)))?;
+    select(&mut m, edges[1], true)?;
+    let sweep = m.workspace.parts["bolt"]
+        .program
+        .last()
+        .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::SweptLoft>())
+        .expect("the sweep")
+        .args
+        .clone();
+    assert_eq!(sweep.sections.len(), 2);
+    assert_eq!(sweep.sections[1].also.len(), 1, "{:?}", sweep.sections);
     Ok(())
 }

@@ -484,21 +484,192 @@ pub fn path_for(path: &Path) -> String {
     slashes(&out)
 }
 
-/// Makes the folder of the file at `path` the working directory, if it
-/// lies elsewhere — as if the program had been started there: its parts
-/// are read relative to it, its library and templates are its own.
-/// What the file is called from there.
-pub fn enter_folder_of(path: &str) -> anyhow::Result<String> {
-    let path = Path::new(path);
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-        return Ok(path.to_string_lossy().into_owned());
-    };
-    if files::IN_MEMORY || dir.as_os_str().is_empty() {
-        return Ok(path.to_string_lossy().into_owned());
+/// The file that makes a folder a project's: its root, which the parts
+/// in it and in its folders are worked on from, wherever Workpiece is
+/// started. (What it says is for later; that it is there is what
+/// counts.)
+pub const PROJECT_FILE: &str = "workpiece.toml";
+
+/// The root of the project `dir` is in: the nearest folder from it up
+/// that has a [`PROJECT_FILE`]; none outside a project.
+pub fn project_root(dir: &Path) -> Option<std::path::PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    dir.ancestors()
+        .find(|d| d.join(PROJECT_FILE).is_file())
+        .map(Path::to_path_buf)
+}
+
+/// Makes `dir` a project's root (see [`PROJECT_FILE`]), if it is not one.
+pub fn make_project(dir: &Path) -> anyhow::Result<()> {
+    let file = dir.join(PROJECT_FILE);
+    if file.exists() {
+        return Ok(());
     }
-    std::env::set_current_dir(dir)
-        .map_err(|e| anyhow::anyhow!("opening {}: {e}", dir.display()))?;
-    Ok(name.to_string_lossy().into_owned())
+    let text = "# A Workpiece project: its parts are worked on from this folder,\n\
+                # with the materials (materials.json), properties and templates kept here.\n";
+    std::fs::write(&file, text).map_err(|e| anyhow::anyhow!("writing {}: {e}", file.display()))
+}
+
+/// Makes the folder the file at `path` is worked on from the working
+/// directory, if that is another — as if the program had been started
+/// there: the root of the project it is in, or else its own folder. Its
+/// parts are read relative to it, its library and templates are its
+/// own. What the file is called from there.
+pub fn enter_folder_of(path: &str) -> anyhow::Result<String> {
+    let file = Path::new(path);
+    let Some(dir) = file.parent() else {
+        return Ok(path.to_owned());
+    };
+    if files::IN_MEMORY {
+        return Ok(path.to_owned());
+    }
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let whole = dir
+        .canonicalize()
+        .map_err(|e| anyhow::anyhow!("opening {}: {e}", dir.display()))?
+        .join(file.file_name().unwrap_or_default());
+    let to = project_root(dir).unwrap_or_else(|| whole.parent().unwrap_or(dir).to_path_buf());
+    std::env::set_current_dir(&to).map_err(|e| anyhow::anyhow!("opening {}: {e}", to.display()))?;
+    Ok(path_for(&whole))
+}
+
+/// Makes the folder `dir` the working directory, as if the program had
+/// been started there (see [`enter_folder_of`]).
+pub fn enter(dir: &Path) -> anyhow::Result<()> {
+    anyhow::ensure!(!files::IN_MEMORY, "a page in a browser has no folders");
+    std::env::set_current_dir(dir).map_err(|e| anyhow::anyhow!("opening {}: {e}", dir.display()))
+}
+
+/// Whether `name` can name a file or folder in a folder: not empty, no
+/// folder of its own, nothing the file systems refuse.
+fn check_name(name: &str) -> anyhow::Result<()> {
+    let bad = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+    anyhow::ensure!(!name.trim().is_empty(), "the name is empty");
+    anyhow::ensure!(
+        name != "." && name != ".." && !name.contains(bad),
+        "{name:?} cannot be a file's name (no / \\ : * ? \" < > |)"
+    );
+    Ok(())
+}
+
+/// `name` in `dir`, or, if that is taken, with the smallest number from 2
+/// that is free put before its extension (`stem 2.wpc`).
+fn free_name(dir: &Path, stem: &str, extension: Option<&str>) -> std::path::PathBuf {
+    std::iter::once(stem.to_owned())
+        .chain((2..).map(|n| format!("{stem} {n}")))
+        .map(|s| match extension {
+            Some(e) => dir.join(format!("{s}.{e}")),
+            None => dir.join(s),
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| dir.join(stem))
+}
+
+/// Makes a new, empty folder in `dir`, called `New folder` (or with a
+/// number, if there is one already). Where it is.
+pub fn new_folder(dir: &Path) -> anyhow::Result<std::path::PathBuf> {
+    let path = free_name(dir, "New folder", None);
+    std::fs::create_dir(&path)
+        .map_err(|e| anyhow::anyhow!("making the folder {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// Renames the file or folder at `path` to `name`, in the folder it is
+/// in. A file named without an extension keeps the one it has (a part
+/// stays a part file). Never over another: a name that is taken fails.
+/// Where it is now.
+pub fn rename(path: &Path, name: &str) -> anyhow::Result<std::path::PathBuf> {
+    let name = name.trim();
+    check_name(name)?;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let mut to = dir.join(name);
+    if path.is_file()
+        && to.extension().is_none()
+        && let Some(extension) = path.extension()
+    {
+        to.set_extension(extension);
+    }
+    if to == path {
+        return Ok(to);
+    }
+    // (A name that differs only in its capitals is the same file on some
+    // systems: that is a rename, not a clash.)
+    let same = |a: &Path, b: &Path| {
+        let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+        lower(a) == lower(b)
+    };
+    anyhow::ensure!(
+        !to.exists() || same(&to, path),
+        "there is a file or folder {} already",
+        to.file_name().unwrap_or_default().to_string_lossy()
+    );
+    std::fs::rename(path, &to).map_err(|e| {
+        anyhow::anyhow!(
+            "renaming {} to {}: {e}",
+            path.display(),
+            to.file_name().unwrap_or_default().to_string_lossy()
+        )
+    })?;
+    Ok(to)
+}
+
+/// Copies the file at `path` beside it, as `name copy.wpc` (or with a
+/// number, if that is taken). Where the copy is.
+pub fn duplicate(path: &Path) -> anyhow::Result<std::path::PathBuf> {
+    anyhow::ensure!(path.is_file(), "only a file can be duplicated");
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().map(|e| e.to_string_lossy().into_owned());
+    let to = free_name(dir, &format!("{stem} copy"), extension.as_deref());
+    std::fs::copy(path, &to).map_err(|e| anyhow::anyhow!("copying {}: {e}", path.display()))?;
+    Ok(to)
+}
+
+/// Deletes the file at `path`, or the folder with everything in it.
+pub fn delete(path: &Path) -> anyhow::Result<()> {
+    let done = if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    };
+    done.map_err(|e| anyhow::anyhow!("deleting {}: {e}", path.display()))
+}
+
+/// Shows the file or folder at `path` in the system's file manager: a
+/// file selected in its folder, where the system can.
+pub fn reveal(path: &Path) -> anyhow::Result<()> {
+    let mut command = if cfg!(target_os = "windows") {
+        let mut c = std::process::Command::new("explorer");
+        if path.is_file() {
+            c.arg(format!("/select,{}", path.display()));
+        } else {
+            c.arg(path);
+        }
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        if path.is_file() {
+            c.arg("-R");
+        }
+        c.arg(path);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(if path.is_file() {
+            path.parent().unwrap_or(path)
+        } else {
+            path
+        });
+        c
+    };
+    command
+        .spawn()
+        .map(drop)
+        .map_err(|e| anyhow::anyhow!("showing {}: {e}", path.display()))
 }
 
 /// The places the file dialog offers beside the folder it shows: the
@@ -583,6 +754,65 @@ pub fn places() -> Vec<(String, std::path::PathBuf)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_project_is_found_from_any_folder_in_it() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(format!("workpiece-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let deep = dir.join("hood").join("parts");
+        std::fs::create_dir_all(&deep)?;
+        assert_eq!(super::project_root(&deep), None);
+        super::make_project(&dir)?;
+        let root = dir.canonicalize()?;
+        assert_eq!(super::project_root(&deep), Some(root.clone()));
+        assert_eq!(super::project_root(&dir), Some(root));
+        // Made again, what it says stays.
+        std::fs::write(dir.join(super::PROJECT_FILE), "# mine\n")?;
+        super::make_project(&dir)?;
+        assert_eq!(
+            std::fs::read_to_string(dir.join(super::PROJECT_FILE))?,
+            "# mine\n"
+        );
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn folders_and_files_are_made_renamed_copied_and_deleted() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(format!("workpiece-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        // New folders, each with a name of its own.
+        let first = super::new_folder(&dir)?;
+        let second = super::new_folder(&dir)?;
+        assert_eq!(first.file_name().unwrap_or_default(), "New folder");
+        assert_eq!(second.file_name().unwrap_or_default(), "New folder 2");
+        // Renamed; not onto another, nor to what cannot be a name.
+        let parts = super::rename(&first, "parts")?;
+        assert!(parts.is_dir() && !first.exists());
+        assert!(super::rename(&second, "parts").is_err());
+        assert!(super::rename(&second, "a/b").is_err());
+        assert!(super::rename(&second, "  ").is_err());
+        // A part file keeps its extension when the new name has none.
+        let part = parts.join("bracket.wpc");
+        std::fs::write(&part, "{}")?;
+        let renamed = super::rename(&part, "holder")?;
+        assert_eq!(renamed, parts.join("holder.wpc"));
+        let other = super::rename(&renamed, "holder.step")?;
+        assert_eq!(other, parts.join("holder.step"));
+        let renamed = super::rename(&other, "holder.wpc")?;
+        // Copies beside it, then deleted, files and folders whole.
+        let copy = super::duplicate(&renamed)?;
+        assert_eq!(copy, parts.join("holder copy.wpc"));
+        assert_eq!(super::duplicate(&renamed)?, parts.join("holder copy 2.wpc"));
+        assert_eq!(std::fs::read_to_string(&copy)?, "{}");
+        super::delete(&copy)?;
+        assert!(!copy.exists() && renamed.exists());
+        super::delete(&parts)?;
+        assert!(!parts.exists());
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
     #[test]
     fn a_file_is_read_by_its_path_from_the_working_directory() {
         let here = std::env::current_dir()

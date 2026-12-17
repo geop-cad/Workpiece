@@ -1,10 +1,11 @@
 //! Trimming: cutting away the piece of a curve between the curves that
 //! cross it.
 //!
-//! Lines, arcs and circles are trimmed, where lines, arcs and circles
-//! cross them. The piece under the pointer goes; what is left ends on the
+//! Lines, arcs, circles and splines are trimmed, where any of them cross
+//! them. The piece under the pointer goes; what is left ends on the
 //! curves that cut it, and keeps the entity's id (a second piece, when a
-//! middle is cut out, is a new entity).
+//! middle is cut out, is a new entity). Splitting cuts a curve in two at
+//! a place on it, keeping both.
 
 use std::f64::consts::TAU;
 
@@ -169,26 +170,119 @@ fn cuts(args: &SketchArgs, id: Id) -> Vec<(f64, Id, Point2)> {
     cuts_by(args, id, &|_| true)
 }
 
+/// A curve as trimming sees it: a line or circle exactly, or any other
+/// curve (a spline) by its NURBS curve.
+enum Path {
+    Exact(Carrier),
+    Curve(workpiece_core::world::topo::Curve2),
+}
+
+impl Path {
+    fn of(args: &SketchArgs, id: Id) -> Option<Self> {
+        if let Some(carrier) = carrier(args, id) {
+            return Some(Path::Exact(carrier));
+        }
+        match args.entities.get(&id)?.shape {
+            Shape::Spline { .. } => Some(Path::Curve(args.curve(id)?)),
+            _ => None,
+        }
+    }
+
+    /// Where `p` (on it) is along it, from its start, and how far it
+    /// goes (see [`parameter`]; along a spline, its parameter).
+    fn at(&self, p: Point2) -> (f64, f64) {
+        match self {
+            Path::Exact(c) => parameter(c, p),
+            Path::Curve(c) => {
+                let (t0, t1) = c.domain();
+                (crate::geometry::nearest_parameter(c, p) - t0, t1 - t0)
+            }
+        }
+    }
+
+    fn closed(&self) -> bool {
+        matches!(self, Path::Exact(Carrier::Round(_, _, None)))
+    }
+
+    fn within(&self, p: Point2) -> bool {
+        match self {
+            Path::Exact(c) => within(c, p),
+            Path::Curve(_) => true,
+        }
+    }
+
+    /// Points along it, closely enough to find where it crosses another.
+    fn polyline(&self) -> Vec<Point2> {
+        match self {
+            Path::Exact(Carrier::Line(a, b)) => vec![*a, *b],
+            Path::Exact(Carrier::Round(c, r, sweep)) => {
+                let (from, total) = sweep.map_or((0.0, TAU), |(s, t)| (angle(s), t));
+                let n = ((total / TAU * 256.0).ceil() as usize).max(8);
+                (0..=n)
+                    .map(|k| *c + crate::geometry::unit(from + total * k as f64 / n as f64) * *r)
+                    .collect()
+            }
+            Path::Curve(c) => {
+                let (t0, t1) = c.domain();
+                c.polyline(t0, t1)
+            }
+        }
+    }
+
+    fn curve(&self) -> Option<workpiece_core::world::topo::Curve2> {
+        match self {
+            Path::Exact(Carrier::Line(a, b)) => {
+                workpiece_core::world::topo::Curve2::line(*a, *b).ok()
+            }
+            Path::Exact(Carrier::Round(c, r, sweep)) => {
+                let (from, total) = sweep.map_or((0.0, TAU), |(s, t)| (angle(s), t));
+                crate::geometry::arc_curve(*c, *c + crate::geometry::unit(from) * *r, total)
+            }
+            Path::Curve(c) => Some(c.clone()),
+        }
+    }
+}
+
+/// Where paths `a` and `b` cross: exactly for lines and circles (their
+/// full lines and circles), else along their polylines and then exactly
+/// on the curves.
+fn path_crossings(a: &Path, b: &Path, gap: f64) -> Vec<Point2> {
+    if let (Path::Exact(a), Path::Exact(b)) = (a, b) {
+        return crossings(a, b, gap);
+    }
+    let (pa, pb) = (a.polyline(), b.polyline());
+    let curves = a.curve().zip(b.curve());
+    crate::geometry::polyline_crossings(&pa, &pb, Point2::ZERO, f64::INFINITY)
+        .into_iter()
+        .map(|p| {
+            curves
+                .as_ref()
+                .and_then(|(ca, cb)| crate::geometry::crossing_near(ca, cb, p))
+                .unwrap_or(p)
+        })
+        .collect()
+}
+
 /// [`cuts`] by the curves `cutter` takes only.
 pub(crate) fn cuts_by(
     args: &SketchArgs,
     id: Id,
     cutter: &dyn Fn(Id) -> bool,
 ) -> Vec<(f64, Id, Point2)> {
-    let Some(own) = carrier(args, id) else {
+    let Some(own) = Path::of(args, id) else {
         return Vec::new();
     };
-    let closed = matches!(own, Carrier::Round(_, _, None));
+    let closed = own.closed();
     let mut cuts = Vec::new();
     for &other in args.entities.keys().filter(|&&o| o != id && cutter(o)) {
-        let Some(theirs) = carrier(args, other) else {
+        let Some(theirs) = Path::of(args, other) else {
             continue;
         };
-        for p in crossings(&own, &theirs, touch_gap(args)) {
-            let (t, length) = parameter(&own, p);
+        for p in path_crossings(&own, &theirs, touch_gap(args)) {
+            let (t, length) = own.at(p);
             // Inside this curve (its ends cut nothing), on the other.
             let inside = closed || (t > SAME && t < length - SAME);
-            if inside && within(&theirs, p) {
+            if inside && theirs.within(p) {
                 cuts.push((t, other, p));
             }
         }
@@ -208,6 +302,12 @@ fn cut_point(args: &mut SketchArgs, cut: &(f64, Id, Point2)) -> Id {
                 start: a, end: b, ..
             },
         ) => vec![*a, *b],
+        Some(Shape::Spline { control, .. }) => control
+            .first()
+            .into_iter()
+            .chain(control.last())
+            .copied()
+            .collect(),
         _ => Vec::new(),
     };
     let near = touch_gap(args).max(1e-9);
@@ -218,11 +318,96 @@ fn cut_point(args: &mut SketchArgs, cut: &(f64, Id, Point2)) -> Id {
         return end;
     }
     let point = args.add_point(cut.2);
-    args.constrain(Kind::PointOn {
-        point,
-        entity: cut.1,
-    });
+    if crate::tools::holds_points(args, cut.1) {
+        args.constrain(Kind::PointOn {
+            point,
+            entity: cut.1,
+        });
+    }
     point
+}
+
+/// Spline `id` (of `args`, its curve `curve`) as its stretches `keep`
+/// (parameters from its start, each from–to), each from the point at
+/// its start to the one at its end (`None`: a new point there): the first
+/// stretch stays the entity, the others are new ones. What was held on
+/// the spline stays held on the stretch it is in, or is let go where the
+/// spline is gone. The entities.
+pub(crate) fn respline(
+    args: &mut SketchArgs,
+    id: Id,
+    curve: &workpiece_core::world::topo::Curve2,
+    keep: &[(f64, f64, Option<Id>, Option<Id>)],
+) -> Option<Vec<Id>> {
+    let Shape::Spline { control, .. } = args.entities.get(&id)?.shape.clone() else {
+        return None;
+    };
+    let (t0, _) = curve.domain();
+    let mut made = Vec::new();
+    for (k, &(a, b, start, end)) in keep.iter().enumerate() {
+        let piece = curve.trimmed(t0 + a, t0 + b).ok()?;
+        let points = piece.control_points();
+        let last = points.len() - 1;
+        let ids: Vec<Id> = points
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| match (i, start, end) {
+                (0, Some(s), _) => s,
+                (i, _, Some(e)) if i == last => e,
+                _ => args.add_point(p),
+            })
+            .collect();
+        let shape = Shape::Spline {
+            control: ids,
+            degree: piece.degree(),
+            knots: piece.knots().to_vec(),
+            weights: piece.weights().to_vec(),
+        };
+        let entity = if k == 0 {
+            args.entities.get_mut(&id)?.shape = shape;
+            id
+        } else {
+            let mut other = args.entities[&id].clone();
+            other.shape = shape;
+            let other_id = args.fresh();
+            args.entities.insert(other_id, other);
+            other_id
+        };
+        made.push((a, b, entity));
+    }
+    // Held on it: on the stretch it is in now, or let go.
+    let held: Vec<(Id, Id)> = args
+        .constraints
+        .iter()
+        .filter_map(|(&c, k)| match k.kind {
+            Kind::PointOn { point, entity } if entity == id => Some((c, point)),
+            _ => None,
+        })
+        .collect();
+    for (c, point) in held {
+        let t = crate::geometry::nearest_parameter(curve, args.at(point)) - t0;
+        match made.iter().find(|(a, b, _)| t >= a - SAME && t <= b + SAME) {
+            Some(&(_, _, entity)) => {
+                if let Some(Kind::PointOn { entity: e, .. }) =
+                    args.constraints.get_mut(&c).map(|c| &mut c.kind)
+                {
+                    *e = entity;
+                }
+            }
+            None => {
+                args.constraints.remove(&c);
+            }
+        }
+    }
+    // Its old control points between, where nothing else uses them.
+    let used: Vec<Id> = made.iter().flat_map(|m| args.points_of(m.2)).collect();
+    let gone: Vec<Item> = control
+        .into_iter()
+        .filter(|p| !used.contains(p) && args.entities_at(*p).is_empty())
+        .map(Item::Point)
+        .collect();
+    args.remove(&gone);
+    Some(made.into_iter().map(|m| m.2).collect())
 }
 
 /// After end `old` of `entity` became `new`: what leveled the entity's
@@ -258,11 +443,11 @@ fn replace_end(args: &mut SketchArgs, entity: Id, old: Id, new: Id) {
 /// Cuts away the piece of `id` around `p`. Returns whether anything was
 /// cut.
 fn trim_at(args: &mut SketchArgs, id: Id, p: Point2) -> bool {
-    let Some(own) = carrier(args, id) else {
+    let Some(own) = Path::of(args, id) else {
         return false;
     };
     let cuts = cuts(args, id);
-    let (t, _) = parameter(&own, p);
+    let (t, length) = own.at(p);
     let below = cuts.iter().rev().find(|c| c.0 < t).copied();
     let above = cuts.iter().find(|c| c.0 > t).copied();
     let shape = args.entities[&id].shape.clone();
@@ -314,6 +499,30 @@ fn trim_at(args: &mut SketchArgs, id: Id, p: Point2) -> bool {
                 }
             }
         }
+        Shape::Spline { ref control, .. } => {
+            let Path::Curve(curve) = own else {
+                return false;
+            };
+            let (first, last) = (control[0], control[control.len() - 1]);
+            let keep: Vec<(f64, f64, Option<Id>, Option<Id>)> = match (below, above) {
+                (None, None) => {
+                    args.remove(&[Item::Entity(id)]);
+                    Vec::new()
+                }
+                (None, Some(hi)) => vec![(hi.0, length, Some(cut_point(args, &hi)), Some(last))],
+                (Some(lo), None) => vec![(0.0, lo.0, Some(first), Some(cut_point(args, &lo)))],
+                (Some(lo), Some(hi)) => {
+                    let (n1, n2) = (cut_point(args, &lo), cut_point(args, &hi));
+                    vec![
+                        (0.0, lo.0, Some(first), Some(n1)),
+                        (hi.0, length, Some(n2), Some(last)),
+                    ]
+                }
+            };
+            if !keep.is_empty() && respline(args, id, &curve, &keep).is_none() {
+                return false;
+            }
+        }
         _ => return false,
     }
     // What held a point at the middle of the curve goes with the piece
@@ -343,7 +552,10 @@ pub(crate) fn trim(args: &SketchArgs, path: &[Point2], view: &CanvasView) -> Opt
             .entities
             .iter()
             .filter(|(id, e)| {
-                e.projected.is_none() && e.axis.is_none() && carrier(&new, **id).is_some()
+                e.projected.is_none()
+                    && e.axis.is_none()
+                    && e.equation.is_none()
+                    && Path::of(&new, **id).is_some()
             })
             .map(|(&id, _)| (id, new.distance_to(id, p)))
             .filter(|(_, d)| *d <= reach)

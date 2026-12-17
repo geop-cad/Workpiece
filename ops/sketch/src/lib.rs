@@ -289,6 +289,19 @@ impl Operation for SketchArgs {
         );
         let (plane, args) =
             self.solved(id, builder.tracked(), builder.cache(), builder.parameters())?;
+        // What its points follow where curves pass through its plane is
+        // what it read (its arguments may not say so yet: a sketch saved
+        // before they followed anything learns it as it is built), so
+        // that it is built again when that changes. (Noted by resolving:
+        // what it resolves to is not wanted.)
+        for source in args
+            .entities
+            .values()
+            .filter(|e| e.through)
+            .filter_map(|e| e.projected.clone())
+        {
+            let _ = builder.resolve(&Reference::<workpiece_core::Position>::new(source));
+        }
         // The solution, for the next build and the next edit.
         let points = args
             .points
@@ -398,7 +411,17 @@ impl SketchArgs {
         state: &SketchState,
         plane: Option<DatumPlane>,
     ) -> EditVisualization<Edit<SketchArgs, SketchState>> {
-        let args = Rc::new(self.shown(context.step, context.cache));
+        let mut args = self.shown(context.step, context.cache);
+        // What the model offers on the plane as it is now (what lies in
+        // it, where it cuts the bodies, where curves pass through it), not
+        // as it was when the plane was picked: a sketch made earlier, or
+        // on a model that changed since, snaps to it too.
+        if let Some(plane) = &plane
+            && args.plane.is_some()
+        {
+            project::follow(&mut args, context.world, plane);
+        }
+        let args = Rc::new(args);
         let session = ui::Session {
             diagnosis: Rc::new(args.diagnose()),
             args,

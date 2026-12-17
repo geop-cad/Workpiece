@@ -367,6 +367,11 @@ pub enum ReferenceKind {
     Profile,
     /// A named body.
     Body,
+    /// One curve of a sketch (`sketch1/e7`).
+    SketchCurve,
+    /// One vertex of a sketch, where its curves end or meet
+    /// (`sketch1/p3`).
+    SketchPoint,
 }
 
 impl ReferenceKind {
@@ -382,6 +387,8 @@ impl ReferenceKind {
             ReferenceKind::Frame => "frame",
             ReferenceKind::Profile => "sketch",
             ReferenceKind::Body => "body",
+            ReferenceKind::SketchCurve => "sketch curve",
+            ReferenceKind::SketchPoint => "sketch point",
         }
     }
 
@@ -399,6 +406,16 @@ impl ReferenceKind {
                 matches!(source, Source::Profile(name) if world.profiles.contains_key(name))
             }
             ReferenceKind::Body => BodyId::resolve(world, source).is_ok(),
+            ReferenceKind::SketchCurve => matches!(
+                source,
+                Source::Profile(name)
+                    if matches!(world.profile_named(name), Some((_, crate::world::ProfilePart::Curve(_))))
+            ),
+            ReferenceKind::SketchPoint => matches!(
+                source,
+                Source::Profile(name)
+                    if matches!(world.profile_named(name), Some((_, crate::world::ProfilePart::Vertex(_))))
+            ),
         }
     }
 }

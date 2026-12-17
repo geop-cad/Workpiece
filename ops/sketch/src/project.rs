@@ -8,7 +8,7 @@ use anyhow::Context;
 use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::nurbs::{Recognized, recognize};
 use workpiece_core::world::topo::{Curve2, EdgeId, EntityId};
-use workpiece_core::world::{DatumAxis, DatumPlane};
+use workpiece_core::world::{DatumAxis, DatumPlane, Profile, ProfileEdge};
 use workpiece_core::{Position, Resolve, Source, World};
 
 use crate::model::{Entity, Id, Point, Shape, SketchArgs};
@@ -28,6 +28,9 @@ pub(crate) struct Found {
     pub(crate) tolerance: f64,
     /// Whether it was not asked for: it lies in the sketch plane.
     pub(crate) auto: bool,
+    /// Whether it is where `source` passes through the plane (a point),
+    /// not `source` dropped onto it.
+    pub(crate) through: bool,
 }
 
 fn drop_onto(plane: &DatumPlane, p: Point3) -> Point2 {
@@ -57,7 +60,269 @@ fn edge(world: &World, plane: &DatumPlane, id: EdgeId, source: Source) -> anyhow
         shape,
         tolerance: edge.tolerance + deviation,
         auto: false,
+        through: false,
     })
+}
+
+/// Curve `curve` of `profile` (its pieces, where it is cut, joined into
+/// one again), dropped onto `plane`.
+fn profile_curve(
+    profile: &Profile,
+    curve: &str,
+    plane: &DatumPlane,
+    source: Source,
+) -> anyhow::Result<Found> {
+    let mut pieces: Vec<&ProfileEdge> =
+        profile.edges.iter().filter(|e| e.entity == curve).collect();
+    pieces.sort_by(|a, b| a.span.0.total_cmp(&b.span.0));
+    let mut whole: Option<Curve2> = None;
+    let mut tolerance = 0.0_f64;
+    for piece in pieces {
+        let (t0, t1) = (piece.t0.min(piece.t1), piece.t0.max(piece.t1));
+        let trimmed = piece.curve.trimmed(t0, t1)?;
+        tolerance = tolerance.max(piece.tolerance);
+        whole = Some(match whole {
+            None => trimmed,
+            Some(sofar) => sofar.joined(&trimmed, 1.0)?,
+        });
+    }
+    let whole = whole.with_context(|| format!("the sketch has no curve {curve:?}"))?;
+    // From the sketch's plane to this one: affine, as dropping is.
+    let pose = profile.plane.pose();
+    let flat = Curve2::new(
+        whole.degree(),
+        whole.knots().to_vec(),
+        whole
+            .control_points()
+            .iter()
+            .map(|&p| drop_onto(plane, pose.transform_point(p.extend(0.0))))
+            .collect(),
+        Some(whole.weights().to_vec()),
+    )?;
+    let (t0, t1) = flat.domain();
+    let (shape, deviation) =
+        recognize(&flat, t0, t1, tolerance).context("the curve has no length")?;
+    Ok(Found {
+        source,
+        shape,
+        tolerance: tolerance + deviation,
+        auto: false,
+        through: false,
+    })
+}
+
+/// How many pieces a curve is looked at in for where it passes through a
+/// plane.
+const PIERCE_SAMPLES: usize = 64;
+
+/// Where the curve `at` (a point for each parameter from `t0` to `t1`)
+/// passes through `plane`, found by halving; with `ends`, its ends that
+/// lie on it (within `reach`) too.
+fn piercings(
+    plane: &DatumPlane,
+    t0: f64,
+    t1: f64,
+    reach: f64,
+    ends: bool,
+    at: &dyn Fn(f64) -> Point3,
+) -> Vec<Point3> {
+    let to_plane = plane.pose().inverse();
+    let height = |t: f64| to_plane.transform_point(at(t)).z;
+    let t = |k: usize| t0 + (t1 - t0) * k as f64 / PIERCE_SAMPLES as f64;
+    let mut out = Vec::new();
+    // An end on the plane (within `reach`): there. (A curve that ends on
+    // another sketch's plane, as two sketches meet.)
+    for end in [t0, t1] {
+        if ends && height(end).abs() <= reach {
+            out.push(at(end));
+        }
+    }
+    for k in 0..PIERCE_SAMPLES {
+        let (mut a, mut b) = (t(k), t(k + 1));
+        let (mut ha, hb) = (height(a), height(b));
+        // (Ends on the plane are found above.)
+        if (k == 0 && ha.abs() <= reach) || (k + 1 == PIERCE_SAMPLES && hb.abs() <= reach) {
+            continue;
+        }
+        // (A sample just on the plane, between the ends: there.)
+        if ha == 0.0 && k > 0 {
+            out.push(at(a));
+            continue;
+        }
+        if ha * hb >= 0.0 {
+            continue;
+        }
+        for _ in 0..60 {
+            let m = (a + b) / 2.0;
+            let hm = height(m);
+            if (hm < 0.0) == (ha < 0.0) {
+                (a, ha) = (m, hm);
+            } else {
+                b = m;
+            }
+        }
+        out.push(at((a + b) / 2.0));
+    }
+    out
+}
+
+/// Where `source` passes through `plane`, each place with its
+/// tolerance: a named edge (not one that lies in the plane, nor at its
+/// ends, which are vertices), a curve of a sketch (`sketch1/e7`, its ends
+/// too), a datum axis; of a placed part, as the part is placed.
+pub(crate) fn through(
+    world: &World,
+    plane: &DatumPlane,
+    source: &Source,
+) -> anyhow::Result<Vec<(Point3, f64)>> {
+    use workpiece_core::world::ProfilePart;
+    let to_plane = plane.pose().inverse();
+    match source {
+        Source::Placed {
+            instance,
+            source: inner,
+        } => {
+            let placed = world
+                .instances
+                .get(instance)
+                .with_context(|| format!("no part is placed as {instance:?}"))?;
+            let back = placed.pose.inverse();
+            let local = DatumPlane::new(
+                back.transform_point(plane.origin()),
+                back.transform_vector(plane.normal()),
+                back.transform_vector(plane.x_dir()),
+            )?;
+            Ok(through(&placed.world, &local, inner)?
+                .into_iter()
+                .map(|(p, t)| (placed.pose.transform_point(p), t))
+                .collect())
+        }
+        Source::Topology(name) => {
+            let topo = &world.topo;
+            let Some(EntityId::Edge(id)) = topo.referred(name) else {
+                anyhow::bail!("there is no edge {name:?}");
+            };
+            let e = topo.edge(id).context("the edge is gone")?;
+            let curve = topo.curve(e.curve).context("the edge has no curve")?;
+            let reach = e.tolerance.max(crate::model::DEFAULT_TOLERANCE);
+            // (One that lies in the plane is projected whole.)
+            if curve
+                .control_points()
+                .iter()
+                .all(|&p| to_plane.transform_point(p).z.abs() <= reach)
+            {
+                return Ok(Vec::new());
+            }
+            Ok(
+                piercings(plane, e.t0, e.t1, reach, false, &|t| curve.point_at(t))
+                    .into_iter()
+                    .map(|p| (p, e.tolerance))
+                    .collect(),
+            )
+        }
+        Source::Profile(name) => {
+            let Some((profile, ProfilePart::Curve(curve))) = world.profile_named(name) else {
+                anyhow::bail!("there is no sketch curve {name:?}");
+            };
+            // (One in a plane parallel to this one never passes through.)
+            if profile.plane.normal().cross(plane.normal()).length() <= 1e-9 {
+                return Ok(Vec::new());
+            }
+            let pose = profile.plane.pose();
+            let mut out = Vec::new();
+            for e in profile.edges.iter().filter(|e| e.entity == curve) {
+                let at = |t: f64| pose.transform_point(e.curve.point_at(t).extend(0.0));
+                let reach = e.tolerance.max(crate::model::DEFAULT_TOLERANCE);
+                for p in piercings(plane, e.t0, e.t1, reach, true, &at) {
+                    // (Pieces of one curve meet: once where they do.)
+                    if !out
+                        .iter()
+                        .any(|(q, _): &(Point3, f64)| q.distance(p) <= reach)
+                    {
+                        out.push((p, e.tolerance));
+                    }
+                }
+            }
+            Ok(out)
+        }
+        _ => {
+            let axis = DatumAxis::resolve(world, source)?;
+            let (o, d) = (
+                to_plane.transform_point(axis.origin()),
+                to_plane.transform_vector(axis.direction()),
+            );
+            if d.z.abs() <= 1e-9 {
+                return Ok(Vec::new());
+            }
+            Ok(vec![(axis.origin() + axis.direction() * (-o.z / d.z), 0.0)])
+        }
+    }
+}
+
+/// Where what crosses `plane` passes through it: the model's named edges
+/// (a body's or a curve's), the curves of other sketches and the datum
+/// axes. Points to snap to; none that is already one of the ends of
+/// `curves` (where the plane cuts a body, its edges pass through the ends
+/// of the cut).
+pub(crate) fn pierced(world: &World, plane: &DatumPlane, curves: &[Found]) -> Vec<Found> {
+    let topo = &world.topo;
+    let mut found: Vec<Found> = Vec::new();
+    let mut add = |p: Point3, tolerance: f64, source: Source| {
+        let at = drop_onto(plane, p);
+        let near = |q: Point2| q.distance(at) <= tolerance.max(crate::model::DEFAULT_TOLERANCE);
+        let taken = curves.iter().any(|f| match &f.shape {
+            Recognized::Line(a, b) => near(*a) || near(*b),
+            Recognized::Arc { start, end, .. } => near(*start) || near(*end),
+            Recognized::Spline(c) => {
+                let (t0, t1) = c.domain();
+                near(c.point_at(t0)) || near(c.point_at(t1))
+            }
+            Recognized::Point(q) => near(*q),
+            Recognized::Circle { .. } => false,
+        }) || found
+            .iter()
+            .any(|f| matches!(f.shape, Recognized::Point(q) if near(q)));
+        if !taken {
+            found.push(Found {
+                source,
+                shape: Recognized::Point(at),
+                tolerance,
+                auto: false,
+                through: true,
+            });
+        }
+    };
+    // Each named edge, each curve of a sketch, each datum axis.
+    let mut sources: Vec<Source> = topo
+        .names()
+        .iter()
+        .filter(|(_, id)| matches!(id, EntityId::Edge(_)))
+        .map(|(name, _)| Source::Topology(name.to_owned()))
+        .collect();
+    for (name, profile) in &world.profiles {
+        let mut curves: Vec<&str> = profile.edges.iter().map(|e| e.entity.as_str()).collect();
+        curves.dedup();
+        curves.sort_unstable();
+        curves.dedup();
+        sources.extend(
+            curves
+                .into_iter()
+                .map(|c| Source::Profile(format!("{name}/{c}"))),
+        );
+    }
+    sources.extend(
+        world
+            .datums
+            .iter()
+            .filter(|(_, d)| matches!(d, workpiece_core::world::Datum::Axis(_)))
+            .map(|(name, _)| Source::Datum(name.clone())),
+    );
+    for source in sources {
+        for (p, tolerance) in through(world, plane, &source).unwrap_or_default() {
+            add(p, tolerance, source.clone());
+        }
+    }
+    found
 }
 
 /// The projections of `source` onto `plane`: one, or one per edge of a
@@ -94,6 +359,49 @@ pub(crate) fn project(
         }
         return Ok(found);
     }
+    // A sketch: each of its curves, by itself (so that each follows its
+    // own); or one curve of it, `sketch/e7`.
+    if let Source::Profile(name) = source {
+        use workpiece_core::world::ProfilePart;
+        let (profile, part) = world
+            .profile_named(name)
+            .with_context(|| format!("there is no sketch {name:?}"))?;
+        return match part {
+            ProfilePart::Whole => {
+                let mut curves: Vec<&str> = Vec::new();
+                for e in &profile.edges {
+                    if !curves.contains(&e.entity.as_str()) {
+                        curves.push(&e.entity);
+                    }
+                }
+                curves
+                    .into_iter()
+                    .map(|c| {
+                        let source = Source::Profile(format!("{name}/{c}"));
+                        profile_curve(profile, c, plane, source)
+                    })
+                    .collect()
+            }
+            ProfilePart::Curve(curve) => {
+                Ok(vec![profile_curve(profile, curve, plane, source.clone())?])
+            }
+            // A vertex of it: a point.
+            ProfilePart::Vertex(v) => {
+                let vertex = &profile.vertices[v];
+                let at = profile
+                    .plane
+                    .pose()
+                    .transform_point(vertex.point.extend(0.0));
+                Ok(vec![Found {
+                    source: source.clone(),
+                    shape: Recognized::Point(drop_onto(plane, at)),
+                    tolerance: vertex.tolerance,
+                    auto: false,
+                    through: false,
+                }])
+            }
+        };
+    }
     let topo = &world.topo;
     if let Source::Topology(name) = source {
         match topo
@@ -107,6 +415,7 @@ pub(crate) fn project(
                     shape: Recognized::Point(drop_onto(plane, vertex.point)),
                     tolerance: vertex.tolerance,
                     auto: false,
+                    through: false,
                 }]);
             }
             EntityId::Edge(id) => return Ok(vec![edge(world, plane, id, source.clone())?]),
@@ -148,6 +457,7 @@ pub(crate) fn project(
             shape,
             tolerance: 0.0,
             auto: false,
+            through: false,
         }]);
     }
     // A datum plane: where it crosses the sketch plane (a plane square
@@ -172,6 +482,7 @@ pub(crate) fn project(
             shape: Recognized::Line(a, b),
             tolerance: 0.0,
             auto: false,
+            through: false,
         }]);
     }
     let Position(p) = Position::resolve(world, source).context("it cannot be projected")?;
@@ -180,6 +491,7 @@ pub(crate) fn project(
         shape: Recognized::Point(drop_onto(plane, p)),
         tolerance: 0.0,
         auto: false,
+        through: false,
     }])
 }
 
@@ -226,7 +538,67 @@ pub(crate) fn in_plane(world: &World, plane: &DatumPlane) -> Vec<Found> {
                 shape: Recognized::Point(drop_onto(plane, vertex.point)),
                 tolerance: vertex.tolerance,
                 auto: true,
+                through: false,
             });
+        }
+    }
+    found.extend(profiles_in_plane(world, plane));
+    found
+}
+
+/// What else of `world` lies in `plane`, besides its edges and
+/// vertices: the curves of its sketches (each by itself: those of a
+/// sketch on the same plane, and any other that lies in it), the datum
+/// axes, and the origins of the frames (but the world's own origin, which
+/// a sketch has already).
+fn profiles_in_plane(world: &World, plane: &DatumPlane) -> Vec<Found> {
+    use workpiece_core::world::Datum;
+    let to_plane = plane.pose().inverse();
+    let off = |p: Point3| to_plane.transform_point(p).z.abs();
+    let mut found = Vec::new();
+    for (name, profile) in &world.profiles {
+        let pose = profile.plane.pose();
+        let mut curves: Vec<&str> = profile.edges.iter().map(|e| e.entity.as_str()).collect();
+        curves.sort_unstable();
+        curves.dedup();
+        for curve in curves {
+            let edges = || profile.edges.iter().filter(|e| e.entity == curve);
+            let lies = edges().all(|e| {
+                let reach = e.tolerance.max(crate::model::DEFAULT_TOLERANCE);
+                e.curve
+                    .control_points()
+                    .iter()
+                    .all(|&p| off(pose.transform_point(p.extend(0.0))) <= reach)
+            });
+            if !lies {
+                continue;
+            }
+            let source = Source::Profile(format!("{name}/{curve}"));
+            if let Ok(mut f) = profile_curve(profile, curve, plane, source) {
+                f.auto = true;
+                found.push(f);
+            }
+        }
+    }
+    for (name, datum) in &world.datums {
+        let source = Source::Datum(name.clone());
+        let lies = match datum {
+            Datum::Frame(frame) => {
+                name != workpiece_core::world::ORIGIN
+                    && off(frame.origin()) <= crate::model::DEFAULT_TOLERANCE
+            }
+            Datum::Axis(axis) => {
+                off(axis.origin()) <= crate::model::DEFAULT_TOLERANCE
+                    && to_plane.transform_vector(axis.direction()).z.abs() <= 1e-9
+            }
+            Datum::Plane(_) => false,
+        };
+        if !lies {
+            continue;
+        }
+        for mut f in project(world, plane, &source).unwrap_or_default() {
+            f.auto = true;
+            found.push(f);
         }
     }
     found
@@ -306,6 +678,7 @@ pub(crate) fn sections(world: &World, plane: &DatumPlane) -> Vec<Found> {
                         shape,
                         tolerance: e.tolerance + deviation,
                         auto: false,
+                        through: false,
                     });
                 }
             }
@@ -339,7 +712,10 @@ fn cut_by(world: &World, plane: &DatumPlane) -> std::sync::Arc<Vec<Found>> {
     {
         return found.clone();
     }
-    let found = std::sync::Arc::new(sections(world, plane));
+    let mut cut = sections(world, plane);
+    let through = pierced(world, plane, &cut);
+    cut.extend(through);
+    let found = std::sync::Arc::new(cut);
     if world.stamp != 0
         && let Ok(mut guard) = CUT.lock()
     {
@@ -348,59 +724,79 @@ fn cut_by(world: &World, plane: &DatumPlane) -> std::sync::Arc<Vec<Found>> {
     found
 }
 
-/// Whether the sketch has a curve of its own (not offered) exactly where
-/// `found` is.
-fn drawn(args: &SketchArgs, found: &Recognized) -> bool {
+/// Whether entity `id` of the sketch is exactly where `found` is.
+fn is_at(args: &SketchArgs, id: Id, found: &Recognized) -> bool {
     let near = |a: Point2, b: Point2| a.distance(b) < 1e-9;
-    args.entities.iter().any(|(&id, e)| {
-        let at = |p: &Id| args.at(*p);
-        match (&e.shape, found) {
-            (Shape::Line(a, b), Recognized::Line(p, q)) => {
-                (near(at(a), *p) && near(at(b), *q)) || (near(at(a), *q) && near(at(b), *p))
-            }
-            (
-                Shape::Circle { center, radius },
-                Recognized::Circle {
-                    center: c,
-                    radius: r,
-                },
-            ) => near(at(center), *c) && (radius - r).abs() < 1e-9,
-            (
-                Shape::Arc { center, start, end },
-                Recognized::Arc {
-                    center: c,
-                    start: s,
-                    end: f,
-                },
-            ) => near(at(center), *c) && near(at(start), *s) && near(at(end), *f),
-            _ => {
-                let _ = id;
-                false
-            }
+    let at = |p: &Id| args.at(*p);
+    let Some(e) = args.entities.get(&id) else {
+        return false;
+    };
+    match (&e.shape, found) {
+        (Shape::Line(a, b), Recognized::Line(p, q)) => {
+            (near(at(a), *p) && near(at(b), *q)) || (near(at(a), *q) && near(at(b), *p))
         }
-    })
+        (
+            Shape::Circle { center, radius },
+            Recognized::Circle {
+                center: c,
+                radius: r,
+            },
+        ) => near(at(center), *c) && (radius - r).abs() < 1e-9,
+        (
+            Shape::Arc { center, start, end },
+            Recognized::Arc {
+                center: c,
+                start: s,
+                end: f,
+            },
+        ) => near(at(center), *c) && near(at(start), *s) && near(at(end), *f),
+        (Shape::Point(p), Recognized::Point(q)) => near(at(p), *q),
+        (Shape::Spline { control, .. }, Recognized::Spline(curve)) => {
+            control.len() == curve.control_points().len()
+                && control
+                    .iter()
+                    .zip(curve.control_points())
+                    .all(|(p, q)| near(at(p), *q))
+        }
+        _ => false,
+    }
 }
 
-/// Offers where `plane` cuts the solid bodies as curves of the sketch
-/// that are not drawn (see `Entity::section`): what was offered before
-/// and nothing uses goes, what is cut now and not there already comes.
+/// Offers where `plane` cuts the solid bodies, and where curves pass
+/// through it, as curves and points of the sketch that are not drawn (see
+/// `Entity::section`): what was offered before and is not there any more
+/// goes (unless something uses it), what is there now and not offered
+/// yet comes. (What stays keeps its id: offered again and again as the
+/// sketch is shown, it is the same.)
 fn offer_sections(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
+    let cut = cut_by(world, plane);
     let stale: Vec<crate::model::Item> = args
         .entities
         .iter()
-        .filter(|(id, e)| e.section && !used(args, **id))
+        .filter(|(id, e)| {
+            e.section && !used(args, **id) && !cut.iter().any(|f| is_at(args, **id, &f.shape))
+        })
         .map(|(&id, _)| crate::model::Item::Entity(id))
         .collect();
     args.remove(&stale);
-    for found in cut_by(world, plane).iter() {
-        if drawn(args, &found.shape) {
+    for found in cut.iter() {
+        if args
+            .entities
+            .keys()
+            .any(|&id| is_at(args, id, &found.shape))
+        {
             continue;
         }
         let mut found = found.clone();
         found.auto = true;
+        let through = found.through;
         let id = place(args, found);
         if let Some(entity) = args.entities.get_mut(&id) {
-            entity.projected = None;
+            // (Where a curve passes through the plane follows the curve;
+            // where the plane cuts a body is the sketch's own.)
+            if !through {
+                entity.projected = None;
+            }
             entity.section = true;
         }
     }
@@ -430,17 +826,55 @@ pub(crate) fn auto(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
     offer_sections(args, world, plane);
 }
 
+/// Makes the points offered where curves pass through the plane that a
+/// sketch saved before they followed anything (offered where the plane
+/// cuts, a point, following nothing: only a place something passes
+/// through was offered so) follow it: each the place nearest it of those
+/// there are now, which it follows from then on.
+fn upgrade(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
+    let old: Vec<(Id, Point2)> = args
+        .entities
+        .iter()
+        .filter(|(_, e)| e.section && e.projected.is_none())
+        .filter_map(|(&id, e)| match e.shape {
+            Shape::Point(p) => Some((id, args.at(p))),
+            _ => None,
+        })
+        .collect();
+    if old.is_empty() {
+        return;
+    }
+    let cut = cut_by(world, plane);
+    for (id, at) in old {
+        let nearest = cut
+            .iter()
+            .filter(|f| f.through)
+            .filter_map(|f| match f.shape {
+                Recognized::Point(q) => Some((q.distance(at), f)),
+                _ => None,
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let (Some((_, found)), Some(entity)) = (nearest, args.entities.get_mut(&id)) {
+            entity.projected = Some(found.source.clone());
+            entity.through = true;
+        }
+    }
+}
+
 /// Keeps what was projected unasked what lies in `plane` now: what no
 /// longer does goes (unless something uses it), what does by now is
 /// projected too. (The model before the sketch may have changed since
 /// it was drawn, and what its edges are called with it.)
-fn follow(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
+pub(crate) fn follow(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
+    upgrade(args, world, plane);
     let now = in_plane(world, plane);
     let stale: Vec<crate::model::Item> = args
         .entities
         .iter()
         .filter(|(id, e)| {
+            // (What is offered where the plane cuts is kept up below.)
             e.auto
+                && !e.section
                 && !used(args, **id)
                 && !now.iter().any(|found| {
                     e.projected
@@ -467,7 +901,16 @@ fn follow(args: &mut SketchArgs, world: &World, plane: &DatumPlane) {
 /// The kinds of reference that can be projected.
 pub(crate) fn kinds() -> Vec<workpiece_core::ReferenceKind> {
     use workpiece_core::ReferenceKind as K;
-    vec![K::Vertex, K::Edge, K::Face, K::Axis, K::Point]
+    vec![
+        K::Vertex,
+        K::Edge,
+        K::Face,
+        K::Axis,
+        K::Point,
+        K::SketchCurve,
+        K::SketchPoint,
+        K::Profile,
+    ]
 }
 
 /// Adds `found` to the sketch: fixed points and the entity through
@@ -516,11 +959,37 @@ pub(crate) fn place(args: &mut SketchArgs, found: Found) -> Id {
         projected: Some(found.source),
         auto: found.auto,
         section: false,
+        through: found.through,
         axis: None,
         equation: None,
     };
     args.entities.insert(id, entity);
     id
+}
+
+/// Where `source` passes through `plane` now, for the point entity `id`
+/// of `args` that is that place: of the places, the nearest to where the
+/// point is.
+fn passing(
+    args: &SketchArgs,
+    id: Id,
+    world: &World,
+    plane: &DatumPlane,
+    source: &Source,
+) -> anyhow::Result<Option<Found>> {
+    let was = args.points_of(id).first().map(|&p| args.at(p));
+    let places = through(world, plane, source)?;
+    let nearest = places.into_iter().min_by(|a, b| {
+        let d = |p: Point3| was.map_or(0.0, |w| drop_onto(plane, p).distance(w));
+        d(a.0).total_cmp(&d(b.0))
+    });
+    Ok(nearest.map(|(p, tolerance)| Found {
+        source: source.clone(),
+        shape: Recognized::Point(drop_onto(plane, p)),
+        tolerance,
+        auto: args.entities[&id].auto,
+        through: true,
+    }))
 }
 
 /// Projects everything projected in `args` again, moving its points to
@@ -533,6 +1002,8 @@ pub(crate) fn refresh(
 ) -> anyhow::Result<()> {
     if args.entities.values().any(|e| e.auto) {
         follow(args, world, plane);
+    } else {
+        upgrade(args, world, plane);
     }
     let projected: Vec<(Id, Source)> = args
         .entities
@@ -541,7 +1012,11 @@ pub(crate) fn refresh(
         .collect();
     for (id, source) in projected {
         let what = || format!("projecting {source:?}");
-        let found = project(world, plane, &source).map(|found| found.into_iter().next());
+        let found = if args.entities[&id].through {
+            passing(args, id, world, plane, &source)
+        } else {
+            project(world, plane, &source).map(|found| found.into_iter().next())
+        };
         // What was projected unasked goes with what it was the projection
         // of, if nothing was built on it.
         if !matches!(found, Ok(Some(_))) && args.entities[&id].auto && !used(args, id) {

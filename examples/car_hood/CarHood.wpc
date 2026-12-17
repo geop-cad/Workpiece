@@ -1,0 +1,3200 @@
+{
+  "program": [
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "11": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 6,
+                  "point": 7
+                }
+              }
+            },
+            "16": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  13,
+                  10
+                ]
+              }
+            },
+            "17": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 4,
+                  "point": 15
+                }
+              }
+            },
+            "19": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "20": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 14,
+                  "axis": "V",
+                  "b": 15
+                }
+              }
+            }
+          },
+          "entities": {
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    7,
+                    8,
+                    9,
+                    10
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "18": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    13,
+                    14,
+                    15
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 21,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Z",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                40.661495208740234,
+                25.063743591308594
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "13": {
+              "at": [
+                40.661495208740234,
+                25.063743591308594
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "14": {
+              "at": [
+                43.90400314331055,
+                14.635122299194336
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "15": {
+              "at": [
+                43.90400314331055,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                32.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "8": {
+              "at": [
+                13.757402420043945,
+                32.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "9": {
+              "at": [
+                30.846315383911133,
+                28.832075119018555
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "sketch1"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "14": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 11,
+                  "axis": "V",
+                  "b": 12
+                }
+              }
+            },
+            "16": {
+              "dimension": null,
+              "kind": {
+                "PointOn": {
+                  "entity": 4,
+                  "point": 12
+                }
+              }
+            },
+            "25": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  22,
+                  9
+                ]
+              }
+            },
+            "26": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  24,
+                  7
+                ]
+              }
+            }
+          },
+          "entities": {
+            "15": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    9,
+                    10,
+                    11,
+                    12
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "27": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    22,
+                    23,
+                    24
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/e18"
+              },
+              "section": true,
+              "shape": {
+                "Point": 7
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            }
+          },
+          "next": 27,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                14.549880981445312,
+                32.60049057006836
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                16.583560943603516,
+                13.126473426818848
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "12": {
+              "at": [
+                16.583560943603516,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "22": {
+              "at": [
+                7.733890533447266,
+                42.391597747802734
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "23": {
+              "at": [
+                4.448429107666016,
+                43.714908599853516
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "24": {
+              "at": [
+                0.0,
+                43.90400314331055
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                43.90400314331055
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "9": {
+              "at": [
+                7.733890533447266,
+                42.391597747802734
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "sketch2"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "20": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  17,
+                  14
+                ]
+              }
+            },
+            "26": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  22,
+                  19
+                ]
+              }
+            },
+            "27": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  25,
+                  7
+                ]
+              }
+            },
+            "39": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  11,
+                  29
+                ]
+              }
+            },
+            "40": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 12,
+                  "axis": "U",
+                  "b": 11
+                }
+              }
+            }
+          },
+          "entities": {
+            "16": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    11,
+                    12,
+                    13,
+                    14
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "21": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    17,
+                    18,
+                    19
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "28": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    22,
+                    23,
+                    24,
+                    25
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "30": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/e15"
+              },
+              "section": true,
+              "shape": {
+                "Point": 29
+              },
+              "through": true,
+              "tolerance": 1.0047492652723603e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/e12"
+              },
+              "section": true,
+              "shape": {
+                "Point": 7
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            }
+          },
+          "next": 40,
+          "plane": {
+            "FrameAxis": {
+              "axis": "X",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                0.0,
+                16.583560943603516
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "12": {
+              "at": [
+                7.333569049835205,
+                16.583560943603516
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "13": {
+              "at": [
+                13.003216743469238,
+                16.15217399597168
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "14": {
+              "at": [
+                16.180185317993164,
+                14.750971794128418
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "17": {
+              "at": [
+                16.18018531835211,
+                14.750971794128418
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "18": {
+              "at": [
+                18.800514221191406,
+                16.72519302368164
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "19": {
+              "at": [
+                22.35411262512207,
+                17.694355010986328
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "22": {
+              "at": [
+                22.354112624763147,
+                17.694355010986328
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "23": {
+              "at": [
+                28.420360565185547,
+                14.068967819213867
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "24": {
+              "at": [
+                31.184268951416016,
+                9.438521385192871
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "25": {
+              "at": [
+                32.0,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "29": {
+              "at": [
+                0.0,
+                16.583560943603516
+              ],
+              "fixed": true,
+              "tolerance": 1.0047492652723603e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                32.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            }
+          }
+        },
+        "id": "sketch3"
+      }
+    },
+    {
+      "AddFrame": {
+        "args": {
+          "mode": "AtPose",
+          "pose": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              39.770485585543994,
+              21.824835865310003,
+              8.04249098718808
+            ]
+          },
+          "references": []
+        },
+        "id": "frame1"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "22": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  19,
+                  11
+                ]
+              }
+            },
+            "23": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  21,
+                  17
+                ]
+              }
+            },
+            "28": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  25,
+                  13
+                ]
+              }
+            },
+            "29": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  27,
+                  17
+                ]
+              }
+            },
+            "34": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  31,
+                  15
+                ]
+              }
+            },
+            "35": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 15,
+                  "axis": "V",
+                  "b": 32
+                }
+              }
+            },
+            "36": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  33,
+                  17
+                ]
+              }
+            }
+          },
+          "entities": {
+            "10": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/e28"
+              },
+              "section": true,
+              "shape": {
+                "Point": 9
+              },
+              "through": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "12": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/p14"
+              },
+              "section": false,
+              "shape": {
+                "Point": 11
+              },
+              "tolerance": 1.0072460731368544e-7
+            },
+            "14": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/p19"
+              },
+              "section": false,
+              "shape": {
+                "Point": 13
+              },
+              "tolerance": 1.0072458599740337e-7
+            },
+            "16": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/p9"
+              },
+              "section": false,
+              "shape": {
+                "Point": 15
+              },
+              "tolerance": 1.004693160966319e-7
+            },
+            "18": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Datum": "frame1"
+              },
+              "section": false,
+              "shape": {
+                "Point": 17
+              },
+              "tolerance": 0.0
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "24": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    19,
+                    20,
+                    21
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "30": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    25,
+                    26,
+                    27
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "37": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    31,
+                    32,
+                    33
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/e27"
+              },
+              "section": true,
+              "shape": {
+                "Point": 7
+              },
+              "through": true,
+              "tolerance": 1.004693160966319e-7
+            }
+          },
+          "next": 37,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Z",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                0.0,
+                16.180185317993164
+              ],
+              "fixed": true,
+              "tolerance": 1.0072460731368544e-7
+            },
+            "13": {
+              "at": [
+                0.0,
+                22.35411262512207
+              ],
+              "fixed": true,
+              "tolerance": 1.0072458599740337e-7
+            },
+            "15": {
+              "at": [
+                42.391597747802734,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "17": {
+              "at": [
+                39.770485585543994,
+                21.824835865310003
+              ],
+              "fixed": true,
+              "tolerance": 0.0
+            },
+            "19": {
+              "at": [
+                0.0,
+                16.180185317993164
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "20": {
+              "at": [
+                15.485007286071777,
+                16.9630126953125
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "21": {
+              "at": [
+                39.770485585543994,
+                21.824835865310003
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "25": {
+              "at": [
+                0.0,
+                22.35411262512207
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "26": {
+              "at": [
+                15.760153770446777,
+                23.153785705566406
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "27": {
+              "at": [
+                39.770485585543994,
+                21.824835865310003
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "31": {
+              "at": [
+                42.391597747802734,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "32": {
+              "at": [
+                42.391597747802734,
+                10.978591918945312
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "33": {
+              "at": [
+                39.770485585543994,
+                21.824835865310003
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                43.90400314331055,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "9": {
+              "at": [
+                0.0,
+                32.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            }
+          }
+        },
+        "id": "sketch4"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "36": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  33,
+                  13
+                ]
+              }
+            },
+            "37": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 13,
+                  "axis": "V",
+                  "b": 34
+                }
+              }
+            },
+            "38": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  35,
+                  27
+                ]
+              }
+            },
+            "43": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  40,
+                  27
+                ]
+              }
+            },
+            "44": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  42,
+                  31
+                ]
+              }
+            },
+            "49": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  46,
+                  27
+                ]
+              }
+            },
+            "50": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  48,
+                  29
+                ]
+              }
+            },
+            "52": {
+              "dimension": null,
+              "kind": {
+                "Tangent": {
+                  "a": 45,
+                  "b": 39,
+                  "internal": false
+                }
+              }
+            },
+            "60": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  57,
+                  55
+                ]
+              }
+            },
+            "61": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  59,
+                  27
+                ]
+              }
+            }
+          },
+          "entities": {
+            "10": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/e16"
+              },
+              "section": true,
+              "shape": {
+                "Point": 9
+              },
+              "through": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "12": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch4/e37"
+              },
+              "section": true,
+              "shape": {
+                "Point": 11
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "17": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/e15"
+              },
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    13,
+                    14,
+                    15,
+                    16
+                  ],
+                  "degree": 3,
+                  "knots": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "weights": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "tolerance": 1.004693160966319e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "21": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/e27"
+              },
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    18,
+                    19,
+                    20
+                  ],
+                  "degree": 2,
+                  "knots": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "weights": [
+                    1.0,
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "tolerance": 1.004693160966319e-7
+            },
+            "28": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Datum": "frame1"
+              },
+              "section": false,
+              "shape": {
+                "Point": 27
+              },
+              "tolerance": 0.0
+            },
+            "30": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/p14"
+              },
+              "section": false,
+              "shape": {
+                "Point": 29
+              },
+              "tolerance": 1.0072460731368544e-7
+            },
+            "32": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/p19"
+              },
+              "section": false,
+              "shape": {
+                "Point": 31
+              },
+              "tolerance": 1.0072458599740337e-7
+            },
+            "39": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    33,
+                    34,
+                    35
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "45": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    40,
+                    41,
+                    42
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "51": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    46,
+                    47,
+                    48
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "56": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/p10"
+              },
+              "section": false,
+              "shape": {
+                "Point": 55
+              },
+              "tolerance": 1.0054328275253387e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "62": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    57,
+                    58,
+                    59
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "8": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/e18"
+              },
+              "section": true,
+              "shape": {
+                "Point": 7
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            }
+          },
+          "next": 62,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "11": {
+              "at": [
+                0.0,
+                42.391597747802734
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "13": {
+              "at": [
+                7.733890533447266,
+                42.391597747802734
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "14": {
+              "at": [
+                14.549880981445312,
+                32.60049057006836
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "15": {
+              "at": [
+                16.583560943603516,
+                13.126473426818848
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "16": {
+              "at": [
+                16.583560943603516,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "18": {
+              "at": [
+                7.733890533447266,
+                42.391597747802734
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "19": {
+              "at": [
+                4.448429107666016,
+                43.714908599853516
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "20": {
+              "at": [
+                0.0,
+                43.90400314331055
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "27": {
+              "at": [
+                8.042490987188078,
+                39.770485585543994
+              ],
+              "fixed": true,
+              "tolerance": 0.0
+            },
+            "29": {
+              "at": [
+                14.750971794128418,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0072460731368544e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "31": {
+              "at": [
+                17.694355010986328,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0072458599740337e-7
+            },
+            "33": {
+              "at": [
+                7.733890533447266,
+                42.391597747802734
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "34": {
+              "at": [
+                7.733890533447266,
+                40.20561672839348
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "35": {
+              "at": [
+                8.042490987188078,
+                39.770485585543994
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "40": {
+              "at": [
+                8.042490987188078,
+                39.770485585543994
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "41": {
+              "at": [
+                12.749056816101074,
+                33.134159088134766
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "42": {
+              "at": [
+                17.694355010986328,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "46": {
+              "at": [
+                8.042490987188078,
+                39.770485585543994
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "47": {
+              "at": [
+                13.679864883422852,
+                14.590600967407227
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "48": {
+              "at": [
+                14.750971794128418,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "55": {
+              "at": [
+                0.0,
+                40.661495208740234
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "57": {
+              "at": [
+                0.0,
+                40.661495208740234
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "58": {
+              "at": [
+                4.829415321350098,
+                40.254207611083984
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "59": {
+              "at": [
+                8.042490987188078,
+                39.770485585543994
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                43.90400314331055
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "9": {
+              "at": [
+                16.583560943603516,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            }
+          }
+        },
+        "id": "sketch5"
+      }
+    },
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "43": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  40,
+                  33
+                ]
+              }
+            },
+            "44": {
+              "dimension": null,
+              "kind": {
+                "Coincident": [
+                  42,
+                  38
+                ]
+              }
+            }
+          },
+          "entities": {
+            "11": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/e16"
+              },
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    7,
+                    8,
+                    9,
+                    10
+                  ],
+                  "degree": 3,
+                  "knots": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "weights": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "tolerance": 1.0036566243986151e-7
+            },
+            "15": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/e21"
+              },
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    12,
+                    13,
+                    14
+                  ],
+                  "degree": 2,
+                  "knots": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "weights": [
+                    1.0,
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "tolerance": 1.0036566243986151e-7
+            },
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "20": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch3/e28"
+              },
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    16,
+                    17,
+                    18,
+                    19
+                  ],
+                  "degree": 3,
+                  "knots": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
+                  "weights": [
+                    1.0,
+                    1.0,
+                    1.0,
+                    1.0
+                  ]
+                }
+              },
+              "tolerance": 1.0036566243986151e-7
+            },
+            "22": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/e12"
+              },
+              "section": true,
+              "shape": {
+                "Point": 21
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "24": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch2/e15"
+              },
+              "section": true,
+              "shape": {
+                "Point": 23
+              },
+              "through": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "26": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch4/e24"
+              },
+              "section": true,
+              "shape": {
+                "Point": 25
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "28": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch4/e30"
+              },
+              "section": true,
+              "shape": {
+                "Point": 27
+              },
+              "through": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "30": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch5/e45"
+              },
+              "section": true,
+              "shape": {
+                "Point": 29
+              },
+              "through": true,
+              "tolerance": 1.004733552250966e-7
+            },
+            "32": {
+              "auto": true,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch5/e51"
+              },
+              "section": true,
+              "shape": {
+                "Point": 31
+              },
+              "through": true,
+              "tolerance": 1.004733552250966e-7
+            },
+            "34": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Datum": "frame1"
+              },
+              "section": false,
+              "shape": {
+                "Point": 33
+              },
+              "tolerance": 0.0
+            },
+            "39": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": {
+                "Profile": "sketch1/p10"
+              },
+              "section": false,
+              "shape": {
+                "Point": 38
+              },
+              "tolerance": 1.0054328275253387e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "45": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Spline": {
+                  "control": [
+                    40,
+                    41,
+                    42
+                  ],
+                  "degree": 3,
+                  "knots": [],
+                  "weights": []
+                }
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 45,
+          "plane": {
+            "FrameAxis": {
+              "axis": "X",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "10": {
+              "at": [
+                16.180185317993164,
+                14.750971794128418
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "12": {
+              "at": [
+                16.18018531835211,
+                14.750971794128418
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "13": {
+              "at": [
+                18.800514221191406,
+                16.72519302368164
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "14": {
+              "at": [
+                22.35411262512207,
+                17.694355010986328
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "16": {
+              "at": [
+                22.354112624763147,
+                17.694355010986328
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "17": {
+              "at": [
+                28.420360565185547,
+                14.068967819213867
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "18": {
+              "at": [
+                31.184268951416016,
+                9.438521385192871
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "19": {
+              "at": [
+                32.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "21": {
+              "at": [
+                32.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "23": {
+              "at": [
+                0.0,
+                16.583560943603516
+              ],
+              "fixed": true,
+              "tolerance": 1.004693160966319e-7
+            },
+            "25": {
+              "at": [
+                16.180185317993164,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "27": {
+              "at": [
+                22.35411262512207,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "29": {
+              "at": [
+                0.0,
+                17.694355010986328
+              ],
+              "fixed": true,
+              "tolerance": 1.004733552250966e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "31": {
+              "at": [
+                0.0,
+                14.750971794128418
+              ],
+              "fixed": true,
+              "tolerance": 1.004733552250966e-7
+            },
+            "33": {
+              "at": [
+                21.824835865310003,
+                8.042490987188078
+              ],
+              "fixed": true,
+              "tolerance": 0.0
+            },
+            "38": {
+              "at": [
+                25.063743591308594,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1.0054328275253387e-7
+            },
+            "40": {
+              "at": [
+                21.824835865310003,
+                8.042490987188078
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "41": {
+              "at": [
+                23.922273635864258,
+                5.3470563888549805
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "42": {
+              "at": [
+                25.063743591308594,
+                0.0
+              ],
+              "fixed": false,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "7": {
+              "at": [
+                0.0,
+                16.583560943603516
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "8": {
+              "at": [
+                7.333569049835205,
+                16.583560943603516
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            },
+            "9": {
+              "at": [
+                13.003216743469238,
+                16.15217399597168
+              ],
+              "fixed": true,
+              "tolerance": 1.0036566243986151e-7
+            }
+          }
+        },
+        "id": "sketch6"
+      }
+    },
+    {
+      "CurveFromViews": {
+        "args": {
+          "first": [
+            {
+              "Profile": "sketch5/e39"
+            }
+          ],
+          "first_along": null,
+          "second": [
+            {
+              "Profile": "sketch4/e37"
+            }
+          ],
+          "second_along": null
+        },
+        "id": "views1"
+      }
+    },
+    {
+      "CurveFromViews": {
+        "args": {
+          "first": [
+            {
+              "Profile": "sketch4/e24"
+            }
+          ],
+          "first_along": null,
+          "second": [
+            {
+              "Profile": "sketch5/e51"
+            }
+          ],
+          "second_along": null
+        },
+        "id": "views2"
+      }
+    },
+    {
+      "CurveFromViews": {
+        "args": {
+          "first": [
+            {
+              "Profile": "sketch4/e30"
+            }
+          ],
+          "first_along": null,
+          "second": [
+            {
+              "Profile": "sketch5/e45"
+            }
+          ],
+          "second_along": null
+        },
+        "id": "views3"
+      }
+    },
+    {
+      "CurveFromViews": {
+        "args": {
+          "first": [
+            {
+              "Profile": "sketch6/e45"
+            }
+          ],
+          "first_along": null,
+          "second": [
+            {
+              "Profile": "sketch5/e62"
+            }
+          ],
+          "second_along": null
+        },
+        "id": "views4"
+      }
+    },
+    {
+      "SweptLoft": {
+        "args": {
+          "coil": null,
+          "combine": "Join",
+          "left": false,
+          "pitch": 1.0,
+          "rails": [
+            {
+              "of": {
+                "Topology": "views2/e0"
+              },
+              "role": "Guide"
+            },
+            {
+              "of": {
+                "Profile": "sketch2/e15"
+              },
+              "role": "Guide"
+            }
+          ],
+          "scale": 1.0,
+          "sections": [
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Topology": "views1/e0"
+              }
+            },
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Profile": "sketch3/e16"
+              }
+            }
+          ],
+          "surface": true,
+          "target": null,
+          "turns": 3.0,
+          "twist": 0.0
+        },
+        "id": "sweep1"
+      }
+    },
+    {
+      "SweptLoft": {
+        "args": {
+          "coil": null,
+          "combine": "Join",
+          "left": false,
+          "pitch": 1.0,
+          "rails": [
+            {
+              "of": {
+                "Profile": "sketch2/e27"
+              },
+              "role": "Guide"
+            },
+            {
+              "of": {
+                "Topology": "views4/e0"
+              },
+              "role": "Guide"
+            }
+          ],
+          "scale": 1.0,
+          "sections": [
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Topology": "sweep1/start/e0"
+              }
+            },
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Profile": "sketch1/e18"
+              }
+            }
+          ],
+          "surface": true,
+          "target": null,
+          "turns": 3.0,
+          "twist": 0.0
+        },
+        "id": "sweep2"
+      }
+    },
+    {
+      "SweptLoft": {
+        "args": {
+          "coil": null,
+          "combine": "Join",
+          "left": false,
+          "pitch": 1.0,
+          "rails": [
+            {
+              "of": {
+                "Topology": "views3/e0"
+              },
+              "role": "Guide"
+            },
+            {
+              "of": {
+                "Profile": "sketch1/e12"
+              },
+              "role": "Guide"
+            }
+          ],
+          "scale": 1.0,
+          "sections": [
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Profile": "sketch3/e28"
+              }
+            },
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Topology": "views4/e0"
+              }
+            }
+          ],
+          "surface": true,
+          "target": null,
+          "turns": 3.0,
+          "twist": 0.0
+        },
+        "id": "sweep3"
+      }
+    },
+    {
+      "Boundary": {
+        "args": {
+          "sides": [
+            {
+              "angle": 0.0,
+              "edge": {
+                "Topology": "views2/e0"
+              },
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "way": "Free"
+            },
+            {
+              "angle": 0.0,
+              "edge": {
+                "Topology": "views3/e0"
+              },
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "way": "Free"
+            },
+            {
+              "angle": 0.0,
+              "edge": {
+                "Profile": "sketch3/e21"
+              },
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "way": "Free"
+            }
+          ]
+        },
+        "id": "boundary1"
+      }
+    }
+  ],
+  "cache": {
+    "boundary1@refs/views2/e0": [
+      1.0,
+      20.0829698835709,
+      18.33311084063874,
+      12.04468626081898
+    ],
+    "boundary1@refs/views3/e0": [
+      1.0,
+      20.262571012948428,
+      22.58174870445683,
+      14.197552500818173
+    ],
+    "crossing1@refs/surface1/side/c0/face": [
+      2.0,
+      23.197471866612688,
+      19.616629502278073,
+      12.83858145334067
+    ],
+    "crossing1@refs/surface2/side/c0/face": [
+      2.0,
+      18.785183916096944,
+      18.49263611756681,
+      12.09425703372503
+    ],
+    "crossing2@refs/surface3/side/c0/face": [
+      2.0,
+      40.86218543210339,
+      19.21340801082927,
+      7.849615703600069
+    ],
+    "crossing2@refs/surface4/side/c0/face": [
+      2.0,
+      41.408680686955705,
+      10.928961429227579,
+      8.444564662374496
+    ],
+    "sketch1/args": [
+      3241271235.0,
+      3004936657.0
+    ],
+    "sketch1/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch1/p10": [
+      40.661495208740234,
+      25.063743591308594
+    ],
+    "sketch1/p13": [
+      40.661495208740234,
+      25.063743591308594
+    ],
+    "sketch1/p14": [
+      43.90400314331055,
+      14.635122299194336
+    ],
+    "sketch1/p15": [
+      43.90400314331055,
+      0.0
+    ],
+    "sketch1/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch1/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch1/p7": [
+      0.0,
+      32.0
+    ],
+    "sketch1/p8": [
+      13.757402420043945,
+      32.0
+    ],
+    "sketch1/p9": [
+      30.846315383911133,
+      28.832075119018555
+    ],
+    "sketch2/args": [
+      3654963085.0,
+      2340634969.0
+    ],
+    "sketch2/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch2/p10": [
+      14.549880981445312,
+      32.60049057006836
+    ],
+    "sketch2/p11": [
+      16.583560943603516,
+      13.126473426818848
+    ],
+    "sketch2/p12": [
+      16.583560943603516,
+      0.0
+    ],
+    "sketch2/p22": [
+      7.733890533447266,
+      42.391597747802734
+    ],
+    "sketch2/p23": [
+      4.448429107666016,
+      43.714908599853516
+    ],
+    "sketch2/p24": [
+      0.0,
+      43.90400314331055
+    ],
+    "sketch2/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch2/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch2/p7": [
+      0.0,
+      43.90400314331055
+    ],
+    "sketch2/p9": [
+      7.733890533447266,
+      42.391597747802734
+    ],
+    "sketch3/args": [
+      1864800546.0,
+      2151621592.0
+    ],
+    "sketch3/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch3/p11": [
+      0.0,
+      16.583560943603516
+    ],
+    "sketch3/p12": [
+      7.333569049835205,
+      16.583560943603516
+    ],
+    "sketch3/p13": [
+      13.003216743469238,
+      16.15217399597168
+    ],
+    "sketch3/p14": [
+      16.180185317993164,
+      14.750971794128418
+    ],
+    "sketch3/p17": [
+      16.18018531835211,
+      14.750971794128418
+    ],
+    "sketch3/p18": [
+      18.800514221191406,
+      16.72519302368164
+    ],
+    "sketch3/p19": [
+      22.35411262512207,
+      17.694355010986328
+    ],
+    "sketch3/p22": [
+      22.354112624763147,
+      17.694355010986328
+    ],
+    "sketch3/p23": [
+      28.420360565185547,
+      14.068967819213867
+    ],
+    "sketch3/p24": [
+      31.184268951416016,
+      9.438521385192871
+    ],
+    "sketch3/p25": [
+      32.0,
+      0.0
+    ],
+    "sketch3/p29": [
+      0.0,
+      16.583560943603516
+    ],
+    "sketch3/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch3/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch3/p7": [
+      32.0,
+      0.0
+    ],
+    "sketch4/args": [
+      2970712453.0,
+      1867438091.0
+    ],
+    "sketch4/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch4/p11": [
+      0.0,
+      16.180185317993164
+    ],
+    "sketch4/p13": [
+      0.0,
+      22.35411262512207
+    ],
+    "sketch4/p15": [
+      42.391597747802734,
+      0.0
+    ],
+    "sketch4/p17": [
+      39.770485585543994,
+      21.824835865310003
+    ],
+    "sketch4/p19": [
+      0.0,
+      16.180185317993164
+    ],
+    "sketch4/p20": [
+      15.485007286071777,
+      16.9630126953125
+    ],
+    "sketch4/p21": [
+      39.770485585543994,
+      21.824835865310003
+    ],
+    "sketch4/p25": [
+      0.0,
+      22.35411262512207
+    ],
+    "sketch4/p26": [
+      15.760153770446777,
+      23.153785705566406
+    ],
+    "sketch4/p27": [
+      39.770485585543994,
+      21.824835865310003
+    ],
+    "sketch4/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch4/p31": [
+      42.391597747802734,
+      0.0
+    ],
+    "sketch4/p32": [
+      42.391597747802734,
+      10.978591918945312
+    ],
+    "sketch4/p33": [
+      39.770485585543994,
+      21.824835865310003
+    ],
+    "sketch4/p38": [
+      0.0,
+      32.0
+    ],
+    "sketch4/p39": [
+      13.757402420043945,
+      32.0
+    ],
+    "sketch4/p40": [
+      30.846315383911133,
+      28.832075119018555
+    ],
+    "sketch4/p41": [
+      40.661495208740234,
+      25.063743591308594
+    ],
+    "sketch4/p43": [
+      40.661495208740234,
+      25.063743591308594
+    ],
+    "sketch4/p44": [
+      43.90400314331055,
+      14.635122299194336
+    ],
+    "sketch4/p45": [
+      43.90400314331055,
+      0.0
+    ],
+    "sketch4/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch4/p7": [
+      43.90400314331055,
+      0.0
+    ],
+    "sketch4/p9": [
+      0.0,
+      32.0
+    ],
+    "sketch5/args": [
+      1549840185.0,
+      1198692871.0
+    ],
+    "sketch5/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch5/p11": [
+      0.0,
+      42.391597747802734
+    ],
+    "sketch5/p13": [
+      7.733890533447266,
+      42.391597747802734
+    ],
+    "sketch5/p14": [
+      14.549880981445312,
+      32.60049057006836
+    ],
+    "sketch5/p15": [
+      16.583560943603516,
+      13.126473426818848
+    ],
+    "sketch5/p16": [
+      16.583560943603516,
+      0.0
+    ],
+    "sketch5/p18": [
+      7.733890533447266,
+      42.391597747802734
+    ],
+    "sketch5/p19": [
+      4.448429107666016,
+      43.714908599853516
+    ],
+    "sketch5/p20": [
+      0.0,
+      43.90400314331055
+    ],
+    "sketch5/p27": [
+      8.042490987188078,
+      39.770485585543994
+    ],
+    "sketch5/p29": [
+      14.750971794128418,
+      0.0
+    ],
+    "sketch5/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch5/p31": [
+      17.694355010986328,
+      0.0
+    ],
+    "sketch5/p33": [
+      7.733890533447266,
+      42.391597747802734
+    ],
+    "sketch5/p34": [
+      7.733890533447266,
+      40.20561672839348
+    ],
+    "sketch5/p35": [
+      8.042490987188078,
+      39.770485585543994
+    ],
+    "sketch5/p40": [
+      8.042490987188078,
+      39.770485585543994
+    ],
+    "sketch5/p41": [
+      12.749056816101074,
+      33.134159088134766
+    ],
+    "sketch5/p42": [
+      17.694355010986328,
+      0.0
+    ],
+    "sketch5/p46": [
+      8.042490987188078,
+      39.770485585543994
+    ],
+    "sketch5/p47": [
+      13.679864883422852,
+      14.590600967407227
+    ],
+    "sketch5/p48": [
+      14.750971794128418,
+      0.0
+    ],
+    "sketch5/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch5/p55": [
+      0.0,
+      40.661495208740234
+    ],
+    "sketch5/p57": [
+      0.0,
+      40.661495208740234
+    ],
+    "sketch5/p58": [
+      4.829415321350098,
+      40.254207611083984
+    ],
+    "sketch5/p59": [
+      8.042490987188078,
+      39.770485585543994
+    ],
+    "sketch5/p7": [
+      0.0,
+      43.90400314331055
+    ],
+    "sketch5/p9": [
+      16.583560943603516,
+      0.0
+    ],
+    "sketch6/args": [
+      3065179376.0,
+      2627760033.0
+    ],
+    "sketch6/p1": [
+      0.0,
+      0.0
+    ],
+    "sketch6/p10": [
+      16.180185317993164,
+      14.750971794128418
+    ],
+    "sketch6/p12": [
+      16.18018531835211,
+      14.750971794128418
+    ],
+    "sketch6/p13": [
+      18.800514221191406,
+      16.72519302368164
+    ],
+    "sketch6/p14": [
+      22.35411262512207,
+      17.694355010986328
+    ],
+    "sketch6/p16": [
+      22.354112624763147,
+      17.694355010986328
+    ],
+    "sketch6/p17": [
+      28.420360565185547,
+      14.068967819213867
+    ],
+    "sketch6/p18": [
+      31.184268951416016,
+      9.438521385192871
+    ],
+    "sketch6/p19": [
+      32.0,
+      0.0
+    ],
+    "sketch6/p21": [
+      32.0,
+      0.0
+    ],
+    "sketch6/p23": [
+      0.0,
+      16.583560943603516
+    ],
+    "sketch6/p25": [
+      16.180185317993164,
+      0.0
+    ],
+    "sketch6/p27": [
+      22.35411262512207,
+      0.0
+    ],
+    "sketch6/p29": [
+      0.0,
+      17.694355010986328
+    ],
+    "sketch6/p3": [
+      1.0,
+      0.0
+    ],
+    "sketch6/p31": [
+      0.0,
+      14.750971794128418
+    ],
+    "sketch6/p33": [
+      21.824835865310003,
+      8.042490987188078
+    ],
+    "sketch6/p38": [
+      25.063743591308594,
+      0.0
+    ],
+    "sketch6/p40": [
+      21.824835865310003,
+      8.042490987188078
+    ],
+    "sketch6/p41": [
+      23.922273635864258,
+      5.3470563888549805
+    ],
+    "sketch6/p42": [
+      25.063743591308594,
+      0.0
+    ],
+    "sketch6/p5": [
+      0.0,
+      1.0
+    ],
+    "sketch6/p7": [
+      0.0,
+      16.583560943603516
+    ],
+    "sketch6/p8": [
+      7.333569049835205,
+      16.583560943603516
+    ],
+    "sketch6/p9": [
+      13.003216743469238,
+      16.15217399597168
+    ],
+    "sweep1@refs/views1/e0": [
+      1.0,
+      41.73037416025045,
+      10.994898384519393,
+      7.741960959048863
+    ],
+    "sweep1@refs/views2/e0": [
+      1.0,
+      20.0829698835709,
+      18.33311084063874,
+      12.04468626081898
+    ],
+    "sweep2@refs/sweep1/start/e0": [
+      1.0,
+      41.730374160250456,
+      10.994898384519391,
+      7.741960959048863
+    ],
+    "sweep2@refs/views4/e0": [
+      1.0,
+      40.25941617455973,
+      23.869665713206373,
+      4.204111251390981
+    ],
+    "sweep3@refs/views3/e0": [
+      1.0,
+      20.262571012948428,
+      22.58174870445683,
+      14.197552500818173
+    ],
+    "sweep3@refs/views4/e0": [
+      1.0,
+      40.25941617455973,
+      23.869665713206373,
+      4.204111251390981
+    ]
+  },
+  "preview": {
+    "of": "41a9a4299cf6ce3d",
+    "png": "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"
+  }
+}

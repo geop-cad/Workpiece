@@ -442,11 +442,25 @@ pub(crate) fn shapes(
         }
     }
     let of_model = args.projected_points();
+    // A point projected by itself (a vertex, a point of another sketch,
+    // a frame's origin, where a curve passes through): it is all there is
+    // of it, so it shows, as what is projected does.
+    let lone: std::collections::BTreeSet<Id> = args
+        .entities
+        .iter()
+        .filter(|(id, e)| e.projected.is_some() && !offered.contains(*id))
+        .filter_map(|(_, e)| match e.shape {
+            Shape::Point(p) => Some(p),
+            _ => None,
+        })
+        .collect();
     for (&id, point) in &args.points {
         if args.is_axis_end(id) {
             continue;
         }
-        let base = if point.fixed || !diagnosis.free_points.contains(&id) {
+        let base = if lone.contains(&id) {
+            Tone::Projected
+        } else if point.fixed || !diagnosis.free_points.contains(&id) {
             Tone::Constrained
         } else {
             Tone::Free
@@ -454,7 +468,9 @@ pub(crate) fn shapes(
         let tone = marked(Item::Point(id), base);
         // A projected curve is just its line: its points show only
         // while they are pointed at or selected.
-        if (of_model.contains_key(&id) || offered_points.contains(&id)) && tone == base {
+        let hidden =
+            (of_model.contains_key(&id) && !lone.contains(&id)) || offered_points.contains(&id);
+        if hidden && tone == base {
             continue;
         }
         let size = match tone {

@@ -13,7 +13,7 @@ use workpiece_core::math::Point2;
 use workpiece_core::math::from_angle;
 use workpiece_core::world::topo::nurbs::recognize::circumcenter;
 
-use crate::geometry::{nearest_on_segment, sweep};
+use crate::geometry::sweep;
 use crate::model::{Id, Item, Kind, Shape, SketchArgs, SketchAxis};
 use crate::solve::Var;
 use crate::{draw, modify};
@@ -71,6 +71,8 @@ pub enum Tool {
     Dimension,
     /// Cut away the pieces of curves the pointer is dragged across.
     Trim,
+    /// Cut a curve in two where it is clicked, keeping both.
+    Split,
 }
 
 /// A clicked position, and what it snapped to.
@@ -203,8 +205,15 @@ pub struct SketchState {
     /// The points a drawing tool hovered last, latest first: the next
     /// point snaps level with them.
     pub remembered: Vec<Id>,
+    /// Whether the pointer has left the spline's last click since it was
+    /// made, and whether it came back over it after: woken so, the next
+    /// click snaps level with it (as with a point hovered).
+    pub click_woken: (bool, bool),
     /// What the user was last told, until the next click.
     pub notice: Option<String>,
+    /// Whether snapping is off for the event at hand (Shift held): a
+    /// drawing tool takes the pointer where it is.
+    pub unsnapped: bool,
 }
 
 impl Default for SketchState {
@@ -231,6 +240,8 @@ impl Default for SketchState {
             grid: false,
             degree: 3,
             remembered: Vec::new(),
+            click_woken: (false, false),
+            unsnapped: false,
             notice: None,
         }
     }
@@ -253,6 +264,7 @@ impl SketchState {
         self.trail.clear();
         self.focus = None;
         self.remembered.clear();
+        self.click_woken = (false, false);
         self.notice = None;
         self
     }
@@ -314,10 +326,152 @@ pub(crate) fn hit(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<It
         .or_else(|| nearest(curves(true)))
 }
 
-/// `at` snapped, to the first of: a point; where two curves cross; the
-/// middle of a line; onto a line or circle; level with `level_with` or
-/// with one of the points `remembered` (horizontally or vertically, as
-/// the view shows it); onto an axis of the plane.
+/// The points of `args` that are not snapped to: the control points
+/// between the ends of a curve that was traced off the model (projected,
+/// or where the plane cuts the bodies), which lie off the curve, unless
+/// something of the sketch's own goes through them.
+pub(crate) fn off_curve(args: &SketchArgs) -> std::collections::BTreeSet<Id> {
+    let mut off = std::collections::BTreeSet::new();
+    let mut own = std::collections::BTreeSet::new();
+    for (&id, entity) in &args.entities {
+        let points = args.points_of(id);
+        let traced = (entity.projected.is_some() || entity.section)
+            && matches!(entity.shape, Shape::Spline { .. });
+        if !traced {
+            own.extend(points);
+            continue;
+        }
+        if let [_, between @ .., _] = &points[..] {
+            off.extend(between.iter().copied());
+        }
+    }
+    off.retain(|p| !own.contains(p));
+    off
+}
+
+/// Whether a point can be held on curve `id` by a constraint: a line, a
+/// circle, an arc or a spline (not a curve from formulas, whose control
+/// points the formulas set).
+pub(crate) fn holds_points(args: &SketchArgs, id: Id) -> bool {
+    args.line(id).is_some()
+        || args.circle(id).is_some()
+        || args
+            .entities
+            .get(&id)
+            .is_some_and(|e| matches!(e.shape, Shape::Spline { .. }) && e.equation.is_none())
+}
+
+/// Whether curve `id` is snapped onto and across: any curve but a point,
+/// a text and a rotation axis.
+fn snaps_onto(args: &SketchArgs, id: Id) -> bool {
+    args.entities.get(&id).is_some_and(|e| {
+        !matches!(
+            e.shape,
+            Shape::Point(_) | Shape::Text(_) | Shape::Axis { .. }
+        )
+    })
+}
+
+/// Something a snapped point can be held to, as it is near the pointer:
+/// a curve (an axis of the plane too), or a level — the line through a
+/// point along an axis of the sketch, horizontal or vertical as the view
+/// shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Locus {
+    /// On curve `id`.
+    Curve(Id),
+    /// Level with `from` along `axis`: with the click before (`point`
+    /// none), or with a point hovered before.
+    Level {
+        from: Point2,
+        axis: SketchAxis,
+        point: Option<Id>,
+    },
+}
+
+impl Locus {
+    /// The place of it nearest `at`; none for a level whose point is
+    /// right there (it says nothing there).
+    fn nearest(&self, args: &SketchArgs, at: Point2, reach: f64) -> Option<Point2> {
+        match *self {
+            Locus::Curve(id) => args.nearest_on(id, at),
+            Locus::Level { from, axis, .. } => {
+                let along = (at - from).dot(axis.unit());
+                (along.abs() > reach).then(|| from + axis.unit() * along)
+            }
+        }
+    }
+
+    /// Whether it is an axis of the plane: snapped to after the rest.
+    fn is_axis(&self, args: &SketchArgs) -> bool {
+        matches!(*self, Locus::Curve(id) if args.is_axis(id))
+    }
+}
+
+/// Where loci `a` and `b` meet near `at` (within `reach`), the nearest
+/// such place.
+fn meeting(args: &SketchArgs, a: Locus, b: Locus, at: Point2, reach: f64) -> Option<Point2> {
+    let places: Vec<Point2> = match (a, b) {
+        (Locus::Curve(a), Locus::Curve(b)) => {
+            match (crate::trim::carrier(args, a), crate::trim::carrier(args, b)) {
+                (Some(ca), Some(cb)) => {
+                    crate::trim::crossings(&ca, &cb, crate::trim::touch_gap(args))
+                }
+                // (Along their polylines, then exactly where the curves
+                // are.)
+                _ => crate::geometry::polyline_crossings(
+                    &args.polyline(a),
+                    &args.polyline(b),
+                    at,
+                    2.0 * reach,
+                )
+                .into_iter()
+                .map(|p| {
+                    args.curve(a)
+                        .zip(args.curve(b))
+                        .and_then(|(ca, cb)| crate::geometry::crossing_near(&ca, &cb, p))
+                        .unwrap_or(p)
+                })
+                .collect(),
+            }
+        }
+        (Locus::Curve(id), Locus::Level { from, axis, .. })
+        | (Locus::Level { from, axis, .. }, Locus::Curve(id)) => {
+            level_crossing(args, id, from, axis, at, reach)
+                .into_iter()
+                .collect()
+        }
+        (
+            Locus::Level {
+                from: f, axis: u, ..
+            },
+            Locus::Level {
+                from: g, axis: v, ..
+            },
+        ) if u != v => {
+            // Along u through f, along v through g: f's coordinate across
+            // u, g's across v.
+            let (nu, nv) = (u.other().unit(), v.other().unit());
+            vec![f.dot(nu) * nu + g.dot(nv) * nv]
+        }
+        _ => Vec::new(),
+    };
+    places
+        .into_iter()
+        .filter(|p| p.distance(at) <= reach)
+        .min_by(|p, q| p.distance(at).total_cmp(&q.distance(at)))
+}
+
+/// `at` snapped, by one rule for every tool: what it can be held to
+/// near the pointer is gathered — the points, the middles of curves, the
+/// curves (what is projected and what the plane cuts too), the levels
+/// with the click before (`level_with`) and with the points `remembered`
+/// (horizontal and vertical, as the view shows them) — and the first of
+/// these wins: a point; where two of the rest meet (two curves cross, a
+/// curve crosses a level, two levels cross), held by both; the middle
+/// of a line, an arc or a spline; one curve, else one level (with a
+/// grid, on the grid along it), else an axis of the plane; else, with a
+/// grid, the grid.
 pub(crate) fn snap(
     args: &SketchArgs,
     at: Point2,
@@ -325,50 +479,80 @@ pub(crate) fn snap(
     level_with: Option<Point2>,
     state: &SketchState,
 ) -> Snap {
-    let remembered = &state.remembered[..];
+    if state.unsnapped {
+        return Snap::free(at);
+    }
     let reach = REACH_PX * view.pixel;
+    let off = off_curve(args);
     let point = args
         .points
         .iter()
-        .filter(|(id, _)| !args.is_axis_end(**id))
+        .filter(|(id, _)| !args.is_axis_end(**id) && !off.contains(id))
         .map(|(&id, p)| (id, p.at, p.at.distance(at)))
         .filter(|c| c.2 <= reach)
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((id, p, _)) = point {
         return Snap::to(p, Item::Point(id));
     }
-    // Where two curves cross.
-    let near: Vec<(Id, crate::trim::Carrier)> = args
+    let horizontal = SketchAxis::nearest(view.right);
+    let axes = [horizontal, horizontal.other()];
+    // What can hold it, near the pointer: a meeting of two is taken a
+    // little further off than one alone, so that where both nearly
+    // hold, both do.
+    let mut loci: Vec<Locus> = args
         .entities
         .keys()
-        .filter(|&&id| args.distance_to(id, at) <= 2.0 * reach)
-        .filter_map(|&id| Some((id, crate::trim::carrier(args, id)?)))
+        .filter(|&&id| snaps_onto(args, id) && args.distance_to(id, at) <= 2.0 * reach)
+        .map(|&id| Locus::Curve(id))
         .collect();
-    let mut crossing: Option<(f64, Point2, Id, Id)> = None;
-    for (i, (a, ca)) in near.iter().enumerate() {
-        for (b, cb) in &near[i + 1..] {
-            for p in crate::trim::crossings(ca, cb, crate::trim::touch_gap(args)) {
-                let d = p.distance(at);
-                if d <= reach && crossing.is_none_or(|c| d < c.0) {
-                    crossing = Some((d, p, *a, *b));
-                }
+    if let Some(from) = level_with {
+        loci.extend(axes.map(|axis| Locus::Level {
+            from,
+            axis,
+            point: None,
+        }));
+    }
+    for &id in &state.remembered {
+        let Some(from) = args.points.get(&id).map(|p| p.at) else {
+            continue;
+        };
+        if level_with.is_some_and(|l| l.distance(from) <= reach) {
+            continue;
+        }
+        loci.extend(axes.map(|axis| Locus::Level {
+            from,
+            axis,
+            point: Some(id),
+        }));
+    }
+    loci.retain(|l| {
+        l.nearest(args, at, reach)
+            .is_some_and(|p| p.distance(at) <= 2.0 * reach)
+    });
+    // Where two meet: of curves before those only of levels and axes,
+    // the nearest.
+    let mut best: Option<((bool, f64), Point2, Locus, Locus)> = None;
+    for (i, &a) in loci.iter().enumerate() {
+        for &b in &loci[i + 1..] {
+            let Some(p) = meeting(args, a, b, at, 1.5 * reach) else {
+                continue;
+            };
+            let curve = |l: Locus| matches!(l, Locus::Curve(_)) && !l.is_axis(args);
+            let rank = (!(curve(a) || curve(b)), p.distance(at));
+            if best.is_none_or(|(r, ..)| rank < r) {
+                best = Some((rank, p, a, b));
             }
         }
     }
-    if let Some((_, p, a, b)) = crossing {
-        return Snap {
-            also: Some(b),
-            ..Snap::to(p, Item::Entity(a))
-        };
+    if let Some((_, p, a, b)) = best {
+        return held(p, &[a, b]);
     }
-    // The middle of a line.
-    let middle = args
-        .entities
-        .keys()
-        .filter(|&&id| !args.is_endless(id))
-        .filter_map(|&id| {
-            let (a, b) = args.line(id)?;
-            Some((id, (a + b) / 2.0))
+    // The middle of a line, an arc, a spline.
+    let middle = loci
+        .iter()
+        .filter_map(|l| match *l {
+            Locus::Curve(id) => Some((id, args.midpoint_of(id)?)),
+            Locus::Level { .. } => None,
         })
         .filter(|(_, m)| m.distance(at) <= reach)
         .min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at)));
@@ -378,139 +562,73 @@ pub(crate) fn snap(
             ..Snap::to(m, Item::Entity(id))
         };
     }
-    // Onto a curve; onto an axis only after everything else.
-    let onto = |axes: bool| {
-        for &id in args.entities.keys() {
-            if args.is_axis(id) != axes || args.distance_to(id, at) > reach {
-                continue;
-            }
-            let on = if let Some((a, b)) = args.line(id) {
-                if args.is_endless(id) {
-                    // Onto the axis, wherever along it.
-                    let along = (b - a).normalize_or_zero();
-                    Some(a + along * (at - a).dot(along))
-                } else {
-                    Some(nearest_on_segment(at, a, b))
-                }
-            } else {
-                args.circle(id)
-                    .and_then(|(_, c, r)| Some(c + (at - c).try_normalize()? * r))
-            };
-            if let Some(on) = on {
-                return Some(Snap::to(on, Item::Entity(id)));
-            }
-        }
-        None
+    // One alone: a curve, else a level, else an axis.
+    let rank = |l: &Locus| match l {
+        Locus::Curve(_) if l.is_axis(args) => 2,
+        Locus::Curve(_) => 0,
+        Locus::Level { .. } => 1,
     };
-    let horizontal = SketchAxis::nearest(view.right);
-    if let Some(snap) = onto(false) {
-        // On a curve and level with the click before (or with a point
-        // hovered before) as well, where the level crosses the curve
-        // near the pointer: both hold.
-        let Some(Item::Entity(id)) = snap.to else {
-            return snap;
-        };
-        let mut levels: Vec<(Point2, SketchAxis, Option<Id>)> = Vec::new();
-        for axis in [horizontal, horizontal.other()] {
-            levels.extend(level_with.map(|from| (from, axis, None)));
-        }
-        for &p in remembered {
-            if let Some(from) = args.points.get(&p).map(|q| q.at) {
-                for axis in [horizontal, horizontal.other()] {
-                    levels.push((from, axis, Some(p)));
-                }
+    let one = loci
+        .iter()
+        .filter_map(|l| {
+            let p = l.nearest(args, at, reach)?;
+            let d = p.distance(at);
+            (d <= reach).then_some((rank(l), d, p, *l))
+        })
+        .min_by(|a, b| {
+            (a.0, a.1)
+                .partial_cmp(&(b.0, b.1))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    match one {
+        Some((_, _, p, l @ Locus::Level { axis, .. })) => {
+            let mut out = held(p, &[l]);
+            // Free along the level: with a grid, on the grid's lines
+            // across it.
+            if state.grid {
+                let step = grid_step(view);
+                let along = out.at.dot(axis.unit());
+                out.at += axis.unit() * ((along / step).round() * step - along);
             }
+            out
         }
-        let best = levels
-            .into_iter()
-            .filter_map(|(from, axis, point)| {
-                let on = level_crossing(args, id, from, axis, at, reach)?;
-                Some((on, axis, point))
-            })
-            .min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at)));
-        return match best {
-            Some((on, axis, None)) => Snap {
-                along: Some(axis),
-                ..Snap::to(on, Item::Entity(id))
-            },
-            Some((on, axis, Some(point))) => Snap {
-                aligned: Some((point, axis)),
-                ..Snap::to(on, Item::Entity(id))
-            },
-            None => snap,
-        };
+        Some((_, _, p, l)) => held(p, &[l]),
+        None => {
+            let mut out = Snap::free(at);
+            if state.grid {
+                let step = grid_step(view);
+                out.at = (out.at / step).round() * step;
+            }
+            out
+        }
     }
-    // Level with the click before, and with a point hovered before: each
-    // along one axis, so both can hold at once (a corner).
+}
+
+/// `at` held by `loci` (one or two): on the curves (the first is what
+/// it snapped to, the second what it is also on), level with the click
+/// before and with the points hovered before.
+fn held(at: Point2, loci: &[Locus]) -> Snap {
     let mut out = Snap::free(at);
-    let level = |p: Point2, from: Point2, axis: SketchAxis| {
-        let d = p - from;
-        let off = d.dot(axis.other().unit());
-        (off.abs() <= reach && d.dot(axis.unit()).abs() > reach)
-            .then(|| p - axis.other().unit() * off)
-    };
-    if let Some(from) = level_with {
-        for axis in [horizontal, horizontal.other()] {
-            if let Some(p) = level(out.at, from, axis) {
-                out.at = p;
-                out.along = Some(axis);
-                break;
-            }
+    for l in loci {
+        match *l {
+            Locus::Curve(id) if out.to.is_none() => out.to = Some(Item::Entity(id)),
+            Locus::Curve(id) => out.also = Some(id),
+            Locus::Level {
+                axis, point: None, ..
+            } => out.along = Some(axis),
+            Locus::Level {
+                axis,
+                point: Some(p),
+                ..
+            } if out.aligned.is_none() => out.aligned = Some((p, axis)),
+            Locus::Level {
+                axis,
+                point: Some(p),
+                ..
+            } => out.aligned_too = Some((p, axis)),
         }
     }
-    // (With one point along one axis and with another along the other:
-    // where the two cross.)
-    for &id in remembered {
-        let Some(from) = args.points.get(&id).map(|p| p.at) else {
-            continue;
-        };
-        if level_with.is_some_and(|l| l.distance(from) <= reach) {
-            continue;
-        }
-        for axis in [horizontal, horizontal.other()] {
-            let taken = out.along == Some(axis)
-                || out.aligned.is_some_and(|a| a.1 == axis)
-                || out.aligned_too.is_some();
-            if taken || (out.along.is_some() && out.aligned.is_some()) {
-                continue;
-            }
-            if let Some(p) = level(out.at, from, axis) {
-                out.at = p;
-                if out.aligned.is_none() {
-                    out.aligned = Some((id, axis));
-                } else {
-                    out.aligned_too = Some((id, axis));
-                }
-                break;
-            }
-        }
-    }
-    if out.along.is_some() || out.aligned.is_some() {
-        // Level with one thing only, it is still free along that level:
-        // with a grid, it lands on the grid's lines across it.
-        let held: Vec<SketchAxis> = [
-            out.along,
-            out.aligned.map(|a| a.1),
-            out.aligned_too.map(|a| a.1),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if let (true, &[axis]) = (state.grid, &held[..]) {
-            let step = grid_step(view);
-            let along = out.at.dot(axis.unit());
-            out.at += axis.unit() * ((along / step).round() * step - along);
-        }
-        return out;
-    }
-    // Or onto an axis; or, with a grid, onto the grid.
-    onto(true).unwrap_or_else(|| {
-        if state.grid {
-            let step = grid_step(view);
-            out.at = (out.at / step).round() * step;
-        }
-        out
-    })
+    out
 }
 
 /// Where the level through `from` along `axis` crosses the line or circle
@@ -529,7 +647,9 @@ fn level_crossing(
         let d = b - a;
         let across = d.dot(n);
         let s = (from - a).dot(n) / across;
-        if across.abs() > 1e-12 && (0.0..=1.0).contains(&s) {
+        // (An axis goes on without end.)
+        let within = args.is_endless(id) || (0.0..=1.0).contains(&s);
+        if across.abs() > 1e-12 && within {
             vec![a + d * s]
         } else {
             Vec::new()
@@ -545,7 +665,17 @@ fn level_crossing(
             Vec::new()
         }
     } else {
-        Vec::new()
+        // Any other curve (a spline, an ellipse): where its polyline
+        // crosses the level.
+        args.polyline(id)
+            .windows(2)
+            .filter_map(|s| {
+                let d = s[1] - s[0];
+                let across = d.dot(n);
+                let t = (from - s[0]).dot(n) / across;
+                (across.abs() > 1e-12 && (0.0..=1.0).contains(&t)).then(|| s[0] + d * t)
+            })
+            .collect()
     };
     places
         .into_iter()
@@ -717,8 +847,10 @@ fn axis_snap(args: &SketchArgs, state: &SketchState, at: Point2, view: &CanvasVi
     snap(args, at, view, from, state)
 }
 
-/// [`snap`] for the next control point of the spline being drawn: onto
-/// its first one too, which closes it.
+/// [`snap`] for the next control point of the spline being drawn: level
+/// with the click before once that is woken (the pointer went back over
+/// it: see [`SketchState::click_woken`]), the side between them then
+/// horizontal or vertical; and onto its first one too, which closes it.
 fn spline_snap(args: &SketchArgs, state: &SketchState, at: Point2, view: &CanvasView) -> Snap {
     match state.clicks.first() {
         Some(first)
@@ -726,7 +858,11 @@ fn spline_snap(args: &SketchArgs, state: &SketchState, at: Point2, view: &Canvas
         {
             Snap::free(first.at)
         }
-        _ => snap(args, at, view, None, state),
+        _ => {
+            let woken = state.click_woken.1;
+            let before = state.clicks.last().map(|c| c.at).filter(|_| woken);
+            snap(args, at, view, before, state)
+        }
     }
 }
 
@@ -746,12 +882,12 @@ fn attach(args: &mut SketchArgs, point: Id, snap: &Snap) {
         Some(Item::Point(q)) if q != point => {
             args.constrain(Kind::Coincident(point, q));
         }
-        Some(Item::Entity(line)) if snap.middle => {
+        // (The middle of a line or an arc stays its middle; of a spline,
+        // the point is only put there.)
+        Some(Item::Entity(line)) if snap.middle && (args.is_line(line) || is_arc(args, line)) => {
             args.constrain(Kind::Midpoint { point, line });
         }
-        Some(Item::Entity(entity))
-            if args.line(entity).is_some() || args.circle(entity).is_some() =>
-        {
+        Some(Item::Entity(entity)) if !snap.middle && holds_points(args, entity) => {
             args.constrain(Kind::PointOn { point, entity });
         }
         _ => {}
@@ -765,9 +901,101 @@ fn attach(args: &mut SketchArgs, point: Id, snap: &Snap) {
             });
         }
     }
-    if let Some(entity) = snap.also {
+    if let Some(entity) = snap.also.filter(|&e| holds_points(args, e)) {
         args.constrain(Kind::PointOn { point, entity });
     }
+}
+
+/// Whether curve `id` can be split: a line, an arc or a spline of the
+/// sketch's own (not projected, not an axis, not from formulas).
+fn splittable(args: &SketchArgs, id: Id) -> bool {
+    args.entities.get(&id).is_some_and(|e| {
+        e.projected.is_none()
+            && e.axis.is_none()
+            && e.equation.is_none()
+            && matches!(
+                e.shape,
+                Shape::Line(..) | Shape::Arc { .. } | Shape::Spline { .. }
+            )
+    })
+}
+
+/// The sketch with the curve under `at` split in two there: where the
+/// pointer snaps on it (a point on it, where another curve crosses it,
+/// its middle), else the place of it nearest the pointer. `None` for no
+/// curve that can be split there.
+fn split_click(
+    args: &SketchArgs,
+    state: &SketchState,
+    at: Point2,
+    view: &CanvasView,
+) -> Option<SketchArgs> {
+    let reach = REACH_PX * view.pixel;
+    let snapped = snap(args, at, view, None, state);
+    let on = |id: Id, p: Point2| args.distance_to(id, p) <= 1e-9 * (1.0 + p.length());
+    // The curve: the one snapped to, else the nearest one under the
+    // pointer that can be split.
+    let curve =
+        match snapped.to {
+            Some(Item::Entity(e)) if splittable(args, e) => Some(e),
+            Some(Item::Entity(_)) => snapped.also.filter(|&e| splittable(args, e)),
+            Some(Item::Point(q)) => args.entities.keys().copied().find(|&e| {
+                splittable(args, e) && !args.points_of(e).contains(&q) && on(e, args.at(q))
+            }),
+            Some(Item::Constraint(_)) | None => None,
+        }
+        .or_else(|| {
+            args.entities
+                .keys()
+                .copied()
+                .filter(|&e| splittable(args, e))
+                .map(|e| (e, args.distance_to(e, at)))
+                .filter(|(_, d)| *d <= reach)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(e, _)| e)
+        })?;
+    let mut new = args.clone();
+    let point = match snapped.to {
+        Some(Item::Point(q)) if on(curve, args.at(q)) => q,
+        _ => {
+            // Where it snapped, if that is on this curve (onto it, its
+            // middle, where another crosses it); else its place nearest
+            // the pointer.
+            let snapped_on = snapped.to == Some(Item::Entity(curve)) || snapped.also == Some(curve);
+            let place = if snapped_on {
+                snapped.at
+            } else {
+                args.nearest_on(curve, at)?
+            };
+            let p = new.add_point(place);
+            // (Where another curve crosses it: on that one too.)
+            if let Some(other) = [snapped.to, snapped.also.map(Item::Entity)]
+                .into_iter()
+                .flatten()
+                .find_map(|i| match i {
+                    Item::Entity(e) if e != curve && holds_points(args, e) => Some(e),
+                    _ => None,
+                })
+            {
+                new.constrain(Kind::PointOn {
+                    point: p,
+                    entity: other,
+                });
+            }
+            p
+        }
+    };
+    crate::corners::split(&mut new, curve, point)?;
+    new.solve();
+    Some(new)
+}
+
+/// Whether entity `id` is an arc.
+fn is_arc(args: &SketchArgs, id: Id) -> bool {
+    matches!(
+        args.entities.get(&id).map(|e| &e.shape),
+        Some(Shape::Arc { .. })
+    )
 }
 
 /// A new point at `snap`, tied to what it snapped to.
@@ -1150,7 +1378,7 @@ pub(crate) fn attaches(tool: Tool, index: usize) -> bool {
         | Tool::Slot
         | Tool::Polygon => index < 2,
         // (A curve from formulas is fixed where it is put.)
-        Tool::Select | Tool::Dimension | Tool::Trim | Tool::Equation => false,
+        Tool::Select | Tool::Dimension | Tool::Trim | Tool::Split | Tool::Equation => false,
     }
 }
 
@@ -1172,14 +1400,35 @@ pub(crate) fn finish(args: &SketchArgs, state: &SketchState) -> SketchEdit {
                 places
             };
             let control: Vec<Id> = hull.iter().map(|at| args.add_point(*at)).collect();
-            for (&p, s) in [
-                (control.first(), clicks.first()),
-                (control.last(), clicks.last()),
-            ]
-            .into_iter()
-            .filter_map(|(p, s)| p.zip(s))
-            {
-                attach(&mut args, p, s);
+            if !state.through && control.len() == clicks.len() {
+                // Each click is a control point: tied to what it snapped
+                // to, and level with the one before where it was drawn so
+                // (a side of the control polygon kept horizontal or
+                // vertical).
+                for (k, (&p, s)) in control.iter().zip(&clicks).enumerate() {
+                    attach(&mut args, p, s);
+                    if let (Some(axis), Some(&before)) =
+                        (s.along, k.checked_sub(1).map(|b| &control[b]))
+                    {
+                        args.constrain(Kind::Along {
+                            a: before,
+                            b: p,
+                            axis,
+                        });
+                    }
+                }
+            } else {
+                // Through the clicks, the curve's own control points lie
+                // off them: only its ends are the clicks.
+                for (&p, s) in [
+                    (control.first(), clicks.first()),
+                    (control.last(), clicks.last()),
+                ]
+                .into_iter()
+                .filter_map(|(p, s)| p.zip(s))
+                {
+                    attach(&mut args, p, s);
+                }
             }
             // One that comes back to where it began ends there: a loop.
             if let (Some(&first), Some(&last)) = (control.first(), control.last())
@@ -1323,11 +1572,20 @@ pub(crate) fn handle(
     state: &SketchState,
     event: CanvasEvent,
 ) -> Option<SketchEdit> {
+    // (Shift held: snapping is off for this event, and only for it.)
+    let free = SketchState {
+        unsnapped: event.free,
+        ..state.clone()
+    };
+    let state = &free;
     let mut next = state.clone();
     next.view = event.view;
     let view = &event.view;
     let at = event.at;
-    let drawing = !matches!(state.tool, Tool::Select | Tool::Dimension | Tool::Trim);
+    let drawing = !matches!(
+        state.tool,
+        Tool::Select | Tool::Dimension | Tool::Trim | Tool::Split
+    );
     let mut edited: Option<SketchArgs> = None;
     // A click anywhere gives the keyboard back, and ends what was said.
     if matches!(
@@ -1341,6 +1599,17 @@ pub(crate) fn handle(
     match (event.kind, state.tool) {
         (CanvasEventKind::Hover, _) => {
             if drawing {
+                // The spline's last click, left and come back over: woken.
+                if let Some(last) = state.clicks.last().filter(|_| state.tool == Tool::Spline) {
+                    let d = last.at.distance(at);
+                    let reach = REACH_PX * view.pixel;
+                    if d > 2.0 * reach {
+                        next.click_woken.0 = true;
+                    } else if d <= reach && next.click_woken.0 {
+                        next.click_woken.1 = true;
+                    }
+                }
+                let state = &next.clone();
                 let cursor = match state.tool {
                     Tool::Line => chain_snap(args, state, at, view),
                     Tool::Spline => spline_snap(args, state, at, view),
@@ -1391,6 +1660,9 @@ pub(crate) fn handle(
         (CanvasEventKind::Click, Tool::Trim) => {
             edited = crate::trim::trim(args, &[at], view);
         }
+        (CanvasEventKind::Click, Tool::Split) => {
+            edited = split_click(args, state, at, view);
+        }
         (CanvasEventKind::Click, Tool::Dimension) => match hit(args, at, view) {
             Some(item) => {
                 // Starting over after a dimension was placed.
@@ -1423,6 +1695,7 @@ pub(crate) fn handle(
         }
         (CanvasEventKind::Click, Tool::Spline) => {
             next.clicks.push(spline_snap(args, state, at, view));
+            next.click_woken = (false, false);
             // Back at its beginning, it is done.
             if closes(&next.clicks, view.pixel) {
                 return Some(finish(args, &next));

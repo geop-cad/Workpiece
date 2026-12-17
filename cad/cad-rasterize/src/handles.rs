@@ -294,6 +294,7 @@ pub fn handles<M: 'static>(
                     normal,
                     radius,
                 } => add.ring(center, normal, radius),
+                Shape::Quad(corners) => add.quad(corners),
             }
         }
     }
@@ -333,6 +334,29 @@ impl Painter<'_> {
         });
     }
 
+    /// A see-through face with its outline, in front of the model.
+    fn quad(&mut self, corners: [Point3; 4]) {
+        let normal = (corners[1] - corners[0]).cross(corners[3] - corners[0]);
+        let normal = self
+            .pose
+            .transform_vector(normal.normalize_or_zero())
+            .as_vec3();
+        let fill = crate::palette::with_alpha(self.color, 0.3 * self.color[3]);
+        let [a, b, c, d] = corners.map(|p| self.pose.transform_point(p).as_vec3());
+        for positions in [[a, b, c], [a, c, d]] {
+            self.scene.front.triangles.push(crate::Triangle {
+                positions,
+                normals: [normal; 3],
+                color: fill,
+                pick: self.pick,
+                texture: [0.0, 1.0],
+            });
+        }
+        for k in 0..4 {
+            self.line(corners[k], corners[(k + 1) % 4], [RING_WIDTH; 2]);
+        }
+    }
+
     fn ring(&mut self, center: Point3, normal: Point3, radius: f64) {
         let u = normal.any_orthonormal_vector();
         let v = normal.cross(u);
@@ -366,8 +390,22 @@ mod tests {
             Point3::Y,
             Point3::ZERO,
         );
-        // The center, three arrows and three rings.
-        assert_eq!(scene.picks().len(), 7);
+        // The center, three arrows, three rings and three squares.
+        assert_eq!(scene.picks().len(), 10);
+        let square = Pick::Handle {
+            name: "pose".into(),
+            part: Some(GizmoPart::Plane(Axis::Z)),
+        };
+        let id = scene.index_of(&square);
+        assert_eq!(
+            scene
+                .front
+                .triangles
+                .iter()
+                .filter(|t| t.pick == id)
+                .count(),
+            2
+        );
         let ring = Pick::Handle {
             name: "pose".into(),
             part: Some(GizmoPart::Rotate(Axis::Z)),

@@ -311,6 +311,8 @@ pub struct Model {
     pub preview_disabled: bool,
     /// Whether snapping is held off for now (while a key is held).
     pub snaps_held: bool,
+    /// Whether Shift is held (a sketch's drawing then snaps to nothing).
+    pub shift_held: bool,
     /// The size datums are drawn at, if not as large as the model makes
     /// them (see [`World::datum_size`]).
     pub datum_size: Option<f64>,
@@ -1123,6 +1125,10 @@ impl Model {
                 self.snaps_held = held;
                 false
             }
+            Message::HoldShift(held) => {
+                self.shift_held = held;
+                false
+            }
             Message::SetPreview(on) => {
                 self.preview_disabled = !on;
                 true
@@ -1327,6 +1333,14 @@ impl Model {
             }
             Message::Scrub(steps) => {
                 self.scrub = steps;
+                true
+            }
+            Message::PickRow(field, row) => {
+                self.set_picking(Some(field));
+                if let Some(edit) = &mut self.edit {
+                    edit.picking_row = row;
+                }
+                self.viewport.candidates.clear();
                 true
             }
             Message::Pick(field) => {
@@ -1545,14 +1559,21 @@ impl Model {
         } else {
             program.len()
         };
+        // (A frame stays: it is where things are put, again and again,
+        // and one that went away once used would confuse.)
+        let frame = |name: &str| {
+            program
+                .iter()
+                .any(|op| op.id() == name && op.kind() == "AddFrame")
+        };
         program
             .iter()
             .take(steps)
             .flat_map(|op| op.references())
             .filter_map(|source| match source {
-                Source::Datum(name)
-                | Source::FrameAxis { frame: name, .. }
-                | Source::Profile(name) => Some(name),
+                Source::FrameAxis { .. } => None,
+                Source::Datum(name) if frame(&name) => None,
+                Source::Datum(name) | Source::Profile(name) => Some(name),
                 Source::Topology(_) | Source::Placed { .. } => None,
             })
             .collect()
@@ -1623,14 +1644,34 @@ impl Model {
         } else {
             Vec::new()
         };
+        // A frame being edited shows as its gizmo only.
+        let edited_frame = edited.filter(|id| {
+            self.workspace.part(part).ok().is_some_and(|p| {
+                p.program
+                    .iter()
+                    .any(|op| op.id() == id.as_str() && op.kind() == "AddFrame")
+            })
+        });
         let mut visibility = Visibility {
-            datums: world.datums.keys().filter(|n| hidden(n)).cloned().collect(),
+            datums: world
+                .datums
+                .keys()
+                .filter(|n| hidden(n) || Some(*n) == edited_frame)
+                .cloned()
+                .collect(),
             bodies: bodies.filter(|n| hidden(n)).map(str::to_owned).collect(),
             instances: BTreeSet::new(),
             profiles: profiles.cloned().collect(),
             shades: self.workspace.library.shades(),
             datum_size: self.datum_size,
-            sketches_in_front: wanted.contains(&ReferenceKind::Profile),
+            sketches_in_front: wanted.iter().any(|k| {
+                matches!(
+                    k,
+                    ReferenceKind::Profile
+                        | ReferenceKind::SketchCurve
+                        | ReferenceKind::SketchPoint
+                )
+            }),
             datums_in_front: wanted.iter().any(|kind| {
                 matches!(
                     kind,
@@ -2000,8 +2041,18 @@ impl Model {
     /// while no step is edited.
     fn set_picking(&mut self, field: Option<Vec<usize>>) {
         if let Some(edit) = &mut self.edit {
+            // (Another field: its rows are not those of the one before.)
+            if edit.picking != field {
+                edit.picking_row = None;
+            }
             edit.picking = field;
         }
+    }
+
+    /// Of the box of sets picked, the row selected (see
+    /// [`EditSession::picking_row`]).
+    pub fn picking_row(&self) -> Option<usize> {
+        self.edit.as_ref()?.picking_row
     }
 
     /// `kinds` (what a field takes) narrowed to the one the selection
@@ -2537,6 +2588,7 @@ impl Model {
             kind,
             at: point,
             add,
+            free: self.shift_held || self.snaps_held,
             view,
         });
         if let Some(message) = message {
@@ -2845,7 +2897,7 @@ impl Model {
         };
         let has = |world: &World| match source {
             Source::Topology(name) => world.topo.lookup(name).is_some(),
-            Source::Profile(name) => world.profiles.contains_key(name),
+            Source::Profile(name) => world.profile_named(name).is_some(),
             _ => false,
         };
         let found = worlds
@@ -2872,11 +2924,27 @@ impl Model {
         let mut faces: Vec<FaceId> = Vec::new();
         match source {
             Source::Profile(name) => {
-                let Some(profile) = world.profiles.get(name) else {
+                use workpiece_core::world::ProfilePart;
+                let Some((profile, part)) = world.profile_named(name) else {
                     return;
                 };
                 let plane = profile.plane.pose();
-                lines.extend(profile.edges.iter().map(|e| {
+                // One vertex of it: a point.
+                if let ProfilePart::Vertex(v) = part {
+                    let point = profile.vertices[v].point.extend(0.0);
+                    scene.vertices.vertices.push(workpiece_rasterize::Vertex {
+                        position: at(plane.transform_point(point)),
+                        size: 11.0,
+                        color,
+                        pick: None,
+                    });
+                }
+                let edges = profile.edges.iter().filter(|e| match part {
+                    ProfilePart::Whole => true,
+                    ProfilePart::Curve(c) => e.entity == c,
+                    ProfilePart::Vertex(_) => false,
+                });
+                lines.extend(edges.map(|e| {
                     let points = e.curve.polyline(e.t0, e.t1);
                     let place =
                         |p: &workpiece_core::math::Point2| plane.transform_point(p.extend(0.0));
@@ -3029,6 +3097,7 @@ impl Model {
             }
             CameraMove::FacePlane => {}
             CameraMove::Orbit(_)
+            | CameraMove::Turn(..)
             | CameraMove::Pan(_)
             | CameraMove::Zoom(_)
             | CameraMove::Twist(_) => {
@@ -3042,6 +3111,13 @@ impl Model {
                         camera.turntable(Vec2::new(x, y));
                     }
                     CameraMove::Orbit([x, y]) => camera.orbit(Vec2::new(x, y)),
+                    CameraMove::Turn(from, to) if self.settings.turntable => {
+                        camera.turntable(Vec2::from(to) - Vec2::from(from));
+                    }
+                    CameraMove::Turn(from, to) => {
+                        let size = Vec2::from(self.viewport.size);
+                        camera.arcball(Vec2::from(from), Vec2::from(to), size);
+                    }
                     CameraMove::Pan([x, y]) => camera.pan(Vec2::new(x, y), self.viewport.size[1]),
                     CameraMove::Zoom(delta) => camera.zoom(delta),
                     CameraMove::Twist(angle) if self.settings.turntable => camera.swivel(angle),
@@ -3910,12 +3986,46 @@ impl Model {
                 // A box adds (or removes) the reference and keeps picking.
                 Some(Widget::ReferenceList(list)) => {
                     let at = picked.as_ref().filter(|p| p.instance.is_empty());
-                    let message = list.pick_at(source, at.map(|p| p.at));
+                    // (Shift held: into the set picked last, for a box of
+                    // sets.)
+                    let row = self.picking_row();
+                    let message = list.pick_adding(source, at.map(|p| p.at), add, row);
+                    let moves_on = list.moves_on;
+                    let sets = list.set_captions.len();
                     self.viewport.candidates.clear();
                     self.update(message)?;
                     // (Whatever the reference brought, the box goes on
-                    // picking.)
-                    self.set_picking(Some(field));
+                    // picking; one that moves on goes to the next empty
+                    // field, if there is one.)
+                    self.set_picking(Some(field.clone()));
+                    // A set put in: it is the row selected from now on
+                    // (the next goes after it); one taken out, the row
+                    // before stays.
+                    let now = self.session().and_then(|s| {
+                        match edit::widget_at(&s.visualization.dialog, &field) {
+                            Some(Widget::ReferenceList(list)) => Some(list.set_captions.len()),
+                            _ => None,
+                        }
+                    });
+                    if let (Some(now), Some(edit)) = (now, &mut self.edit) {
+                        edit.picking_row = if now > sets {
+                            Some(row.map_or(0, |r| r + 1))
+                        } else if now < sets {
+                            row.filter(|_| now > 0).map(|r| r.min(now - 1))
+                        } else {
+                            row
+                        };
+                    }
+                    if moves_on {
+                        let next = self
+                            .session()
+                            .and_then(|s| edit::first_empty_reference(&s.visualization.dialog))
+                            .filter(|next| *next != field);
+                        if let Some(next) = next {
+                            self.set_picking(Some(next));
+                            self.rebuild();
+                        }
+                    }
                     return Ok(());
                 }
                 _ => return Ok(()),
@@ -4162,6 +4272,19 @@ impl Model {
                         );
                         (from + a * travel, Some(SnapKind::Grid))
                     }
+                    None => (at, None),
+                }
+            }
+            GizmoPart::Plane(axis) => {
+                // In the plane square to the axis through where it was.
+                let n = start.axis(axis);
+                let flat = |p: Point3| p - n * (p - from).dot(n);
+                match snap {
+                    Some(snap) => (flat(snap.at), Some(snap.kind)),
+                    None if grid => (
+                        workpiece_core::handles::snap::grid_in_plane(at, n, step),
+                        Some(SnapKind::Grid),
+                    ),
                     None => (at, None),
                 }
             }

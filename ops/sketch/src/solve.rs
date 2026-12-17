@@ -27,6 +27,10 @@ pub enum Var {
     Du(Id),
     /// The v part of a rotation axis's direction.
     Dv(Id),
+    /// Where along its spline the point of constraint `id` (a point on
+    /// a spline) is: the spline's parameter. Not kept: it starts from
+    /// where the point is nearest the curve.
+    T(Id),
 }
 
 /// One constraint of the system.
@@ -89,6 +93,12 @@ impl<'a> Equations<'a> {
                 vars.extend([Var::Du(id), Var::Dv(id)]);
             }
         }
+        // Each point held on a spline: where along it.
+        for (&id, c) in &args.constraints {
+            if on_spline(args, &c.kind).is_some() {
+                vars.push(Var::T(id));
+            }
+        }
         let index = vars.iter().enumerate().map(|(i, &v)| (v, i)).collect();
         // The arcs' and the axes' own equations first: they are never
         // the ones too many.
@@ -133,7 +143,12 @@ impl<'a> Equations<'a> {
         let point = |vars: &mut Vec<Var>, p: Id| vars.extend([Var::X(p), Var::Y(p)]);
         let (points, entities) = match self.equations[k] {
             Equation::Arc(e) | Equation::Unit(e) => (Vec::new(), vec![e]),
-            Equation::Constraint(c) => args.constraints[&c].kind.operands(),
+            Equation::Constraint(c) => {
+                if on_spline(args, &args.constraints[&c].kind).is_some() {
+                    vars.push(Var::T(c));
+                }
+                args.constraints[&c].kind.operands()
+            }
         };
         for p in points {
             point(&mut vars, p);
@@ -162,8 +177,33 @@ impl<'a> Equations<'a> {
     }
 }
 
+/// The point and the spline of a point held on a spline, if `kind` is
+/// that.
+fn on_spline(args: &SketchArgs, kind: &Kind) -> Option<(Id, Id)> {
+    match *kind {
+        Kind::PointOn { point, entity }
+            if matches!(
+                args.entities.get(&entity).map(|e| &e.shape),
+                Some(Shape::Spline { .. })
+            ) =>
+        {
+            Some((point, entity))
+        }
+        _ => None,
+    }
+}
+
 fn value_of(args: &SketchArgs, var: Var) -> f64 {
     match var {
+        Var::T(c) => args
+            .constraints
+            .get(&c)
+            .and_then(|c| on_spline(args, &c.kind))
+            .and_then(|(point, spline)| {
+                let curve = args.curve(spline)?;
+                Some(crate::geometry::nearest_parameter(&curve, args.at(point)))
+            })
+            .unwrap_or(0.0),
         Var::X(p) => args.at(p).x,
         Var::Y(p) => args.at(p).y,
         Var::R(e) => args.circle(e).map_or(0.0, |c| c.2),
@@ -226,6 +266,15 @@ impl System for Equations<'_> {
             }
             Equation::Constraint(c) => {
                 let constraint = &self.args.constraints[&c];
+                // A point on a spline: where the spline is at its
+                // parameter.
+                if let Some((point, spline)) = on_spline(self.args, &constraint.kind) {
+                    if let Some(at) = eval.spline_at(spline, get(Var::T(c))) {
+                        let p = eval.point(point);
+                        out.extend([p.x - at.x, p.y - at.y]);
+                    }
+                    return;
+                }
                 let (value, diameter) = constraint
                     .dimension
                     .as_ref()
@@ -287,6 +336,93 @@ impl<S: Scalar> Eval<'_, S> {
             }
             _ => None,
         }
+    }
+
+    /// Whether entity `id` is a spline.
+    fn is_spline(&self, id: Id) -> bool {
+        matches!(
+            self.args.entities.get(&id).map(|e| &e.shape),
+            Some(Shape::Spline { .. })
+        )
+    }
+
+    /// Of spline `id`, the end nearest entity `other` and the control
+    /// point next to it: the way it leaves there.
+    fn spline_leaving(&self, id: Id, other: Id) -> Option<(V<S>, V<S>)> {
+        let Shape::Spline { control, .. } = &self.args.entities.get(&id)?.shape else {
+            return None;
+        };
+        let n = control.len();
+        if n < 2 {
+            return None;
+        }
+        let far = |end: Id| self.args.distance_to(other, self.args.at(end));
+        let (end, next) = if far(control[0]) <= far(control[n - 1]) {
+            (control[0], control[1])
+        } else {
+            (control[n - 1], control[n - 2])
+        };
+        Some((self.point(end), self.point(next)))
+    }
+
+    /// Where spline `id` is at parameter `t` (its polynomial piece
+    /// there carried on past its ends), by de Boor's basis.
+    fn spline_at(&self, id: Id, t: S) -> Option<V<S>> {
+        let Shape::Spline {
+            control,
+            degree,
+            knots,
+            weights,
+        } = &self.args.entities.get(&id)?.shape
+        else {
+            return None;
+        };
+        let n = control.len();
+        if n < 2 {
+            return None;
+        }
+        let p = (*degree).clamp(1, n - 1);
+        let knots = if knots.len() == n + p + 1 {
+            knots.clone()
+        } else {
+            crate::geometry::uniform_knots(p, n)
+        };
+        let weights: Vec<f64> = if weights.len() == n {
+            weights.clone()
+        } else {
+            vec![1.0; n]
+        };
+        // The span the value of t is in.
+        let v = t.value().clamp(knots[p], knots[n]);
+        let mut span = p;
+        while span + 1 < n && knots[span + 1] <= v {
+            span += 1;
+        }
+        let zero = S::constant(0.0);
+        let mut basis = vec![zero; p + 1];
+        let (mut left, mut right) = (vec![zero; p + 1], vec![zero; p + 1]);
+        basis[0] = S::constant(1.0);
+        for j in 1..=p {
+            left[j] = t - S::constant(knots[span + 1 - j]);
+            right[j] = S::constant(knots[span + j]) - t;
+            let mut saved = zero;
+            for r in 0..j {
+                let temp = basis[r] / (right[r + 1] + left[j - r]);
+                basis[r] = saved + right[r + 1] * temp;
+                saved = left[j - r] * temp;
+            }
+            basis[j] = saved;
+        }
+        let (mut x, mut y, mut w) = (zero, zero, zero);
+        for (r, b) in basis.into_iter().enumerate() {
+            let i = span - p + r;
+            let q = self.point(control[i]);
+            let b = b * S::constant(weights[i]);
+            x = x + b * q.x;
+            y = y + b * q.y;
+            w = w + b;
+        }
+        Some(V { x: x / w, y: y / w })
     }
 
     /// Of spline `id`, the end that is nearest to entity `other`: its
@@ -387,6 +523,25 @@ impl<S: Scalar> Eval<'_, S> {
                     let (a, b) = (self.line(a)?, self.line(b)?);
                     out.extend([Self::offset(b.0, a), Self::offset(b.1, a)]);
                 }
+                Kind::Tangent { a, b, .. } if self.is_spline(a) || self.is_spline(b) => {
+                    // A spline: its end nearest the other leaves along
+                    // it (G1) — along a line, square to a circle's radius
+                    // there, along the end of the other spline.
+                    let (spline, other) = if self.is_spline(a) { (a, b) } else { (b, a) };
+                    let (p0, p1) = self.spline_leaving(spline, other)?;
+                    let t = p1.sub(p0);
+                    if let Some(line) = self.line(other) {
+                        let d = line.1.sub(line.0);
+                        out.push(t.cross(d) / (t.len() * d.len()));
+                    } else if let Some((c, r)) = self.circle(other) {
+                        let radial = p0.sub(c);
+                        out.push(radial.dot(t) / (r * t.len()));
+                    } else {
+                        let (q0, q1) = self.spline_leaving(other, spline)?;
+                        let u = q1.sub(q0);
+                        out.push(t.cross(u) / (t.len() * u.len()));
+                    }
+                }
                 Kind::Tangent { a, b, internal } => {
                     let (line, round) = match (self.line(a), self.line(b)) {
                         (Some(l), None) => (Some(l), b),
@@ -466,9 +621,22 @@ impl<S: Scalar> Eval<'_, S> {
                     }
                 }
                 Kind::Midpoint { point, line } => {
-                    let (p, (a, b)) = (self.point(point), self.line(line)?);
-                    let two = S::constant(2.0);
-                    out.extend([p.x * two - a.x - b.x, p.y * two - a.y - b.y]);
+                    let p = self.point(point);
+                    if let Some((a, b)) = self.line(line) {
+                        let two = S::constant(2.0);
+                        out.extend([p.x * two - a.x - b.x, p.y * two - a.y - b.y]);
+                    } else {
+                        // The middle of an arc: on its circle, as far from
+                        // either end (the solution near where it is: the
+                        // arc's middle, not the far side's).
+                        let Shape::Arc { start, end, .. } = self.args.entities.get(&line)?.shape
+                        else {
+                            return None;
+                        };
+                        let (c, r) = self.circle(line)?;
+                        let (s, e) = (self.point(start), self.point(end));
+                        out.extend([p.sub(c).len() - r, p.sub(s).len() - p.sub(e).len()]);
+                    }
                 }
                 Kind::Symmetric { a, b, line } => {
                     let (p, q, (la, lb)) = (self.point(a), self.point(b), self.line(line)?);
@@ -642,6 +810,8 @@ impl SketchArgs {
                         }
                     }
                 }
+                // (Where along a spline a point is: worked out again.)
+                Var::T(_) => {}
             }
         }
     }
@@ -836,6 +1006,17 @@ impl SketchArgs {
                     }
                     Var::R(e) | Var::Du(e) | Var::Dv(e) => {
                         diagnosis.free_entities.insert(e);
+                    }
+                    // (A point sliding along its spline is the point's
+                    // freedom.)
+                    Var::T(c) => {
+                        if let Some((p, _)) = self
+                            .constraints
+                            .get(&c)
+                            .and_then(|c| on_spline(self, &c.kind))
+                        {
+                            diagnosis.free_points.insert(p);
+                        }
                     }
                 }
             }

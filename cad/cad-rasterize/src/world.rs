@@ -209,7 +209,7 @@ impl Painter<'_> {
         let pose = profile.plane.pose();
         let place = |p: workpiece_core::math::Point2| pose.transform_point(p.extend(0.0));
         for edge in &profile.edges {
-            let points = edge.curve.polyline(edge.t0, edge.t1);
+            let points = edge.curve.drawn(edge.t0, edge.t1);
             for pair in points.windows(2) {
                 self.line(
                     place(pair[0]),
@@ -307,7 +307,7 @@ impl Painter<'_> {
                 continue;
             };
             let pick = self.named(topo, id);
-            for pair in curve.polyline(edge.t0, edge.t1).windows(2) {
+            for pair in curve.drawn(edge.t0, edge.t1).windows(2) {
                 self.line(pair[0], pair[1], [EDGE_WIDTH; 2], EDGE, pick);
             }
         }

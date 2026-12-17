@@ -6,6 +6,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Sweep / Loft's sections and paths are sets: each click a section (a path) of its own, Shift+click one more curve of the last — curves of sketches picked one by one, edges, faces, sketches whole. A set's curves are chained end to end: closed, an area; left open, for a surface, a run whose sides only are swept. The sets show one under the other, each as how many edges it is (a sketch or a face picked whole by its name), with a ✕ that takes it out; dragged by its handle, a set moves up or down. A row clicked is selected: what is picked next goes after it (with Shift, into it); with the box itself selected, first — and the row just put in is selected next, so picks one after another stay in their order.
+- Boundary takes curves of sketches as its sides, besides edges and curves.
+- In the sketcher, Shift held turns snapping off: a drawing tool takes the pointer where it is (Alt does too, as in the view).
+- Curve from two views (Construct, Curve; V): the curve in space that looks like one set of curves from one side and like another from the other — sketch curves (or sketches whole), edges, curves in space, each set seen along an axis, an edge, a plane's normal, or by default the normal of the sketch they are of. It is where the two, swept along their ways, cross. One view picked, the other is picked next (picked again, a view takes more curves).
+- The gizmo has a square between each two of its axes, as a frame has: dragged, it moves the gizmo in their plane (snapping in it as the centre does).
+- Looking from the top or from below (the view cube) turns the view square to the axes: the world's x or y, whichever was nearest, up on the screen.
+- The file dialog does what a file manager does on a right click: a new folder, rename, duplicate, delete (asked first), copy the path, show in the system's file manager. A part that is open is not renamed or deleted from under it.
+- The working folder is set while Workpiece runs: Set as working folder on a folder, a place or the folder shown, or File, Working folder…. The parts open close (asking about work not saved) and open again from their files, named from the new folder.
+- A sketch projects another sketch: picked in the Project box, each of its curves is projected by itself (`sketch1/e7`) and follows it, whole where the other sketch cuts it.
+- A sketch offers, to snap to, where the model's edges and curves, the curves of other sketches and the datum axes pass through its plane.
+- A sketch offers, to snap to, what lies in its plane: besides the model's edges and vertices, the curves of other sketches (those of a sketch on the same plane, and any that lies in it), the datum axes in it and the origins of frames on it, each following what it is of.
+- In the sketcher, points snap onto splines, ellipses and curves from formulas, to their middles and to where they cross other curves, exactly; to the middle of an arc, which stays its middle. Control points of curves projected or cut from the model are not snapped to (they lie off the curve).
+- The sketcher snaps by one rule for every tool: what can hold a point near the pointer — points, middles, curves (projected and cut ones too, the plane's axes), levels with the click before and with points hovered — is gathered, and where two of them meet (two curves, a curve and a level, two levels) the point is held by both, with both constraints, rather than by one or the other.
+- The spline tool snaps level with its click before once that click is woken (the pointer went back over it), and a side of the control polygon drawn level stays horizontal or vertical; each control point is tied to what it snapped to.
+- Splines are trimmed, and trim lines, arcs, circles and other splines where they cross them; what is cut at a spline stays held on it.
+- A point is held on a spline (Coincident with a point and a spline selected, a point snapped onto one, a trim or split there): the solver keeps where along the spline it is.
+- The sketch's Split tool (K) cuts a line, an arc or a spline in two where it is clicked — at a point on it, where another curve crosses it, its middle, or the place clicked; Split with a point selected splits splines too. The two pieces of a spline run on smoothly (G2).
+- Projects: a folder with a `workpiece.toml` is a project's root. A part opened anywhere in it is worked on from the root (its materials, properties and templates, its recent files), and Workpiece started in any folder of it works from there. The file dialog's Make project folder writes the file.
+- A curve or a vertex of a sketch is picked by itself (`sketch1/e7`, `sketch1/p3`) where a field takes one: the Project box of a sketch takes either, besides the sketch whole.
+- Surfacing's Extrude and Revolve make a surface of the curves picked one by one — curves of sketches, edges, curves in space — instead of a whole sketch (one made of a sketch before keeps it). Curves of one sketch are extruded along its normal.
+
+### Changed
+
+- Surfacing has Curve through points in its Curve menu only, with the other ways of making a curve, no longer also as a button of its own.
+- Turning the view with the mouse rolls it as CAD programs do: going round near the edge of the view turns what is seen the way the pointer goes round (clockwise, the camera counter-clockwise), by as far as it goes; across the middle it turns as before. (It went the other way, as a side effect of the trackball.)
+- A frame being edited shows as its gizmo only, which is as large as the frame is drawn.
+- A frame is no longer hidden once a step uses it (sketches, planes and axes still are); it shows until it is hidden.
+- What the app and `workpiece make` built is kept in the user's cache, which every project shares (`%LOCALAPPDATA%\workpiece\builds`, `~/Library/Caches/workpiece/builds`, `~/.cache/workpiece/builds`; `WORKPIECE_CACHE` names another folder, or `off`), no longer in `.workpiece/cache` in each folder; at most 2000 files or 2 GB, the oldest going first. What another build of the program kept there goes once it has not been written to for a week.
+- A sketch offers what the model has on its plane as the model is now, each time it is edited, not only when its plane was picked.
+
+### Fixed
+
+- A sweep or loft shaped by guide curves wobbled inside (its curvature rose and fell many times across): the rings put in between were pulled onto the guides by bumps. Where each guide crosses every section at the same place around it — along the ends of open sections, or through matching places of closed ones — the loft is Gordon's surface now: the loft through the sections, each guide's difference from it added and spread smoothly across (one at that guide, none at the others), as smooth as the sections and the guides themselves. Two guides along the ends of two open sections make a Coons patch. Solids and surfaces alike; elsewhere guides shape it as before.
+- A surface lofted through curves that lie in no plane (a curve made from two views, an edge of a curved face) failed ("… off … at t = 0.5"): the loft closed them for a moment with flat ends, which such a curve cannot bound. A surface is lofted without them now. And curves of different kinds are made alike exactly for a loft (one degree, one knot vector), no longer fitted (which gave up on curves of many control points).
+- Long gently bent curves (a spline of few control points, a model's edges) were drawn with visible corners: they are drawn with a step for every degree they turn, the turn found from eight directions along each span (three before, which could miss how far a span turned).
+- Points projected into a sketch by themselves (a sketch's vertex, a frame's origin, a model's vertex) were not drawn in the sketcher: they show now, as projected geometry does.
+- A point of a sketch held where another sketch's curve (or an edge, or an axis) passes through its plane did not follow when that sketch changed, and the sketch was not built again: such points are projections now, followed on every build, and what the sketch depends on. A point offered so by an earlier build follows too: the place nearest it where a curve passes through the plane now, from its next build on.
+- Tangent takes a spline and the line, arc or other spline it runs on from: it leaves in their direction where they meet (G1), as Curvature makes it run on with their bend too (G2).
+
 ## [0.2.3] - 2026-12-15
 
 ### Added

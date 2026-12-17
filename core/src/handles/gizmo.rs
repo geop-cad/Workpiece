@@ -14,6 +14,9 @@ pub enum GizmoPart {
     Translate(Axis),
     /// The ring that rotates about an axis.
     Rotate(Axis),
+    /// The square between the two other axes, that moves in the plane
+    /// square to this one (as a frame's inset planes lie).
+    Plane(Axis),
     /// The outer ring, facing the eye, that scales all dimensions at
     /// once: by how much farther from the centre the pointer is than
     /// where it took hold.
@@ -29,6 +32,9 @@ pub struct Gizmo<M> {
     pub pose: Pose,
     /// Arrow length, in pixels.
     pub size: f64,
+    /// Arrow length in the model's units instead, if it is set: the
+    /// gizmo as large as what it moves is drawn (a frame's arrows).
+    pub length: Option<f64>,
     /// The message for a dragged pose.
     pub on_drag: WidgetHandler<Pose, M>,
     /// The message for a drag of the outer ring: the factor it scales
@@ -42,9 +48,18 @@ impl<M: 'static> Gizmo<M> {
         Self {
             pose,
             size,
+            length: None,
             on_drag: Box::new(on_drag),
             on_scale: None,
         }
+    }
+
+    /// The same gizmo, its arrows `length` long in the model's units
+    /// (not a size on screen): as large as a frame it stands for.
+    #[must_use]
+    pub fn with_length(mut self, length: f64) -> Self {
+        self.length = (length.is_finite() && length > 0.0).then_some(length);
+        self
     }
 
     /// The same gizmo, scaling all at once by its outer ring: a drag of
@@ -96,6 +111,12 @@ impl<M: 'static> Gizmo<M> {
                 let along = |ray: &Ray| ray.closest_on_line(o, a);
                 Pose::from_translation(a * (along(to)? - along(from)?)) * pose
             }
+            GizmoPart::Plane(axis) => {
+                // In the plane through the origin square to the axis.
+                let n = pose.axis(axis);
+                let on_plane = |ray: &Ray| ray.intersect_plane(o, n).map(|t| ray.at(t));
+                Pose::from_translation(on_plane(to)? - on_plane(from)?) * pose
+            }
             GizmoPart::Rotate(axis) => {
                 let a = pose.axis(axis);
                 let arm = |ray: &Ray| ray.intersect_plane(o, a).map(|t| ray.at(t) - o);
@@ -127,6 +148,7 @@ impl<M: 'static> Gizmo<M> {
         Gizmo {
             pose: self.pose,
             size: self.size,
+            length: self.length,
             on_drag: map_handler(self.on_drag, f),
             on_scale: self.on_scale.map(|on| map_handler(on, f)),
         }
@@ -152,6 +174,25 @@ mod tests {
     }
 
     #[test]
+    fn a_gizmo_with_a_length_is_that_long_however_near() {
+        use crate::handles::Handle;
+        use crate::handles::shape::Shape;
+        let g: Handle<Pose> = gizmo().with_length(5.0).into();
+        for pixel in [0.001, 0.1] {
+            let arrows: Vec<f64> = g
+                .pieces(pixel, Point3::Z)
+                .iter()
+                .filter_map(|p| match p.shape {
+                    Shape::Arrow(a, b) => Some(a.distance(b)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(arrows.len(), 3);
+            assert!(arrows.iter().all(|l| (l - 5.0).abs() < 1e-12), "{arrows:?}");
+        }
+    }
+
+    #[test]
     fn arrows_translate_and_rings_rotate() -> anyhow::Result<()> {
         let g = gizmo();
         let x = GizmoPart::Translate(Axis::X);
@@ -174,6 +215,24 @@ mod tests {
         assert!(
             free.translation()
                 .abs_diff_eq(Point3::new(1.0, 2.0, 1.0), 1e-12)
+        );
+
+        // The square across z moves in the plane z = 1, wherever the
+        // pointer goes in it (seen from the side, at a slant too).
+        let slant = |x: f64| {
+            Ray::new(
+                Point3::new(x, -10.0, 11.0),
+                Point3::new(0.0, 1.0, -1.0),
+                ORTHO,
+            )
+            .unwrap()
+        };
+        let moved = g.drag(GizmoPart::Plane(Axis::Z), &slant(0.0), &slant(2.0));
+        let moved = moved.ok_or_else(|| anyhow::anyhow!("no move in the plane"))?;
+        assert!(
+            moved
+                .translation()
+                .abs_diff_eq(Point3::new(2.0, 0.0, 1.0), 1e-9)
         );
 
         // The outer ring scales by how much farther out the pointer is.

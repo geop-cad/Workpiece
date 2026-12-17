@@ -3,6 +3,7 @@
 
 mod any_operation;
 mod disk;
+pub use disk::shared_cache;
 mod effect;
 pub mod engine;
 pub mod file_set;

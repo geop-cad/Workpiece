@@ -195,6 +195,8 @@ pub struct ViewportPanel {
     /// Whether Alt was held, as the model was last told: snapping is
     /// held off while it is.
     alt: bool,
+    /// Whether Shift was held, as the model was told last.
+    shift: bool,
     /// Which of a wheel and a trackpad scrolls.
     scrolled: super::Scrolled,
     /// What a finger on the screen, while it is down, is doing.
@@ -265,6 +267,7 @@ impl ViewportPanel {
             entry: None,
             held: None,
             alt: false,
+            shift: false,
             scrolled: super::Scrolled::default(),
             finger: None,
         }
@@ -432,6 +435,12 @@ impl ViewportPanel {
             self.alt = alt;
             out.push(Message::SuspendSnaps(alt));
         }
+        // Shift held: in a sketch, what is drawn goes free of snapping too.
+        let shift = ui.input(|i| i.modifiers.shift);
+        if shift != self.shift {
+            self.shift = shift;
+            out.push(Message::HoldShift(shift));
+        }
         if !touched {
             if response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
                 out.push(Message::Pointer(Pointer::Press));
@@ -502,10 +511,16 @@ impl ViewportPanel {
                 let d = ui.input(|i| i.pointer.delta());
                 if d != egui::Vec2::ZERO {
                     let shift = ui.input(|i| i.modifiers.shift);
-                    out.push(Message::Camera(if shift {
-                        CameraMove::Pan([d.x, d.y])
-                    } else {
-                        CameraMove::Orbit([d.x, d.y])
+                    // (Where the pointer is counts: round near the edge of
+                    // the view rolls it.)
+                    let to = pointer.map(|p| p - rect.min);
+                    out.push(Message::Camera(match (shift, to) {
+                        (true, _) => CameraMove::Pan([d.x, d.y]),
+                        (false, Some(to)) => {
+                            let from = to - d;
+                            CameraMove::Turn([from.x, from.y], [to.x, to.y])
+                        }
+                        (false, None) => CameraMove::Orbit([d.x, d.y]),
                     }));
                 }
             }

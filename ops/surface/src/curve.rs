@@ -7,6 +7,8 @@
 //! * [`CurveIntersection`]: where two faces cross.
 //! * [`CurveProjection`]: curves — edges, curves in space, the curves
 //!   of sketches — thrown onto faces along a direction.
+//! * [`CurveFromViews`]: the curve two views of it make, each seen
+//!   along its way (a sketch's along its normal).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -1518,4 +1520,219 @@ fn face_sheet(topo: &Topo, name: &str) -> anyhow::Result<Solid> {
         }
     }
     anyhow::bail!("there is no face {name:?}")
+}
+
+/// Curves seen from two sides, each with the way it is seen along: the
+/// curve in space that looks like the first from the one side and like
+/// the second from the other.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    workpiece_core::Arguments,
+)]
+pub struct CurveFromViewsArgs {
+    /// What it looks like from the first side: curves of sketches (or
+    /// sketches whole), edges, curves in space.
+    #[arg(with = "first_field")]
+    pub first: Vec<Reference<Anything>>,
+    /// The way the first is seen along: an axis, a straight edge, a
+    /// plane's or a flat face's normal; none for the normal of the
+    /// sketch its curves are of.
+    #[serde(default)]
+    #[arg(with = "first_along_field")]
+    pub first_along: Option<Reference<Anything>>,
+    /// What it looks like from the second side.
+    #[arg(with = "second_field")]
+    pub second: Vec<Reference<Anything>>,
+    /// The way the second is seen along.
+    #[serde(default)]
+    #[arg(with = "second_along_field")]
+    pub second_along: Option<Reference<Anything>>,
+}
+
+/// Adds the curve that two views of it make, as a wire body named after
+/// the operation's id (its edges `{id}/e0`, `{id}/e1`, …): each view's
+/// curves swept along the way it is seen, where the two walls cross.
+pub type CurveFromViews = workpiece_core::Step<CurveFromViewsArgs>;
+
+/// The kinds a view's box takes.
+const VIEWED: [ReferenceKind; 4] = [
+    ReferenceKind::SketchCurve,
+    ReferenceKind::Profile,
+    ReferenceKind::Edge,
+    ReferenceKind::Body,
+];
+
+/// The box of a view's curves.
+fn view_list<A: 'static>(
+    label: &str,
+    curves: &[Reference<Anything>],
+    with: impl Fn(Vec<Source>) -> A + 'static,
+) -> Widget<A> {
+    // (One picked, the other view's box is next: picked again, a box
+    // takes more.)
+    ReferenceList::new(label, VIEWED.to_vec(), Reference::sources(curves), with)
+        .required()
+        .moving_on()
+        .into()
+}
+
+fn first_field(args: &CurveFromViewsArgs, _: &EditContext<'_>) -> Vec<Widget<CurveFromViewsArgs>> {
+    let set = ui::set(args, |a, picked: Vec<Source>| {
+        a.first = Reference::each(picked)
+    });
+    vec![view_list("First view", &args.first, set)]
+}
+
+fn second_field(args: &CurveFromViewsArgs, _: &EditContext<'_>) -> Vec<Widget<CurveFromViewsArgs>> {
+    let set = ui::set(args, |a, picked: Vec<Source>| {
+        a.second = Reference::each(picked)
+    });
+    vec![view_list("Second view", &args.second, set)]
+}
+
+fn first_along_field(
+    args: &CurveFromViewsArgs,
+    _: &EditContext<'_>,
+) -> Vec<Widget<CurveFromViewsArgs>> {
+    let (set, clear) = (args.clone(), args.clone());
+    vec![ui::direction_input(
+        &args.first_along,
+        move |way| CurveFromViewsArgs {
+            first_along: Some(way.into()),
+            ..set.clone()
+        },
+        move || CurveFromViewsArgs {
+            first_along: None,
+            ..clear.clone()
+        },
+    )]
+}
+
+fn second_along_field(
+    args: &CurveFromViewsArgs,
+    _: &EditContext<'_>,
+) -> Vec<Widget<CurveFromViewsArgs>> {
+    let (set, clear) = (args.clone(), args.clone());
+    vec![ui::direction_input(
+        &args.second_along,
+        move |way| CurveFromViewsArgs {
+            second_along: Some(way.into()),
+            ..set.clone()
+        },
+        move || CurveFromViewsArgs {
+            second_along: None,
+            ..clear.clone()
+        },
+    )]
+}
+
+/// A curve and the parameters the part of it that counts is between.
+type Stretch = (Curve3, f64, f64);
+
+/// The pieces of curve a view is, and the way it is seen along: as
+/// picked, or the normal of the one sketch its curves are all of.
+fn view(
+    world: &workpiece_core::World,
+    curves: &[Reference<Anything>],
+    along: &Option<Reference<Anything>>,
+    which: &str,
+) -> anyhow::Result<(Vec<Stretch>, Point3)> {
+    ensure!(!curves.is_empty(), "pick the curves of the {which} view");
+    let names: Vec<&str> = curves.iter().map(|c| c.name()).collect();
+    let pieces = workpiece_shape::outline::curve_pieces(world, &names)?;
+    let way = match along {
+        Some(way) => workpiece_shape::outline::direction_of(world, way)?,
+        None => {
+            let mut planes = curves.iter().map(|c| match &c.source {
+                Source::Profile(name) => world.profile_named(name).map(|(p, _)| &p.plane),
+                _ => None,
+            });
+            let first = planes.next().flatten();
+            let one = first.filter(|f| {
+                planes.all(|p| p.is_some_and(|p| p.normal().cross(f.normal()).length() < 1e-9))
+            });
+            one.map(|p| p.normal())
+                .with_context(|| format!("pick the way the {which} view is seen along"))?
+        }
+    };
+    let way = way.try_normalize().context("the direction has no length")?;
+    Ok((pieces, way))
+}
+
+impl Operation for CurveFromViewsArgs {
+    const KIND: &'static str = "CurveFromViews";
+    type EditState = ();
+
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        let world = builder.tracked();
+        let (a, way_a) = view(world, &self.first, &self.first_along, "first")?;
+        let (b, way_b) = view(world, &self.second, &self.second_along, "second")?;
+        ensure!(
+            way_a.cross(way_b).length() > 1e-6,
+            "the two views are seen the same way: they meet nowhere in particular"
+        );
+        // How far the walls reach: past all of both views, either way.
+        let points: Vec<Point3> = a
+            .iter()
+            .chain(&b)
+            .flat_map(|(c, t0, t1)| c.polyline(*t0, *t1))
+            .collect();
+        let size = points
+            .iter()
+            .flat_map(|p| points.iter().map(move |q| p.distance(*q)))
+            .fold(0.0_f64, f64::max)
+            .max(1e-6);
+        let walls = |pieces: &[Stretch], way: Point3, name: &str| {
+            pieces
+                .iter()
+                .enumerate()
+                .map(|(k, (curve, t0, t1))| {
+                    let from = curve.point_at(*t0);
+                    let (near, far) = points.iter().fold((0.0_f64, 0.0_f64), |(n, f), p| {
+                        let s = (*p - from).dot(way);
+                        (n.min(s), f.max(s))
+                    });
+                    let (near, far) = (near - size * 0.1, far + size * 0.1);
+                    let wall = workpiece_shape::ruled(
+                        curve,
+                        (*t0, *t1),
+                        way * (far - near),
+                        &format!("{id}/{name}{k}"),
+                    )?;
+                    Ok(wall.moved(&|p| p + way * near)?)
+                })
+                .collect::<anyhow::Result<Vec<Solid>>>()
+        };
+        let (walls_a, walls_b) = (walls(&a, way_a, "a")?, walls(&b, way_b, "b")?);
+        let mut found = Vec::new();
+        for wa in &walls_a {
+            for wb in &walls_b {
+                if let Ok(pieces) = crossing(wa, wb) {
+                    found.extend(pieces);
+                }
+            }
+        }
+        ensure!(
+            !found.is_empty(),
+            "the two views meet nowhere: seen along their ways, they do not overlap"
+        );
+        Ok(wire(id, found))
+    }
+
+    fn summary(&self) -> String {
+        format!(
+            "from two views: {} and {} curves",
+            self.first.len(),
+            self.second.len()
+        )
+    }
 }

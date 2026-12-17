@@ -32,6 +32,10 @@ pub struct EditSession {
     pub state: Option<AnyEditState>,
     /// The dialog's reference field being picked, by widget path.
     pub picking: Option<Vec<usize>>,
+    /// Of a box of sets that is picked, the row selected: what is picked
+    /// next goes after it (with Shift, into it). None: the box whole,
+    /// what is picked next goes first.
+    pub picking_row: Option<usize>,
     /// What a row of the dialog under the pointer stands for: shown in
     /// the view, over everything.
     pub pointed: Option<workpiece_core::widgets::Pointed>,
@@ -56,6 +60,7 @@ impl EditSession {
             path,
             state: None,
             picking: None,
+            picking_row: None,
             pointed: None,
             checkpoint,
             untouched: false,

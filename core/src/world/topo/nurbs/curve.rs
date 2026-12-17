@@ -25,6 +25,9 @@ pub type Curve2 = NurbsCurve<Point2>;
 /// to look round.
 pub const SEGMENTS_PER_SPAN: usize = 12;
 
+/// How many directions along a span tell how far it turns.
+const TURN_SAMPLES: usize = 8;
+
 impl<P: ControlPoint> NurbsCurve<P> {
     /// A curve from its full definition. `weights: None` means non-rational
     /// (all weights 1).
@@ -116,6 +119,70 @@ impl<P: ControlPoint> NurbsCurve<P> {
     /// the curve turns there — one where it runs straight, up to
     /// [`SEGMENTS_PER_SPAN`] (a quarter circle's worth) where it bends.
     pub fn polyline(&self, t0: f64, t1: f64) -> Vec<P> {
+        // (Half as far apart as a surface's own steps, and never fewer
+        // than a handful to a bent span: a curve drawn or pointed at
+        // shows its corners sooner than a face does.)
+        let finest = core::f64::consts::FRAC_PI_4 / SEGMENTS_PER_SPAN as f64;
+        self.polyline_turning(t0, t1, finest)
+    }
+
+    /// [`polyline`](Self::polyline) as fine as a curve is drawn: pieces
+    /// along which it turns no more than a degree (halved where it bends
+    /// more), so a long gentle curve shows no corners however near it is
+    /// seen.
+    pub fn drawn(&self, t0: f64, t1: f64) -> Vec<P> {
+        let (lo, hi) = (t0.min(t1), t0.max(t1));
+        let straight = self.degree <= 1 && !self.is_rational();
+        if straight {
+            return self.polyline(t0, t1);
+        }
+        let limit = 1f64.to_radians();
+        let turn = |a: P, b: P| {
+            let (aa, bb, ab) = (a.dot(a), b.dot(b), a.dot(b));
+            if aa <= 0.0 || bb <= 0.0 {
+                0.0
+            } else {
+                libm::acos((ab / (aa * bb).sqrt()).clamp(-1.0, 1.0))
+            }
+        };
+        // Each span halved while the curve turns more than the limit along
+        // a piece (where it bends most, the finest).
+        let mut params: Vec<f64> = vec![lo];
+        let mut stops = vec![lo];
+        for &k in &self.knots {
+            if k > lo && k < hi && stops.last().is_none_or(|&l| k > l) {
+                stops.push(k);
+            }
+        }
+        stops.push(hi);
+        for pair in stops.windows(2) {
+            let mut todo = vec![(pair[0], pair[1], 0usize)];
+            // Depth first, left before right: the parameters in order.
+            while let Some((a, b, depth)) = todo.pop() {
+                let (da, db) = (self.derivative_at(a).1, self.derivative_at(b).1);
+                let dm = self.derivative_at((a + b) / 2.0).1;
+                let bent = turn(da, dm) + turn(dm, db);
+                if bent > limit && depth < 16 {
+                    let m = (a + b) / 2.0;
+                    todo.push((m, b, depth + 1));
+                    todo.push((a, m, depth + 1));
+                } else {
+                    params.push(b);
+                }
+            }
+        }
+        let mut points: Vec<P> = params.into_iter().map(|t| self.point_at(t)).collect();
+        if t0 > t1 {
+            points.reverse();
+        }
+        points
+    }
+
+    /// Points from `t0` to `t1`: every knot between, and between knots a
+    /// step for every `angle` the curve turns there (at least four, at
+    /// most four times [`SEGMENTS_PER_SPAN`]).
+    fn polyline_turning(&self, t0: f64, t1: f64, angle: f64) -> Vec<P> {
+        let most = 4 * SEGMENTS_PER_SPAN;
         let (lo, hi) = (t0.min(t1), t0.max(t1));
         let mut stops = vec![lo];
         for &k in &self.knots {
@@ -134,21 +201,20 @@ impl<P: ControlPoint> NurbsCurve<P> {
                 libm::acos((ab / (aa * bb).sqrt()).clamp(-1.0, 1.0))
             }
         };
-        // (Half as far apart as a surface's own steps, and never fewer
-        // than a handful to a bent span: a curve drawn or pointed at
-        // shows its corners sooner than a face does.)
-        let finest = core::f64::consts::FRAC_PI_4 / SEGMENTS_PER_SPAN as f64;
         let mut points = vec![self.point_at(lo)];
         for pair in stops.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             let steps = if straight {
                 1
             } else {
-                // Inside the span, where the directions are its own.
+                // Inside the span, where the directions are its own: how
+                // far it turns, direction by direction along it.
                 let at = |f: f64| self.derivative_at(a + (b - a) * f).1;
-                let (d0, d1, d2) = (at(1e-3), at(0.5), at(1.0 - 1e-3));
-                let turned = turn(d0, d1) + turn(d1, d2);
-                ((turned / finest).ceil() as usize).clamp(4, 4 * SEGMENTS_PER_SPAN)
+                let ways: Vec<P> = (0..=TURN_SAMPLES)
+                    .map(|k| at((1e-3 + (1.0 - 2e-3) * k as f64 / TURN_SAMPLES as f64).min(1.0)))
+                    .collect();
+                let turned: f64 = ways.windows(2).map(|w| turn(w[0], w[1])).sum();
+                ((turned / angle).ceil() as usize).clamp(4, most)
             };
             for k in 1..=steps {
                 points.push(self.point_at(a + (b - a) * k as f64 / steps as f64));
@@ -283,6 +349,66 @@ impl<P: ControlPoint> NurbsCurve<P> {
         )
     }
 
+    /// `curves` made alike exactly, each the same curve as it was: all
+    /// of one degree (the highest of them), on parameters from 0 to 1,
+    /// and with one knot vector (every knot of each put into the others)
+    /// — so their control points pair up, as a surface through them
+    /// wants. Knots closer than a part in 1e12 are one.
+    pub fn compatible(curves: &[Self]) -> Result<Vec<Self>, NurbsError> {
+        let p = curves
+            .iter()
+            .map(|c| c.degree)
+            .max()
+            .ok_or(NurbsError::EmptyDomain)?;
+        let mut out: Vec<Self> = Vec::with_capacity(curves.len());
+        for curve in curves {
+            let raised = curve.elevated(p)?;
+            let (a, b) = raised.domain();
+            if b <= a {
+                return Err(NurbsError::EmptyDomain);
+            }
+            let knots = raised.knots.iter().map(|k| (k - a) / (b - a)).collect();
+            out.push(Self::new(
+                p,
+                knots,
+                raised.control_points.clone(),
+                Some(raised.weights.clone()),
+            )?);
+        }
+        // The knots inside, each with as many times as the curve that has
+        // it most has it.
+        const SAME: f64 = 1e-12;
+        let mut wanted: Vec<(f64, usize)> = Vec::new();
+        for curve in &out {
+            let n = curve.control_points.len();
+            for &k in &curve.knots[p + 1..n] {
+                let times = curve
+                    .knots
+                    .iter()
+                    .filter(|&&j| (j - k).abs() <= SAME)
+                    .count();
+                match wanted.iter_mut().find(|(u, _)| (u - k).abs() <= SAME) {
+                    Some(w) => w.1 = w.1.max(times),
+                    None => wanted.push((k, times)),
+                }
+            }
+        }
+        for curve in &mut out {
+            // (The knots as one value where they are one.)
+            for k in &mut curve.knots {
+                if let Some((u, _)) = wanted.iter().find(|(u, _)| (*u - *k).abs() <= SAME) {
+                    *k = *u;
+                }
+            }
+            for &(u, times) in &wanted {
+                while curve.multiplicity(u) < times.min(p) {
+                    *curve = curve.with_knot(u);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The same curve at the same parameters, of the higher degree
     /// `degree` (itself, if it is of that degree or a higher one).
     pub fn elevated(&self, degree: usize) -> Result<Self, NurbsError> {
@@ -375,6 +501,73 @@ impl<P: ControlPoint> NurbsCurve<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curves_are_made_alike_without_changing() -> anyhow::Result<()> {
+        use crate::math::Point3;
+        // A line (degree one, on 0..5) and a cubic with knots of its own
+        // (on 2..3): alike, they are as they were.
+        let line = Curve3::line(Point3::ZERO, Point3::new(4.0, 0.0, 0.0))?;
+        let line = Curve3::new(
+            1,
+            vec![0.0, 0.0, 5.0, 5.0],
+            line.control_points().to_vec(),
+            None,
+        )?;
+        let wavy = Curve3::new(
+            3,
+            vec![2.0, 2.0, 2.0, 2.0, 2.3, 2.7, 3.0, 3.0, 3.0, 3.0],
+            (0..6)
+                .map(|k| Point3::new(f64::from(k), f64::from(k % 2), 1.0))
+                .collect(),
+            None,
+        )?;
+        let alike = Curve3::compatible(&[line.clone(), wavy.clone()])?;
+        assert_eq!(alike[0].knots(), alike[1].knots());
+        assert_eq!(alike[0].degree(), 3);
+        assert_eq!(
+            alike[0].control_points().len(),
+            alike[1].control_points().len()
+        );
+        for (was, now) in [line, wavy].iter().zip(&alike) {
+            let (a, b) = was.domain();
+            for i in 0..=20 {
+                let f = f64::from(i) / 20.0;
+                let d = was.point_at(a + (b - a) * f).distance(now.point_at(f));
+                assert!(d < 1e-9, "{d}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_long_gentle_curve_is_drawn_without_corners() {
+        use crate::math::Point2;
+        // One quadratic span, 40 long, turning about 25 degrees (the car
+        // hood's long spline): drawn, no corner of more than a degree
+        // and a half.
+        let curve = Curve2::new(
+            2,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![
+                Point2::new(8.0, 39.8),
+                Point2::new(12.7, 33.1),
+                Point2::new(17.7, 0.0),
+            ],
+            None,
+        )
+        .expect("a curve");
+        let points = curve.drawn(0.0, 1.0);
+        let corner = points
+            .windows(3)
+            .map(|w| {
+                let (a, b) = (w[1] - w[0], w[2] - w[1]);
+                libm::atan2(a.perp_dot(b), a.dot(b)).abs().to_degrees()
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(corner < 1.5, "{corner} degrees in {} points", points.len());
+        assert!(points.len() < 60, "{}", points.len());
+    }
 
     #[test]
     fn curves_end_to_end_are_joined_into_one() -> anyhow::Result<()> {

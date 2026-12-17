@@ -249,6 +249,11 @@ pub struct Entity {
     /// next offer unless something uses it.
     #[serde(default)]
     pub section: bool,
+    /// Whether it is where `projected` (a curve, an edge, an axis)
+    /// passes through the sketch plane, a point, rather than that dropped
+    /// onto the plane: it follows that place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub through: bool,
     /// The axis of the sketch plane it is, if it is one: a construction
     /// line from the origin that goes on without end either way, stays
     /// where it is and cannot be removed.
@@ -557,6 +562,7 @@ impl SketchArgs {
             projected: None,
             auto: false,
             section: false,
+            through: false,
             axis: None,
             equation: None,
         };

@@ -168,3 +168,120 @@ pub fn curve(profile: &Profile, frame: &Frame, (e, reversed): EdgeUse) -> anyhow
     )?;
     Ok(if reversed { curve.reversed() } else { curve })
 }
+
+/// The curves `sources` name together — curves of sketches
+/// (`sketch1/e7`), edges, curve bodies, sketches whole — as one path,
+/// as [`path`] gives one sketch's: one after the other from the end
+/// nearer `near`; whether it closes; and the normal of its plane (or the
+/// way it winds). One source is [`path`]'s.
+pub fn path_of(
+    world: &workpiece_core::World,
+    sources: &[Source],
+    near: Point3,
+) -> anyhow::Result<(Vec<Curve3>, bool, Point3)> {
+    if let [one] = sources
+        && (world.profiles.contains_key(one.name())
+            || world
+                .topo
+                .resolve::<workpiece_core::world::topo::BodyId>(one.name())
+                .is_some())
+    {
+        return path(world, one, near);
+    }
+    anyhow::ensure!(!sources.is_empty(), "pick the curves");
+    let names: Vec<&str> = sources.iter().map(Source::name).collect();
+    let pieces = crate::outline::curve_pieces(world, &names)?;
+    let curves: Vec<Curve3> = pieces
+        .iter()
+        .map(|(c, t0, t1)| c.trimmed(*t0, *t1))
+        .collect::<Result<_, _>>()?;
+    chained(curves, near)
+}
+
+/// `curves` one after the other, each turned to start where the one
+/// before ends: from the free end nearer `near` (all the way round,
+/// from the end nearest it); whether they close; and the way they wind
+/// (the normal of their plane, for flat ones).
+pub fn chained(curves: Vec<Curve3>, near: Point3) -> anyhow::Result<(Vec<Curve3>, bool, Point3)> {
+    anyhow::ensure!(!curves.is_empty(), "pick the curves");
+    let ends: Vec<[Point3; 2]> = curves
+        .iter()
+        .map(|c| {
+            let (a, b) = c.domain();
+            [c.point_at(a), c.point_at(b)]
+        })
+        .collect();
+    let size = ends
+        .iter()
+        .flatten()
+        .map(|p| p.distance(ends[0][0]))
+        .fold(0.0_f64, f64::max)
+        .max(1e-9);
+    let tolerance = size * 1e-6;
+    let meets = |p: Point3| {
+        ends.iter()
+            .flatten()
+            .filter(|q| q.distance(p) <= tolerance)
+            .count()
+    };
+    let free: Vec<Point3> = ends
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|p| meets(*p) == 1)
+        .collect();
+    anyhow::ensure!(
+        ends.iter().flatten().all(|p| meets(*p) <= 2),
+        "the curves branch: a path is one curve after the other"
+    );
+    anyhow::ensure!(
+        free.len() <= 2,
+        "the curves are in several pieces: pick ones that meet end to end"
+    );
+    let closes = free.is_empty();
+    let candidates: Vec<Point3> = if closes {
+        ends.iter().flatten().copied().collect()
+    } else {
+        free
+    };
+    let mut at = candidates
+        .into_iter()
+        .min_by(|a, b| a.distance(near).total_cmp(&b.distance(near)))
+        .context("the curves have no ends")?;
+    let mut used = vec![false; curves.len()];
+    let mut out = Vec::new();
+    while let Some(k) = (0..curves.len()).find(|&k| {
+        !used[k] && (ends[k][0].distance(at) <= tolerance || ends[k][1].distance(at) <= tolerance)
+    }) {
+        used[k] = true;
+        let reversed = ends[k][0].distance(at) > tolerance;
+        out.push(if reversed {
+            curves[k].reversed()
+        } else {
+            curves[k].clone()
+        });
+        at = if reversed { ends[k][0] } else { ends[k][1] };
+    }
+    anyhow::ensure!(
+        used.iter().all(|u| *u),
+        "the curves are in several pieces: pick ones that meet end to end"
+    );
+    // The way they wind about their middle.
+    let along: Vec<Point3> = out
+        .iter()
+        .flat_map(|c| {
+            let (from, to) = c.domain();
+            (0..64).map(move |k| c.point_at(from + (to - from) * f64::from(k) / 64.0))
+        })
+        .collect();
+    let middle = along.iter().sum::<Point3>() / along.len() as f64;
+    let winds: Point3 = along
+        .windows(2)
+        .map(|w| (w[0] - middle).cross(w[1] - middle))
+        .sum();
+    let first = out[0].derivative_at(out[0].domain().0).1;
+    let up = winds
+        .try_normalize()
+        .unwrap_or_else(|| first.normalize_or_zero().any_orthonormal_vector());
+    Ok((out, closes, up))
+}

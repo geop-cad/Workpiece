@@ -183,9 +183,11 @@ impl SketchArgs {
             Some(Shape::Text(_)) => self
                 .text_frame(id)
                 .map_or_else(Vec::new, |frame| frame.outline()),
+            // (As fine as it is drawn: a long gentle spline shows no
+            // corners.)
             Some(Shape::Spline { .. }) => self.curve(id).map_or_else(Vec::new, |curve| {
                 let (t0, t1) = curve.domain();
-                curve.polyline(t0, t1)
+                curve.drawn(t0, t1)
             }),
             _ => Vec::new(),
         }
@@ -229,6 +231,179 @@ impl SketchArgs {
             }
         }
     }
+
+    /// The point of curve `id` nearest `p`, for a point to land on it: on
+    /// a line, a circle or an arc exactly, on any other curve (a spline,
+    /// an ellipse, a curve from formulas) along its polyline. `None` for
+    /// a point, a text, or a rotation axis.
+    pub fn nearest_on(&self, id: Id, p: Point2) -> Option<Point2> {
+        match self.entities.get(&id).map(|e| &e.shape)? {
+            Shape::Point(_) | Shape::Text(_) | Shape::Axis { .. } => None,
+            Shape::Line(a, b) if self.is_endless(id) => {
+                let (a, b) = (self.at(*a), self.at(*b));
+                let along = (b - a).normalize_or_zero();
+                Some(a + along * (p - a).dot(along))
+            }
+            Shape::Line(a, b) => Some(nearest_on_segment(p, self.at(*a), self.at(*b))),
+            Shape::Circle { .. } => {
+                let (_, c, r) = self.circle(id)?;
+                Some(c + (p - c).try_normalize()? * r)
+            }
+            Shape::Arc { .. } => self
+                .polyline(id)
+                .windows(2)
+                .map(|s| nearest_on_segment(p, s[0], s[1]))
+                .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)))
+                .map(|q| {
+                    let (_, c, r) = self.circle(id).unwrap_or((0, q, 0.0));
+                    (q - c).try_normalize().map_or(q, |u| c + u * r)
+                }),
+            Shape::Spline { .. } => Some(nearest_on_curve(&self.curve(id)?, p)),
+        }
+    }
+
+    /// The middle of curve `id`, to snap to: of a line between its ends,
+    /// of an arc halfway round it, of any other open curve halfway along
+    /// its length. `None` for a circle (it has no ends), a point, a text
+    /// or a line without end.
+    pub fn midpoint_of(&self, id: Id) -> Option<Point2> {
+        if self.is_endless(id) {
+            return None;
+        }
+        match self.entities.get(&id).map(|e| &e.shape)? {
+            Shape::Line(a, b) => Some((self.at(*a) + self.at(*b)) / 2.0),
+            Shape::Arc { center, start, end } => {
+                let (c, s, e) = (self.at(*center), self.at(*start), self.at(*end));
+                let r = c.distance(s);
+                Some(c + unit(angle(s - c) + sweep(s - c, e - c) / 2.0) * r)
+            }
+            Shape::Spline { .. } => halfway_along(&self.curve(id)?),
+            _ => None,
+        }
+    }
+}
+
+/// How many pieces a curve is cut in to find a place on it, before the
+/// place is made exact.
+const SAMPLES: usize = 512;
+
+/// The point of `curve` nearest `p`: the nearest of many along it, then
+/// made exact by Newton's method on the parameter.
+pub(crate) fn nearest_on_curve(curve: &Curve2, p: Point2) -> Point2 {
+    curve.point_at(nearest_parameter(curve, p))
+}
+
+/// The parameter of the point of `curve` nearest `p` (see
+/// [`nearest_on_curve`]).
+pub(crate) fn nearest_parameter(curve: &Curve2, p: Point2) -> f64 {
+    let (t0, t1) = curve.domain();
+    let at = |k: usize| t0 + (t1 - t0) * k as f64 / SAMPLES as f64;
+    let mut t = (0..=SAMPLES)
+        .map(at)
+        .min_by(|a, b| {
+            let (a, b) = (curve.point_at(*a), curve.point_at(*b));
+            a.distance(p).total_cmp(&b.distance(p))
+        })
+        .unwrap_or(t0);
+    let step = (t1 - t0) / SAMPLES as f64;
+    let h = step * 1e-3;
+    for _ in 0..8 {
+        // Where the curve's direction is square to the way to `p`:
+        // f(t) = C'(t)·(C(t) - p) = 0, its slope by a difference.
+        let f = |t: f64| {
+            let (q, d) = curve.derivative_at(t);
+            d.dot(q - p)
+        };
+        let slope = (f(t + h) - f(t - h)) / (2.0 * h);
+        if slope.abs() <= 1e-300 {
+            break;
+        }
+        let next = (t - f(t) / slope).clamp(t - step, t + step).clamp(t0, t1);
+        let done = (next - t).abs() <= 1e-15 * (t1 - t0).max(1.0);
+        t = next;
+        if done {
+            break;
+        }
+    }
+    t
+}
+
+/// The place near `p` where curves `a` and `b` cross, exactly (Newton's
+/// method on the parameters of both, from their points nearest `p`);
+/// none if they do not meet there.
+pub(crate) fn crossing_near(a: &Curve2, b: &Curve2, p: Point2) -> Option<Point2> {
+    let (mut s, mut t) = (nearest_parameter(a, p), nearest_parameter(b, p));
+    let ((a0, a1), (b0, b1)) = (a.domain(), b.domain());
+    for _ in 0..20 {
+        let ((pa, da), (pb, db)) = (a.derivative_at(s), b.derivative_at(t));
+        let f = pa - pb;
+        if f.length() <= 1e-12 * (1.0 + pa.length()) {
+            return Some(pa);
+        }
+        // [da, -db] · (ds, dt) = -f.
+        let det = -da.perp_dot(db);
+        if det.abs() <= 1e-300 {
+            return None;
+        }
+        let ds = (-f).perp_dot(-db) / det;
+        let dt = da.perp_dot(-f) / det;
+        s = (s + ds).clamp(a0, a1);
+        t = (t + dt).clamp(b0, b1);
+    }
+    let (pa, pb) = (a.point_at(s), b.point_at(t));
+    (pa.distance(pb) <= 1e-9 * (1.0 + pa.length())).then_some(pa)
+}
+
+/// The point halfway along `curve` by its length; none for a closed
+/// curve, which has no middle.
+pub(crate) fn halfway_along(curve: &Curve2) -> Option<Point2> {
+    let (t0, t1) = curve.domain();
+    let at = |k: usize| t0 + (t1 - t0) * k as f64 / SAMPLES as f64;
+    let points: Vec<Point2> = (0..=SAMPLES).map(|k| curve.point_at(at(k))).collect();
+    let lengths: Vec<f64> = points.windows(2).map(|s| s[0].distance(s[1])).collect();
+    let total: f64 = lengths.iter().sum();
+    if total <= 0.0 || points[0].distance(points[SAMPLES]) <= 1e-9 * total {
+        return None;
+    }
+    let mut left = total / 2.0;
+    for (k, &l) in lengths.iter().enumerate() {
+        if l >= left {
+            let t = at(k) + (at(k + 1) - at(k)) * (left / l.max(1e-300));
+            return Some(curve.point_at(t));
+        }
+        left -= l;
+    }
+    Some(points[SAMPLES])
+}
+
+/// Where the polylines `a` and `b` cross, of their segments that come
+/// within `reach` of `near` (two long curves are not crossed through
+/// everywhere, only where the pointer is).
+pub(crate) fn polyline_crossings(
+    a: &[Point2],
+    b: &[Point2],
+    near: Point2,
+    reach: f64,
+) -> Vec<Point2> {
+    let close = |s: &&[Point2]| nearest_on_segment(near, s[0], s[1]).distance(near) <= reach;
+    let a: Vec<&[Point2]> = a.windows(2).filter(close).collect();
+    let b: Vec<&[Point2]> = b.windows(2).filter(close).collect();
+    let mut out = Vec::new();
+    for s in &a {
+        for t in &b {
+            let (d, e) = (s[1] - s[0], t[1] - t[0]);
+            let det = d.perp_dot(e);
+            if det.abs() <= 1e-12 * d.length() * e.length() {
+                continue;
+            }
+            let w = t[0] - s[0];
+            let (u, v) = (w.perp_dot(e) / det, w.perp_dot(d) / det);
+            if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                out.push(s[0] + d * u);
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -254,5 +429,20 @@ mod tests {
         assert!((sweep(Point2::X, Point2::Y) - FRAC_PI_2).abs() < 1e-12);
         assert!((sweep(Point2::Y, Point2::X) - 3.0 * FRAC_PI_2).abs() < 1e-12);
         assert_eq!(sweep(Point2::X, Point2::X), TAU);
+    }
+
+    #[test]
+    fn polylines_cross_where_their_segments_do() {
+        let a = [
+            Point2::new(-1.0, 0.0),
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 1.0),
+        ];
+        let b = [Point2::new(0.5, -1.0), Point2::new(0.5, 2.0)];
+        let found = polyline_crossings(&a, &b, Point2::new(0.5, 0.5), 1.0);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].abs_diff_eq(Point2::new(0.5, 0.5), 1e-12));
+        // Nothing where the pointer is not.
+        assert!(polyline_crossings(&a, &b, Point2::new(-5.0, 5.0), 1.0).is_empty());
     }
 }

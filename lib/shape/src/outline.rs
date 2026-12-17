@@ -353,10 +353,54 @@ fn tagged(cut: &Solid) -> Vec<usize> {
         .collect()
 }
 
-/// The pieces of curve `curves` (edges of any body, curve bodies — all
-/// of their edges) of `topo` are: each its curve and the parameters it
-/// is between.
+/// The pieces of curve `curves` of `world` are: edges of any body, curve
+/// bodies (all of their edges), and curves of sketches (`sketch1/e7`, in
+/// space where the sketch is; a sketch named whole, all of its curves).
+/// Each its curve and the parameters it is between.
 pub fn curve_pieces(
+    world: &World,
+    curves: &[&str],
+) -> anyhow::Result<Vec<(workpiece_core::world::topo::Curve3, f64, f64)>> {
+    use workpiece_core::world::ProfilePart;
+    use workpiece_core::world::topo::Curve3;
+    let mut pieces = Vec::new();
+    for &name in curves {
+        // (The model's own names first: a sketch makes no topology.)
+        let in_topo = world.topo.lookup(name).is_some();
+        let Some((profile, part)) = world.profile_named(name).filter(|_| !in_topo) else {
+            pieces.extend(topo_pieces(&world.topo, &[name])?);
+            continue;
+        };
+        let pose = profile.plane.pose();
+        let edges = profile.edges.iter().filter(|e| match part {
+            ProfilePart::Whole => true,
+            ProfilePart::Curve(c) => e.entity == c,
+            ProfilePart::Vertex(_) => false,
+        });
+        let before = pieces.len();
+        for e in edges {
+            let curve = Curve3::new(
+                e.curve.degree(),
+                e.curve.knots().to_vec(),
+                e.curve
+                    .control_points()
+                    .iter()
+                    .map(|p| pose.transform_point(p.extend(0.0)))
+                    .collect(),
+                Some(e.curve.weights().to_vec()),
+            )?;
+            pieces.push((curve, e.t0, e.t1));
+        }
+        ensure!(
+            pieces.len() > before,
+            "{name:?} is a point of a sketch, not a curve"
+        );
+    }
+    Ok(pieces)
+}
+
+/// [`curve_pieces`] of the model's edges and curve bodies only.
+fn topo_pieces(
     topo: &Topo,
     curves: &[&str],
 ) -> anyhow::Result<Vec<(workpiece_core::world::topo::Curve3, f64, f64)>> {
@@ -411,7 +455,7 @@ pub fn plane_of(
 /// own normal onto the plane through its middle. Returns the profiles;
 /// the areas are their only regions.
 pub fn curve_profiles(topo: &Topo, curves: &[&str]) -> anyhow::Result<Vec<Profile>> {
-    let pieces = curve_pieces(topo, curves)?;
+    let pieces = topo_pieces(topo, curves)?;
     ensure!(!pieces.is_empty(), "pick the curves that bound the areas");
     let ends: Vec<[Point3; 2]> = pieces
         .iter()
@@ -670,7 +714,7 @@ pub fn swept_curves(
 /// plane.
 pub fn solid_profile(topo: &Topo, curves: &[&str]) -> anyhow::Result<Profile> {
     let refused = "curves make a solid only where they close around an area and lie in one plane: make a surface of them";
-    let pieces = curve_pieces(topo, curves)?;
+    let pieces = topo_pieces(topo, curves)?;
     ensure!(plane_of(&pieces).is_some(), "{refused}");
     let mut profiles = curve_profiles(topo, curves).context(refused)?;
     ensure!(

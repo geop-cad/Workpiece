@@ -676,20 +676,21 @@ pub(crate) type Named = (
     BTreeMap<String, Value>,
 );
 
-/// Where builds are kept on disk for the part at `path`: in
-/// `.workpiece/cache` beside it (the app's folder too, when it is started
-/// there), or in `WORKPIECE_CACHE`; nowhere with `WORKPIECE_CACHE=off`.
+/// Where builds are kept on disk for the part at `path`: in the user's
+/// cache that every project shares, as the app keeps them (see
+/// [`workpiece_part::shared_cache`]: `WORKPIECE_CACHE` says another
+/// folder, or `off` for none); where the system names no such folder,
+/// in `.workpiece/cache` beside the part.
 fn disk_cache(path: &str) -> Option<std::path::PathBuf> {
-    match std::env::var("WORKPIECE_CACHE") {
-        Ok(v) if v == "off" => None,
-        Ok(v) if !v.is_empty() => Some(v.into()),
-        _ => {
-            let folder = std::path::Path::new(path)
-                .parent()
-                .unwrap_or(std::path::Path::new("."));
-            Some(folder.join(".workpiece").join("cache"))
-        }
+    if std::env::var("WORKPIECE_CACHE").is_ok_and(|v| v == "off") {
+        return None;
     }
+    workpiece_part::shared_cache().or_else(|| {
+        let folder = std::path::Path::new(path)
+            .parent()
+            .unwrap_or(std::path::Path::new("."));
+        Some(folder.join(".workpiece").join("cache"))
+    })
 }
 
 /// The part a recipe says, with its sketches solved; `path` is where

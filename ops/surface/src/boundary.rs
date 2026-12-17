@@ -180,6 +180,37 @@ fn curve_of(topo: &Topo, source: &Source) -> anyhow::Result<(Arc<Curve3>, (f64, 
     Ok((Arc::new(curve.clone()), (edge.t0, edge.t1)))
 }
 
+/// The curve of side `source` in `world`: an edge or a one-edged curve
+/// (see [`curve_of`]), or a curve of a sketch (`sketch1/e7`, its pieces
+/// joined where the sketch cuts it), in space where the sketch is.
+fn side_curve(
+    world: &workpiece_core::World,
+    source: &Source,
+) -> anyhow::Result<(Arc<Curve3>, (f64, f64))> {
+    if let Source::Profile(name) = source {
+        let pieces = workpiece_shape::outline::curve_pieces(world, &[name.as_str()])?;
+        let curves: Vec<Curve3> = pieces
+            .iter()
+            .map(|(c, t0, t1)| c.trimmed(*t0, *t1))
+            .collect::<Result<_, _>>()?;
+        let near = curves
+            .first()
+            .map_or(Point3::ZERO, |c| c.point_at(c.domain().0));
+        let (run, _, _) = workpiece_shape::paths::chained(curves, near)?;
+        let mut whole: Option<Curve3> = None;
+        for piece in run {
+            whole = Some(match whole {
+                None => piece,
+                Some(sofar) => sofar.joined(&piece, 1.0)?,
+            });
+        }
+        let whole = whole.with_context(|| format!("{name:?} has no curve"))?;
+        let range = whole.domain();
+        return Ok((Arc::new(whole), range));
+    }
+    curve_of(&world.topo, source)
+}
+
 /// How the surface leaves the side along edge `name`, from face `face`
 /// of `solid` (whose loops walk it): at the edge's parameter `t`.
 fn across_from(solid: &Solid, face: usize, edge: usize, t: f64, side: &BoundarySide) -> Across {
@@ -302,7 +333,8 @@ impl Operation for BoundaryArgs {
         id: &'a str,
         builder: &dyn Builder,
     ) -> anyhow::Result<workpiece_core::Made<'a>> {
-        let topo = &builder.tracked().topo;
+        let world = builder.tracked();
+        let topo = &world.topo;
         let sides = &self.sides;
         ensure!(
             !sides.is_empty(),
@@ -314,7 +346,7 @@ impl Operation for BoundaryArgs {
         // — read with its body — and which edge of that the side is.)
         let mut held: Vec<(Arc<Curve3>, (f64, f64), Beside)> = Vec::new();
         for side in sides {
-            let (curve, range) = curve_of(topo, &side.edge.source)?;
+            let (curve, range) = side_curve(world, &side.edge.source)?;
             held.push((curve, range, beside(topo, side)?));
         }
         let fns: Vec<Box<dyn Fn(f64) -> Across + '_>> = held
@@ -471,9 +503,14 @@ fn sides_field(args: &BoundaryArgs, _: &EditContext<'_>) -> Vec<Widget<BoundaryA
         new
     };
     let mut out: Vec<Widget<BoundaryArgs>> = vec![
-        ReferenceList::new("Sides", vec![ReferenceKind::Edge], picked, set)
-            .required()
-            .into(),
+        ReferenceList::new(
+            "Sides",
+            vec![ReferenceKind::Edge, ReferenceKind::SketchCurve],
+            picked,
+            set,
+        )
+        .required()
+        .into(),
     ];
     if args.sides.is_empty() {
         out.push(

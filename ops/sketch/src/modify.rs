@@ -145,6 +145,12 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                 point: p.points[0],
                 entity: p.rounds[0],
             }],
+            (1, 0, 0, 1) if crate::tools::holds_points(args, p.splines[0]) => {
+                vec![Kind::PointOn {
+                    point: p.points[0],
+                    entity: p.splines[0],
+                }]
+            }
             (0, 0, 2, 0) => {
                 let center = |e| args.circle(e).map(|c| c.0);
                 let (Some(a), Some(b)) = (center(p.rounds[0]), center(p.rounds[1])) else {
@@ -208,7 +214,22 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                     internal: c1.distance(c2) < r1.max(r2),
                 }]
             }
-            _ => return need("a line and a circle or arc, or two circles or arcs"),
+            // A spline and what it runs on from: tangent where they meet.
+            (0, 1, 0, 1) | (0, 0, 1, 1) | (0, 0, 0, 2) => vec![Kind::Tangent {
+                a: p.splines[0],
+                b: p.lines
+                    .first()
+                    .or(p.rounds.first())
+                    .or(p.splines.get(1))
+                    .copied()
+                    .unwrap_or_default(),
+                internal: false,
+            }],
+            _ => {
+                return need(
+                    "a line and a circle or arc, two circles or arcs, or a spline and the line, arc or spline it runs on from",
+                );
+            }
         },
         Action::Curvature => {
             let other = match (counts, &p.splines[..]) {
@@ -327,13 +348,14 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                 {
                     Some(p.rounds[0])
                 }
+                (1, 0, 0, 1) => Some(p.splines[0]),
                 _ => None,
             };
             match curve {
                 Some(curve) if !args.points_of(curve).contains(&p.points[0]) => {
                     return Ok(Plan::Split(curve, p.points[0]));
                 }
-                _ => return need("a line or an arc, and the point on it to split it at"),
+                _ => return need("a line, an arc or a spline, and the point on it to split it at"),
             }
         }
         Action::Rotate | Action::Scale => {

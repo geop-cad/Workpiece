@@ -2,6 +2,10 @@ use super::{MapFn, WidgetHandler, map_handler};
 use crate::reference::{ReferenceKind, Source};
 use crate::world::World;
 
+/// What a pick into a box of sets says: what was picked, whether Shift
+/// was held, and which set is selected.
+pub type SetPick = (Source, bool, Option<usize>);
+
 /// A box of references of several kinds, picked one after another:
 /// picking one adds it, picking one already there removes it.
 pub struct ReferenceList<M> {
@@ -17,12 +21,31 @@ pub struct ReferenceList<M> {
     /// Whether it has to hold something: empty, it is what is picked
     /// next.
     pub required: bool,
+    /// Whether a pick in it goes on to the next box that is still empty
+    /// (as a single reference does), instead of picking more here: for a
+    /// box that mostly takes one thing before the next is wanted. Picked
+    /// again, it takes more.
+    pub moves_on: bool,
     /// The message for the edited references.
     pub on_change: WidgetHandler<Vec<Source>, M>,
     /// For a box that also wants to know where on what is picked the
     /// pointer was (a curve through points on a face): the message for
     /// a pick there, in place of adding or removing it.
     pub on_pick_at: Option<WidgetHandler<(Source, crate::math::Point3), M>>,
+    /// For a box whose references come in sets (a sweep's sections):
+    /// the message for a pick, told whether Shift was held and which set
+    /// is selected — a set of its own after the one selected (first, with
+    /// none), or one more of the one selected. In place of adding or
+    /// removing it.
+    pub on_pick_add: Option<WidgetHandler<SetPick, M>>,
+    /// For a box of sets: a caption for each set, in order (`3 edges`),
+    /// shown one under the other in place of the references; none for a
+    /// box of single references.
+    pub set_captions: Vec<String>,
+    /// The message for set `i` taken out (by its ✕).
+    pub on_remove_set: Option<WidgetHandler<usize, M>>,
+    /// The message for the set at the first place dragged to the second.
+    pub on_move_set: Option<WidgetHandler<(usize, usize), M>>,
 }
 
 impl<M: 'static> ReferenceList<M> {
@@ -39,8 +62,13 @@ impl<M: 'static> ReferenceList<M> {
             kinds,
             values,
             required: false,
+            moves_on: false,
             on_change: Box::new(on_change),
             on_pick_at: None,
+            on_pick_add: None,
+            set_captions: Vec::new(),
+            on_remove_set: None,
+            on_move_set: None,
         }
     }
 
@@ -64,6 +92,24 @@ impl<M: 'static> ReferenceList<M> {
         self
     }
 
+    /// The same box, taking the curves of sketches one by one too
+    /// (`sketch1/e7`).
+    #[must_use]
+    pub fn with_sketch_curves(mut self) -> Self {
+        if !self.kinds.contains(&ReferenceKind::SketchCurve) {
+            self.kinds.push(ReferenceKind::SketchCurve);
+        }
+        self
+    }
+
+    /// The same box, going on to the next empty one after a pick (see
+    /// [`ReferenceList::moves_on`]).
+    #[must_use]
+    pub fn moving_on(mut self) -> Self {
+        self.moves_on = true;
+        self
+    }
+
     /// The box, as one that has to hold something.
     pub fn required(mut self) -> Self {
         self.required = true;
@@ -79,6 +125,62 @@ impl<M: 'static> ReferenceList<M> {
     ) -> Self {
         self.on_pick_at = Some(Box::new(move |(source, at)| on_pick_at(source, at)));
         self
+    }
+
+    /// The same box, its references in sets (see
+    /// [`ReferenceList::on_pick_add`]): a pick produces
+    /// `on_pick_add(source, shift, row)`, `row` the set selected (what is
+    /// picked goes after it, with Shift into it; none: first).
+    #[must_use]
+    pub fn in_sets(
+        mut self,
+        on_pick_add: impl Fn(Source, bool, Option<usize>) -> M + 'static,
+    ) -> Self {
+        self.on_pick_add = Some(Box::new(move |(source, add, row)| {
+            on_pick_add(source, add, row)
+        }));
+        self
+    }
+
+    /// The same box, shown as its sets, one under the other: each by its
+    /// caption, taken out by `remove(i)`, dragged from one place to
+    /// another by `moved(from, to)`.
+    #[must_use]
+    pub fn shown_as_sets(
+        mut self,
+        captions: Vec<String>,
+        remove: impl Fn(usize) -> M + 'static,
+        moved: impl Fn(usize, usize) -> M + 'static,
+    ) -> Self {
+        self.set_captions = captions;
+        self.on_remove_set = Some(Box::new(remove));
+        self.on_move_set = Some(Box::new(move |(from, to)| moved(from, to)));
+        self
+    }
+
+    /// Takes set `i` out (see [`shown_as_sets`](Self::shown_as_sets)).
+    pub fn remove_set(&self, i: usize) -> Option<M> {
+        self.on_remove_set.as_ref().map(|on| on(i))
+    }
+
+    /// Moves the set at `from` to `to`.
+    pub fn move_set(&self, from: usize, to: usize) -> Option<M> {
+        self.on_move_set.as_ref().map(|on| on((from, to)))
+    }
+
+    /// Picks `source` with Shift held or not: into a set (see
+    /// [`ReferenceList::in_sets`]), else as [`pick_at`](Self::pick_at).
+    pub fn pick_adding(
+        &self,
+        source: Source,
+        at: Option<crate::math::Point3>,
+        add: bool,
+        row: Option<usize>,
+    ) -> M {
+        match &self.on_pick_add {
+            Some(on_pick_add) => on_pick_add((source, add, row)),
+            None => self.pick_at(source, at),
+        }
     }
 
     /// Picks `source`, the pointer at `at` on it (where that is known):
@@ -123,8 +225,13 @@ impl<M: 'static> ReferenceList<M> {
             kinds: self.kinds,
             values: self.values,
             required: self.required,
+            moves_on: self.moves_on,
             on_change: map_handler(self.on_change, f),
             on_pick_at: self.on_pick_at.map(|h| map_handler(h, f)),
+            on_pick_add: self.on_pick_add.map(|h| map_handler(h, f)),
+            set_captions: self.set_captions,
+            on_remove_set: self.on_remove_set.map(|h| map_handler(h, f)),
+            on_move_set: self.on_move_set.map(|h| map_handler(h, f)),
         }
     }
 }

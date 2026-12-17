@@ -23,6 +23,8 @@ struct Bench {
     args: SketchArgs,
     state: SketchState,
     view: CanvasView,
+    /// Whether Shift is held: snapping is off.
+    free: bool,
 }
 
 impl Bench {
@@ -33,6 +35,7 @@ impl Bench {
             args: sketch.args,
             state: SketchState::default(),
             view: view(),
+            free: false,
         }
     }
 
@@ -48,6 +51,7 @@ impl Bench {
             kind,
             at: Point2::new(x, y),
             add: false,
+            free: self.free,
             view: self.view,
         };
         let edit = tools::handle(&self.args, &self.state, event);
@@ -758,7 +762,9 @@ fn the_menu_offers_what_fits_the_selection() {
     });
     assert_eq!(
         tangent.as_deref(),
-        Some("Select a line and a circle or arc, or two circles or arcs")
+        Some(
+            "Select a line and a circle or arc, two circles or arcs, or a spline and the line, arc or spline it runs on from"
+        )
     );
     // Every button has its own hotkey.
     let mut keys = Vec::new();
@@ -1863,6 +1869,7 @@ fn curves_are_copied_and_repeated() {
         args: b.args.clone(),
         state: b.state.clone(),
         view: b.view,
+        free: false,
     };
     linear.select(&[Item::Entity(circle), Item::Entity(step)]);
     linear.act(Action::LinearPattern);
@@ -2972,4 +2979,858 @@ fn spread_dimensions_keep_clear_of_each_other() {
             assert!(a.distance(*b) > 0.5, "two texts at {a} and {b}");
         }
     }
+}
+
+/// The spline of `b`, by its control points.
+fn spline_of(b: &Bench) -> (Id, Vec<Id>) {
+    b.args
+        .entities
+        .iter()
+        .find_map(|(&id, e)| match &e.shape {
+            Shape::Spline { control, .. } => Some((id, control.clone())),
+            _ => None,
+        })
+        .expect("a spline")
+}
+
+#[test]
+fn a_spline_drawn_level_stays_level_and_its_clicks_hold_on() {
+    // A line to start the spline on; then control points, the second
+    // nearly level with the first, the third on nothing.
+    let mut b = Bench::new();
+    b.tool(Tool::Line);
+    b.click(-2.0, -3.0);
+    b.click(-2.0, 3.0);
+    let line = b.lines()[0];
+    b.tool(Tool::Spline);
+    b.click(-1.97, 1.0);
+    // Not level with the click before until it is woken: the pointer
+    // goes back over it.
+    b.hover(3.0, 1.04);
+    assert_eq!(b.state.cursor.expect("a cursor").along, None);
+    b.hover(-1.97, 1.02);
+    b.hover(3.0, 1.04);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert_eq!(cursor.along, Some(SketchAxis::U), "{cursor:?}");
+    b.click(3.0, 1.04);
+    b.click(5.0, 4.0);
+    b.tool(Tool::Select);
+    let (_, control) = spline_of(&b);
+    assert_eq!(control.len(), 3);
+    let kinds: Vec<Kind> = b.args.constraints.values().map(|c| c.kind).collect();
+    // The first control point is on the line, the second level with it.
+    assert!(
+        kinds.iter().any(
+            |k| matches!(k, Kind::PointOn { point, entity } if *point == control[0] && *entity == line)
+        ),
+        "{kinds:?}"
+    );
+    assert!(
+        kinds.iter().any(|k| matches!(
+            k,
+            Kind::Along { a, b, axis: SketchAxis::U } if (*a, *b) == (control[0], control[1])
+        )),
+        "{kinds:?}"
+    );
+    assert!((b.args.at(control[0]).y - b.args.at(control[1]).y).abs() < 1e-9);
+    // Dragged, the side stays level.
+    b.tool(Tool::Select);
+    b.drag((3.0, 1.0), (3.5, 2.0));
+    assert!((b.args.at(control[0]).y - b.args.at(control[1]).y).abs() < 1e-9);
+}
+
+#[test]
+fn points_snap_onto_splines_their_middles_and_where_they_cross() {
+    // A spline from (0, 0) up through (2, 1.5) and back down to (4, 0)
+    // (a parabola: its control points (0, 0), (2, 3), (4, 0)).
+    let mut b = Bench::new();
+    b.tool(Tool::Spline);
+    b.click(0.0, 0.0);
+    b.click(2.0, 3.0);
+    b.click(4.0, 0.0);
+    b.tool(Tool::Line);
+    // Its middle.
+    b.hover(2.03, 1.53);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(cursor.middle, "{cursor:?}");
+    assert!(
+        cursor.at.abs_diff_eq(Point2::new(2.0, 1.5), 1e-3),
+        "{cursor:?}"
+    );
+    // Onto it, a quarter along: at (1, 1.125).
+    b.hover(1.03, 1.1);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(cursor.to.is_some() && !cursor.middle, "{cursor:?}");
+    let parabola = |x: f64| 3.0 * x / 2.0 - 3.0 * x * x / 8.0;
+    assert!(
+        (cursor.at.y - parabola(cursor.at.x)).abs() < 1e-3,
+        "{cursor:?}"
+    );
+    // Where a line crosses it.
+    b.click(-1.0, 1.0);
+    b.click(5.0, 1.0);
+    b.tool(Tool::Line);
+    // y = 1 on the parabola: x = (4 ∓ √(16 - 32/3)) / 2.
+    let x = (4.0 - (16.0_f64 - 32.0 / 3.0).sqrt()) / 2.0;
+    b.hover(x + 0.03, 1.02);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(cursor.also.is_some(), "{cursor:?}");
+    assert!(
+        cursor.at.abs_diff_eq(Point2::new(x, 1.0), 1e-3),
+        "{cursor:?}"
+    );
+    // A point put there is held on the line, not on the spline (which
+    // cannot hold one).
+    b.click(x + 0.03, 1.02);
+    b.click(x, 4.0);
+    assert!(b.args.diagnose().solved);
+}
+
+#[test]
+fn the_middle_of_an_arc_is_snapped_to_and_stays_its_middle() {
+    // An arc from (0, 0) to (4, 0) through (2, 2): its middle is (2, 2).
+    let mut b = Bench::new();
+    b.tool(Tool::Arc);
+    b.click(0.0, 0.0);
+    b.click(4.0, 0.0);
+    b.click(2.0, 2.0);
+    let arc = *b
+        .args
+        .entities
+        .iter()
+        .find(|(_, e)| matches!(e.shape, Shape::Arc { .. }))
+        .expect("an arc")
+        .0;
+    b.tool(Tool::Line);
+    b.hover(2.03, 2.04);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(cursor.middle, "{cursor:?}");
+    assert!(
+        cursor.at.abs_diff_eq(Point2::new(2.0, 2.0), 1e-9),
+        "{cursor:?}"
+    );
+    b.click(2.03, 2.04);
+    b.click(2.0, 5.0);
+    let middle = b
+        .args
+        .constraints
+        .values()
+        .find_map(|c| match c.kind {
+            Kind::Midpoint { point, line } if line == arc => Some(point),
+            _ => None,
+        })
+        .expect("the middle held");
+    assert!(b.args.diagnose().solved);
+    // The arc's end moved: the point is still halfway round it.
+    let Shape::Arc { center, start, end } = b.args.entities[&arc].shape else {
+        unreachable!()
+    };
+    b.tool(Tool::Select);
+    b.drag((4.0, 0.0), (4.0, 1.0));
+    let (c, s, e, m) = (
+        b.args.at(center),
+        b.args.at(start),
+        b.args.at(end),
+        b.args.at(middle),
+    );
+    assert!((m.distance(c) - s.distance(c)).abs() < 1e-6);
+    assert!((m.distance(s) - m.distance(e)).abs() < 1e-6);
+}
+
+/// A world with a sketch `crossed` on the plane z = 0: two lines that
+/// cross, from (0, 0) to (2, 2) and from (0, 2) to (2, 0) (each cut in
+/// two where they cross). And the ids of the lines.
+fn crossed_sketch() -> anyhow::Result<(workpiece_core::World, [Id; 2])> {
+    let mut args = SketchArgs::new("crossed").args;
+    let mut line = |a: (f64, f64), b: (f64, f64)| {
+        let (a, b) = (
+            args.add_point(Point2::new(a.0, a.1)),
+            args.add_point(Point2::new(b.0, b.1)),
+        );
+        args.add_line(a, b)
+    };
+    let lines = [line((0.0, 0.0), (2.0, 2.0)), line((0.0, 2.0), (2.0, 0.0))];
+    let profile = crate::profile::profile(&args, workpiece_core::world::DatumPlane::xy());
+    assert_eq!(profile.edges.len(), 4, "cut where they cross");
+    let mut world = workpiece_core::World::default();
+    world.profiles.insert("crossed".into(), profile);
+    Ok((world, lines))
+}
+
+#[test]
+fn a_sketch_projects_curve_by_curve_whole_where_it_is_cut() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::DatumPlane;
+    use workpiece_core::world::topo::nurbs::Recognized;
+    let (world, [rising, _]) = crossed_sketch()?;
+    // Seen from a sketch on the plane y = -1 (its x along x, its y along
+    // z): both lines drop onto the stretch from x = 0 to x = 2.
+    let plane = DatumPlane::new(Point3::new(0.0, -1.0, 0.0), -Point3::Y, Point3::X)?;
+    let found = crate::project::project(&world, &plane, &Source::Profile("crossed".into()))?;
+    assert_eq!(found.len(), 2, "one for each curve, not for each piece");
+    let one = found
+        .iter()
+        .find(|f| f.source == Source::Profile(format!("crossed/e{rising}")))
+        .expect("the rising line, by itself");
+    let Recognized::Line(a, b) = one.shape else {
+        panic!("a line");
+    };
+    assert!((a.distance(b) - 2.0).abs() < 1e-9, "whole: {a} {b}");
+    // The kind the Project box takes, by the sketch and by one curve.
+    assert!(crate::project::kinds().contains(&workpiece_core::ReferenceKind::Profile));
+    assert!(world.profile_named(&format!("crossed/e{rising}")).is_some());
+    assert!(world.profile_named("crossed/e999").is_none());
+    // Placed in a sketch, it is a projection that follows the curve.
+    let mut args = SketchArgs::new("s").args;
+    for f in found {
+        crate::project::place(&mut args, f);
+    }
+    assert_eq!(
+        args.entities
+            .values()
+            .filter(|e| e.projected.is_some())
+            .count(),
+        2
+    );
+    crate::project::refresh(&mut args, &world, &plane)?;
+    Ok(())
+}
+
+#[test]
+fn where_curves_pass_through_the_plane_is_offered_to_snap_to() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::topo::nurbs::Recognized;
+    use workpiece_core::world::{Datum, DatumAxis, DatumPlane};
+    let (mut world, _) = crossed_sketch()?;
+    world.datums.insert(
+        "up".into(),
+        Datum::Axis(DatumAxis::new(
+            Point3::new(1.5, 0.5, 0.0),
+            Point3::new(1.0, 1.0, 1.0),
+        )?),
+    );
+    // The plane x = 0.5 (its x along y, its y along z): the lines pass
+    // through it at y = 0.5 and y = 1.5; the axis at y = -0.5, z = -1.
+    let plane = DatumPlane::new(Point3::new(0.5, 0.0, 0.0), Point3::X, Point3::Y)?;
+    let found = crate::project::pierced(&world, &plane, &[]);
+    let mut points: Vec<Point2> = found
+        .iter()
+        .map(|f| match f.shape {
+            Recognized::Point(p) => p,
+            _ => panic!("points only"),
+        })
+        .collect();
+    points.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let want = [
+        Point2::new(-0.5, -1.0),
+        Point2::new(0.5, 0.0),
+        Point2::new(1.5, 0.0),
+    ];
+    assert_eq!(points.len(), want.len(), "{points:?}");
+    for (p, w) in points.iter().zip(want) {
+        assert!(p.abs_diff_eq(w, 1e-9), "{p} for {w}");
+    }
+    // A plane parallel to the sketch's is not passed through.
+    let level = DatumPlane::new(Point3::new(0.0, 0.0, 1.0), Point3::Z, Point3::X)?;
+    assert!(
+        crate::project::pierced(&world, &level, &[])
+            .iter()
+            .all(|f| matches!(f.source, Source::Datum(_)))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sketch_snaps_to_where_another_sketch_ends_on_its_plane() -> anyhow::Result<()> {
+    use workpiece_core::world::topo::nurbs::Recognized;
+    // A sketch on the plane z = 0 with a line that ends on the plane
+    // y = 0, at (3, 0, 0); a second sketch on that plane, made before (it
+    // offers nothing yet).
+    let mut first = SketchArgs::new("first").args;
+    let (a, b) = (
+        first.add_point(Point2::new(0.0, 2.0)),
+        first.add_point(Point2::new(3.0, 0.0)),
+    );
+    first.add_line(a, b);
+    let mut world = Standalone::new().world;
+    world.profiles.insert(
+        "first".into(),
+        crate::profile::profile(&first, workpiece_core::world::DatumPlane::xy()),
+    );
+    let mut second = SketchArgs::new("second").args;
+    second.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
+    let plane = world.resolve(second.plane.as_ref().expect("a plane"))?;
+    // Shown for editing, the end is offered as a point to snap to.
+    crate::project::follow(&mut second, &world, &plane);
+    let end = crate::project::project(&world, &plane, &Source::Profile("first".into()))?;
+    let Recognized::Line(p, q) = end[0].shape else {
+        panic!("a line");
+    };
+    let there = if p.distance(q) > 0.0 && p.length() > q.length() {
+        p
+    } else {
+        q
+    };
+    let offered: Vec<Point2> = second
+        .entities
+        .values()
+        .filter(|e| e.section)
+        .filter_map(|e| match e.shape {
+            Shape::Point(p) => Some(second.at(p)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        offered.iter().any(|p| p.abs_diff_eq(there, 1e-9)),
+        "{offered:?}, not {there}"
+    );
+    // Offered again, the same point (its id kept).
+    let before = second.clone();
+    crate::project::follow(&mut second, &world, &plane);
+    assert_eq!(before, second);
+    Ok(())
+}
+
+#[test]
+fn snaps_hold_by_two_things_at_once_where_both_are_near() {
+    // A slanted line from (2, -2) to (6, 4); a spline started at (0, 1),
+    // its click woken.
+    let mut b = Bench::new();
+    b.tool(Tool::Line);
+    b.click(2.0, -2.0);
+    b.click(6.0, 4.0);
+    let slanted = b.lines()[0];
+    b.tool(Tool::Spline);
+    b.click(0.0, 1.0);
+    b.hover(1.0, 3.0);
+    b.hover(0.0, 1.01);
+    // Near where y = 1 crosses the line (x = 4), hovered a little off
+    // both: on the line and level, at once — wherever near there the
+    // pointer is.
+    for (x, y) in [(4.05, 1.03), (3.96, 0.97), (4.02, 1.05)] {
+        b.hover(x, y);
+        let cursor = b.state.cursor.expect("a cursor");
+        assert_eq!(cursor.to, Some(Item::Entity(slanted)), "{cursor:?}");
+        assert_eq!(cursor.along, Some(SketchAxis::U), "{cursor:?}");
+        assert!(
+            cursor.at.abs_diff_eq(Point2::new(4.0, 1.0), 1e-9),
+            "{cursor:?}"
+        );
+    }
+    // Clicked there and finished, the control point is held by both.
+    b.click(4.03, 1.02);
+    b.click(6.0, 6.0);
+    b.tool(Tool::Select);
+    let (_, control) = spline_of(&b);
+    let kinds: Vec<Kind> = b.args.constraints.values().map(|c| c.kind).collect();
+    assert!(kinds.iter().any(
+        |k| matches!(k, Kind::PointOn { point, entity } if *point == control[1] && *entity == slanted)
+    ), "{kinds:?}");
+    assert!(
+        kinds.iter().any(|k| matches!(
+            k,
+            Kind::Along { a, b, axis: SketchAxis::U } if (*a, *b) == (control[0], control[1])
+        )),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn levels_meet_the_planes_axes_and_each_other() {
+    // A line from (3, 2) going on; the vertical axis of the plane is
+    // x = 0: level with (3, 2) on it is (0, 2), beyond the axis's drawn
+    // stretch or not.
+    let mut b = Bench::new();
+    b.tool(Tool::Line);
+    b.click(3.0, 2.0);
+    b.hover(0.04, 2.03);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert_eq!(cursor.along, Some(SketchAxis::U), "{cursor:?}");
+    assert!(cursor.to.is_some(), "on the axis too: {cursor:?}");
+    assert!(
+        cursor.at.abs_diff_eq(Point2::new(0.0, 2.0), 1e-9),
+        "{cursor:?}"
+    );
+    // Level with the start along one axis and with a point hovered
+    // before along the other: where the two cross.
+    b.tool(Tool::Line);
+    b.click(5.0, 5.0);
+    b.click(5.0, 8.0);
+    b.tool(Tool::Line);
+    b.hover(5.0, 5.0);
+    b.click(9.0, 1.0);
+    b.hover(5.03, 0.97);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(
+        cursor.along.is_some() && cursor.aligned.is_some(),
+        "{cursor:?}"
+    );
+    assert!(
+        cursor.at.abs_diff_eq(Point2::new(5.0, 1.0), 1e-9),
+        "{cursor:?}"
+    );
+}
+
+#[test]
+fn a_point_where_another_sketchs_curve_passes_through_follows_it() -> anyhow::Result<()> {
+    use workpiece_core::Operation;
+    // A sketch on z = 0 with a line from (1, -1) to (1, 1): it passes
+    // through the plane y = 0 at (1, 0, 0). A second sketch on that plane
+    // draws a line from there.
+    let first = |x: f64| {
+        let mut args = SketchArgs::new("first").args;
+        let (a, b) = (
+            args.add_point(Point2::new(x, -1.0)),
+            args.add_point(Point2::new(x, 1.0)),
+        );
+        args.add_line(a, b);
+        args.solve();
+        args
+    };
+    let world_with = |x: f64| {
+        let mut world = Standalone::new().world;
+        world.profiles.insert(
+            "first".into(),
+            crate::profile::profile(&first(x), workpiece_core::world::DatumPlane::xy()),
+        );
+        world
+    };
+    let world = world_with(1.0);
+    let mut second = SketchArgs::new("second").args;
+    second.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
+    let plane = world.resolve(second.plane.as_ref().expect("a plane"))?;
+    crate::project::follow(&mut second, &world, &plane);
+    let (&offered, _) = second
+        .entities
+        .iter()
+        .find(|(_, e)| e.through)
+        .expect("where the line passes through, offered");
+    let at = second.points_of(offered)[0];
+    let (x, _) = (second.at(at).x, second.at(at).y);
+    let end = second.add_point(Point2::new(x + 3.0, 2.0));
+    let start = second.add_point(second.at(at));
+    second.add_line(start, end);
+    second.constrain(Kind::Coincident(start, at));
+    second.solve();
+    // The second sketch depends on the first's curve.
+    assert!(
+        second
+            .refers()
+            .iter()
+            .any(|s| matches!(s, Source::Profile(n) if n.starts_with("first/"))),
+        "{:?}",
+        second.refers()
+    );
+    // The first's line moved to x = 2: the point moves with it, and the
+    // line drawn from it.
+    let moved = world_with(2.0);
+    let mut again = second.clone();
+    crate::project::refresh(&mut again, &moved, &plane)?;
+    assert!(again.solve());
+    let was = second.at(at);
+    let now = again.at(at);
+    assert!((now - was).length() > 0.5, "{was} {now}");
+    assert!(again.at(start).abs_diff_eq(now, 1e-9));
+    // As the first sketch says: at x = 2 (in the second's coordinates,
+    // what the plane's x is).
+    let expected = crate::project::through(
+        &moved,
+        &plane,
+        &again.entities[&offered]
+            .projected
+            .clone()
+            .expect("followed"),
+    )?;
+    let expected = plane
+        .pose()
+        .inverse()
+        .transform_point(expected[0].0)
+        .truncate();
+    assert!(now.abs_diff_eq(expected, 1e-9), "{now} {expected}");
+    Ok(())
+}
+
+/// A bench with a spline from (0, 0) up through about (2, 1.5) and down
+/// to (4, 0) (control points (0, 0), (2, 3), (4, 0)) and an upright line
+/// at x = 1 from y = -1 to y = 3, crossing it.
+fn spline_and_upright() -> (Bench, Id, Id) {
+    let mut b = Bench::new();
+    b.tool(Tool::Spline);
+    b.click(0.0, 0.0);
+    b.click(2.0, 3.0);
+    b.click(4.0, 0.0);
+    b.tool(Tool::Line);
+    b.click(1.0, -1.0);
+    b.click(1.0, 3.0);
+    b.tool(Tool::Select);
+    let (spline, _) = spline_of(&b);
+    let upright = b.lines()[0];
+    (b, spline, upright)
+}
+
+/// Where the spline of `b` is at x (its height), sampled.
+fn spline_height(b: &Bench, spline: Id, x: f64) -> Option<f64> {
+    let curve = b.args.curve(spline)?;
+    let (t0, t1) = curve.domain();
+    (0..=4000)
+        .map(|k| curve.point_at(t0 + (t1 - t0) * f64::from(k) / 4000.0))
+        .min_by(|p, q| (p.x - x).abs().total_cmp(&(q.x - x).abs()))
+        .filter(|p| (p.x - x).abs() < 2e-3)
+        .map(|p| p.y)
+}
+
+#[test]
+fn splines_are_trimmed_and_trim_others() {
+    let parabola = |x: f64| 3.0 * x / 2.0 - 3.0 * x * x / 8.0;
+    // The spline's piece left of the upright goes: it starts on it now,
+    // the rest of its shape as it was.
+    let (mut b, spline, upright) = spline_and_upright();
+    b.tool(Tool::Trim);
+    b.click(0.3, parabola(0.3));
+    let curve = b.args.curve(spline).expect("the spline, trimmed");
+    let (t0, t1) = curve.domain();
+    let (start, end) = (curve.point_at(t0), curve.point_at(t1));
+    assert!(
+        start.abs_diff_eq(Point2::new(1.0, parabola(1.0)), 1e-6),
+        "{start}"
+    );
+    assert!(end.abs_diff_eq(Point2::new(4.0, 0.0), 1e-6), "{end}");
+    for x in [1.5, 2.0, 3.0, 3.5] {
+        let y = spline_height(&b, spline, x).expect("still there");
+        assert!((y - parabola(x)).abs() < 1e-3, "at {x}: {y}");
+    }
+    assert!(b.args.diagnose().solved);
+    // The upright's top, above the spline, goes: it ends on the spline,
+    // held there as the spline changes.
+    let (mut b, spline, upright2) = spline_and_upright();
+    let _ = upright;
+    b.tool(Tool::Trim);
+    b.click(1.0, 2.5);
+    let (a, top) = b.args.line(upright2).expect("the upright");
+    assert!(a.abs_diff_eq(Point2::new(1.0, -1.0), 1e-9));
+    assert!(
+        top.abs_diff_eq(Point2::new(1.0, parabola(1.0)), 1e-6),
+        "{top}"
+    );
+    let end = b.args.points_of(upright2)[1];
+    assert!(b.args.constraints.values().any(|c| matches!(
+        c.kind,
+        Kind::PointOn { point, entity } if point == end && entity == spline
+    )));
+    // The spline's top control point dragged up: the end goes with it,
+    // still on the spline.
+    let (_, control) = spline_of(&b);
+    b.tool(Tool::Select);
+    b.drag((2.0, 3.0), (2.0, 4.0));
+    assert!((b.args.at(control[1]).y - 3.0).abs() > 0.1, "it moved");
+    let curve = b.args.curve(spline).expect("the spline");
+    let on = crate::geometry::nearest_on_curve(&curve, b.args.at(end));
+    assert!(on.distance(b.args.at(end)) < 1e-6, "off the spline");
+}
+
+#[test]
+fn the_split_tool_cuts_curves_in_two_where_clicked() {
+    let parabola = |x: f64| 3.0 * x / 2.0 - 3.0 * x * x / 8.0;
+    // The spline split where the upright crosses it: two splines meeting
+    // there, running on smoothly, the shape as it was.
+    let (mut b, spline, upright) = spline_and_upright();
+    b.tool(Tool::Split);
+    b.click(1.03, parabola(1.0) + 0.02);
+    let splines: Vec<Id> = b
+        .args
+        .entities
+        .iter()
+        .filter(|(_, e)| matches!(e.shape, Shape::Spline { .. }))
+        .map(|(&id, _)| id)
+        .collect();
+    assert_eq!(splines.len(), 2, "{:?}", b.args.entities);
+    let other = *splines.iter().find(|&&s| s != spline).expect("the second");
+    let (first, second) = (
+        b.args.curve(spline).expect("1"),
+        b.args.curve(other).expect("2"),
+    );
+    let meet = first.point_at(first.domain().1);
+    assert!(meet.abs_diff_eq(second.point_at(second.domain().0), 1e-9));
+    assert!(
+        meet.abs_diff_eq(Point2::new(1.0, parabola(1.0)), 1e-6),
+        "{meet}"
+    );
+    assert!(b.args.constraints.values().any(|c| matches!(
+        c.kind,
+        Kind::Smooth { spline: s, other: o } if s == other && o == spline
+    )));
+    // The point there is on the upright too.
+    let at = b.args.points_of(other)[0];
+    assert!(b.args.constraints.values().any(|c| matches!(
+        c.kind,
+        Kind::PointOn { point, entity } if point == at && entity == upright
+    )));
+    assert!(b.args.diagnose().solved);
+    for x in [0.5, 2.0, 3.0] {
+        let y = spline_height(&b, spline, x)
+            .or_else(|| spline_height(&b, other, x))
+            .expect("there");
+        assert!((y - parabola(x)).abs() < 1e-3, "at {x}: {y}");
+    }
+    // A line split where clicked: two, in line.
+    let lines = b.lines().len();
+    b.click(1.0, -0.5);
+    assert_eq!(b.lines().len(), lines + 1);
+    assert!(
+        b.args
+            .constraints
+            .values()
+            .any(|c| matches!(c.kind, Kind::Collinear(..)))
+    );
+}
+
+#[test]
+fn a_point_offered_by_an_older_sketch_follows_where_it_passes_through() -> anyhow::Result<()> {
+    // A sketch on z = 0 with a line at x (from y = -1 to 1); a sketch on
+    // y = 0 saved with a point where it passed through, following
+    // nothing, and a line from it.
+    let world_with = |x: f64| {
+        let mut args = SketchArgs::new("first").args;
+        let (a, b) = (
+            args.add_point(Point2::new(x, -1.0)),
+            args.add_point(Point2::new(x, 1.0)),
+        );
+        args.add_line(a, b);
+        let mut world = Standalone::new().world;
+        world.profiles.insert(
+            "first".into(),
+            crate::profile::profile(&args, workpiece_core::world::DatumPlane::xy()),
+        );
+        world
+    };
+    let mut second = SketchArgs::new("second").args;
+    second.plane = Some(Reference::frame_axis(ORIGIN, Axis::Y));
+    let plane = world_with(1.0).resolve(second.plane.as_ref().expect("a plane"))?;
+    let curve = format!(
+        "first/{}",
+        world_with(1.0).profiles["first"].edges[0].entity
+    );
+    let made = crate::project::through(&world_with(1.0), &plane, &Source::Profile(curve))?;
+    let was = plane.pose().inverse().transform_point(made[0].0).truncate();
+    let point = second.add_point(was);
+    second.points.get_mut(&point).expect("it").fixed = true;
+    let old = second.add(Shape::Point(point));
+    let e = second.entities.get_mut(&old).expect("it");
+    (e.auto, e.section, e.construction) = (true, true, true);
+    let end = second.add_point(was + Point2::new(2.0, 2.0));
+    let start = second.add_point(was);
+    second.add_line(start, end);
+    second.constrain(Kind::Coincident(start, point));
+    // The first sketch's line moved to x = 2: built again, the point
+    // and the line from it follow.
+    let moved = world_with(2.0);
+    let mut built = second.clone();
+    crate::project::refresh(&mut built, &moved, &plane)?;
+    assert!(built.solve());
+    assert!(built.entities[&old].through);
+    assert!(
+        (built.at(point) - was).length() > 0.5,
+        "{} {was}",
+        built.at(point)
+    );
+    assert!(built.at(start).abs_diff_eq(built.at(point), 1e-9));
+    Ok(())
+}
+
+#[test]
+fn splines_are_tangent_to_lines_arcs_and_splines() {
+    // Two splines meeting at (2, 0), with a kink there; and a line.
+    let mut b = Bench::new();
+    b.tool(Tool::Spline);
+    b.click(0.0, 0.0);
+    b.click(1.0, 1.0);
+    b.click(2.0, 0.0);
+    b.tool(Tool::Spline);
+    b.click(2.0, 0.0);
+    b.click(3.0, 2.0);
+    b.click(4.0, 0.5);
+    b.tool(Tool::Select);
+    let splines: Vec<Id> = b
+        .args
+        .entities
+        .iter()
+        .filter(|(_, e)| matches!(e.shape, Shape::Spline { .. }))
+        .map(|(&id, _)| id)
+        .collect();
+    b.select(&[Item::Entity(splines[0]), Item::Entity(splines[1])]);
+    b.act(Action::Tangent);
+    assert!(b.args.diagnose().solved);
+    // Where they meet, both leave along one line.
+    let way = |b: &Bench, id: Id, at_start: bool| {
+        let c = b.args.curve(id).expect("a curve");
+        let (t0, t1) = c.domain();
+        let (_, d) = c.derivative_at(if at_start { t0 } else { t1 });
+        d.normalize()
+    };
+    let (u, v) = (way(&b, splines[0], false), way(&b, splines[1], true));
+    assert!(u.perp_dot(v).abs() < 1e-6, "{u} {v}");
+    // A spline and a line: the spline leaves along it.
+    b.tool(Tool::Line);
+    b.click(4.0, 0.5);
+    b.click(6.0, 0.5);
+    b.tool(Tool::Select);
+    let line = *b.lines().last().expect("the line");
+    b.select(&[Item::Entity(splines[1]), Item::Entity(line)]);
+    b.act(Action::Tangent);
+    assert!(b.args.diagnose().solved);
+    let (a, c) = b.args.line(line).expect("the line");
+    assert!(
+        way(&b, splines[1], false)
+            .perp_dot((c - a).normalize())
+            .abs()
+            < 1e-6
+    );
+}
+
+#[test]
+fn points_projected_by_themselves_are_drawn() -> anyhow::Result<()> {
+    use workpiece_core::handles::{CanvasShape, Tone};
+    // The corner of another sketch's line, projected: a point, drawn as
+    // what is projected is, not only when pointed at.
+    let mut first = SketchArgs::new("first").args;
+    let (a, b) = (
+        first.add_point(Point2::new(1.0, 2.0)),
+        first.add_point(Point2::new(3.0, 2.0)),
+    );
+    first.add_line(a, b);
+    let mut world = Standalone::new().world;
+    let profile = crate::profile::profile(&first, workpiece_core::world::DatumPlane::xy());
+    let corner = profile.vertices[0].name.clone();
+    world.profiles.insert("first".into(), profile);
+    let mut second = SketchArgs::new("second").args;
+    second.plane = Some(Reference::frame_axis(ORIGIN, Axis::Z));
+    second.project(&world, &Source::Profile(format!("first/{corner}")))?;
+    let at = second
+        .entities
+        .values()
+        .find_map(|e| match e.shape {
+            Shape::Point(p) if e.projected.is_some() => Some(second.at(p)),
+            _ => None,
+        })
+        .expect("the point");
+    let shapes = crate::draw::shapes(
+        &second,
+        &SketchState::default(),
+        &second.diagnose(),
+        &view(),
+    );
+    assert!(
+        shapes.iter().any(|s| matches!(
+            s,
+            CanvasShape::Dot { at: p, tone: Tone::Projected, .. } if p.abs_diff_eq(at, 1e-9)
+        )),
+        "{shapes:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sketch_offers_the_curves_of_sketches_on_its_plane_and_frames_on_it() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::{Datum, DatumAxis, DatumFrame};
+    // A sketch on z = 0 with a line; a frame whose origin is on z = 0, an
+    // axis lying in it, and one that is not.
+    let mut first = SketchArgs::new("first").args;
+    let (a, b) = (
+        first.add_point(Point2::new(1.0, 1.0)),
+        first.add_point(Point2::new(3.0, 2.0)),
+    );
+    first.add_line(a, b);
+    let mut world = Standalone::new().world;
+    world.profiles.insert(
+        "first".into(),
+        crate::profile::profile(&first, workpiece_core::world::DatumPlane::xy()),
+    );
+    world.datums.insert(
+        "f".into(),
+        Datum::Frame(DatumFrame::from_pose(
+            workpiece_core::Pose::from_translation(Point3::new(5.0, 6.0, 0.0)),
+        )?),
+    );
+    world.datums.insert(
+        "flat".into(),
+        Datum::Axis(DatumAxis::new(Point3::new(0.0, 4.0, 0.0), Point3::X)?),
+    );
+    world.datums.insert(
+        "up".into(),
+        Datum::Axis(DatumAxis::new(Point3::new(0.0, 4.0, 0.0), Point3::Z)?),
+    );
+    // A second sketch on the same plane is offered all of them but the
+    // upright axis, each following what it is of.
+    let second = SketchArgs::from_selection(
+        "second",
+        &world,
+        &[Source::FrameAxis {
+            frame: ORIGIN.into(),
+            axis: Axis::Z,
+        }],
+    );
+    let offered: Vec<&Source> = second
+        .args
+        .entities
+        .values()
+        .filter(|e| e.auto && !e.through)
+        .filter_map(|e| e.projected.as_ref())
+        .collect();
+    assert!(
+        offered
+            .iter()
+            .any(|s| matches!(s, Source::Profile(n) if n.starts_with("first/e"))),
+        "{offered:?}"
+    );
+    assert!(offered.contains(&&Source::Datum("f".into())), "{offered:?}");
+    assert!(
+        offered.contains(&&Source::Datum("flat".into())),
+        "{offered:?}"
+    );
+    assert!(
+        !offered.contains(&&Source::Datum("up".into())),
+        "{offered:?}"
+    );
+    assert!(
+        !offered.contains(&&Source::Datum(ORIGIN.into())),
+        "{offered:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn with_shift_held_a_drawing_tool_snaps_to_nothing() {
+    // A line; another started near its end, level with nothing.
+    let mut b = Bench::new();
+    b.tool(Tool::Line);
+    b.click(0.0, 0.0);
+    b.click(4.0, 0.0);
+    b.tool(Tool::Line);
+    // Near the end: snapped to it.
+    b.hover(4.03, 0.02);
+    assert!(b.state.cursor.expect("a cursor").to.is_some());
+    // Shift held: where the pointer is, held by nothing.
+    b.free = true;
+    b.hover(4.03, 0.02);
+    let cursor = b.state.cursor.expect("a cursor");
+    assert!(cursor.to.is_none() && cursor.along.is_none(), "{cursor:?}");
+    assert!(cursor.at.abs_diff_eq(Point2::new(4.03, 0.02), 1e-12));
+    b.click(4.03, 0.02);
+    b.click(6.0, 3.0);
+    b.tool(Tool::Select);
+    // No constraint ties the new line's start to anything.
+    let first = b.lines()[0];
+    let new = *b
+        .lines()
+        .iter()
+        .find(|&&l| l != first)
+        .expect("the new line");
+    let start = b.args.points_of(new)[0];
+    let tied = b
+        .args
+        .constraints
+        .values()
+        .any(|c| c.kind.operands().0.contains(&start));
+    assert!(!tied, "{:?}", b.args.constraints);
 }

@@ -2510,6 +2510,7 @@ pub fn tube(solid: &Solid, edge: usize, radius: f64, id: &str) -> anyhow::Result
         knots,
         rings,
         closed,
+        flat_ends: true,
         tolerance: (size * 1e-9).max(1e-9),
         joints: Vec::new(),
     };

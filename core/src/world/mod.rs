@@ -131,7 +131,36 @@ impl Default for World {
 
 use crate::math::Point3;
 
+/// What of a profile a name names (see [`World::profile_named`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfilePart<'a> {
+    /// The whole sketch.
+    Whole,
+    /// One curve of it, by its entity's name (`e7`): all of the
+    /// profile's edges of that entity.
+    Curve(&'a str),
+    /// One of its vertices, by its index in [`Profile::vertices`].
+    Vertex(usize),
+}
+
 impl World {
+    /// The profile `name` is of, and what of it it names:
+    /// `"sketch1"` is the sketch's profile whole, `"sketch1/e7"` its curve
+    /// `e7` (all of the profile's edges of it), `"sketch1/p3"` its vertex
+    /// `p3`.
+    pub fn profile_named<'a>(&self, name: &'a str) -> Option<(&Profile, ProfilePart<'a>)> {
+        if let Some(whole) = self.profiles.get(name) {
+            return Some((whole, ProfilePart::Whole));
+        }
+        let (sketch, part) = name.rsplit_once('/')?;
+        let profile = self.profiles.get(sketch)?;
+        if profile.edges.iter().any(|e| e.entity == part) {
+            return Some((profile, ProfilePart::Curve(part)));
+        }
+        let vertex = profile.vertices.iter().position(|v| v.name == part)?;
+        Some((profile, ProfilePart::Vertex(vertex)))
+    }
+
     /// What is said of the model as `name`: of its own annotations, or —
     /// `part/name`, by the name a part is placed under — one of a placed
     /// part's (on down), where that part is.

@@ -194,6 +194,9 @@ enum FileAction {
     /// Close the tab of the part at this path: as Close, once it is the
     /// active part.
     CloseTab(String),
+    /// Work in this folder from now on (asking first, if the parts open
+    /// have work not saved: they are closed, and opened again from there).
+    Work(std::path::PathBuf),
 }
 
 /// What waits for the user to say what becomes of the work that is not
@@ -217,6 +220,9 @@ enum Then {
     /// Quit the application (close the window; in a browser, close every
     /// part).
     Quit,
+    /// Make this folder the working folder: every part closes, and the
+    /// tabs that have files open again, read from there.
+    Enter(std::path::PathBuf),
 }
 
 /// What the sheet at the bottom of a narrow window shows: on a phone the
@@ -308,15 +314,12 @@ fn threaded(model: &mut Model) {
         model.engine = workpiece_part::Engine::threaded(threads);
         model.background = true;
     }
-    // What took a while to build is kept in the working directory too:
-    // opened again, a part is read, not built (see `DISK_CACHE`).
+    // What took a while to build is kept on disk too, in the user's cache
+    // that every project shares: opened again, a part is read, not built.
     if !workpiece_core::files::IN_MEMORY {
-        model.engine.keep_on_disk(Some(DISK_CACHE.into()));
+        model.engine.keep_on_disk(workpiece_part::shared_cache());
     }
 }
-
-/// Where the parts built are kept on disk, in the working directory.
-const DISK_CACHE: &str = ".workpiece/cache";
 
 impl App {
     /// A new part (or the demo).
@@ -349,6 +352,13 @@ impl App {
                 // (In a browser, the start screen shows first.)
                 None if cfg!(target_arch = "wasm32") => Model::default(),
                 None => {
+                    // Started inside a project: worked on from its root.
+                    if let Some(root) = std::env::current_dir()
+                        .ok()
+                        .and_then(|here| files::project_root(&here))
+                    {
+                        files::enter(&root)?;
+                    }
                     let mut model = Model::default();
                     model.update(Message::New(files::untitled(&model.workspace, "")))?;
                     model
@@ -462,6 +472,19 @@ impl App {
                 }
             }
             FileAction::Browse => self.file_dialog = Some(FileDialog::new(Purpose::Open, "")),
+            FileAction::Work(dir) => {
+                let dir = dir.canonicalize().unwrap_or(dir);
+                let here = std::env::current_dir()
+                    .ok()
+                    .map(|d| d.canonicalize().unwrap_or(d));
+                if here.as_ref() != Some(&dir) {
+                    self.closing(Then::Enter(dir))?;
+                    // (Its question is not asked under the file dialog.)
+                    if self.asking.is_some() {
+                        self.file_dialog = None;
+                    }
+                }
+            }
             // A part of the workspace (one placed in the part worked
             // on) is turned to: nothing closes.
             FileAction::Open(path) if self.model.workspace.parts.contains_key(&path) => {
@@ -628,7 +651,7 @@ impl App {
     /// work it would lose, if it would lose any.
     fn closing(&mut self, then: Then) -> anyhow::Result<()> {
         let unsaved = match then {
-            Then::Quit => self.model.unsaved_all(),
+            Then::Quit | Then::Enter(_) => self.model.unsaved_all(),
             _ => {
                 let closing = self.model.closing();
                 closing
@@ -652,14 +675,72 @@ impl App {
         let before = std::env::current_dir().ok();
         let path = files::enter_folder_of(path)?;
         if std::env::current_dir().ok() != before {
-            self.model.workspace.library = files::library()?;
-            let kept = (files::shared()?, files::schema()?);
-            self.model.workspace.shared = kept.0;
-            self.model.workspace.schema = kept.1;
-            self.model.settings.recent = files::settings().recent;
-            self.settings = self.model.settings.clone();
+            self.read_folder()?;
         }
         Ok(path)
+    }
+
+    /// Reads what the working directory keeps, now that it is another:
+    /// its materials, its sheet templates and properties, the files opened
+    /// there last.
+    fn read_folder(&mut self) -> anyhow::Result<()> {
+        self.model.workspace.library = files::library()?;
+        let kept = (files::shared()?, files::schema()?);
+        self.model.workspace.shared = kept.0;
+        self.model.workspace.schema = kept.1;
+        self.model.settings.recent = files::settings().recent;
+        self.settings = self.model.settings.clone();
+        Ok(())
+    }
+
+    /// Makes `dir` the working folder (see [`Then::Enter`]); what is not
+    /// saved is gone (the user was asked).
+    fn enter(&mut self, dir: &std::path::Path) -> anyhow::Result<()> {
+        // The parts that have files, by where they are on disk.
+        let here = std::env::current_dir()?;
+        let model = &self.model;
+        let on_disk = |p: &String| model.saved.contains_key(p).then(|| here.join(p));
+        let tabs: Vec<std::path::PathBuf> = model.tabs.iter().filter_map(on_disk).collect();
+        let active = model.active_part.as_ref().and_then(on_disk);
+        // All closed (each Close turns to the next tab), then whatever is
+        // left that no tab showed.
+        for _ in 0..=self.model.tabs.len() + self.model.workspace.parts.len() {
+            if self.model.active_part.is_none() {
+                break;
+            }
+            self.model.update(Message::Close)?;
+        }
+        self.model.workspace.parts.clear();
+        self.model.saved.clear();
+        files::enter(dir)?;
+        self.read_folder()?;
+        // Opened again, named from here.
+        for path in &tabs {
+            let at = files::path_for(path);
+            if self.model.workspace.parts.contains_key(&at) || !workpiece_core::files::exists(&at) {
+                continue;
+            }
+            let parts = files::load(&at, &self.model.workspace)?;
+            self.model.update(Message::Load {
+                parts,
+                open: Some(at),
+            })?;
+        }
+        if let Some(active) = active {
+            let at = files::path_for(&active);
+            if self.model.workspace.parts.contains_key(&at) {
+                self.model.update(Message::Open(at))?;
+            }
+        }
+        if self.model.active_part.is_none() {
+            let name = files::untitled(&self.model.workspace, "");
+            self.model.update(Message::New(name))?;
+        }
+        if let Some(dialog) = &mut self.file_dialog {
+            dialog.refresh();
+        }
+        self.fit = true;
+        Ok(())
     }
 
     /// Does `then`, whatever is not saved.
@@ -683,6 +764,7 @@ impl App {
                 self.model.update(Message::New(name))?;
             }
             Then::Quit => self.quitting = true,
+            Then::Enter(dir) => self.enter(&dir)?,
         }
         Ok(())
     }
@@ -691,7 +773,7 @@ impl App {
     /// file yet is named first (Save as), and `then` waits for that.
     fn save_then(&mut self, then: Then) -> anyhow::Result<()> {
         let tops = match then {
-            Then::Quit => self.model.tops(),
+            Then::Quit | Then::Enter(_) => self.model.tops(),
             _ => self.model.active_part.clone().into_iter().collect(),
         };
         for top in tops {
@@ -739,6 +821,9 @@ impl App {
                 Then::Open(_) | Then::New => {
                     format!("Save the work in {these} before the part worked on closes?")
                 }
+                Then::Enter(_) => format!(
+                    "Save the work in {these} before the working folder changes? (The parts open are opened again from their files.)"
+                ),
             });
             ui.add_space(4.0);
             for path in &asking.unsaved {
@@ -861,6 +946,17 @@ impl eframe::App for App {
                         }
                         if ui.add(item("Open…", "Ctrl+O")).clicked() {
                             self.file_dialog = Some(FileDialog::new(Purpose::Open, ""));
+                            ui.close();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if ui
+                            .add(item("Working folder…", ""))
+                            .on_hover_text(
+                                "Choose the folder to work in: parts are read and saved, and the materials and templates kept, relative to it",
+                            )
+                            .clicked()
+                        {
+                            self.file_dialog = Some(FileDialog::new(Purpose::WorkingFolder, ""));
                             ui.close();
                         }
                         // The files opened or saved last here, the latest
@@ -1114,20 +1210,33 @@ impl eframe::App for App {
         if let Some(field) = choose {
             self.file_dialog = Some(FileDialog::new(Purpose::Field(field), ""));
         }
-        if let Some(dialog) = &mut self.file_dialog
-            && let Some(result) = dialog.show(ui.ctx(), &mut self.previews)
-        {
-            let purpose = dialog.purpose.clone();
-            self.file_dialog = None;
-            match (result, purpose) {
-                (None, _) => {}
-                (Some(path), Purpose::Open) => actions.push(FileAction::Open(path)),
-                (Some(path), Purpose::SaveAs) => actions.push(FileAction::SaveAs(path)),
-                (Some(path), Purpose::Export) => actions.push(FileAction::Export(path)),
-                (Some(path), Purpose::Field(field)) => {
-                    actions.push(FileAction::Choose(field, path));
+        if let Some(dialog) = &mut self.file_dialog {
+            // (The files of the parts open are not renamed or deleted
+            // from under them.)
+            dialog.open = self.model.workspace.parts.keys().cloned().collect();
+        }
+        let shown = self.file_dialog.as_mut().map(|dialog| {
+            let result = dialog.show(ui.ctx(), &mut self.previews);
+            (result, dialog.working.take(), dialog.purpose.clone())
+        });
+        if let Some((result, working, purpose)) = shown {
+            if let Some(dir) = working {
+                actions.push(FileAction::Work(dir));
+            }
+            if let Some(result) = result {
+                self.file_dialog = None;
+                match (result, purpose) {
+                    (None, _) | (Some(_), Purpose::WorkingFolder) => {}
+                    (Some(path), Purpose::Open) => actions.push(FileAction::Open(path)),
+                    (Some(path), Purpose::SaveAs) => actions.push(FileAction::SaveAs(path)),
+                    (Some(path), Purpose::Export) => actions.push(FileAction::Export(path)),
+                    (Some(path), Purpose::Field(field)) => {
+                        actions.push(FileAction::Choose(field, path));
+                    }
+                    (Some(path), Purpose::NewPart) => {
+                        actions.push(FileAction::NewPartHere(path));
+                    }
                 }
-                (Some(path), Purpose::NewPart) => actions.push(FileAction::NewPartHere(path)),
             }
         }
         if let Some(error) = self.error.clone() {

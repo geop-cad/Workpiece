@@ -21,7 +21,13 @@ use workpiece_shape::ui;
 )]
 pub struct RevolveArgs {
     /// The sketch.
-    #[arg(with = "sketch_fields", when = "self.curves.is_empty()")]
+    // (A surface is made of curves picked one by one: sketch curves,
+    // edges, curves in space. One made of a whole sketch before keeps
+    // its sketch.)
+    #[arg(
+        with = "sketch_fields",
+        when = "self.curves.is_empty() && (!self.surface || self.sketch.is_some())"
+    )]
     pub sketch: Option<workpiece_core::Reference<workpiece_core::Sketched>>,
     /// The areas of it to revolve, each by a point inside it or by its
     /// boundary; none for the whole sketch.
@@ -76,7 +82,7 @@ pub struct RevolveArgs {
         label = "Ends",
         options = "Open|Closed",
         icons = "ends-open|ends-closed",
-        when = "self.surface && self.curves.is_empty()"
+        when = "self.surface && self.sketch.is_some()"
     )]
     pub caps: bool,
 }
@@ -169,7 +175,7 @@ impl Operation for RevolveArgs {
             );
             if args.surface {
                 anyhow::ensure!(!args.caps, "a surface of curves has no ends to close");
-                let pieces = workpiece_shape::outline::curve_pieces(&world.topo, &curves)?;
+                let pieces = workpiece_shape::outline::curve_pieces(world, &curves)?;
                 let sheet =
                     workpiece_shape::outline::swept_curves(&pieces, id, |curve, t, name| {
                         workpiece_shape::revolved(
@@ -256,7 +262,7 @@ impl Operation for RevolveArgs {
         // Of curves: the knob from their middle.
         let names: Vec<&str> = args.curves.iter().map(|c| c.name()).collect();
         let curves_middle = (!names.is_empty())
-            .then(|| workpiece_shape::outline::curve_pieces(&world.topo, &names).ok())
+            .then(|| workpiece_shape::outline::curve_pieces(world, &names).ok())
             .flatten()
             .map(|pieces| {
                 let points: Vec<_> = pieces
@@ -361,7 +367,14 @@ fn curves_field(args: &RevolveArgs, _: &EditContext<'_>) -> Vec<Widget<RevolveAr
     let set = ui::set(args, |a, picked: Vec<Source>| {
         a.curves = Reference::each(picked);
     });
-    vec![ui::curves_list(&args.curves, set).into()]
+    let list = ui::curves_list(&args.curves, set).with_sketch_curves();
+    // (A surface is made of curves: they are picked first.)
+    let list = if args.surface && args.sketch.is_none() {
+        list.required()
+    } else {
+        list
+    };
+    vec![list.into()]
 }
 
 /// The rotation axes drawn in the sketch `sketch` (its name), as they

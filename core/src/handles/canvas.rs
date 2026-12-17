@@ -118,6 +118,10 @@ pub struct CanvasEvent {
     pub at: Point2,
     /// Whether Ctrl or Shift is held: add to what is selected.
     pub add: bool,
+    /// Whether snapping is off for this event (Shift held, or snapping
+    /// held off): a drawing tool takes the pointer where it is.
+    #[doc(alias = "unsnapped")]
+    pub free: bool,
     /// How the plane is seen.
     pub view: CanvasView,
 }
@@ -392,6 +396,7 @@ mod tests {
             kind: CanvasEventKind::Click,
             at,
             add: false,
+            free: false,
             view: CanvasView::default(),
         };
         assert_eq!(canvas.event(event), Some(at));

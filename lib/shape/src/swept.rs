@@ -260,6 +260,7 @@ pub fn carried(
         knots,
         rings,
         closed: around,
+        flat_ends: true,
         tolerance: (size * 1e-9).max(1e-9),
         joints: Vec::new(),
     };
@@ -752,7 +753,7 @@ pub fn through_sections(
     sections: &[Vec<Curve3>],
     how: &Shaping<'_>,
 ) -> anyhow::Result<Solid> {
-    lofted(id, sections, false, how)
+    lofted(id, sections, false, true, None, how)
 }
 
 /// How a loft leaves its first section or arrives at its last: at a
@@ -841,6 +842,7 @@ fn shaped(
     rings: Vec<Vec<[f64; 4]>>,
     places: &[f64],
     centres: &[Point3],
+    own: Option<usize>,
     how: &Shaping<'_>,
 ) -> anyhow::Result<crate::interpolate::Spline> {
     use crate::interpolate::{Held as Ends, interpolate};
@@ -976,6 +978,47 @@ fn shaped(
             );
         }
     }
+    // Where each guide crosses the sections, the same place of each (as
+    // a guide along the ends of open sections does): the loft through
+    // the sections, and to it each guide's difference from it, spread
+    // across by a blend that is one at that guide and nought at the
+    // others (Gordon's surface; Coons's, of two along the ends).
+    let alike = anchors.iter().all(|of_guide| {
+        of_guide
+            .iter()
+            .all(|(place, _)| (place - of_guide[0].0).abs() <= 1e-6)
+    });
+    if alike {
+        let held = [
+            usize::from(ends[0].first.is_some()) + usize::from(ends[0].second.is_some()),
+            usize::from(ends[1].first.is_some()) + usize::from(ends[1].second.is_some()),
+        ];
+        let crossings: Vec<Vec<Point3>> = anchors
+            .iter()
+            .map(|of_guide| {
+                of_guide
+                    .iter()
+                    .zip(&rings)
+                    .map(|((place, _), ring)| {
+                        let k = (place.floor() as usize).min(sides.len() - 1);
+                        ring_point(sides, ring, k, place - k as f64)
+                    })
+                    .collect()
+            })
+            .collect();
+        let at: Vec<f64> = anchors.iter().map(|a| a[0].0).collect();
+        return gordon(
+            sides,
+            (degree, knots, control),
+            places,
+            &how.guides,
+            &at,
+            &crossings,
+            own,
+            held,
+            size,
+        );
+    }
     // Rings in between, a few in each span, moved onto the guides.
     const BETWEEN: usize = 8;
     let mut all_places = Vec::new();
@@ -1083,6 +1126,386 @@ fn shaped(
     interpolate(&all_places, all_rings, [&ends[0], &ends[1]])
 }
 
+/// The control points of a ring (its sides one after the other, each
+/// with both its ends: a corner is the end of one side and the start of
+/// the next) as the places they are around it, each once: of each
+/// control point, which place it is; and of each place, where around
+/// the ring it stands (its side and its Greville place along it). The
+/// ring closes: the last side's end is the first place.
+fn ring_places(sides: &[(usize, Vec<f64>, usize)]) -> (Vec<usize>, Vec<f64>) {
+    let mut of_point = Vec::new();
+    let mut places: Vec<f64> = Vec::new();
+    for (k, (degree, knots, count)) in sides.iter().enumerate() {
+        for j in 0..*count {
+            if j == 0 && k > 0 {
+                // (The end of the side before.)
+                of_point.push(places.len() - 1);
+                continue;
+            }
+            if k + 1 == sides.len() && j + 1 == *count {
+                of_point.push(0);
+                continue;
+            }
+            let g = knots[j + 1..=j + degree].iter().sum::<f64>() / (*degree).max(1) as f64;
+            of_point.push(places.len());
+            places.push(k as f64 + g);
+        }
+    }
+    (of_point, places)
+}
+
+/// `a x = b` for each column of `b`, by Gaussian elimination with
+/// pivoting; none for a matrix that is singular.
+fn solve_dense(mut a: Vec<Vec<f64>>, mut b: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
+    let n = a.len();
+    for c in 0..n {
+        let pivot = (c..n).max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs()))?;
+        if a[pivot][c].abs() < 1e-300 {
+            return None;
+        }
+        a.swap(c, pivot);
+        b.swap(c, pivot);
+        for r in c + 1..n {
+            let m = a[r][c] / a[c][c];
+            if m == 0.0 {
+                continue;
+            }
+            let (top, rest) = a.split_at_mut(r);
+            for (x, y) in rest[0][c..].iter_mut().zip(&top[c][c..]) {
+                *x -= m * y;
+            }
+            let (top, rest) = b.split_at_mut(r);
+            for (x, y) in rest[0].iter_mut().zip(&top[c]) {
+                *x -= m * y;
+            }
+        }
+    }
+    for c in (0..n).rev() {
+        for r in 0..c {
+            let m = a[r][c] / a[c][c];
+            if m == 0.0 {
+                continue;
+            }
+            let (top, rest) = b.split_at_mut(c);
+            for (x, y) in top[r].iter_mut().zip(&rest[0]) {
+                *x -= m * y;
+            }
+        }
+        let d = a[c][c];
+        for x in &mut b[c] {
+            *x /= d;
+        }
+    }
+    Some(b)
+}
+
+/// For each guide (by where around the ring it crosses, `at`), the blend
+/// across the ring's control points: one at that guide, nought at the
+/// others, and between as smooth as can be (its second differences, by
+/// the points' places, least). Around a closed ring it goes all the way
+/// round; along an open one (`own` sides of it its own, the others only
+/// closing it) only along those, and back along the others evenly.
+fn blends(
+    sides: &[(usize, Vec<f64>, usize)],
+    at: &[f64],
+    own: Option<usize>,
+) -> anyhow::Result<Vec<Vec<f64>>> {
+    let (of_point, x) = ring_places(sides);
+    let nodes = x.len();
+    let whole = sides.len() as f64;
+    // The places the blend runs over, in order: all the way around, or
+    // along an open section's own sides (to the place its last ends at).
+    let last = match own {
+        Some(own) => {
+            let points: usize = sides[..own.min(sides.len())].iter().map(|s| s.2).sum();
+            of_point[points.saturating_sub(1).min(of_point.len() - 1)]
+        }
+        None => nodes - 1,
+    };
+    anyhow::ensure!(last > 0 || own.is_none(), "an open section of no length");
+    let m = last + 1;
+    let closed = own.is_none();
+    let place = |i: usize| x[i % nodes] + if i >= nodes { whole } else { 0.0 };
+    // The energy: second divided differences, a little of the first and
+    // of the values themselves (so that one guide alone moves all evenly).
+    let mut q = vec![vec![0.0; m]; m];
+    let mut add = |terms: &[(usize, f64)], weight: f64| {
+        for &(i, a) in terms {
+            for &(j, b) in terms {
+                q[i % m][j % m] += weight * a * b;
+            }
+        }
+    };
+    let seconds = if closed { m } else { m.saturating_sub(2) };
+    for s in 0..seconds {
+        let (i, j, k) = (s, s + 1, s + 2);
+        let (xi, xj, xk) = (place(i), place(j), place(k));
+        let (h1, h2) = ((xj - xi).max(1e-9), (xk - xj).max(1e-9));
+        add(
+            &[(i, 1.0 / h1), (j, -1.0 / h1 - 1.0 / h2), (k, 1.0 / h2)],
+            1.0,
+        );
+    }
+    let firsts = if closed { m } else { m - 1 };
+    for s in 0..firsts {
+        let h = (place(s + 1) - place(s)).max(1e-9);
+        add(&[(s, -1.0 / h), (s + 1, 1.0 / h)], 1e-6);
+    }
+    for i in 0..m {
+        add(&[(i, 1.0)], 1e-12);
+    }
+    // Where each guide is, as the ring's basis there.
+    let mut rows: Vec<Vec<f64>> = Vec::new();
+    for &p in at {
+        let k = (p.floor() as usize).min(sides.len() - 1);
+        let (degree, knots, _) = &sides[k];
+        let (first, values) = crate::fit::basis(*degree, knots, (p - k as f64).clamp(0.0, 1.0));
+        let offset: usize = sides[..k].iter().map(|s| s.2).sum();
+        let mut row = vec![0.0; m];
+        for (v, i) in values.iter().zip(offset + first..) {
+            let node = of_point[i.min(of_point.len() - 1)];
+            anyhow::ensure!(
+                node < m || v.abs() < 1e-12,
+                "a guide crosses the sections where they are only closed for the loft"
+            );
+            if node < m {
+                row[node] += v;
+            }
+        }
+        rows.push(row);
+    }
+    let g = at.len();
+    let mut kkt = vec![vec![0.0; m + g]; m + g];
+    for i in 0..m {
+        kkt[i][..m].copy_from_slice(&q[i]);
+    }
+    for (h, row) in rows.iter().enumerate() {
+        for i in 0..m {
+            kkt[m + h][i] = row[i];
+            kkt[i][m + h] = row[i];
+        }
+    }
+    let mut rhs = vec![vec![0.0; g]; m + g];
+    for h in 0..g {
+        rhs[m + h][h] = 1.0;
+    }
+    let solved =
+        solve_dense(kkt, rhs).context("the guides cannot be told apart around the sections")?;
+    Ok((0..g)
+        .map(|h| {
+            let mut c: Vec<f64> = (0..m).map(|i| solved[i][h]).collect();
+            // (Back along the sides that only close it: evenly from its
+            // end to its start.)
+            let (end, start) = (c[m - 1], c[0]);
+            let rest = nodes - m;
+            for r in 0..rest {
+                let f = (r + 1) as f64 / (rest + 1) as f64;
+                c.push(end + (start - end) * f);
+            }
+            // Of each control point, its place's.
+            of_point.iter().map(|&node| c[node]).collect()
+        })
+        .collect())
+}
+
+/// The point of `chain` at `s`: curve `s`'s whole part, and the fraction
+/// along it.
+fn chain_point(chain: &[Curve3], s: f64) -> Point3 {
+    let k = (s.floor().max(0.0) as usize).min(chain.len() - 1);
+    let (a, b) = chain[k].domain();
+    chain[k].point_at(a + (b - a) * (s - k as f64).clamp(0.0, 1.0))
+}
+
+/// Where along `chain` (as [`chain_point`] takes it) the point nearest `p`
+/// is.
+fn chain_near(chain: &[Curve3], p: Point3) -> f64 {
+    let mut best = (f64::INFINITY, 0.0);
+    for k in 0..chain.len() {
+        for q in 0..=256 {
+            let s = k as f64 + f64::from(q) / 256.0;
+            let d = chain_point(chain, s).distance(p);
+            if d < best.0 {
+                best = (d, s);
+            }
+        }
+    }
+    let (mut lo, mut hi) = (best.1 - 1.0 / 256.0, best.1 + 1.0 / 256.0);
+    let k = best.1.floor();
+    lo = lo.max(k.min(best.1));
+    hi = hi.min(chain.len() as f64);
+    for _ in 0..80 {
+        let (x, y) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if chain_point(chain, x).distance(p) < chain_point(chain, y).distance(p) {
+            hi = y;
+        } else {
+            lo = x;
+        }
+    }
+    (lo + hi) / 2.0
+}
+
+/// The loft `plain` (through the sections, at `places`) run through
+/// `guides` too, as Gordon's surface: each guide crosses every section
+/// at the same place around it, `at`, the sections there being
+/// `crossings`. To the loft, each guide's difference from it along its
+/// place is added, spread across by [`blends`]; that difference a curve
+/// along the loft, nought at the sections (and, where an end is held
+/// tangent or bending, as many of its first control points — `held`),
+/// made finer until it is the guide's within a part in 1e9 of `size`.
+#[allow(clippy::too_many_arguments)]
+fn gordon(
+    sides: &[(usize, Vec<f64>, usize)],
+    plain: crate::interpolate::Spline,
+    places: &[f64],
+    guides: &[Vec<Curve3>],
+    at: &[f64],
+    crossings: &[Vec<Point3>],
+    own: Option<usize>,
+    held: [usize; 2],
+    size: f64,
+) -> anyhow::Result<crate::interpolate::Spline> {
+    let (degree, knots, control) = plain;
+    let n = control[0].len();
+    let m = places.len();
+    let blend = blends(sides, at, own)?;
+    // Each guide's place along it at each section.
+    let marks: Vec<Vec<f64>> = guides
+        .iter()
+        .zip(crossings)
+        .map(|(chain, points)| points.iter().map(|p| chain_near(chain, *p)).collect())
+        .collect();
+    let guide_at = |g: usize, v: f64| {
+        let j = (1..m).find(|&j| v <= places[j]).unwrap_or(m - 1);
+        let f = ((v - places[j - 1]) / (places[j] - places[j - 1]).max(1e-300)).clamp(0.0, 1.0);
+        let s = marks[g][j - 1] + (marks[g][j] - marks[g][j - 1]) * f;
+        chain_point(&guides[g], s)
+    };
+    // The loft's columns (each control point's way along) as curves.
+    let column = |i: usize, rows: &[Vec<[f64; 4]>]| -> anyhow::Result<Curve3> {
+        let points = rows
+            .iter()
+            .map(|r| Point3::new(r[i][0], r[i][1], r[i][2]) / r[i][3])
+            .collect();
+        let weights = rows.iter().map(|r| r[i][3]).collect();
+        Ok(Curve3::new(degree, knots.clone(), points, Some(weights))?)
+    };
+    let tolerance = size * 1e-9;
+    let mut spans = 8 * (m - 1);
+    loop {
+        // The loft, the same, along knots fine enough: of degree three,
+        // with the sections' places and evenly many between.
+        let mut fine = vec![0.0; 4];
+        for s in 1..spans {
+            fine.push(s as f64 / spans as f64);
+        }
+        for p in &places[1..m - 1] {
+            if !fine.iter().any(|f| (f - p).abs() < 1e-12) {
+                fine.push(*p);
+            }
+        }
+        fine.sort_by(f64::total_cmp);
+        fine.extend([1.0; 4]);
+        let count = fine.len() - 4;
+        let template = Curve3::new(3, fine.clone(), vec![Point3::ZERO; count], None)?;
+        let mut columns: Vec<Curve3> = (0..n)
+            .map(|i| column(i, &control))
+            .collect::<anyhow::Result<_>>()?;
+        columns.push(template);
+        let alike = Curve3::compatible(&columns)?;
+        let (vdeg, vknots) = (alike[0].degree(), alike[0].knots().to_vec());
+        let rows_n = alike[0].control_points().len();
+        let mut rows: Vec<Vec<[f64; 4]>> = (0..rows_n)
+            .map(|r| {
+                (0..n)
+                    .map(|i| {
+                        let (p, w) = (alike[i].control_points()[r], alike[i].weights()[r]);
+                        [p.x * w, p.y * w, p.z * w, w]
+                    })
+                    .collect()
+            })
+            .collect();
+        // Where the fit is checked and taken: many places along.
+        let samples: Vec<f64> = (0..=(rows_n * 4))
+            .map(|k| k as f64 / (rows_n * 4) as f64)
+            .collect();
+        let ring_at = |rows: &[Vec<[f64; 4]>], v: f64| -> Vec<[f64; 4]> {
+            let (first, values) = crate::fit::basis(vdeg, &vknots, v);
+            let mut out = vec![[0.0; 4]; n];
+            for (value, row) in values.iter().zip(&rows[first..]) {
+                for (o, c) in out.iter_mut().zip(row) {
+                    for i in 0..4 {
+                        o[i] += value * c[i];
+                    }
+                }
+            }
+            out
+        };
+        let on_surface = |rows: &[Vec<[f64; 4]>], g: usize, v: f64| {
+            let ring = ring_at(rows, v);
+            let k = (at[g].floor() as usize).min(sides.len() - 1);
+            ring_point(sides, &ring, k, at[g] - k as f64)
+        };
+        // The differences, fitted by least squares along, and added;
+        // again, as the blends of the rational sections are not quite
+        // one where they are.
+        let free: Vec<usize> = (held[0] + 1..rows_n.saturating_sub(held[1] + 1)).collect();
+        let mut worst = 0.0_f64;
+        for _ in 0..4 {
+            for (g, blend) in blend.iter().enumerate() {
+                let mut normal = vec![vec![0.0; free.len()]; free.len()];
+                let mut right = vec![vec![0.0; 3]; free.len()];
+                for &v in &samples {
+                    let off = guide_at(g, v) - on_surface(&rows, g, v);
+                    let (first, values) = crate::fit::basis(vdeg, &vknots, v);
+                    let local: Vec<(usize, f64)> = values
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(k, b)| {
+                            free.iter().position(|f| *f == first + k).map(|i| (i, *b))
+                        })
+                        .collect();
+                    for &(i, a) in &local {
+                        for &(j, b) in &local {
+                            normal[i][j] += a * b;
+                        }
+                        right[i][0] += a * off.x;
+                        right[i][1] += a * off.y;
+                        right[i][2] += a * off.z;
+                    }
+                }
+                for (i, row) in normal.iter_mut().enumerate() {
+                    row[i] += 1e-12;
+                }
+                let Some(d) = solve_dense(normal, right) else {
+                    continue;
+                };
+                for (fi, &r) in free.iter().enumerate() {
+                    let by = Point3::new(d[fi][0], d[fi][1], d[fi][2]);
+                    for (c, weight) in rows[r].iter_mut().zip(blend) {
+                        let p = Point3::new(c[0], c[1], c[2]) / c[3] + by * *weight;
+                        *c = [p.x * c[3], p.y * c[3], p.z * c[3], c[3]];
+                    }
+                }
+            }
+            worst = (0..guides.len())
+                .flat_map(|g| samples.iter().map(move |v| (g, *v)))
+                .map(|(g, v)| guide_at(g, v).distance(on_surface(&rows, g, v)))
+                .fold(0.0, f64::max);
+            if worst <= tolerance {
+                break;
+            }
+        }
+        if worst <= tolerance * 1e3 || spans >= 512 {
+            anyhow::ensure!(
+                worst <= size * 1e-6,
+                "the loft cannot be run through the guides closely enough (off by {worst:.2e})"
+            );
+            return Ok((vdeg, vknots, rows));
+        }
+        spans *= 2;
+    }
+}
+
 /// The surface through `runs`: outlines left open (the curves of each
 /// one after the other, and the normal of the plane they are in), one
 /// after the other. Each is taken from the end nearer where the one
@@ -1172,7 +1595,9 @@ pub fn through_open_sections(
         open[j].push(Curve3::line(end, apex)?);
         open[j].push(Curve3::line(apex, start)?);
     }
-    let solid = lofted(id, &open, true, how)?;
+    // (A surface: no flat ends, which sections that lie in no plane
+    // could not have.)
+    let solid = lofted(id, &open, true, false, Some(own), how)?;
     // But the sides that closed it, and its flat ends.
     let faces: Vec<usize> = (0..solid.faces.len())
         .filter(|&f| {
@@ -1192,6 +1617,8 @@ fn lofted(
     id: &str,
     sections: &[Vec<Curve3>],
     aligned: bool,
+    flat_ends: bool,
+    own: Option<usize>,
     how: &Shaping<'_>,
 ) -> anyhow::Result<Solid> {
     let m = sections.len();
@@ -1308,6 +1735,17 @@ fn lofted(
             }
             continue;
         }
+        // Made alike exactly, each as it is (of one degree, with one knot
+        // vector): only where that cannot be, fitted.
+        let each: Vec<Curve3> = loops.iter().map(|sides| sides[k].clone()).collect();
+        if let Ok(made) = Curve3::compatible(&each) {
+            let units: Vec<_> = made.iter().map(unit).collect();
+            sides.push((units[0].0, units[0].1.clone(), units[0].2.len()));
+            for (ring, unit) in rings.iter_mut().zip(&units) {
+                ring.extend(unit.2.iter().map(|(p, w)| [p.x * w, p.y * w, p.z * w, *w]));
+            }
+            continue;
+        }
         let at = |j: usize, t: f64| {
             let (a, b) = loops[j][k].domain();
             loops[j][k].point_at(a + (b - a) * t)
@@ -1376,7 +1814,7 @@ fn lofted(
             *place /= whole;
         }
         let shape: Vec<(usize, Vec<f64>, usize)> = sides.clone();
-        shaped(&shape, rings, &places, &centres, how)?
+        shaped(&shape, rings, &places, &centres, own, how)?
     } else if m == 2 {
         (1, vec![0.0, 0.0, 1.0, 1.0], rings)
     } else {
@@ -1411,12 +1849,17 @@ fn lofted(
         knots,
         rings,
         closed: false,
+        flat_ends,
         tolerance: tolerance.max(1e-9),
         joints: Vec::new(),
     };
     let mut scratch = Topo::new();
     let body = sweep::loft(&mut scratch, id, &loft)?;
-    Ok(workpiece_boolean::read(&scratch, body)?)
+    Ok(if flat_ends {
+        workpiece_boolean::read(&scratch, body)?
+    } else {
+        workpiece_boolean::read_sheet(&scratch, body)?
+    })
 }
 
 /// The helix about the axis through `origin` along `axis` that starts

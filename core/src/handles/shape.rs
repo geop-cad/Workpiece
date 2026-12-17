@@ -17,6 +17,9 @@ pub const RING_RADIUS: f64 = 0.7;
 /// A gizmo's outer ring, that scales, as a fraction of its size: out
 /// beyond its arrows' tips.
 pub const SCALE_RADIUS: f64 = 1.25;
+/// How far along a gizmo's arrows its squares reach, as fractions of
+/// their length: as a datum frame's inset planes do.
+pub const PLANE_INSET: (f64, f64) = (0.2, 0.5);
 /// Radius of the ring that lies around a planar handle's knob, in its
 /// plane, in pixels.
 pub const PLANAR_PX: f64 = 14.0;
@@ -37,6 +40,8 @@ pub enum Shape {
         /// The radius.
         radius: f64,
     },
+    /// A flat four-sided face, by its corners in turn.
+    Quad([Point3; 4]),
 }
 
 /// One piece of a handle.
@@ -136,11 +141,12 @@ fn angular<M: 'static>(h: &AngularHandle<M>, pixel: f64) -> Vec<Piece> {
 }
 
 /// A center knob that moves freely, an arrow along each axis and a ring
-/// about it, `size` pixels across; and, for a gizmo that scales, a ring
+/// about it, `size` pixels across (or `length` long in the model), a
+/// square between each two axes that moves in their plane; and, for a gizmo that scales, a ring
 /// around it all, facing the eye (`facing`).
 fn gizmo<M: 'static>(g: &Gizmo<M>, pixel: f64, facing: Point3) -> Vec<Piece> {
     let o = g.origin();
-    let size = g.size * pixel;
+    let size = g.length.unwrap_or(g.size * pixel);
     let mut pieces = vec![Piece {
         part: Some(GizmoPart::Free),
         axis: None,
@@ -161,6 +167,22 @@ fn gizmo<M: 'static>(g: &Gizmo<M>, pixel: f64, facing: Point3) -> Vec<Piece> {
                 normal: direction,
                 radius: size * RING_RADIUS,
             },
+        });
+        // The square between the other two axes: moves in their plane.
+        let (u, v) = (
+            g.axis(axis.next()) * size,
+            g.axis(axis.next().next()) * size,
+        );
+        let (lo, hi) = PLANE_INSET;
+        pieces.push(Piece {
+            part: Some(GizmoPart::Plane(axis)),
+            axis: Some(axis),
+            shape: Shape::Quad([
+                o + u * lo + v * lo,
+                o + u * hi + v * lo,
+                o + u * hi + v * hi,
+                o + u * lo + v * hi,
+            ]),
         });
     }
     if g.on_scale.is_some() {

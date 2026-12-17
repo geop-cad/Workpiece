@@ -272,9 +272,12 @@ impl Operation for AddFrameArgs {
         // relative to the constructed frame.
         let mut handles = BTreeMap::new();
         if let Ok(base) = self.base(world) {
+            // (As large as the frame is drawn: it stands for it while
+            // the frame is edited.)
             let gizmo = Gizmo::new(base * args.pose, GIZMO_SIZE, move |p| {
                 with_pose(base.inverse() * p)
-            });
+            })
+            .with_length(world.datum_size());
             handles.insert("pose".to_owned(), gizmo.into());
         }
         EditVisualization::new(VBox::new(fields), handles).map(workpiece_core::Edit::args)

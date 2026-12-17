@@ -72,6 +72,7 @@ pub fn body(
     ui.separator();
     let mut fields = Fields {
         picking: dialog.picking.as_deref(),
+        picking_row: dialog.picking_row,
         out: &mut *out,
         choose_file: &mut *choose_file,
         pointed: None,
@@ -152,6 +153,7 @@ pub fn inspector_body(
     let mut fields = Fields {
         // (Nothing in it is picked in the model.)
         picking: None,
+        picking_row: None,
         out: &mut *out,
         choose_file: &mut *choose_file,
         pointed: None,
@@ -200,6 +202,8 @@ pub fn window(ctx: &egui::Context, area: egui::Rect, contents: impl FnOnce(&mut 
 /// Draws fields, collecting what the user does.
 struct Fields<'a> {
     picking: Option<&'a [usize]>,
+    /// Of the box of sets picked, the row selected.
+    picking_row: Option<usize>,
     out: &'a mut Vec<Message>,
     choose_file: &'a mut Option<Vec<usize>>,
     /// What the row of a table under the pointer stands for in the
@@ -211,6 +215,133 @@ struct Fields<'a> {
 }
 
 impl Fields<'_> {
+    /// The rows of a box of sets, top to bottom: each its handle (dragged
+    /// to another row, the set goes there), its caption, and its ✕. A
+    /// row clicked is selected: what is picked next goes after it (with
+    /// Shift, into it); clicked again, the box whole is (what is picked
+    /// goes first).
+    fn set_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        list: &workpiece_core::widgets::ReferenceList<Message>,
+        path: &[usize],
+        active: bool,
+    ) {
+        const ROW: f32 = 24.0;
+        let mut rows = Vec::new();
+        for (i, said) in list.set_captions.iter().enumerate() {
+            let selected = active && self.picking_row == Some(i);
+            let width = ui.available_width();
+            let (rect, row) = ui.allocate_exact_size(egui::vec2(width, ROW), egui::Sense::click());
+            let fill = if selected {
+                color::ACCENT.gamma_multiply(0.18)
+            } else if row.hovered() {
+                color::HOVER
+            } else {
+                egui::Color32::TRANSPARENT
+            };
+            ui.painter().rect_filled(rect, 4.0, fill);
+            if selected {
+                ui.painter().rect_stroke(
+                    rect,
+                    4.0,
+                    egui::Stroke::new(1.0, color::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            // The handle: two columns of three dots.
+            let grip = egui::Rect::from_min_size(
+                rect.min + egui::vec2(4.0, 4.0),
+                egui::vec2(12.0, ROW - 8.0),
+            );
+            let id = egui::Id::new(("set row", path.to_vec(), i));
+            let handle = ui.interact(grip, id, egui::Sense::drag());
+            let ink = if handle.hovered() || handle.dragged() {
+                color::TEXT
+            } else {
+                color::TEXT_WEAK
+            };
+            for (cx, cy) in [0.0_f32, 1.0]
+                .iter()
+                .flat_map(|x| [0.0_f32, 1.0, 2.0].map(|y| (*x, y)))
+            {
+                let at = grip.min + egui::vec2(3.0 + cx * 5.0, 3.0 + cy * 5.0);
+                ui.painter().circle_filled(at, 1.4, ink);
+            }
+            let handle = handle.on_hover_cursor(egui::CursorIcon::Grab);
+            if handle.drag_started() {
+                egui::DragAndDrop::set_payload(ui.ctx(), SetDrag(path.to_vec(), i));
+            }
+            // The caption.
+            let text =
+                egui::RichText::new(said).color(if selected { color::ACCENT } else { color::TEXT });
+            let galley = egui::WidgetText::from(text).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                width - 52.0,
+                egui::TextStyle::Body,
+            );
+            ui.painter().galley(
+                egui::pos2(rect.left() + 22.0, rect.center().y - galley.size().y / 2.0),
+                galley,
+                color::TEXT,
+            );
+            // The ✕: two strokes, in a square that lights up under the
+            // pointer.
+            let cross = egui::Rect::from_center_size(
+                egui::pos2(rect.right() - 12.0, rect.center().y),
+                egui::vec2(18.0, 18.0),
+            );
+            let x = ui.interact(cross, id.with("x"), egui::Sense::click());
+            if x.hovered() {
+                ui.painter()
+                    .rect_filled(cross, 3.0, color::ERROR.gamma_multiply(0.15));
+            }
+            let ink = if x.hovered() {
+                color::ERROR
+            } else {
+                color::TEXT_WEAK
+            };
+            let c = cross.center();
+            let r = 4.0;
+            let stroke = egui::Stroke::new(1.6, ink);
+            ui.painter()
+                .line_segment([c + egui::vec2(-r, -r), c + egui::vec2(r, r)], stroke);
+            ui.painter()
+                .line_segment([c + egui::vec2(-r, r), c + egui::vec2(r, -r)], stroke);
+            if x.on_hover_text("Remove").clicked() {
+                if let Some(m) = list.remove_set(i) {
+                    self.out.push(m);
+                }
+            } else if row.clicked() {
+                let row = (!selected).then_some(i);
+                self.out.push(Message::PickRow(path.to_vec(), row));
+            }
+            rows.push(rect);
+        }
+        // Dropped on a row: there.
+        let dragged = egui::DragAndDrop::payload::<SetDrag>(ui.ctx()).filter(|d| d.0 == path);
+        let over = ui.ctx().pointer_hover_pos();
+        if let (Some(dragged), Some(at)) = (dragged, over) {
+            let to = rows.iter().position(|r| r.contains(at));
+            if let Some(to) = to {
+                // (Where it would go, marked.)
+                let r = rows[to];
+                let y = if to > dragged.1 { r.bottom() } else { r.top() };
+                ui.painter()
+                    .hline(r.x_range(), y, egui::Stroke::new(2.0, color::ACCENT));
+            }
+            if ui.input(|i| i.pointer.any_released()) {
+                if let Some(to) = to.filter(|t| *t != dragged.1)
+                    && let Some(m) = list.move_set(dragged.1, to)
+                {
+                    self.out.push(m);
+                }
+                egui::DragAndDrop::clear_payload(ui.ctx());
+            }
+        }
+    }
+
     /// The button beside a measure that gives it a tolerance, of the
     /// kind chosen; its numbers are then typed in the field.
     fn tolerance(
@@ -488,6 +619,13 @@ impl Fields<'_> {
                                 } else {
                                     "Click to pick"
                                 });
+                            }
+                            // A box of sets: one row each, top to bottom,
+                            // dragged by its handle to another place, taken
+                            // out by its ✕.
+                            if !list.set_captions.is_empty() {
+                                self.set_rows(ui, list, path, active);
+                                return;
                             }
                             ui.horizontal_wrapped(|ui| {
                                 for (i, source) in list.values.iter().enumerate() {
@@ -1487,6 +1625,7 @@ pub fn show_groups(
         .show(ui, |ui| {
             let mut fields = Fields {
                 picking: dialog.picking.as_deref(),
+                picking_row: dialog.picking_row,
                 out: &mut *out,
                 choose_file: &mut *choose_file,
                 pointed: None,
@@ -1783,3 +1922,8 @@ impl Fields<'_> {
         }
     }
 }
+
+/// What a row of a box of sets carries while it is dragged: the box (by
+/// its widget path) and the set's place in it.
+#[derive(Debug, Clone, PartialEq)]
+struct SetDrag(Vec<usize>, usize);
