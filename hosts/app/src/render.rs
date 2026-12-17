@@ -267,11 +267,17 @@ void main() {
     }
     vec3 rgb = base * (ambient * 0.68 + diffuse * 0.52 + fill_light * 0.16) + vec3(specular + rim);
     if (u_analysis > 0.5 && u_analysis < 1.5) {
-        // Stripes of a room mirrored in the face.
+        // Stripes of light tubes mirrored in the face: long straight
+        // lamps across the view (along the screen's x), so the stripes
+        // follow how the face turns up and down from the viewer's eye,
+        // the same wherever the face points (a ring of stripes around an
+        // axis of the world is torn where the mirrored ray runs along
+        // the axis — looking down on a near flat face, all over it).
         vec3 r = reflect(-v, n);
-        // Sixteen stripes around (a whole number, so none breaks where
-        // the angle starts over), their borders a pixel soft.
-        float along = atan(r.y, r.x) * 2.5464790895 + r.z * 3.0;
+        vec3 up = normalize(vec3(u_view_proj[0][1], u_view_proj[1][1], u_view_proj[2][1]));
+        // Sixteen stripes from straight down to straight up, their
+        // borders a pixel soft.
+        float along = asin(clamp(dot(r, up), -1.0, 1.0)) * 5.0929581789;
         float soft = clamp(fwidth(along), 1e-4, 0.25);
         float stripe = smoothstep(-soft, soft, 0.25 - abs(fract(along) - 0.75));
         rgb = mix(vec3(0.02), vec3(0.9), stripe) * (0.55 + 0.45 * diffuse);

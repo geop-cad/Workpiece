@@ -378,6 +378,85 @@ pub fn touching(a: &Solid, b: &Solid, within: f64) -> bool {
     on(a, &fa, b, &fb) || on(b, &fb, a, &fa)
 }
 
+/// The curve bodies of `topo` each of whose edges `sheet` has as an
+/// edge (running from end to end of it, on it within the edges'
+/// tolerances): those edges of `sheet` are made theirs — named as they
+/// are, their own names kept besides — so that the curves are the
+/// surface's edges, not lines on top of them. The bodies, to remove.
+pub fn taking_curves(topo: &Topo, sheet: &mut Solid) -> Vec<BodyId> {
+    let size = {
+        let (lo, hi) = sheet.extent();
+        (hi - lo).length()
+    };
+    let mut taken = Vec::new();
+    let mut names: Vec<(usize, String, Vec<String>)> = Vec::new();
+    for (body, b) in topo.bodies().iter() {
+        if b.kind != BodyKind::Wire || b.free_edges.is_empty() {
+            continue;
+        }
+        let mut found = Vec::new();
+        for &e in &b.free_edges {
+            let Some(edge) = topo.edge(e) else { break };
+            let Some(curve) = topo.curve(edge.curve) else {
+                break;
+            };
+            let Some(name) = topo.name_of(e) else { break };
+            let at = |f: f64| curve.point_at(edge.t0 + (edge.t1 - edge.t0) * f);
+            let within = |tolerance: f64| (tolerance + edge.tolerance) * 2.0 + size * 1e-6;
+            let matched = (0..sheet.edges.len()).find(|&k| {
+                let other = &sheet.edges[k];
+                if found.iter().any(|(j, _, _)| *j == k) {
+                    return false;
+                }
+                let reach = within(other.tolerance);
+                let (a, c) = other.range;
+                let ends = [other.curve.point_at(a), other.curve.point_at(c)];
+                let (p, q) = (at(0.0), at(1.0));
+                let same = (p.distance(ends[0]) <= reach && q.distance(ends[1]) <= reach)
+                    || (p.distance(ends[1]) <= reach && q.distance(ends[0]) <= reach);
+                if !same {
+                    return false;
+                }
+                // (All along: each point of the curve near the edge.)
+                let line = other.curve.polyline(a, c);
+                (1..8).all(|j| {
+                    let x = at(f64::from(j) / 8.0);
+                    line.windows(2)
+                        .map(|w| {
+                            let d = w[1] - w[0];
+                            let t = ((x - w[0]).dot(d) / d.length_squared().max(1e-300))
+                                .clamp(0.0, 1.0);
+                            (w[0] + d * t).distance(x)
+                        })
+                        .fold(f64::INFINITY, f64::min)
+                        <= reach.max(size * 1e-4)
+                })
+            });
+            match matched {
+                Some(k) => found.push((
+                    k,
+                    name.to_owned(),
+                    topo.also_of(e).into_iter().map(str::to_owned).collect(),
+                )),
+                None => break,
+            }
+        }
+        if found.len() == b.free_edges.len() {
+            taken.push(body);
+            names.extend(found);
+        }
+    }
+    for (k, name, also) in names {
+        let edge = &mut sheet.edges[k];
+        if let Some(own) = edge.name.take() {
+            edge.also.push(own);
+        }
+        edge.also.extend(also);
+        edge.name = Some(name);
+    }
+    taken
+}
+
 /// Puts the new surface `sheet` (of the step `id`) where `joined` says:
 /// sewn to the surfaces of `topo` whose free edges it runs along — their
 /// edges split where it shares only part of one — as one surface with
@@ -394,6 +473,13 @@ pub fn put_sheet(
         out.write_sheet(sheet, id);
         return Ok(());
     }
+    // The curves it runs along, end to end, are its edges: not a curve
+    // and an edge of it on top of each other.
+    let mut sheet = sheet.clone();
+    for body in taking_curves(topo, &mut sheet) {
+        out.remove(topo, body);
+    }
+    let sheet = &sheet;
     let size_of = |s: &Solid| {
         let (lo, hi) = s.extent();
         (hi - lo).length()

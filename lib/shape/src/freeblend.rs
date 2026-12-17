@@ -711,7 +711,9 @@ fn blend_of(
     // The sections: more of them while the surface through them strays
     // from those between.
     let m = order.degree();
-    let mut count = 17;
+    // (Many to begin with: a cubic through few has its curvature turn
+    // at each, which the stripes of a zebra analysis show.)
+    let mut count = 65;
     let (surface, pcurves, sections) = loop {
         let shares: Vec<f64> = (0..count).map(|k| k as f64 / (count - 1) as f64).collect();
         let sections: Vec<Section> = shares
@@ -771,7 +773,7 @@ fn blend_of(
                 worst = worst.max(surface.point_at(s, v).distance(curve.point_at(v)));
             }
         }
-        if worst <= size * 1e-6 || count >= 129 {
+        if worst <= size * 1e-7 || count >= 257 {
             break (surface, pcurves, sections);
         }
         count = count * 2 - 1;

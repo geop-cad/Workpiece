@@ -1409,6 +1409,82 @@ fn a_loft_follows_its_guides() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_surface_takes_the_curves_it_runs_along_as_its_edges() -> anyhow::Result<()> {
+    use std::sync::Arc;
+    use workpiece_core::math::Point3;
+    use workpiece_ops_surface::{EndHeld, through, write_wire};
+    use workpiece_ops_sweep::{Loft, LoftArgs, Section};
+    // A surface lofted from a square to a square, along two curves from
+    // corner to corner: the curves are its edges (by their own names),
+    // not curves on top of its edges.
+    let mut b = Standalone::new();
+    b.world.datums.insert(
+        "up".into(),
+        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::new(
+            Point3::new(0.0, 0.0, 4.0),
+            Point3::X,
+            Point3::Y,
+        )?),
+    );
+    sketch(&mut b, "low", xy(), Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
+    let up = Reference::frame_axis("up", Axis::Z);
+    sketch(&mut b, "high", up, Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
+    for (k, x) in [1.0, -1.0].into_iter().enumerate() {
+        let points = [
+            Point3::new(x, x, 0.0),
+            Point3::new(x * 1.6, x * 1.6, 2.0),
+            Point3::new(x, x, 4.0),
+        ];
+        let curve = through(&points, false, [EndHeld::default(); 2])?;
+        let range = curve.domain();
+        write_wire(
+            &mut b.world.topo,
+            &format!("guide{k}"),
+            &[(Arc::new(curve), range)],
+        )?;
+    }
+    Loft {
+        id: "vase".into(),
+        args: LoftArgs {
+            sections: ["low", "high"]
+                .map(|s| Section::of(Source::Profile(s.into())))
+                .to_vec(),
+            guides: (0..2)
+                .map(|k| Reference::new(Source::Topology(format!("guide{k}"))))
+                .collect(),
+            surface: true,
+            ..LoftArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let topo = &b.world.topo;
+    for k in 0..2 {
+        assert!(
+            topo.body_called(&format!("guide{k}")).is_none(),
+            "guide{k} is still a curve"
+        );
+        let edge: workpiece_core::world::topo::EdgeId = topo
+            .resolve(&format!("guide{k}/e0"))
+            .expect("the curve is an edge of the surface");
+        assert_eq!(topo.owner(edge), topo.body_called("vase"));
+    }
+    // One edge along each: none lies on another.
+    let vase = workpiece_boolean::read_sheet(topo, body(&b, "vase"))?;
+    let middles: Vec<Point3> = vase
+        .edges
+        .iter()
+        .map(|e| e.curve.point_at((e.range.0 + e.range.1) / 2.0))
+        .collect();
+    for (i, a) in middles.iter().enumerate() {
+        for c in &middles[i + 1..] {
+            assert!(a.distance(*c) > 1e-6, "two edges at {a}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn edges_and_curves_in_space_are_extruded_and_revolved() -> anyhow::Result<()> {
     use workpiece_ops_surface::{Helix, HelixArgs};
 

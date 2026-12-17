@@ -27,6 +27,13 @@ const FINEST: usize = 2 * SEGMENTS_PER_SPAN;
 /// How far, at most, a facet of a small round lies from it, in mm (a
 /// larger one is sampled as finely as [`FINEST`] says anyway).
 const ROUND: f64 = 0.002;
+/// The most a step turns a round by, in radians, whatever its size (4°):
+/// finer than its facets need to look round, so that the stripes of a
+/// zebra analysis run smoothly across it.
+const ZEBRA_STEP: f64 = 4.0 * std::f64::consts::PI / 180.0;
+/// How many steps, at least, a bending face's whole size is sampled in:
+/// no step is longer than that share of it.
+const LONGEST_STEPS: usize = 120;
 /// The fewest steps a direction that bends is sampled in from side to
 /// side, shared among its spans (each gets two at least).
 const GENTLEST: usize = 48;
@@ -74,6 +81,16 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
             surface.derivatives_at(t, other)
         };
         d_u.cross(d_v)
+    };
+    // How large the face is: its control points' box's diagonal.
+    let longest = {
+        let points = surface.control_points();
+        let (mut lo, mut hi) = (points[0], points[0]);
+        for p in points {
+            lo = lo.min(*p);
+            hi = hi.max(*p);
+        }
+        lo.distance(hi)
     };
     let mut out = Vec::new();
     for pair in distinct.windows(2) {
@@ -138,12 +155,24 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize) -> Vec<f64> 
         };
         // (A small round — a fillet of half a millimetre — needs few
         // steps to be within a few microns of round however much it
-        // turns: no more than that.)
+        // turns: no more than that, but a step to each few degrees it
+        // turns at least, or the stripes of a zebra analysis show its
+        // facets.)
         let per_span = if bends > 1e-3 && long > 0.0 {
             let radius = long / bends;
             let step = 2.0 * libm::acos(1.0 - (ROUND / radius).min(1.0));
             let enough = (bends / step.max(1e-6)).ceil() as usize;
-            per_span.min(enough.max(2))
+            let mirrored = (bends / ZEBRA_STEP).ceil() as usize;
+            per_span.min(enough.max(mirrored).max(2))
+        } else {
+            per_span
+        };
+        // No step longer than a share of the face (a long gentle span in
+        // few steps has long thin triangles, and the light mirrored in
+        // them breaks at each one's sides). Coarsely, as many fewer.
+        let per_span = if bends > 1e-3 && longest > 0.0 && long > 0.0 {
+            let most = (long / (longest / LONGEST_STEPS as f64)).ceil() as usize / coarse;
+            per_span.max(most.min(finest))
         } else {
             per_span
         };
