@@ -1,6 +1,17 @@
 {
  "posts": [
   {
+   "slug": "filling-holes-without-bumps",
+   "title": "Filling holes without bumps",
+   "date": "2026-12-17",
+   "author": "Tobias Jacob",
+   "description": "Boundary in Workpiece now fills a hole of any number of sides with the surface that bends least: a soap film where its sides are free, a thin plate held G1, G2 or G3 where they meet a face. Why the old patch put a ridge in a car hood, and better zebra stripes to see it.",
+   "image": "assets/blog/filling-holes/hero.jpg",
+   "image_w": 1280,
+   "image_h": 800,
+   "image_alt": "A small car hood made of surfaces in Workpiece"
+  },
+  {
    "slug": "connect-claude-or-codex",
    "title": "Connect Workpiece to Claude or Codex",
    "date": "2026-12-14",

@@ -3960,8 +3960,58 @@
     },
     {
       "Loft": {
-        "id": "sweep1",
         "args": {
+          "combine": "Join",
+          "guides": [
+            {
+              "Profile": "sketch3"
+            },
+            {
+              "Topology": "views1/e0"
+            }
+          ],
+          "joined": "Join",
+          "sections": [
+            {
+              "angle": -8.079055200786541,
+              "end": "Normal",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.1100975029581408,
+              "of": {
+                "Profile": "sketch2/e15"
+              }
+            },
+            {
+              "angle": 0.0,
+              "end": "Free",
+              "face": null,
+              "flip": false,
+              "magnitude": 1.0,
+              "of": {
+                "Topology": "views2/e0"
+              }
+            }
+          ],
+          "surface": true,
+          "target": null
+        },
+        "id": "sweep1"
+      }
+    },
+    {
+      "Loft": {
+        "args": {
+          "combine": "Join",
+          "guides": [
+            {
+              "Profile": "sketch2/e27"
+            },
+            {
+              "Topology": "views4/e0"
+            }
+          ],
+          "joined": "Join",
           "sections": [
             {
               "angle": 0.0,
@@ -3980,70 +4030,29 @@
               "flip": false,
               "magnitude": 1.0,
               "of": {
-                "Profile": "sketch3/e16"
-              }
-            }
-          ],
-          "guides": [
-            {
-              "Topology": "views2/e0"
-            },
-            {
-              "Profile": "sketch2/e15"
-            }
-          ],
-          "surface": true,
-          "combine": "Join",
-          "target": null,
-          "joined": "Join"
-        }
-      }
-    },
-    {
-      "Loft": {
-        "id": "sweep2",
-        "args": {
-          "sections": [
-            {
-              "angle": 0.0,
-              "end": "Free",
-              "face": null,
-              "flip": false,
-              "magnitude": 1.0,
-              "of": {
-                "Topology": "sweep1/start/e0"
-              }
-            },
-            {
-              "angle": 0.0,
-              "end": "Free",
-              "face": null,
-              "flip": false,
-              "magnitude": 1.0,
-              "of": {
                 "Profile": "sketch1/e18"
               }
             }
           ],
-          "guides": [
-            {
-              "Profile": "sketch2/e27"
-            },
-            {
-              "Topology": "views4/e0"
-            }
-          ],
           "surface": true,
-          "combine": "Join",
-          "target": null,
-          "joined": "Join"
-        }
+          "target": null
+        },
+        "id": "sweep2"
       }
     },
     {
       "Loft": {
-        "id": "sweep3",
         "args": {
+          "combine": "Join",
+          "guides": [
+            {
+              "Topology": "views3/e0"
+            },
+            {
+              "Profile": "sketch1/e12"
+            }
+          ],
+          "joined": "Join",
           "sections": [
             {
               "angle": 0.0,
@@ -4066,24 +4075,16 @@
               }
             }
           ],
-          "guides": [
-            {
-              "Topology": "views3/e0"
-            },
-            {
-              "Profile": "sketch1/e12"
-            }
-          ],
           "surface": true,
-          "combine": "Join",
-          "target": null,
-          "joined": "Join"
-        }
+          "target": null
+        },
+        "id": "sweep3"
       }
     },
     {
       "Boundary": {
         "args": {
+          "joined": "Join",
           "sides": [
             {
               "angle": 0.0,
@@ -4123,6 +4124,7 @@
     {
       "Boundary": {
         "args": {
+          "joined": "Join",
           "sides": [
             {
               "angle": 0.0,
@@ -4172,6 +4174,7 @@
     {
       "Boundary": {
         "args": {
+          "joined": "Join",
           "sides": [
             {
               "angle": 0.0,
@@ -4231,6 +4234,7 @@
     {
       "Boundary": {
         "args": {
+          "joined": "Join",
           "sides": [
             {
               "angle": 0.0,
@@ -4279,14 +4283,14 @@
     },
     {
       "Fillet": {
-        "id": "fillet1",
         "args": {
+          "by": "Width",
           "edges": [
             {
-              "Topology": "sweep1/start/e0"
+              "Topology": "views1/e0"
             },
             {
-              "Topology": "sweep1/along/v1"
+              "Topology": "views2/e0"
             },
             {
               "Topology": "sweep3/along/v0"
@@ -4295,59 +4299,59 @@
               "Topology": "sweep3/end/e0"
             }
           ],
-          "tangent": false,
-          "by": "Width",
-          "size": 1.5,
-          "two": false,
+          "mitered": false,
+          "rho": 0.5,
           "second": 1.0,
           "section": "Curvature",
-          "rho": 0.5,
-          "mitered": false
-        }
+          "size": 1.5,
+          "tangent": false,
+          "two": false
+        },
+        "id": "fillet1"
       }
     },
     {
       "Solidify": {
-        "id": "solid1",
         "args": {
           "surfaces": []
-        }
+        },
+        "id": "solid1"
       }
     },
     {
       "Mirror": {
-        "id": "mirror1",
         "args": {
-          "of": "Bodies",
-          "features": [],
           "bodies": [
             {
               "Topology": "sweep1"
             }
           ],
+          "combine": "Join",
+          "features": [],
+          "of": "Bodies",
           "plane": {
             "FrameAxis": {
               "axis": "Y",
               "frame": "origin"
             }
-          },
-          "combine": "Join"
-        }
+          }
+        },
+        "id": "mirror1"
       }
     }
   ],
   "cache": {
     "boundary1@refs/views2/e0": [
       1.0,
-      20.0829698835709,
-      18.33311084063874,
-      12.04468626081898
+      20.082969683230562,
+      18.333116583375194,
+      12.044678870542677
     ],
     "boundary1@refs/views3/e0": [
       1.0,
-      20.262571012948428,
-      22.58174870445683,
-      14.197552500818173
+      20.26257102352096,
+      22.581748703115895,
+      14.197552487856944
     ],
     "crossing1@refs/surface1/side/c0/face": [
       2.0,
@@ -4372,6 +4376,30 @@
       41.408680686955705,
       10.928961429227579,
       8.444564662374496
+    ],
+    "fillet1@refs/sweep1/along/v1": [
+      1.0,
+      20.082969683230562,
+      18.333116583375194,
+      12.044678870542677
+    ],
+    "fillet1@refs/sweep1/start/e0": [
+      1.0,
+      41.730374160250456,
+      10.994898384519391,
+      7.741960959048863
+    ],
+    "fillet1@refs/sweep3/along/v0": [
+      1.0,
+      20.26257102352096,
+      22.581748703115895,
+      14.197552487856944
+    ],
+    "fillet1@refs/sweep3/end/e0": [
+      1.0,
+      40.259416553861534,
+      23.869663379864114,
+      4.204108102826135
     ],
     "sketch1/args": [
       3196611801.0,
@@ -6473,9 +6501,9 @@
     ],
     "sweep3@refs/views4/e0": [
       1.0,
-      40.25941617455973,
-      23.869665713206373,
-      4.204111251390981
+      40.259416553861534,
+      23.869663379864114,
+      4.204108102826135
     ]
   },
   "preview": {

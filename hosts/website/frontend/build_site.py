@@ -273,11 +273,22 @@ def sheet_figure(ex, root="", eager=False):
   </figure>"""
 
 
+def render_figure(ex):
+    """For an example without drawing sheets (one modelled by hand in the app): its picture, large, where
+    the sheets would be."""
+    if not ex.get("render"):
+        return ""
+    return f"""<figure class="sheet-fig">
+    <a href="{e(ex['render'])}"><img src="{e(ex['render'])}" alt="{e(ex['title'])}, rendered" width="1200" height="900" loading="lazy" decoding="async"></a>
+  </figure>"""
+
+
 def card_links(ex, root=""):
     n = ex["name"]
     shs = sheets(ex)
-    links = [f'<a href="{root}{app(n)}" class="needs-desktop">Open in the app</a>',
-             f'<a href="{root}{app(n, "drawing")}" class="needs-desktop">Drawing in the app</a>']
+    links = [f'<a href="{root}{app(n)}" class="needs-desktop">Open in the app</a>']
+    if shs:
+        links.append(f'<a href="{root}{app(n, "drawing")}" class="needs-desktop">Drawing in the app</a>')
     if shs and shs[0]["pdf"]:
         links.append(f'<a href="{root}examples/{e(shs[0]["pdf"])}" data-sheet-name="{e(shs[0]["key"])}">PDF</a>')
     if ex.get("script"):
@@ -318,14 +329,14 @@ def examples_page():
     <ul class="tags" aria-label="Tags">{tags}</ul>
     <p class="card-links">{card_links(ex, "../")}</p>
   </div>
-  {sheet_figure(ex, "../")}
+  {sheet_figure(ex, "../") or render_figure(ex)}
 </article>""")
     body = f"""<div class="wrap examples-page">
   <p class="crumb"><a href="../">&larr; Home</a></p>
   <h1>Examples and their drawings</h1>
   <p class="lead">{len(EXAMPLES)} original parts and assemblies. Each is one Python script that builds the part and its
-  ISO drawing sheets; nothing on a sheet was drawn by hand. Click a sheet to see it full size, or open the part in the
-  web app, already built.</p>
+  ISO drawing sheets; nothing on a sheet was drawn by hand.{"".join(f' The {e(x["title"].split(" (")[0].lower())} is the exception: it was modelled by hand in the app.' for x in EXAMPLES if not x.get("script"))}
+  Click a sheet to see it full size, or open the part in the web app, already built.</p>
   {"".join(rows)}
 </div>"""
     return page(f"Examples and their drawings – {NAME}", "Every Workpiece example with its ISO drawing sheets, made by the same script as the part.",

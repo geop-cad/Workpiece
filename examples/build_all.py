@@ -24,8 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def examples() -> list:
     with open(os.path.join(HERE, "index.json")) as f:
         # (A project — a whole product, with its own script of many parts, a film and a
-        # picture — is built by its own script: by name here, not with all the others.)
-        return [e["name"] for e in json.load(f)["examples"] if not e.get("project")]
+        # picture — is built by its own script: by name here, not with all the others. One
+        # modelled by hand in the app has no script: its file is as it was saved.)
+        return [e["name"] for e in json.load(f)["examples"] if not e.get("project") and e.get("script")]
 
 
 def publish(name: str) -> None:

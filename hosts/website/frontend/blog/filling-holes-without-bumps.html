@@ -1,0 +1,111 @@
+<figure class="wide">
+  <a href="../assets/blog/filling-holes/hero.jpg"><img src="../assets/blog/filling-holes/hero.jpg" alt="A small car hood made of surfaces in Workpiece: lofted faces, filled holes and a rounded edge, mirrored about the middle and made a solid" width="1280" height="800"></a>
+  <figcaption>The car hood from the examples: four curves made from two views each, three lofts, four filled holes, a
+  1.5 mm curvature-continuous fillet, made a solid and mirrored. <a href="../app/?open=car_hood">Open it in the browser</a>.</figcaption>
+</figure>
+
+<p class="lead">Workpiece can now fill a hole of any number of sides with a surface that is as fair as its edges allow:
+flat where they let it be, tangent or curvature-continuous to the faces around it where you ask. The result is still
+one plain NURBS face. This post is about the small car hood above, the bump it showed me, and the fill that replaced
+the method that made it.</p>
+
+<h2>The bump</h2>
+
+<p>The hood is the kind of model surfacing tools exist for. Four curves are each made from two views (where a curve
+drawn from the side and one drawn from the top meet in space), three lofts run along them, and Boundary fills the holes
+between: three of them four or five sided, one a long thin triangle about 20 mm long and 3 mm wide.</p>
+
+<p>That triangle had a ridge down its middle. Not a subtle one: the mean curvature along it went past 1 per millimetre,
+a crease about a millimetre in radius on a face that should be nearly flat. Every zebra stripe that crossed it broke.</p>
+
+<figure>
+  <a href="../assets/blog/filling-holes/curvature.webp"><img src="../assets/blog/filling-holes/curvature.webp" alt="The mean curvature of the narrow three-sided face, flattened: before, a dark band along its whole length; after, an even pale grey" width="948" height="456" loading="lazy" decoding="async"></a>
+  <figcaption>The narrow face, unrolled and coloured by mean curvature on the same scale. Top: the old patch. Bottom: the
+  variational fill.</figcaption>
+</figure>
+
+<h2>Where it came from</h2>
+
+<p>The old Boundary was a transfinite patch: the hole laid over a polygon, each side carrying a ribbon (the side, and
+a guess at how the surface leaves it), the ribbons blended by barycentric weights. It is a classic construction and it
+interpolates the edges exactly. Its weak point is that guess. Where a side is held to a neighbouring face, the face
+says how the surface leaves it. Where a side is free, nothing does, and the patch has to make up a cross direction,
+usually from the tangents of the sides next to it.</p>
+
+<p>On a sliver those neighbours are very different: on one side the other long edge, 20 mm long and nearly parallel;
+on the other the short end, 3 mm. Both are curved in space. The two long sides each reached across with a made-up
+direction, and where they met in the middle they disagreed. The blend averaged them, and the average is the ridge.</p>
+
+<p>I first tried to fix the blend: a domain shaped like the hole instead of a regular polygon, barycentric coordinates
+that are correct for any convex polygon, and cross directions taken more carefully from the neighbours. It got better
+(about 0.45 per millimetre instead of over 1), but the ridge never went away, because it was still built from a
+guess.</p>
+
+<h2>A fill that bends least</h2>
+
+<p>So now Boundary does not guess. It asks for the surface that bends least while it runs through the sides and leaves
+them as asked, and solves for that NURBS directly:</p>
+
+<ul>
+  <li>With every side free, it minimises a membrane energy, which is close to the area: what a soap film stretched
+  over the edges does. No side can impose a bump, so there is none.</li>
+  <li>With a side held to a face, it minimises a thin plate's bending energy, and holds the side as a constraint:
+  for G1 the surface's way across lies in the face's tangent plane; for G2 its curvature across the side is the face's
+  (the full second fundamental form, which matters when the way across leans along the side); for G3 the rate of that
+  curvature too. Each side has a strength that sets how far the face's way reaches in.</li>
+</ul>
+
+<p>Each condition is linear in the control points once the surface's pace across the side is fixed, so the whole fill
+is one least-squares problem. It is solved in stages, one derivative at a time: first only the edges, then the
+tangents, then curvature. That way nothing is held that the conditions do not ask for. The domain is still the polygon
+shaped like the hole, so the parameters are close to an unrolled copy of the surface and the energy measures the real
+thing. Holes of any number of sides go the same way, and the result is one trimmed NURBS face (untrimmed for four
+sides), so everything downstream sees an ordinary surface.</p>
+
+<p>The narrow face now has a mean curvature of at most 0.03 per millimetre, and it is no higher above its own plane
+than its edges are.</p>
+
+<figure>
+  <a href="../assets/blog/filling-holes/zebra.webp"><img src="../assets/blog/filling-holes/zebra.webp" alt="Zebra stripes on the corner of the hood seen from above: with the blended patch the narrow face stands out as a white sliver; with the variational fill the stripes run across it" width="1280" height="756" loading="lazy" decoding="async"></a>
+  <figcaption>Zebra stripes from above. Left, the blended patch: the narrow face catches the light on its own. Right,
+  the variational fill: it carries on its neighbours' stripes. Its sides are free (G0), so a crease along them is
+  what was asked for.</figcaption>
+</figure>
+
+<h2>Better zebra stripes</h2>
+
+<p>Looking for the bump also showed that the zebra analysis was too edgy, for three reasons:</p>
+
+<ul>
+  <li>The stripes were a ring around the world's z axis, which tears wherever the reflected ray runs along it. Looking
+  down on a near flat face, that is everywhere. They are now light tubes across the view, smooth from any side.</li>
+  <li>The display mesh was made fine enough to look round, not fine enough for reflections, which follow the normals
+  from corner to corner of each triangle. Small rounds now get a step for every few degrees they turn, and big gentle
+  faces no long thin triangles.</li>
+  <li>The fillets were built through too few sections, so their curvature kinked at each one. They now use more.</li>
+</ul>
+
+<p>Turning zebra on now opens a small panel at the bottom right of the view. It sets which way the stripes run, how
+many there are, and how finely the faces are drawn for them. Direction and count are free to change. Quality redraws
+the faces, but only when you change it.</p>
+
+<figure>
+  <a href="../assets/blog/filling-holes/quality.webp"><img src="../assets/blog/filling-holes/quality.webp" alt="Zebra stripes on the hood's fillet corner at Standard and at Finer quality: the stripe edges are smoother at Finer" width="1280" height="693" loading="lazy" decoding="async"></a>
+  <figcaption>The fillet corner at Standard and at Finer quality. Finer has about four times the triangles.</figcaption>
+</figure>
+
+<h2>Curves become edges</h2>
+
+<p>One more thing changed on the way. When a loft or a boundary runs along a curve, the surface now takes the curve as
+its own edge, under the curve's name, instead of making a second edge on top of it. The old name still works, so
+nothing that referred to it breaks. Surfaces that touch are sewn into one as they are made, and Solidify turns the
+lot into a solid in one click.</p>
+
+<h2>What is not there yet</h2>
+
+<p>Where curvature is held, a faint ripple can remain right beside the side. The fillet's corner patch meets its edges
+to about 7&nbsp;µm, where the other faces do far better. The hood itself is the one example modelled by hand in the
+app rather than by a script, so its sketches are drawn freehand. If you fill a hole and it looks wrong, I would like to
+see it: on <a href="https://discord.gg/btRDgrcwJ5">Discord</a> or as <a href="https://github.com/geop-cad/Workpiece/issues">an issue</a>.</p>
+
+<!--actions-->

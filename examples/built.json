@@ -313,6 +313,23 @@
    "drawing_problems": 0
   }
  },
+ "car_hood": {
+  "CarHood.wpc": {
+   "steps": 21,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 30883.39638252919
+   },
+   "bodies": [
+    [
+     "sweep1",
+     20,
+     52
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
  "cast_bracket": {
   "cast_bracket.wpc": {
    "steps": 20,
