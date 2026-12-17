@@ -693,6 +693,9 @@ pub(crate) fn said(
     if let Some(world) = &last {
         timed("lint and drawings");
         all["bodies"] = bodies(world, workpiece_core::Pose::IDENTITY);
+        let (surfaces, curves) = surfaces_and_curves(world);
+        all["surfaces"] = surfaces;
+        all["curves"] = curves;
         // Its cables: what each is, and how long it is cut (its spans,
         // slack included, without its connectors).
         all["cables"] = world
@@ -1122,4 +1125,71 @@ pub(crate) fn bodies(world: &World, pose: workpiece_core::Pose) -> Value {
         }));
     }
     json!(all)
+}
+
+/// The surfaces (sheet bodies) and curves (wire bodies) of `world`
+/// itself: of each surface its faces, how many of its edges two of its
+/// faces share and how many are free (an edge of one face only), and
+/// how many pieces it is in (faces joined through shared edges); of each
+/// curve how many edges it has.
+pub(crate) fn surfaces_and_curves(world: &World) -> (Value, Value) {
+    use std::collections::{BTreeMap, BTreeSet};
+    use workpiece_core::world::topo::FaceId;
+    let topo = &world.topo;
+    let (mut surfaces, mut curves) = (Vec::new(), Vec::new());
+    for (id, body) in topo.bodies().iter() {
+        let Some(name) = topo.name_of(id) else {
+            continue;
+        };
+        match body.kind {
+            BodyKind::Wire => curves.push(json!({
+                "name": name,
+                "edges": body.free_edges.len(),
+            })),
+            BodyKind::Sheet | BodyKind::General => {
+                let faces = topo.body_faces(id).unwrap_or_default();
+                // Of each edge, the faces that use it.
+                let mut users: BTreeMap<_, Vec<FaceId>> = BTreeMap::new();
+                for &face in &faces {
+                    let Some(f) = topo.face(face) else { continue };
+                    for &l in &f.loops {
+                        let Some(l) = topo.loop_(l) else { continue };
+                        for &c in &l.coedges {
+                            if let Some(edge) = topo.coedge(c).and_then(|c| c.edge_id()) {
+                                users.entry(edge).or_default().push(face);
+                            }
+                        }
+                    }
+                }
+                let shared = users.values().filter(|u| u.len() >= 2).count();
+                let free = users.values().filter(|u| u.len() == 1).count();
+                // Pieces: faces joined by the edges they share.
+                let mut piece: BTreeMap<FaceId, usize> =
+                    faces.iter().enumerate().map(|(i, f)| (*f, i)).collect();
+                let mut changed = true;
+                while changed {
+                    changed = false;
+                    for u in users.values().filter(|u| u.len() >= 2) {
+                        let least = u.iter().map(|f| piece[f]).min().unwrap_or(0);
+                        for f in u {
+                            if piece[f] != least {
+                                piece.insert(*f, least);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+                let pieces: BTreeSet<usize> = piece.values().copied().collect();
+                surfaces.push(json!({
+                    "name": name,
+                    "faces": faces.len(),
+                    "shared_edges": shared,
+                    "free_edges": free,
+                    "pieces": pieces.len(),
+                }));
+            }
+            BodyKind::Solid => {}
+        }
+    }
+    (json!(surfaces), json!(curves))
 }

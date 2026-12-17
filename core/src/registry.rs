@@ -506,6 +506,9 @@ pub struct Menu {
 pub struct Registry {
     kinds: BTreeMap<&'static str, Kind>,
     tools: Vec<Tool>,
+    /// Tools waiting for the tool they stand after (see
+    /// [`Registry::tool_after`]).
+    after: Vec<(&'static str, Tool)>,
     menus: Vec<Menu>,
     icons: BTreeMap<&'static str, &'static str>,
 }
@@ -546,7 +549,36 @@ impl Registry {
 
     /// Tells of a tool.
     pub fn tool(&mut self, tool: Tool) {
+        let (tab, group, label) = (tool.tab, tool.group, tool.label);
         self.tools.push(tool);
+        // Those waiting to stand right after it.
+        let mut at = self.tools.len();
+        let mut k = 0;
+        while k < self.after.len() {
+            let (after, waiting) = &self.after[k];
+            if *after == label && waiting.tab == tab && waiting.group == group {
+                let (_, waiting) = self.after.remove(k);
+                self.tools.insert(at, waiting);
+                at += 1;
+            } else {
+                k += 1;
+            }
+        }
+    }
+
+    /// Tells of a tool that stands right after the tool `after` of its
+    /// tab and group, whenever that is told of (before or after this),
+    /// rather than where it is told of: a crate's tool beside another's.
+    /// If no such tool is ever told of, it is not offered.
+    pub fn tool_after(&mut self, after: &'static str, tool: Tool) {
+        let anchor = self
+            .tools
+            .iter()
+            .position(|t| t.label == after && t.tab == tool.tab && t.group == tool.group);
+        match anchor {
+            Some(k) => self.tools.insert(k + 1, tool),
+            None => self.after.push((after, tool)),
+        }
     }
 
     /// Tells of an icon: its name, and its picture as SVG.

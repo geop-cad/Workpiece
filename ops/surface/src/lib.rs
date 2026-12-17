@@ -2,6 +2,7 @@
 
 mod boundary;
 mod curve;
+mod solidify;
 mod surface;
 
 pub use boundary::{Boundary, BoundaryArgs, BoundarySide, Continuity};
@@ -10,6 +11,7 @@ pub use curve::{
     CurveProjection, CurveProjectionArgs, CurveThrough, CurveThroughArgs, EndHeld, EndWay,
     EquationCurve, EquationCurveArgs, Helix, HelixArgs, crossing, through, write_wire,
 };
+pub use solidify::{Solidify, SolidifyArgs};
 pub use surface::{SplitBy, Surface, SurfaceArgs, SurfaceWay};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
@@ -82,6 +84,21 @@ pub fn register(r: &mut workpiece_core::Registry) {
         small: false,
         make: |cx| Boundary { id: (cx.fresh_id)("boundary"), args: Default::default() }.into(),
     });
+    r.kind::<Solidify>("solidify");
+    // (Below SubD, where a patch of surfaces is made.)
+    r.tool_after(
+        "SubD",
+        Tool {
+            tab: "Surfacing",
+            group: "Create",
+            label: "Solidify",
+            icon: "solidify",
+            key: 'Z',
+            hint: "Make surfaces that close around a volume one solid: pick a face of a patch (or nothing, for every surface) — sewn where their edges meet, refused with where it is still open",
+            small: true,
+            make: |cx| Solidify { id: (cx.fresh_id)("solid"), args: Default::default() }.into(),
+        },
+    );
     r.kind::<CurveThrough>("curve-through");
     r.kind::<Helix>("helix");
     r.kind::<EquationCurve>("curve-equation");
@@ -107,6 +124,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         include_str!("../icons/curve-projection.svg"),
     );
     r.icon("boundary", include_str!("../icons/boundary.svg"));
+    r.icon("solidify", include_str!("../icons/solidify.svg"));
     r.icon("curve", include_str!("../icons/curve.svg"));
     r.icon("deletesurface", include_str!("../icons/deletesurface.svg"));
     r.icon("extendsurface", include_str!("../icons/extendsurface.svg"));

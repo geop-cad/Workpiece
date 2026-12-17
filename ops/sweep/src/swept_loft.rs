@@ -292,6 +292,11 @@ pub struct SweptLoftArgs {
         when = "!self.surface && self.combine != Combine::NewBody"
     )]
     pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    /// Whether the surface is sewn to the surfaces whose edges it runs
+    /// along, or is one of its own.
+    #[serde(default)]
+    #[arg(choice, label = "Result", group = "Result", when = "self.surface")]
+    pub joined: bodies::Joined,
 }
 
 impl SweptLoftArgs {
@@ -324,6 +329,7 @@ impl Default for SweptLoftArgs {
             scale: Measure::new(1.0),
             combine: Combine::Join,
             target: None,
+            joined: bodies::Joined::Join,
         }
     }
 }
@@ -948,7 +954,7 @@ impl Operation for SweptLoftArgs {
                     guides,
                 };
                 let sheet = workpiece_shape::swept::through_open_sections(id, &runs, &how)?;
-                out.write_sheet(&sheet, id);
+                bodies::put_sheet(&world.topo, &mut out, &sheet, id, args.joined)?;
                 return Ok(out.made);
             }
         }
@@ -972,7 +978,7 @@ impl Operation for SweptLoftArgs {
                 })
                 .collect();
             let sheet = workpiece_shape::surface::faces_of(&tool, &sides);
-            out.write_sheet(&sheet, id);
+            bodies::put_sheet(&world.topo, &mut out, &sheet, id, args.joined)?;
             return Ok(out.made);
         }
         let topo = &world.topo;

@@ -21,7 +21,10 @@ pub fn show(ui: &mut egui::Ui, overview: &Overview, out: &mut Vec<Message>) {
             ui.spacing_mut().item_spacing.y = 1.0;
             section(ui, "Bodies", &overview.bodies, true, out);
             if !overview.faces.is_empty() {
-                section(ui, "Faces", &overview.faces, true, out);
+                section(ui, "Surfaces", &overview.faces, true, out);
+            }
+            if !overview.curves.is_empty() {
+                section(ui, "Curves", &overview.curves, true, out);
             }
             section(ui, "Sketches", &overview.sketches, false, out);
             section(ui, "Datums", &overview.datums, false, out);

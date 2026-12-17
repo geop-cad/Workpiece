@@ -14,11 +14,12 @@ use workpiece_core::handles::PlanarHandle;
 use workpiece_core::widgets::{
     Choice, HBox, Label, Mood, NumericInput, ReferenceInput, ReferenceList, ToolButton, VBox,
 };
-use workpiece_core::world::topo::{BodyId, BodyKind, Curve3, EdgeId, FaceId, Topo};
+use workpiece_core::world::topo::{BodyKind, Curve3, EdgeId, FaceId, Topo};
 use workpiece_core::{
     Anything, Builder, Edit, EditContext, EditVisualization, Hotkey, Operation, Reference,
     ReferenceKind, Source, Widget,
 };
+use workpiece_shape::bodies::{Joined, put_sheet};
 use workpiece_shape::fill::{Across, Side, filled_over};
 
 /// How a surface runs on from the face beside one of its sides.
@@ -121,14 +122,20 @@ pub struct BoundaryArgs {
     /// in any order.
     #[arg(nested, with = "sides_field")]
     pub sides: Vec<BoundarySide>,
+    /// Whether it is sewn to the surfaces whose edges it runs along, or
+    /// is a surface of its own.
+    #[serde(default)]
+    #[arg(choice, label = "Result")]
+    pub joined: Joined,
 }
 
 /// Adds a surface over the hole its sides go around (flat where they
 /// all lie in a plane and are free), its face `{id}/face` and its edges
-/// `{id}/e0`, … as the sides are given: sewn to the surfaces whose free
-/// edges it runs along — one surface with them, under the first one's
-/// name, or a solid where that closes it all around — or else a surface
-/// body named after the operation's id.
+/// `{id}/e0`, … as the sides are given: by default sewn to the surfaces
+/// whose free edges it runs along — one surface with them, under the
+/// first one's name (closed, where it closes them all around; still a
+/// surface, until Solidify makes it a solid) — or else, or when asked
+/// for a new surface, a surface body named after the operation's id.
 pub type Boundary = workpiece_core::Step<BoundaryArgs>;
 
 /// The body (read) that has the edge or face called `name`, and the
@@ -403,53 +410,11 @@ impl Operation for BoundaryArgs {
             );
             filled_over(&made, id)?
         };
-        // Sewn to the surfaces whose free edges it runs along: one
-        // surface with them (named as the first of them), a solid if
-        // that closes it all around.
-        let mut around: Vec<BodyId> = Vec::new();
-        for side in sides {
-            let Source::Topology(name) = &side.edge.source else {
-                continue;
-            };
-            let body = topo.referred(name).and_then(|id| topo.owner(id));
-            if let Some(body) = body
-                && topo.body(body).is_some_and(|b| b.kind == BodyKind::Sheet)
-                && !around.contains(&body)
-            {
-                around.push(body);
-            }
-        }
+        // Sewn to the surfaces whose free edges it runs along (picked
+        // or not): one surface with them, named as the first of them —
+        // closed, still a surface, where it closes them all around.
         let mut out = workpiece_shape::bodies::Out::default();
-        if around.is_empty() {
-            out.write_sheet(&sheet, id);
-            return Ok(out.made);
-        }
-        let mut parts = Vec::new();
-        for &body in &around {
-            parts.push(read_sheet(topo, body)?);
-        }
-        parts.push(sheet);
-        let size = parts
-            .iter()
-            .map(|p| {
-                let (lo, hi) = p.extent();
-                (hi - lo).length()
-            })
-            .fold(0.0, f64::max);
-        let (sewn, closed) = workpiece_boolean::stitched(&parts, size * 1e-6)
-            .context("sewing the surface to those around it")?;
-        let name = topo
-            .name_of(around[0])
-            .context("a surface without a name")?
-            .to_owned();
-        for &body in &around {
-            out.remove(topo, body);
-        }
-        if closed {
-            out.write(&sewn, &name);
-        } else {
-            out.write_sheet(&sewn, &name);
-        }
+        put_sheet(topo, &mut out, &sheet, id, self.joined)?;
         Ok(out.made)
     }
 

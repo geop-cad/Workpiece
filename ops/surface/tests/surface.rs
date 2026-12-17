@@ -76,7 +76,7 @@ fn faces_are_copied_by_an_offset_of_nothing() -> anyhow::Result<()> {
 }
 
 #[test]
-fn flat_holes_are_filled_by_a_boundary_into_a_solid() -> anyhow::Result<()> {
+fn flat_holes_are_filled_by_a_boundary_and_solidified() -> anyhow::Result<()> {
     use workpiece_ops_surface::{Boundary, BoundaryArgs, BoundarySide};
     // A tube of radius 0.5, 2 long, open at both ends: each rim (one
     // round edge) filled flat and sewn to the tube; both, a rod.
@@ -92,11 +92,23 @@ fn flat_holes_are_filled_by_a_boundary_into_a_solid() -> anyhow::Result<()> {
             id: format!("lid{k}"),
             args: BoundaryArgs {
                 sides: vec![BoundarySide::free(rim.into())],
+                ..Default::default()
             },
         }
         .apply(&mut b)?;
         check(&b);
     }
+    // Closed all around, it is still a surface until it is made a solid.
+    assert_eq!(
+        b.world.topo.body(body(&b, "tube")).map(|b| b.kind),
+        Some(BodyKind::Sheet)
+    );
+    workpiece_ops_surface::Solidify {
+        id: "rod".into(),
+        args: Default::default(),
+    }
+    .apply(&mut b)?;
+    check(&b);
     assert_eq!(
         b.world.topo.body(body(&b, "tube")).map(|b| b.kind),
         Some(BodyKind::Solid)
@@ -1162,8 +1174,8 @@ fn a_five_sided_hole_is_filled_running_on_from_its_walls() -> anyhow::Result<()>
     .apply(&mut b)?;
     let rim = free_edges(&b, "cup");
     assert_eq!(rim.len(), 5);
-    // Filled, tangent to the walls all around: a dome, sewn to the cup
-    // into a solid.
+    // Filled, tangent to the walls all around: a dome, sewn to the cup;
+    // made a solid.
     Boundary {
         id: "lid".into(),
         args: BoundaryArgs {
@@ -1174,7 +1186,14 @@ fn a_five_sided_hole_is_filled_running_on_from_its_walls() -> anyhow::Result<()>
                     ..BoundarySide::free(edge.clone().into())
                 })
                 .collect(),
+            ..Default::default()
         },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    workpiece_ops_surface::Solidify {
+        id: "solid".into(),
+        args: Default::default(),
     }
     .apply(&mut b)?;
     check(&b);
@@ -1641,6 +1660,7 @@ fn a_boundary_goes_around_curves_of_a_sketch() -> anyhow::Result<()> {
                 .into_iter()
                 .map(|n| BoundarySide::free(Source::Profile(n).into()))
                 .collect(),
+            ..Default::default()
         },
     }
     .apply(&mut b)?;

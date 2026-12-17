@@ -31,10 +31,12 @@ pub struct Item {
 pub struct Overview {
     /// The focused part's path.
     pub part: Option<String>,
-    /// Its solid bodies (and its meshes).
+    /// Its solid bodies (and its meshes): not its surfaces or curves.
     pub bodies: Vec<Item>,
     /// Its sheet bodies: faces that enclose nothing.
     pub faces: Vec<Item>,
+    /// Its curves: bodies of edges alone (wires), as curves in space are.
+    pub curves: Vec<Item>,
     /// Its sketches (profiles).
     pub sketches: Vec<Item>,
     /// Its datums.
@@ -66,6 +68,7 @@ impl Overview {
                 part: None,
                 bodies: Vec::new(),
                 faces: Vec::new(),
+                curves: Vec::new(),
                 sketches: Vec::new(),
                 datums: Vec::new(),
                 measured: Vec::new(),
@@ -123,7 +126,14 @@ impl Overview {
             bodies: topo
                 .bodies()
                 .iter()
-                .filter(|(_, body)| body.kind != BodyKind::Sheet)
+                .filter(|(_, body)| !matches!(body.kind, BodyKind::Sheet | BodyKind::Wire))
+                .filter_map(|(b, _)| topo.name_of(b))
+                .map(|n| item(n, workpiece_core::Source::Topology(n.to_owned())))
+                .collect(),
+            curves: topo
+                .bodies()
+                .iter()
+                .filter(|(_, body)| body.kind == BodyKind::Wire)
                 .filter_map(|(b, _)| topo.name_of(b))
                 .map(|n| item(n, workpiece_core::Source::Topology(n.to_owned())))
                 .collect(),

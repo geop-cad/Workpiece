@@ -27,6 +27,135 @@ fn walked(sheet: &Solid) -> Vec<usize> {
 /// whether no edge is left free: the sheet closes, and is a solid (then
 /// facing out of what it encloses).
 pub fn stitched(sheets: &[Solid], within: f64) -> Result<(Solid, bool), Refusal> {
+    sewn(sheets, within, false)
+}
+
+/// As [`stitched`], but a free edge that another's end lies on, between
+/// its own ends, is first split there: a face sewn to only part of an
+/// edge, or two edges that overlap only in part, share what they share
+/// (and the rest stays free).
+pub fn stitched_splitting(sheets: &[Solid], within: f64) -> Result<(Solid, bool), Refusal> {
+    sewn(sheets, within, true)
+}
+
+/// The parameter on `edge` nearest `p`, and how far `p` is from there.
+fn nearest(edge: &crate::model::Edge, p: workpiece_core::math::Point3) -> (f64, f64) {
+    let (t0, t1) = edge.range;
+    let mut best = (f64::INFINITY, t0);
+    for k in 0..=64 {
+        let t = t0 + (t1 - t0) * f64::from(k) / 64.0;
+        let d = edge.curve.point_at(t).distance(p);
+        if d < best.0 {
+            best = (d, t);
+        }
+    }
+    let mut t = best.1;
+    for _ in 0..30 {
+        let (q, dq) = edge.curve.derivative_at(t);
+        let step = (p - q).dot(dq) / dq.length_squared().max(f64::MIN_POSITIVE);
+        t = (t + step).clamp(t0, t1);
+    }
+    (edge.curve.point_at(t).distance(p), t)
+}
+
+/// Splits the free edges of `all` at the vertices that lie on them
+/// between their ends (within `within` and their tolerances): each such
+/// edge becomes pieces end to end, walked in its place by its face, on
+/// the same curve in (u, v).
+fn split_at_vertices(all: &mut Solid, within: f64) {
+    let times = walked(all);
+    // Of each free edge: where it is split, and by which vertex.
+    let mut cuts: BTreeMap<usize, Vec<(f64, usize)>> = BTreeMap::new();
+    for (e, edge) in all.edges.iter().enumerate() {
+        if times[e] != 1 || edge.ends[0] == edge.ends[1] {
+            continue;
+        }
+        let ends = edge.ends.map(|v| all.vertices[v].point);
+        for (v, vertex) in all.vertices.iter().enumerate() {
+            if edge.ends.contains(&v) {
+                continue;
+            }
+            let near = within + edge.tolerance + vertex.tolerance;
+            if ends.iter().any(|q| q.distance(vertex.point) <= near * 2.0) {
+                continue;
+            }
+            let (off, t) = nearest(edge, vertex.point);
+            let (t0, t1) = edge.range;
+            let inside = (t - t0).min(t1 - t) > (t1 - t0) * 1e-9;
+            if off <= near && inside {
+                let found = cuts.entry(e).or_default();
+                // (One cut where vertices of several sheets meet.)
+                if !found
+                    .iter()
+                    .any(|(_, w)| all.vertices[*w].point.distance(vertex.point) <= near * 2.0)
+                {
+                    found.push((t, v));
+                }
+            }
+        }
+    }
+    // Each edge split: its first piece keeps it, the rest are new.
+    let mut pieces: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (e, mut at) in cuts {
+        at.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let edge = all.edges[e].clone();
+        let (t0, t1) = edge.range;
+        let mut ts = vec![t0];
+        let mut vs = vec![edge.ends[0]];
+        for (t, v) in &at {
+            ts.push(*t);
+            vs.push(*v);
+        }
+        ts.push(t1);
+        vs.push(edge.ends[1]);
+        let mut ids = vec![e];
+        for k in 0..ts.len() - 1 {
+            let mut piece = edge.clone();
+            piece.range = (ts[k], ts[k + 1]);
+            piece.ends = [vs[k], vs[k + 1]];
+            if k == 0 {
+                all.edges[e] = piece;
+            } else {
+                piece.name = None;
+                piece.also.clear();
+                ids.push(all.edges.len());
+                all.edges.push(piece);
+            }
+        }
+        pieces.insert(e, ids);
+    }
+    if pieces.is_empty() {
+        return;
+    }
+    for face in &mut all.faces {
+        for walk in &mut face.loops {
+            let mut out = Vec::with_capacity(walk.len());
+            for step in walk.drain(..) {
+                let crate::model::Walk::Edge { edge, reversed } = step.walk else {
+                    out.push(step);
+                    continue;
+                };
+                let Some(ids) = pieces.get(&edge) else {
+                    out.push(step);
+                    continue;
+                };
+                let mut ordered = ids.clone();
+                if reversed {
+                    ordered.reverse();
+                }
+                for id in ordered {
+                    out.push(crate::model::Use {
+                        walk: crate::model::Walk::Edge { edge: id, reversed },
+                        pcurve: step.pcurve.clone(),
+                    });
+                }
+            }
+            *walk = out;
+        }
+    }
+}
+
+fn sewn(sheets: &[Solid], within: f64, split: bool) -> Result<(Solid, bool), Refusal> {
     let failed = |why: &str| Refusal::Open(why.to_owned());
     let mut all = Solid::default();
     for sheet in sheets {
@@ -73,6 +202,9 @@ pub fn stitched(sheets: &[Solid], within: f64) -> Result<(Solid, bool), Refusal>
             *vertex = one[*vertex];
         }
     }
+    if split {
+        split_at_vertices(&mut all, within);
+    }
     // Free edges that lie on each other: the later is the earlier.
     let times = walked(&all);
     let mut same: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
@@ -93,24 +225,7 @@ pub fn stitched(sheets: &[Solid], within: f64) -> Result<(Solid, bool), Refusal>
             let near = within + ea.tolerance + eb.tolerance;
             // Where on `a` the places along `b` are; whether they are on
             // it at all, and which way they run.
-            let on_a = |p: workpiece_core::math::Point3| {
-                let (t0, t1) = ea.range;
-                let mut best = (f64::INFINITY, t0);
-                for k in 0..=64 {
-                    let t = t0 + (t1 - t0) * f64::from(k) / 64.0;
-                    let d = ea.curve.point_at(t).distance(p);
-                    if d < best.0 {
-                        best = (d, t);
-                    }
-                }
-                let mut t = best.1;
-                for _ in 0..30 {
-                    let (q, dq) = ea.curve.derivative_at(t);
-                    let step = (p - q).dot(dq) / dq.length_squared().max(f64::MIN_POSITIVE);
-                    t = (t + step).clamp(t0, t1);
-                }
-                (ea.curve.point_at(t).distance(p), t)
-            };
+            let on_a = |p: workpiece_core::math::Point3| nearest(ea, p);
             let at_b = |f: f64| {
                 eb.curve
                     .point_at(eb.range.0 + (eb.range.1 - eb.range.0) * f)
@@ -129,6 +244,16 @@ pub fn stitched(sheets: &[Solid], within: f64) -> Result<(Solid, bool), Refusal>
             same.insert(b, (a, flipped));
             taken[a] = true;
             break;
+        }
+    }
+    // The edge kept is known by the names of those made one with it too.
+    for (&b, &(a, _)) in &same {
+        let (name, also) = (all.edges[b].name.clone(), all.edges[b].also.clone());
+        let kept = &mut all.edges[a];
+        for n in name.into_iter().chain(also) {
+            if kept.name.as_ref() != Some(&n) && !kept.also.contains(&n) {
+                kept.also.push(n);
+            }
         }
     }
     let target = within.max(1e-12);

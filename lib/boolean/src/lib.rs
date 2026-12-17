@@ -86,7 +86,7 @@ pub use place::{Placer, Side};
 pub use shapes::{block, faceted, under};
 pub use shown::{Shown, ShownFace, display};
 pub use sliced::plane_section;
-pub use stitch::stitched;
+pub use stitch::{stitched, stitched_splitting};
 
 /// What to make of two solids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

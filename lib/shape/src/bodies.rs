@@ -290,3 +290,143 @@ pub fn solids_with<S: AsRef<str>>(topo: &Topo, names: &[S]) -> Vec<(BodyId, Stri
 }
 
 pub use workpiece_boolean::Out;
+
+/// What a new surface does to the surfaces there are.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
+pub enum Joined {
+    /// It is sewn to the surfaces whose free edges it runs along, along
+    /// all it shares with them: one surface with them (named as the
+    /// first of them) — a closed one, still a surface, where that closes
+    /// it all around (Solidify makes it a solid).
+    #[default]
+    Join,
+    /// It is a surface of its own, sewn to nothing.
+    New,
+}
+
+impl workpiece_core::Choices for Joined {
+    const ALL: &'static [Self] = &[Joined::Join, Joined::New];
+
+    fn label(self) -> &'static str {
+        match self {
+            Joined::Join => "Join",
+            Joined::New => "New surface",
+        }
+    }
+
+    fn icon(self) -> Option<&'static str> {
+        Some(match self {
+            Joined::Join => "combine-join",
+            Joined::New => "combine-new",
+        })
+    }
+}
+
+/// How far apart two edges may lie and still be sewn as one, for sheets
+/// as large as `size` across: a millionth of that (each edge's own
+/// tolerance comes on top).
+pub fn sewing_reach(size: f64) -> f64 {
+    size * 1e-6
+}
+
+/// Whether some free edge of `a` lies on a free edge of `b` along a
+/// stretch (their middles on each other), within `within` and their
+/// tolerances: the two have something to be sewn along.
+pub fn touching(a: &Solid, b: &Solid, within: f64) -> bool {
+    let free = |s: &Solid| -> Vec<usize> {
+        let mut times = vec![0; s.edges.len()];
+        for step in s.faces.iter().flat_map(|f| f.loops.iter().flatten()) {
+            if let workpiece_boolean::model::Walk::Edge { edge, .. } = step.walk {
+                times[edge] += 1;
+            }
+        }
+        (0..s.edges.len()).filter(|e| times[*e] == 1).collect()
+    };
+    let (fa, fb) = (free(a), free(b));
+    // The distance from `p` to the edge, by its points and then steps
+    // along it.
+    let off = |e: &workpiece_boolean::model::Edge, p: Point3| {
+        let (t0, t1) = e.range;
+        let mut best = (f64::INFINITY, t0);
+        for k in 0..=48 {
+            let t = t0 + (t1 - t0) * f64::from(k) / 48.0;
+            let d = e.curve.point_at(t).distance(p);
+            if d < best.0 {
+                best = (d, t);
+            }
+        }
+        let mut t = best.1;
+        for _ in 0..20 {
+            let (q, dq) = e.curve.derivative_at(t);
+            let step = (p - q).dot(dq) / dq.length_squared().max(f64::MIN_POSITIVE);
+            t = (t + step).clamp(t0, t1);
+        }
+        e.curve.point_at(t).distance(p)
+    };
+    let on = |x: &Solid, xs: &[usize], y: &Solid, ys: &[usize]| {
+        xs.iter().any(|&i| {
+            let e = &x.edges[i];
+            let mid = e.point(e.middle());
+            ys.iter().any(|&j| {
+                let f = &y.edges[j];
+                off(f, mid) <= within + e.tolerance + f.tolerance
+            })
+        })
+    };
+    on(a, &fa, b, &fb) || on(b, &fb, a, &fa)
+}
+
+/// Puts the new surface `sheet` (of the step `id`) where `joined` says:
+/// sewn to the surfaces of `topo` whose free edges it runs along — their
+/// edges split where it shares only part of one — as one surface with
+/// them under the first one's name; or, with [`Joined::New`] or where it
+/// touches none, a surface of its own called `id`.
+pub fn put_sheet(
+    topo: &Topo,
+    out: &mut workpiece_boolean::Out<'_>,
+    sheet: &Solid,
+    id: &str,
+    joined: Joined,
+) -> anyhow::Result<()> {
+    if joined == Joined::New {
+        out.write_sheet(sheet, id);
+        return Ok(());
+    }
+    let size_of = |s: &Solid| {
+        let (lo, hi) = s.extent();
+        (hi - lo).length()
+    };
+    let mut around: Vec<(BodyId, Solid)> = Vec::new();
+    for (body, b) in topo.bodies().iter() {
+        if b.kind != BodyKind::Sheet || topo.name_of(body).is_none() {
+            continue;
+        }
+        let Ok(there) = workpiece_boolean::read_sheet(topo, body) else {
+            continue;
+        };
+        let within = sewing_reach(size_of(&there).max(size_of(sheet)));
+        if touching(sheet, &there, within) {
+            around.push((body, there));
+        }
+    }
+    if around.is_empty() {
+        out.write_sheet(sheet, id);
+        return Ok(());
+    }
+    let mut parts: Vec<Solid> = around.iter().map(|(_, s)| s.clone()).collect();
+    parts.push(sheet.clone());
+    let size = parts.iter().map(size_of).fold(0.0, f64::max);
+    let (sewn, _) = workpiece_boolean::stitched_splitting(&parts, sewing_reach(size))
+        .context("sewing the surface to those it runs along")?;
+    let name = topo
+        .name_of(around[0].0)
+        .context("a surface without a name")?
+        .to_owned();
+    for (body, _) in &around {
+        out.remove(topo, *body);
+    }
+    out.write_sheet(&sewn, &name);
+    Ok(())
+}
