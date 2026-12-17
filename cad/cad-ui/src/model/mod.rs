@@ -2550,21 +2550,44 @@ impl Model {
                 .collect()
         });
         self.draw_outline(scene, implied, workpiece_rasterize::palette::IMPLIED);
-        let Some(field) = &self.picking() else {
-            return;
-        };
-        let Some(Widget::ReferenceList(list)) =
-            edit::widget_at(&session.visualization.dialog, field)
-        else {
-            return;
-        };
-        let lines: Vec<Vec<Point3>> = list
-            .values
-            .iter()
-            .filter(|s| s.instance().is_none())
-            .flat_map(|s| outline_of(world, s.name()))
-            .collect();
-        self.draw_outline(scene, &lines, workpiece_rasterize::palette::SELECTION);
+        // What every box and field of the dialog holds stays outlined while
+        // it is edited — what the box being picked into holds the most.
+        let active = self.picking();
+        let mut held: Vec<(Vec<usize>, Vec<workpiece_core::Source>)> = Vec::new();
+        fn gather<M: 'static>(
+            widget: &Widget<M>,
+            path: &mut Vec<usize>,
+            out: &mut Vec<(Vec<usize>, Vec<workpiece_core::Source>)>,
+        ) {
+            match widget {
+                Widget::ReferenceList(list) => out.push((path.clone(), list.values.clone())),
+                Widget::ReferenceInput(input) => {
+                    out.push((path.clone(), input.value.iter().cloned().collect()));
+                }
+                _ => {}
+            }
+            for (k, child) in widget.children().iter().enumerate() {
+                path.push(k);
+                gather(child, path, out);
+                path.pop();
+            }
+        }
+        gather(&session.visualization.dialog, &mut Vec::new(), &mut held);
+        let mut soft = workpiece_rasterize::palette::SELECTION;
+        soft[3] = 0.45;
+        for (path, sources) in held {
+            let lines: Vec<Vec<Point3>> = sources
+                .iter()
+                .filter(|s| s.instance().is_none())
+                .flat_map(|s| outline_of(world, s.name()))
+                .collect();
+            let color = if active == Some(&path) {
+                workpiece_rasterize::palette::SELECTION
+            } else {
+                soft
+            };
+            self.draw_outline(scene, &lines, color);
+        }
     }
 
     // ---- the viewport ---------------------------------------------------

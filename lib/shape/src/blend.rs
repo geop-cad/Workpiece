@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 use workpiece_core::math::angle_between;
 
-use anyhow::{Context, ensure};
+use anyhow::{Context, bail, ensure};
 use workpiece_boolean::model::Walk;
 use workpiece_boolean::{Solid, read};
 use workpiece_core::math::{Point2, Point3};
@@ -46,6 +46,10 @@ pub enum Section {
     /// As [`Section::Curvature`], but as full as bends by the radius
     /// `rho` at its middle.
     Centred,
+    /// A curve that leaves each face with its curvature and with the
+    /// rate that changes too (G3): made by the free-form blend
+    /// ([`crate::freeblend`]).
+    Flow,
 }
 
 /// What a round's size is the size of.
@@ -558,6 +562,130 @@ pub fn blend(
     corners: bool,
     tangent: bool,
 ) -> anyhow::Result<Vec<(Solid, Vec<usize>)>> {
+    blend_sized(
+        topo,
+        out,
+        id,
+        picked,
+        shape,
+        corners,
+        tangent,
+        &Sizes::default(),
+    )
+}
+
+/// Sizes a round has of its own at some of its edges and corners, where
+/// it is not the one size all along: of an edge (by its name, or one it
+/// is known by), and at a vertex (where it is), from which the size runs
+/// smoothly along each edge to its other end.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Sizes {
+    /// Edges' own sizes.
+    pub edges: Vec<(String, f64)>,
+    /// Sizes at vertices.
+    pub vertices: Vec<(Point3, f64)>,
+}
+
+impl Sizes {
+    /// Whether no size is given here.
+    pub fn is_empty(&self) -> bool {
+        self.edges.is_empty() && self.vertices.is_empty()
+    }
+}
+
+/// The order of the free-form blend for `section`, if it makes it.
+fn free_order(section: Section) -> Option<crate::freeblend::Order> {
+    use crate::freeblend::Order;
+    match section {
+        Section::Circular => Some(Order::Circular),
+        Section::Curvature => Some(Order::Curvature),
+        Section::Flow => Some(Order::Flow),
+        Section::Conic | Section::Centred => None,
+    }
+}
+
+/// `edges` of `solid` rounded by the free-form blend ([`crate::freeblend`]),
+/// as `shape` (a fillet) and `sizes` say; and whether it closes.
+fn free_blend(
+    solid: &Solid,
+    edges: &[usize],
+    shape: &Shape,
+    sizes: &Sizes,
+    id: &str,
+) -> anyhow::Result<(Solid, bool)> {
+    let Shape::Fillet {
+        by,
+        size,
+        until,
+        section,
+        second,
+        ..
+    } = *shape
+    else {
+        bail!("only a round is blended so");
+    };
+    ensure!(
+        second.is_none(),
+        "a round of two distances is not blended so"
+    );
+    let order = free_order(section).context("a conic section is not blended so")?;
+    let extent = {
+        let (lo, hi) = solid.extent();
+        (hi - lo).length()
+    };
+    // Of each edge, its size at its ends.
+    let ends: Vec<[f64; 2]> = edges
+        .iter()
+        .map(|&e| {
+            let edge = &solid.edges[e];
+            let own = sizes
+                .edges
+                .iter()
+                .find(|(n, _)| edge.name.as_ref() == Some(n) || edge.also.contains(n))
+                .map_or(size, |(_, v)| *v);
+            let at = |k: usize, otherwise: f64| {
+                let p = solid.vertices[edge.ends[k]].point;
+                sizes
+                    .vertices
+                    .iter()
+                    .find(|(q, _)| q.distance(p) <= extent * 1e-6)
+                    .map_or(otherwise, |(_, v)| *v)
+            };
+            [at(0, own), at(1, until.unwrap_or(own))]
+        })
+        .collect();
+    let fns: Vec<Box<dyn Fn(f64) -> f64>> = ends
+        .iter()
+        .map(|&[a, b]| -> Box<dyn Fn(f64) -> f64> {
+            Box::new(move |s: f64| {
+                let s = s.clamp(0.0, 1.0);
+                a + (b - a) * s * s * (3.0 - 2.0 * s)
+            })
+        })
+        .collect();
+    let picked: Vec<crate::freeblend::Picked<'_>> = edges
+        .iter()
+        .zip(&fns)
+        .map(|(&edge, f)| crate::freeblend::Picked { edge, size: &**f })
+        .collect();
+    crate::freeblend::blended(solid, &picked, by, order, id)
+}
+
+/// As [`blend`], with sizes of their own at some edges and corners: what
+/// such a round, a round of a surface or a round to `Section::Flow` takes
+/// is made by the free-form blend ([`crate::freeblend`]), as is a round
+/// of a solid the other way does not make.
+#[allow(clippy::too_many_arguments)]
+pub fn blend_sized(
+    topo: &Topo,
+    out: &mut crate::bodies::Out<'_>,
+    id: &str,
+    picked: &[String],
+    shape: &Shape,
+    corners: bool,
+    tangent: bool,
+    sizes: &Sizes,
+) -> anyhow::Result<Vec<(Solid, Vec<usize>)>> {
     let mut was = Vec::new();
     for (body, name, solid, edges) in blended(topo, picked)? {
         let edges = if tangent {
@@ -568,13 +696,42 @@ pub fn blend(
         let sheet = topo
             .body(body)
             .is_some_and(|b| b.kind == workpiece_core::world::topo::BodyKind::Sheet);
-        if sheet {
+        let round = matches!(shape, Shape::Fillet { .. });
+        let free = round
+            && (sheet
+                || matches!(
+                    shape,
+                    Shape::Fillet {
+                        section: Section::Flow,
+                        ..
+                    }
+                )
+                || !sizes.is_empty());
+        if free {
+            let (made, closed) = free_blend(&solid, &edges, shape, sizes, id)
+                .with_context(|| format!("blending edges of {name}"))?;
+            out.remove(topo, body);
+            if sheet || !closed {
+                out.write_sheet(&made, &name);
+            } else {
+                out.write(&made, &name);
+            }
+        } else if sheet {
             let made = crate::surface::blended_sheet(&solid, &edges, shape, id)
                 .with_context(|| format!("blending edges of {name}"))?;
             out.remove(topo, body);
             out.write_sheet(&made, &name);
         } else {
-            let made = blend_solid(&solid, id, &edges, shape, corners)?;
+            let made = match blend_solid(&solid, id, &edges, shape, corners) {
+                Ok(made) => made,
+                // (What the rolling ball does not make, the free-form
+                // blend may.)
+                Err(why) if round => match free_blend(&solid, &edges, shape, sizes, id) {
+                    Ok((made, true)) => made,
+                    _ => return Err(why),
+                },
+                Err(why) => return Err(why),
+            };
             out.remove(topo, body);
             out.write(&made, &name);
         }
@@ -2174,6 +2331,7 @@ impl Section {
             Section::Circular => "Circular",
             Section::Conic => "Conic",
             Section::Curvature | Section::Centred => "Curvature",
+            Section::Flow => "Flow (G3)",
         }
     }
 }
@@ -2195,7 +2353,12 @@ impl workpiece_core::Choices for By {
 }
 
 impl workpiece_core::Choices for Section {
-    const ALL: &'static [Self] = &[Section::Circular, Section::Conic, Section::Curvature];
+    const ALL: &'static [Self] = &[
+        Section::Circular,
+        Section::Conic,
+        Section::Curvature,
+        Section::Flow,
+    ];
 
     fn label(self) -> &'static str {
         Self::label(self)
@@ -2206,6 +2369,7 @@ impl workpiece_core::Choices for Section {
             Section::Circular => "section-circular",
             Section::Conic => "section-conic",
             Section::Curvature | Section::Centred => "section-curvature",
+            Section::Flow => "section-flow",
         })
     }
 }

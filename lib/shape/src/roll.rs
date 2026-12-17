@@ -3401,7 +3401,7 @@ impl Rolled {
                     vec![one(a), [apex.x, apex.y, apex.z, weight], one(b)],
                 )
             }
-            Section::Curvature | Section::Centred => {
+            Section::Curvature | Section::Centred | Section::Flow => {
                 // As straight as each face where it leaves it (a flat
                 // face has no curvature): as full as takes off what the
                 // round does, or as bends by `rho` at its middle.

@@ -20,7 +20,9 @@ use workpiece_core::{
     ReferenceKind, Source, Widget,
 };
 use workpiece_shape::bodies::{Joined, put_sheet};
-use workpiece_shape::fill::{Across, Side, filled_over};
+use workpiece_shape::fill::{Across, Side};
+use workpiece_shape::jet::Jet;
+use workpiece_shape::nsided::{Ribbon, patched};
 
 /// How a surface runs on from the face beside one of its sides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -32,16 +34,33 @@ pub enum Continuity {
     Tangent,
     /// Tangent, and bending as the face does across the side (G2).
     Curvature,
+    /// Tangent, bending as the face does, and that bend changing as the
+    /// face's does too (G3): the smoothest join, as light runs over it.
+    Flow,
+}
+
+impl Continuity {
+    /// To what order the surface follows the face beside it: 0 free, 1
+    /// tangent, 2 curvature, 3 its rate too.
+    pub fn order(self) -> usize {
+        match self {
+            Self::Free => 0,
+            Self::Tangent => 1,
+            Self::Curvature => 2,
+            Self::Flow => 3,
+        }
+    }
 }
 
 impl workpiece_core::arguments::Choices for Continuity {
-    const ALL: &'static [Self] = &[Self::Free, Self::Tangent, Self::Curvature];
+    const ALL: &'static [Self] = &[Self::Free, Self::Tangent, Self::Curvature, Self::Flow];
 
     fn label(self) -> &'static str {
         match self {
             Self::Free => "Free (G0)",
             Self::Tangent => "Tangent (G1)",
             Self::Curvature => "Curvature (G2)",
+            Self::Flow => "Flow (G3)",
         }
     }
 
@@ -50,6 +69,7 @@ impl workpiece_core::arguments::Choices for Continuity {
             Self::Free => "end-free",
             Self::Tangent => "end-tangent",
             Self::Curvature => "end-curvature",
+            Self::Flow => "end-flow",
         })
     }
 }
@@ -275,6 +295,48 @@ fn across_from(solid: &Solid, face: usize, edge: usize, t: f64, side: &BoundaryS
     }
 }
 
+/// The jet of face `face` of `solid` (whose loops walk edge `edge`)
+/// going on across the edge at its parameter `t`, out of the face (into
+/// the hole), turned and as full as `side` says: measured `step` along
+/// the face's own surface (see [`workpiece_shape::jet`]).
+fn jet_from(
+    solid: &Solid,
+    face: usize,
+    edge: usize,
+    t: f64,
+    side: &BoundarySide,
+    step: f64,
+) -> Jet {
+    let it = &solid.faces[face];
+    let walked = it
+        .loops
+        .iter()
+        .flatten()
+        .find(|u| matches!(u.walk, Walk::Edge { edge: e, .. } if e == edge));
+    let (p, tangent) = solid.edges[edge].curve.derivative_at(t);
+    let (uv, reversed) = match walked {
+        Some(u) => (
+            u.pcurve.point_at(t),
+            matches!(u.walk, Walk::Edge { reversed: true, .. }),
+        ),
+        None => (
+            workpiece_boolean::geometry::foot(&it.surface, p, Default::default()).0,
+            false,
+        ),
+    };
+    let normal = workpiece_shape::jet::normal(&it.surface, uv).unwrap_or(Point3::Z);
+    let along = if reversed { -tangent } else { tangent }.normalize_or_zero();
+    // The face is on the left of its loops, its normal up: away from it
+    // is to the right; turned as the side says, within the face's
+    // tangent plane.
+    let square = along.cross(normal).normalize_or_zero();
+    let away = turned_in(square, normal, side.angle);
+    let jet = workpiece_shape::jet::jet_at(&it.surface, uv, away, step)
+        .unwrap_or_else(|| Jet::straight(p, away));
+    // (Flipped, it leaves back over the face, bending the other way.)
+    if side.flip { jet.turned() } else { jet }
+}
+
 /// `square` (a direction in the plane of `normal`) turned `degrees`
 /// about `normal`.
 fn turned_in(square: Point3, normal: Point3, degrees: f64) -> Point3 {
@@ -408,7 +470,39 @@ impl Operation for BoundaryArgs {
                 made.len() >= 2,
                 "a hole of one side is filled only where it is flat"
             );
-            filled_over(&made, id)?
+            // Kato's patch: through the sides exactly, leaving each as
+            // its face goes on (to the order asked), as plain NURBS.
+            let size = held
+                .iter()
+                .map(|(c, (a, b), _)| c.point_at(*a).distance(c.point_at(*b)))
+                .fold(0.0, f64::max);
+            let jets: Vec<Box<dyn Fn(f64) -> Jet + '_>> = held
+                .iter()
+                .zip(sides)
+                .map(|((_, _, beside), side)| -> Box<dyn Fn(f64) -> Jet + '_> {
+                    match beside {
+                        Some((solid, face, edge)) => {
+                            Box::new(move |t| jet_from(solid, *face, *edge, t, side, size * 1e-3))
+                        }
+                        None => Box::new(|_| Jet::straight(Point3::ZERO, Point3::ZERO)),
+                    }
+                })
+                .collect();
+            let ribbons: Vec<Ribbon<'_>> = held
+                .iter()
+                .zip(sides)
+                .zip(&jets)
+                .enumerate()
+                .map(|(k, (((curve, range, beside), side), jet))| Ribbon {
+                    curve: curve.clone(),
+                    range: *range,
+                    across: (beside.is_some() && side.way != Continuity::Free)
+                        .then(|| (&**jet, side.way.order())),
+                    strength: side.magnitude,
+                    name: Some(format!("{id}/e{k}")),
+                })
+                .collect();
+            patched(&ribbons, id)?
         };
         // Sewn to the surfaces whose free edges it runs along (picked
         // or not): one surface with them, named as the first of them —

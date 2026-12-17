@@ -1,5 +1,6 @@
 //! Fillet and chamfer: rounding and cutting off the edges of bodies.
 
+use anyhow::Context;
 use workpiece_core::EdgesOf;
 use workpiece_core::{Builder, Measure, Operation};
 
@@ -86,6 +87,29 @@ fn arrow<A: Clone + 'static>(
     Some(arrow.into())
 }
 
+/// An edge rounded to a size of its own.
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
+)]
+pub struct EdgeSize {
+    /// The edge (one of those rounded).
+    pub edge: workpiece_core::Reference<workpiece_core::world::topo::EdgeId>,
+    /// Its size.
+    pub size: f64,
+}
+
+/// A corner the round has a size of its own at: from there it runs
+/// smoothly along each edge to the size at the edge's other end.
+#[derive(
+    Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
+)]
+pub struct VertexSize {
+    /// The vertex (an end of an edge rounded).
+    pub vertex: workpiece_core::Reference<workpiece_core::world::topo::VertexId>,
+    /// The size there.
+    pub size: f64,
+}
+
 /// What a fillet rounds, and how.
 #[derive(
     Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, workpiece_core::Arguments,
@@ -142,6 +166,130 @@ pub struct FilletArgs {
         icons = "corner-round|corner-miter"
     )]
     pub mitered: bool,
+    /// Edges with sizes of their own (the others are the size above).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(nested, with = "edge_sizes_field")]
+    pub edge_sizes: Vec<EdgeSize>,
+    /// Corners with sizes of their own: the size runs smoothly along
+    /// each edge from one end's to the other's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(nested, with = "vertex_sizes_field")]
+    pub vertex_sizes: Vec<VertexSize>,
+}
+
+/// The rows of the edges with sizes of their own: the box they are
+/// picked in, and each one's size.
+fn edge_sizes_field(
+    args: &FilletArgs,
+    _: &workpiece_core::EditContext<'_>,
+) -> Vec<workpiece_core::Widget<FilletArgs>> {
+    use workpiece_core::widgets::{NumericInput, ReferenceList};
+    let picked: Vec<workpiece_core::Source> = args
+        .edge_sizes
+        .iter()
+        .map(|e| e.edge.source.clone())
+        .collect();
+    let was = args.clone();
+    let size = args.size.value;
+    let set = move |picked: Vec<workpiece_core::Source>| {
+        let mut new = was.clone();
+        new.edge_sizes = picked
+            .into_iter()
+            .map(|source| {
+                was.edge_sizes
+                    .iter()
+                    .find(|e| e.edge.source == source)
+                    .cloned()
+                    .unwrap_or(EdgeSize {
+                        edge: source.into(),
+                        size,
+                    })
+            })
+            .collect();
+        new
+    };
+    let mut out: Vec<workpiece_core::Widget<FilletArgs>> = vec![
+        ReferenceList::new(
+            "Edges of their own size",
+            vec![workpiece_core::ReferenceKind::Edge],
+            picked,
+            set,
+        )
+        .into(),
+    ];
+    for (k, edge) in args.edge_sizes.iter().enumerate() {
+        let now = args.clone();
+        let name = short(edge.edge.name());
+        out.push(
+            NumericInput::new(name, edge.size, move |x| {
+                let mut new = now.clone();
+                new.edge_sizes[k].size = x;
+                new
+            })
+            .into(),
+        );
+    }
+    out
+}
+
+/// The rows of the corners with sizes of their own.
+fn vertex_sizes_field(
+    args: &FilletArgs,
+    _: &workpiece_core::EditContext<'_>,
+) -> Vec<workpiece_core::Widget<FilletArgs>> {
+    use workpiece_core::widgets::{NumericInput, ReferenceList};
+    let picked: Vec<workpiece_core::Source> = args
+        .vertex_sizes
+        .iter()
+        .map(|v| v.vertex.source.clone())
+        .collect();
+    let was = args.clone();
+    let size = args.size.value;
+    let set = move |picked: Vec<workpiece_core::Source>| {
+        let mut new = was.clone();
+        new.vertex_sizes = picked
+            .into_iter()
+            .map(|source| {
+                was.vertex_sizes
+                    .iter()
+                    .find(|v| v.vertex.source == source)
+                    .cloned()
+                    .unwrap_or(VertexSize {
+                        vertex: source.into(),
+                        size,
+                    })
+            })
+            .collect();
+        new
+    };
+    let mut out: Vec<workpiece_core::Widget<FilletArgs>> = vec![
+        ReferenceList::new(
+            "Corners of their own size",
+            vec![workpiece_core::ReferenceKind::Vertex],
+            picked,
+            set,
+        )
+        .into(),
+    ];
+    for (k, vertex) in args.vertex_sizes.iter().enumerate() {
+        let now = args.clone();
+        let name = short(vertex.vertex.name());
+        out.push(
+            NumericInput::new(name, vertex.size, move |x| {
+                let mut new = now.clone();
+                new.vertex_sizes[k].size = x;
+                new
+            })
+            .into(),
+        );
+    }
+    out
+}
+
+/// The last two parts of a name, to label a row with.
+fn short(name: &str) -> String {
+    let parts: Vec<&str> = name.rsplit('/').take(2).collect();
+    parts.into_iter().rev().collect::<Vec<_>>().join("/")
 }
 
 impl Default for FilletArgs {
@@ -156,6 +304,8 @@ impl Default for FilletArgs {
             section: Section::Circular,
             rho: Measure::new(0.5),
             mitered: false,
+            edge_sizes: Vec::new(),
+            vertex_sizes: Vec::new(),
         }
     }
 }
@@ -195,7 +345,22 @@ impl Operation for FilletArgs {
             second,
         };
         let topo = &builder.tracked().topo;
-        let blended = blend::blend(
+        // Sizes of their own: of edges by name, at vertices where they are.
+        let mut sizes = blend::Sizes::default();
+        for e in &args.edge_sizes {
+            sizes.edges.push((e.edge.name().to_owned(), e.size));
+        }
+        for v in &args.vertex_sizes {
+            let id = topo
+                .resolve::<workpiece_core::world::topo::VertexId>(v.vertex.name())
+                .with_context(|| format!("there is no vertex {:?}", v.vertex.name()))?;
+            let point = topo
+                .vertex(id)
+                .with_context(|| format!("there is no vertex {:?}", v.vertex.name()))?
+                .point;
+            sizes.vertices.push((point, v.size));
+        }
+        let blended = blend::blend_sized(
             topo,
             &mut out,
             id,
@@ -203,6 +368,7 @@ impl Operation for FilletArgs {
             &shape,
             !args.mitered,
             args.tangent,
+            &sizes,
         )?;
         // Its size is a size of the model, whichever edges it rounds
         // (picked, or of a face or a body picked): said at the first

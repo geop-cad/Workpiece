@@ -138,6 +138,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         ("end-free", include_str!("../icons/end-free.svg")),
         ("end-tangent", include_str!("../icons/end-tangent.svg")),
         ("end-curvature", include_str!("../icons/end-curvature.svg")),
+        ("end-flow", include_str!("../icons/end-flow.svg")),
         ("end-in-face", include_str!("../icons/end-in-face.svg")),
         ("end-normal", include_str!("../icons/end-normal.svg")),
     ] {

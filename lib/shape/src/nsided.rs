@@ -1,0 +1,678 @@
+//! A patch over a hole of any number of sides that runs through the
+//! sides exactly and leaves each as the face beside it does: free (G0),
+//! tangent (G1), with its curvature (G2) or with the rate its curvature
+//! changes too (G3).
+//!
+//! The method: Kato's transfinite patch. The hole is laid over a regular
+//! polygon of as many sides, each point of which has its Wachspress
+//! (barycentric) coordinates; from those each side has a parameter
+//! along it and a distance from it. Each side carries a ribbon — the
+//! side, and the face beside it going on across it as its jet says, to
+//! the order asked — and the patch is the ribbons blended, each by the
+//! distances from the others to the power of one more than the order:
+//! along a side, only its own ribbon counts, to that order. The patch
+//! is then fitted as plain NURBS: one surface over the square, for four
+//! sides; for others, one surface over the polygon's square, fitted to
+//! the patch within it by least squares (along the sides most closely),
+//! trimmed by the polygon's sides — the sides themselves its edges.
+
+use std::sync::Arc;
+
+use anyhow::{Context, ensure};
+use workpiece_boolean::Solid;
+use workpiece_boolean::model::{Edge, Face, Use, Vertex, Walk};
+use workpiece_core::math::{Point2, Point3};
+use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
+
+use crate::jet::Jet;
+
+/// A side of the hole: a curve, the part of it that counts, and how the
+/// patch leaves it.
+pub struct Ribbon<'a> {
+    /// The curve.
+    pub curve: Arc<Curve3>,
+    /// The part of it.
+    pub range: (f64, f64),
+    /// How the patch leaves the side, if not freely: at a parameter of
+    /// the curve, the jet of what it goes on from, its first derivative
+    /// pointing into the hole; and to what order it follows it (1:
+    /// tangent, 2: curvature, 3: the rate of curvature too).
+    pub across: Option<(&'a dyn Fn(f64) -> Jet, usize)>,
+    /// How far into the hole the side's way reaches, as a share of its
+    /// natural reach (1): less, the patch turns sooner; more, it keeps
+    /// to the face's way longer.
+    pub strength: f64,
+    /// Its name, for its edge.
+    pub name: Option<String>,
+}
+
+impl<'a> Ribbon<'a> {
+    /// A side along `curve` over `range`, free.
+    pub fn free(curve: Arc<Curve3>, range: (f64, f64), name: Option<String>) -> Self {
+        Self {
+            curve,
+            range,
+            across: None,
+            strength: 1.0,
+            name,
+        }
+    }
+}
+
+/// The sides in the order they are walked around the hole, each turned
+/// or not, from the first; and how large the hole is.
+fn around(sides: &[Ribbon<'_>]) -> anyhow::Result<(Vec<(usize, bool)>, f64)> {
+    let end = |k: usize, last: bool| {
+        let (a, b) = sides[k].range;
+        sides[k].curve.point_at(if last { b } else { a })
+    };
+    let size = (0..sides.len())
+        .flat_map(|k| [end(k, false), end(k, true)])
+        .flat_map(|p| (0..sides.len()).map(move |k| (p, k)))
+        .map(|(p, k)| p.distance(end(k, false)))
+        .fold(0.0, f64::max);
+    ensure!(size > 0.0, "the sides have some length");
+    let near = size * 1e-5;
+    let mut order = vec![(0, false)];
+    let mut at = end(0, true);
+    let mut left: Vec<usize> = (1..sides.len()).collect();
+    while !left.is_empty() {
+        let next = left
+            .iter()
+            .position(|&k| end(k, false).distance(at) <= near || end(k, true).distance(at) <= near)
+            .context("the sides do not meet end to end around one hole")?;
+        let k = left.remove(next);
+        let flipped = end(k, false).distance(at) > near;
+        at = end(k, !flipped);
+        order.push((k, flipped));
+    }
+    ensure!(
+        at.distance(end(0, false)) <= near,
+        "the sides do not close around one hole"
+    );
+    Ok((order, size))
+}
+
+/// Kato's patch over the sides: where each point of the regular polygon
+/// (in [0, 1]², side 0 along the bottom) goes.
+struct Patch<'a, 'b> {
+    sides: &'b [Ribbon<'a>],
+    order: Vec<(usize, bool)>,
+    /// The polygon's corners: side i runs from corner i to i + 1.
+    corners: Vec<Point2>,
+    /// How far each ribbon reaches across the polygon.
+    reach: Vec<f64>,
+    /// What the distances are raised to.
+    power: i32,
+}
+
+impl Patch<'_, '_> {
+    fn n(&self) -> usize {
+        self.order.len()
+    }
+
+    /// The parameter of side i's curve at `s` (0 to 1 as it is walked).
+    fn t(&self, i: usize, s: f64) -> f64 {
+        let (k, flipped) = self.order[i];
+        let (a, b) = self.sides[k].range;
+        if flipped {
+            b - (b - a) * s
+        } else {
+            a + (b - a) * s
+        }
+    }
+
+    /// Side i's point at `s`, and its way along as walked (per unit of
+    /// `s`).
+    fn side(&self, i: usize, s: f64) -> (Point3, Point3) {
+        let (k, flipped) = self.order[i];
+        let (a, b) = self.sides[k].range;
+        let (p, d) = self.sides[k].curve.derivative_at(self.t(i, s));
+        (p, d * if flipped { a - b } else { b - a })
+    }
+
+    /// Side i's ribbon at `s`, `d` across.
+    fn ribbon(&self, i: usize, s: f64, d: f64) -> Point3 {
+        let (k, _) = self.order[i];
+        let (p, _) = self.side(i, s);
+        let w = self.reach[i];
+        match &self.sides[k].across {
+            Some((jet, order)) => {
+                let j = jet(self.t(i, s));
+                let mut x = p + j.d1 * (w * d);
+                if *order >= 2 {
+                    x += j.d2 * (w * w * d * d / 2.0);
+                }
+                if *order >= 3 {
+                    x += j.d3 * (w * w * w * d * d * d / 6.0);
+                }
+                x
+            }
+            None => {
+                // Free: across as the sides beside it leave its ends,
+                // from one to the other.
+                let n = self.n();
+                let (_, before) = self.side((i + n - 1) % n, 1.0);
+                let (_, after) = self.side((i + 1) % n, 0.0);
+                let a0 = (-before).try_normalize().unwrap_or(Point3::ZERO);
+                let a1 = after.try_normalize().unwrap_or(Point3::ZERO);
+                p + (a0 * (1.0 - s) + a1 * s) * (w * d)
+            }
+        }
+    }
+
+    /// Where the polygon's point `x` goes.
+    fn at(&self, x: Point2) -> Point3 {
+        let n = self.n();
+        // How far in from each side's line (each side's length 1 apart).
+        let inward = |j: usize| {
+            let (a, b) = (self.corners[j], self.corners[(j + 1) % n]);
+            let along = b - a;
+            let left = Point2::new(-along.y, along.x) / along.length();
+            ((x - a).dot(left)).max(0.0)
+        };
+        let dist: Vec<f64> = (0..n).map(inward).collect();
+        // Wachspress: corner k (between sides k - 1 and k) by the
+        // distances from the other sides.
+        let mut lambda: Vec<f64> = (0..n)
+            .map(|k| {
+                (0..n)
+                    .filter(|m| *m != (k + n - 1) % n && *m != k)
+                    .map(|m| dist[m])
+                    .product()
+            })
+            .collect();
+        let sum: f64 = lambda.iter().sum();
+        if sum <= 0.0 {
+            // A corner of the polygon: the corner of the hole.
+            let k = (0..n)
+                .min_by(|a, b| {
+                    self.corners[*a]
+                        .distance(x)
+                        .total_cmp(&self.corners[*b].distance(x))
+                })
+                .unwrap_or(0);
+            return self.side(k, 0.0).0;
+        }
+        for l in &mut lambda {
+            *l /= sum;
+        }
+        // Each side's place along it and distance from it.
+        let (mut along, mut from) = (vec![0.0; n], vec![0.0; n]);
+        for j in 0..n {
+            let (a, b) = (lambda[j], lambda[(j + 1) % n]);
+            along[j] = if a + b > 0.0 { b / (a + b) } else { 0.5 };
+            from[j] = (1.0 - a - b).max(0.0);
+        }
+        // Kato's blend: each side by the others' distances.
+        let weights: Vec<f64> = (0..n)
+            .map(|j| {
+                (0..n)
+                    .filter(|k| *k != j)
+                    .map(|k| from[k].powi(self.power))
+                    .product()
+            })
+            .collect();
+        let total: f64 = weights.iter().sum();
+        if total <= 0.0 {
+            let k = (0..n)
+                .min_by(|a, b| {
+                    self.corners[*a]
+                        .distance(x)
+                        .total_cmp(&self.corners[*b].distance(x))
+                })
+                .unwrap_or(0);
+            return self.side(k, 0.0).0;
+        }
+        let mut out = Point3::ZERO;
+        for j in 0..n {
+            if weights[j] > 0.0 {
+                out += self.ribbon(j, along[j], from[j]) * (weights[j] / total);
+            }
+        }
+        out
+    }
+}
+
+/// The patch over the hole `sides` go around (see the module): a sheet
+/// of one face, `{id}/face`, each side an edge of it. For four sides the
+/// face is a whole surface over the square; for others, a surface over
+/// the polygon's square trimmed by the polygon.
+pub fn patched(sides: &[Ribbon<'_>], id: &str) -> anyhow::Result<Solid> {
+    ensure!(sides.len() >= 2, "a patch has two sides or more");
+    let (order, size) = around(sides)?;
+    let n = order.len();
+    let corners: Vec<Point2> = if n == 4 {
+        vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 0.0),
+            Point2::new(1.0, 1.0),
+            Point2::new(0.0, 1.0),
+        ]
+    } else {
+        (0..n)
+            .map(|i| {
+                let a = -std::f64::consts::FRAC_PI_2 - std::f64::consts::PI / n as f64
+                    + std::f64::consts::TAU * i as f64 / n as f64;
+                // (Inside the square with room around it: the surface goes
+                // on a little past each side, as a blend beside it needs.)
+                Point2::new(0.5 + 0.4 * libm::cos(a), 0.5 + 0.4 * libm::sin(a))
+            })
+            .collect()
+    };
+    let most = sides
+        .iter()
+        .filter_map(|s| s.across.as_ref().map(|(_, o)| *o))
+        .max()
+        .unwrap_or(1);
+    let mut patch = Patch {
+        sides,
+        order,
+        corners,
+        reach: Vec::new(),
+        power: i32::try_from(most).unwrap_or(1) + 1,
+    };
+    // Each ribbon reaches as far as from its middle to the middle of
+    // the hole, where the polygon's middle is.
+    let middle = (0..n).map(|i| patch.side(i, 0.0).0).sum::<Point3>() / n as f64;
+    let at_middle = 1.0 - 2.0 / n as f64;
+    patch.reach = (0..n)
+        .map(|i| {
+            let (k, _) = patch.order[i];
+            let strength = sides[k].strength.max(1e-3);
+            patch.side(i, 0.5).0.distance(middle) / at_middle * strength
+        })
+        .collect();
+    let within = size * 1e-7;
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    // Fitted over a four-sided piece of the polygon (bilinearly).
+    let fitted = |quad: [Point2; 4]| -> anyhow::Result<NurbsSurface> {
+        let to = |u: f64, v: f64| {
+            quad[0] * ((1.0 - u) * (1.0 - v))
+                + quad[1] * (u * (1.0 - v))
+                + quad[2] * (u * v)
+                + quad[3] * ((1.0 - u) * v)
+        };
+        let f = |u: f64, v: f64| patch.at(to(u, v));
+        let start: Vec<Point3> = (0..4)
+            .flat_map(|i| (0..4).map(move |j| (i, j)))
+            .map(|(i, j)| f(i as f64 / 3.0, j as f64 / 3.0))
+            .collect();
+        let _ = start;
+        // (With a few knots at most: a patch that is not smooth enough
+        // at its corners is not got closer by many more.)
+        let fit = crate::fit::surface(
+            (3, 3),
+            (knots.clone(), knots.clone()),
+            &|_, _| 1.0,
+            &f,
+            within,
+            64,
+        )?;
+        ensure!(
+            fit.off <= within * 16.0,
+            "the patch is not fitted closely enough so"
+        );
+        Ok::<_, anyhow::Error>(fit.surface)
+    };
+    if n == 4 {
+        // (Where the sides' ways do not agree at a corner, the patch is
+        // not smooth enough there to be fitted so closely: then by least
+        // squares, as closely as it goes.)
+        let surface = match fitted([
+            patch.corners[0],
+            patch.corners[1],
+            patch.corners[2],
+            patch.corners[3],
+        ]) {
+            Ok(surface) => surface,
+            Err(_) => over_polygon(&patch, size)?,
+        };
+        return face_over(&patch, Arc::new(surface), id, size);
+    }
+    // Of more or fewer: one surface over the polygon's square, fitted to
+    // the patch within the polygon (and smooth outside it), trimmed by
+    // the polygon's sides.
+    let surface = Arc::new(over_polygon(&patch, size)?);
+    face_over(&patch, surface, id, size)
+}
+
+/// Solves the normal equations `m x = r` (`m` symmetric, positive
+/// definite, `n` by `n`) for three right-hand sides at once, by
+/// Cholesky's factors.
+fn cholesky(mut m: Vec<f64>, mut r: Vec<[f64; 3]>, n: usize) -> anyhow::Result<Vec<[f64; 3]>> {
+    for j in 0..n {
+        let mut d = m[j * n + j];
+        for k in 0..j {
+            d -= m[j * n + k] * m[j * n + k];
+        }
+        ensure!(d > 0.0, "the patch could not be fitted");
+        let d = d.sqrt();
+        m[j * n + j] = d;
+        for i in j + 1..n {
+            let mut x = m[i * n + j];
+            for k in 0..j {
+                x -= m[i * n + k] * m[j * n + k];
+            }
+            m[i * n + j] = x / d;
+        }
+    }
+    for i in 0..n {
+        for c in 0..3 {
+            let mut x = r[i][c];
+            for k in 0..i {
+                x -= m[i * n + k] * r[k][c];
+            }
+            r[i][c] = x / m[i * n + i];
+        }
+    }
+    for i in (0..n).rev() {
+        for c in 0..3 {
+            let mut x = r[i][c];
+            for k in i + 1..n {
+                x -= m[k * n + i] * r[k][c];
+            }
+            r[i][c] = x / m[i * n + i];
+        }
+    }
+    Ok(r)
+}
+
+/// A bicubic surface over [0, 1]² through the patch within the polygon:
+/// by least squares, through its points inside and (weighed more) along
+/// its sides, as little bent as it can be elsewhere; with more knots
+/// while it strays from the sides by more than a ten-millionth of
+/// `size`.
+fn over_polygon(patch: &Patch<'_, '_>, size: f64) -> anyhow::Result<NurbsSurface> {
+    let n = patch.n();
+    let inside = |x: Point2| {
+        (0..n).all(|j| {
+            let (a, b) = (patch.corners[j], patch.corners[(j + 1) % n]);
+            let along = b - a;
+            (x - a).perp_dot(along) <= 1e-12
+        })
+    };
+    // The places fitted, and the points there: inside, on a grid; along
+    // the sides, closer.
+    let mut places: Vec<(Point2, Point3, f64)> = Vec::new();
+    let grid = 40;
+    for i in 0..=grid {
+        for j in 0..=grid {
+            let x = Point2::new(i as f64 / grid as f64, j as f64 / grid as f64);
+            if inside(x) {
+                places.push((x, patch.at(x), 1.0));
+            }
+        }
+    }
+    for side in 0..n {
+        let (a, b) = (patch.corners[side], patch.corners[(side + 1) % n]);
+        let along = b - a;
+        let inward = Point2::new(-along.y, along.x) / along.length();
+        for k in 0..=160 {
+            let s = f64::from(k) / 160.0;
+            places.push((a + along * s, patch.side(side, s).0, 200.0));
+            // (A little within too, closely: how it leaves the side; not
+            // by the corners, where the patch is not smooth enough to be
+            // held so.)
+            if !(0.15..=0.85).contains(&s) {
+                continue;
+            }
+            for depth in [0.004, 0.012, 0.03] {
+                let x = a + along * s + inward * depth;
+                if inside(x) {
+                    places.push((x, patch.at(x), 60.0));
+                }
+            }
+        }
+    }
+    let mut best: Option<(f64, NurbsSurface)> = None;
+    for spans in [4usize, 6, 9, 13, 18, 24, 32] {
+        let degree = 3;
+        let mut knots = vec![0.0; degree + 1];
+        knots.extend((1..spans).map(|k| k as f64 / spans as f64));
+        knots.extend(vec![1.0; degree + 1]);
+        let count = spans + degree;
+        let cells = count * count;
+        let index = |i: usize, j: usize| i * count + j;
+        let mut m = vec![0.0; cells * cells];
+        let mut r = vec![[0.0; 3]; cells];
+        let mut add = |row: &[(usize, f64)], value: Point3| {
+            for &(a, x) in row {
+                for &(b, y) in row {
+                    m[a * cells + b] += x * y;
+                }
+                r[a][0] += x * value.x;
+                r[a][1] += x * value.y;
+                r[a][2] += x * value.z;
+            }
+        };
+        for (x, point, weight) in &places {
+            let (iu, bu) = crate::fit::basis(degree, &knots, x.x);
+            let (iv, bv) = crate::fit::basis(degree, &knots, x.y);
+            let mut row = Vec::with_capacity(16);
+            for (a, wu) in bu.iter().enumerate() {
+                for (b, wv) in bv.iter().enumerate() {
+                    row.push((index(iu + a, iv + b), wu * wv * weight));
+                }
+            }
+            add(&row, *point * *weight);
+        }
+        // As little bent as it can be: its control net's second
+        // differences, lightly (it is all there is outside the polygon).
+        let smooth = 1e-4;
+        for i in 0..count {
+            for j in 0..count {
+                if i > 0 && i + 1 < count {
+                    add(
+                        &[
+                            (index(i - 1, j), smooth),
+                            (index(i, j), -2.0 * smooth),
+                            (index(i + 1, j), smooth),
+                        ],
+                        Point3::ZERO,
+                    );
+                }
+                if j > 0 && j + 1 < count {
+                    add(
+                        &[
+                            (index(i, j - 1), smooth),
+                            (index(i, j), -2.0 * smooth),
+                            (index(i, j + 1), smooth),
+                        ],
+                        Point3::ZERO,
+                    );
+                }
+                if i + 1 < count && j + 1 < count {
+                    add(
+                        &[
+                            (index(i, j), smooth),
+                            (index(i + 1, j), -smooth),
+                            (index(i, j + 1), -smooth),
+                            (index(i + 1, j + 1), smooth),
+                        ],
+                        Point3::ZERO,
+                    );
+                }
+            }
+        }
+        let control = cholesky(m, r, cells)?;
+        let points: Vec<Point3> = control
+            .iter()
+            .map(|c| Point3::new(c[0], c[1], c[2]))
+            .collect();
+        let surface = NurbsSurface::new(
+            degree,
+            degree,
+            knots.clone(),
+            knots,
+            count,
+            count,
+            points,
+            None,
+        )?;
+        let mut worst = 0.0_f64;
+        for side in 0..n {
+            let (a, b) = (patch.corners[side], patch.corners[(side + 1) % n]);
+            for k in 0..=97 {
+                let s = f64::from(k) / 97.0;
+                let x = a + (b - a) * s;
+                worst = worst.max(surface.point_at(x.x, x.y).distance(patch.side(side, s).0));
+            }
+        }
+        if best.as_ref().is_none_or(|(w, _)| worst < *w) {
+            best = Some((worst, surface));
+        }
+        if worst <= size * 1e-7 {
+            break;
+        }
+    }
+    Ok(best.context("the patch could not be fitted")?.1)
+}
+
+/// The face of `surface` within the polygon, its sides the hole's sides
+/// (each along the polygon's side in (u, v), by the side's own
+/// parameter), as a sheet; how far the surface strays from the sides is
+/// its tolerance.
+fn face_over(
+    patch: &Patch<'_, '_>,
+    surface: Arc<NurbsSurface>,
+    id: &str,
+    size: f64,
+) -> anyhow::Result<Solid> {
+    let n = patch.n();
+    let corners = &patch.corners;
+    let mut worst = 0.0_f64;
+    let mut sheet = Solid::default();
+    let mut walk = Vec::new();
+    for i in 0..n {
+        let (from, to) = (corners[i], corners[(i + 1) % n]);
+        let (k, flipped) = patch.order[i];
+        let (lo, hi) = patch.sides[k].range;
+        let (start, stop) = if flipped { (to, from) } else { (from, to) };
+        let pcurve = Curve2::new(1, vec![lo, lo, hi, hi], vec![start, stop], None)?;
+        for m in 0..=64 {
+            let t = lo + (hi - lo) * f64::from(m) / 64.0;
+            let uv = pcurve.point_at(t);
+            let off = surface
+                .point_at(uv.x, uv.y)
+                .distance(patch.sides[k].curve.point_at(t));
+            worst = worst.max(off);
+        }
+        sheet.vertices.push(Vertex {
+            point: patch.side(i, 0.0).0,
+            tolerance: 0.0,
+            name: None,
+        });
+        sheet.edges.push(Edge {
+            curve: patch.sides[k].curve.clone(),
+            range: (lo, hi),
+            ends: if flipped {
+                [(i + 1) % n, i]
+            } else {
+                [i, (i + 1) % n]
+            },
+            tolerance: 0.0,
+            name: patch.sides[k].name.clone(),
+            also: Vec::new(),
+            smooth: false,
+        });
+        walk.push(Use {
+            walk: Walk::Edge {
+                edge: i,
+                reversed: flipped,
+            },
+            pcurve: Arc::new(pcurve),
+        });
+    }
+    let tolerance = (worst * 1.5).max(size * 1e-9);
+    for v in &mut sheet.vertices {
+        v.tolerance = tolerance * 2.0;
+    }
+    for e in &mut sheet.edges {
+        e.tolerance = tolerance;
+    }
+    sheet.faces.push(Face {
+        surface,
+        outward: true,
+        loops: vec![walk],
+        tolerance,
+        name: Some(format!("{id}/face")),
+        also: Vec::new(),
+        smooth: Vec::new(),
+    });
+    Ok(sheet)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(a: Point3, b: Point3) -> Arc<Curve3> {
+        Arc::new(Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, b], None).unwrap())
+    }
+
+    #[test]
+    fn a_free_triangle_and_pentagon_run_through_their_sides() {
+        for n in [3, 5] {
+            let corner = |i: usize| {
+                let a = std::f64::consts::TAU * i as f64 / n as f64;
+                Point3::new(
+                    libm::cos(a),
+                    libm::sin(a),
+                    if i.is_multiple_of(2) { 0.2 } else { -0.1 },
+                )
+            };
+            let sides: Vec<Ribbon<'_>> = (0..n)
+                .map(|i| Ribbon::free(line(corner(i), corner((i + 1) % n)), (0.0, 1.0), None))
+                .collect();
+            let sheet = patched(&sides, "p").unwrap();
+            // One face, its sides its edges, on it within a few millionths
+            // of its size (a fit across the polygon's slanted sides).
+            assert_eq!(sheet.faces.len(), 1);
+            assert_eq!(sheet.edges.len(), n);
+            assert!(
+                sheet.faces[0].tolerance < 1e-5,
+                "{}",
+                sheet.faces[0].tolerance
+            );
+        }
+    }
+
+    #[test]
+    fn a_patch_leaves_its_sides_as_the_faces_beside_do() {
+        // A square hole in the plane z = 0, its sides held tangent to
+        // walls that lean out by 45° (each going on up and out): the
+        // patch leaves each side up at 45°.
+        let c = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+        ];
+        let inward = [Point3::Y, -Point3::X, -Point3::Y, Point3::X];
+        let jets: Vec<Box<dyn Fn(f64) -> Jet>> = (0..4)
+            .map(|i| {
+                let (a, b, w) = (c[i], c[(i + 1) % 4], inward[i]);
+                let f: Box<dyn Fn(f64) -> Jet> = Box::new(move |t: f64| {
+                    Jet::straight(a + (b - a) * t, (w + Point3::Z).normalize())
+                });
+                f
+            })
+            .collect();
+        let sides: Vec<Ribbon<'_>> = (0..4)
+            .map(|i| Ribbon {
+                across: Some((&*jets[i], 1)),
+                ..Ribbon::free(line(c[i], c[(i + 1) % 4]), (0.0, 1.0), None)
+            })
+            .collect();
+        let sheet = patched(&sides, "p").unwrap();
+        assert_eq!(sheet.faces.len(), 1);
+        let s = &sheet.faces[0].surface;
+        // Halfway along the bottom side, the patch's way across it.
+        let (_, _, dv) = s.derivatives_at(0.5, 0.0);
+        let angle = dv.normalize().dot((Point3::Y + Point3::Z).normalize());
+        assert!(angle > 0.9999, "{angle}");
+        // It bulges up in the middle.
+        assert!(s.point_at(0.5, 0.5).z > 0.2);
+    }
+}

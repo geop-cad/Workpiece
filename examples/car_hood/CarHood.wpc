@@ -4311,6 +4311,35 @@
       }
     },
     {
+      "Fillet": {
+        "id": "fillet1",
+        "args": {
+          "edges": [
+            {
+              "Topology": "sweep1/start/e0"
+            },
+            {
+              "Topology": "sweep1/along/v1"
+            },
+            {
+              "Topology": "sweep3/along/v0"
+            },
+            {
+              "Topology": "sweep3/end/e0"
+            }
+          ],
+          "tangent": false,
+          "by": "Width",
+          "size": 1.5,
+          "two": false,
+          "second": 1.0,
+          "section": "Curvature",
+          "rho": 0.5,
+          "mitered": false
+        }
+      }
+    },
+    {
       "Solidify": {
         "id": "solid1",
         "args": {

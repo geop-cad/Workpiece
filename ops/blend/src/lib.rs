@@ -2,7 +2,7 @@
 
 mod fillet;
 
-pub use fillet::{Chamfer, ChamferArgs, Fillet, FilletArgs};
+pub use fillet::{Chamfer, ChamferArgs, EdgeSize, Fillet, FilletArgs, VertexSize};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
 /// add them, and their icons.
@@ -104,6 +104,7 @@ const OPTION_ICONS: &[(&str, &str)] = icons!(
     "section-circular",
     "section-conic",
     "section-curvature",
+    "section-flow",
     "tangent-chain",
     "tangent-picked",
 );
