@@ -15,7 +15,9 @@ use workpiece_core::{
 use workpiece_shape::bodies::{self, Combine};
 use workpiece_shape::paths::{curve, path};
 use workpiece_shape::sweep::{self, Frame};
-use workpiece_shape::swept::{Held, Shaping, along_path, through_sections};
+use workpiece_shape::swept::{
+    Held, Shaping, along_path, through_aligned_sections, through_sections,
+};
 
 /// How a loft leaves its first section or arrives at its last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -297,6 +299,31 @@ pub struct SweptLoftArgs {
     #[serde(default)]
     #[arg(choice, label = "Result", group = "Result", when = "self.surface")]
     pub joined: bodies::Joined,
+    /// Of a sweep along one path: whether the section never turns about
+    /// the path (the rotation-minimizing frame), rather than keeping up
+    /// as the path's plane has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[arg(hidden)]
+    pub least_twist: bool,
+    /// Of a sweep along one path: the way the section's up keeps to, as
+    /// nearly as the path allows, all the way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[arg(hidden)]
+    pub upright: Option<Reference<DatumAxis>>,
+    /// Of a loft: points that go to each other across its sections — of
+    /// each point, its share of the way around each section from where
+    /// the section starts (or along the part of it that counts). The
+    /// sections are cut there into as many pieces, each lofted into the
+    /// like piece of the next.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(hidden)]
+    pub align: Vec<Vec<f64>>,
+    /// Of a loft that makes a surface: the part of each section that
+    /// counts, from a share of the way around it to another (going on
+    /// the way it runs, around past its start if it closes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[arg(hidden)]
+    pub part: Option<[Vec<f64>; 2]>,
 }
 
 impl SweptLoftArgs {
@@ -330,6 +357,10 @@ impl Default for SweptLoftArgs {
             combine: Combine::Join,
             target: None,
             joined: bodies::Joined::Join,
+            least_twist: false,
+            upright: None,
+            align: Vec::new(),
+            part: None,
         }
     }
 }
@@ -446,7 +477,7 @@ fn outlines_of(
 /// A section as curves in space: around an area (closed, one outline;
 /// the sketch's own [`outlines`] where it has holes), or left open, with
 /// the normal of the plane it is in.
-enum Curves {
+pub(crate) enum Curves {
     /// Outlines, each its sides and whether it is around a hole.
     Closed(Vec<(Vec<Curve3>, bool)>),
     /// One run of curves left open, and the normal of its plane.
@@ -479,7 +510,7 @@ fn face_outline(solid: &Solid, f: usize) -> anyhow::Result<Vec<Curve3>> {
 
 /// The normal of the plane curves lie in, about: of the polygon through
 /// points along them.
-fn plane_normal(curves: &[Curve3]) -> Point3 {
+pub(crate) fn plane_normal(curves: &[Curve3]) -> Point3 {
     let points: Vec<Point3> = curves
         .iter()
         .flat_map(|c| {
@@ -558,7 +589,7 @@ fn section_curves(
 
 /// Section `section` as curves (see [`section_curves`]; a set chained,
 /// see [`set_curves`]).
-fn curves_of(
+pub(crate) fn curves_of(
     world: &workpiece_core::World,
     section: &Section,
     surface: bool,
@@ -573,7 +604,10 @@ fn curves_of(
 /// The sides of section `section` that are its own, where it is a run
 /// left open that a surface closes to sweep (see [`close_open`]): how
 /// many; none for a section that closes.
-fn own_sides(world: &workpiece_core::World, section: &Section) -> anyhow::Result<Option<usize>> {
+pub(crate) fn own_sides(
+    world: &workpiece_core::World,
+    section: &Section,
+) -> anyhow::Result<Option<usize>> {
     let sources = section.sources();
     if is_set(world, &sources) {
         return Ok(match set_curves(world, &sources, true)? {
@@ -795,8 +829,17 @@ impl SweptLoftArgs {
                     "the section {:?} has several outlines: a loft goes through one of each",
                     section.of.name()
                 );
-                let sides = loops.remove(0).0;
+                let mut sides = loops.remove(0).0;
                 normals.push(plane_normal(&sides));
+                let k = sections.len();
+                if !args.align.is_empty() {
+                    let shares: Vec<f64> = args
+                        .align
+                        .iter()
+                        .map(|p| p.get(k).copied().unwrap_or(0.0))
+                        .collect();
+                    sides = cut_at_shares(&sides, &shares, true)?;
+                }
                 sections.push(sides);
             }
             let guides = self.guide_curves(world, &sections)?;
@@ -810,7 +853,10 @@ impl SweptLoftArgs {
                 ],
                 guides,
             };
-            return through_sections(id, &sections, &how);
+            if args.align.is_empty() {
+                return through_sections(id, &sections, &how);
+            }
+            return through_aligned_sections(id, &sections, &how);
         };
         anyhow::ensure!(
             args.sections.len() == 1,
@@ -824,9 +870,17 @@ impl SweptLoftArgs {
         let start = |sides: &[Curve3]| sides[0].point_at(sides[0].domain().0);
         let (curves, closes, up) =
             workpiece_shape::paths::path_of(world, &along.sources(), start(&loops[0].0))?;
+        // How the section is kept upright: to an axis, not turning about
+        // the path, or as the path's plane has it.
+        use workpiece_shape::swept::Upright;
+        let upright = match (&args.upright, args.least_twist) {
+            (Some(axis), _) => Upright::Fixed(world.resolve(axis)?.direction()),
+            (None, true) => Upright::Least(up),
+            (None, false) => Upright::Fixed(up),
+        };
         // What the outlines around the areas sweep, less what those
         // around their holes do.
-        workpiece_shape::swept::area_along_path(id, &loops, &curves, closes, up, twist, scale)
+        workpiece_shape::swept::area_along_path(id, &loops, &curves, closes, upright, twist, scale)
     }
 
     /// The guides' curves, each from the first of `sections` to the
@@ -865,7 +919,7 @@ impl SweptLoftArgs {
 /// The closed outlines of the section `of`: a sketch's areas, a face's
 /// outline; for a surface, a sketch whose curves are left open closed
 /// as [`open_outline`] closes it.
-fn closed_loops(
+pub(crate) fn closed_loops(
     world: &workpiece_core::World,
     section: &Section,
     surface: bool,
@@ -889,15 +943,13 @@ fn closed_loops(
     }
 }
 
-impl Operation for SweptLoftArgs {
-    const KIND: &'static str = "SweptLoft";
-    type EditState = ();
-
-    fn make<'a>(
-        &'a self,
-        id: &'a str,
+impl SweptLoftArgs {
+    /// What it makes (see [`Operation::make`]), owning all of it.
+    pub(crate) fn made(
+        &self,
+        id: &str,
         builder: &dyn Builder,
-    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+    ) -> anyhow::Result<workpiece_core::Made<'static>> {
         // (Nothing is changed here: the bodies it makes are written by
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
@@ -912,11 +964,32 @@ impl Operation for SweptLoftArgs {
         if args.surface && args.path().is_none() && args.coil.is_none() && args.sections.len() >= 2
         {
             let mut runs = Vec::new();
-            for section in &args.sections {
-                match curves_of(world, section, true)? {
-                    Curves::Open(curves, normal) => runs.push((curves, normal)),
+            for (k, section) in args.sections.iter().enumerate() {
+                let (mut curves, normal, closed) = match curves_of(world, section, true)? {
+                    Curves::Open(curves, normal) => (curves, normal, false),
+                    // (A closed one, of which only a part counts, is that
+                    // part, left open.)
+                    Curves::Closed(mut loops) if args.part.is_some() && !loops.is_empty() => {
+                        let sides = loops.remove(0).0;
+                        let normal = plane_normal(&sides);
+                        (sides, normal, true)
+                    }
                     Curves::Closed(_) => break,
+                };
+                if let Some([from, to]) = &args.part {
+                    let a = from.get(k).copied().unwrap_or(0.0);
+                    let b = to.get(k).copied().unwrap_or(1.0);
+                    curves = part_of(&curves, a, b, closed)?;
                 }
+                if !args.align.is_empty() {
+                    let shares: Vec<f64> = args
+                        .align
+                        .iter()
+                        .map(|p| p.get(k).copied().unwrap_or(0.0))
+                        .collect();
+                    curves = cut_at_shares(&curves, &shares, false)?;
+                }
+                runs.push((curves, normal));
             }
             if runs.len() == args.sections.len() {
                 // A straight run lies in no one plane: in that through
@@ -986,6 +1059,19 @@ impl Operation for SweptLoftArgs {
         bodies::settle_into(topo, &mut out, id, tool, args.combine, &targets)?;
         Ok(out.made)
     }
+}
+
+impl Operation for SweptLoftArgs {
+    const KIND: &'static str = "SweptLoft";
+    type EditState = ();
+
+    fn make<'a>(
+        &'a self,
+        id: &'a str,
+        builder: &dyn Builder,
+    ) -> anyhow::Result<workpiece_core::Made<'a>> {
+        self.made(id, builder)
+    }
 
     fn visualize_edit(
         &self,
@@ -1042,7 +1128,10 @@ fn short(name: &str) -> String {
 
 /// The box of the sections, in order, and how a loft leaves the first
 /// and arrives at the last of them.
-fn sections_field(args: &SweptLoftArgs, context: &EditContext<'_>) -> Vec<Widget<SweptLoftArgs>> {
+pub(crate) fn sections_field(
+    args: &SweptLoftArgs,
+    context: &EditContext<'_>,
+) -> Vec<Widget<SweptLoftArgs>> {
     let sets: Vec<Vec<Source>> = args.sections.iter().map(Section::sources).collect();
     let picked: Vec<Source> = sets.iter().flatten().cloned().collect();
     let (was, also) = (args.clone(), args.clone());
@@ -1254,7 +1343,7 @@ fn section_middle(
 /// the face, and pulling it out or in (through to the other side of the
 /// section, it leaves the other way). `other` is the section at the
 /// loft's other end: the way into the loft.
-fn leaving_handle(
+pub(crate) fn leaving_handle(
     world: &workpiece_core::World,
     args: &SweptLoftArgs,
     k: usize,
@@ -1496,4 +1585,169 @@ fn rails_field(args: &SweptLoftArgs, context: &EditContext<'_>) -> Vec<Widget<Sw
     };
     out.push(Label::new("", said, Mood::Plain).into());
     out
+}
+
+/// How far along `curve` each of `steps` evenly spaced parameters is,
+/// from its start: its length at each.
+pub(crate) fn lengths_along(curve: &Curve3, steps: usize) -> Vec<f64> {
+    let (a, b) = curve.domain();
+    let at = |i: usize| curve.point_at(a + (b - a) * i as f64 / steps as f64);
+    let mut out = vec![0.0; steps + 1];
+    for i in 0..steps {
+        out[i + 1] = out[i] + at(i).distance(at(i + 1));
+    }
+    out
+}
+
+/// The point `share` of the way along `curves` (one after the other),
+/// by length: which of them, and its parameter there.
+pub(crate) fn at_share(curves: &[Curve3], share: f64) -> (usize, f64) {
+    const STEPS: usize = 256;
+    let lengths: Vec<Vec<f64>> = curves.iter().map(|c| lengths_along(c, STEPS)).collect();
+    let whole: f64 = lengths.iter().map(|l| l[STEPS]).sum();
+    let mut wanted = share.clamp(0.0, 1.0) * whole;
+    for (k, l) in lengths.iter().enumerate() {
+        if wanted <= l[STEPS] || k + 1 == curves.len() {
+            let i = (0..STEPS).find(|i| l[i + 1] >= wanted).unwrap_or(STEPS - 1);
+            let within = ((wanted - l[i]) / (l[i + 1] - l[i]).max(1e-300)).clamp(0.0, 1.0);
+            let (a, b) = curves[k].domain();
+            return (k, a + (b - a) * (i as f64 + within) / STEPS as f64);
+        }
+        wanted -= l[STEPS];
+    }
+    (0, curves[0].domain().0)
+}
+
+/// What of `curves` (one after the other) is from share `a` of the way
+/// along them to share `b`, as one curve; for `closed` curves, past
+/// their end around to `b` where `b` is not after `a` (all the way
+/// around, where it is `a`).
+fn piece_between(curves: &[Curve3], a: f64, b: f64, closed: bool) -> anyhow::Result<Curve3> {
+    let n = curves.len();
+    let (ka, ta) = at_share(curves, a);
+    let (kb, tb) = at_share(curves, b);
+    // The curves in order, each with the part of it that counts.
+    let mut parts: Vec<(usize, f64, f64)> = Vec::new();
+    let whole = |k: usize| curves[k].domain();
+    if closed && b <= a {
+        parts.push((ka, ta, whole(ka).1));
+        let mut k = (ka + 1) % n;
+        while k != kb {
+            parts.push((k, whole(k).0, whole(k).1));
+            k = (k + 1) % n;
+        }
+        parts.push((kb, whole(kb).0, tb));
+    } else if ka == kb {
+        parts.push((ka, ta, tb));
+    } else {
+        parts.push((ka, ta, whole(ka).1));
+        for k in ka + 1..kb {
+            parts.push((k, whole(k).0, whole(k).1));
+        }
+        parts.push((kb, whole(kb).0, tb));
+    }
+    let pieces: Vec<Curve3> = parts
+        .into_iter()
+        .filter(|(k, from, to)| to - from > (whole(*k).1 - whole(*k).0) * 1e-9)
+        .map(|(k, from, to)| curves[k].trimmed(from, to))
+        .collect::<Result<_, _>>()?;
+    anyhow::ensure!(!pieces.is_empty(), "nothing of the section is there");
+    // One curve: joined, each raised to the highest degree among them
+    // first (exactly); where that does not go, fitted through points
+    // along them all (closely, by length).
+    let degree = pieces.iter().map(Curve3::degree).max().unwrap_or(1);
+    let joined = (|| -> Option<Curve3> {
+        let mut whole: Option<Curve3> = None;
+        for piece in &pieces {
+            let piece = if piece.degree() < degree {
+                piece.elevated(degree).ok()?
+            } else {
+                piece.clone()
+            };
+            whole = Some(match whole {
+                None => piece,
+                Some(sofar) => sofar.joined(&piece, 1.0).ok()?,
+            });
+        }
+        whole
+    })();
+    if let Some(whole) = joined {
+        return Ok(whole);
+    }
+    let points: Vec<Point3> = pieces
+        .iter()
+        .flat_map(|p| {
+            let (a, b) = p.domain();
+            (0..64).map(move |k| p.point_at(a + (b - a) * f64::from(k) / 64.0))
+        })
+        .chain(std::iter::once({
+            let last = &pieces[pieces.len() - 1];
+            last.point_at(last.domain().1)
+        }))
+        .collect();
+    let mut at = vec![0.0];
+    for w in points.windows(2) {
+        at.push(at.last().copied().unwrap_or(0.0) + w[0].distance(w[1]));
+    }
+    let total = at.last().copied().unwrap_or(1.0).max(1e-300);
+    // (Points that are one, dropped.)
+    let mut params = Vec::new();
+    let mut rows = Vec::new();
+    for (p, l) in points.iter().zip(&at) {
+        let t = l / total;
+        if params.last().is_none_or(|last: &f64| t > *last + 1e-9) {
+            params.push(t);
+            rows.push(vec![[p.x, p.y, p.z, 1.0]]);
+        }
+    }
+    let free = workpiece_shape::interpolate::Held::default();
+    let (degree, knots, control) =
+        workpiece_shape::interpolate::interpolate(&params, rows, [&free, &free])?;
+    let points = control
+        .iter()
+        .map(|r| Point3::new(r[0][0], r[0][1], r[0][2]))
+        .collect();
+    Ok(Curve3::new(degree, knots, points, None)?)
+}
+
+/// `curves` (a section's, one after the other) cut at `shares` of the
+/// way along them into as many pieces, from the first share on, each
+/// one curve; for `closed` ones, the last running around past the start
+/// to the first share.
+fn cut_at_shares(curves: &[Curve3], shares: &[f64], closed: bool) -> anyhow::Result<Vec<Curve3>> {
+    let mut cuts: Vec<f64> = shares.iter().map(|s| s.clamp(0.0, 1.0)).collect();
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    anyhow::ensure!(!cuts.is_empty(), "no point to line the sections up by");
+    if closed {
+        let n = cuts.len();
+        // (One point: the outline whole, from there.)
+        let mut out = Vec::new();
+        for i in 0..n.max(1) {
+            let (a, b) = (cuts[i], cuts[(i + 1) % n]);
+            out.push(piece_between(curves, a, b, true)?);
+        }
+        return Ok(out);
+    }
+    let mut bounds = vec![0.0];
+    bounds.extend(
+        cuts.iter()
+            .copied()
+            .filter(|c| *c > 1e-9 && *c < 1.0 - 1e-9),
+    );
+    bounds.push(1.0);
+    bounds
+        .windows(2)
+        .map(|w| piece_between(curves, w[0], w[1], false))
+        .collect()
+}
+
+/// The part of a section from share `a` of the way along it to share
+/// `b`: around past its start where it is `closed` and `b` comes first.
+fn part_of(curves: &[Curve3], a: f64, b: f64, closed: bool) -> anyhow::Result<Vec<Curve3>> {
+    anyhow::ensure!(
+        closed || b > a,
+        "the part of an open section runs from its start point to its end point"
+    );
+    Ok(vec![piece_between(curves, a, b, closed)?])
 }

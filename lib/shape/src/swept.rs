@@ -753,7 +753,31 @@ pub fn through_sections(
     sections: &[Vec<Curve3>],
     how: &Shaping<'_>,
 ) -> anyhow::Result<Solid> {
-    lofted(id, sections, false, true, None, how)
+    lofted_from(id, sections, Starts::Matched, true, None, how)
+}
+
+/// A solid through closed sections that each start where they are to
+/// meet: as [`through_sections`], but each section from its own start
+/// (only turned around, to go the way the others do), not from the
+/// corner nearest the last one's start — for sections cut up at points
+/// that are to go to each other.
+pub fn through_aligned_sections(
+    id: &str,
+    sections: &[Vec<Curve3>],
+    how: &Shaping<'_>,
+) -> anyhow::Result<Solid> {
+    lofted_from(id, sections, Starts::Kept, true, None, how)
+}
+
+/// What a loft keeps of how its sections are drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum Starts {
+    /// Neither the way round nor the start: lined up by the loft.
+    Matched,
+    /// The starts; the way round matched.
+    Kept,
+    /// Both, as they are.
+    AsDrawn,
 }
 
 /// How a loft leaves its first section or arrives at its last: at a
@@ -1597,7 +1621,7 @@ pub fn through_open_sections(
     }
     // (A surface: no flat ends, which sections that lie in no plane
     // could not have.)
-    let solid = lofted(id, &open, true, false, Some(own), how)?;
+    let solid = lofted_from(id, &open, Starts::AsDrawn, false, Some(own), how)?;
     // But the sides that closed it, and its flat ends.
     let faces: Vec<usize> = (0..solid.faces.len())
         .filter(|&f| {
@@ -1613,10 +1637,10 @@ pub fn through_open_sections(
 /// The solid through the closed outlines `sections`; `aligned` if they
 /// go around the same way already, each from where the one before
 /// starts.
-fn lofted(
+fn lofted_from(
     id: &str,
     sections: &[Vec<Curve3>],
-    aligned: bool,
+    starts: Starts,
     flat_ends: bool,
     own: Option<usize>,
     how: &Shaping<'_>,
@@ -1662,7 +1686,7 @@ fn lofted(
         );
     }
     // All of them around the way the loft goes, the same way.
-    for j in (0..m).filter(|_| !aligned) {
+    for j in (0..m).filter(|_| starts != Starts::AsDrawn) {
         let onward = if j + 1 < m {
             centres[j + 1] - centres[j]
         } else {
@@ -1689,7 +1713,7 @@ fn lofted(
             all.iter().map(|p| p.distance(centres[j])).sum::<f64>() / all.len() as f64
         })
         .collect();
-    for j in (1..m).filter(|_| !aligned) {
+    for j in (1..m).filter(|_| starts == Starts::Matched) {
         let (before, here) = (reach[j - 1], reach[j]);
         let grown = if before > 0.0 && here > 0.0 {
             here / before
@@ -1949,5 +1973,254 @@ mod tests {
         assert!(before.distance(after) < 1e-5);
         assert!(after.dot(along).abs() < 1e-12);
         assert!(frames.last().distance(y) > 1e-3);
+    }
+}
+
+/// The map of the plane that takes each of `from` to the place at the
+/// same index of `to`: a move for one, a turn and a stretch for two (a
+/// turn alone, unless `stretch`), and for three or more the thin plate
+/// spline through them all (affine for three) — as smooth as a map that
+/// takes them there can be.
+pub fn handled(from: &[Point2], to: &[Point2], stretch: bool) -> Box<dyn Fn(Point2) -> Point2> {
+    match from.len() {
+        0 => Box::new(|p| p),
+        1 => {
+            let d = to[0] - from[0];
+            Box::new(move |p| p + d)
+        }
+        2 => {
+            // As complex numbers: z ↦ a z + b.
+            let (p0, p1, q0, q1) = (from[0], from[1], to[0], to[1]);
+            let (dp, dq) = (p1 - p0, q1 - q0);
+            let den = dp.length_squared().max(1e-300);
+            let mut a = Point2::new(
+                (dq.x * dp.x + dq.y * dp.y) / den,
+                (dq.y * dp.x - dq.x * dp.y) / den,
+            );
+            if !stretch {
+                a = a.normalize_or(Point2::X);
+            }
+            let times = move |a: Point2, z: Point2| {
+                Point2::new(a.x * z.x - a.y * z.y, a.x * z.y + a.y * z.x)
+            };
+            let b = q0 - times(a, p0);
+            Box::new(move |p| times(a, p) + b)
+        }
+        n => {
+            // f(x) = c0 + c1 x + c2 y + Σ w_i U(|x - p_i|), U(r) = r² ln r.
+            let u = |r: f64| {
+                if r <= 1e-300 {
+                    0.0
+                } else {
+                    r * r * libm::log(r)
+                }
+            };
+            let size = n + 3;
+            let mut m = vec![vec![0.0; size]; size];
+            for i in 0..n {
+                for j in 0..n {
+                    m[i][j] = u(from[i].distance(from[j]));
+                }
+                let row = [1.0, from[i].x, from[i].y];
+                for (k, v) in row.iter().enumerate() {
+                    m[i][n + k] = *v;
+                    m[n + k][i] = *v;
+                }
+            }
+            let mut rhs = vec![vec![0.0; 2]; size];
+            for i in 0..n {
+                rhs[i] = vec![to[i].x, to[i].y];
+            }
+            let Some(solved) = solve_dense(m, rhs) else {
+                return Box::new(|p| p);
+            };
+            let from = from.to_vec();
+            Box::new(move |p| {
+                let mut out = Point2::new(
+                    solved[n][0] + solved[n + 1][0] * p.x + solved[n + 2][0] * p.y,
+                    solved[n][1] + solved[n + 1][1] * p.x + solved[n + 2][1] * p.y,
+                );
+                for i in 0..n {
+                    let k = u(p.distance(from[i]));
+                    out += Point2::new(solved[i][0], solved[i][1]) * k;
+                }
+                out
+            })
+        }
+    }
+}
+
+/// The sections a profile (`profile`: its curves, where they are in
+/// space) makes as it is swept along `rails`, at `count` places from the
+/// first rail's start to its end: the first rail is the path. At each
+/// place the profile is set in the frame of the path there, turned so
+/// that the way from the path to the second rail stays where it was
+/// across the profile; and deformed so that each point of it a rail
+/// starts on is on that rail there (by share of each rail's length), as
+/// [`handled`] maps them: with two rails turned with the second (and
+/// scaled with the gap, where `stretch`), with more changing shape.
+pub fn along_rails(
+    profile: &[Curve3],
+    rails: &[Vec<Curve3>],
+    stretch: bool,
+    count: usize,
+) -> anyhow::Result<Vec<Vec<Curve3>>> {
+    anyhow::ensure!(
+        rails.len() >= 2,
+        "a sweep along rails has two of them or more"
+    );
+    anyhow::ensure!(count >= 2, "a sweep has two places or more");
+    let chains: Vec<Vec<(Point3, f64)>> = rails.iter().map(|r| along_chain(r)).collect();
+    let length = |c: &[(Point3, f64)]| c.last().map_or(0.0, |s| s.1);
+    let at = |k: usize, s: f64| chain_at(&chains[k], s.clamp(0.0, 1.0) * length(&chains[k]));
+    // The frame at a share of the way: its origin, and x, y, z (z along
+    // the path, x towards the second rail).
+    let frame = |s: f64| -> anyhow::Result<(Point3, [Point3; 3])> {
+        let o = at(0, s);
+        let e = 1e-4;
+        let way = (at(0, (s + e).min(1.0)) - at(0, (s - e).max(0.0)))
+            .try_normalize()
+            .context("the path has no direction")?;
+        let x = (at(1, s) - o)
+            .reject_from_normalized(way)
+            .try_normalize()
+            .context("the second rail runs into the path")?;
+        Ok((o, [x, way.cross(x), way]))
+    };
+    let (o0, [x0, y0, z0]) = frame(0.0)?;
+    let local = |p: Point3| {
+        let d = p - o0;
+        (Point2::new(d.dot(x0), d.dot(y0)), d.dot(z0))
+    };
+    // The handles: the rails that start on the profile (the path, where
+    // it does not, holds the profile's origin where it is).
+    let size = profile
+        .iter()
+        .flat_map(|c| [c.point_at(c.domain().0), c.point_at(c.domain().1)])
+        .fold(0.0_f64, |m, p| m.max(p.distance(o0)))
+        .max(1e-9);
+    let on_profile = |p: Point3| {
+        profile.iter().any(|c| {
+            let (a, b) = c.domain();
+            (0..=256)
+                .any(|k| c.point_at(a + (b - a) * f64::from(k) / 256.0).distance(p) <= size * 2e-3)
+        })
+    };
+    let mut handles: Vec<usize> = (0..rails.len())
+        .filter(|&k| on_profile(at(k, 0.0)))
+        .collect();
+    let origin_fixed = !handles.contains(&0);
+    if origin_fixed {
+        handles.insert(0, usize::MAX);
+    }
+    let start: Vec<Point2> = handles
+        .iter()
+        .map(|&k| {
+            if k == usize::MAX {
+                Point2::ZERO
+            } else {
+                local(at(k, 0.0)).0
+            }
+        })
+        .collect();
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let s = i as f64 / (count - 1) as f64;
+        let (o, [x, y, z]) = frame(s)?;
+        let target: Vec<Point2> = handles
+            .iter()
+            .map(|&k| {
+                if k == usize::MAX {
+                    Point2::ZERO
+                } else {
+                    let d = at(k, s) - o;
+                    Point2::new(d.dot(x), d.dot(y))
+                }
+            })
+            .collect();
+        let map = handled(&start, &target, stretch);
+        let mut section = Vec::with_capacity(profile.len());
+        for curve in profile {
+            let points: Vec<Point3> = curve
+                .control_points()
+                .iter()
+                .map(|p| {
+                    let (uv, w) = local(*p);
+                    let m = map(uv);
+                    o + x * m.x + y * m.y + z * w
+                })
+                .collect();
+            section.push(Curve3::new(
+                curve.degree(),
+                curve.knots().to_vec(),
+                points,
+                curve.is_rational().then(|| curve.weights().to_vec()),
+            )?);
+        }
+        out.push(section);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod rails_tests {
+    use super::*;
+
+    fn line(a: Point3, b: Point3) -> Curve3 {
+        Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, b], None).unwrap()
+    }
+
+    #[test]
+    fn the_map_takes_each_handle_where_it_goes() {
+        let from = [
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 0.0),
+            Point2::new(0.0, 1.0),
+            Point2::new(1.0, 1.0),
+            Point2::new(0.4, 0.7),
+        ];
+        let to = [
+            Point2::new(0.1, 0.0),
+            Point2::new(1.5, 0.2),
+            Point2::new(-0.2, 1.1),
+            Point2::new(1.3, 1.6),
+            Point2::new(0.5, 0.6),
+        ];
+        for n in [1, 2, 3, 5] {
+            let map = handled(&from[..n], &to[..n], true);
+            for k in 0..n {
+                assert!(map(from[k]).distance(to[k]) < 1e-9, "{n} {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_profile_swept_along_two_rails_turns_and_grows_with_them() {
+        // A square of side 1 at z = 0 with its corner (1, 0) on the second
+        // rail: the path straight up the z axis, the second rail going
+        // out to (2, 2) at z = 4: at the top the square is turned 45° and
+        // twice as big.
+        let square = [
+            line(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
+            line(Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0)),
+            line(Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
+            line(Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 0.0, 0.0)),
+        ];
+        let rails = vec![
+            vec![line(Point3::ZERO, Point3::new(0.0, 0.0, 4.0))],
+            vec![line(Point3::new(1.0, 0.0, 0.0), Point3::new(2.0, 2.0, 4.0))],
+        ];
+        let sections = along_rails(&square, &rails, true, 9).unwrap();
+        let last = &sections[8];
+        let corner = last[0].point_at(1.0);
+        assert!(
+            corner.distance(Point3::new(2.0, 2.0, 4.0)) < 1e-9,
+            "{corner:?}"
+        );
+        let other = last[1].point_at(1.0);
+        assert!(
+            other.distance(Point3::new(0.0, 4.0, 4.0)) < 1e-9,
+            "{other:?}"
+        );
     }
 }

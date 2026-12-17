@@ -1433,3 +1433,87 @@ fn guides_shape_lofts_through_closed_and_open_sections_smoothly() -> anyhow::Res
     let _ = s;
     Ok(())
 }
+
+/// A sketch of one line, in the XY plane.
+fn line(b: &mut Standalone, id: &str, from: [f64; 2], to: [f64; 2]) -> anyhow::Result<()> {
+    let mut s = SketchArgs::new(id);
+    s.args.plane = Some(xy());
+    let a = s.args.add_point(Point2::from_array(from));
+    let c = s.args.add_point(Point2::from_array(to));
+    s.args.add_line(a, c);
+    s.apply(b)
+}
+
+#[test]
+fn rails_turn_scale_and_reshape_the_section() -> anyhow::Result<()> {
+    use workpiece_ops_sweep::{Sweep, SweepArgs};
+    let yz = || Reference::frame_axis(ORIGIN, Axis::X);
+    let mut b = Standalone::new();
+    // A unit square with a corner on the path, which runs along X; the
+    // first rail starts at the next corner and goes off to twice as far.
+    sketch(&mut b, "section", yz(), Some(([0.0, 0.0], [1.0, 1.0])), &[])?;
+    line(&mut b, "path", [0.0, 0.0], [4.0, 0.0])?;
+    // (The sketch on the YZ plane has its x along Y.)
+    let y = 1.0;
+    line(&mut b, "rail", [0.0, y], [4.0, 2.0 * y])?;
+    let sweep = |id: &str, stretch: bool, rails: &[&str]| Sweep {
+        id: id.into(),
+        args: SweepArgs {
+            section: vec![Reference::new(Source::Profile("section".into()))],
+            path: vec![Reference::new(Source::Profile("path".into()))],
+            rails: rails
+                .iter()
+                .map(|r| Reference::new(Source::Profile((*r).into())))
+                .collect(),
+            stretch,
+            combine: Combine::NewBody,
+            ..SweepArgs::default()
+        },
+    };
+    // Turning only: the square all along.
+    sweep("turned", false, &["rail"]).apply(&mut b)?;
+    check(&b);
+    close(volume(&b.world.topo, body(&b, "turned")), 4.0, 0.02);
+    // Turning and scaling: from one to two on a side.
+    sweep("scaled", true, &["rail"]).apply(&mut b)?;
+    check(&b);
+    close(
+        volume(&b.world.topo, body(&b, "scaled")),
+        4.0 * 7.0 / 3.0,
+        0.05,
+    );
+    Ok(())
+}
+
+#[test]
+fn points_line_up_where_the_sections_go_to_each_other() -> anyhow::Result<()> {
+    use workpiece_ops_sweep::{Loft, LoftArgs};
+    let mut b = Standalone::new();
+    // Two squares of 2, 3 apart: straight between them, a block.
+    sketch(&mut b, "low", xy(), Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
+    let up = frame_at(&mut b, "up", [0.0, 0.0, 3.0]);
+    let high = Reference::frame_axis(&up, Axis::Z);
+    sketch(&mut b, "high", high, Some(([-1.0, -1.0], [1.0, 1.0])), &[])?;
+    let loft = |id: &str, points: Vec<Vec<f64>>| Loft {
+        id: id.into(),
+        args: LoftArgs {
+            sections: ["low", "high"]
+                .map(|s| Section::of(Source::Profile(s.into())))
+                .to_vec(),
+            points,
+            combine: Combine::NewBody,
+            ..LoftArgs::default()
+        },
+    };
+    loft("block", Vec::new()).apply(&mut b)?;
+    check(&b);
+    let block = volume(&b.world.topo, body(&b, "block"));
+    close(block, 12.0, 0.01);
+    // A point from a corner below to the next corner above: a quarter
+    // turn, which pulls it in at the waist.
+    loft("twisted", vec![vec![0.0, 0.25]]).apply(&mut b)?;
+    check(&b);
+    let twisted = volume(&b.world.topo, body(&b, "twisted"));
+    assert!(twisted > 6.0 && twisted < 11.9, "{twisted}");
+    Ok(())
+}

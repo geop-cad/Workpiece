@@ -3959,27 +3959,9 @@
       }
     },
     {
-      "SweptLoft": {
+      "Loft": {
+        "id": "sweep1",
         "args": {
-          "coil": null,
-          "combine": "Join",
-          "left": false,
-          "pitch": 1.0,
-          "rails": [
-            {
-              "of": {
-                "Topology": "views2/e0"
-              },
-              "role": "Guide"
-            },
-            {
-              "of": {
-                "Profile": "sketch2/e15"
-              },
-              "role": "Guide"
-            }
-          ],
-          "scale": 1.0,
           "sections": [
             {
               "angle": 0.0,
@@ -4002,36 +3984,25 @@
               }
             }
           ],
+          "guides": [
+            {
+              "Topology": "views2/e0"
+            },
+            {
+              "Profile": "sketch2/e15"
+            }
+          ],
           "surface": true,
+          "combine": "Join",
           "target": null,
-          "turns": 3.0,
-          "twist": 0.0
-        },
-        "id": "sweep1"
+          "joined": "Join"
+        }
       }
     },
     {
-      "SweptLoft": {
+      "Loft": {
+        "id": "sweep2",
         "args": {
-          "coil": null,
-          "combine": "Join",
-          "left": false,
-          "pitch": 1.0,
-          "rails": [
-            {
-              "of": {
-                "Profile": "sketch2/e27"
-              },
-              "role": "Guide"
-            },
-            {
-              "of": {
-                "Topology": "views4/e0"
-              },
-              "role": "Guide"
-            }
-          ],
-          "scale": 1.0,
           "sections": [
             {
               "angle": 0.0,
@@ -4054,36 +4025,25 @@
               }
             }
           ],
+          "guides": [
+            {
+              "Profile": "sketch2/e27"
+            },
+            {
+              "Topology": "views4/e0"
+            }
+          ],
           "surface": true,
+          "combine": "Join",
           "target": null,
-          "turns": 3.0,
-          "twist": 0.0
-        },
-        "id": "sweep2"
+          "joined": "Join"
+        }
       }
     },
     {
-      "SweptLoft": {
+      "Loft": {
+        "id": "sweep3",
         "args": {
-          "coil": null,
-          "combine": "Join",
-          "left": false,
-          "pitch": 1.0,
-          "rails": [
-            {
-              "of": {
-                "Topology": "views3/e0"
-              },
-              "role": "Guide"
-            },
-            {
-              "of": {
-                "Profile": "sketch1/e12"
-              },
-              "role": "Guide"
-            }
-          ],
-          "scale": 1.0,
           "sections": [
             {
               "angle": 0.0,
@@ -4106,12 +4066,19 @@
               }
             }
           ],
+          "guides": [
+            {
+              "Topology": "views3/e0"
+            },
+            {
+              "Profile": "sketch1/e12"
+            }
+          ],
           "surface": true,
+          "combine": "Join",
           "target": null,
-          "turns": 3.0,
-          "twist": 0.0
-        },
-        "id": "sweep3"
+          "joined": "Join"
+        }
       }
     },
     {

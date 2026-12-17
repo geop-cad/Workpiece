@@ -184,7 +184,7 @@ impl ContextMenu {
 }
 
 /// How many tools the menu offers at most.
-const OFFERED: usize = 10;
+const OFFERED: usize = 11;
 
 /// The tools the menu offers for what is selected in `model`: those
 /// whose step takes all of it; with nothing selected, those that start

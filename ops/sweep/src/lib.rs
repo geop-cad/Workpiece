@@ -1,13 +1,17 @@
 //! Operations that sweep sketches into bodies: extrude, revolve, sweep and loft, rib.
 
 mod extrude;
+mod loft;
 mod revolve;
 mod rib;
+mod sweep;
 mod swept_loft;
 
 pub use extrude::{Extent, Extrude, ExtrudeArgs};
+pub use loft::{Loft, LoftArgs};
 pub use revolve::{Revolve, RevolveArgs, drawn_axes};
 pub use rib::{Rib, RibArgs};
+pub use sweep::{Sweep, SweepArgs, Upright};
 pub use swept_loft::{Rail, Role, Section, SectionEnd, SweptLoft, SweptLoftArgs};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
@@ -66,27 +70,48 @@ pub fn register(r: &mut workpiece_core::Registry) {
         small: false,
         make: |cx| RevolveArgs::of((cx.fresh_id)("surface"), None, true).into(),
     });
+    // (The step that did both: parts made with it still build.)
     r.kind::<SweptLoft>("sweep");
-    r.tool(Tool {
-        tab: "Modeling",
-        group: "Create",
-        label: "Sweep / Loft",
-        icon: "sweep",
-        key: 'G',
-        hint: "Sweep one section along a path (or coil it about an axis), or loft a solid through several sections — held at its ends (normal, tangent, curvature) and following guide curves",
-        small: false,
-        make: |cx| SweptLoft { id: (cx.fresh_id)("sweep"), args: Default::default() }.into(),
-    });
-    r.tool(Tool {
-        tab: "Surfacing",
-        group: "Create",
-        label: "Sweep / Loft",
-        icon: "sweep",
-        key: 'G',
-        hint: "Sweep a section along a path, or loft through several — sketches, faces' outlines, edges, curves left open — into a surface, held at its ends (G1, G2 to faces) and following guide curves",
-        small: false,
-        make: |cx| SweptLoft { id: (cx.fresh_id)("sweep"), args: SweptLoftArgs { surface: true, ..Default::default() } }.into(),
-    });
+    r.kind::<Sweep>("sweep");
+    r.kind::<Loft>("loft");
+    for (tab, surface) in [("Modeling", false), ("Surfacing", true)] {
+        r.tool(Tool {
+            tab,
+            group: "Create",
+            label: "Sweep",
+            icon: "sweep",
+            key: 'G',
+            hint: if surface {
+                "Carry a section along a path into a surface: kept upright with the least twist or along an axis; along rails it turns (and scales) with them, its points on further rails following them as it changes shape"
+            } else {
+                "Carry a section along a path into a solid: kept upright with the least twist or along an axis; along rails it turns (and scales) with them, its points on further rails following them as it changes shape"
+            },
+            small: false,
+            make: if surface {
+                |cx| Sweep { id: (cx.fresh_id)("sweep"), args: SweepArgs { surface: true, ..Default::default() } }.into()
+            } else {
+                |cx| Sweep { id: (cx.fresh_id)("sweep"), args: Default::default() }.into()
+            },
+        });
+        r.tool(Tool {
+            tab,
+            group: "Create",
+            label: "Loft",
+            icon: "loft",
+            key: 'Y',
+            hint: if surface {
+                "A surface through sections along guide rails, held at its ends (G1, G2 to faces): points put on every section line them up, and start and end points take only a part of each"
+            } else {
+                "A solid through sections along guide rails, held at its ends (normal, tangent, curvature); points put on every section line them up"
+            },
+            small: false,
+            make: if surface {
+                |cx| Loft { id: (cx.fresh_id)("loft"), args: LoftArgs { surface: true, ..Default::default() } }.into()
+            } else {
+                |cx| Loft { id: (cx.fresh_id)("loft"), args: Default::default() }.into()
+            },
+        });
+    }
     r.kind::<Rib>("rib");
     r.tool(Tool {
         tab: "Modeling",
@@ -103,6 +128,9 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("revolve", include_str!("../icons/revolve.svg"));
     r.icon("rib", include_str!("../icons/rib.svg"));
     r.icon("sweep", include_str!("../icons/sweep.svg"));
+    r.icon("loft", include_str!("../icons/loft.svg"));
+    r.icon("point-add", include_str!("../icons/point-add.svg"));
+    r.icon("point-remove", include_str!("../icons/point-remove.svg"));
     r.icon("rail-path", include_str!("../icons/rail-path.svg"));
     r.icon("rail-guide", include_str!("../icons/rail-guide.svg"));
 }

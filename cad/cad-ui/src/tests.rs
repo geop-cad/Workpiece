@@ -1738,8 +1738,20 @@ fn every_tool_has_a_hotkey_of_its_own() -> anyhow::Result<()> {
     );
     let count = keys.len();
     keys.sort();
+    let twice: Vec<String> = keys
+        .windows(2)
+        .filter(|w| w[0] == w[1])
+        .map(|w| {
+            tools
+                .iter()
+                .filter(|t| t.button.hotkey == Some(w[0]))
+                .map(|t| t.button.label.clone())
+                .collect::<Vec<_>>()
+                .join(" and ")
+        })
+        .collect();
     keys.dedup();
-    assert_eq!(keys.len(), count, "no key twice");
+    assert_eq!(keys.len(), count, "no key twice: {twice:?}");
     // E adds an extrusion, whose dialog's buttons have keys too.
     press_key(&mut m, workpiece_core::Hotkey::key('E'))?;
     assert_eq!(m.editing(), ["extrude1"]);
@@ -5641,14 +5653,14 @@ fn a_curve_from_two_views_picks_its_second_view_after_its_first() -> anyhow::Res
 #[test]
 fn sections_go_after_the_row_selected_and_first_with_the_box_selected() -> anyhow::Result<()> {
     let mut m = with_box()?;
-    click(&mut m, "Sweep / Loft")?;
+    click(&mut m, "Loft")?;
     let field = m.picking().cloned().expect("picking the sections");
     let sections = |m: &Model| -> Vec<String> {
         m.workspace.parts["bolt"]
             .program
             .last()
-            .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::SweptLoft>())
-            .expect("the sweep")
+            .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::Loft>())
+            .expect("the loft")
             .args
             .sections
             .iter()
@@ -5683,8 +5695,8 @@ fn sections_go_after_the_row_selected_and_first_with_the_box_selected() -> anyho
     let sweep = m.workspace.parts["bolt"]
         .program
         .last()
-        .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::SweptLoft>())
-        .expect("the sweep")
+        .and_then(|op| op.downcast_ref::<workpiece_ops_sweep::Loft>())
+        .expect("the loft")
         .args
         .clone();
     assert_eq!(sweep.sections.len(), 2);
