@@ -1127,6 +1127,13 @@ impl eframe::App for App {
         // window makes the view wider too, past its right edge — the
         // dialogs stand inside the window all the same.)
         let area = area.intersect(ui.ctx().content_rect());
+        // The step's fields that stand in the scene, where they stand.
+        if let Some(dialog) = &view.edit_dialog
+            && dialog.board().is_none()
+            && view.picture.is_none()
+        {
+            ui::edit_dialog::pinned(ui.ctx(), area, &view.viewport.camera, dialog, &mut out);
+        }
         if let Some(dialog) = &view.edit_dialog
             && dialog.placement == Placement::Popup
             && !compact

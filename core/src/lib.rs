@@ -43,7 +43,7 @@ pub use math::Axis;
 pub use measure::{Measure, Parameters};
 pub use memo::Memo;
 pub use operation::{
-    Edit, EditContext, EditVisualization, Kept, NoParts, Operation, Parts, Placement,
+    Edit, EditContext, EditVisualization, Kept, NoParts, Operation, Parts, Pinned, Placement,
 };
 pub use operation::{Made, Shape, Step};
 pub use pose::Pose;

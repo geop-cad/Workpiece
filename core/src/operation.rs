@@ -252,6 +252,18 @@ pub struct EditVisualization<M> {
     /// along with those picked (their tangent chain). Outlined with
     /// what is picked while the step is edited, in another colour.
     pub implied: Vec<String>,
+    /// Fields shown in the scene, each where what it is of is: a
+    /// side's continuity chosen beside the side.
+    pub pinned: Vec<Pinned<M>>,
+}
+
+/// A field of a step shown in the scene, at a place in the part's own
+/// coordinates, while the step is edited.
+pub struct Pinned<M> {
+    /// Where it stands.
+    pub at: crate::math::Point3,
+    /// The field.
+    pub widget: Widget<M>,
 }
 
 /// What a click on nothing does, by the ray of the pointer (see
@@ -271,7 +283,19 @@ impl<M: 'static> EditVisualization<M> {
             place: None,
             board: None,
             implied: Vec::new(),
+            pinned: Vec::new(),
         }
+    }
+
+    /// The same visualization, with `widget` shown in the scene at `at`
+    /// (see [`Self::pinned`]).
+    #[must_use]
+    pub fn pinning(mut self, at: crate::math::Point3, widget: impl Into<Widget<M>>) -> Self {
+        self.pinned.push(Pinned {
+            at,
+            widget: widget.into(),
+        });
+        self
     }
 
     /// The same visualization, of a step edited on the sheet `board` in
@@ -340,6 +364,14 @@ impl<M: 'static> EditVisualization<M> {
             }),
             board: self.board.map(|board| board.map_rc(&f)),
             implied: self.implied,
+            pinned: self
+                .pinned
+                .into_iter()
+                .map(|p| Pinned {
+                    at: p.at,
+                    widget: p.widget.map_rc(&f),
+                })
+                .collect(),
         }
     }
 }

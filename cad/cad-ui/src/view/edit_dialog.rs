@@ -32,12 +32,22 @@ pub struct EditDialog {
     pub preview: bool,
     /// Turns the preview on or off.
     pub toggle_preview: Button<Message>,
+    /// Where the step's fields shown in the scene stand, in the scene.
+    pinned_at: Vec<glam::Vec3>,
 }
 
 impl EditDialog {
     /// The step's fields; their messages edit it.
     pub fn fields(&self) -> &Widget<Message> {
         &self.session.visualization.dialog
+    }
+
+    /// The step's fields shown in the scene, each where it stands there.
+    pub fn pinned(&self) -> impl Iterator<Item = (glam::Vec3, &Widget<Message>)> {
+        self.pinned_at
+            .iter()
+            .copied()
+            .zip(self.session.visualization.pinned.iter().map(|p| &p.widget))
     }
 
     /// What the step's context menu offers now.
@@ -80,6 +90,15 @@ impl EditDialog {
                     Placement::Ribbon | Placement::Workbench => Hotkey::shift_named(Key::Escape),
                 },
             ),
+            pinned_at: {
+                let pose = model.viewport.shown.pose;
+                session
+                    .visualization
+                    .pinned
+                    .iter()
+                    .map(|p| pose.transform_point(p.at).as_vec3())
+                    .collect()
+            },
             session,
             preview: !model.preview_disabled,
             toggle_preview: {

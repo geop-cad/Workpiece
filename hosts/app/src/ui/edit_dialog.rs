@@ -1927,3 +1927,52 @@ impl Fields<'_> {
 /// its widget path) and the set's place in it.
 #[derive(Debug, Clone, PartialEq)]
 struct SetDrag(Vec<usize>, usize);
+
+/// The edited step's fields shown in the scene (`area`, as `camera` sees
+/// it): each in a small frame beside where it stands.
+pub fn pinned(
+    ctx: &egui::Context,
+    area: egui::Rect,
+    camera: &workpiece_ui::model::Camera,
+    dialog: &EditDialog,
+    out: &mut Vec<Message>,
+) {
+    let view_proj = camera.view_proj(area.width() / area.height().max(1.0));
+    for (k, (at, widget)) in dialog.pinned().enumerate() {
+        // (Not what is behind the camera.)
+        let clip = view_proj * at.extend(1.0);
+        if clip.w <= 0.0 {
+            continue;
+        }
+        let (x, y) = (clip.x / clip.w, clip.y / clip.w);
+        let place = area.min
+            + egui::vec2(
+                (x + 1.0) / 2.0 * area.width(),
+                (1.0 - y) / 2.0 * area.height(),
+            );
+        if !area.contains(place) {
+            continue;
+        }
+        egui::Area::new(egui::Id::new(("pinned", k)))
+            .fixed_pos(place + egui::vec2(8.0, -12.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::same(3))
+                    .show(ui, |ui| {
+                        ui.set_max_width(160.0);
+                        let mut choose = None;
+                        let mut fields = Fields {
+                            picking: None,
+                            picking_row: None,
+                            out: &mut *out,
+                            choose_file: &mut choose,
+                            pointed: None,
+                            cell: false,
+                        };
+                        // (A path of its own, apart from the dialog's.)
+                        fields.widget(ui, widget, &mut vec![usize::MAX - k]);
+                    });
+            });
+    }
+}

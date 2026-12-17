@@ -524,7 +524,17 @@ impl Operation for BoundaryArgs {
                 handles.insert(format!("side{k}"), handle);
             }
         }
-        EditVisualization::new(VBox::new(fields), handles).map(Edit::args)
+        let mut shown = EditVisualization::new(VBox::new(fields), handles);
+        // Each side's continuity, chosen where the side is.
+        for k in 0..self.sides.len() {
+            let Ok((curve, (t0, t1))) = side_curve(context.world, &self.sides[k].edge.source)
+            else {
+                continue;
+            };
+            let at = curve.point_at((t0 + t1) / 2.0);
+            shown = shown.pinning(at, continuity_choice(self, k, ""));
+        }
+        shown.map(Edit::args)
     }
 
     fn summary(&self) -> String {
@@ -539,6 +549,28 @@ impl Operation for BoundaryArgs {
             _ => format!("{n} sides, {held} smooth"),
         }
     }
+}
+
+/// How side `k` runs on from the face beside it, to choose from a list
+/// labelled `label`.
+fn continuity_choice(args: &BoundaryArgs, k: usize, label: &str) -> Choice<BoundaryArgs> {
+    use workpiece_core::arguments::Choices;
+    let (now, all) = (args.clone(), Continuity::ALL);
+    Choice::new(
+        label.to_owned(),
+        all.iter().map(|c| c.label().to_owned()).collect(),
+        all.iter()
+            .position(|c| *c == args.sides[k].way)
+            .unwrap_or(0),
+        move |i| {
+            let mut new = now.clone();
+            new.sides[k].way = all[i.min(all.len() - 1)];
+            new
+        },
+    )
+    .with_icons(all.iter().map(|c| c.icon()).collect())
+    .with_icon("f-edge")
+    .drop_down()
 }
 
 /// The box of the sides, and below it each side with how the surface
@@ -581,25 +613,10 @@ fn sides_field(args: &BoundaryArgs, _: &EditContext<'_>) -> Vec<Widget<BoundaryA
             .into(),
         );
     }
-    use workpiece_core::arguments::Choices;
     for (k, side) in args.sides.iter().enumerate() {
-        let (now, all) = (args.clone(), Continuity::ALL);
         let name = side.edge.name().rsplit('/').take(2).collect::<Vec<_>>();
         let name = name.into_iter().rev().collect::<Vec<_>>().join("/");
-        let choice = Choice::new(
-            name,
-            all.iter().map(|c| c.label().to_owned()).collect(),
-            all.iter().position(|c| *c == side.way).unwrap_or(0),
-            move |i| {
-                let mut new = now.clone();
-                new.sides[k].way = all[i.min(all.len() - 1)];
-                new
-            },
-        )
-        .with_icons(all.iter().map(|c| c.icon()).collect())
-        .with_icon("f-edge")
-        .drop_down();
-        out.push(choice.into());
+        out.push(continuity_choice(args, k, &name).into());
         if side.way != Continuity::Free {
             let (set, clear) = (args.clone(), args.clone());
             let face = ReferenceInput::of_kind(
