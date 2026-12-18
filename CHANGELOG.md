@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Boundary sides can be held Normal to profile: square to the plane the side lies in (a sketch's, or the curve's), as on a mirror plane, with no face beside needed. Loft ends can be held Flow to face (G3), as Boundary's sides can.
+- While a box of sets is picked into, the row selected is what is outlined in the view (the box whole with none selected); sketch curves picked are outlined too.
 - A loft held at an end (normal to its section, tangent or curvature to a face) follows its guides even where a guide leaves the section another way: the end is held as asked but beside the guide, not refused over a fraction of a micron.
 - Loft shows how it leaves its first and last section in the view, chosen where the section is (as Boundary's sides are); its guide rails are a box of rows as its sections are.
 - A Loft, Sweep or Boundary that fails after it made a surface shows that surface in red as it is edited, beside why it failed.

@@ -1517,3 +1517,68 @@ fn points_line_up_where_the_sections_go_to_each_other() -> anyhow::Result<()> {
     assert!(twisted > 6.0 && twisted < 11.9, "{twisted}");
     Ok(())
 }
+
+#[test]
+fn a_loft_runs_on_from_a_face_to_the_third_derivative() -> anyhow::Result<()> {
+    use workpiece_ops_sweep::{Loft, LoftArgs, SectionEnd};
+    // A cylinder of radius 2, and a circle of 1 above it: a surface
+    // lofted from the cylinder's top edge, held to its wall at G3, leaves
+    // the wall straight up, as the wall goes.
+    let mut b = Standalone::new();
+    cylinder(&mut b, "can", ORIGIN, 2.0, 4.0)?;
+    // (The rim: a circle sketched on the top, as large as the can.)
+    let rim = frame_at(&mut b, "rim", [0.0, 0.0, 4.0]);
+    sketch(
+        &mut b,
+        "top",
+        Reference::frame_axis(&rim, Axis::Z),
+        None,
+        &[([0.0, 0.0], 2.0)],
+    )?;
+    let up = frame_at(&mut b, "up", [0.0, 0.0, 9.0]);
+    sketch(
+        &mut b,
+        "small",
+        Reference::frame_axis(&up, Axis::Z),
+        None,
+        &[([0.0, 0.0], 1.0)],
+    )?;
+    let mut from = Section::of(Source::Profile("top".into()));
+    from.end = SectionEnd::Flow;
+    from.face = Some(Source::Topology(cylinder_wall("can")).into());
+    Loft {
+        id: "neck".into(),
+        args: LoftArgs {
+            sections: vec![from, Section::of(Source::Profile("small".into()))],
+            surface: true,
+            joined: workpiece_shape::bodies::Joined::New,
+            ..LoftArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let neck = workpiece_boolean::read_sheet(&b.world.topo, body(&b, "neck"))?;
+    // Its surface: of degree four along at least (three derivatives held
+    // at one end, as well as through the two sections), and leaving the
+    // rim straight up all around.
+    let face = neck
+        .faces
+        .iter()
+        .find(|f| f.surface.degrees().0 >= 4 || f.surface.degrees().1 >= 4)
+        .expect("a face of degree four along");
+    let s = &face.surface;
+    let ((u0, u1), (v0, v1)) = s.domain();
+    let along_v = s.degrees().1 >= 4;
+    for k in 0..8 {
+        let a = f64::from(k) / 8.0;
+        let (p, du, dv) = if along_v {
+            s.derivatives_at(u0 + (u1 - u0) * a, v0)
+        } else {
+            s.derivatives_at(u0, v0 + (v1 - v0) * a)
+        };
+        let way = if along_v { dv } else { du }.normalize();
+        assert!((p.z - 2.0).abs() < 1e-3 || (p.z - 4.0).abs() < 1e-3, "{p}");
+        assert!(way.z.abs() > 0.999, "{way}");
+    }
+    Ok(())
+}

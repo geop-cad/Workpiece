@@ -30,6 +30,10 @@ pub enum Continuity {
     /// Only through the side: a crease along it.
     #[default]
     Free,
+    /// Square to the plane the side lies in (a sketch's, or the plane of
+    /// the curve): leaving it as a mirror image about that plane would,
+    /// with no crease where the two meet.
+    Normal,
     /// Tangent to the face beside it (G1): no crease.
     Tangent,
     /// Tangent, and bending as the face does across the side (G2).
@@ -45,7 +49,7 @@ impl Continuity {
     pub fn order(self) -> usize {
         match self {
             Self::Free => 0,
-            Self::Tangent => 1,
+            Self::Normal | Self::Tangent => 1,
             Self::Curvature => 2,
             Self::Flow => 3,
         }
@@ -53,11 +57,18 @@ impl Continuity {
 }
 
 impl workpiece_core::arguments::Choices for Continuity {
-    const ALL: &'static [Self] = &[Self::Free, Self::Tangent, Self::Curvature, Self::Flow];
+    const ALL: &'static [Self] = &[
+        Self::Free,
+        Self::Normal,
+        Self::Tangent,
+        Self::Curvature,
+        Self::Flow,
+    ];
 
     fn label(self) -> &'static str {
         match self {
             Self::Free => "Free (G0)",
+            Self::Normal => "Normal to profile",
             Self::Tangent => "Tangent (G1)",
             Self::Curvature => "Curvature (G2)",
             Self::Flow => "Flow (G3)",
@@ -67,6 +78,7 @@ impl workpiece_core::arguments::Choices for Continuity {
     fn icon(self) -> Option<&'static str> {
         Some(match self {
             Self::Free => "end-free",
+            Self::Normal => "end-normal",
             Self::Tangent => "end-tangent",
             Self::Curvature => "end-curvature",
             Self::Flow => "end-flow",
@@ -337,6 +349,72 @@ fn jet_from(
     if side.flip { jet.turned() } else { jet }
 }
 
+/// The normal of the plane side `source` (its curve `curve` over
+/// `range`) lies in: a sketch's plane, or the plane of the curve.
+fn plane_of(
+    world: &workpiece_core::World,
+    source: &Source,
+    curve: &Curve3,
+    range: (f64, f64),
+) -> anyhow::Result<Point3> {
+    if let Source::Profile(name) = source {
+        let sketch = name.split('/').next().unwrap_or(name);
+        if let Some(profile) = world.profiles.get(sketch) {
+            return Ok(profile.plane.normal());
+        }
+    }
+    // The plane the curve's points lie nearest: the least way they spread
+    // (the smallest eigenvector of their scatter, by inverse power
+    // iteration on the shifted matrix).
+    let points: Vec<Point3> = (0..=64)
+        .map(|k| curve.point_at(range.0 + (range.1 - range.0) * f64::from(k) / 64.0))
+        .collect();
+    let mean = points.iter().copied().sum::<Point3>() / points.len() as f64;
+    let mut m = [[0.0_f64; 3]; 3];
+    for p in &points {
+        let d = (*p - mean).to_array();
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += d[i] * d[j];
+            }
+        }
+    }
+    let spread = m[0][0] + m[1][1] + m[2][2];
+    ensure!(spread > 0.0, "the side has no length");
+    // (Smallest of the scatter's: the largest of (spread·I − M).)
+    let mut v = Point3::new(0.3, 0.5, 0.8);
+    for _ in 0..200 {
+        let a = v.to_array();
+        let next = Point3::new(
+            spread * a[0] - (m[0][0] * a[0] + m[0][1] * a[1] + m[0][2] * a[2]),
+            spread * a[1] - (m[1][0] * a[0] + m[1][1] * a[1] + m[1][2] * a[2]),
+            spread * a[2] - (m[2][0] * a[0] + m[2][1] * a[1] + m[2][2] * a[2]),
+        );
+        v = next.normalize_or_zero();
+    }
+    // Lying in it, and not a straight line (which lies in many).
+    let off = points
+        .iter()
+        .map(|p| (*p - mean).dot(v).abs())
+        .fold(0.0, f64::max);
+    let length = points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
+    let (first, last) = (points[0], points[points.len() - 1]);
+    let chord = (last - first).normalize_or_zero();
+    let bow = points
+        .iter()
+        .map(|p| {
+            let d = *p - first;
+            (d - chord * d.dot(chord)).length()
+        })
+        .fold(0.0, f64::max);
+    ensure!(
+        off <= length * 1e-4 && bow > length * 1e-3,
+        "{:?} lies in no one plane to leave square to: pick a curve of a sketch, or a side that bends in a plane",
+        source.name()
+    );
+    Ok(v)
+}
+
 /// `square` (a direction in the plane of `normal`) turned `degrees`
 /// about `normal`.
 fn turned_in(square: Point3, normal: Point3, degrees: f64) -> Point3 {
@@ -350,7 +428,7 @@ type Beside = Option<(Solid, usize, usize)>;
 
 /// What `side` runs on from, in `topo`.
 fn beside(topo: &Topo, side: &BoundarySide) -> anyhow::Result<Beside> {
-    if side.way == Continuity::Free {
+    if matches!(side.way, Continuity::Free | Continuity::Normal) {
         return Ok(None);
     }
     let name = side.edge.name();
@@ -476,17 +554,45 @@ impl Operation for BoundaryArgs {
                 .iter()
                 .map(|(c, (a, b), _)| c.point_at(*a).distance(c.point_at(*b)))
                 .fold(0.0, f64::max);
+            // (The middle of the hole: a side held square to its plane
+            // leaves that plane towards it.)
+            let middle = held
+                .iter()
+                .map(|(c, (a, b), _)| c.point_at((a + b) / 2.0))
+                .sum::<Point3>()
+                / held.len() as f64;
+            let mut squares: Vec<Option<Point3>> = Vec::new();
+            for ((curve, range, _), side) in held.iter().zip(sides) {
+                squares.push(if side.way == Continuity::Normal {
+                    let normal = plane_of(world, &side.edge.source, curve, *range)?;
+                    let at = curve.point_at((range.0 + range.1) / 2.0);
+                    Some(if normal.dot(middle - at) < 0.0 {
+                        -normal
+                    } else {
+                        normal
+                    })
+                } else {
+                    None
+                });
+            }
             let jets: Vec<Box<dyn Fn(f64) -> Jet + '_>> = held
                 .iter()
                 .zip(sides)
-                .map(|((_, _, beside), side)| -> Box<dyn Fn(f64) -> Jet + '_> {
-                    match beside {
-                        Some((solid, face, edge)) => {
-                            Box::new(move |t| jet_from(solid, *face, *edge, t, side, size * 1e-3))
+                .zip(&squares)
+                .map(
+                    |(((curve, _, beside), side), square)| -> Box<dyn Fn(f64) -> Jet + '_> {
+                        match (beside, square) {
+                            (Some((solid, face, edge)), _) => Box::new(move |t| {
+                                jet_from(solid, *face, *edge, t, side, size * 1e-3)
+                            }),
+                            (None, Some(square)) => {
+                                let square = *square;
+                                Box::new(move |t| Jet::straight(curve.point_at(t), square))
+                            }
+                            (None, None) => Box::new(|_| Jet::straight(Point3::ZERO, Point3::ZERO)),
                         }
-                        None => Box::new(|_| Jet::straight(Point3::ZERO, Point3::ZERO)),
-                    }
-                })
+                    },
+                )
                 .collect();
             let ribbons: Vec<Ribbon<'_>> = held
                 .iter()
@@ -496,7 +602,8 @@ impl Operation for BoundaryArgs {
                 .map(|(k, (((curve, range, beside), side), jet))| Ribbon {
                     curve: curve.clone(),
                     range: *range,
-                    across: (beside.is_some() && side.way != Continuity::Free)
+                    across: ((beside.is_some() || side.way == Continuity::Normal)
+                        && side.way != Continuity::Free)
                         .then(|| (&**jet, side.way.order())),
                     strength: side.magnitude,
                     name: Some(format!("{id}/e{k}")),
@@ -625,7 +732,7 @@ fn sides_field(args: &BoundaryArgs, _: &EditContext<'_>) -> Vec<Widget<BoundaryA
         let name = side.edge.name().rsplit('/').take(2).collect::<Vec<_>>();
         let name = name.into_iter().rev().collect::<Vec<_>>().join("/");
         out.push(continuity_choice(args, k, &name).into());
-        if side.way != Continuity::Free {
+        if !matches!(side.way, Continuity::Free | Continuity::Normal) {
             let (set, clear) = (args.clone(), args.clone());
             let face = ReferenceInput::of_kind(
                 "From face",

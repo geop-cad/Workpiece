@@ -1716,6 +1716,89 @@ fn a_curve_is_made_from_two_views_of_it() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_boundary_side_is_left_square_to_the_plane_it_lies_in() -> anyhow::Result<()> {
+    use std::sync::Arc;
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::topo::Curve3;
+    use workpiece_ops_surface::{Boundary, BoundaryArgs, BoundarySide, Continuity, write_wire};
+    // An arch standing in the plane y = 0 (as on a mirror plane), and
+    // three lines out to y = 3 and back: the patch leaves the arch square
+    // to that plane, so its mirror image would meet it without a crease.
+    let mut b = Standalone::new();
+    let arch = Curve3::new(
+        2,
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(2.0, 0.0, 2.0),
+            Point3::new(4.0, 0.0, 0.0),
+        ],
+        None,
+    )?;
+    let line = |a: Point3, c: Point3| Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], vec![a, c], None);
+    let corners = [
+        Point3::new(4.0, 0.0, 0.0),
+        Point3::new(4.0, 3.0, 0.0),
+        Point3::new(0.0, 3.0, 0.0),
+        Point3::new(0.0, 0.0, 0.0),
+    ];
+    write_wire(
+        &mut b.world.topo,
+        "arch",
+        &[(Arc::new(arch.clone()), (0.0, 1.0))],
+    )?;
+    for k in 0..3 {
+        let c = line(corners[k], corners[k + 1])?;
+        write_wire(
+            &mut b.world.topo,
+            &format!("line{k}"),
+            &[(Arc::new(c), (0.0, 1.0))],
+        )?;
+    }
+    let mut sides = vec![BoundarySide {
+        way: Continuity::Normal,
+        ..BoundarySide::free(Source::Topology("arch/e0".into()).into())
+    }];
+    sides
+        .extend((0..3).map(|k| BoundarySide::free(Source::Topology(format!("line{k}/e0")).into())));
+    Boundary {
+        id: "patch".into(),
+        args: BoundaryArgs {
+            sides,
+            joined: workpiece_shape::bodies::Joined::New,
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    let sheet = workpiece_boolean::read_sheet(&b.world.topo, body(&b, "patch"))?;
+    let face = &sheet.faces[0];
+    // Along the arch (away from its ends), the patch's normal lies in
+    // the plane y = 0: the patch runs on square to it.
+    let arch_use = face.loops[0]
+        .iter()
+        .find(|u| {
+            let workpiece_boolean::model::Walk::Edge { edge, .. } = u.walk else {
+                return false;
+            };
+            let e = &sheet.edges[edge];
+            e.curve.point_at((e.range.0 + e.range.1) / 2.0).z > 0.5
+        })
+        .expect("the arch's edge");
+    let (t0, t1) = arch_use.pcurve.domain();
+    let mut worst = 0.0_f64;
+    for k in 2..=8 {
+        let uv = arch_use
+            .pcurve
+            .point_at(t0 + (t1 - t0) * f64::from(k) / 10.0);
+        let (_, du, dv) = face.surface.derivatives_at(uv.x, uv.y);
+        let normal = du.cross(dv).normalize();
+        worst = worst.max(normal.dot(Point3::Y).abs());
+    }
+    assert!(worst < 0.02, "{worst}");
+    Ok(())
+}
+
+#[test]
 fn a_boundary_goes_around_curves_of_a_sketch() -> anyhow::Result<()> {
     use workpiece_ops_surface::{Boundary, BoundaryArgs, BoundarySide};
     // A rectangle 3 × 2 sketched on z = 0, its four lines the sides:

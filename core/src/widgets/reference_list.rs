@@ -42,6 +42,10 @@ pub struct ReferenceList<M> {
     /// shown one under the other in place of the references; none for a
     /// box of single references.
     pub set_captions: Vec<String>,
+    /// For a box of sets: how many of `values` each set is, in order
+    /// (the values are the sets' one after the other); none for sets of
+    /// one each.
+    pub set_sizes: Vec<usize>,
     /// The message for set `i` taken out (by its ✕).
     pub on_remove_set: Option<WidgetHandler<usize, M>>,
     /// The message for the set at the first place dragged to the second.
@@ -67,6 +71,7 @@ impl<M: 'static> ReferenceList<M> {
             on_pick_at: None,
             on_pick_add: None,
             set_captions: Vec::new(),
+            set_sizes: Vec::new(),
             on_remove_set: None,
             on_move_set: None,
         }
@@ -158,6 +163,28 @@ impl<M: 'static> ReferenceList<M> {
         self
     }
 
+    /// How many of the values each set is (see [`set_sizes`](Self::set_sizes)).
+    pub fn sized(mut self, sizes: Vec<usize>) -> Self {
+        self.set_sizes = sizes;
+        self
+    }
+
+    /// The references of set `i`: all of them for a box that is not of
+    /// sets.
+    pub fn set_values(&self, i: usize) -> &[Source] {
+        if self.set_captions.is_empty() {
+            return &self.values;
+        }
+        let sizes: Vec<usize> = if self.set_sizes.is_empty() {
+            vec![1; self.values.len()]
+        } else {
+            self.set_sizes.clone()
+        };
+        let from: usize = sizes.iter().take(i).sum();
+        let to = (from + sizes.get(i).copied().unwrap_or(0)).min(self.values.len());
+        self.values.get(from.min(to)..to).unwrap_or(&[])
+    }
+
     /// Takes set `i` out (see [`shown_as_sets`](Self::shown_as_sets)).
     pub fn remove_set(&self, i: usize) -> Option<M> {
         self.on_remove_set.as_ref().map(|on| on(i))
@@ -230,6 +257,7 @@ impl<M: 'static> ReferenceList<M> {
             on_pick_at: self.on_pick_at.map(|h| map_handler(h, f)),
             on_pick_add: self.on_pick_add.map(|h| map_handler(h, f)),
             set_captions: self.set_captions,
+            set_sizes: self.set_sizes,
             on_remove_set: self.on_remove_set.map(|h| map_handler(h, f)),
             on_move_set: self.on_move_set.map(|h| map_handler(h, f)),
         }

@@ -795,13 +795,17 @@ enum Starts {
     AsDrawn,
 }
 
-/// How a loft leaves its first section or arrives at its last: at a
-/// place of the section, the way out of what it runs on from — into
-/// the loft — and how it bends there (the curvature vector the loft
-/// takes across the section, nothing for none asked).
+/// At a place of a section a loft is held at: the way out of what it
+/// runs on from (into the loft), how it bends there (the curvature
+/// vector the loft takes across the section) and how fast that bend
+/// changes (its derivative by arc length) — none for none asked.
+pub type Leaving = (Point3, Option<Point3>, Option<Point3>);
+
+/// How a loft leaves its first section or arrives at its last (see
+/// [`Leaving`]).
 pub struct Held<'a> {
-    /// The way, and the bend, at a place of the section.
-    pub at: &'a dyn Fn(Point3) -> (Point3, Option<Point3>),
+    /// The way, the bend and its rate, at a place of the section.
+    pub at: &'a dyn Fn(Point3) -> Leaving,
     /// Whether it leaves the other way: out of the loft, not into it
     /// (its bend as given all the same).
     pub flip: bool,
@@ -901,10 +905,21 @@ fn shaped(
             };
             let mut first = Vec::new();
             let mut second = Vec::new();
-            let mut bends = false;
+            let mut third = Vec::new();
+            let (mut bends, mut rates) = (false, false);
             for c in &rings[j] {
                 let p = Point3::new(c[0], c[1], c[2]) / c[3];
-                let (way, bend) = (held.at)(p);
+                let (way, bend, rate) = (held.at)(p);
+                let pace = whole * held.length;
+                if let Some(rate) = rate {
+                    rates = true;
+                    // (Along the loft's own way: turned with it.)
+                    let rate = if held.flip { -rate } else { rate };
+                    let r = rate * (pace * pace * pace);
+                    third.push([r.x * c[3], r.y * c[3], r.z * c[3], 0.0]);
+                } else {
+                    third.push([0.0; 4]);
+                }
                 // (Into the loft: on from the first, on into the last.)
                 let way = way.normalize_or_zero();
                 let way = if way.dot(onward) < 0.0 { -way } else { way };
@@ -922,6 +937,7 @@ fn shaped(
             Ends {
                 first: Some(first),
                 second: bends.then_some(second),
+                third: rates.then_some(third),
             }
         })
         .collect();

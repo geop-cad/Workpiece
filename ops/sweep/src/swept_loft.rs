@@ -32,10 +32,19 @@ pub enum SectionEnd {
     Tangent,
     /// Tangent, and bending across the section as the face does (G2).
     Curvature,
+    /// Tangent, bending as the face does, and that bend changing as the
+    /// face's does too (G3).
+    Flow,
 }
 
 impl workpiece_core::arguments::Choices for SectionEnd {
-    const ALL: &'static [Self] = &[Self::Free, Self::Normal, Self::Tangent, Self::Curvature];
+    const ALL: &'static [Self] = &[
+        Self::Free,
+        Self::Normal,
+        Self::Tangent,
+        Self::Curvature,
+        Self::Flow,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -43,6 +52,7 @@ impl workpiece_core::arguments::Choices for SectionEnd {
             Self::Normal => "Normal to section",
             Self::Tangent => "Tangent to face (G1)",
             Self::Curvature => "Curvature to face (G2)",
+            Self::Flow => "Flow to face (G3)",
         }
     }
 
@@ -53,6 +63,7 @@ impl workpiece_core::arguments::Choices for SectionEnd {
             Self::Normal => "end-normal",
             Self::Tangent => "end-tangent",
             Self::Curvature => "end-curvature",
+            Self::Flow => "end-flow",
         })
     }
 }
@@ -126,7 +137,7 @@ impl Section {
 
     /// How a loft is held at it, the way and bend at a place given by
     /// `at`.
-    fn held<'a>(&self, at: &'a dyn Fn(Point3) -> (Point3, Option<Point3>)) -> Held<'a> {
+    fn held<'a>(&self, at: &'a dyn Fn(Point3) -> workpiece_shape::swept::Leaving) -> Held<'a> {
         Held {
             at,
             flip: self.flip,
@@ -619,7 +630,7 @@ pub(crate) fn own_sides(
 }
 
 /// At a place of a section, the way a loft leaves it and its bend.
-type HeldAt<'a> = Box<dyn Fn(Point3) -> (Point3, Option<Point3>) + 'a>;
+type HeldAt<'a> = Box<dyn Fn(Point3) -> workpiece_shape::swept::Leaving + 'a>;
 
 /// How the loft is held at the section `section` (its curves `curves`),
 /// in `world`.
@@ -637,9 +648,9 @@ fn held_at<'a>(
                 "the section {} lies in no plane to be square to",
                 section.of.name()
             );
-            Some(Box::new(move |_| (normal, None)))
+            Some(Box::new(move |_| (normal, None, None)))
         }
-        SectionEnd::Tangent | SectionEnd::Curvature => {
+        SectionEnd::Tangent | SectionEnd::Curvature | SectionEnd::Flow => {
             let name = match &section.face {
                 Some(face) => face.name().to_owned(),
                 None => {
@@ -653,7 +664,8 @@ fn held_at<'a>(
             };
             let (solid, f) = face_of(world, &name)?;
             let surface = solid.faces[f].surface.clone();
-            let bends = section.end == SectionEnd::Curvature;
+            let bends = matches!(section.end, SectionEnd::Curvature | SectionEnd::Flow);
+            let rates = section.end == SectionEnd::Flow;
             let angle = section.angle.to_radians();
             Some(Box::new(move |p: Point3| {
                 // The way along the section here, and the face's normal.
@@ -677,7 +689,26 @@ fn held_at<'a>(
                 let square = n.cross(along).normalize_or_zero();
                 let way = square * libm::cos(angle) + n.cross(square) * libm::sin(angle);
                 let bend = bends.then(|| n * bend_along(&surface, uv, way));
-                (way, bend)
+                // (G3: how that bend changes going on across, from the
+                // face's normal section that way.)
+                let rate = rates
+                    .then(|| {
+                        let step = curves
+                            .iter()
+                            .map(|c| {
+                                let (a, b) = c.domain();
+                                c.point_at(a).distance(c.point_at(b))
+                            })
+                            .fold(0.0, f64::max)
+                            * 1e-3;
+                        workpiece_shape::jet::jet_at(&surface, uv, way, step.max(1e-6))
+                    })
+                    .flatten()
+                    .map(|jet| {
+                        // (Its part along the normal, the way the bend is.)
+                        n * jet.d3.dot(n)
+                    });
+                (way, bend, rate)
             }))
         }
     })
@@ -1190,6 +1221,7 @@ pub(crate) fn sections_field(
     let mut out: Vec<Widget<SweptLoftArgs>> = vec![
         ReferenceList::new("Sections, in order", kinds, picked, set)
             .with_icon("f-sketch")
+            .sized(sets.iter().map(Vec::len).collect())
             .required()
             .in_sets(pick)
             .shown_as_sets(
@@ -1231,7 +1263,10 @@ pub(crate) fn sections_field(
             .with_icon("f-extent")
             .drop_down();
             out.push(choice.into());
-            if matches!(section.end, SectionEnd::Tangent | SectionEnd::Curvature) {
+            if matches!(
+                section.end,
+                SectionEnd::Tangent | SectionEnd::Curvature | SectionEnd::Flow
+            ) {
                 let (set, clear) = (args.clone(), args.clone());
                 let own = matches!(&section.of.source, Source::Topology(_));
                 let face = ReferenceInput::of_kind(
@@ -1370,7 +1405,10 @@ pub(crate) fn leaving_handle(
     other: usize,
 ) -> Option<workpiece_core::handles::Handle<SweptLoftArgs>> {
     let section = &args.sections[k];
-    if !matches!(section.end, SectionEnd::Tangent | SectionEnd::Curvature) {
+    if !matches!(
+        section.end,
+        SectionEnd::Tangent | SectionEnd::Curvature | SectionEnd::Flow
+    ) {
         return None;
     }
     let (curves, middle) = section_middle(world, args, k)?;
@@ -1452,7 +1490,10 @@ fn leaving_row(args: &SweptLoftArgs, k: usize) -> Widget<SweptLoftArgs> {
         )
         .into(),
     ];
-    if matches!(section.end, SectionEnd::Tangent | SectionEnd::Curvature) {
+    if matches!(
+        section.end,
+        SectionEnd::Tangent | SectionEnd::Curvature | SectionEnd::Flow
+    ) {
         row.push(NumericInput::new("Angle °", section.angle, set(|s, x| s.angle = x)).into());
     }
     let flipped = args.clone();
@@ -1554,6 +1595,7 @@ fn rails_field(args: &SweptLoftArgs, context: &EditContext<'_>) -> Vec<Widget<Sw
             set,
         )
         .with_icon("rail-path")
+        .sized(sets.iter().map(Vec::len).collect())
         .in_sets(pick)
         .shown_as_sets(
             sets.iter().map(|s| caption(context.world, s)).collect(),

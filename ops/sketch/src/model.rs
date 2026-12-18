@@ -625,6 +625,7 @@ impl SketchArgs {
         let free = workpiece_shape::interpolate::Held {
             first: None,
             second: None,
+            third: None,
         };
         let (degree, knots, rows) =
             workpiece_shape::interpolate::interpolate(&params, rows, [&free, &free])?;

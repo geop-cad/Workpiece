@@ -142,6 +142,7 @@ fn through_open(points: &[Point3], ends: [EndHeld; 2]) -> anyhow::Result<Curve3>
         Held {
             first: along.map(|d| row(d * m, 0.0)),
             second: bend.map(|k| row(k * (m * m), 0.0)),
+            third: None,
         }
     };
     let start = held(&ends[0], points[1] - points[0]);

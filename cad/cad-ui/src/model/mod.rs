@@ -2565,14 +2565,23 @@ impl Model {
         let Some(active) = self.picking() else {
             return;
         };
+        // (Of a box of sets with a row selected, that row's.)
+        let row = self.picking_row();
         let mut held: Vec<(Vec<usize>, Vec<workpiece_core::Source>)> = Vec::new();
         fn gather<M: 'static>(
             widget: &Widget<M>,
             path: &mut Vec<usize>,
+            row: Option<usize>,
             out: &mut Vec<(Vec<usize>, Vec<workpiece_core::Source>)>,
         ) {
             match widget {
-                Widget::ReferenceList(list) => out.push((path.clone(), list.values.clone())),
+                Widget::ReferenceList(list) => {
+                    let values = match row {
+                        Some(r) if !list.set_captions.is_empty() => list.set_values(r).to_vec(),
+                        _ => list.values.clone(),
+                    };
+                    out.push((path.clone(), values));
+                }
                 Widget::ReferenceInput(input) => {
                     out.push((path.clone(), input.value.iter().cloned().collect()));
                 }
@@ -2580,11 +2589,16 @@ impl Model {
             }
             for (k, child) in widget.children().iter().enumerate() {
                 path.push(k);
-                gather(child, path, out);
+                gather(child, path, row, out);
                 path.pop();
             }
         }
-        gather(&session.visualization.dialog, &mut Vec::new(), &mut held);
+        gather(
+            &session.visualization.dialog,
+            &mut Vec::new(),
+            row,
+            &mut held,
+        );
         for (path, sources) in held {
             if &path != active {
                 continue;
@@ -2592,7 +2606,7 @@ impl Model {
             let lines: Vec<Vec<Point3>> = sources
                 .iter()
                 .filter(|s| s.instance().is_none())
-                .flat_map(|s| outline_of(world, s.name()))
+                .flat_map(|s| outline_of_source(world, s))
                 .collect();
             self.draw_outline(scene, &lines, workpiece_rasterize::palette::SELECTION);
         }
@@ -3879,6 +3893,22 @@ fn still_there(before: &World, after: &World, name: &str) -> bool {
 
 /// The edge called `name` in `world` as points along it, or the edges
 /// around the face called so; nothing of anything else.
+/// The lines of what `source` is: an edge's or a face's (see
+/// [`outline_of`]), a sketch's curves (a curve of it, or all of them).
+fn outline_of_source(world: &World, source: &workpiece_core::Source) -> Vec<Vec<Point3>> {
+    if let workpiece_core::Source::Profile(name) = source {
+        return workpiece_shape::outline::curve_pieces(world, &[name.as_str()])
+            .map(|pieces| {
+                pieces
+                    .iter()
+                    .map(|(curve, t0, t1)| curve.polyline(*t0, *t1))
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+    outline_of(world, source.name())
+}
+
 fn outline_of(world: &World, name: &str) -> Vec<Vec<Point3>> {
     use workpiece_core::world::topo::{CoedgeKind, EdgeId, FaceId};
     let topo = &world.topo;
