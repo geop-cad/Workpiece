@@ -4,9 +4,11 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::picture::film;
 use crate::{
-    arg, engine, inventory, merge, picture::film, picture::pictures, picture::traced,
-    recipe::Names, recipe::disk_cache,
+    arg, engine, inventory, merge, picture::pictures, picture::traced, recipe::Names,
+    recipe::disk_cache,
 };
 use anyhow::{Context, ensure};
 use serde_json::{Value, json};

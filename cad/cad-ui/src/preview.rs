@@ -191,7 +191,8 @@ pub fn take(
 /// How long saving waits for a preview that is taken beside it: one
 /// that takes longer (of a whole machine: its faces cut into triangles
 /// and sorted before the first ray) is saved with the part the next
-/// time.
+/// time. (Not in a browser, whose interface's thread may not wait.)
+#[cfg(not(target_arch = "wasm32"))]
 const PREVIEW_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 
 impl crate::Model {

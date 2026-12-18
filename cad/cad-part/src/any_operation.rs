@@ -70,7 +70,9 @@ mod tests {
             assert!(text.starts_with(&format!("{{\"{}\":", op.kind())), "{text}");
             assert_eq!(serde_json::from_str::<AnyOperation>(&text)?, op);
         }
-        // Every kind there is has a tool, but the import (a file opened).
+        // Every kind there is has a tool, but the import (a file opened),
+        // a mate (made by dragging parts together) and the sweep and loft
+        // in one step (Sweep and Loft now: kept for the files that have it).
         let made: std::collections::BTreeSet<_> = all
             .tools()
             .iter()
@@ -81,7 +83,7 @@ mod tests {
             .map(|k| k.name)
             .filter(|k| !made.contains(k))
             .collect();
-        assert_eq!(without, ["ImportStep", "Mate"]);
+        assert_eq!(without, ["ImportStep", "Mate", "SweptLoft"]);
         assert!(serde_json::from_str::<AnyOperation>("{\"Nothing\":{}}").is_err());
         Ok(())
     }
