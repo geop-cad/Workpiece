@@ -42,6 +42,7 @@ fn place(id: &str, part: &str) -> AnyOperation {
             variant: None,
             hold: Default::default(),
             bodies: Vec::new(),
+            ..Default::default()
         },
     }
     .into()
@@ -2461,6 +2462,7 @@ fn hinged() -> anyhow::Result<Model> {
                     Default::default()
                 },
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into()
@@ -2542,6 +2544,161 @@ fn parts_are_dragged_as_far_as_their_joints_let_them() -> anyhow::Result<()> {
     m.update(Message::Undo)?;
     assert!(arm(&m).translation().length() < 1e-9);
     assert!(arm(&m).axis(Axis::X).abs_diff_eq(Point3::X, 1e-9));
+    Ok(())
+}
+
+#[test]
+fn parts_dragged_are_kept_there_or_put_back_as_one_move() -> anyhow::Result<()> {
+    let mut m = hinged()?;
+    let arm = |m: &Model| m.viewport.shown.world.instances["arm"].pose;
+    let drag = |m: &mut Model| -> anyhow::Result<()> {
+        let grab = Point3::new(2.7, 0.0, 0.3);
+        let to = Point3::new(0.0, 2.7, 0.3);
+        hover(m, grab.as_vec3())?;
+        m.update(Message::Pointer(Pointer::Press))?;
+        m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
+        for step in 1..=10 {
+            hover(m, grab.lerp(to, f64::from(step) / 10.0).as_vec3())?;
+        }
+        m.update(Message::Pointer(Pointer::DragEnd))
+    };
+    // Dragged where no step is edited: a move, said over the view.
+    drag(&mut m)?;
+    assert!(arm(&m).axis(Axis::X).y > 0.5);
+    assert_eq!(View::new(&m).viewport.moved, Some(vec!["arm".to_owned()]));
+    // Cancelled: back where it was, the panel gone.
+    m.update(Message::CancelMove)?;
+    assert!(arm(&m).axis(Axis::X).abs_diff_eq(Point3::X, 1e-9));
+    assert_eq!(View::new(&m).viewport.moved, None);
+    // Applied: it stays.
+    drag(&mut m)?;
+    m.update(Message::ApplyMove)?;
+    assert!(arm(&m).axis(Axis::X).y > 0.5);
+    assert_eq!(View::new(&m).viewport.moved, None);
+    // Something else done to the model keeps a move too.
+    drag(&mut m)?;
+    m.update(Message::Edit(vec!["arm".into()]))?;
+    assert!(m.moved.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_placed_part_s_going_in_plays_in_the_view_once_and_its_view_is_taken() -> anyhow::Result<()> {
+    let mut m = hinged()?;
+    m.update(Message::Edit(vec!["arm".into()]))?;
+    let shown = m.viewport.shown.scene.clone();
+    let button = |m: &Model, label: &str| {
+        let view = View::new(m);
+        let dialog = view.edit_dialog.as_ref().expect("the dialog");
+        let mut found = None;
+        dialog.fields().visit(&mut |w| {
+            if let Widget::ToolButton(tool) = w
+                && tool.label == label
+            {
+                found = tool.click();
+            }
+        });
+        found
+    };
+    // The view as it is, taken by the step.
+    let take = button(&m, "Use this view").expect("Use this view");
+    m.update(take)?;
+    let add = |m: &Model| {
+        m.workspace
+            .part("hinged.wpc")
+            .ok()
+            .and_then(|p| p.operation("arm"))
+            .and_then(|op| op.downcast_ref::<workpiece_ops_instances::AddPart>())
+            .cloned()
+            .expect("the step")
+    };
+    let taken = add(&m).args.view.expect("a view taken");
+    let back = m.viewport.camera.back().as_dvec3();
+    assert!(taken.towards.abs_diff_eq(back, 1e-6), "{taken:?}");
+    // Preview: its going in plays, the arm out on its way at first.
+    let preview = button(&m, "Preview assembly").expect("Preview assembly");
+    m.update(preview)?;
+    let View { viewport, .. } = View::new(&m);
+    assert!(viewport.animating);
+    assert!(viewport.caption.is_some_and(|c| c.contains("arm")));
+    assert!(!std::sync::Arc::ptr_eq(&viewport.scene, &shown));
+    let arm_at = |m: &Model| {
+        let view = View::new(m);
+        let item = view
+            .viewport
+            .scene
+            .items
+            .iter()
+            .find(|i| i.instance == ["arm"])
+            .cloned();
+        item.expect("the arm is drawn").pose.translation()
+    };
+    let start = arm_at(&m);
+    assert!(start.length() > 1.0, "{start:?}");
+    // Time passes: it comes in, and once it is in, the step shows as it is.
+    for _ in 0..40 {
+        m.update(Message::Tick(0.1))?;
+    }
+    let View { viewport, .. } = View::new(&m);
+    assert!(!viewport.animating && viewport.caption.is_none());
+    assert!(std::sync::Arc::ptr_eq(
+        &viewport.scene,
+        &m.viewport.shown.scene
+    ));
+    Ok(())
+}
+
+#[test]
+fn assembly_instructions_play_their_steps_in_the_view_or_show_their_pages() -> anyhow::Result<()> {
+    workpiece_ops_drawing::bench::lay_at_once();
+    let mut m = hinged()?;
+    let instructions = workpiece_ops_drawing::Instructions {
+        id: "instructions".into(),
+        args: Default::default(),
+    };
+    m.update(Message::AddOperation {
+        part: "hinged.wpc".into(),
+        op: instructions.into(),
+    })?;
+    // Its steps play in the view, from the first: base, then arm.
+    let caption = |m: &Model| View::new(m).viewport.caption.unwrap_or_default();
+    assert!(caption(&m).starts_with("1 "), "{}", caption(&m));
+    assert!(View::new(&m).viewport.animating);
+    let mut said = vec![caption(&m)];
+    for _ in 0..30 {
+        m.update(Message::Tick(0.1))?;
+        if caption(&m) != *said.last().expect("one") {
+            said.push(caption(&m));
+        }
+    }
+    assert!(said.iter().any(|c| c.starts_with("2 ")), "{said:?}");
+    // It is written as a PDF or (here) a video.
+    let view = View::new(&m);
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    let kinds: Vec<&str> = dialog.exports().iter().map(|e| e.extension).collect();
+    assert!(
+        kinds.contains(&"pdf") && kinds.contains(&"mp4"),
+        "{kinds:?}"
+    );
+    // Its pages, in place of the model.
+    let mut show = None;
+    dialog.fields().visit(&mut |w| {
+        if let Widget::Choice(choice) = w
+            && choice.label == "Show"
+        {
+            show = choice.set(1);
+        }
+    });
+    m.update(show.expect("the choice of what shows"))?;
+    let view = View::new(&m);
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    assert!(dialog.board().is_some());
+    let kinds: Vec<&str> = dialog.exports().iter().map(|e| e.extension).collect();
+    assert!(
+        kinds.contains(&"pdf") && kinds.contains(&"mp4"),
+        "{kinds:?}"
+    );
+    assert!(view.viewport.caption.is_none());
     Ok(())
 }
 
@@ -2647,6 +2804,7 @@ fn a_drag_moves_the_first_part_up_that_is_not_fixed() -> anyhow::Result<()> {
                         variant: None,
                         hold: Default::default(),
                         bodies: Vec::new(),
+                        ..Default::default()
                     },
                 }
                 .into(),
@@ -2727,6 +2885,7 @@ fn a_part_is_added_with_its_joint_and_previewed_where_it_goes() -> anyhow::Resul
                 variant: None,
                 hold: workpiece_ops_instances::Hold::to_pick(),
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into(),
@@ -2888,6 +3047,7 @@ fn parts_are_dragged_while_they_are_placed_and_fixed_ones_stay() -> anyhow::Resu
                 variant: None,
                 hold: workpiece_ops_instances::Hold::to_pick(),
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into(),
@@ -3044,7 +3204,7 @@ fn the_model_is_drawn_cut_open_without_being_changed() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: world.clone(),
                 fixed: false,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }
@@ -3086,7 +3246,7 @@ fn an_assembly_is_measured_as_a_whole() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::from_translation(Point3::new(x, 0.0, 0.0)),
                 world: part.clone(),
                 fixed: false,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }
@@ -3321,7 +3481,7 @@ fn a_joint_is_run_along_its_travel() -> anyhow::Result<()> {
                 pose: workpiece_core::Pose::IDENTITY,
                 world: Arc::new(World::new()),
                 fixed,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }

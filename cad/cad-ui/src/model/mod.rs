@@ -12,6 +12,7 @@ mod files;
 pub mod focus;
 mod history;
 mod notes;
+mod playback;
 mod session;
 mod steps;
 pub mod viewport;
@@ -369,6 +370,30 @@ pub struct Model {
     /// The text of a sketch's dimension that is dragged, shown where the
     /// pointer has it (see [`HeldNote`]).
     pub(crate) held_note: Option<HeldNote>,
+    /// What the 3D view plays while a step is edited (see
+    /// [`workpiece_core::playback`]).
+    pub(crate) played: playback::Played,
+    /// How the 3D view looks at the focused part, as of the message
+    /// being applied: what a step's field that takes the view takes
+    /// (see [`workpiece_core::Parts::camera`]).
+    pub(crate) live_view:
+        std::sync::Arc<std::sync::Mutex<Option<workpiece_core::world::Viewpoint>>>,
+    /// Parts dragged where no step is edited, till they are kept there or
+    /// put back (see [`Moved`]).
+    pub(crate) moved: Option<Moved>,
+}
+
+/// Parts dragged where no step is edited: a move, kept (Apply) or put
+/// back (Cancel) as a whole. What it changes is where the assemblies'
+/// caches have their parts.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Moved {
+    /// Each assembly whose parts were dragged, by path, with its cache
+    /// as it was before the first of them.
+    pub(crate) before: BTreeMap<String, workpiece_core::Cache>,
+    /// The parts dragged, by their paths from the shown world down, in
+    /// the order they were first.
+    pub(crate) parts: Vec<Vec<String>>,
 }
 
 /// The text of a sketch's dimension that is being dragged: where it
@@ -418,6 +443,32 @@ impl Model {
     /// Applies `message`. Changes to the workspace are recorded for undo;
     /// one that fails leaves the model unchanged.
     pub fn update(&mut self, message: Message) -> anyhow::Result<()> {
+        let view = self.viewpoint();
+        *self.live_view.lock().unwrap_or_else(|e| e.into_inner()) = Some(view);
+        let done = self.apply(message);
+        // What the edited step plays, as it says now.
+        self.sync_playback();
+        done
+    }
+
+    /// Applies `message` (see [`update`](Self::update)).
+    fn apply(&mut self, message: Message) -> anyhow::Result<()> {
+        // Parts dragged are kept where they are once anything else is
+        // done to the model.
+        if self.moved.is_some()
+            && matches!(
+                message,
+                Message::AddOperation { .. }
+                    | Message::Edit(_)
+                    | Message::Open(_)
+                    | Message::New(_)
+                    | Message::Undo
+                    | Message::Redo
+                    | Message::RemoveOperation(_)
+            )
+        {
+            self.moved = None;
+        }
         // A step its tool went on to by itself, with nothing done to
         // it: turning to anything else puts the tool down.
         if self
@@ -777,6 +828,23 @@ impl Model {
                 }
                 false
             }
+            Message::ApplyMove => {
+                self.moved = None;
+                false
+            }
+            Message::CancelMove => {
+                let Some(moved) = self.moved.take() else {
+                    return Ok(());
+                };
+                self.change(None, |ws| {
+                    for (part, cache) in moved.before {
+                        ws.part_mut(&part)?.cache = cache;
+                    }
+                    Ok(())
+                })?;
+                self.history.seal();
+                true
+            }
             Message::Tick(seconds) => {
                 if let Some(transition) = &mut self.viewport.transition {
                     transition.progress += seconds / camera::TRANSITION_SECONDS;
@@ -785,6 +853,7 @@ impl Model {
                         self.viewport.transition = None;
                     }
                 }
+                self.tick_playback(f64::from(seconds));
                 false
             }
             Message::Undo => self.history.undo(&mut self.workspace),
@@ -1808,6 +1877,10 @@ impl Model {
     pub fn poll(&mut self) -> bool {
         self.take_hovered();
         self.take_previewed();
+        // (What the edited step plays may have been worked out beside.)
+        if self.played.waiting() {
+            self.sync_playback();
+        }
         if let Err(e) = self.take_dragged(false) {
             self.notice = Some(format!("{e:#}"));
         }
@@ -2821,6 +2894,7 @@ impl Model {
                     } if !instance.is_empty() => {
                         match self.grab_part(&instance, &source, at, outer) {
                             Ok((moving, note)) => {
+                                self.moving_starts(&moving);
                                 self.viewport.gesture = Gesture::Part(moving);
                                 self.unmoved = note;
                                 if let Some(now) = self.viewport.pointer {
@@ -2857,6 +2931,27 @@ impl Model {
             }
         }
         Ok(())
+    }
+
+    /// A drag of `moving` starts: where no step is edited it is part
+    /// of a move, which the Move panel keeps or puts back; the cache of
+    /// the assembly it is in is kept as it was before the move's first
+    /// drag moved anything of it.
+    fn moving_starts(&mut self, moving: &viewport::Moving) {
+        if self.session().is_some() {
+            return;
+        }
+        let Ok(part) = self.workspace.part(&moving.part) else {
+            return;
+        };
+        let cache = part.cache.clone();
+        let moved = self.moved.get_or_insert_with(Moved::default);
+        moved.before.entry(moving.part.clone()).or_insert(cache);
+        let mut path = moving.within.clone();
+        path.push(moving.instance.clone());
+        if !moved.parts.contains(&path) {
+            moved.parts.push(path);
+        }
     }
 
     /// What of a placed part is under the pointer, in front, in the
@@ -3237,6 +3332,13 @@ impl Model {
         self.pointing()
             || crate::view::inspect::measuring()
             || workpiece_ops_drawing::bench::laying_out()
+            || crate::collide::looking()
+    }
+
+    /// Whether the model shown is as it is built: nothing dragged, no
+    /// parts moved and not built there yet.
+    pub(crate) fn at_rest(&self) -> bool {
+        matches!(self.viewport.gesture, Gesture::Idle) && !self.moved_unbuilt
     }
 
     /// Whether what is under the pointer is still being found beside

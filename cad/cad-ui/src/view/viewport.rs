@@ -31,6 +31,12 @@ pub struct Entry {
 pub struct Viewport {
     /// The focused part, in color.
     pub scene: Arc<Drawing>,
+    /// What the step that plays in the view says (its caption, then
+    /// what is said of how it is done), while one plays.
+    pub caption: Option<String>,
+    /// The parts dragged where no step is edited, while they may still be
+    /// put back (see [`Message::CancelMove`](crate::Message::CancelMove)).
+    pub moved: Option<Vec<String>>,
     /// The parts around it, faded.
     pub ghosts: Arc<Drawing>,
     /// The edited step's handles, drawn on top.
@@ -131,7 +137,16 @@ impl Viewport {
         let candidate = hovered.map(|c| (v.candidate, v.candidates.len(), describe_candidate(c)));
         let pick = |c: Option<&Candidate>| c.map(Pick::from);
         Self {
-            scene: v.shown.scene.clone(),
+            // (While a step plays, what it plays shows.)
+            scene: match &model.played.frame {
+                Some((frame, _)) => frame.clone(),
+                None => v.shown.scene.clone(),
+            },
+            caption: model.played.frame.as_ref().map(|(_, said)| said.clone()),
+            moved: model
+                .moved
+                .as_ref()
+                .map(|m| m.parts.iter().map(|p| p.join(" › ")).collect()),
             ghosts: {
                 // With the part a joint being made would bring along.
                 let preview = model.joint_preview();
@@ -233,7 +248,7 @@ impl Viewport {
             },
             error: model.error(),
             notice: model.notice(),
-            animating: v.transition.is_some(),
+            animating: v.transition.is_some() || model.played.animating(),
             home: Button::new("Home view", || Message::Camera(CameraMove::Home))
                 .with_hotkey(Hotkey::named(Key::Home)),
             projection: Button::new(

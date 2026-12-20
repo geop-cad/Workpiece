@@ -132,7 +132,7 @@ mod tests {
                 pose: Pose::from_translation(Point3::new(0.0, 5.0, 0.0)),
                 world: Arc::new(World::new()),
                 fixed: true,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
         PatternPart {

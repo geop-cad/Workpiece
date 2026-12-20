@@ -44,6 +44,7 @@ pub fn model(editing: Option<&str>) -> anyhow::Result<Model> {
                 variant: None,
                 hold: Default::default(),
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into()
@@ -319,11 +320,12 @@ pub fn joints() -> anyhow::Result<Model> {
                             distance: joint.distance,
                             ..Mating::default()
                         }],
-                        approach: Vec::new(),
+                        ..Hold::default()
                     },
                     None => Hold::fixed(),
                 },
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into()

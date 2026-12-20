@@ -383,7 +383,7 @@ impl FileDialog {
             let name = self.name.trim();
             let lower = name.to_lowercase();
             if [
-                ".step", ".stp", ".igs", ".iges", ".dxf", ".pdf", ".nc", ".tap", ".png",
+                ".step", ".stp", ".igs", ".iges", ".dxf", ".pdf", ".nc", ".tap", ".png", ".mp4",
             ]
             .iter()
             .chain(&workpiece_rasterize::mesh_files::ENDINGS)
@@ -516,7 +516,7 @@ impl FileDialog {
             Purpose::NewPart => "Name the new part",
             Purpose::WorkingFolder => "Choose the folder to work in",
             Purpose::Export => {
-                "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); or, of a Render step, a picture (.png)"
+                "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); of a Render step, a picture (.png); or, of assembly instructions, their pages (.pdf) or film (.mp4)"
             }
         };
         let mut result = None;

@@ -277,6 +277,7 @@ mod tests {
                     variant: None,
                     hold: Default::default(),
                     bodies: Vec::new(),
+                    ..Default::default()
                 },
             }
             .into()
@@ -468,6 +469,7 @@ mod variant_tests {
                     variant: variant.map(str::to_owned),
                     hold: Default::default(),
                     bodies: Vec::new(),
+                    ..Default::default()
                 },
             }
             .into()

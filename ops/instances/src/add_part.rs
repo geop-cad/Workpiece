@@ -37,6 +37,17 @@ pub struct AddPartArgs {
     #[serde(default)]
     #[arg(hidden)]
     pub bodies: Vec<String>,
+    /// From where its step is shown in assembly instructions, in this
+    /// part's frame: the 3D view as it was when it was taken. Where none
+    /// is, from where what it puts in shows best.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[arg(hidden)]
+    pub view: Option<workpiece_core::world::Viewpoint>,
+    /// What is said of how it is put in, under its step's caption in
+    /// assembly instructions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[arg(hidden)]
+    pub text: String,
 }
 
 impl AddPartArgs {
@@ -143,7 +154,9 @@ pub type AddPart = workpiece_core::Step<AddPartArgs>;
 
 impl Operation for AddPartArgs {
     const KIND: &'static str = "AddPart";
-    type EditState = ();
+    /// How many times its going in was asked to be shown: each time it
+    /// is, it is played again.
+    type EditState = u32;
 
     fn settles(&self) -> bool {
         true
@@ -164,14 +177,21 @@ impl Operation for AddPartArgs {
         let world = builder.build(&self.part, self.variant.as_deref())?;
         let world = self.taken(world)?;
         crate::placing::place(&mut out.made, builder, id, world, &self.hold)?;
+        // How its step is shown: from where, and what is said of it.
+        for (_, placed) in &mut out.made.instances {
+            if let Some(placed) = placed {
+                placed.assembling.view = self.view;
+                placed.assembling.text = self.text.clone();
+            }
+        }
         Ok(out.made)
     }
 
     fn visualize_edit(
         &self,
         context: &workpiece_core::EditContext<'_>,
-        (): &(),
-    ) -> EditVisualization<workpiece_core::Edit<AddPartArgs, ()>> {
+        runs: &u32,
+    ) -> EditVisualization<workpiece_core::Edit<AddPartArgs, u32>> {
         // The dialog chooses the part's file, its variant, its bodies
         // and how it is held: by its mates (dragged in the view as far
         // as they let it), or fixed (its pose typed, or the gizmo
@@ -180,12 +200,21 @@ impl Operation for AddPartArgs {
         // The fields the arguments give; where it is is the cache's.
         let fields = workpiece_core::Arguments::fields(&args, context);
         let (pose, gizmo) = crate::placing::placement(context.step, context, &self.hold);
-        let mut all: Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, ()>>> = fields
+        let mut all: Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, u32>>> = fields
             .into_iter()
             .map(|field| field.map(workpiece_core::Edit::args))
             .collect();
         all.extend(pose);
-        EditVisualization::new(VBox::new(all), gizmo)
+        all.extend(shown_fields(self, context, *runs));
+        let mut shown = EditVisualization::new(VBox::new(all), gizmo);
+        // Its going in, played in the view as often as it is asked.
+        if *runs > 0 {
+            shown.playback = Some(workpiece_core::playback::Playback::Inserting {
+                instance: context.step.to_owned(),
+                run: *runs,
+            });
+        }
+        shown
     }
 
     fn summary(&self) -> String {
@@ -200,6 +229,81 @@ impl Operation for AddPartArgs {
             None => format!("places {}{taken}{fixed}", op.part),
         }
     }
+}
+
+/// The fields that say how its step is shown in assembly instructions:
+/// what is said of it, from where it is seen (the 3D view as it is,
+/// taken), and the button that plays its going in, in the view.
+fn shown_fields(
+    args: &AddPartArgs,
+    context: &workpiece_core::EditContext<'_>,
+    runs: u32,
+) -> Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, u32>>> {
+    use workpiece_core::Edit;
+    use workpiece_core::hotkey::Hotkey;
+    use workpiece_core::widgets::{HBox, Label, Mood, TextInput, ToolButton};
+    let text = {
+        let args = args.clone();
+        move |text: String| {
+            Edit::args(AddPartArgs {
+                text: text.trim_end().to_owned(),
+                ..args.clone()
+            })
+        }
+    };
+    let camera = context.parts.camera();
+    let take = {
+        let (args, camera) = (args.clone(), camera.clone());
+        move || {
+            let view = camera.as_ref().and_then(|c| c()).or(args.view);
+            Edit::args(AddPartArgs {
+                view,
+                ..args.clone()
+            })
+        }
+    };
+    let clear = {
+        let args = args.clone();
+        move || {
+            Edit::args(AddPartArgs {
+                view: None,
+                ..args.clone()
+            })
+        }
+    };
+    let said = match args.view {
+        Some(_) => "Its own, taken",
+        None => "Where what it puts in shows best",
+    };
+    vec![
+        TextInput::new("Instructions", args.text.clone(), text)
+            .multiline()
+            .into(),
+        HBox::new(vec![
+            Label::new("View", said, Mood::Plain).into(),
+            ToolButton::new("view-take", "Use this view", Hotkey::shift('V'), take)
+                .with_hint("Show its step in assembly instructions as the 3D view is now")
+                .disabled(camera.is_none().then(|| "There is no 3D view".to_owned()))
+                .into(),
+            ToolButton::new("view-go", "Clear the view", Hotkey::shift('K'), clear)
+                .with_hint("Show its step from where what it puts in shows best")
+                .disabled(
+                    args.view
+                        .is_none()
+                        .then(|| "It has no view of its own".to_owned()),
+                )
+                .into(),
+        ])
+        .into(),
+        ToolButton::new(
+            "preview-assembly",
+            "Preview assembly",
+            Hotkey::shift('P'),
+            move || Edit::state(runs + 1),
+        )
+        .with_hint("Play how it goes in: along its way, stretched where it gives way, then let go")
+        .into(),
+    ]
 }
 
 /// The fields that say what part it is, which of its variants, and
@@ -376,7 +480,7 @@ mod tests {
         let world = Arc::new(World::new());
         let cache = workpiece_core::Cache::default();
         let context = workpiece_core::EditContext::standalone(&world, &cache);
-        let edit = op.args.visualize_edit(&context, &());
+        let edit = op.args.visualize_edit(&context, &0);
         // Fixed: its pose, typed or moved by the gizmo.
         assert!(matches!(
             edit.handles.get("pose"),
@@ -410,7 +514,7 @@ mod tests {
                 ..origin
             },
         );
-        let edit = op.args.visualize_edit(&context, &());
+        let edit = op.args.visualize_edit(&context, &0);
         let mut any = false;
         edit.dialog.visit(&mut |w| {
             any |= matches!(w, workpiece_core::Widget::PoseInput(_));

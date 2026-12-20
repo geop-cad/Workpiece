@@ -1222,7 +1222,7 @@ mod tests {
                     pose: *pose,
                     world: part.clone(),
                     fixed: *fixed,
-                    approach: Vec::new(),
+                    assembling: Default::default(),
                 },
             );
         }

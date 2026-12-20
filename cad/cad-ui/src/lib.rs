@@ -11,6 +11,7 @@
 //! anything a reference can point at.
 
 pub mod cam;
+pub mod collide;
 mod edit;
 mod message;
 pub mod model;

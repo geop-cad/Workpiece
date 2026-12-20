@@ -69,6 +69,15 @@ impl EditDialog {
         self.session.visualization.board.as_ref()
     }
 
+    /// The files the step can be written as: its sheet's, where it is
+    /// edited on one, else its own.
+    pub fn exports(&self) -> &[workpiece_core::handles::Export] {
+        match self.board() {
+            Some(board) => &board.exports,
+            None => &self.session.visualization.exports,
+        }
+    }
+
     /// The dialog for the step `model` edits, if any.
     pub fn new(model: &Model) -> Option<Self> {
         let session = model.session()?;

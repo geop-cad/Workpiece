@@ -102,6 +102,9 @@ struct Tree<'a> {
     model: &'a Model,
     /// The steps shown of the focused part.
     cut: usize,
+    /// What the parts the focused part's steps put in go through on
+    /// their way in, by step, once it is found (see [`crate::collide`]).
+    collisions: Option<std::sync::Arc<Vec<(String, String)>>>,
 }
 
 /// Whether `name` is what the step `id` names: the step's own id, or
@@ -168,6 +171,18 @@ impl Tree<'_> {
         let mut said = world.warnings.get(op.id()).cloned().unwrap_or_default();
         if let Some(placed) = world.instances.get(op.id()) {
             said.extend(placed.world.warnings.values().flatten().cloned());
+        }
+        // What its parts go through on their way in, of the focused
+        // part's steps, once that is found.
+        if prefix == self.model.focus.as_slice()
+            && let Some(found) = &self.collisions
+        {
+            said.extend(
+                found
+                    .iter()
+                    .filter(|(step, _)| step == op.id())
+                    .map(|(_, what)| what.clone()),
+            );
         }
         said
     }
@@ -284,6 +299,17 @@ impl Timeline {
             workspace: &model.workspace,
             model,
             cut: at,
+            // (Looked for in the assembly as it is, not while it is
+            // dragged or a step is edited: each of those is another.)
+            collisions: model
+                .focused_part()
+                .filter(|_| model.session().is_none() && model.at_rest())
+                .and_then(|path| {
+                    crate::collide::found(
+                        &model.viewport.shown.world,
+                        &model.workspace.facts(&path),
+                    )
+                }),
         };
         // (The kinds there are, and the steps of those asked for: from
         // the focused part down, each part placed once, in the order of

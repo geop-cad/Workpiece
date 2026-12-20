@@ -18,90 +18,11 @@ pub(crate) fn film(
     out: &str,
     say: &dyn Fn(&str),
 ) -> anyhow::Result<()> {
-    use std::io::Write;
     let how = workpiece_ops_drawing::video::Film::default();
     let steps = args.film_steps(world, facts, true);
-    let frames = std::env::temp_dir().join(format!("workpiece-film-{}.rgb", std::process::id()));
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&frames)?);
     let started = web_time::Instant::now();
-    let mut count = 0usize;
-    let (said, ways) = workpiece_ops_drawing::video::film(&steps, &how, &mut |rgb| {
-        let _ = file.write_all(rgb);
-        count += 1;
-    });
-    file.flush()?;
-    drop(file);
-    // The captions, as subtitles burnt into the picture (an ASS file, so
-    // that they stand where they are put, in the frame's own pixels).
-    let subs = std::env::temp_dir().join(format!("workpiece-film-{}.ass", std::process::id()));
-    let time = |frame: usize| {
-        let cs = frame as u64 * 100 / u64::from(how.fps);
-        format!(
-            "{}:{:02}:{:02}.{:02}",
-            cs / 360_000,
-            cs / 6000 % 60,
-            cs / 100 % 60,
-            cs % 100
-        )
-    };
-    let mut text = format!(
-        "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 2\n\n\
-         [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\n\
-         Style: Step,DejaVu Sans,{},&H00262420,&H00FFFFFF,1,0,0,7,{},{},{}\n\n\
-         [Events]\nFormat: Layer, Start, End, Style, Text\n",
-        how.width,
-        how.height,
-        how.band * 4 / 10,
-        how.band / 2,
-        how.band / 2,
-        how.band * 3 / 10
-    );
-    for s in &said {
-        let line = s.text.replace(['\n', '{', '}'], " ");
-        text += &format!("Dialogue: 0,{},{},Step,{line}\n", time(s.from), time(s.to));
-    }
-    std::fs::write(&subs, text)?;
-    let filter = format!(
-        "ass='{}'",
-        subs.display()
-            .to_string()
-            .replace('\\', "/")
-            .replace(':', "\\:")
-    );
-    let status = std::process::Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-loglevel",
-            "error",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-s",
-        ])
-        .arg(format!("{}x{}", how.width, how.height))
-        .args(["-r", &how.fps.to_string(), "-i"])
-        .arg(&frames)
-        .args([
-            "-vf",
-            &filter,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "22",
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
-        ])
-        .arg(out)
-        .status()
-        .context("running ffmpeg (is it on the PATH?)")?;
-    let _ = std::fs::remove_file(&frames);
-    let _ = std::fs::remove_file(&subs);
-    anyhow::ensure!(status.success(), "ffmpeg could not write {out}");
+    let (ways, count) =
+        workpiece_ops_drawing::video::encode(&steps, &how, std::path::Path::new(out))?;
     let clashing: Vec<String> = ways
         .iter()
         .flat_map(|(caption, ways)| {

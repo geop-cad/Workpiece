@@ -190,6 +190,29 @@ pub(crate) fn said(
         }
         steps.push(step);
     }
+    // What the parts each step puts in go through on their way in, of
+    // the assembly as its last step leaves it: warnings of those steps.
+    if let Some(world) = last.as_ref().filter(|w| !w.instances.is_empty()) {
+        let facts = workpiece_core::operation::Facts {
+            steps: workspace
+                .part(path)?
+                .program
+                .iter()
+                .map(|op| (op.kind(), op.id().to_owned()))
+                .collect(),
+            ..Default::default()
+        };
+        for (id, said) in workpiece_ops_drawing::collisions(world, &facts) {
+            say!(say, "warning {id}: {said}");
+            if let Some(step) = steps.iter_mut().find(|s| s["id"] == json!(id)) {
+                match step.get_mut("warnings").and_then(Value::as_array_mut) {
+                    Some(warnings) => warnings.push(json!(said)),
+                    None => step["warnings"] = json!([said]),
+                }
+            }
+        }
+        timed("collisions");
+    }
     // Steps of one kind that say the same but for what they are of:
     // one feature made again and again by hand.
     let mut alike: BTreeMap<String, Vec<&str>> = BTreeMap::new();

@@ -1118,7 +1118,42 @@ impl eframe::App for App {
                         self.picture
                             .show(ui, picture, &view.viewport, navigate, &mut out);
                     }
-                    (None, None) => self.viewport.show(ui, &view.viewport, &mut out),
+                    (None, None) => {
+                        self.viewport.show(ui, &view.viewport, &mut out);
+                        // The files the edited step is written as, where
+                        // it shows in the view (instructions played).
+                        let exports = view.edit_dialog.as_ref().map(|d| d.exports());
+                        if let Some(exports) = exports.filter(|e| !e.is_empty()) {
+                            let rect = ui.max_rect();
+                            let mut chosen = None;
+                            egui::Area::new(egui::Id::new("step export"))
+                                .order(egui::Order::Foreground)
+                                .pivot(egui::Align2::RIGHT_BOTTOM)
+                                .fixed_pos(rect.right_bottom() + egui::vec2(-12.0, -12.0))
+                                .show(ui.ctx(), |ui| {
+                                    ui.menu_button(
+                                        egui::RichText::new("⎙ Export").size(12.0),
+                                        |ui| {
+                                            for export in exports {
+                                                if ui.button(format!("{}…", export.label)).clicked()
+                                                {
+                                                    chosen = Some(export.extension);
+                                                    ui.close();
+                                                }
+                                            }
+                                        },
+                                    )
+                                    .response
+                                    .on_hover_text("Write the step as a file");
+                                });
+                            if let Some(kind) = chosen {
+                                let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+                                let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                                let name = format!("{stem}.{kind}");
+                                self.file_dialog = Some(FileDialog::new(Purpose::Export, &name));
+                            }
+                        }
+                    }
                 }
                 ui.max_rect()
             })
@@ -1151,6 +1186,12 @@ impl eframe::App for App {
         // How zebra stripes show, while they do.
         if view.picture.is_none() && !compact {
             ui::viewport::zebra_panel(ui.ctx(), area, &view.viewport, &mut out);
+        }
+        // Parts dragged, to keep there or put back; what a step that
+        // plays in the view says.
+        if view.picture.is_none() {
+            ui::viewport::move_panel(ui.ctx(), area, &view.viewport, &mut out);
+            ui::viewport::caption(ui.ctx(), area, &view.viewport);
         }
         // The panels over the view: the materials, the parameters.
         if let Some(materials) = &view.materials {
@@ -1804,10 +1845,9 @@ fn stem_of(path: &str) -> String {
 /// the file `path` is by its extension, if the step writes such files.
 fn board_export(model: &Model, path: &str) -> Option<anyhow::Result<Vec<u8>>> {
     let view = workpiece_ui::view::View::new(model);
-    let board = view.edit_dialog.as_ref()?.board()?;
+    let exports = view.edit_dialog.as_ref()?.exports();
     let lower = path.to_lowercase();
-    let export = board
-        .exports
+    let export = exports
         .iter()
         .find(|e| lower.ends_with(&format!(".{}", e.extension)))?;
     Some((export.write)())

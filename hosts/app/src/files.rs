@@ -845,6 +845,7 @@ mod tests {
                     variant: None,
                     hold: Default::default(),
                     bodies: Vec::new(),
+                    ..Default::default()
                 },
             }
             .into()
@@ -984,6 +985,7 @@ mod tests {
                 variant: None,
                 hold: Default::default(),
                 bodies: Vec::new(),
+                ..Default::default()
             },
         }
         .into()

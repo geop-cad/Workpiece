@@ -26,10 +26,26 @@ pub struct FilmStep {
     pub caption: String,
     /// The assembly as the step leaves it.
     pub world: World,
+    /// What is said of how it is done.
+    pub notes: Vec<String>,
     /// The bodies the step puts in.
     pub new: Vec<Range<usize>>,
-    /// From where it is looked at.
+    /// From where it is looked at: a side (unless its parts would come
+    /// straight at the camera from there) …
     pub side: Side,
+    /// … or exactly from where its step says.
+    pub view: Option<workpiece_core::world::Viewpoint>,
+}
+
+impl FilmStep {
+    /// The directions across, up and towards who looks, from where it is
+    /// looked at as its parts come in along `ways`.
+    pub fn basis(&self, ways: &[crate::way::Way]) -> [Point3; 3] {
+        match self.view {
+            Some(view) => [view.right, view.up, view.towards],
+            None => aside(self.side, ways).basis(),
+        }
+    }
 }
 
 /// How a film is made.
@@ -122,17 +138,12 @@ pub fn film(
     let mut all = Vec::new();
     let mut count = 0;
     let mut last: Option<Eye> = None;
-    let fps = f64::from(how.fps);
-    let (n_turn, n_come, n_stay) = (
-        (how.turning * fps).round() as usize,
-        (how.coming * fps).round().max(1.0) as usize,
-        (how.staying * fps).round() as usize,
-    );
+    let (n_turn, n_come, n_stay) = frames_of(how);
     for step in steps {
         let (scene, ways) = scene_of(step);
-        let side = aside(step.side, &ways);
+        let basis = step.basis(&ways);
         all.push((step.caption.clone(), ways));
-        let eye = framing(&scene, side, how);
+        let eye = framing(&scene, basis, how);
         let from = count;
         // (The camera moves to its place while the parts are still out.)
         let turning = match last {
@@ -156,13 +167,55 @@ pub fn film(
             count += 1;
         }
         said.push(Said {
-            text: step.caption.clone(),
+            text: said_of(step),
             from,
             to: count,
         });
         last = Some(eye);
     }
     (said, all)
+}
+
+/// How many frames a step's camera takes to move to its place (but the
+/// first's, which starts there), its parts take to come in, and they
+/// then stay.
+fn frames_of(how: &Film) -> (usize, usize, usize) {
+    let fps = f64::from(how.fps);
+    (
+        (how.turning * fps).round() as usize,
+        (how.coming * fps).round().max(1.0) as usize,
+        (how.staying * fps).round() as usize,
+    )
+}
+
+/// What each of `steps` says in their film, and when: what [`film`]
+/// returns, known before it is drawn.
+fn timing(steps: &[FilmStep], how: &Film) -> Vec<Said> {
+    let (n_turn, n_come, n_stay) = frames_of(how);
+    let mut at = 0;
+    steps
+        .iter()
+        .enumerate()
+        .map(|(k, step)| {
+            let from = at;
+            at += if k > 0 { n_turn } else { 0 } + n_come + n_stay;
+            Said {
+                text: said_of(step),
+                from,
+                to: at,
+            }
+        })
+        .collect()
+}
+
+/// What a step says in a film: its caption, then (a line each) what is
+/// said of how it is done.
+fn said_of(step: &FilmStep) -> String {
+    std::iter::once(&step.caption)
+        .chain(&step.notes)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The side a step is filmed from: `side`, unless a part comes in
@@ -248,6 +301,7 @@ fn scene_of(step: &FilmStep) -> (Scene, Vec<crate::way::Way>) {
         &shape.owners,
         &step.new,
         &sharp,
+        &|_| true,
     );
     for way in &ways {
         for b in way.bodies.clone() {
@@ -280,11 +334,208 @@ pub fn check(steps: &[FilmStep]) -> Vec<(String, Vec<crate::way::Way>)> {
         .collect()
 }
 
+/// The steps as the 3D view plays them (see
+/// [`workpiece_core::playback`]): each step's assembly, its parts' ways
+/// in, what it says and from where it is seen.
+pub fn shots(steps: Vec<FilmStep>) -> Vec<workpiece_core::playback::Shot> {
+    use workpiece_core::playback::{Mover, Shot};
+    use workpiece_core::world::Viewpoint;
+    steps
+        .into_iter()
+        .map(|step| {
+            let ways = scene_of(&step).1;
+            let [right, up, towards] = step.basis(&ways);
+            let view = Viewpoint {
+                right,
+                up,
+                towards,
+                orthographic: step.view.is_none_or(|v| v.orthographic),
+                at: step.view.and_then(|v| v.at),
+            };
+            Shot {
+                movers: ways
+                    .into_iter()
+                    .map(|way| Mover {
+                        instance: way.part,
+                        path: way.path,
+                        stretch: way.stretch,
+                        through: way.clashes.into_iter().map(|c| c.with).collect(),
+                    })
+                    .collect(),
+                world: std::sync::Arc::new(step.world),
+                caption: step.caption,
+                notes: step.notes,
+                view,
+            }
+        })
+        .collect()
+}
+
+/// The part `instance` of `world` (the assembly as the step that places
+/// it leaves it) going in, as the 3D view plays it: past everything else
+/// of the assembly.
+pub fn inserting(world: &World, instance: &str) -> Option<workpiece_core::playback::Shot> {
+    let placed = world.instances.get(instance)?;
+    let (view, text) = (placed.assembling.view, placed.assembling.text.clone());
+    let mut world = world.clone();
+    world.joints.clear();
+    world.couplings.clear();
+    let new = crate::instructions::bodies_of(&world, &[instance.to_owned()]);
+    let step = FilmStep {
+        caption: format!("Going in: {instance}"),
+        notes: (!text.is_empty()).then_some(text).into_iter().collect(),
+        world,
+        new,
+        side: Side::IsometricFrontLeft,
+        view,
+    };
+    shots(vec![step]).pop()
+}
+
+/// The film of `steps` written to `out` (an .mp4, by ffmpeg, which has
+/// to be on the PATH): each step's parts coming in, its caption and what
+/// is said of it over the picture. The ways the parts went in (see
+/// [`check`]), and how many frames it is.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn encode(
+    steps: &[FilmStep],
+    how: &Film,
+    out: &std::path::Path,
+) -> anyhow::Result<(Checked, usize)> {
+    use anyhow::Context;
+    use std::io::Write;
+    let stem = format!(
+        "workpiece-film-{}-{}",
+        std::process::id(),
+        FILMS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+    // (What each step says, and when, is known before it is drawn: the
+    // frames go to ffmpeg as they are drawn, none kept.)
+    let said = timing(steps, how);
+    // The captions, as subtitles burnt into the picture (an ASS file, so
+    // that they stand where they are put, in the frame's own pixels).
+    let subs = std::env::temp_dir().join(format!("{stem}.ass"));
+    let time = |frame: usize| {
+        let cs = frame as u64 * 100 / u64::from(how.fps);
+        format!(
+            "{}:{:02}:{:02}.{:02}",
+            cs / 360_000,
+            cs / 6000 % 60,
+            cs / 100 % 60,
+            cs % 100
+        )
+    };
+    let mut text = format!(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: {}\nPlayResY: {}\nWrapStyle: 2\n\n\
+         [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\n\
+         Style: Step,DejaVu Sans,{},&H00262420,&H00FFFFFF,1,0,0,7,{},{},{}\n\
+         Style: Note,DejaVu Sans,{},&H00262420,&H00FFFFFF,1,0,0,1,{},{},{}\n\n\
+         [Events]\nFormat: Layer, Start, End, Style, Text\n",
+        how.width,
+        how.height,
+        how.band * 4 / 10,
+        how.band / 2,
+        how.band / 2,
+        how.band * 3 / 10,
+        how.band * 3 / 10,
+        how.band / 2,
+        how.band / 2,
+        how.band * 3 / 10,
+    );
+    for s in &said {
+        let mut lines = s.text.lines().map(|l| l.replace(['{', '}'], " "));
+        if let Some(caption) = lines.next() {
+            text += &format!(
+                "Dialogue: 0,{},{},Step,{caption}\n",
+                time(s.from),
+                time(s.to)
+            );
+        }
+        let notes: Vec<String> = lines.collect();
+        if !notes.is_empty() {
+            text += &format!(
+                "Dialogue: 0,{},{},Note,{}\n",
+                time(s.from),
+                time(s.to),
+                notes.join("\\N")
+            );
+        }
+    }
+    std::fs::write(&subs, text)?;
+    let filter = format!(
+        "ass='{}'",
+        subs.display()
+            .to_string()
+            .replace('\\', "/")
+            .replace(':', "\\:")
+    );
+    let mut ffmpeg = std::process::Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+        ])
+        .arg(format!("{}x{}", how.width, how.height))
+        .args(["-r", &how.fps.to_string(), "-i", "-"])
+        .args([
+            "-vf",
+            &filter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "22",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(out)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .context("running ffmpeg (is it on the PATH?)")?;
+    let mut count = 0usize;
+    let ways = {
+        let stdin = ffmpeg.stdin.take().context("ffmpeg takes no frames")?;
+        let mut pipe = std::io::BufWriter::with_capacity(1 << 22, stdin);
+        let mut broken = false;
+        let (_, ways) = film(steps, how, &mut |rgb| {
+            // (Once ffmpeg stops taking them, the rest is drawn for
+            // nothing: what it said is told below.)
+            broken = broken || pipe.write_all(rgb).is_err();
+            count += 1;
+        });
+        let _ = pipe.flush();
+        ways
+    };
+    let status = ffmpeg.wait();
+    let _ = std::fs::remove_file(&subs);
+    anyhow::ensure!(
+        status?.success(),
+        "ffmpeg could not write {}",
+        out.display()
+    );
+    Ok((ways, count))
+}
+
+/// The ways the parts of each step of a film went in, by its caption.
+pub type Checked = Vec<(String, Vec<crate::way::Way>)>;
+
+/// How many films this program wrote: each writes its captions to a file
+/// of its own.
+#[cfg(not(target_arch = "wasm32"))]
+static FILMS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Where the camera stands for a step: looking from its side at the
 /// assembly as the step leaves it, filling most of the frame (the parts
 /// come in from beyond it, from outside the picture).
-fn framing(scene: &Scene, side: Side, how: &Film) -> Eye {
-    let basis = side.basis();
+fn framing(scene: &Scene, basis: [Point3; 3], how: &Film) -> Eye {
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
     let mut mid = Point3::ZERO;
@@ -517,5 +768,38 @@ mod tests {
             Point3::new(0.0, 0.0, 30.0),
         ])];
         assert_ne!(aside(Side::Right, &bent), Side::Right);
+    }
+
+    #[test]
+    fn what_a_film_says_and_when_is_known_before_it_is_drawn() {
+        let step = |caption: &str, notes: Vec<String>| FilmStep {
+            caption: caption.into(),
+            notes,
+            world: World::new(),
+            new: Vec::new(),
+            side: Side::Isometric,
+            view: None,
+        };
+        let steps = [
+            step("1   Housing", Vec::new()),
+            step("2   Cover", vec!["Finger tight".into()]),
+        ];
+        let how = Film {
+            width: 32,
+            height: 24,
+            band: 4,
+            ..Film::default()
+        };
+        let mut frames = 0;
+        let (said, _) = film(&steps, &how, &mut |_| frames += 1);
+        let known = timing(&steps, &how);
+        let at = |s: &[Said]| {
+            s.iter()
+                .map(|s| (s.text.clone(), s.from, s.to))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(at(&said), at(&known));
+        assert_eq!(known[1].text, "2   Cover\nFinger tight");
+        assert_eq!(known.last().map(|s| s.to), Some(frames));
     }
 }

@@ -100,7 +100,18 @@ pub trait Parts {
         let _ = (path, variant);
         Vec::new()
     }
+
+    /// How the 3D view looks at the part being edited when it is asked
+    /// (in the part's frame): what a field that takes the view takes,
+    /// when it is clicked. `None` where there is no view.
+    fn camera(&self) -> Option<Camera> {
+        None
+    }
 }
+
+/// How the 3D view looks at the part being edited, asked when it is
+/// wanted (see [`Parts::camera`]).
+pub type Camera = Rc<dyn Fn() -> Option<crate::world::Viewpoint>>;
 
 /// No parts: for editing outside a workspace.
 #[derive(Debug, Clone, Copy, Default)]
@@ -255,6 +266,12 @@ pub struct EditVisualization<M> {
     /// Fields shown in the scene, each where what it is of is: a
     /// side's continuity chosen beside the side.
     pub pinned: Vec<Pinned<M>>,
+    /// What the 3D view plays while the step is edited: parts going in
+    /// (see [`crate::playback`]).
+    pub playback: Option<crate::playback::Playback>,
+    /// The files the step can be written as, offered beside its dialog
+    /// (a step edited on a sheet offers the sheet's own).
+    pub exports: Vec<crate::handles::Export>,
 }
 
 /// A field of a step shown in the scene, at a place in the part's own
@@ -284,6 +301,8 @@ impl<M: 'static> EditVisualization<M> {
             board: None,
             implied: Vec::new(),
             pinned: Vec::new(),
+            playback: None,
+            exports: Vec::new(),
         }
     }
 
@@ -372,6 +391,8 @@ impl<M: 'static> EditVisualization<M> {
                     widget: p.widget.map_rc(&f),
                 })
                 .collect(),
+            playback: self.playback,
+            exports: self.exports,
         }
     }
 }

@@ -179,6 +179,7 @@ impl Model {
                             variant: None,
                             hold: Default::default(),
                             bodies: Vec::new(),
+                            ..Default::default()
                         },
                     }
                     .into(),

@@ -27,6 +27,7 @@ pub mod math;
 pub mod measure;
 pub mod memo;
 pub mod operation;
+pub mod playback;
 pub mod pose;
 pub mod ray;
 pub mod reference;

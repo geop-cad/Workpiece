@@ -150,10 +150,14 @@ impl Cached {
                     id,
                     data,
                     highlight: *highlight,
-                    model: glam::Mat4::from_rotation_translation(
-                        rotation.as_quat(),
-                        translation.as_vec3(),
-                    ),
+                    model: {
+                        let placed = glam::Mat4::from_rotation_translation(
+                            rotation.as_quat(),
+                            translation.as_vec3(),
+                        );
+                        // (Stretched as it gives way going in.)
+                        item.warp.map_or(placed, |warp| warp.as_mat4() * placed)
+                    },
                     pick_base: item.base as f32,
                 });
             }
@@ -1249,6 +1253,91 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
     if display != view.display {
         out.push(Message::SetDisplay(display));
     }
+}
+
+/// While parts dragged where no step is edited may still be put back, a
+/// small panel at the top left of `area`, under its bar: what was moved, Apply to keep
+/// it there (Enter), Cancel to put it back (Escape).
+pub fn move_panel(ctx: &egui::Context, area: egui::Rect, view: &Viewport, out: &mut Vec<Message>) {
+    let Some(moved) = &view.moved else {
+        return;
+    };
+    egui::Window::new("move")
+        .title_bar(false)
+        .resizable(false)
+        .collapsible(false)
+        // (Under the bar of what is picked, cut and analysed.)
+        .fixed_pos(area.left_top() + egui::vec2(12.0, 48.0))
+        .pivot(egui::Align2::LEFT_TOP)
+        .constrain_to(area)
+        .show(ctx, |ui| {
+            ui.set_min_width(220.0);
+            ui.set_max_width(300.0);
+            ui.strong("Move");
+            ui.add_space(2.0);
+            let said = match moved.len() {
+                1 => moved[0].clone(),
+                n => format!("{n} parts: {}", moved.join(", ")),
+            };
+            ui.label(egui::RichText::new(said).color(color::TEXT_WEAK));
+            ui.label(
+                egui::RichText::new("Drag more, then keep them there or put them back")
+                    .size(11.5)
+                    .color(color::TEXT_WEAK),
+            );
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let (enter, escape) = ui.input(|i| {
+                    (
+                        i.key_pressed(egui::Key::Enter),
+                        i.key_pressed(egui::Key::Escape),
+                    )
+                });
+                if ui
+                    .button("Apply")
+                    .on_hover_text("Keep the parts where they were dragged (Enter)")
+                    .clicked()
+                    || enter
+                {
+                    out.push(Message::ApplyMove);
+                }
+                if ui
+                    .button("Cancel")
+                    .on_hover_text("Put the parts back where they were (Escape)")
+                    .clicked()
+                    || escape
+                {
+                    out.push(Message::CancelMove);
+                }
+            });
+        });
+}
+
+/// While a step plays in the view, what it says: its caption, and what
+/// is said of how it is done, at the top of `area`.
+pub fn caption(ctx: &egui::Context, area: egui::Rect, view: &Viewport) {
+    let Some(said) = &view.caption else {
+        return;
+    };
+    let mut lines = said.lines();
+    let Some(first) = lines.next() else {
+        return;
+    };
+    let rest: Vec<&str> = lines.collect();
+    egui::Area::new(egui::Id::new("step caption"))
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .fixed_pos(area.center_top() + egui::vec2(0.0, 14.0))
+        .pivot(egui::Align2::CENTER_TOP)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_max_width(area.width() * 0.7);
+                ui.label(egui::RichText::new(first).size(15.0).strong());
+                for line in rest {
+                    ui.label(egui::RichText::new(line).size(12.5).color(color::TEXT_WEAK));
+                }
+            });
+        });
 }
 
 /// While zebra stripes show, a small panel at the bottom right of `area`

@@ -1599,8 +1599,8 @@ impl Operation for HoleArgs {
                 _ => sized.head_depth,
             };
             shown.get_or_insert((depth, head_depth));
-            // A bore that breaks out of the side of the part cannot be
-            // drilled: refused, and said where.
+            // A bore that breaks out of the side of the part is drilled,
+            // and warned of where.
             let mut rims = vec![(bore / 2.0, depth, "the hole")];
             if args.kind == HoleKind::Counterbore {
                 rims.push((sized.head / 2.0, head_depth, "the counterbore"));
@@ -1617,30 +1617,51 @@ impl Operation for HoleArgs {
                         .filter(|open| *open < AROUND)
                         .unwrap_or(0)
                 };
-                ensure!(
-                    open == 0,
-                    "{what} at ({:.2}, {:.2}, {:.2}) breaks out of the side of the part: about {} of \
-                     its wall would be cut into the air, which cannot be drilled. Move it onto the \
-                     face, make it smaller, or say it is milled (a pocket open to the side)",
-                    place.x,
-                    place.y,
-                    place.z,
-                    match open * 100 / AROUND {
-                        0..=12 => "a tenth".to_owned(),
-                        share => format!("{share} %"),
-                    }
-                );
+                // A hole partly off the face it is drilled into is made,
+                // and warned of: a drill walks off where its wall is cut
+                // into the air.
+                if open > 0 {
+                    out.made.warnings.push((
+                        id.to_owned(),
+                        format!(
+                            "{what} at ({:.2}, {:.2}, {:.2}) is partly off the face it is \
+                             drilled into: about {} of its wall is cut into the air, where a \
+                             drill walks off. Move it onto the face, make it smaller, or say it \
+                             is milled (a pocket open to the side)",
+                            place.x,
+                            place.y,
+                            place.z,
+                            match open * 100 / AROUND {
+                                0..=12 => "a tenth".to_owned(),
+                                share => format!("{share} %"),
+                            }
+                        ),
+                    ));
+                }
                 // (A milled pocket may hang over an edge; nothing may stand in its tool's way.)
                 let fault = mouth_fault(&before, *place, direction, radius, deep)
                     .filter(|f| !args.milled || f.contains("tool's way"));
-                if let Some(fault) = fault {
-                    anyhow::bail!(
+                match fault {
+                    // Something in the tool's way: it cannot be drilled.
+                    Some(fault) if fault.contains("tool's way") => anyhow::bail!(
                         "{what} at ({:.2}, {:.2}, {:.2}) cannot be drilled: {fault}. Move it wholly \
                          onto the face or make it smaller",
                         place.x,
                         place.y,
                         place.z
-                    );
+                    ),
+                    // Its mouth over the face's edge: made, and warned of
+                    // (where its wall is not cut into the air already).
+                    Some(fault) if open == 0 => out.made.warnings.push((
+                        id.to_owned(),
+                        format!(
+                            "{what} at ({:.2}, {:.2}, {:.2}) is partly off the face it is \
+                             drilled into: {fault}. Move it wholly onto the face or make it \
+                             smaller",
+                            place.x, place.y, place.z
+                        ),
+                    )),
+                    _ => {}
                 }
             }
             let shape = HoleShape {

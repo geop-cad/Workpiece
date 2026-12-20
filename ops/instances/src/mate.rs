@@ -439,7 +439,7 @@ mod tests {
                     pose,
                     world: part(at)?,
                     fixed,
-                    approach: Vec::new(),
+                    assembling: Default::default(),
                 },
             );
         }

@@ -304,8 +304,9 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
     return made
 
 
-def _hold(mates, fixed, approach=None) -> dict:
-    """How a placed part is held: fixed (where it is put) unless said, when it has no mates."""
+def _hold(mates, fixed, approach=None, stretch: bool = False) -> dict:
+    """How a placed part is held: fixed (where it is put) unless said, when it has no mates; and
+    how it goes in: the way (`approach`), and whether it gives way on it (`stretch`)."""
     mates = list(mates or [])
     for m in mates:
         if not isinstance(m, dict) or "kind" not in m:
@@ -315,6 +316,8 @@ def _hold(mates, fixed, approach=None) -> dict:
         hold["fixed"] = True
     if approach is not None:
         hold["approach"] = _approach(approach)
+    if stretch:
+        hold["stretch"] = True
     return hold
 
 
@@ -1143,7 +1146,15 @@ class Part:
             raise ValueError("per_page: 1, 4 or 9")
         said = []
         for step, texts in (notes or {}).items():
-            for text in ([texts] if isinstance(texts, str) else texts):
+            texts = [texts] if isinstance(texts, str) else list(texts)
+            # (A step of this part's own says it by the step that places the part.)
+            own = next((s for s in self._steps if isinstance(s, dict) and s.get("op") == "AddPart"
+                        and s.get("id") == step), None)
+            if own is not None:
+                was = own["args"].get("text", "")
+                own["args"]["text"] = "\n".join(([was] if was else []) + [str(t) for t in texts])
+                continue
+            for text in texts:
                 said.append({"step": step, "text": text})
         return self.op("Instructions", id or self._fresh("instructions"), title=title, per_page=per[per_page],
                        drawn=drawn, camera=camera, format=format, section=section,
@@ -1436,7 +1447,8 @@ class Part:
         return self._leader_to(self._placed_on_sheet(made, show_in, at), to)
 
     def add_part(self, part, mates=None, fixed: bool | None = None, at=None, euler=None, bodies=None,
-                 variant: str | None = None, id: str | None = None, approach=None) -> str:
+                 variant: str | None = None, id: str | None = None, approach=None,
+                 stretch: bool = False, text: str = "") -> str:
         """Places a part in this one: an assembly. `part` is a .wpc file beside this one
         (built already), or a `Part` of the script — given a `file` name (`Part(file=...)`), it is
         built into this one's folder first when this one is built, once however often it is
@@ -1451,22 +1463,27 @@ class Part:
         standalone part (see README). Returns the step's id, which also names the placed part
         (`placed(id, ...)`, `anchor(..., instance=id)`, `report.placed_part(id)`); its joints are
         named after it (the second mate's `id/2`). `approach` is the way it goes in, for the
-        assembly instructions' film (see `approach`)."""
+        assembly instructions' film (see `approach`); without one it goes in along its first
+        mate's axis. stretch=True: it gives way as it goes in (an O-ring stretched over a rim),
+        shown so, and what it goes past is no collision. `text`: what the assembly instructions
+        say of how it is put in, under its step's caption (a line each)."""
         if isinstance(part, Part):
             if not part.file:
                 raise ValueError("a Part placed by an assembly needs a file name: Part(file=\"pin.wpc\")")
             self._placed_parts[part.file] = part
             part = part.file
-        args = {"part": part, "hold": _hold(mates, fixed, approach), "bodies": list(bodies or [])}
+        args = {"part": part, "hold": _hold(mates, fixed, approach, stretch), "bodies": list(bodies or [])}
         if variant is not None:
             args["variant"] = variant
+        if text:
+            args["text"] = str(text)
         made = self.op("AddPart", id or self._fresh(os.path.splitext(os.path.basename(part))[0]), **args)
         self._pose(at, euler)
         return made
 
     def standard_part(self, kind: str, size: str, length: float | None = None, mates=None,
                       fixed: bool | None = None, at=None, euler=None, id: str | None = None,
-                      detail: str | None = None, approach=None) -> str:
+                      detail: str | None = None, approach=None, stretch: bool = False) -> str:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
         "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
         "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
@@ -1480,7 +1497,7 @@ class Part:
         `mate(onto=..., with_=seat(), constraint="Revolute")`, stands it on a face or a hole's rim —
         or fixed `at` a pose. Its bodies are named after the step: "<id>/head/start" is a screw's
         face under the head. Returns the step's id."""
-        args = {"kind": kind, "size": size, "hold": _hold(mates, fixed, approach)}
+        args = {"kind": kind, "size": size, "hold": _hold(mates, fixed, approach, stretch)}
         if length is not None:
             args["length"] = float(length)
         if detail is not None:

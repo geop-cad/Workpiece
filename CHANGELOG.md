@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Add part says how the part goes in: Auto (along its first mate's axis, from the side that is clear), along a Direction picked in the view, or along a Path (an edge or a sketch's curve, followed to its end nearest the part); and whether it is Stretched on its way (an O-ring over a rim: shown so, and nothing it goes past is a collision). Preview assembly plays its going in, in the view: in along its way, stretched, then let go. Its step keeps a view of its own (Use this view takes the 3D view as it is) and what is said of how it is done (Instructions): what assembly instructions show of it, in pictures and in the film.
+- Warnings: a step that goes wrong without failing is yellow in the tree, what went wrong said over it. A part that goes through something on its way in warns of its step (looked for beside the interface, in the assembly as it is, against what the steps before it put in; the report says it too), and so does a hole partly off the face it is drilled into (it is drilled all the same).
+- Parts dragged where no step is edited are a move: a panel says what was moved, Apply (Enter) keeps them there, Cancel (Escape) puts them back; anything else done to the model keeps them.
+- Assembly instructions, edited, play their steps one after another in the view, as their film shows them (each part in along its way, stretched where it gives way, the camera at each step's view, its caption and notes over the view; Play/Pause, a step back or on), or show their pages. They are written as a PDF or, on the desktop, as a video (MP4, by ffmpeg), from the step's Export.
 - Boundary sides can be held Normal to profile: square to the plane the side lies in (a sketch's, or the curve's), as on a mirror plane, with no face beside needed. Loft ends can be held Flow to face (G3), as Boundary's sides can.
 - While a box of sets is picked into, the row selected is what is outlined in the view (the box whole with none selected); sketch curves picked are outlined too.
 - A loft held at an end (normal to its section, tangent or curvature to a face) follows its guides even where a guide leaves the section another way: the end is held as asked but beside the guide, not refused over a fraction of a micron.
@@ -46,6 +50,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Per-step cameras and notes of assembly instructions are said by the Add part steps they are of: files that had them on the instructions step are read so (a subassembly's step's stay there). The Python API's `instructions(notes=...)` puts a note on its Add part step, which also takes `text=` and `stretch=` (as `standard_part` takes `stretch=`).
+- Films are written as they are drawn, straight to ffmpeg: no file of raw frames (gigabytes, of a large assembly) on the way.
 - Surfacing has Curve through points in its Curve menu only, with the other ways of making a curve, no longer also as a button of its own.
 - Turning the view with the mouse rolls it as CAD programs do: going round near the edge of the view turns what is seen the way the pointer goes round (clockwise, the camera counter-clockwise), by as far as it goes; across the middle it turns as before. (It went the other way, as a side effect of the trackball.)
 - A frame being edited shows as its gizmo only, which is as large as the frame is drawn.

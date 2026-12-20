@@ -492,7 +492,7 @@ fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key
     side
 }
 
-fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
+pub(crate) fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
     let mut at = world
         .topo
         .bodies()
@@ -560,6 +560,8 @@ struct Shown {
     world: World,
     new: Vec<std::ops::Range<usize>>,
     side: Side,
+    /// From where its step says it is seen, if it says.
+    view: Option<workpiece_core::world::Viewpoint>,
     key: String,
     section: Option<(World, [Point3; 3], Vec<std::ops::Range<usize>>)>,
 }
@@ -642,8 +644,29 @@ impl InstructionsArgs {
                 let new = bodies_of(&cut_after, &step.placed);
                 (cut_after, section_basis(cut), new)
             });
+            // How its step says it is shown: from where, and what is
+            // said of it (each placed part's, once).
+            let placed = |name: &String| world.instances.get(name).map(|i| &i.assembling);
+            let view = step.placed.iter().find_map(|n| placed(n)?.view);
+            let mut notes: Vec<String> = Vec::new();
+            // (Each line of it a note of its own.)
+            for text in step.placed.iter().filter_map(|n| Some(&placed(n)?.text)) {
+                for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    if !notes.iter().any(|n| n == line) {
+                        notes.push(line.to_owned());
+                    }
+                }
+            }
+            notes.extend(
+                self.notes
+                    .iter()
+                    .filter(|n| said(&n.step))
+                    .map(|n| n.text.clone()),
+            );
             let side = match self.cameras.iter().find(|c| said(&c.step)) {
                 Some(c) => c.side,
+                // (Its own view says from where: the side is not looked for.)
+                None if view.is_some() => self.camera,
                 // (Else from where what the step puts in shows best.)
                 // (Not looked for where no one looks: a check of the ways in.)
                 None if !aim => self.camera,
@@ -652,15 +675,11 @@ impl InstructionsArgs {
             out.push(Shown {
                 caption: caption(&at, step, facts, world),
                 number: at,
-                notes: self
-                    .notes
-                    .iter()
-                    .filter(|n| said(&n.step))
-                    .map(|n| n.text.clone())
-                    .collect(),
+                notes,
                 world: world_after,
                 new,
                 side,
+                view,
                 key: format!("{within}{first}"),
                 section,
             });
@@ -685,9 +704,11 @@ impl InstructionsArgs {
             .into_iter()
             .map(|s| crate::video::FilmStep {
                 caption: s.caption,
+                notes: s.notes,
                 world: s.world,
                 new: s.new,
                 side: s.side,
+                view: s.view,
             })
             .collect()
     }
@@ -717,7 +738,10 @@ impl InstructionsArgs {
                 caption: step.caption.clone(),
                 notes: step.notes.clone(),
                 world: &step.world,
-                basis: step.side.basis(),
+                basis: match step.view {
+                    Some(view) => [view.right, view.up, view.towards],
+                    None => step.side.basis(),
+                },
                 key: Some(format!("{}:{}", step.number, step.key)),
                 new: step.new.clone(),
                 section: step
@@ -762,10 +786,98 @@ pub fn shown_steps(args: &InstructionsArgs, world: &World, facts: &Facts) -> usi
     steps.len()
 }
 
+/// What the parts each step of `world` puts in go through on their way
+/// in (`world` is the assembly as its last step leaves it; its steps,
+/// as `facts` has them, not those of the subassemblies it places): by
+/// the step's id, what is said of it. Each step's parts against what the
+/// steps before it put in, and the assembly's own bodies.
+pub fn collisions(world: &World, facts: &Facts) -> Vec<(String, String)> {
+    let steps = instruction_steps(world, facts);
+    if steps.is_empty() {
+        return Vec::new();
+    }
+    // (Its faces as fine as they are drawn anywhere: a bearing in its
+    // bore fits to the facets.)
+    let mut shape = crate::quick::Shape {
+        coarse: 1,
+        ..Default::default()
+    };
+    crate::quick::shape(world, workpiece_core::Pose::IDENTITY, &mut shape);
+    let sharp: Vec<Vec<Point3>> = shape
+        .runs
+        .iter()
+        .zip(&shape.smooth)
+        .filter(|(_, smooth)| !**smooth)
+        .map(|(run, _)| run.clone())
+        .collect();
+    let own = solids(world)
+        - world
+            .instances
+            .values()
+            .map(|i| solids(&i.world))
+            .sum::<usize>();
+    let mut there: Vec<std::ops::Range<usize>> = std::iter::once(0..own).collect();
+    let mut out = Vec::new();
+    for step in &steps {
+        let new = bodies_of(world, &step.placed);
+        let present = |b: usize| there.iter().any(|r| r.contains(&b));
+        let ways = crate::way::ways(
+            world,
+            &shape.triangles,
+            &shape.owners,
+            &new,
+            &sharp,
+            &present,
+        );
+        for way in ways.iter().filter(|w| !w.clashes.is_empty()) {
+            let through: Vec<&str> = way
+                .clashes
+                .iter()
+                .map(|c| match c.with.as_str() {
+                    "" => "the assembly's own body",
+                    with => with,
+                })
+                .collect();
+            use workpiece_core::world::Approach;
+            let how = match world.instances.get(&way.part).map(|i| &i.assembling.way) {
+                Some(Approach::Own { either: true, .. }) => {
+                    "along its first mate's axis, from either side"
+                }
+                Some(Approach::Found) | None => "on every way in tried",
+                Some(_) => "on the way its step says it goes in",
+            };
+            out.push((
+                step.steps[0].clone(),
+                format!(
+                    "collision: {} goes through {} {how}",
+                    way.part,
+                    through.join(", ")
+                ),
+            ));
+        }
+        there.extend(new);
+    }
+    out
+}
+
+/// What shows while the instructions are edited: their steps played in
+/// the 3D view one after another, as their film shows them, or their
+/// pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Showing {
+    /// Whether the pages show (else the steps play in the 3D view).
+    pub pages: bool,
+    /// Which page shows (from 0).
+    pub page: usize,
+    /// Which step plays first (from 0).
+    pub step: usize,
+    /// Whether the steps stand still, the step shown with its parts in.
+    pub paused: bool,
+}
+
 impl Operation for InstructionsArgs {
     const KIND: &'static str = "Instructions";
-    /// Which page shows while it is edited (from 0).
-    type EditState = usize;
+    type EditState = Showing;
 
     fn documents(&self) -> bool {
         true
@@ -784,14 +896,85 @@ impl Operation for InstructionsArgs {
         )
     }
 
-    /// Its pages show in place of the model, one at a time, the fields
-    /// over them and a PDF of all of them to write.
+    /// Its steps play in the 3D view, or its pages show in place of the
+    /// model, one at a time; the fields over them, and its pages as a PDF
+    /// and its film as a video to write.
     fn visualize_edit(
         &self,
         context: &EditContext<'_>,
-        page: &usize,
-    ) -> EditVisualization<Edit<Self, usize>> {
+        showing: &Showing,
+    ) -> EditVisualization<Edit<Self, Showing>> {
         let facts = context.parts.facts();
+        let showing = *showing;
+        let mut fields: Vec<Widget<Edit<Self, Showing>>> =
+            workpiece_core::Arguments::fields(self, context)
+                .into_iter()
+                .map(|w| w.map(Edit::args))
+                .collect();
+        fields.push(
+            workpiece_core::widgets::Choice::new(
+                "Show",
+                vec!["Steps in 3D".to_owned(), "Pages".to_owned()],
+                usize::from(showing.pages),
+                move |i| {
+                    Edit::state(Showing {
+                        pages: i == 1,
+                        ..showing
+                    })
+                },
+            )
+            .with_icon("instructions")
+            .into(),
+        );
+        let exports = exports(self, context.world, &facts);
+        if !showing.pages {
+            // The steps, played in the 3D view: worked out beside the
+            // interface (each part's way in is looked for).
+            let shots = shots_beside(self, context.world, &facts);
+            let count = shots.as_ref().map_or(0, |s| s.len());
+            let at = showing.step.min(count.saturating_sub(1));
+            let to = move |step: usize| {
+                Edit::state(Showing {
+                    step,
+                    paused: true,
+                    ..showing
+                })
+            };
+            // (Played, the view says which step shows: the dialog does
+            // not know.)
+            let said = match &shots {
+                Some(_) if showing.paused => format!("{} / {count}", at + 1),
+                Some(_) => format!("{count} steps, playing"),
+                None => "being worked out…".to_owned(),
+            };
+            fields.push(
+                HBox::new(vec![
+                    Button::new("◀", move || to(at.saturating_sub(1))).into(),
+                    Widget::Label(Label::new("Step", said, Mood::Plain)),
+                    Button::new("▶", move || to((at + 1).min(count.saturating_sub(1)))).into(),
+                    Button::new(if showing.paused { "Play" } else { "Pause" }, move || {
+                        Edit::state(Showing {
+                            step: at,
+                            paused: !showing.paused,
+                            ..showing
+                        })
+                    })
+                    .into(),
+                ])
+                .into(),
+            );
+            let mut shown = EditVisualization::new(VBox::new(fields), BTreeMap::new());
+            shown.playback = Some(match shots {
+                Some(shots) => workpiece_core::playback::Playback::Shots {
+                    shots,
+                    from: at,
+                    playing: !showing.paused,
+                },
+                None => workpiece_core::playback::Playback::Preparing,
+            });
+            shown.exports = exports;
+            return shown;
+        }
         // (Laid out beside the interface: an arm's forty steps of
         // pictures take minutes. Until then, a blank page says so.)
         let pages = match pages_beside(self, context.world, &facts) {
@@ -803,44 +986,118 @@ impl Operation for InstructionsArgs {
                 ..lay::Page::default()
             }]),
         };
-        let at = (*page).min(pages.len().saturating_sub(1));
-        let fields: Vec<Widget<Edit<Self, usize>>> =
-            workpiece_core::Arguments::fields(self, context)
-                .into_iter()
-                .map(|w| w.map(Edit::args))
-                .collect();
+        let at = showing.page.min(pages.len().saturating_sub(1));
         let count = pages.len();
-        let turn = HBox::new(vec![
-            Button::new("◀", move || Edit::state(at.saturating_sub(1))).into(),
-            Widget::Label(Label::new(
-                "Page",
-                format!("{} / {count}", at + 1),
-                Mood::Plain,
-            )),
-            Button::new("▶", move || {
-                Edit::state((at + 1).min(count.saturating_sub(1)))
-            })
+        let to = move |page: usize| Edit::state(Showing { page, ..showing });
+        fields.push(
+            HBox::new(vec![
+                Button::new("◀", move || to(at.saturating_sub(1))).into(),
+                Widget::Label(Label::new(
+                    "Page",
+                    format!("{} / {count}", at + 1),
+                    Mood::Plain,
+                )),
+                Button::new("▶", move || to((at + 1).min(count.saturating_sub(1)))).into(),
+            ])
             .into(),
-        ]);
-        let mut shown = EditVisualization::new(
-            VBox::new(fields.into_iter().chain([turn.into()]).collect()),
-            BTreeMap::new(),
         );
+        let mut shown = EditVisualization::new(VBox::new(fields), BTreeMap::new());
         shown.placement = Placement::Workbench;
         let laid = &pages[at];
         let mut board = Board::new(laid.size, Rc::new(crate::bench::ink_of(laid)), |_| None);
-        let all = pages.clone();
-        board.exports = vec![Export {
-            label: "PDF",
-            extension: "pdf",
-            write: Rc::new(move || {
-                let sheets: Vec<&lay::Page> = all.iter().collect();
-                Ok(lay::pdf_pages(&sheets))
-            }),
-        }];
+        board.exports = exports;
         shown.board = Some(board);
         shown
     }
+}
+
+/// The files instructions `args` of `world` are written as: their pages
+/// as one PDF, and (where films are made: not in a browser) their film.
+fn exports(args: &InstructionsArgs, world: &Arc<World>, facts: &Facts) -> Vec<Export> {
+    let (a, w, f) = (args.clone(), world.clone(), facts.clone());
+    let mut all = vec![Export {
+        label: "PDF",
+        extension: "pdf",
+        write: Rc::new(move || {
+            let pages = a.pages_to_write(&w, &f);
+            let sheets: Vec<&lay::Page> = pages.iter().collect();
+            Ok(lay::pdf_pages(&sheets))
+        }),
+    }];
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (a, w, f) = (args.clone(), world.clone(), facts.clone());
+        all.push(Export {
+            label: "Video",
+            extension: "mp4",
+            write: Rc::new(move || {
+                let steps = a.film_steps(&w, &f, true);
+                let out = std::env::temp_dir()
+                    .join(format!("workpiece-instructions-{}.mp4", std::process::id()));
+                let written = crate::video::encode(&steps, &crate::video::Film::default(), &out);
+                let bytes = written.and_then(|_| Ok(std::fs::read(&out)?));
+                let _ = std::fs::remove_file(&out);
+                bytes
+            }),
+        });
+    }
+    all
+}
+
+/// What instructions' steps are worked out from beside the interface,
+/// and the steps once they are.
+type ShotsAsked = Option<(
+    InstructionsArgs,
+    Arc<World>,
+    Facts,
+    Option<Arc<Vec<workpiece_core::playback::Shot>>>,
+)>;
+static SHOTS: std::sync::Mutex<ShotsAsked> = std::sync::Mutex::new(None);
+
+/// The steps of `args` as the 3D view plays them, of the model `world`,
+/// worked out on a thread of their own and kept: `None` while they are
+/// being worked out (asked for, if they were not yet).
+fn shots_beside(
+    args: &InstructionsArgs,
+    world: &Arc<World>,
+    facts: &Facts,
+) -> Option<Arc<Vec<workpiece_core::playback::Shot>>> {
+    let work = |a: &InstructionsArgs, w: &World, f: &Facts| {
+        Arc::new(crate::video::shots(a.film_steps(w, f, true)))
+    };
+    if cfg!(target_arch = "wasm32") || crate::bench::at_once() {
+        return Some(work(args, world, facts));
+    }
+    let mut kept = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((a, w, f, done)) = &*kept
+        && a == args
+        && Arc::ptr_eq(w, world)
+        && f == facts
+    {
+        return done.clone();
+    }
+    *kept = Some((args.clone(), world.clone(), facts.clone(), None));
+    drop(kept);
+    let (a, w, f) = (args.clone(), world.clone(), facts.clone());
+    let spawned = std::thread::Builder::new()
+        .name("instructions-steps".into())
+        .spawn(move || {
+            let shots = work(&a, &w, &f);
+            let mut kept = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((ka, kw, kf, done)) = &mut *kept
+                && *ka == a
+                && Arc::ptr_eq(kw, &w)
+                && *kf == f
+            {
+                *done = Some(shots);
+                crate::bench::laid_beside_done();
+            }
+        });
+    if spawned.is_err() {
+        *SHOTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        return Some(work(args, world, facts));
+    }
+    None
 }
 
 /// What instructions are laid out from beside the interface, and their
@@ -858,6 +1115,9 @@ pub(crate) fn laying_out() -> bool {
     PAGES
         .lock()
         .is_ok_and(|p| p.as_ref().is_some_and(|(.., done)| done.is_none()))
+        || SHOTS
+            .lock()
+            .is_ok_and(|p| p.as_ref().is_some_and(|(.., done)| done.is_none()))
 }
 
 /// The pages of `args`, of the model `world`, laid out on a thread of
@@ -936,7 +1196,7 @@ mod tests {
                     pose: workpiece_core::Pose::IDENTITY,
                     world: part.clone(),
                     fixed: true,
-                    approach: Vec::new(),
+                    assembling: Default::default(),
                 },
             );
         }
@@ -978,7 +1238,7 @@ mod tests {
             pose: workpiece_core::Pose::IDENTITY,
             world,
             fixed: true,
-            approach: Vec::new(),
+            assembling: Default::default(),
         };
         // The housing assembly: the housing, the stator pressed in.
         let mut sub = World::new();

@@ -110,6 +110,19 @@ pub fn register(r: &mut workpiece_core::Registry) {
         small: true,
         make: |cx| Weld { id: (cx.fresh_id)("weld"), args: Default::default() }.into(),
     });
+    r.icon("goes-in-auto", include_str!("../icons/goes-in-auto.svg"));
+    r.icon(
+        "goes-in-direction",
+        include_str!("../icons/goes-in-direction.svg"),
+    );
+    r.icon("goes-in-path", include_str!("../icons/goes-in-path.svg"));
+    r.icon("stretch", include_str!("../icons/stretch.svg"));
+    r.icon(
+        "preview-assembly",
+        include_str!("../icons/preview-assembly.svg"),
+    );
+    r.icon("view-take", include_str!("../icons/view-take.svg"));
+    r.icon("view-go", include_str!("../icons/view-go.svg"));
     r.icon("cutparts", include_str!("../icons/cutparts.svg"));
     r.icon("drive", include_str!("../icons/drive.svg"));
     r.icon("joint", include_str!("../icons/joint.svg"));

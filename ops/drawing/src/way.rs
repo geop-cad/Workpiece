@@ -292,6 +292,7 @@ pub(crate) fn ways(
     owners: &[usize],
     new: &[Range<usize>],
     edges: &[Vec<Point3>],
+    present: &dyn Fn(usize) -> bool,
 ) -> Vec<Way> {
     let near_edge = Edges::new(edges);
     let is_new = |b: usize| new.iter().any(|r| r.contains(&b));
@@ -302,7 +303,12 @@ pub(crate) fn ways(
         .iter()
         .filter(|(_, b)| b.kind == workpiece_core::world::topo::BodyKind::Solid)
         .count();
-    let mut parts: Vec<(String, Range<usize>, Pose, Vec<Point3>)> = Vec::new();
+    let mut parts: Vec<(
+        String,
+        Range<usize>,
+        Pose,
+        &workpiece_core::world::Assembling,
+    )> = Vec::new();
     let mut squeezed: Vec<Option<f64>> = Vec::new();
     for (name, instance) in &world.instances {
         let n = crate::instructions::solids(&instance.world);
@@ -310,9 +316,10 @@ pub(crate) fn ways(
             name.clone(),
             at..at + n,
             instance.pose,
-            instance.approach.clone(),
+            &instance.assembling,
         ));
-        squeezed.push(elastic(&instance.world).then(|| {
+        let gives = instance.assembling.stretch || elastic(&instance.world);
+        squeezed.push(gives.then(|| {
             let into_bore = instance
                 .world
                 .designation
@@ -330,15 +337,15 @@ pub(crate) fn ways(
     let (slo, shi) = bounds(
         tris.iter()
             .zip(owners)
-            .filter(|(_, o)| !is_new(**o))
+            .filter(|(_, o)| !is_new(**o) && present(**o))
             .flat_map(|((t, _), _)| t.iter().copied()),
     );
     // (What gives way is in nobody's way.)
     let there: Vec<usize> = (0..tris.len())
-        .filter(|&k| !is_new(owners[k]) && !gives(owners[k]))
+        .filter(|&k| !is_new(owners[k]) && present(owners[k]) && !gives(owners[k]))
         .collect();
     let mut out = Vec::new();
-    for (k_part, (name, range, pose, approach)) in parts.iter().enumerate() {
+    for (k_part, (name, range, pose, assembling)) in parts.iter().enumerate() {
         if range.is_empty() || !is_new(range.start) {
             continue;
         }
@@ -371,18 +378,50 @@ pub(crate) fn ways(
             (reach - back + CLEAR).max(CLEAR)
         };
         let to_world = |p: Point3| pose.transform_vector(p);
-        let said = !approach.is_empty();
-        let mut candidates: Vec<Vec<Point3>> = Vec::new();
-        if said {
-            let mut path: Vec<Point3> = approach.iter().map(|p| to_world(*p)).collect();
+        use workpiece_core::world::Approach;
+        let said = !assembling.way.is_found();
+        // A way that is said, its first point taken on out the way it
+        // points until the part is clear of what is there.
+        let cleared = |mut path: Vec<Point3>| {
             let next = path.get(1).copied().unwrap_or(Point3::ZERO);
             let d = (path[0] - next).normalize_or_zero();
             if d != Point3::ZERO {
                 let first = path[0];
                 path[0] = first + d * clear(d, first);
             }
-            candidates.push(path);
-        } else {
+            path
+        };
+        let mut candidates: Vec<Vec<Point3>> = Vec::new();
+        match &assembling.way {
+            Approach::Own { points, either } if !points.is_empty() => {
+                let path: Vec<Point3> = points.iter().map(|p| to_world(*p)).collect();
+                let back: Vec<Point3> = path.iter().map(|p| -*p).collect();
+                candidates.push(cleared(path));
+                if *either {
+                    candidates.push(cleared(back));
+                }
+            }
+            Approach::Toward(d) if d.length() > 0.0 => {
+                candidates.push(cleared(vec![d.normalize_or_zero()]));
+            }
+            Approach::Path(points) if points.len() >= 2 => {
+                // (Its end nearest the part's middle is its place: the
+                // path shifted there, walked from its other end.)
+                let middle = (plo + phi) / 2.0;
+                let mut points = points.clone();
+                if points[0].distance(middle) < points[points.len() - 1].distance(middle) {
+                    points.reverse();
+                }
+                let end = points[points.len() - 1];
+                let mut path: Vec<Point3> = points.iter().map(|p| *p - end).collect();
+                path.pop();
+                if !path.is_empty() {
+                    candidates.push(cleared(path));
+                }
+            }
+            _ => {}
+        }
+        if candidates.is_empty() {
             // Its own axes first (its z, a screw's), then the assembly's.
             let mut ds: Vec<Point3> = Vec::new();
             for d in [
@@ -517,14 +556,23 @@ pub(crate) fn ways(
             }
         }
         if let Some((path, clashes, _)) = best {
+            let stretch = squeezed[k_part].map(|by| {
+                // (Said of it by its step: across the way it last goes,
+                // about its middle. Else, as an O-ring is, across its
+                // own z, about its own origin.)
+                let last = path.last().copied().unwrap_or(Point3::ZERO);
+                match assembling.stretch && last.length() > 0.0 {
+                    true => ((plo + phi) / 2.0, last.normalize(), by),
+                    false => (pose.transform_point(Point3::ZERO), to_world(Point3::Z), by),
+                }
+            });
             out.push(Way {
                 part: name.clone(),
                 bodies: range.clone(),
                 path,
                 said,
                 clashes,
-                stretch: squeezed[k_part]
-                    .map(|by| (pose.transform_point(Point3::ZERO), to_world(Point3::Z), by)),
+                stretch,
             });
         }
     }
@@ -623,7 +671,12 @@ fn body_names(world: &World) -> (Vec<String>, Vec<bool>) {
             } else {
                 format!("{prefix}/{name}")
             };
-            walk(&instance.world, &path, soft, out);
+            walk(
+                &instance.world,
+                &path,
+                soft || instance.assembling.stretch,
+                out,
+            );
         }
     }
     let mut out = (Vec::new(), Vec::new());
@@ -656,23 +709,9 @@ fn corners(lo: Point3, hi: Point3) -> [Point3; 8] {
 }
 
 /// Where along `path` (and on to its place) a part is at `s`: 1, the
-/// first point; 0, its place. By length, so it goes at one speed.
+/// first point; 0, its place (see [`workpiece_core::playback::along`]).
 pub(crate) fn along(path: &[Point3], s: f64) -> Point3 {
-    let legs: Vec<Point3> = path.iter().copied().chain([Point3::ZERO]).collect();
-    let lengths: Vec<f64> = legs.windows(2).map(|w| (w[1] - w[0]).length()).collect();
-    let total: f64 = lengths.iter().sum();
-    if total <= 0.0 {
-        return Point3::ZERO;
-    }
-    let mut left = (1.0 - s.clamp(0.0, 1.0)) * total;
-    for (k, l) in lengths.iter().enumerate() {
-        if left <= *l {
-            let t = if *l > 0.0 { left / l } else { 0.0 };
-            return legs[k] + (legs[k + 1] - legs[k]) * t;
-        }
-        left -= l;
-    }
-    Point3::ZERO
+    workpiece_core::playback::along(path, s)
 }
 
 #[cfg(test)]

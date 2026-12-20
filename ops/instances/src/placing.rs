@@ -10,10 +10,10 @@ use std::collections::BTreeMap;
 use workpiece_core::handles::{Gizmo, Handle};
 use workpiece_core::hotkey::Hotkey;
 use workpiece_core::widgets::{
-    Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed, PoseInput,
-    Scope, Table, ToolButton,
+    Button, Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed,
+    PoseInput, Scope, Table, ToolButton,
 };
-use workpiece_core::world::{Connector, Instance, Joint, JointKind, Limits};
+use workpiece_core::world::{Approach, Assembling, Connector, Instance, Joint, JointKind, Limits};
 use workpiece_core::{Builder, Edit, EditContext, Made, Pose, Widget, World};
 
 use crate::connector::Snap;
@@ -255,7 +255,7 @@ impl Mating {
 }
 
 /// How what a step places is held: fixed where it is put or not, and
-/// by its mates.
+/// by its mates; and how it goes in.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hold {
@@ -267,14 +267,73 @@ pub struct Hold {
     /// Its mates, each a pair of references and the constraint between
     /// them; one that lacks a reference holds nothing yet.
     pub mates: Vec<Mating>,
-    /// The way it goes in, where it cannot be found by itself: points in
-    /// its own frame, each how far from its place it is there, from the
-    /// first to the last before its place. The first is taken on out
-    /// the way it points until the part is clear of the assembly: one
-    /// point is a direction (`[0, 0, 1]`: in along its own z, from its
-    /// +z side). None: the assembly instructions' film finds a way.
+    /// How it goes in: along its first mate's axis, a direction or a
+    /// path.
+    #[serde(skip_serializing_if = "GoesIn::is_auto")]
+    pub goes_in: GoesIn,
+    /// What it goes in along: the reference whose z is the direction
+    /// (from where it points), or the edge or the sketch's curve that is
+    /// the path (followed to its end nearest the part). Picked on what
+    /// is there already.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub along: Option<Anchor>,
+    /// Whether it comes from the other side: of `along`'s direction, or
+    /// of its first mate's axis.
+    #[serde(skip_serializing_if = "is_false")]
+    pub flip_along: bool,
+    /// Whether it gives way as it goes in: an O-ring stretched over a
+    /// rim, a spring ring squeezed into a bore (see
+    /// [`workpiece_core::world::Assembling::stretch`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub stretch: bool,
+    /// The way it goes in, typed: points in its own frame, each how far
+    /// from its place it is there, from the first to the last before its
+    /// place. The first is taken on out the way it points until the part
+    /// is clear of the assembly: one point is a direction (`[0, 0, 1]`:
+    /// in along its own z, from its +z side). Said, it is the way, unless
+    /// a direction or a path is picked.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub approach: Vec<workpiece_core::math::Point3>,
+}
+
+/// How what a step places goes in, as assembly instructions show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum GoesIn {
+    /// Along the z of its first mate's references, from the side that
+    /// goes through less; found, where it has no mate (along its own
+    /// axes, then the assembly's).
+    #[default]
+    Auto,
+    /// Along a direction that is picked.
+    Direction,
+    /// Along a path that is picked: an edge, or a sketch's curve.
+    Path,
+}
+
+impl GoesIn {
+    fn is_auto(&self) -> bool {
+        *self == GoesIn::Auto
+    }
+}
+
+impl workpiece_core::Choices for GoesIn {
+    const ALL: &'static [Self] = &[GoesIn::Auto, GoesIn::Direction, GoesIn::Path];
+
+    fn label(self) -> &'static str {
+        match self {
+            GoesIn::Auto => "Auto",
+            GoesIn::Direction => "Direction",
+            GoesIn::Path => "Path",
+        }
+    }
+
+    fn icon(self) -> Option<&'static str> {
+        Some(match self {
+            GoesIn::Auto => "goes-in-auto",
+            GoesIn::Direction => "goes-in-direction",
+            GoesIn::Path => "goes-in-path",
+        })
+    }
 }
 
 impl Hold {
@@ -283,7 +342,7 @@ impl Hold {
         Hold {
             fixed: true,
             mates: Vec::new(),
-            approach: Vec::new(),
+            ..Hold::default()
         }
     }
 
@@ -293,7 +352,7 @@ impl Hold {
         Hold {
             fixed: false,
             mates: vec![Mating::default()],
-            approach: Vec::new(),
+            ..Hold::default()
         }
     }
 
@@ -303,7 +362,7 @@ impl Hold {
         Hold {
             fixed: false,
             mates: vec![Mating::new(kind, onto, with)],
-            approach: Vec::new(),
+            ..Hold::default()
         }
     }
 
@@ -390,6 +449,7 @@ pub fn place(
             limits: mate.limits(),
         });
     }
+    let way = goes_in(builder, &world, hold)?;
     // Where the part's cache has it; its joints may still move it,
     // after the last step.
     made.instances.push((
@@ -398,10 +458,113 @@ pub fn place(
             pose,
             world,
             fixed: hold.fixed,
-            approach: hold.approach.clone(),
+            assembling: Assembling {
+                way,
+                stretch: hold.stretch,
+                ..Assembling::default()
+            },
         }),
     ));
     Ok(())
+}
+
+/// The way what is placed (`world`, the part itself) goes in, as `hold`
+/// says, in `builder`'s world: along a picked direction or path; else
+/// the way typed; else along the z of its first mate's reference on it
+/// (from either side, the side it is turned to first); else found.
+pub fn goes_in(builder: &dyn Builder, world: &World, hold: &Hold) -> anyhow::Result<Approach> {
+    use anyhow::Context;
+    let there = builder.peek();
+    let sign = if hold.flip_along { -1.0 } else { 1.0 };
+    match (hold.goes_in, &hold.along) {
+        (GoesIn::Direction, Some(along)) => {
+            let frame = along
+                .frame_in(there)
+                .context("the direction it goes in along")?;
+            let z = frame.transform_vector(workpiece_core::math::Point3::Z);
+            return Ok(Approach::Toward(z * sign));
+        }
+        (GoesIn::Path, Some(along)) => {
+            // (Followed to its end nearest the part: see `Approach::Path`.)
+            let points = path_of(there, along).context("the path it goes in along")?;
+            anyhow::ensure!(points.len() >= 2, "the path it goes in along has no length");
+            return Ok(Approach::Path(points));
+        }
+        _ => {}
+    }
+    if !hold.approach.is_empty() {
+        return Ok(Approach::Own {
+            points: hold.approach.clone(),
+            either: false,
+        });
+    }
+    let first = hold
+        .mates
+        .iter()
+        .filter(|_| !hold.fixed)
+        .find(|m| m.pair().is_some());
+    Ok(match first.and_then(|m| Some((m, m.pair()?.1))) {
+        Some((mate, own)) => {
+            let frame = mate.with_frame(own.frame_in(world)?);
+            let z = frame.transform_vector(workpiece_core::math::Point3::Z);
+            Approach::Own {
+                points: vec![z * sign],
+                either: true,
+            }
+        }
+        None => Approach::Found,
+    })
+}
+
+/// The points along what `along` is on in `world` (in its frame): an
+/// edge, or a sketch's curve; its pieces end to end.
+fn path_of(world: &World, along: &Anchor) -> anyhow::Result<Vec<workpiece_core::math::Point3>> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::topo::EdgeId;
+    let mut within = world;
+    let mut pose = Pose::IDENTITY;
+    for name in &along.instance {
+        let placed = within
+            .instances
+            .get(name)
+            .ok_or_else(|| anyhow::anyhow!("no placed part {name}"))?;
+        pose = pose * placed.pose;
+        within = &placed.world;
+    }
+    let pieces: Vec<Vec<Point3>> = match &along.source {
+        workpiece_core::Source::Profile(name) => {
+            workpiece_shape::outline::curve_pieces(within, &[name.as_str()])?
+                .iter()
+                .map(|(curve, t0, t1)| curve.polyline(*t0, *t1))
+                .collect()
+        }
+        source => {
+            let topo = &within.topo;
+            let edge = topo
+                .resolve::<EdgeId>(source.name())
+                .and_then(|e| topo.edge(e))
+                .ok_or_else(|| anyhow::anyhow!("{} is no edge or curve", source.name()))?;
+            let curve = topo
+                .curve(edge.curve)
+                .ok_or_else(|| anyhow::anyhow!("{} has no curve", source.name()))?;
+            vec![curve.polyline(edge.t0, edge.t1)]
+        }
+    };
+    // (Pieces joined end to end, each turned to follow the last.)
+    let mut points: Vec<Point3> = Vec::new();
+    for mut piece in pieces {
+        if let (Some(last), Some(first), Some(end)) = (points.last(), piece.first(), piece.last())
+            && last.distance(*end) < last.distance(*first)
+        {
+            piece.reverse();
+        }
+        points.extend(piece);
+    }
+    points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+    Ok(points
+        .into_iter()
+        .map(|p| pose.transform_point(p))
+        .collect())
 }
 
 /// The fields that say how what the step `step` places is held: the
@@ -435,6 +598,7 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
         .into(),
     ];
     if hold.fixed {
+        fields.extend(goes_in_fields(hold, step));
         return fields;
     }
     let columns = ["Onto", "With", "Joint", ""].map(str::to_owned).to_vec();
@@ -500,6 +664,133 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
             .into(),
         );
     }
+    fields.extend(goes_in_fields(hold, step));
+    fields
+}
+
+/// The fields that say how what the step `step` places goes in: along
+/// its first mate's axis, a direction or a path (each picked on what is
+/// there, with the button that turns it round), and whether it gives
+/// way on it.
+pub fn goes_in_fields(hold: &Hold, step: &str) -> Vec<Widget<Hold>> {
+    use workpiece_core::Choices;
+    let chosen = GoesIn::ALL
+        .iter()
+        .position(|g| *g == hold.goes_in)
+        .unwrap_or(0);
+    let with_way = {
+        let hold = hold.clone();
+        move |i: usize| Hold {
+            goes_in: GoesIn::ALL[i],
+            // (What a direction was picked on is no path, nor the other
+            // way round.)
+            along: None,
+            flip_along: false,
+            ..hold.clone()
+        }
+    };
+    let mut fields: Vec<Widget<Hold>> = vec![
+        Choice::new(
+            "Goes in",
+            GoesIn::ALL.iter().map(|g| g.label().to_owned()).collect(),
+            chosen,
+            with_way,
+        )
+        .with_icon("goes-in-auto")
+        .with_icons(GoesIn::ALL.iter().map(|g| g.icon()).collect())
+        .into(),
+    ];
+    let flip = {
+        let hold = hold.clone();
+        move || Hold {
+            flip_along: !hold.flip_along,
+            ..hold.clone()
+        }
+    };
+    match hold.goes_in {
+        GoesIn::Auto if !hold.approach.is_empty() => {
+            let n = hold.approach.len();
+            let clear = {
+                let hold = hold.clone();
+                move || Hold {
+                    approach: Vec::new(),
+                    ..hold.clone()
+                }
+            };
+            fields.push(
+                HBox::new(vec![
+                    Label::new(
+                        "",
+                        match n {
+                            1 => "Along a direction typed".to_owned(),
+                            n => format!("Along a way of {n} points typed"),
+                        },
+                        Mood::Plain,
+                    )
+                    .into(),
+                    Button::new("Clear", clear).into(),
+                ])
+                .into(),
+            );
+        }
+        GoesIn::Auto => fields.push(
+            HBox::new(vec![
+                Label::new(
+                    "",
+                    "Along its first mate's axis, from the side that is clear",
+                    Mood::Plain,
+                )
+                .into(),
+                ToolButton::new("mate-flip", "Flip", Hotkey::shift('G'), flip)
+                    .with_hint("The other side first")
+                    .active(hold.flip_along)
+                    .into(),
+            ])
+            .into(),
+        ),
+        GoesIn::Direction | GoesIn::Path => {
+            let path = hold.goes_in == GoesIn::Path;
+            let pick = {
+                let hold = hold.clone();
+                move |picked: Picked| Hold {
+                    along: Anchor::picked(&picked).or_else(|| hold.along.clone()),
+                    ..hold.clone()
+                }
+            };
+            let said = hold.along.as_ref().map(Anchor::describe);
+            let input = ConnectorInput::new("Along", said, pick)
+                .within(Scope::Outside(step.to_owned()))
+                .into();
+            // (A path is followed to its end nearest the part: there is
+            // no other way round.)
+            fields.push(match path {
+                true => input,
+                false => HBox::new(vec![
+                    input,
+                    ToolButton::new("mate-flip", "Flip", Hotkey::shift('G'), flip)
+                        .with_hint("From the other side")
+                        .active(hold.flip_along)
+                        .into(),
+                ])
+                .into(),
+            });
+        }
+    }
+    let stretch = {
+        let hold = hold.clone();
+        move |on: bool| Hold {
+            stretch: on,
+            ..hold.clone()
+        }
+    };
+    fields.push(
+        Check::new("Stretched on its way", hold.stretch, stretch)
+            .with_hint(
+                "It gives way as it goes in: an O-ring stretched over a rim, a ring \
+                 squeezed into a bore. Shown so, and nothing it goes past is a collision",
+            )
+            .into(),
+    );
     fields
 }
 
@@ -809,7 +1100,7 @@ mod tests {
         let hold = Hold {
             fixed: false,
             mates: vec![point],
-            approach: Vec::new(),
+            ..Hold::default()
         };
         let fields = hold_fields(&hold, "part", None);
         let Some(Widget::Table(table)) = fields.get(1) else {
@@ -840,12 +1131,68 @@ mod tests {
             ..hold
         };
         let fields = hold_fields(&fixed, "part", None);
-        assert_eq!(fields.len(), 1, "only the choice of how it is held");
+        assert!(
+            !fields.iter().any(|f| matches!(f, Widget::Table(_))),
+            "only how it is held, and how it goes in"
+        );
         let Some(Widget::Choice(held)) = fields.first() else {
             panic!("expected how it is held");
         };
         let back = held.set(0).expect("by its mates");
         assert_eq!(back.mates.len(), 1);
+    }
+
+    #[test]
+    fn a_part_goes_in_along_its_first_mate_a_direction_picked_or_a_way_typed() -> anyhow::Result<()>
+    {
+        use workpiece_core::math::Point3;
+        use workpiece_core::world::Approach;
+        let mut b = workpiece_core::Standalone::new();
+        let tilted = workpiece_ops_testing::frame_at(&mut b, "aside", [5.0, 0.0, 0.0]);
+        let part = workpiece_core::World::new();
+        let origin = |instance: Vec<String>| Anchor {
+            instance,
+            source: Source::Datum(workpiece_ops_testing::ORIGIN.into()),
+            snap: Snap::Datum,
+        };
+        // Neither mated nor said: found.
+        let hold = Hold::to_pick();
+        assert_eq!(goes_in(&b, &part, &hold)?, Approach::Found);
+        // Mated: along the z of its own reference, either way, the side
+        // it is turned to first.
+        let mut hold = Hold::joint(JointKind::Fastened, origin(Vec::new()), origin(Vec::new()));
+        let z = |a: Approach| match a {
+            Approach::Own {
+                points,
+                either: true,
+            } if points.len() == 1 => points[0],
+            other => panic!("expected a way along the mate's axis: {other:?}"),
+        };
+        assert!((z(goes_in(&b, &part, &hold)?) - Point3::Z).length() < 1e-9);
+        hold.flip_along = true;
+        assert!((z(goes_in(&b, &part, &hold)?) + Point3::Z).length() < 1e-9);
+        // A direction picked on what is there: from where its z points.
+        hold.flip_along = false;
+        hold.goes_in = GoesIn::Direction;
+        hold.along = Some(Anchor {
+            source: Source::Datum(tilted),
+            ..origin(Vec::new())
+        });
+        match goes_in(&b, &part, &hold)? {
+            Approach::Toward(d) => assert!((d - Point3::Z).length() < 1e-9),
+            other => panic!("expected a direction: {other:?}"),
+        }
+        // Typed, the way typed (nothing picked).
+        hold.along = None;
+        hold.approach = vec![Point3::new(0.0, 4.0, 0.0)];
+        assert_eq!(
+            goes_in(&b, &part, &hold)?,
+            Approach::Own {
+                points: vec![Point3::new(0.0, 4.0, 0.0)],
+                either: false
+            }
+        );
+        Ok(())
     }
 
     #[test]

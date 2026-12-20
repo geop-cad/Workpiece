@@ -7,7 +7,7 @@
 //! assembly makes a drawing with the same scenes and other poses: nothing
 //! is rasterized again, and whoever draws it has nothing new to upload.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -30,6 +30,10 @@ pub struct Placed {
     /// What is added to the scene's pick ids to make them the
     /// drawing's.
     pub base: PickId,
+    /// How it is stretched beyond where it is (a part shown giving way
+    /// as it goes in): a transform of the drawing's coordinates, after
+    /// its pose. None: as it is.
+    pub warp: Option<glam::DMat4>,
 }
 
 /// Scenes with poses: a world and everything placed in it.
@@ -188,14 +192,28 @@ impl Scenes {
         style: Style,
         visibility: &Visibility,
     ) -> Drawing {
+        self.draw_warped(world, pose, style, visibility, &BTreeMap::new())
+    }
+
+    /// The same, the instances `warps` names (by their paths from the
+    /// drawn world down) stretched as it says, with what they place
+    /// (see [`Placed::warp`]).
+    pub fn draw_warped(
+        &self,
+        world: &World,
+        pose: Pose,
+        style: Style,
+        visibility: &Visibility,
+        warps: &BTreeMap<Vec<String>, glam::DMat4>,
+    ) -> Drawing {
         let mut drawing = Drawing::default();
         self.add(
             &mut drawing,
             world,
-            pose,
+            (pose, None),
             style,
             visibility,
-            &mut Vec::new(),
+            (&mut Vec::new(), warps),
         );
         drawing
     }
@@ -204,11 +222,12 @@ impl Scenes {
         &self,
         drawing: &mut Drawing,
         world: &World,
-        pose: Pose,
+        (pose, warp): (Pose, Option<glam::DMat4>),
         style: Style,
         visibility: &Visibility,
-        instance: &mut Vec<String>,
+        (instance, warps): (&mut Vec<String>, &BTreeMap<Vec<String>, glam::DMat4>),
     ) {
+        let warp = warps.get(instance.as_slice()).copied().or(warp);
         let scene = self.of(world, style, visibility);
         let base = drawing.next_base();
         drawing.items.push(Placed {
@@ -216,6 +235,7 @@ impl Scenes {
             pose,
             instance: instance.clone(),
             base,
+            warp,
         });
         // Its cables, where its parts are now (never kept: the parts
         // move, and the cables bend with them).
@@ -226,6 +246,7 @@ impl Scenes {
                 pose,
                 instance: instance.clone(),
                 base,
+                warp,
             });
         }
         for (name, placed) in world.shown_instances(visibility) {
@@ -233,10 +254,10 @@ impl Scenes {
             self.add(
                 drawing,
                 &placed.world,
-                pose * placed.pose,
+                (pose * placed.pose, warp),
                 style,
                 &visibility.inside(name, &placed.world),
-                instance,
+                (instance, warps),
             );
             instance.pop();
         }

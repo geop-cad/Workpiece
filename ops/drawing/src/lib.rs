@@ -21,8 +21,8 @@ pub mod way;
 pub use camera::{CameraView, CameraViewArgs, Looking};
 pub use drawing::Drawing;
 pub use instructions::{
-    Drawn, InstructionStep, Instructions, InstructionsArgs, PerPage, StepCamera, StepNote,
-    instruction_steps, shown_steps,
+    Drawn, InstructionStep, Instructions, InstructionsArgs, PerPage, Showing, StepCamera, StepNote,
+    collisions, instruction_steps, shown_steps,
 };
 pub use section::{Along, Section, SectionArgs, opened};
 pub use sheet::Sheet;

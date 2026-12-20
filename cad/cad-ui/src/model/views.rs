@@ -42,6 +42,27 @@ impl Model {
         }
     }
 
+    /// How the 3D view looks at the focused part (or where it is flying
+    /// to), in the part's own frame.
+    pub(crate) fn viewpoint(&self) -> workpiece_core::world::Viewpoint {
+        let camera = self
+            .viewport
+            .transition
+            .map_or(self.viewport.camera, |t| t.to);
+        let back = self.viewport.shown.pose.inverse();
+        let along = |v: glam::Vec3| back.transform_vector(v.as_dvec3()).normalize_or_zero();
+        workpiece_core::world::Viewpoint {
+            right: along(camera.right()),
+            up: along(camera.up()),
+            towards: along(camera.back()),
+            orthographic: camera.orthographic,
+            at: Some((
+                back.transform_point(camera.target.as_dvec3()),
+                f64::from(camera.distance),
+            )),
+        }
+    }
+
     /// Sends the camera to the named view `name` of what shows.
     pub(crate) fn look_from(&mut self, name: &str) -> anyhow::Result<()> {
         let world = &self.viewport.shown.world;

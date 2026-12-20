@@ -285,6 +285,17 @@ fn row(
     } else if step.lit {
         painter.rect_filled(rect, 5.0, color::ACCENT.gamma_multiply(0.08));
     }
+    // A step that went wrong without failing: yellow, its warnings said
+    // over its row.
+    let warned = !step.warnings.is_empty();
+    if warned {
+        painter.rect_filled(rect, 5.0, color::WARNING.gamma_multiply(0.16));
+        let bar = egui::Rect::from_min_size(
+            rect.right_top() + egui::vec2(-3.0, 4.0),
+            egui::vec2(3.0, rect.height() - 8.0),
+        );
+        painter.rect_filled(bar, 1.5, color::WARNING);
+    }
     // What the view's selection comes from: a bar at its left, and the
     // list scrolled to it when that changes.
     if step.lit {
@@ -332,7 +343,8 @@ fn row(
     x += 16.0;
     let icon_rect =
         egui::Rect::from_center_size(egui::pos2(x + 8.0, center_y), egui::vec2(16.0, 16.0));
-    icons::widget(icons::image(step.icon), 16.0, dim(color::TEXT)).paint_at(ui, icon_rect);
+    let ink = if warned { color::WARNING } else { color::TEXT };
+    icons::widget(icons::image(step.icon), 16.0, dim(ink)).paint_at(ui, icon_rect);
     x += 22.0;
     let renaming = matches!(&state.renaming, Some((path, ..)) if *path == step.path);
     if renaming {
@@ -351,8 +363,12 @@ fn row(
             egui::Align2::LEFT_CENTER,
             &step.title,
             egui::FontId::proportional(13.5),
-            dim(color::TEXT),
+            dim(ink),
         );
+        if warned {
+            let over_title = ui.interact(title, response.id.with("warned"), egui::Sense::hover());
+            over_title.on_hover_text(step.warnings.join("\n"));
+        }
         // A placed part not saved as it is: a dot, as the title has.
         let mut after = title.right();
         if let Some((_, true)) = &step.placed {

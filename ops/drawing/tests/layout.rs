@@ -808,7 +808,7 @@ fn assembly() -> anyhow::Result<Standalone> {
                 pose: workpiece_core::Pose::from_translation(Point3::new(0.0, y, 0.0)),
                 world: parts.clone(),
                 fixed: true,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }
@@ -976,7 +976,7 @@ fn an_assembly_s_parts_list_counts_its_parts_and_balloons_point_at_them() -> any
             pose: workpiece_core::Pose::from_translation(Point3::new(0.0, 40.0, 0.0)),
             world: std::sync::Arc::new(lid_world),
             fixed: true,
-            approach: Vec::new(),
+            assembling: Default::default(),
         },
     );
     let top = view(
@@ -1683,7 +1683,7 @@ fn a_placed_part_s_own_dimension_stands_on_the_assembly_s_sheet() -> anyhow::Res
                 pose: workpiece_core::Pose::from_translation(Point3::new(0.0, y, 0.0)),
                 world: part.clone(),
                 fixed: true,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }
@@ -1932,7 +1932,7 @@ fn title_blocks_say_the_title_the_kind_and_the_mass_of_what_is_placed_too() -> a
                 pose: workpiece_core::Pose::IDENTITY,
                 world,
                 fixed: true,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }
@@ -1945,7 +1945,7 @@ fn title_blocks_say_the_title_the_kind_and_the_mass_of_what_is_placed_too() -> a
             pose: workpiece_core::Pose::IDENTITY,
             world: std::sync::Arc::new(blocks(10.0)?.world),
             fixed: true,
-            approach: Vec::new(),
+            assembling: Default::default(),
         },
     );
     assert_eq!(cell(&lay_with(&b, &Default::default()), "Mass"), "≥ 1.1 g");
@@ -1975,7 +1975,7 @@ fn a_section_along_a_pin_leaves_it_whole_and_catalogue_parts_are_one_item() -> a
                 pose: workpiece_core::Pose::IDENTITY,
                 world,
                 fixed: true,
-                approach: Vec::new(),
+                assembling: Default::default(),
             },
         );
     }

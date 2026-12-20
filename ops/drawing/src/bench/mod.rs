@@ -360,6 +360,12 @@ pub fn lay_at_once() {
     AT_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether sheets are laid out where they are asked for (see
+/// [`lay_at_once`]).
+pub(crate) fn at_once() -> bool {
+    AT_ONCE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether a sheet (or a document of instructions) is being laid out
 /// beside the interface.
 pub fn laying_out() -> bool {

@@ -641,7 +641,7 @@ fn holes_end_up_to_a_face_or_a_datum_plane() -> anyhow::Result<()> {
 }
 
 #[test]
-fn a_hole_that_breaks_out_of_the_side_is_refused_unless_it_is_milled() -> anyhow::Result<()> {
+fn a_hole_partly_off_its_face_is_drilled_and_warned_of_unless_it_is_milled() -> anyhow::Result<()> {
     use workpiece_ops_features::{Hole, HoleArgs, HolePlace};
     // The box 4 × 4 × 2 about the origin; a blind hole ⌀1 in its top,
     // its middle 0.3 in from the right side: 0.2 of it past the edge.
@@ -662,20 +662,24 @@ fn a_hole_that_breaks_out_of_the_side_is_refused_unless_it_is_milled() -> anyhow
     };
     let mut b = Standalone::new();
     base(&mut b)?;
-    let refused = near_the_edge(false, 0.3).apply(&mut b).unwrap_err();
+    near_the_edge(false, 0.3).apply(&mut b)?;
+    check(&b);
+    let warned = b.world.warnings.get("hole").cloned().unwrap_or_default();
     assert!(
-        format!("{refused:#}").contains("breaks out of the side"),
-        "{refused:#}"
+        warned.len() == 1 && warned[0].contains("partly off the face"),
+        "{warned:?}"
     );
-    // Wholly on the face, it is drilled.
+    // Wholly on the face, it is drilled, and nothing is said.
     let mut b = Standalone::new();
     base(&mut b)?;
     near_the_edge(false, 0.6).apply(&mut b)?;
     check(&b);
-    // Said to be milled (a pocket open to the side), it is made.
+    assert!(b.world.warnings.is_empty());
+    // Said to be milled (a pocket open to the side), nothing is said.
     let mut b = Standalone::new();
     base(&mut b)?;
     near_the_edge(true, 0.3).apply(&mut b)?;
     check(&b);
+    assert!(b.world.warnings.is_empty());
     Ok(())
 }

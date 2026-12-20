@@ -178,7 +178,78 @@ impl Part {
     pub fn from_text(text: &str) -> anyhow::Result<Self> {
         // (Its steps are read by the operations there are.)
         crate::registry();
-        Ok(serde_json::from_str(text)?)
+        let part: Part = serde_json::from_str(text)?;
+        Ok(part.migrated())
+    }
+
+    /// The part as this program writes it, of one an older program
+    /// wrote: what its assembly instructions said of a step of its own
+    /// (what is said of how it is done, from where it is seen) is said
+    /// by the step that places the part — what a subassembly's step is
+    /// said by stays where it was, as the subassembly's file is another.
+    #[must_use]
+    pub fn migrated(mut self) -> Self {
+        use workpiece_ops_drawing::Instructions;
+        use workpiece_ops_instances::AddPart;
+        let mut said: Vec<(
+            String,
+            Option<String>,
+            Option<workpiece_core::world::Viewpoint>,
+        )> = Vec::new();
+        for op in &mut self.program {
+            let Some(instructions) = op.downcast_mut::<Instructions>() else {
+                continue;
+            };
+            let args = &mut instructions.args;
+            let own = |step: &str| !step.contains('/');
+            for note in args.notes.iter().filter(|n| own(&n.step)) {
+                said.push((note.step.clone(), Some(note.text.clone()), None));
+            }
+            for camera in args.cameras.iter().filter(|c| own(&c.step)) {
+                let [right, up, towards] = camera.side.basis();
+                let view = workpiece_core::world::Viewpoint {
+                    right,
+                    up,
+                    towards,
+                    orthographic: true,
+                    at: None,
+                };
+                said.push((camera.step.clone(), None, Some(view)));
+            }
+        }
+        if said.is_empty() {
+            return self;
+        }
+        let mut moved: Vec<String> = Vec::new();
+        for op in &mut self.program {
+            let Some(add) = op.downcast_mut::<AddPart>() else {
+                continue;
+            };
+            for (step, text, view) in &said {
+                if *step != add.id {
+                    continue;
+                }
+                if let Some(text) = text {
+                    add.args.text = match add.args.text.is_empty() {
+                        true => text.clone(),
+                        false => format!("{}\n{text}", add.args.text),
+                    };
+                }
+                if view.is_some() {
+                    add.args.view = *view;
+                }
+                moved.push(step.clone());
+            }
+        }
+        // (What found its step is said there, and only there.)
+        for op in &mut self.program {
+            if let Some(instructions) = op.downcast_mut::<Instructions>() {
+                let args = &mut instructions.args;
+                args.notes.retain(|n| !moved.contains(&n.step));
+                args.cameras.retain(|c| !moved.contains(&c.step));
+            }
+        }
+        self
     }
 
     /// Puts the part placed by the step `id` at `pose`: where it is is
@@ -350,6 +421,7 @@ mod tests {
                     variant: None,
                     hold: Default::default(),
                     bodies: Vec::new(),
+                    ..Default::default()
                 },
             }
             .into()
@@ -358,6 +430,58 @@ mod tests {
         Part::new(vec![add("left"), add("right")])
             .placing("left", &at(-1.0))
             .placing("right", &at(1.0))
+    }
+
+    #[test]
+    fn what_old_instructions_said_of_a_step_is_said_by_the_step() -> anyhow::Result<()> {
+        use workpiece_ops_drawing::sheet::Side;
+        use workpiece_ops_drawing::{Instructions, InstructionsArgs, StepCamera, StepNote};
+        let note = |step: &str, text: &str| StepNote {
+            step: step.into(),
+            text: text.into(),
+        };
+        let part = Part::new(vec![
+            AddPart {
+                id: "wing".into(),
+                args: AddPartArgs {
+                    part: "wing.wpc".into(),
+                    ..Default::default()
+                },
+            }
+            .into(),
+            Instructions {
+                id: "instructions".into(),
+                args: InstructionsArgs {
+                    notes: vec![
+                        note("wing", "Lower it onto the saddle"),
+                        note("wing", "Slide it forward"),
+                        note("wing_asm/spar", "Glue the spar"),
+                    ],
+                    cameras: vec![StepCamera {
+                        step: "wing".into(),
+                        side: Side::Top,
+                    }],
+                    ..Default::default()
+                },
+            }
+            .into(),
+        ]);
+        let text = part.to_text()?;
+        let read = Part::from_text(&text)?;
+        let wing = read.program[0].downcast_ref::<AddPart>().expect("the step");
+        assert_eq!(wing.args.text, "Lower it onto the saddle\nSlide it forward");
+        let view = wing.args.view.expect("its view");
+        assert!(view.towards.abs_diff_eq(Point3::Z, 1e-12));
+        // What is of a subassembly's step stays with the instructions.
+        let instructions = read.program[1]
+            .downcast_ref::<Instructions>()
+            .expect("the instructions");
+        assert_eq!(
+            instructions.args.notes,
+            [note("wing_asm/spar", "Glue the spar")]
+        );
+        assert!(instructions.args.cameras.is_empty());
+        Ok(())
     }
 
     #[test]
@@ -439,6 +563,7 @@ mod tests {
                     variant: None,
                     hold: Default::default(),
                     bodies: Vec::new(),
+                    ..Default::default()
                 },
             }
             .into(),

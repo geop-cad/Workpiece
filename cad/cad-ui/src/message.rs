@@ -226,6 +226,11 @@ pub enum Message {
     HoldShift(bool),
     /// Close the edit dialog, undoing every change since it opened.
     CancelEdit,
+    /// Keep where the parts dragged since the Move panel opened are.
+    ApplyMove,
+    /// Put the parts dragged since the Move panel opened back where
+    /// they were.
+    CancelMove,
     /// Expand or collapse the tree node of the placed part at this step
     /// path.
     Toggle(Vec<String>),

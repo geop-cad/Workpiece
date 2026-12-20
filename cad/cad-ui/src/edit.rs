@@ -494,6 +494,13 @@ impl workpiece_core::Parts for Placeable<'_> {
         let placed = &self.0.viewport.shown.placed;
         placed.get(&key).cloned().unwrap_or_default()
     }
+    fn camera(&self) -> Option<workpiece_core::operation::Camera> {
+        let live = self.0.live_view.clone();
+        Some(std::rc::Rc::new(move || {
+            *live.lock().unwrap_or_else(|e| e.into_inner())
+        }))
+    }
+
     fn facts(&self) -> workpiece_core::operation::Facts {
         match self.0.focused_part() {
             Some(path) => self.0.workspace.facts(&path),
