@@ -22,23 +22,28 @@ impl Model {
         let rebuild = {
             let depth = self.history.depth();
             let id = op.id().to_owned();
-            // With the focused part scrubbed back, the step goes in at
-            // the scrubber (and the scrubber after it); else at the end.
+            // With the focused part scrubbed back, a step of the program
+            // goes in at the scrubber (and the scrubber after it); else
+            // at the end. An output goes among the outputs, whatever
+            // the scrubber says: it is of the part whole.
             let focused = self.focused_part().as_deref() == Some(&part);
             let steps = self.workspace.part(&part)?.program.len();
-            let at = self.scrub.filter(|&s| focused && s < steps);
+            let output = op.output();
+            let at = self.scrub.filter(|&s| focused && s < steps && !output);
             self.change(None, |ws| {
-                let program = &mut ws.part_mut(&part)?.program;
+                let part = ws.part_mut(&part)?;
                 anyhow::ensure!(
-                    program.iter().all(|o| o.id() != op.id()),
+                    part.operation(op.id()).is_none(),
                     "operation {:?} exists",
                     op.id()
                 );
-                program.insert(at.unwrap_or(program.len()), op);
+                part.insert(op, at);
                 Ok(())
             })?;
             if focused {
-                self.scrub = at.map(|k| k + 1);
+                if !output {
+                    self.scrub = at.map(|k| k + 1);
+                }
                 let path = self.focus.iter().cloned().chain([id.clone()]).collect();
                 self.edit = Some(EditSession::added(path, depth));
                 // The selection went into the step.
@@ -190,7 +195,9 @@ impl Model {
                     let (id, part) = (id.clone(), self.focused_part());
                     if let Some(part) = part {
                         self.change(None, |ws| {
-                            ws.part_mut(&part)?.program.retain(|op| op.id() != id);
+                            let part = ws.part_mut(&part)?;
+                            part.program.retain(|op| op.id() != id);
+                            part.outputs.retain(|op| op.id() != id);
                             Ok(())
                         })?;
                     }

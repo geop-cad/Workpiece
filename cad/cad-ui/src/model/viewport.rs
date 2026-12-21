@@ -50,6 +50,11 @@ pub struct Shown {
     /// The same parts, each built whole: what is shown of a body of one
     /// that the step placing it leaves out.
     pub whole: std::collections::BTreeMap<(String, Option<String>), Arc<World>>,
+    /// What became of the focused part's outputs, made of its program
+    /// whole, by their ids: why each that could not be made could not.
+    /// Empty where less than the whole program is shown (scrubbed back,
+    /// a step of it edited): they are of the part whole.
+    pub outputs: std::collections::BTreeMap<String, String>,
 }
 
 /// Where the pointer is in the viewport.
@@ -245,11 +250,31 @@ pub(crate) fn shown(
         .map(|p| &p.program[..])
         .unwrap_or_default();
     let edited = editing.and_then(|id| program.iter().position(|op| op.id() == id));
-    let steps = edited.unwrap_or_else(|| scrub.unwrap_or(program.len()).min(program.len()));
+    // (An output edited is of the program whole, whatever the scrubber
+    // says.)
+    let output_edited =
+        editing.is_some_and(|id| workspace.part(&located.part).is_ok_and(|p| p.is_output(id)));
+    let steps = match (edited, output_edited) {
+        (Some(at), _) => at,
+        (None, true) => program.len(),
+        (None, false) => scrub.unwrap_or(program.len()).min(program.len()),
+    };
     let mut first = None;
     let mut repaired = Vec::new();
     let before = match engine.build(workspace, &located.part, variant, &|i| i < steps, cancel) {
         Ok(built) => {
+            // The outputs, of the program whole where it is shown whole.
+            if edited.is_none() && steps >= program.len() {
+                match engine.outputs(workspace, &located.part, variant, &built) {
+                    Ok(made) => {
+                        shown.outputs = made
+                            .into_iter()
+                            .filter_map(|(id, said)| Some((id, said.err()?)))
+                            .collect();
+                    }
+                    Err(e) => errors.push(format!("{e:#}")),
+                }
+            }
             first = Some(built.cache);
             repaired = built.repaired;
             built.world
@@ -421,5 +446,6 @@ pub(crate) fn shown(
         repaired,
         placed,
         whole,
+        outputs: shown.outputs,
     }
 }

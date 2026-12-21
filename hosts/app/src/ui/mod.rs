@@ -2,6 +2,7 @@
 //! the messages the user's input produces.
 
 pub mod board;
+pub mod command_search;
 pub mod edit_dialog;
 pub mod file_dialog;
 pub mod materials;

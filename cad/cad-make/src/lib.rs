@@ -98,7 +98,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             };
             let mut told: BTreeMap<String, merge::Told> = BTreeMap::new();
             let mut scripts: BTreeMap<String, Value> = BTreeMap::new();
-            for op in &mut part.program {
+            for op in &mut part.outputs {
                 let Some(drawing) = op.downcast_mut::<workpiece_ops_drawing::Drawing>() else {
                     continue;
                 };
@@ -126,13 +126,13 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let old = files::read_to_string(&flag("--over").unwrap_or_else(|| out.clone())).ok();
             let old = old.filter(|_| !args.iter().any(|a| a == "--fresh-layout"));
             if let Some(old) = old.and_then(|t| Part::from_text(&t).ok()) {
-                for op in old.program {
+                for op in old.outputs {
                     let by_hand = op
                         .downcast_ref::<workpiece_ops_drawing::Drawing>()
                         .is_some_and(|d| d.args.scripted.is_none());
-                    if by_hand && !part.program.iter().any(|o| o.id() == op.id()) {
+                    if by_hand && part.operation(op.id()).is_none() {
                         say!(say, "drawing {}: made by hand, kept", op.id());
-                        part.program.push(op);
+                        part.outputs.push(op);
                     }
                 }
             }
@@ -328,13 +328,14 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let mut times = [0.0f64; 3];
             let only: Option<Vec<String>> =
                 flag("--step").map(|s| s.split(',').map(|n| n.trim().to_string()).collect());
-            for (n, op) in part.program.iter().enumerate() {
+            for op in &part.outputs {
                 let Some(step) = op.downcast_ref::<workpiece_ops_drawing::Instructions>() else {
                     continue;
                 };
                 let t0 = web_time::Instant::now();
+                // (Of the part its whole program makes, as every output.)
                 let world = engine
-                    .build(&workspace, path, None, &|i| i <= n, &cancel)
+                    .build(&workspace, path, None, &|_| true, &cancel)
                     .map(|built| built.world)?;
                 let facts = workspace.facts(path);
                 let t1 = web_time::Instant::now();

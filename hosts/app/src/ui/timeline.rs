@@ -114,7 +114,12 @@ fn rows(
     // Each step's rectangle, with its children; and the step dragged.
     let mut rects: Vec<egui::Rect> = Vec::new();
     let mut moved: Option<(usize, bool)> = None;
+    // (Where the outputs start: after the program, set apart by a line.)
+    let programmed = steps.iter().take_while(|s| !s.output).count();
     for (index, step) in steps.iter().enumerate() {
+        if index == programmed && movable {
+            outputs_separator(ui, depth);
+        }
         let (mut rect, response) = row(ui, step, depth, out, state);
         if step.expanded
             && let Some(children) = &step.children
@@ -129,7 +134,9 @@ fn rows(
                 state,
             ));
         }
-        if step.in_focus {
+        // (The scrubber runs along the program: an output is after it
+        // all.)
+        if step.in_focus && !step.output {
             focus_rows.push(rect);
         }
         let primary = egui::PointerButton::Primary;
@@ -139,8 +146,9 @@ fn rows(
         rects.push(rect);
         all = all.union(rect);
     }
-    // A dragged step goes between the steps of its program nearest the
-    // pointer: a line shows where.
+    // A dragged step goes between the steps of its list nearest the
+    // pointer — of the program for a step of the program, of the
+    // outputs for an output: a line shows where.
     let pointer = ui.input(|i| i.pointer.interact_pos());
     if let (Some((from, dropped)), Some(pointer)) = (moved, pointer) {
         state.clicked = None;
@@ -161,10 +169,16 @@ fn rows(
             }
         }
         let boundary = |k: usize| match rects.get(k) {
+            Some(_) if k == programmed && k > 0 => rects[k - 1].bottom(),
             Some(r) => r.top(),
             None => all.bottom(),
         };
-        let nearest = (0..=rects.len())
+        let (first, last) = if from < programmed {
+            (0, programmed)
+        } else {
+            (programmed, rects.len())
+        };
+        let nearest = (first..=last)
             .min_by(|&a, &b| {
                 (boundary(a) - pointer.y)
                     .abs()
@@ -183,11 +197,46 @@ fn rows(
             ui.painter().circle_stroke(egui::pos2(left, y), 3.0, stroke);
             if dropped {
                 let path = steps[from].path.clone();
+                // (Its position in its own list.)
+                let to = to - first;
                 out.push(Message::MoveOperation { path, to });
             }
         }
     }
     all
+}
+
+/// The line between a part's program and its outputs, with what they
+/// are: the steps below are made of the part whole and change nothing of
+/// it.
+fn outputs_separator(ui: &mut egui::Ui, depth: usize) {
+    ui.add_space(4.0);
+    let indent = 4.0 + depth as f32 * INDENT;
+    let response = ui
+        .horizontal(|ui| {
+            ui.add_space(indent);
+            ui.label(
+                egui::RichText::new("Outputs")
+                    .small()
+                    .color(color::TEXT_WEAK),
+            )
+        })
+        .inner;
+    let rect = response.rect;
+    let y = rect.center().y;
+    let stroke = egui::Stroke::new(1.0, color::TEXT_WEAK);
+    ui.painter().line_segment(
+        [
+            egui::pos2(rect.right() + 6.0, y),
+            egui::pos2(ui.max_rect().right() - 4.0, y),
+        ],
+        stroke,
+    );
+    response.on_hover_text(
+        "Made of the part as its whole program leaves it, and changing nothing of it: drawings, \
+         renderings, assembly instructions. Always after the program, each by itself.",
+    );
+    ui.add_space(2.0);
 }
 
 /// The filter: a menu of the kinds of step in the focused part and the

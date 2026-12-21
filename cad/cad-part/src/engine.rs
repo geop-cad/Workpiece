@@ -204,6 +204,26 @@ impl Engine {
         .part(path, variant, keep)
     }
 
+    /// Makes the outputs of the part at `path` (see [`Part::outputs`]) of
+    /// `built`, what a build of its whole program made: what became of
+    /// each, in their order, made side by side.
+    pub fn outputs(
+        &self,
+        workspace: &Workspace,
+        path: &str,
+        variant: Option<&str>,
+        built: &Built,
+    ) -> anyhow::Result<Vec<crate::outputs::Outcome>> {
+        let part = workspace.part(path)?;
+        let parameters = part.resolve(variant)?;
+        Ok(crate::outputs::make(
+            part,
+            &built.world,
+            &parameters,
+            &built.cache,
+        ))
+    }
+
     /// How many steps were applied so far, rather than found kept: for
     /// tests.
     pub fn applied(&self) -> usize {
@@ -391,7 +411,7 @@ impl Run {
                 None => op.files().first().map_or(0, |file| file_stamp(file)),
             };
             own.insert(i, hash((&text, &solved, needs)));
-            if !op.documents() {
+            if !op.output() {
                 seen = hash((seen, &text, &solved, needs));
             }
             key = hash((key, text, solved, needs));
@@ -1662,18 +1682,18 @@ mod tests {
         };
         let engine = Engine::inline();
         let mut ws = workspace(2);
-        ws.part_mut("block1")?.program.push(sheet("first"));
+        ws.part_mut("block1")?.outputs.push(sheet("first"));
         let first = build(&engine, &ws, "all")?;
         let applied = engine.applied();
         // The drawing edited: the part itself has a step to apply, and
         // what places it none; its world there is the one kept.
-        ws.part_mut("block1")?.program.pop();
-        ws.part_mut("block1")?.program.push(sheet("second"));
+        ws.part_mut("block1")?.outputs.pop();
+        ws.part_mut("block1")?.outputs.push(sheet("second"));
         let again = build(&engine, &ws, "all")?;
         assert_eq!(engine.applied(), applied);
         assert!(Arc::ptr_eq(&first.world, &again.world));
         // And taken away, or one more added: the same.
-        ws.part_mut("block1")?.program.pop();
+        ws.part_mut("block1")?.outputs.pop();
         let without = build(&engine, &ws, "all")?;
         assert_eq!(engine.applied(), applied);
         assert!(Arc::ptr_eq(&first.world, &without.world));

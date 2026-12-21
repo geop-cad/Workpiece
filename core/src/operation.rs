@@ -501,6 +501,49 @@ pub struct Made<'a> {
 }
 
 impl<'a> Made<'a> {
+    /// Whether it makes nothing at all: what an output's step makes
+    /// (see [`Operation::output`]).
+    pub fn is_empty(&self) -> bool {
+        let Self {
+            datums,
+            removed,
+            bodies,
+            profiles,
+            joints,
+            couplings,
+            kept,
+            instances,
+            joints_changed,
+            annotations,
+            looks,
+            threads,
+            ports,
+            cables,
+            views,
+            sections,
+            masses,
+            warnings,
+        } = self;
+        datums.is_empty()
+            && removed.is_empty()
+            && bodies.is_empty()
+            && profiles.is_empty()
+            && joints.is_empty()
+            && couplings.is_empty()
+            && kept.is_empty()
+            && instances.is_empty()
+            && joints_changed.is_empty()
+            && annotations.is_empty()
+            && looks.is_empty()
+            && threads.is_empty()
+            && ports.is_empty()
+            && cables.is_empty()
+            && views.is_empty()
+            && sections.is_empty()
+            && masses.is_empty()
+            && warnings.is_empty()
+    }
+
     /// The one datum `datum`, to be called `name`.
     pub fn datum(name: impl Into<String>, datum: impl Into<crate::world::Datum>) -> Self {
         Self {
@@ -722,11 +765,17 @@ pub trait Operation: crate::Arguments {
         false
     }
 
-    /// Whether it only documents the part — a drawing of it, its
-    /// assembly instructions — and makes nothing of it: what places the
-    /// part is the same whatever such a step says, and is not built
-    /// again when it changes.
-    fn documents(&self) -> bool {
+    /// Whether it is one of the part's outputs: made of the part as its
+    /// program leaves it, and making nothing of it — a drawing, a
+    /// rendering, assembly instructions (in time, results of
+    /// simulations). Such steps are kept apart from the program, in
+    /// [`Part::outputs`](../workpiece_part/struct.Part.html), and run
+    /// after it, each by itself, against the part built whole: none can
+    /// come between steps that build. What places the part is the same
+    /// whatever they say, and is not built again when they change. Its
+    /// [`make`](Self::make) reads the world and puts nothing in it (an
+    /// output that would is a fault, said where it runs).
+    fn output(&self) -> bool {
         false
     }
 }

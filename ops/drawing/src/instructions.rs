@@ -899,7 +899,7 @@ impl Operation for InstructionsArgs {
     const KIND: &'static str = "Instructions";
     type EditState = Showing;
 
-    fn documents(&self) -> bool {
+    fn output(&self) -> bool {
         true
     }
 

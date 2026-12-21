@@ -29,7 +29,7 @@ impl Operation for Sheet {
     const KIND: &'static str = "Drawing";
     type EditState = crate::bench::DrawingState;
 
-    fn documents(&self) -> bool {
+    fn output(&self) -> bool {
         true
     }
 

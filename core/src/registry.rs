@@ -58,8 +58,8 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn erased_files(&self) -> Vec<&str>;
     /// See [`Operation::settles`].
     fn erased_settles(&self) -> bool;
-    /// See [`Operation::documents`].
-    fn erased_documents(&self) -> bool;
+    /// See [`Operation::output`].
+    fn erased_output(&self) -> bool;
     /// See [`Operation::visualize_edit`]: in `state` if that is a state
     /// of this kind of operation, else in its default one.
     fn erased_visualize_edit(
@@ -143,8 +143,8 @@ where
         self.args.settles()
     }
 
-    fn erased_documents(&self) -> bool {
-        self.args.documents()
+    fn erased_output(&self) -> bool {
+        self.args.output()
     }
 
     fn erased_visualize_edit(
@@ -311,10 +311,11 @@ impl AnyOperation {
         self.0.erased_settles()
     }
 
-    /// Whether it only documents the part, making nothing of it (a
-    /// drawing, assembly instructions).
-    pub fn documents(&self) -> bool {
-        self.0.erased_documents()
+    /// Whether it is an output of the part, made of it and making
+    /// nothing of it (a drawing, a rendering, assembly instructions):
+    /// see [`Operation::output`].
+    pub fn output(&self) -> bool {
+        self.0.erased_output()
     }
 
     /// The icon it shows as: what its kind was registered with.

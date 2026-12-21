@@ -55,7 +55,7 @@ pub fn before(path: &str) -> BTreeMap<String, Before> {
     let Ok(part) = workpiece_part::Part::from_text(&text) else {
         return BTreeMap::new();
     };
-    part.program
+    part.outputs
         .iter()
         .filter_map(|op| {
             let drawing = op.downcast_ref::<workpiece_ops_drawing::Drawing>()?;

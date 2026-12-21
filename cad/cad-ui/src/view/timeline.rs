@@ -14,8 +14,12 @@ pub const REMOVE: Hotkey = Hotkey::named(Key::Delete);
 pub struct ProgramStep {
     /// Its step path from the active part.
     pub path: Vec<String>,
-    /// Its position in its program.
+    /// Its position in its list: the program, or the outputs.
     pub index: usize,
+    /// Whether it is one of its part's outputs (see
+    /// [`Part::outputs`](workpiece_part::Part::outputs)): they follow
+    /// the program, set apart from it.
+    pub output: bool,
     /// What it is.
     pub icon: Icon,
     /// Its id.
@@ -187,12 +191,15 @@ impl Tree<'_> {
         said
     }
 
+    /// The steps of `part`: its program's, then its outputs.
     fn steps(&self, part: &Part, prefix: &[String]) -> Vec<ProgramStep> {
         let in_focus = prefix == self.model.focus.as_slice();
-        part.program
-            .iter()
+        let programmed = part.program.len();
+        part.steps()
             .enumerate()
-            .map(|(index, op)| {
+            .map(|(at, op)| {
+                let output = at >= programmed;
+                let index = if output { at - programmed } else { at };
                 let path: Vec<String> =
                     prefix.iter().cloned().chain([op.id().to_owned()]).collect();
                 let expanded = self.model.expanded.contains(&path);
@@ -210,8 +217,16 @@ impl Tree<'_> {
                         let unsaved = !self.model.unsaved(placed).is_empty();
                         (placed.to_owned(), unsaved)
                     });
+                let mut warnings = self.warnings(op, prefix);
+                if output
+                    && in_focus
+                    && let Some(why) = self.model.viewport.shown.outputs.get(op.id())
+                {
+                    warnings.push(format!("not made: {why}"));
+                }
                 ProgramStep {
                     index,
+                    output,
                     placed,
                     icon: Icon::of(op),
                     title: op.id().to_owned(),
@@ -221,10 +236,17 @@ impl Tree<'_> {
                     editing: self.model.editing() == path,
                     selected: self.model.step.as_ref() == Some(&path),
                     lit: self.lit(op, prefix, expanded),
-                    warnings: self.warnings(op, prefix),
+                    warnings,
                     in_focus,
                     focused: !self.model.focus.is_empty() && self.model.focus == path,
-                    rolled_back: in_focus && index >= self.cut,
+                    // (An output is of the program whole: not shown while
+                    // less of it is.)
+                    rolled_back: in_focus
+                        && if output {
+                            self.cut < programmed
+                        } else {
+                            index >= self.cut
+                        },
                     path,
                 }
             })
@@ -251,7 +273,7 @@ impl Tree<'_> {
     ) {
         let below = prefix.len() > self.model.focus.len();
         let mut mine: Option<Vec<ProgramStep>> = None;
-        for (k, op) in part.program.iter().enumerate() {
+        for (k, op) in part.steps().enumerate() {
             let kind = op.kind();
             match kinds.iter_mut().find(|(name, _, _)| name == kind) {
                 Some(entry) => entry.2 += 1,
@@ -290,11 +312,7 @@ impl Timeline {
             .focused_part()
             .and_then(|p| model.workspace.part(&p).ok());
         let of = focused.map_or(0, |p| p.program.len());
-        let edited = model
-            .editing()
-            .last()
-            .and_then(|id| focused?.program.iter().position(|op| op.id() == id));
-        let at = edited.map_or_else(|| model.scrub.unwrap_or(of).min(of), |i| i + 1);
+        let at = model.shown_steps();
         let tree = Tree {
             workspace: &model.workspace,
             model,

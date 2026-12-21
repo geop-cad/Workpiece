@@ -738,7 +738,7 @@ fn open_drawing(model: &mut workpiece_ui::Model) -> anyhow::Result<()> {
     let drawing = model
         .workspace
         .part(&part)?
-        .program
+        .outputs
         .iter()
         .find(|op| op.kind() == "Drawing")
         .map(|op| op.id().to_owned());

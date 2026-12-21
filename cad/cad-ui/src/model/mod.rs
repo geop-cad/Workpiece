@@ -1112,8 +1112,9 @@ impl Model {
             .collect()
     }
 
-    /// How many steps of the focused part are shown: up to and with the
-    /// edited one, or up to the scrubber, or all.
+    /// How many steps of the focused part's program are shown: up to and
+    /// with the edited one, or up to the scrubber, or all. All of them
+    /// while an output is edited: it is of the part whole.
     pub fn shown_steps(&self) -> usize {
         let Some(part) = self
             .focused_part()
@@ -1122,6 +1123,9 @@ impl Model {
             return 0;
         };
         let len = part.program.len();
+        if self.editing().last().is_some_and(|id| part.is_output(id)) {
+            return len;
+        }
         let edited = self
             .editing()
             .last()
@@ -1948,7 +1952,7 @@ impl Model {
         {
             let mut told = Vec::new();
             for repair in &shown.repaired {
-                let step = part.program.iter_mut().find(|op| op.id() == repair.step);
+                let step = part.steps_mut().find(|op| op.id() == repair.step);
                 if let Some(step) = step {
                     step.retarget(&repair.from, &repair.to);
                     told.push(format!(
@@ -3748,13 +3752,17 @@ impl Model {
             &[plane],
         );
         let depth = self.history.depth();
-        let at = self
-            .workspace
-            .part(&part)?
-            .program
-            .iter()
-            .position(|op| op.id() == step)
-            .context("the edited step is gone")?;
+        // (Before the edited step; at the program's end, where that is an
+        // output: it is of the program whole.)
+        let edited = self.workspace.part(&part)?;
+        let at = match edited.is_output(&step) {
+            true => edited.program.len(),
+            false => edited
+                .program
+                .iter()
+                .position(|op| op.id() == step)
+                .context("the edited step is gone")?,
+        };
         self.change(None, |ws| {
             ws.part_mut(&part)?.program.insert(at, sketch.into());
             Ok(())

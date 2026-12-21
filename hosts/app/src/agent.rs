@@ -50,7 +50,9 @@ const INSTRUCTIONS: &str = "\
 This is the Workpiece CAD application running on the user's screen: what you do shows in the \
 user's window as you do it, and the user can undo each change. Lengths are millimetres.
 
-A part is a list of steps (sketches, extrudes, holes, fillets, placed parts, drawings, ...). Two ways to build:
+A part is a list of steps (sketches, extrudes, holes, fillets, placed parts, ...) and its outputs, made of \
+the part whole after the steps (drawings, renderings, assembly instructions: added anywhere, they go \
+there). Two ways to build:
 - Step by step, with nothing but this application: `kinds` says how steps are said, `add` adds steps, \
 `edit` changes one, `delete` removes one, `inspect` says what was built (volumes, and what the faces \
 and edges are called, to refer to them), `look` is a picture from any side. For changes to what is \
@@ -80,6 +82,9 @@ Any other step:
   said are as by default. kinds(kind="Fillet") shows a kind's arguments with their defaults.
   Arguments that refer to the model do so by name: a sketch's outline {"Profile": sketch}, a face
   or an edge {"Topology": name} (names: `inspect` with a body).
+
+A drawing, a rendering or assembly instructions is an output: it is made of the part as all of its steps
+leave it and goes among the outputs, whatever comes after it in `add`.
 
 After `add`, read what the answer says went wrong, `look`, and `inspect` for volumes and names.
 The kinds of steps:
@@ -491,7 +496,7 @@ const TOOLS: &[Tool] = &[
             arg(
                 "pointer",
                 "string",
-                "A JSON pointer into the part's file: /program is its steps, /program/0 the first.",
+                "A JSON pointer into the part's file: /program is its steps, /program/0 the first; /outputs its outputs (drawings, renderings, instructions).",
             ),
         ],
         work: |app, a| {
@@ -1031,9 +1036,15 @@ impl App {
         if self.model.is_building() {
             lines.push("it is building".into());
         }
-        lines.push(format!("steps ({}):", view.timeline.steps.len()));
-        for (n, step) in view.timeline.steps.iter().enumerate().take(200) {
-            let mut line = format!("  {n}. {}", step.title);
+        let outputs = view.timeline.steps.iter().filter(|s| s.output).count();
+        lines.push(format!("steps ({}):", view.timeline.steps.len() - outputs));
+        for step in view.timeline.steps.iter().take(200) {
+            if step.output && step.index == 0 {
+                lines.push(format!(
+                    "outputs ({outputs}; of the part whole, after its steps: drawings, renderings, instructions):"
+                ));
+            }
+            let mut line = format!("  {}. {}", step.index, step.title);
             if !step.description.is_empty() {
                 line += &format!(" — {}", step.description);
             }
@@ -1377,11 +1388,15 @@ impl App {
         anyhow::ensure!(count > 0, "`steps` is empty");
         let was_empty = part.program.is_empty();
         let extended = workpiece_make::extended(part, &steps, &path)?;
+        // (The steps new to the part: outputs among them go to its
+        // outputs, the others to the end of its program.)
         let names: Vec<String> = extended
-            .program
-            .iter()
-            .skip(extended.program.len() - count)
-            .map(|op| op.id().to_owned())
+            .steps()
+            .filter(|op| part.operation(op.id()).is_none())
+            .map(|op| match op.output() {
+                true => format!("{} (an output)", op.id()),
+                false => op.id().to_owned(),
+            })
             .collect();
         self.model.update(Message::ReplacePart {
             part: Box::new(extended),
@@ -1396,15 +1411,15 @@ impl App {
     /// The `delete` tool: a step out of the open part.
     fn delete(&mut self, step: &str) -> anyhow::Result<String> {
         let mut whole = self.part_value()?;
-        let program = whole["program"]
-            .as_array_mut()
-            .ok_or_else(|| anyhow::anyhow!("the part has no steps"))?;
-        let before = program.len();
-        program.retain(|op| step_id(op) != Some(step));
-        anyhow::ensure!(
-            program.len() < before,
-            "there is no step {step:?} (see `part`)"
-        );
+        let mut found = false;
+        for list in ["program", "outputs"] {
+            if let Some(steps) = whole[list].as_array_mut() {
+                let before = steps.len();
+                steps.retain(|op| step_id(op) != Some(step));
+                found |= steps.len() < before;
+            }
+        }
+        anyhow::ensure!(found, "there is no step {step:?} (see `part`)");
         self.replace_with(&whole)?;
         Ok(format!("deleted {step}"))
     }
@@ -1416,9 +1431,19 @@ impl App {
             "say `args`: the arguments that change, like {{\"distance\": 25}}"
         );
         let mut whole = self.part_value()?;
-        let op = whole["program"]
-            .as_array_mut()
+        let (program, outputs) = match whole.as_object_mut() {
+            Some(whole) => {
+                let mut lists = whole
+                    .iter_mut()
+                    .filter(|(key, _)| *key == "program" || *key == "outputs");
+                (lists.next().map(|l| l.1), lists.next().map(|l| l.1))
+            }
+            None => (None, None),
+        };
+        let op = program
             .into_iter()
+            .chain(outputs)
+            .filter_map(Value::as_array_mut)
             .flatten()
             .find(|op| step_id(op) == Some(step))
             .ok_or_else(|| anyhow::anyhow!("there is no step {step:?} (see `part`)"))?;

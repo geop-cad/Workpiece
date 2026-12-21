@@ -27,13 +27,28 @@ pub struct Variant {
     pub values: BTreeMap<String, Measure>,
 }
 
-/// A part: a program of operations. Applying it to an empty world gives
-/// the part's geometry; [`Workspace::build`](crate::Workspace::build) does
-/// that.
+/// A part: a program of operations, and its outputs. Applying the
+/// program to an empty world gives the part's geometry;
+/// [`Workspace::build`](crate::Workspace::build) does that. The outputs
+/// are made of what it gives: drawings, renderings, assembly
+/// instructions.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Part {
-    /// The operations, in the order they are applied.
+    /// The operations that build the part and change it, in the order
+    /// they are applied. No output is among them (see
+    /// [`Part::outputs`]).
     pub program: Vec<AnyOperation>,
+    /// The part's outputs: steps made of the part as its whole program
+    /// leaves it, which change nothing of it (see
+    /// [`Operation::output`](workpiece_core::Operation::output)) — its
+    /// drawings, renderings and assembly instructions. Each is by
+    /// itself: none reads another, so they are made side by side, after
+    /// the program, and a change to one builds nothing again. A step
+    /// that is an output is always here, never in the program, however
+    /// the part was said (see [`Part::new`], [`Part::migrated`],
+    /// [`Part::insert`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<AnyOperation>,
     /// The part's parameters, in order: each may use the ones before it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<Parameter>,
@@ -80,11 +95,39 @@ pub struct Part {
 }
 
 impl Part {
-    /// A part with `program`, never built.
-    pub fn new(program: Vec<AnyOperation>) -> Self {
+    /// A part of the steps `steps`, never built: those that are outputs
+    /// are its outputs, the others its program, each in the order given.
+    pub fn new(steps: Vec<AnyOperation>) -> Self {
+        let (outputs, program) = steps.into_iter().partition(AnyOperation::output);
         Self {
             program,
+            outputs,
             ..Self::default()
+        }
+    }
+
+    /// Every step: the program's, in order, then the outputs.
+    pub fn steps(&self) -> impl Iterator<Item = &AnyOperation> {
+        self.program.iter().chain(&self.outputs)
+    }
+
+    /// The same, to change them.
+    pub fn steps_mut(&mut self) -> impl Iterator<Item = &mut AnyOperation> {
+        self.program.iter_mut().chain(&mut self.outputs)
+    }
+
+    /// Puts the step `op` in: an output at the end of the outputs, any
+    /// other at position `at` of the program (its end, for `None` or a
+    /// position past it). Where it went: whether among the outputs, and
+    /// its position there.
+    pub fn insert(&mut self, op: AnyOperation, at: Option<usize>) -> (bool, usize) {
+        if op.output() {
+            self.outputs.push(op);
+            (true, self.outputs.len() - 1)
+        } else {
+            let at = at.unwrap_or(self.program.len()).min(self.program.len());
+            self.program.insert(at, op);
+            (false, at)
         }
     }
 
@@ -154,6 +197,7 @@ impl Part {
         let mut stamp = crate::preview::Stamp::default();
         let what = (
             &self.program,
+            &self.outputs,
             &self.parameters,
             &self.variants,
             &self.unit,
@@ -187,9 +231,21 @@ impl Part {
     /// (what is said of how it is done, from where it is seen) is said
     /// by the step that places the part — what a subassembly's step is
     /// said by stays where it was, as the subassembly's file is another.
+    /// And of a part whose program had outputs among its steps (as every
+    /// part had, before outputs were kept apart): they are its outputs,
+    /// in the order they were in, after those it has. (Made of the part
+    /// whole now, where each was of the steps before it: the same, but
+    /// for a drawing that showed the part half made.)
     #[must_use]
     pub fn migrated(mut self) -> Self {
         use workpiece_core::world::ShownFrom;
+        if self.program.iter().any(AnyOperation::output) {
+            let (outputs, program): (Vec<_>, Vec<_>) = std::mem::take(&mut self.program)
+                .into_iter()
+                .partition(AnyOperation::output);
+            self.program = program;
+            self.outputs.extend(outputs);
+        }
         use workpiece_ops_drawing::Instructions;
         use workpiece_ops_instances::AddPart;
         use workpiece_ops_standard::StandardPart;
@@ -207,7 +263,7 @@ impl Part {
             Option<String>,
             Option<workpiece_core::world::Viewpoint>,
         )> = Vec::new();
-        for op in &mut self.program {
+        for op in &mut self.outputs {
             let Some(instructions) = op.downcast_mut::<Instructions>() else {
                 continue;
             };
@@ -258,7 +314,7 @@ impl Part {
             }
         }
         // (What found its step is said there, and only there.)
-        for op in &mut self.program {
+        for op in &mut self.outputs {
             if let Some(instructions) = op.downcast_mut::<Instructions>() {
                 let args = &mut instructions.args;
                 args.notes.retain(|n| !moved.contains(&n.step));
@@ -291,14 +347,19 @@ impl Part {
         parts
     }
 
-    /// The operation with this id.
+    /// The operation with this id, of the program or an output.
     pub fn operation(&self, id: &str) -> Option<&AnyOperation> {
-        self.program.iter().find(|op| op.id() == id)
+        self.steps().find(|op| op.id() == id)
     }
 
     /// The operation with this id, for changing it.
     pub fn operation_mut(&mut self, id: &str) -> Option<&mut AnyOperation> {
-        self.program.iter_mut().find(|op| op.id() == id)
+        self.steps_mut().find(|op| op.id() == id)
+    }
+
+    /// Whether the step `id` is one of the outputs.
+    pub fn is_output(&self, id: &str) -> bool {
+        self.outputs.iter().any(|op| op.id() == id)
     }
 
     /// The first operation that refers to something an operation at or
@@ -314,18 +375,24 @@ impl Part {
         })
     }
 
-    /// Moves the operation `id` to position `to` of the program (the
-    /// last, if there are fewer). Fails if that puts an operation before
-    /// one it refers to.
+    /// Moves the operation `id` to position `to` of its list — the
+    /// program, or the outputs for an output (the last, if there are
+    /// fewer): an output stays among the outputs, a step of the program
+    /// in the program. Fails if that puts an operation before one it
+    /// refers to.
     pub fn move_operation(&mut self, id: &str, to: usize) -> anyhow::Result<()> {
-        let from = self
-            .program
+        let list = if self.is_output(id) {
+            &mut self.outputs
+        } else {
+            &mut self.program
+        };
+        let from = list
             .iter()
             .position(|op| op.id() == id)
             .with_context(|| format!("no operation {id:?}"))?;
-        let op = self.program.remove(from);
-        let to = to.min(self.program.len());
-        self.program.insert(to, op);
+        let op = list.remove(from);
+        let to = to.min(list.len());
+        list.insert(to, op);
         if let Some((user, maker)) = self.out_of_order() {
             anyhow::bail!("{user} uses {maker}, so it has to come after it");
         }
@@ -335,14 +402,9 @@ impl Part {
     /// Removes the operation `id`, with what it left in the cache. Fails
     /// if another operation refers to something it makes.
     pub fn remove_operation(&mut self, id: &str) -> anyhow::Result<()> {
-        let at = self
-            .program
-            .iter()
-            .position(|op| op.id() == id)
-            .with_context(|| format!("no operation {id:?}"))?;
+        anyhow::ensure!(self.operation(id).is_some(), "no operation {id:?}");
         let users: Vec<&str> = self
-            .program
-            .iter()
+            .steps()
             .filter(|op| op.id() != id && op.references().iter().any(|s| s.made_by(id)))
             .map(AnyOperation::id)
             .collect();
@@ -352,7 +414,8 @@ impl Part {
             users.join(", "),
             if users.len() == 1 { "it" } else { "them" }
         );
-        self.program.remove(at);
+        self.program.retain(|op| op.id() != id);
+        self.outputs.retain(|op| op.id() != id);
         self.cache.replace(id, []);
         Ok(())
     }
@@ -375,7 +438,7 @@ impl Part {
         self.operation_mut(id)
             .with_context(|| format!("no operation {id:?}"))?
             .set_id(name);
-        for op in &mut self.program {
+        for op in self.steps_mut() {
             op.follow_rename(id, name);
         }
         self.cache.rename(id, name);
@@ -448,6 +511,64 @@ mod tests {
             .placing("right", &at(1.0))
     }
 
+    fn sheet(id: &str) -> AnyOperation {
+        workpiece_ops_drawing::Drawing {
+            id: id.into(),
+            args: workpiece_ops_drawing::Sheet::default(),
+        }
+        .into()
+    }
+
+    #[test]
+    fn an_output_is_never_among_the_steps_that_build() -> anyhow::Result<()> {
+        let frame = |id: &str| -> AnyOperation { AddFrameArgs::at(id, Pose::IDENTITY).into() };
+        // Said among the steps: the outputs are set apart, in order.
+        let mut part = Part::new(vec![frame("a"), sheet("one"), frame("b"), sheet("two")]);
+        let ids = |ops: &[AnyOperation]| ops.iter().map(|o| o.id().to_owned()).collect::<Vec<_>>();
+        assert_eq!(ids(&part.program), ["a", "b"]);
+        assert_eq!(ids(&part.outputs), ["one", "two"]);
+        // Put in at a place in the program: an output still goes last
+        // among the outputs, a step of the program where it is put.
+        assert_eq!(part.insert(sheet("three"), Some(0)), (true, 2));
+        assert_eq!(part.insert(frame("c"), Some(1)), (false, 1));
+        assert_eq!(ids(&part.program), ["a", "c", "b"]);
+        // Moved, each stays in its list.
+        part.move_operation("three", 0)?;
+        assert_eq!(ids(&part.outputs), ["three", "one", "two"]);
+        part.move_operation("b", 0)?;
+        assert_eq!(ids(&part.program), ["b", "a", "c"]);
+        // Found, renamed and removed by name wherever it is.
+        assert!(part.is_output("one") && !part.is_output("a"));
+        part.rename_operation("one", "first")?;
+        assert!(part.operation("first").is_some());
+        part.remove_operation("two")?;
+        assert_eq!(ids(&part.outputs), ["three", "first"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_with_a_drawing_among_its_steps_reads_with_it_an_output() -> anyhow::Result<()> {
+        // (As an older program wrote it: the drawing between two steps.)
+        let mut old = serde_json::to_value(Part::new(vec![
+            AddFrameArgs::at("a", Pose::IDENTITY).into(),
+            AddFrameArgs::at("b", Pose::IDENTITY).into(),
+        ]))?;
+        let drawing = serde_json::to_value(sheet("sheet"))?;
+        old["program"]
+            .as_array_mut()
+            .expect("a program")
+            .insert(1, drawing);
+        let part = Part::from_text(&old.to_string())?;
+        let ids: Vec<&str> = part.program.iter().map(AnyOperation::id).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(part.outputs.len(), 1);
+        assert_eq!(part.outputs[0].id(), "sheet");
+        // And written so: the outputs after the program.
+        let text = part.to_text()?;
+        assert!(text.find("\"outputs\"") > text.find("\"program\""));
+        Ok(())
+    }
+
     #[test]
     fn what_old_instructions_said_of_a_step_is_said_by_the_step() -> anyhow::Result<()> {
         use workpiece_ops_drawing::sheet::Side;
@@ -494,7 +615,7 @@ mod tests {
         };
         assert!(view.towards.abs_diff_eq(Point3::Z, 1e-12));
         // What is of a subassembly's step stays with the instructions.
-        let instructions = read.program[1]
+        let instructions = read.outputs[0]
             .downcast_ref::<Instructions>()
             .expect("the instructions");
         assert_eq!(

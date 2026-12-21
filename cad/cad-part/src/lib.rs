@@ -10,6 +10,7 @@ pub mod file_set;
 mod material;
 pub use material::{LIBRARY_FILE, Library, Material, Texture};
 mod naming;
+pub mod outputs;
 pub use naming::Repair;
 mod part;
 mod preview;

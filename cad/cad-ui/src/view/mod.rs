@@ -21,7 +21,7 @@ pub use menu::{ContextMenu, DatumOperation, MenuItem, datum_operations};
 pub use overview::{Item, Overview};
 pub use picture::{Picture, camera, camera_of, lighting, scene};
 pub use properties::{Materials, PartProperties};
-pub use ribbon::{Ribbon, TabButton, Tool};
+pub use ribbon::{Command, Ribbon, TabButton, Tool, commands, search, starts_a_word};
 pub use table::Table;
 pub use timeline::{ProgramStep, REMOVE as REMOVE_STEP, Scrubber, Timeline, describe_source};
 pub use viewport::{

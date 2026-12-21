@@ -907,7 +907,12 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(10, 4)),
             )
             .show(ui, |ui| {
+                // (The bar, before the menu bar takes its row: the command
+                // search goes at its right end, the menu bar keeps clear.)
+                let bar = ui.max_rect();
+                let menu_height = ui.spacing().interact_size.y + 4.0;
                 egui::MenuBar::new().ui(ui, |ui| {
+                    ui.set_max_width(bar.width() - ui::command_search::WIDTH - 12.0);
                     ui.menu_button("File", |ui| {
                         let item = |label: &str, keys: &str| {
                             egui::Button::new(label.to_owned()).shortcut_text(keys.to_owned())
@@ -1008,6 +1013,46 @@ impl eframe::App for App {
                         rest(ui);
                     }
                 });
+                // The command search, at the bar's right end (what is
+                // left of the bar keeps clear of it).
+                let searched = {
+                    let width = ui::command_search::WIDTH;
+                    let row = egui::Rect::from_min_max(
+                        egui::pos2(bar.right() - width, bar.top()),
+                        egui::pos2(bar.right(), bar.top() + menu_height),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(row)
+                            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                        |ui| {
+                            ui::command_search::show(
+                                ui,
+                                &self.model,
+                                view.document.is_some(),
+                                &mut out,
+                            )
+                        },
+                    )
+                    .inner
+                };
+                {
+                    use ui::command_search::FileCommand;
+                    match searched {
+                        Some(FileCommand::New) => actions.push(FileAction::New),
+                        Some(FileCommand::Open) => actions.push(FileAction::Browse),
+                        Some(FileCommand::Save) => actions.push(FileAction::Save),
+                        Some(FileCommand::SaveAs) => actions.push(FileAction::SaveAsDialog),
+                        Some(FileCommand::Export) => {
+                            let name = view.document.as_ref().map_or("part", |d| d.0.as_str());
+                            let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                            let dialog = FileDialog::new(Purpose::Export, &format!("{stem}.step"));
+                            self.file_dialog = Some(dialog);
+                        }
+                        Some(FileCommand::Close) => actions.push(FileAction::Close),
+                        None => {}
+                    }
+                }
                 // A step that is a workbench of its own (a sketch) shows
                 // its tools in place of the ribbon's. (In a narrow window
                 // the tools are in the sheet below the view.)

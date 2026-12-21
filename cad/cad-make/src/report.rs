@@ -46,7 +46,10 @@ pub(crate) fn said(
 ) -> anyhow::Result<()> {
     let report = arg(args, "--report");
     let render = arg(args, "--render");
-    let ids: Vec<String> = part.program.iter().map(|op| op.id().to_owned()).collect();
+    // (The steps of the program, then the outputs: an output, past the
+    // program's end, is of the program whole.)
+    let ids: Vec<String> = part.steps().map(|op| op.id().to_owned()).collect();
+    let programmed = part.program.len();
     let sketches: BTreeMap<String, Sketch> = part
         .program
         .iter()
@@ -55,7 +58,7 @@ pub(crate) fn said(
                 .map(|s| (s.id.clone(), s.clone()))
         })
         .collect();
-    let kinds: Vec<&str> = part.program.iter().map(AnyOperation::kind).collect();
+    let kinds: Vec<&str> = part.steps().map(AnyOperation::kind).collect();
     let workspace = std::sync::Arc::new(workspace_of(path, part)?);
     // One engine for all of it: a step built once is not built again
     // for the steps after it. What takes a while (a whole part, what a
@@ -102,10 +105,27 @@ pub(crate) fn said(
     let mut lint = Vec::new();
     let mut last: Option<std::sync::Arc<World>> = None;
     let mut failed = 0;
+    // What became of the outputs, made of the program whole, side by
+    // side: once, for all of them.
+    let outputs: BTreeMap<String, Result<(), String>> = if programmed < ids.len() {
+        engine
+            .build(&workspace, path, None, &|_| true, &cancel)
+            .and_then(|built| engine.outputs(&workspace, path, None, &built))
+            .map(|made| made.into_iter().collect())
+            .unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
     for n in 0..ids.len() {
         let id = &ids[n];
         let mut step = json!({ "id": id, "kind": kinds[n] });
-        let built = build_steps(n + 1);
+        if n >= programmed {
+            step["output"] = json!(true);
+        }
+        let built = build_steps(n + 1).and_then(|world| match outputs.get(id.as_str()) {
+            Some(Err(why)) => Err(anyhow::anyhow!("{why}")),
+            _ => Ok(world),
+        });
         timed(&format!("step {id}"));
         match built {
             Ok(world) => {
@@ -283,8 +303,7 @@ pub(crate) fn said(
     // What each step says of what it refers to, for the sheet's inventory.
     let step_args: BTreeMap<String, Value> = workspace
         .part(path)?
-        .program
-        .iter()
+        .steps()
         .filter_map(|op| {
             let Ok(Value::Object(map)) = serde_json::to_value(op) else {
                 return None;
@@ -293,8 +312,8 @@ pub(crate) fn said(
             Some((op.id().to_owned(), args))
         })
         .collect();
-    // The drawings: each laid out from the model as the steps before
-    // it leave it, and written as PDF and SVG beside the pictures.
+    // The drawings: each laid out from the model as its whole program
+    // leaves it, and written as PDF and SVG beside the pictures.
     let mut drawings = Vec::new();
     let mut part = workspace.part(path)?.clone();
     if let Some(cache) = settled {
@@ -303,7 +322,8 @@ pub(crate) fn said(
     let mut placed_any = false;
     #[allow(clippy::needless_range_loop)]
     for n in 0..ids.len() {
-        let Some(drawing) = part.program[n].downcast_ref::<workpiece_ops_drawing::Drawing>() else {
+        let Some(drawing) = step_at(&part, n).downcast_ref::<workpiece_ops_drawing::Drawing>()
+        else {
             continue;
         };
         let Ok(world) = build_steps(n + 1) else {
@@ -589,7 +609,8 @@ pub(crate) fn said(
                     &Value::Object(specs),
                 ));
             }
-            if let Some(drawing) = part.program[n].downcast_mut::<workpiece_ops_drawing::Drawing>()
+            if let Some(drawing) =
+                step_at_mut(&mut part, n).downcast_mut::<workpiece_ops_drawing::Drawing>()
             {
                 drawing.args = sheet.clone();
                 placed_any = true;
@@ -696,7 +717,7 @@ pub(crate) fn said(
     let mut instructions = Vec::new();
     #[allow(clippy::needless_range_loop)]
     for n in 0..ids.len() {
-        let Some(step) = part.program[n].downcast_ref::<workpiece_ops_drawing::Instructions>()
+        let Some(step) = step_at(&part, n).downcast_ref::<workpiece_ops_drawing::Instructions>()
         else {
             continue;
         };
@@ -1234,4 +1255,15 @@ pub(crate) fn surfaces_and_curves(world: &World) -> (Value, Value) {
         }
     }
     (json!(surfaces), json!(curves))
+}
+
+/// The step at `n` of `part`'s steps: of its program, then (past its
+/// end) of its outputs.
+fn step_at(part: &workpiece_part::Part, n: usize) -> &AnyOperation {
+    part.steps().nth(n).expect("a step of the part")
+}
+
+/// The same, to change it.
+fn step_at_mut(part: &mut workpiece_part::Part, n: usize) -> &mut AnyOperation {
+    part.steps_mut().nth(n).expect("a step of the part")
 }

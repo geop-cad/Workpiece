@@ -835,7 +835,7 @@ mod tests {
 
     #[test]
     fn parts_load_with_what_they_place() -> anyhow::Result<()> {
-        let dir = std::env::temp_dir().join(format!("workpiece-files-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("workpiece-files-load-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let place = |part: String| -> AnyOperation {
             AddPart {

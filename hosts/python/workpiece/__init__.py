@@ -1142,7 +1142,8 @@ class Part:
                      camera: str = "IsometricFrontLeft", cameras=None, format: str = "A4",
                      id: str | None = None, section: str = "", notes=None,
                      subassemblies: bool = True, dpi: float = 200.0) -> str:
-        """Assembly instructions of this assembly: a picture of it after each step that puts parts
+        """Assembly instructions of this assembly, one of its outputs (made of the assembly as all
+        of its steps leave it, wherever it is said): a picture of it after each step that puts parts
         in (a part's pattern and screws of the same name go with it: `hd_screw`, `hd_screws`,
         `bulk_screw`, `bulk_screw_1`), `per_page` (1, 4 or 9) to a page of `format` (lying),
         each saying what goes in. drawn: "Shaded", "Lines" (the edges in view) or "Wireframe"
@@ -1186,7 +1187,9 @@ class Part:
                 aligned_leaders: bool = False, places: bool = False,
                 reference_depths: bool = False, general_tolerance: str | None = "ISO 2768-mK",
                 fits: str = "class", surface_texture: str | None = None) -> str:
-        """A drawing sheet of the model as the steps before it leave it. `views` is a list made
+        """A drawing sheet of the model as all of its steps leave it: a drawing is one of the
+        part's outputs (with renderings and assembly instructions), made after every step that
+        builds, wherever in the script it is said. `views` is a list made
         with `view(...)`, `projected(...)`, `section_view(...)` (default: front, a view to its
         right, one above it, and an isometric one). With `dimensions`, every driving dimension
         of the model's sketches (and every Dimension step) is put on the sheet in a view that

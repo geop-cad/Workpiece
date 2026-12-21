@@ -88,6 +88,9 @@ Pick faces/edges after a build: `rep.faces(where=lambda f: f["flat"] and f["norm
 `asm.standard_part("SocketScrew", "M5", 12, mates=[mate(onto, seat(), "Revolute")])`;
 `placed("a", topo(face))`; `rep.faces(placed="a", ...)`; `rep.masses`, `rep.mass_total` (kg).
 
+**Outputs**: a drawing, a rendering (`p.op("Render", ...)`) or assembly instructions is one of the
+part's *outputs*: made of the part as all of its steps leave it, kept apart from the steps that build
+(in the file, `outputs` after `program`), wherever the script says it.
 **Drawing**: `p.drawing(views=[view("front","Front",(110,165), style="HiddenDashed"),
 projected("top","front","Above",75), section_view("secA","A",(x,y),of="top"),
 detail_view("det","top",(cx,cy),r,(x,y),scale=(5,1)), view("iso","Isometric",(x,y),scale=(1,2))],

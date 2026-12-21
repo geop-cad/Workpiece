@@ -123,14 +123,18 @@ impl Shot {
     }
 }
 
-/// A picture of the model, with light, shadow and reflections. The
-/// model is pictured as the steps before this one leave it; nothing of
+/// A picture of the model, with light, shadow and reflections: an
+/// output of the part, of the model as its program leaves it; nothing of
 /// the model follows from it.
 pub type Render = workpiece_core::Step<Shot>;
 
 impl Operation for Shot {
     const KIND: &'static str = "Render";
     type EditState = ();
+
+    fn output(&self) -> bool {
+        true
+    }
 
     fn make<'a>(&'a self, _id: &'a str, _: &dyn Builder) -> anyhow::Result<Made<'a>> {
         let shot = self;

@@ -6,6 +6,8 @@ A map of the crates and of how a part is built, for someone who wants to find th
 
 A **part** is a program: an ordered list of **operations** (also called steps) with arguments. Applying the operations in order to an empty **world** gives the part's geometry. The program, the parameters and a cache of solved values are what is saved in a `.wpc` file (JSON); geometry is never saved, it is rebuilt.
 
+Beside the program a part has its **outputs** (`Part::outputs`): the steps made *of* the part that change nothing of it — drawings, renderings, assembly instructions, and in time the results of simulations (`Operation::output`). They are kept apart from the program so that none can stand between steps that build: however a part is said (a file of an older program, a script, a step added while scrubbed back), a step that is an output goes among the outputs (`Part::new`, `Part::migrated`, `Part::insert`). Each is made of the world the whole program leaves, by itself and side by side with the others (`workpiece_part::outputs::make`, through a builder that only reads), and a change to one builds nothing of the program again. The timeline shows them after the program, below a line.
+
 A **step never depends on a later step**: a step sees only what the steps before it made. Across parts, a part never contains itself; building a part that is already being built fails.
 
 ## Crates

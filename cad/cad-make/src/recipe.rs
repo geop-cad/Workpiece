@@ -142,7 +142,12 @@ pub fn extended(part: &Part, steps: &Value, path: &str) -> anyhow::Result<Part> 
 /// which stays what it is in all else).
 fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result<(Part, Names)> {
     let defaults = defaults();
-    let mut program = base.map(|part| part.program.clone()).unwrap_or_default();
+    // (All the steps, the program's and the outputs, in the order said:
+    // which are outputs, and so kept apart from the program, the part
+    // sorts out by their kinds.)
+    let mut program: Vec<workpiece_part::AnyOperation> = base
+        .map(|part| part.steps().cloned().collect())
+        .unwrap_or_default();
     let mut names = Names::new();
     let mut poses: Vec<(String, workpiece_core::Pose)> = Vec::new();
     let steps = recipe["steps"].as_array().context("a recipe has steps")?;
@@ -234,8 +239,10 @@ fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result
     }
     let mut part = match base {
         Some(base) => {
+            let split = Part::new(program);
             let mut part = base.clone();
-            part.program = program;
+            part.program = split.program;
+            part.outputs = split.outputs;
             part
         }
         None => Part::new(program),
