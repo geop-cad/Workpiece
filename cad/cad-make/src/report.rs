@@ -263,6 +263,23 @@ pub(crate) fn said(
             ));
         }
     }
+    // A material the library has not: the part cannot be weighed, and
+    // the name is most likely a slip (or one to add to the library).
+    if let Some(named) = workspace.part(path)?.material.as_deref()
+        && workspace.library.get(named).is_none()
+    {
+        let names: Vec<String> = workspace
+            .library
+            .materials
+            .iter()
+            .map(|m| format!("{:?}", m.name))
+            .collect();
+        lint.push(format!(
+            "material {named:?} is not in the material library, so the part cannot be weighed: one of {}, \
+             or add it to the folder's library (Python: wp.material(folder, {named:?}, density))",
+            names.join(", ")
+        ));
+    }
     // What each step says of what it refers to, for the sheet's inventory.
     let step_args: BTreeMap<String, Value> = workspace
         .part(path)?

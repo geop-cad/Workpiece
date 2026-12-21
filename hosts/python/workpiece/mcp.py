@@ -37,6 +37,7 @@ import sys
 import tempfile
 import threading
 import time
+import typing
 
 from . import _bin, tools
 
@@ -150,13 +151,34 @@ class Server:
                             "; `run` a script that builds one first"))
         return full
 
+    # Each `tool_<name>` method is a tool, in the order they stand here: its docstring's first
+    # paragraph is what it does, then a paragraph `argument: what it is` for each argument; its
+    # signature says the arguments' types and which must be said. `tools/list` is made of them
+    # (see `_tool_specs`), so what is listed is what runs.
+
     def tool_help(self, topic: str | None = None) -> list:
+        """Workpiece's documentation for writing parts as Python scripts. Without `topic`: the list of
+        topics. Read `quick-reference` and `how-to-work` before the first script; the others when their
+        subject comes up (drawings, assemblies, tolerances, standard parts).
+
+        topic: A topic from the list, or the start of one: quick-reference, how-to-work, the-drawing,
+        several-parts-and-assemblies, ...
+        """
         try:
             return [_text(tools.help_topic(topic or None))]
         except SystemExit as e:
             raise Failed(str(e)) from None
 
     def tool_examples(self, name: str | None = None, file: str | None = None) -> list:
+        """The worked examples that come with Workpiece: parts and whole products (an RC aeroplane, a
+        steam engine, an espresso machine) as scripts, with drawings, bills of materials and assembly
+        instructions. Without arguments: the list. With `name`: that example's files. With `name` and
+        `file`: the file's text.
+
+        name: An example's name from the list.
+
+        file: One of that example's files, for its text.
+        """
         root = _bin.examples()
         try:
             if not name:
@@ -174,6 +196,18 @@ class Server:
             return [_text(f.read())]
 
     def tool_run(self, code: str | None = None, file: str | None = None, timeout: float = 600.0) -> list:
+        """Writes a Python script into the work folder and runs it. A Workpiece script imports
+        `workpiece`, builds parts and ends with `part.verify('name.wpc', render=True)`, which writes the
+        .wpc file (and its drawings into `name.wpc.views/`) and prints everything that is wrong with it.
+        Returns what the script printed and the files it wrote. Say `code` to write and run; `file`
+        alone runs a script that is already there.
+
+        code: The script's whole text. Written to `file` (design.py if not said), replacing what was there.
+
+        file: The script's name in the work folder, ending in .py.
+
+        timeout: Seconds it may run (600 if not said).
+        """
         if not code and not file:
             raise Failed("say `code` (the script's text) or `file` (a script that is in the work folder)")
         full = self.path(file or "design.py")
@@ -215,7 +249,18 @@ class Server:
                 lines.append(f"  ... and {len(changed) - 80} more")
         return [_text("\n".join(lines))], code_ != 0
 
-    def tool_look(self, path: str, what: str = "pictures") -> list:
+    def tool_look(self, path: str, what: typing.Literal["pictures", "sheets", "all"] = "pictures") -> list:
+        """A picture of a built .wpc file from the corner, or (`what`: 'sheets') its drawing sheets, or
+        ('all') the views from the corner, front, top and right and the sheets. Sheets are there only
+        where the part has a drawing (`p.drawing(...)`) and was built with `render=True`. Also shows a
+        .png or the pages of a .pdf from the work folder. Look after every change that matters: a script that runs
+        without errors can still build the wrong shape.
+
+        path: A .wpc file a script built, or a .png / .pdf, in the work folder.
+
+        what: 'pictures' (the default: from the corner), 'sheets' (the drawings), or 'all' (four views
+        and the sheets, if it has any).
+        """
         full = self.path(path)
         if full.lower().endswith((".png", ".jpg", ".jpeg")):
             if not os.path.isfile(full):
@@ -251,6 +296,8 @@ class Server:
                              + ("" if r.get("failed_steps", 0) == 0 else f"; {r['failed_steps']} of its steps failed: see `check`"))
             if what == "pictures" and sheets:
                 content.append(_text(f"It has {len(sheets)} drawing sheet(s): look(path, what='sheets') shows them."))
+            if what == "all" and not sheets:
+                content.append(_text("It has no drawing sheets: p.drawing(...) in the script, built with render=True, makes them."))
             return content
 
     def _pdf_pages(self, full: str) -> list:
@@ -272,6 +319,14 @@ class Server:
             return content
 
     def tool_check(self, path: str, margin: float = 0.05) -> list:
+        """What a built .wpc file holds and what is wrong with it: its steps (failed ones with the
+        reason), bodies with their volumes, mass, lint, the drawings' problems, and of an assembly the
+        placed parts that stand in one another and the parts that cannot be put in by its instructions.
+
+        path: A .wpc file in the work folder.
+
+        margin: Overlaps shallower than this many millimetres are let pass (0.05 if not said).
+        """
         full = self.built(path)
         with tempfile.TemporaryDirectory() as tmp:
             report = os.path.join(tmp, "r.json")
@@ -319,6 +374,15 @@ class Server:
             return [_text("\n".join(lines))], wrong
 
     def tool_export(self, path: str, to: str) -> list:
+        """Writes a built .wpc file's solids as a file for other programs, its kind by the ending of
+        `to`: STEP (.step) or IGES (.igs), or a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf,
+        .wrl, .x3d, .dae, .usda; of an assembly with the parts placed in it). Or, with `to` ending in
+        .mp4, its assembly instructions as a film (needs ffmpeg and takes minutes).
+
+        path: A .wpc file in the work folder.
+
+        to: The file to write: name.step, name.stl, ..., or name.mp4.
+        """
         full, out = self.built(path), self.path(to)
         kind = os.path.splitext(out)[1].lower()
         os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -338,6 +402,11 @@ class Server:
         return [_text(f"wrote {self.shown(out)} ({os.path.getsize(out)} bytes)")]
 
     def tool_open(self, path: str | None = None) -> list:
+        """Starts the Workpiece desktop app on the user's screen, with a built .wpc file if `path` is
+        said, so they can turn it, read its drawings and change it by hand.
+
+        path: A .wpc file in the work folder.
+        """
         args = [self.built(path)] if path else []
         # (A window that is open already shows it: no second one.)
         if args and _app_asked("open", {"path": args[0]}):
@@ -354,6 +423,7 @@ class Server:
         return [_text("the Workpiece app is starting" + (f" with {self.shown(args[0])}" if args else ""))]
 
     def tool_files(self) -> list:
+        """The files in the work folder (where scripts run and what paths without a folder are in)."""
         found = self._listing()
         lines = [f"work folder: {self.folder}"] + [f"  {f}" for f in found[:300]]
         if len(found) > 300:
@@ -385,67 +455,23 @@ class Server:
 
     # ----- what the tools are, as the protocol lists them -----------------------------------
 
-    TOOLS = [
-        ("help", "Workpiece's documentation for writing parts as Python scripts. Without `topic`: the list of topics. "
-                 "Read `quick-reference` and `how-to-work` before the first script; the others when their subject comes up "
-                 "(drawings, assemblies, tolerances, standard parts).",
-         {"topic": ("string", "A topic from the list, or the start of one: quick-reference, how-to-work, the-drawing, several-parts-and-assemblies, ...")}, []),
-        ("examples", "The worked examples that come with Workpiece: parts and whole products (an RC aeroplane, a steam engine, "
-                     "an espresso machine) as scripts, with drawings, bills of materials and assembly instructions. Without arguments: "
-                     "the list. With `name`: that example's files. With `name` and `file`: the file's text.",
-         {"name": ("string", "An example's name from the list."), "file": ("string", "One of that example's files, for its text.")}, []),
-        ("run", "Writes a Python script into the work folder and runs it. A Workpiece script imports `workpiece`, builds parts and "
-                "ends with `part.verify('name.wpc', render=True)`, which writes the .wpc file (and its drawings into `name.wpc.views/`) "
-                "and prints everything that is wrong with it. Returns what the script printed and the files it wrote. "
-                "Say `code` to write and run; `file` alone runs a script that is already there.",
-         {"code": ("string", "The script's whole text. Written to `file` (design.py if not said), replacing what was there."),
-          "file": ("string", "The script's name in the work folder, ending in .py."),
-          "timeout": ("number", "Seconds it may run (600 if not said).")}, []),
-        ("look", "A picture of a built .wpc file from the corner, or (`what`: 'sheets') its drawing sheets, or ('all') the views "
-                 "from the corner, front, top and right and the sheets. Also shows a .png or the pages of a .pdf from the work folder. Look after every change that matters: "
-                 "a script that runs without errors can still build the wrong shape.",
-         {"path": ("string", "A .wpc file a script built, or a .png / .pdf, in the work folder."),
-          "what": ("string", "'pictures' (the default: from the corner), 'sheets' (the drawings), or 'all' (four views and the sheets).", ["pictures", "sheets", "all"])}, ["path"]),
-        ("check", "What a built .wpc file holds and what is wrong with it: its steps (failed ones with the reason), bodies with their "
-                  "volumes, mass, lint, the drawings' problems, and of an assembly the placed parts that stand in one another and the "
-                  "parts that cannot be put in by its instructions.",
-         {"path": ("string", "A .wpc file in the work folder."),
-          "margin": ("number", "Overlaps shallower than this many millimetres are let pass (0.05 if not said).")}, ["path"]),
-        ("export", "Writes a built .wpc file's solids as a file for other programs, its kind by the ending of `to`: STEP (.step) "
-                   "or IGES (.igs), or a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda; of an "
-                   "assembly with the parts placed in it). Or, with `to` ending in .mp4, its assembly instructions as a film "
-                   "(needs ffmpeg and takes minutes).",
-         {"path": ("string", "A .wpc file in the work folder."), "to": ("string", "The file to write: name.step, name.stl, ..., or name.mp4.")}, ["path", "to"]),
-        ("open", "Starts the Workpiece desktop app on the user's screen, with a built .wpc file if `path` is said, so they can turn "
-                 "it, read its drawings and change it by hand.",
-         {"path": ("string", "A .wpc file in the work folder.")}, []),
-        ("files", "The files in the work folder (where scripts run and what paths without a folder are in).", {}, []),
-    ]
-
     def tools_list(self) -> list:
-        listed = []
-        for name, description, args, required in self.TOOLS:
-            properties = {}
-            for arg, spec in args.items():
-                properties[arg] = {"type": spec[0], "description": spec[1]}
-                if len(spec) > 2:
-                    properties[arg]["enum"] = spec[2]
-            listed.append({"name": name, "description": description,
-                           "inputSchema": {"type": "object", "properties": properties, "required": required}})
-        return listed
+        return [{"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]}
+                for t in _tool_specs(type(self))]
 
     def call(self, name: str, arguments: dict) -> dict:
-        spec = next((t for t in self.TOOLS if t[0] == name), None)
+        spec = next((t for t in _tool_specs(type(self)) if t["name"] == name), None)
         if spec is None:
             raise KeyError(name)
         try:
-            unknown = [a for a in arguments if a not in spec[2]]
-            missing = [a for a in spec[3] if arguments.get(a) in (None, "")]
+            known = spec["inputSchema"]["properties"]
+            unknown = [a for a in arguments if a not in known]
+            missing = [a for a in spec["inputSchema"]["required"] if arguments.get(a) in (None, "")]
             if unknown or missing:
                 raise Failed((f"{name} has no argument {', '.join(unknown)}. " if unknown else "")
                              + (f"{name} needs {', '.join(missing)}. " if missing else "")
-                             + f"Its arguments: {', '.join(spec[2]) or 'none'}")
-            made = getattr(self, "tool_" + name)(**{k: v for k, v in arguments.items() if v is not None})
+                             + f"Its arguments: {', '.join(known) or 'none'}")
+            made = getattr(self, spec["method"])(**{k: v for k, v in arguments.items() if v is not None})
             content, wrong = made if isinstance(made, tuple) else (made, False)
             return {"content": content, "isError": bool(wrong)}
         except Failed as e:
@@ -535,6 +561,82 @@ class Server:
                     self.handle(one)
         for worker in running:
             worker.join(timeout=30)
+
+
+# The JSON Schema types of the Python types the tools' arguments are annotated with.
+_JSON_TYPES = {str: "string", float: "number", int: "integer", bool: "boolean", list: "array", dict: "object"}
+
+
+def _tool_specs(cls) -> list:
+    """The tools `cls` has, as the protocol lists them (with the method's name): made of its
+    `tool_<name>` methods, so a tool, its arguments and what they are said to be cannot drift
+    apart from what runs. A method without a description of itself or of an argument, or with an
+    argument of a type that has no JSON Schema type, is a mistake that shows the first time the
+    tools are listed (and in the tests)."""
+    made = _SPECS.get(cls)
+    if made is not None:
+        return made
+    import inspect
+    made = []
+    for attr, method in vars(cls).items():
+        if not attr.startswith("tool_") or not callable(method):
+            continue
+        name = attr[len("tool_"):]
+        doc = inspect.getdoc(method)
+        if not doc:
+            raise TypeError(f"the tool {name} ({cls.__name__}.{attr}) says nothing of what it does: give it a docstring")
+        params = [p for p in inspect.signature(method).parameters.values() if p.name != "self"]
+        does, said = _doc_parts(doc)
+        properties, required = {}, []
+        for p in params:
+            if p.name not in said:
+                raise TypeError(f"the tool {name} says nothing of its argument {p.name!r}: "
+                                f"a paragraph `{p.name}: what it is` in its docstring")
+            properties[p.name] = {**_json_type(p.annotation, name, p.name), "description": said[p.name]}
+            if p.default is inspect.Parameter.empty:
+                required.append(p.name)
+        stray = sorted(set(said) - set(properties))
+        if stray:
+            raise TypeError(f"the tool {name}'s docstring speaks of {', '.join(stray)}, which it does not take")
+        made.append({"name": name, "method": attr, "description": does,
+                     "inputSchema": {"type": "object", "properties": properties, "required": required}})
+    _SPECS[cls] = made
+    return made
+
+
+_SPECS: dict = {}
+
+
+def _doc_parts(doc: str) -> tuple:
+    """A tool's docstring as what the tool does (its first paragraph) and, by argument, what that
+    argument is (each paragraph after it: `name: what it is`)."""
+    import re
+    first, *rest = [" ".join(line.strip() for line in p.strip().splitlines()) for p in doc.split("\n\n") if p.strip()]
+    said = {}
+    for text in rest:
+        m = re.match(r"([A-Za-z_]\w*): (.+)", text)
+        if not m:
+            raise TypeError(f"{text[:60]!r}: after what a tool does, its docstring has a paragraph "
+                            "`argument: what it is` for each argument, and nothing else")
+        said[m.group(1)] = m.group(2)
+    return first, said
+
+
+def _json_type(annotation, tool: str, arg: str) -> dict:
+    """The JSON Schema type of an argument annotated `annotation`: a type of `_JSON_TYPES`, or a
+    `typing.Literal` of values (an `enum`), optional ones with `| None`. (Annotations are strings
+    here, `from __future__ import annotations`: read without `typing.get_type_hints`, which cannot
+    read `X | None` before Python 3.10.)"""
+    said = [part.strip() for part in str(annotation).split("|")] if isinstance(annotation, str) else [annotation]
+    said = [part for part in said if part not in ("None", type(None))]
+    if len(said) == 1:
+        hint = eval(said[0], globals()) if isinstance(said[0], str) else said[0]
+        if typing.get_origin(hint) is typing.Literal:
+            values = list(typing.get_args(hint))
+            return {"type": _JSON_TYPES[type(values[0])], "enum": values}
+        if hint in _JSON_TYPES:
+            return {"type": _JSON_TYPES[hint]}
+    raise TypeError(f"the tool {tool}'s argument {arg} is annotated {annotation!r}, which has no JSON Schema type here")
 
 
 def _app_asked(tool: str, arguments: dict) -> bool:

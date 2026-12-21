@@ -178,3 +178,42 @@ fn a_sketch_says_an_ellipse_by_its_centre_and_semi_axes() {
     assert_eq!(sketch["degrees_of_freedom"], 0, "{sketch}");
     std::fs::remove_dir_all(&folder).ok();
 }
+
+#[test]
+fn a_length_is_a_size_and_a_curve_is_drawn_about_points_by_name() {
+    let sketch = |points: Value, circles: Value, constraints: Value| {
+        json!({ "steps": [{ "sketch": { "id": "s", "plane": "XY", "points": points,
+            "circles": circles, "constraints": constraints } }] })
+    };
+    let refused = |recipe: Value| match made(&recipe, "part.wpc") {
+        Err(e) => format!("{e:#}"),
+        Ok(_) => panic!("refused"),
+    };
+    let points = json!({ "a": [0.0, 0.0], "b": [15.0, 0.0] });
+    let said = refused(sketch(
+        points.clone(),
+        json!({}),
+        json!([["distance_u", "a", "b", -15.0]]),
+    ));
+    assert!(said.contains("a length is a size, not negative"), "{said}");
+    assert!(
+        made(
+            &sketch(
+                points.clone(),
+                json!({}),
+                json!([["distance_u", "a", "b", 15.0]])
+            ),
+            "part.wpc"
+        )
+        .is_ok()
+    );
+    let said = refused(sketch(
+        points,
+        json!({ "c": { "center": [17.75, 0.0], "radius": 5.0 } }),
+        json!([]),
+    ));
+    assert!(
+        said.contains("circle \"c\": its center") && said.contains("[17.75,0.0]"),
+        "{said}"
+    );
+}

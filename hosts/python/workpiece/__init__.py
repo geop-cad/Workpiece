@@ -581,6 +581,15 @@ class Sketch:
         self._n += 1
         return f"{prefix}{self._n}"
 
+    @staticmethod
+    def _point_names(what: str, **said) -> None:
+        """Turns away places given where points are meant: a curve is drawn between, or about,
+        points of the sketch, by their names (`s.point(u, v)` gives one, `s.origin` is one)."""
+        for role, given in said.items():
+            if not isinstance(given, str):
+                raise TypeError(f"{what}: {role} is a point's name (s.point(u, v, name) gives one, s.origin is "
+                                f"one), not {given!r}")
+
     # geometry
     def point(self, u: float, v: float, name: str | None = None) -> str:
         name = self._name(name, "p")
@@ -606,6 +615,7 @@ class Sketch:
         return name
 
     def line(self, a: str, b: str, name: str | None = None, construction: bool = False) -> str:
+        self._point_names("line", a=a, b=b)
         name = self._name(name, "l")
         self._lines[name] = [a, b]
         if construction:
@@ -625,6 +635,8 @@ class Sketch:
         return name
 
     def circle(self, center: str, radius: float, name: str | None = None, construction: bool = False) -> str:
+        """A circle about the point named `center` (a name: `s.origin`, or `s.point(u, v)`'s)."""
+        self._point_names("circle", center=center)
         name = self._name(name, "c")
         self._circles[name] = {"center": center, "radius": float(radius)}
         if construction:
@@ -636,13 +648,16 @@ class Sketch:
         """A closed ellipse about the point `center`: semi-axis `major` along the direction
         `along` (u unless said), `minor` across it. It is placed by these numbers where `center`
         is given (its control points are fixed): put it about a fixed point or the origin."""
+        self._point_names("ellipse", center=center)
         name = self._name(name, "e")
         self._ellipses[name] = {"center": center, "major": float(major), "minor": float(minor),
                                 "along": [float(along[0]), float(along[1])]}
         return name
 
     def arc(self, center: str, start: str, end: str, name: str | None = None, cw: bool = False) -> str:
-        """An arc about `center`, counter-clockwise from `start` to `end` (clockwise with cw)."""
+        """An arc about `center`, counter-clockwise from `start` to `end` (clockwise with cw):
+        three points' names."""
+        self._point_names("arc", center=center, start=start, end=end)
         name = self._name(name, "a")
         self._arcs[name] = {"center": center, "start": start, "end": end, "cw": cw}
         return name
@@ -1825,11 +1840,12 @@ class Part:
     def verify(self, path: str, render: bool | None = None, ways: bool | None = None, show: bool = True) -> list:
         """Builds the part to `path` and says everything that is wrong with it, in one list (empty:
         nothing): steps that failed, sketches not fully defined, what the build warns of, each
-        drawing's problems and missing dimensions, the lint, and — of an assembly with
-        instructions (`ways`, by default where it has any) — the parts that go through something
-        on their way in. One call after a change, instead of reading the report piece by piece.
-        and the placed parts that stand in one another where they are (`overlaps`). `render`:
-        by default the sheets are drawn, but not an assembly's instruction pages (slow).
+        drawing's problems and missing dimensions, the lint, the placed parts that stand in one
+        another where they are (`overlaps`), and — of an assembly with instructions (`ways`, by
+        default where it has any) — the parts that go through something on their way in. One
+        call after a change, instead of reading the report piece by piece. `render`: by default
+        the sheets are drawn, but not an assembly's instruction pages (slow). With `show` (the
+        default) the list is printed here: a script need not print what it returns.
         `self.report` is the build's report."""
         # (An assembly's instruction pages take long to draw: only where asked for.)
         if render is None:

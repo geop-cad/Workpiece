@@ -352,215 +352,406 @@ fn respond(
     stream.flush()
 }
 
-/// The tools, as the protocol lists them: name, what it does, its
-/// arguments (name, type, what it is), and which of them must be said.
-fn tools() -> Value {
-    let tool = |name: &str, does: &str, args: &[(&str, &str, &str)], required: &[&str]| {
-        let properties: serde_json::Map<String, Value> = args
-            .iter()
-            .map(|(arg, kind, what)| {
-                let mut said = json!({"description": what});
-                if !kind.is_empty() {
-                    said["type"] = json!(kind);
-                }
-                ((*arg).to_owned(), said)
+/// An argument of a tool: its name, its JSON Schema type (empty: any
+/// JSON), what it is, and whether it must be said.
+struct Arg {
+    name: &'static str,
+    kind: &'static str,
+    what: &'static str,
+    required: bool,
+}
+
+/// An argument that may be left out.
+const fn arg(name: &'static str, kind: &'static str, what: &'static str) -> Arg {
+    Arg {
+        name,
+        kind,
+        what,
+        required: false,
+    }
+}
+
+/// An argument that must be said.
+const fn needs(name: &'static str, kind: &'static str, what: &'static str) -> Arg {
+    Arg {
+        name,
+        kind,
+        what,
+        required: true,
+    }
+}
+
+/// A tool: what the protocol lists of it and the work it does, in one
+/// place, so that what is listed is what runs. `tools/list` is made of
+/// [`TOOLS`], `tools/call` finds the tool there, turns away arguments it
+/// does not list, and the work reads its arguments through [`Args`],
+/// which knows only those it lists.
+struct Tool {
+    name: &'static str,
+    does: &'static str,
+    args: &'static [Arg],
+    work: fn(&mut App, &Args) -> Outcome,
+}
+
+/// The arguments a tool was called with, as its [`Tool::args`] say them.
+struct Args<'a> {
+    tool: &'static Tool,
+    given: &'a Value,
+}
+
+impl Args<'_> {
+    /// The value said for `name` (`Null` if none was). Reading one the
+    /// tool does not list is the mistake this is for: a test fails on it.
+    fn get(&self, name: &str) -> &Value {
+        debug_assert!(
+            self.tool.args.iter().any(|a| a.name == name),
+            "the tool {} reads the argument {name:?}, which it does not list",
+            self.tool.name
+        );
+        &self.given[name]
+    }
+
+    /// A string said for `name`, if one that is not empty was.
+    fn text(&self, name: &str) -> Option<String> {
+        self.get(name)
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    }
+
+    /// What is wrong with the arguments as said: names the tool does not
+    /// take, and ones it must have that are not there.
+    fn wrong(&self) -> Option<String> {
+        let tool = self.tool;
+        let unknown: Vec<&str> = self
+            .given
+            .as_object()
+            .map(|given| {
+                given
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|k| !tool.args.iter().any(|a| a.name == *k))
+                    .collect()
             })
+            .unwrap_or_default();
+        let missing: Vec<&str> = tool
+            .args
+            .iter()
+            .filter(|a| a.required)
+            .filter(|a| matches!(&self.given[a.name], Value::Null) || self.given[a.name] == "")
+            .map(|a| a.name)
             .collect();
-        json!({"name": name, "description": does,
-               "inputSchema": {"type": "object", "properties": properties, "required": required}})
-    };
-    json!([
-        tool(
-            "part",
-            "What is open in the Workpiece window: the part's file, its steps in order (with what went wrong), \
-              its bodies, and whether it has changes not saved. With `script`: the Python script it was made of. With `pointer`: \
-              that piece of the part's file (JSON).",
-            &[
-                (
-                    "script",
-                    "boolean",
-                    "The script the part was made of, if a script made it."
-                ),
-                (
-                    "pointer",
-                    "string",
-                    "A JSON pointer into the part's file: /program is its steps, /program/0 the first."
-                )
-            ],
-            &[]
-        ),
-        tool(
-            "look",
-            "A picture of the Workpiece window as the user sees it. With `view`, the model is turned first to be seen \
-              from that side and fitted to the window (the user sees it turn).",
-            &[
-                (
-                    "view",
-                    "string",
-                    "iso, front, back, left, right, top or bottom."
-                ),
-                (
-                    "from",
-                    "array",
-                    "Or the direction to look from, as [x, y, z] (z is up)."
-                )
-            ],
-            &[]
-        ),
-        tool(
-            "inspect",
-            "What the open part builds to: each step's result, the bodies with their volumes, mass and extent, lint, \
-              and with `body` that body's faces and edges by name (where each is, its normal, area or length): the names steps \
-              refer to faces and edges by.",
-            &[(
-                "body",
+        if unknown.is_empty() && missing.is_empty() {
+            return None;
+        }
+        let mut said = String::new();
+        if !unknown.is_empty() {
+            said += &format!("{} has no argument {}. ", tool.name, unknown.join(", "));
+        }
+        if !missing.is_empty() {
+            said += &format!("{} needs {}. ", tool.name, missing.join(", "));
+        }
+        let all: Vec<&str> = tool.args.iter().map(|a| a.name).collect();
+        let all = if all.is_empty() {
+            "none".to_owned()
+        } else {
+            all.join(", ")
+        };
+        Some(format!("{said}Its arguments: {all}"))
+    }
+}
+
+/// A tool's answer as it is said at once.
+fn now(said: anyhow::Result<String>) -> Outcome {
+    Outcome::Now(said.map_err(|e| format!("{e:#}")))
+}
+
+/// A change's answer: once the window has settled (with a picture of it
+/// if `shot`), or what went wrong, at once.
+fn settled(done: anyhow::Result<String>, shot: bool) -> Outcome {
+    match done {
+        Ok(said) => Outcome::Later(said, Stage::Settle { shot }),
+        Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+    }
+}
+
+/// The tools, in the order they are listed.
+const TOOLS: &[Tool] = &[
+    Tool {
+        name: "part",
+        does: "What is open in the Workpiece window: the part's file, its steps in order (with what went wrong), \
+               its bodies, and whether it has changes not saved. With `script`: the Python script it was made of. With `pointer`: \
+               that piece of the part's file (JSON).",
+        args: &[
+            arg(
+                "script",
+                "boolean",
+                "The script the part was made of, if a script made it.",
+            ),
+            arg(
+                "pointer",
                 "string",
-                "A body's name: its faces and edges are listed."
-            )],
-            &[]
-        ),
-        tool(
-            "kinds",
-            "How steps are said, and the kinds of steps there are. With `kind`: that kind's arguments with their defaults.",
-            &[(
-                "kind",
+                "A JSON pointer into the part's file: /program is its steps, /program/0 the first.",
+            ),
+        ],
+        work: |app, a| {
+            now(app.part_said(
+                a.get("script").as_bool().unwrap_or(false),
+                a.get("pointer").as_str(),
+            ))
+        },
+    },
+    Tool {
+        name: "look",
+        does: "A picture of the Workpiece window as the user sees it. With `view`, the model is turned first to be seen \
+               from that side and fitted to the window (the user sees it turn).",
+        args: &[
+            arg(
+                "view",
                 "string",
-                "A kind of step: Extrude, Revolve, Fillet, Chamfer, Hole, Pattern, Mirror, ..."
-            )],
-            &[]
-        ),
-        tool(
-            "add",
-            "Adds steps at the end of the open part (see `kinds` for how they are said). The window shows the part rebuilt; \
-              the user can undo it as one change. Answers with what went wrong, the steps, and a picture of the window.",
-            &[(
-                "steps",
+                "iso, front, back, left, right, top or bottom.",
+            ),
+            arg(
+                "from",
                 "array",
-                "The steps, in order: {\"sketch\": {...}} or {\"op\": kind, \"id\": name, \"args\": {...}}."
-            )],
-            &["steps"]
-        ),
-        tool(
-            "edit",
-            "Changes a step of the open part: `args` are laid over the step's arguments (those not said stay). Or, with \
-              `pointer` and `value`, sets one value of the part's file. The window shows the part rebuilt; the user can undo it.",
-            &[
-                ("step", "string", "The step's name."),
-                (
-                    "args",
-                    "object",
-                    "The arguments that change, as `kinds` shows them: {\"distance\": 25}."
-                ),
-                (
-                    "pointer",
-                    "string",
-                    "Or: where in the part's file, as a JSON pointer (see `part` with `pointer`)."
-                ),
-                (
-                    "value",
-                    "",
-                    "What stands at `pointer` from now on (any JSON)."
-                )
-            ],
-            &[]
-        ),
-        tool(
-            "delete",
-            "Removes a step from the open part (steps that build on it fail until they are changed too).",
-            &[("step", "string", "The step's name.")],
-            &["step"]
-        ),
-        tool(
-            "undo",
-            "Takes back the last change to what is open (the agent's or the user's).",
-            &[],
-            &[]
-        ),
-        tool(
-            "open",
-            "Opens a .wpc file in the window; one that is open already is read again from its file. Without `path`: a \
-              new, empty part.",
-            &[(
-                "path",
+                "Or the direction to look from, as [x, y, z] (z is up).",
+            ),
+        ],
+        work: |app, a| {
+            settled(
+                app.turn(a.text("view").as_deref(), a.get("from"))
+                    .map(|()| String::new()),
+                true,
+            )
+        },
+    },
+    Tool {
+        name: "inspect",
+        does: "What the open part builds to: each step's result, the bodies with their volumes, mass and extent, lint, \
+               and with `body` that body's faces and edges by name (where each is, its normal, area or length): the names steps \
+               refer to faces and edges by.",
+        args: &[arg(
+            "body",
+            "string",
+            "A body's name: its faces and edges are listed.",
+        )],
+        work: |app, a| match app.copy_for_command() {
+            Ok((copy, remove)) => {
+                let body = a.text("body");
+                job(move || {
+                    let said = inspected(&copy, body.as_deref());
+                    for file in remove {
+                        let _ = std::fs::remove_file(file);
+                    }
+                    said
+                })
+            }
+            Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+        },
+    },
+    Tool {
+        name: "kinds",
+        does: "How steps are said, and the kinds of steps there are. With `kind`: that kind's arguments with their defaults.",
+        args: &[arg(
+            "kind",
+            "string",
+            "A kind of step: Extrude, Revolve, Fillet, Chamfer, Hole, Pattern, Mirror, ...",
+        )],
+        work: |_, a| now(kinds_said(a.text("kind").as_deref())),
+    },
+    Tool {
+        name: "add",
+        does: "Adds steps at the end of the open part (see `kinds` for how they are said). The window shows the part rebuilt; \
+               the user can undo it as one change. Answers with what went wrong, the steps, and a picture of the window.",
+        args: &[needs(
+            "steps",
+            "array",
+            "The steps, in order: {\"sketch\": {...}} or {\"op\": kind, \"id\": name, \"args\": {...}}.",
+        )],
+        work: |app, a| settled(app.add(a.get("steps")), true),
+    },
+    Tool {
+        name: "edit",
+        does: "Changes a step of the open part: `args` are laid over the step's arguments (those not said stay). Or, with \
+               `pointer` and `value`, sets one value of the part's file. The window shows the part rebuilt; the user can undo it.",
+        args: &[
+            arg("step", "string", "The step's name."),
+            arg(
+                "args",
+                "object",
+                "The arguments that change, as `kinds` shows them: {\"distance\": 25}.",
+            ),
+            arg(
+                "pointer",
                 "string",
-                "The file: in the work folder, or with its folder."
-            )],
-            &[]
-        ),
-        tool(
-            "save",
-            "Writes the open part to its file; with `path`, to that file (a part that has none yet needs it).",
-            &[(
-                "path",
-                "string",
-                "The file to write: name.wpc in the work folder, or with its folder."
-            )],
-            &[]
-        ),
-        tool(
-            "export",
-            "Writes the bodies the window shows as a file for other programs, its kind by the name's ending: STEP \
-             (.step) or IGES (.igs), which keep the faces as they are, or a mesh of triangles (.stl, .3mf, .obj, .ply, \
-             .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda).",
-            &[(
-                "to",
-                "string",
-                "The file to write, in the work folder or with its folder: name.stl, name.step, ..."
-            )],
-            &["to"]
-        ),
-        tool(
-            "run",
-            "Runs a Python script (needs a Python on this machine) and shows the part it builds in the window, as one \
-              change the user can undo. For whole products; see `help` and `examples`. A script imports `workpiece`, builds \
-              parts and ends with `part.verify('name.wpc', render=True)`. Answers with what the script printed, the files it \
-              wrote, and a picture of the window. Say `code` to write and run; `file` alone runs a script that is there.",
-            &[
-                (
-                    "code",
-                    "string",
-                    "The script's whole text. Written to `file` (design.py if not said), replacing what was there."
+                "Or: where in the part's file, as a JSON pointer (see `part` with `pointer`).",
+            ),
+            arg(
+                "value",
+                "",
+                "What stands at `pointer` from now on (any JSON).",
+            ),
+        ],
+        work: |app, a| {
+            let done = match a.text("step") {
+                Some(step) => app.edit_step(&step, a.get("args")),
+                None => app.edit(
+                    a.get("pointer").as_str().unwrap_or_default(),
+                    a.get("value"),
                 ),
-                (
-                    "file",
-                    "string",
-                    "The script's name in the work folder, ending in .py."
-                ),
-                (
-                    "show",
-                    "string",
-                    "Which of the .wpc files it builds to show (if not said: the one it wrote last)."
-                ),
-                ("timeout", "number", "Seconds it may run (600 if not said).")
-            ],
-            &[]
-        ),
-        tool(
-            "help",
-            "The documentation of the Python layer scripts are written with. Without `topic`: the list of topics; read \
-              `quick-reference` and `how-to-work` before the first script.",
-            &[(
-                "topic",
+            };
+            settled(done, false)
+        },
+    },
+    Tool {
+        name: "delete",
+        does: "Removes a step from the open part (steps that build on it fail until they are changed too).",
+        args: &[needs("step", "string", "The step's name.")],
+        work: |app, a| settled(app.delete(&a.text("step").unwrap_or_default()), false),
+    },
+    Tool {
+        name: "undo",
+        does: "Takes back the last change to what is open (the agent's or the user's).",
+        args: &[],
+        work: |app, _| {
+            settled(
+                app.model.update(Message::Undo).map(|()| "undone".into()),
+                false,
+            )
+        },
+    },
+    Tool {
+        name: "open",
+        does: "Opens a .wpc file in the window; one that is open already is read again from its file. Without `path`: a \
+               new, empty part.",
+        args: &[arg(
+            "path",
+            "string",
+            "The file: in the work folder, or with its folder.",
+        )],
+        work: |app, a| {
+            let done = match a.text("path") {
+                Some(path) => app.show_file(&path, None),
+                None => app.new_part(),
+            };
+            settled(done, false)
+        },
+    },
+    Tool {
+        name: "save",
+        does: "Writes the open part to its file; with `path`, to that file (a part that has none yet needs it).",
+        args: &[arg(
+            "path",
+            "string",
+            "The file to write: name.wpc in the work folder, or with its folder.",
+        )],
+        work: |app, a| now(app.save_open(a.text("path").as_deref())),
+    },
+    Tool {
+        name: "export",
+        does: "Writes the bodies the window shows as a file for other programs, its kind by the name's ending: STEP \
+               (.step) or IGES (.igs), which keep the faces as they are, or a mesh of triangles (.stl, .3mf, .obj, .ply, \
+               .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda).",
+        args: &[needs(
+            "to",
+            "string",
+            "The file to write, in the work folder or with its folder: name.stl, name.step, ...",
+        )],
+        work: |app, a| now(app.export(&a.text("to").unwrap_or_default())),
+    },
+    Tool {
+        name: "run",
+        does: "Runs a Python script (needs a Python on this machine) and shows the part it builds in the window, as one \
+               change the user can undo. For whole products; see `help` and `examples`. A script imports `workpiece`, builds \
+               parts and ends with `part.verify('name.wpc', render=True)`. Answers with what the script printed, the files it \
+               wrote, and a picture of the window. Say `code` to write and run; `file` alone runs a script that is there.",
+        args: &[
+            arg(
+                "code",
                 "string",
-                "A topic from the list, or the start of one."
-            )],
-            &[]
-        ),
-        tool(
-            "examples",
-            "The worked examples (Python scripts: parts and whole products). Without arguments: the list. With \
-              `name`: that example's files. With `name` and `file`: the file's text. Needs a Python on this machine.",
-            &[
-                ("name", "string", "An example's name from the list."),
-                (
-                    "file",
-                    "string",
-                    "One of that example's files, for its text."
-                )
-            ],
-            &[]
-        ),
-    ])
+                "The script's whole text. Written to `file` (design.py if not said), replacing what was there.",
+            ),
+            arg(
+                "file",
+                "string",
+                "The script's name in the work folder, ending in .py.",
+            ),
+            arg(
+                "show",
+                "string",
+                "Which of the .wpc files it builds to show (if not said: the one it wrote last).",
+            ),
+            arg("timeout", "number", "Seconds it may run (600 if not said)."),
+        ],
+        work: |app, a| match app.run(
+            a.text("code"),
+            a.text("file"),
+            a.text("show"),
+            a.get("timeout").as_f64(),
+        ) {
+            Ok(later) => later,
+            Err(e) => Outcome::Now(Err(format!("{e:#}"))),
+        },
+    },
+    Tool {
+        name: "help",
+        does: "The documentation of the Python layer scripts are written with. Without `topic`: the list of topics; read \
+               `quick-reference` and `how-to-work` before the first script.",
+        args: &[arg(
+            "topic",
+            "string",
+            "A topic from the list, or the start of one.",
+        )],
+        work: |_, a| now(help(a.text("topic").as_deref())),
+    },
+    Tool {
+        name: "examples",
+        does: "The worked examples (Python scripts: parts and whole products). Without arguments: the list. With \
+               `name`: that example's files. With `name` and `file`: the file's text. Needs a Python on this machine.",
+        args: &[
+            arg("name", "string", "An example's name from the list."),
+            arg(
+                "file",
+                "string",
+                "One of that example's files, for its text.",
+            ),
+        ],
+        work: |app, a| match (a.text("name"), a.text("file")) {
+            (Some(name), Some(file)) => now(example_file(&name, &file)),
+            (name, _) => {
+                let mut command = vec![
+                    "-m".to_owned(),
+                    "workpiece.tools".to_owned(),
+                    "examples".to_owned(),
+                ];
+                command.extend(name);
+                app.python(command, 60.0, After::Say)
+            }
+        },
+    },
+];
+
+/// The tools, as the protocol lists them: made of [`TOOLS`].
+fn tools() -> Value {
+    TOOLS
+        .iter()
+        .map(|tool| {
+            let properties: serde_json::Map<String, Value> = tool
+                .args
+                .iter()
+                .map(|a| {
+                    let mut said = json!({"description": a.what});
+                    if !a.kind.is_empty() {
+                        said["type"] = json!(a.kind);
+                    }
+                    (a.name.to_owned(), said)
+                })
+                .collect();
+            let required: Vec<&str> = tool.args.iter().filter(|a| a.required).map(|a| a.name).collect();
+            json!({"name": tool.name, "description": tool.does,
+                   "inputSchema": {"type": "object", "properties": properties, "required": required}})
+        })
+        .collect()
 }
 
 impl App {
@@ -611,30 +802,36 @@ impl App {
             "resources/list" => Ok(json!({"resources": []})),
             "resources/templates/list" => Ok(json!({"resourceTemplates": []})),
             "tools/call" => {
-                let name = params["name"].as_str().unwrap_or_default().to_owned();
-                let known = tools()
-                    .as_array()
-                    .is_some_and(|all| all.iter().any(|t| t["name"] == name.as_str()));
-                if !known {
-                    Err((-32602, format!("unknown tool {name:?}")))
-                } else {
-                    match self.tool(&name, &params["arguments"]) {
-                        Outcome::Now(said) => Ok(content(
-                            said.as_deref().unwrap_or_else(|e| e),
-                            said.is_err(),
-                            None,
-                        )),
-                        Outcome::Later(text, stage) => {
-                            door.waiting.push(Waiting {
-                                answer: ask.answer,
-                                id,
-                                text,
-                                wrong: false,
-                                stage,
-                                since: Instant::now(),
-                                frames: 0,
-                            });
-                            return;
+                let name = params["name"].as_str().unwrap_or_default();
+                match TOOLS.iter().find(|t| t.name == name) {
+                    None => Err((-32602, format!("unknown tool {name:?}"))),
+                    Some(tool) => {
+                        let args = Args {
+                            tool,
+                            given: &params["arguments"],
+                        };
+                        let outcome = match args.wrong() {
+                            Some(wrong) => Outcome::Now(Err(wrong)),
+                            None => (tool.work)(self, &args),
+                        };
+                        match outcome {
+                            Outcome::Now(said) => Ok(content(
+                                said.as_deref().unwrap_or_else(|e| e),
+                                said.is_err(),
+                                None,
+                            )),
+                            Outcome::Later(text, stage) => {
+                                door.waiting.push(Waiting {
+                                    answer: ask.answer,
+                                    id,
+                                    text,
+                                    wrong: false,
+                                    stage,
+                                    since: Instant::now(),
+                                    frames: 0,
+                                });
+                                return;
+                            }
                         }
                     }
                 }
@@ -648,98 +845,6 @@ impl App {
             }
         };
         let _ = ask.answer.send(Some(answer));
-    }
-
-    /// One tool's work.
-    fn tool(&mut self, name: &str, args: &Value) -> Outcome {
-        let text = |key: &str| {
-            args[key]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-        };
-        let now = |said: anyhow::Result<String>| Outcome::Now(said.map_err(|e| format!("{e:#}")));
-        match name {
-            "part" => now(self.part_said(
-                args["script"].as_bool().unwrap_or(false),
-                args["pointer"].as_str(),
-            )),
-            "look" => match self.turn(text("view").as_deref(), &args["from"]) {
-                Ok(()) => Outcome::Later(String::new(), Stage::Settle { shot: true }),
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "undo" => match self.model.update(Message::Undo) {
-                Ok(()) => Outcome::Later("undone".into(), Stage::Settle { shot: false }),
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "kinds" => now(kinds_said(text("kind").as_deref())),
-            "add" => match self.add(&args["steps"]) {
-                Ok(said) => Outcome::Later(said, Stage::Settle { shot: true }),
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "delete" => match self.delete(&text("step").unwrap_or_default()) {
-                Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "edit" => {
-                let done = match text("step") {
-                    Some(step) => self.edit_step(&step, &args["args"]),
-                    None => self.edit(args["pointer"].as_str().unwrap_or_default(), &args["value"]),
-                };
-                match done {
-                    Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
-                    Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-                }
-            }
-            "open" => {
-                let done = match text("path") {
-                    Some(path) => self.show_file(&path, None),
-                    None => self.new_part(),
-                };
-                match done {
-                    Ok(said) => Outcome::Later(said, Stage::Settle { shot: false }),
-                    Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-                }
-            }
-            "save" => now(self.save_open(text("path").as_deref())),
-            "export" => now(self.export(&text("to").unwrap_or_default())),
-            "inspect" => match self.copy_for_command() {
-                Ok((copy, remove)) => {
-                    let body = text("body");
-                    job(move || {
-                        let said = inspected(&copy, body.as_deref());
-                        for file in remove {
-                            let _ = std::fs::remove_file(file);
-                        }
-                        said
-                    })
-                }
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            "help" => now(help(text("topic").as_deref())),
-            "examples" => match (text("name"), text("file")) {
-                (Some(name), Some(file)) => now(example_file(&name, &file)),
-                (name, _) => {
-                    let mut command = vec![
-                        "-m".to_owned(),
-                        "workpiece.tools".to_owned(),
-                        "examples".to_owned(),
-                    ];
-                    command.extend(name);
-                    self.python(command, 60.0, After::Say)
-                }
-            },
-            "run" => match self.run(
-                text("code"),
-                text("file"),
-                text("show"),
-                args["timeout"].as_f64(),
-            ) {
-                Ok(later) => later,
-                Err(e) => Outcome::Now(Err(format!("{e:#}"))),
-            },
-            _ => Outcome::Now(Err(format!("unknown tool {name:?}"))),
-        }
     }
 
     /// Looks at a call that waits: answers it if what it waited for is
@@ -2098,5 +2203,108 @@ mod tests {
         assert_eq!(super::base64(b"fo"), "Zm8=");
         assert_eq!(super::base64(b"foo"), "Zm9v");
         assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn the_tools_are_listed_as_they_are_said() {
+        let listed = super::tools();
+        let listed = listed.as_array().unwrap();
+        assert_eq!(listed.len(), super::TOOLS.len());
+        let mut names = std::collections::BTreeSet::new();
+        for (tool, said) in super::TOOLS.iter().zip(listed) {
+            assert!(
+                names.insert(tool.name),
+                "two tools are called {}",
+                tool.name
+            );
+            assert_eq!(said["name"], tool.name);
+            assert!(
+                !tool.does.is_empty(),
+                "{} says nothing of what it does",
+                tool.name
+            );
+            let mut args = std::collections::BTreeSet::new();
+            for a in tool.args {
+                assert!(args.insert(a.name), "{} lists {} twice", tool.name, a.name);
+                assert!(
+                    !a.what.is_empty(),
+                    "{} says nothing of {}",
+                    tool.name,
+                    a.name
+                );
+                assert!(
+                    [
+                        "", "string", "number", "integer", "boolean", "array", "object"
+                    ]
+                    .contains(&a.kind),
+                    "{}'s {} is of no JSON Schema type: {:?}",
+                    tool.name,
+                    a.name,
+                    a.kind
+                );
+                assert_eq!(
+                    said["inputSchema"]["properties"][a.name]["description"],
+                    a.what
+                );
+            }
+        }
+    }
+
+    /// Each tool's work reads only the arguments it lists (read from this
+    /// file: the work is a function, which says nothing of itself).
+    #[test]
+    fn a_tool_reads_only_the_arguments_it_lists() {
+        let source = include_str!("agent.rs");
+        let table = &source[source.find("const TOOLS: &[Tool] = &[").unwrap()..];
+        let table = &table[..table.find("\n];").unwrap()];
+        let blocks: Vec<&str> = table.split("    Tool {").skip(1).collect();
+        assert_eq!(blocks.len(), super::TOOLS.len());
+        for (tool, block) in super::TOOLS.iter().zip(blocks) {
+            assert!(block.contains(&format!("name: \"{}\"", tool.name)));
+            let work = &block[block.find("work:").unwrap()..];
+            for reader in ["a.get(\"", "a.text(\""] {
+                for (at, _) in work.match_indices(reader) {
+                    let rest = &work[at + reader.len()..];
+                    let read = &rest[..rest.find('"').unwrap()];
+                    assert!(
+                        tool.args.iter().any(|a| a.name == read),
+                        "the tool {} reads the argument {read:?}, which it does not list",
+                        tool.name
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn arguments_a_tool_does_not_take_or_needs_are_said() {
+        let add = super::TOOLS.iter().find(|t| t.name == "add").unwrap();
+        let given = serde_json::json!({"stpes": []});
+        let wrong = super::Args {
+            tool: add,
+            given: &given,
+        }
+        .wrong()
+        .unwrap();
+        assert!(wrong.contains("add has no argument stpes"), "{wrong}");
+        assert!(wrong.contains("add needs steps"), "{wrong}");
+        let given = serde_json::json!({"steps": []});
+        assert_eq!(
+            super::Args {
+                tool: add,
+                given: &given
+            }
+            .wrong(),
+            None
+        );
+        let undo = super::TOOLS.iter().find(|t| t.name == "undo").unwrap();
+        assert_eq!(
+            super::Args {
+                tool: undo,
+                given: &serde_json::Value::Null
+            }
+            .wrong(),
+            None
+        );
     }
 }

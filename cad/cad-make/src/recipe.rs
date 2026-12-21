@@ -406,19 +406,26 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         points.insert(name, args.add_point(at));
     }
     let point = |points: &BTreeMap<String, u32>, v: &Value| -> anyhow::Result<u32> {
-        let name = v.as_str().context("a point's name")?;
+        let name = v.as_str().with_context(|| {
+            format!(
+                "a point's name is wanted (such as \"origin\" or one a point was given), not {v}"
+            )
+        })?;
         points
             .get(name)
             .copied()
             .with_context(|| format!("there is no point {name:?}"))
     };
     for (name, ends) in object("lines") {
-        let line = args.add_line(point(&points, &ends[0])?, point(&points, &ends[1])?);
+        let end =
+            |n: usize| point(&points, &ends[n]).with_context(|| format!("line {name:?}: its ends"));
+        let line = args.add_line(end(0)?, end(1)?);
         curves.insert(name, line);
     }
     for (name, circle) in object("circles") {
         let made = args.add(Shape::Circle {
-            center: point(&points, &circle["center"])?,
+            center: point(&points, &circle["center"])
+                .with_context(|| format!("circle {name:?}: its center"))?,
             radius: number(&circle["radius"])?,
         });
         curves.insert(name, made);
@@ -426,12 +433,15 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     for (name, arc) in object("arcs") {
         // Counter-clockwise from its start to its end; "cw" says it the
         // other way around.
-        let (mut start, mut end) = (point(&points, &arc["start"])?, point(&points, &arc["end"])?);
+        let at = |key: &str| {
+            point(&points, &arc[key]).with_context(|| format!("arc {name:?}: its {key}"))
+        };
+        let (mut start, mut end) = (at("start")?, at("end")?);
         if arc["cw"].as_bool() == Some(true) {
             std::mem::swap(&mut start, &mut end);
         }
         let made = args.add(Shape::Arc {
-            center: point(&points, &arc["center"])?,
+            center: at("center")?,
             start,
             end,
         });
@@ -441,7 +451,8 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     // unless said) and `minor` across it; a closed rational spline, as the
     // app's ellipse tool draws one, at the centre's place as given.
     for (name, e) in object("ellipses") {
-        let center = point(&points, &e["center"])?;
+        let center = point(&points, &e["center"])
+            .with_context(|| format!("ellipse {name:?}: its center"))?;
         let c = args.at(center);
         let along = match e["along"].as_array() {
             Some(d) => Point2::new(number(&d[0])?, number(&d[1])?),
@@ -708,6 +719,16 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         };
         // (Of a circle, or about a line as the axis: a diameter.)
         let diameter = matches!(what, "diameter" | "diameter_about");
+        // (Lengths are sizes: which side a point is on is where it is
+        // drawn, or a constraint's such as `symmetric`.)
+        if let Some((value, _)) = dimension {
+            ensure!(
+                what == "angle" || value >= 0.0,
+                "constraint {n} ({what} {value}): a length is a size, not negative. Which side a point lies on \
+                 comes from where it is drawn (its starting place), or say it with a constraint: symmetric(a, b, \"v\") \
+                 puts two points either side of the v axis, midpoint, coincident"
+            );
+        }
         let id = match dimension {
             Some((value, label)) => args.dimension_of(kind, value, label, diameter),
             None => args.constrain(kind),

@@ -29,7 +29,10 @@ copies them to run and change. Read the one nearest to what you are making befor
 #  import sys; sys.path.insert(0, "path/to/Workpiece/hosts/python"), the repository's hosts/python/ folder.)
 from workpiece import (Part, original, view, projected, section_view, detail_view, note, balloon,
                    topo, datum, axis, placed, anchor, profile, material)
-p = Part(unit="Inch" | "Millimetre", material="6061 Aluminium", title="NAME", file="x.wpc")
+p = Part(unit="Inch" | "Millimetre", material="Aluminium", title="NAME", file="x.wpc")
+# material: a name in the folder's material library, else the part cannot be weighed (lint says so).
+# Built in: Steel, Stainless steel, Aluminium, Brass, Copper, Titanium, ABS, Nylon (PA6), Polycarbonate,
+# Rubber, Oak, ... (`workpiece materials` lists them); another: material(".", "PLA", 1240) first.
 p.expect(original(views=[("front","Front"), ("iso","Pictorial")], numbers=[92, "R32", "Ø50", "(9)"],
                   notes=["(4) PLACES"], mass=(450.0, 0.3, "g"), units="mm"))   # once, from the original
 ```
@@ -37,19 +40,21 @@ p.expect(original(views=[("front","Front"), ("iso","Pictorial")], numbers=[92, "
 **Sketch** (`s = p.sketch("XY"|"YZ"|"ZX"|datum(id)|topo(face), id=, show_in=, on_drawing=)`;
 u,v = x,y on XY; y,z on YZ; z,x on ZX; coordinates are only a starting guess)
 - geometry: `s.point(u,v,name)`, `s.line(a,b,name)`, `s.arc(centre,start,end,name,cw=)`,
-  `s.circle(centre,r,name)`, `s.ellipse(centre,major,minor,name,along=(1,0))` (fixed by its numbers), `s.rect(prefix,u,v,w,h)`, `s.slot(...)`, `s.polygon(...)`,
-  `s.dot(u,v)` (a hole's place), `s.construction(*curves)`, `s.project(name, edge)`,
+  `s.circle(centre,r,name)` — ends and centres are points' *names* (`s.origin`, or what `s.point` returns), never `(u, v)` — `s.ellipse(centre,major,minor,name,along=(1,0))` (fixed by its numbers), `s.rect(prefix,u,v,w,h)`, `s.slot(...)`, `s.polygon(...)`,
+  `s.dot(u,v,name)` (a hole's place), `s.construction(*curves)`, `s.project(name, edge)`,
   `s.rotation_axis(point, towards)` (a centre line without end); `s.origin`, `"u"`, `"v"`
 - constraints: `coincident point_on horizontal vertical parallel perpendicular collinear tangent equal
   midpoint symmetric fix` — a human's geometric constraints, not computed coordinates
 - driving dimensions (each takes `show_in= on_drawing= reference= tol= at=(x,y) decimals= id=`):
   `distance_u(a,b,val)`, `distance_v`, `distance(a,b,val,far=)`, `point_line`, `radius(c,val)`,
   `diameter`, `angle(a,b,deg)`, `diameter_about(point,axis,val)`; `reference=True` is a driven `(60)`
+- lengths are sizes, never negative: `distance_u(a,b,15)` holds with b 15 either side of a, and the side
+  is where b is drawn. To centre on an axis: `symmetric(a,b,"v")` (a and b either side of the v axis)
 - target 0 degrees of freedom: `report.sketch(id)["degrees_of_freedom"]`
 
 **Features**: `p.extrude(s, d, combine="NewBody|Join|Cut|Intersect", symmetric=, through=, flip=, id=)` (instead of a sketch, curves: `p.extrude([topo(edge), topo(curve)], d, direction=axis("Z")|topo(edge)|datum(plane)|topo(flat_face), surface=True)` — any edges or curve bodies, in space too; no `direction`: the normal of the plane they lie in; a solid only of curves closed in a plane; `p.revolve([topo(edge)], about=axis("Z"), angle=, surface=True)` likewise),
-`p.cut(s, d | through=True)`, `p.revolve(s, about=None|"u"|"v"|axis_name|axis("Z")|topo(edge), angle=)` (no `about`: the sketch's one rotation axis, else u; "u"/"v" draw a rotation axis along the plane's axis into the sketch; a sketch's rotation axis `ax` is the datum axis `datum(f"{s.id}/{ax}")`), `p.hole(s_with_dots, dia, depth=,
-kind="Counterbore"..)` (or placed on a face: `p.hole(None, dia, on=topo(face), at=(x, y) | off=[(ref, d), (ref, d)] | around=axis("Z"), radius=, angle=)`), `p.fillet(edges, r, tangent=True)`, `p.chamfer(edges, d, tangent=True)` (with `tangent`, the default, each edge comes with the edges that run on smoothly from it — a rounded outline's lines and arcs, both halves of a rim — worked out at build time; `tangent=False` blends only the edges named), `p.shell(open_faces, t)`,
+`p.cut(s, d | through=True, symmetric=, flip=)` (one way from the sketch's plane, into the body; `symmetric=True`: d/2 each way — a sketch on a mid plane cuts only half the body without it), `p.revolve(s, about=None|"u"|"v"|axis_name|axis("Z")|topo(edge), angle=)` (no `about`: the sketch's one rotation axis, else u; "u"/"v" draw a rotation axis along the plane's axis into the sketch; a sketch's rotation axis `ax` is the datum axis `datum(f"{s.id}/{ax}")`), `p.hole(s_with_dots, dia, depth=,
+kind="Simple"|"Counterbore"|"Countersink"|"Tapped", head=, head_depth=, head_angle=, size="M8")` (Counterbore: `head` Ø and `head_depth`; Countersink: `head` Ø and `head_angle`, 90; Tapped: `size`) (or placed on a face: `p.hole(None, dia, on=topo(face), at=(x, y) | off=[(ref, d), (ref, d)] | around=axis("Z"), radius=, angle=)`), `p.fillet(edges, r, tangent=True)`, `p.chamfer(edges, d, tangent=True)` (with `tangent`, the default, each edge comes with the edges that run on smoothly from it — a rounded outline's lines and arcs, both halves of a rim — worked out at build time; `tangent=False` blends only the edges named), `p.shell(open_faces, t)`,
 `p.feature_pattern([face], count, about=axis("Z") | along=axis("X"), spacing= | points=sketch | fill=topo(face), grid=)`, `p.feature_mirror([face], "Y")`,
 `p.pattern(body, ...)`, `p.mirror(body, "Y", join=)`, `p.plane("Z", 20)`, `p.dimension(ref_a, ref_b, show_in=, reference=, tol=, kind=)`,
 `p.datum_feature("A", on=topo(face))`, `p.geometric_tolerance("Position", 0.1, on=topo(face), datums=["A"], diametral=True)` (see "Tolerances"),
@@ -192,7 +197,7 @@ normal "X" / "Y" / "Z" and offset, a sketch on it has (u, v) = `shop.PLANE_UV[no
 your own beside it when a part needs a shape it has not.
 
 **One check after every change**: `problems = p.verify(OUT)` builds, renders the sheets and
-returns everything that is wrong as one list (printed too): failed steps, sketches with freedom
+returns everything that is wrong as one list, and prints it itself (no `print(...)` around it): failed steps, sketches with freedom
 left, warnings, each drawing's problems and missing dimensions, the lint, and for an assembly
 with instructions every part that goes through something on its way in (`p.check(OUT)` alone
 gives those ways; `p.film(OUT, "assembly.mp4")` films them). Work until the list is empty, then

@@ -19,6 +19,17 @@ class Recipes(unittest.TestCase):
         self.assertFalse(self.drawing_args(Part())["places"])
         self.assertTrue(self.drawing_args(Part(), places=True)["places"])
 
+    def test_curves_are_drawn_between_points_by_name(self):
+        s = Part().sketch("XY", id="s")
+        a, b = s.point(0, 0, "a"), s.point(10, 0, "b")
+        self.assertEqual(s.line(a, b, "ab"), "ab")
+        self.assertEqual(s.circle(s.origin, 5, "c"), "c")
+        self.assertEqual(s.arc(a, b, s.origin, "r"), "r")
+        with self.assertRaisesRegex(TypeError, r"circle: center is a point's name.*not \(17\.75, 0\)"):
+            s.circle((17.75, 0), 5)
+        with self.assertRaisesRegex(TypeError, "line: b is a point's name"):
+            s.line(a, (1, 2))
+
     def test_planes_are_said_one_way(self):
         p = Part()
         p.plane("Z", 5, id="mid")

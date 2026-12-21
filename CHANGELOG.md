@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The agents' tools are listed as they run: each tool of the window's MCP server is said once, with its arguments and its work together (`TOOLS` in `hosts/app/src/agent.rs`), and those of `workpiece-mcp` are made of the `tool_` methods themselves (their signatures and docstrings). A tool called with an argument it does not take, or without one it needs, says so (the window's server took them silently before); tests fail on a tool that reads an argument it does not list.
 - Per-step cameras and notes of assembly instructions are said by the Add part steps they are of: files that had them on the instructions step are read so (a subassembly's step's stay there). The Python API's `instructions(notes=...)` puts a note on its Add part step, which also takes `text=` and `stretch=` (as `standard_part` takes `stretch=`).
 - Films are written as they are drawn, straight to ffmpeg: no file of raw frames (gigabytes, of a large assembly) on the way.
 - Surfacing has Curve through points in its Curve menu only, with the other ways of making a curve, no longer also as a button of its own.
@@ -62,6 +63,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A part made of a material its folder's library has not (`Part(material="PLA")` where no PLA was added) is lint: the build says so, with the names there are and how to add one, where it was weighed as unknown without a word. The quick reference's example said a material that is not built in.
+- A length dimension with a negative value is refused at once, with how a side is said (where the point is drawn, or `symmetric`), where it was a conflict of the sketch's constraints that named neither.
+- A line, arc, circle or ellipse given a place where a point's name is meant says which curve and what it was given, in the script (`circle: center is a point's name ..., not (17.75, 0)`) and in the recipe, where it said only "a point's name".
+- `look` says that sheets come of a drawing built with `render=True`, and `what="all"` of a part without one says it has none.
+- The quick reference: curves are drawn between points' names; lengths are sizes, centred with `symmetric`; `cut` goes one way from the sketch's plane and takes `symmetric=` and `flip=`; a hole's kinds with their arguments (`head=`, `head_depth=`, `head_angle=`, `size=`); `verify` prints its list itself.
 - Shaded pictures of assembly instructions (in the PDF, and on the pages shown in the app) show at each point the face nearest the eye: a long part lying over another was drawn under it where their faces were put in the wrong order.
 - Assembly instructions edited on pages show their fields in a few groups, not one column each.
 - A sweep or loft shaped by guide curves wobbled inside (its curvature rose and fell many times across): the rings put in between were pulled onto the guides by bumps. Where each guide crosses every section at the same place around it — along the ends of open sections, or through matching places of closed ones — the loft is Gordon's surface now: the loft through the sections, each guide's difference from it added and spread smoothly across (one at that guide, none at the others), as smooth as the sections and the guides themselves. Two guides along the ends of two open sections make a Coons patch. Solids and surfaces alike; elsewhere guides shape it as before.

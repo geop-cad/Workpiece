@@ -48,6 +48,34 @@ class Protocol(unittest.TestCase):
         self.assertEqual(said[3]["result"], {})
         self.assertEqual(len(said), 3)  # the notification has no answer
 
+    def test_the_tools_listed_are_the_methods_that_run(self):
+        import inspect
+        listed = {t["name"]: t for t in mcp.Server(self.folder).tools_list()}
+        methods = {n[len("tool_"):]: f for n, f in vars(mcp.Server).items() if n.startswith("tool_")}
+        self.assertEqual(list(listed), list(methods))
+        for name, method in methods.items():
+            params = {p.name: p for p in inspect.signature(method).parameters.values() if p.name != "self"}
+            schema = listed[name]["inputSchema"]
+            self.assertEqual(list(schema["properties"]), list(params), name)
+            self.assertEqual(schema["required"], [n for n, p in params.items() if p.default is p.empty], name)
+            self.assertTrue(listed[name]["description"])
+            for arg in schema["properties"].values():
+                self.assertTrue(arg["description"])
+                self.assertIn(arg["type"], ("string", "number", "integer", "boolean", "array", "object"))
+        self.assertEqual(listed["look"]["inputSchema"]["properties"]["what"]["enum"], ["pictures", "sheets", "all"])
+
+    def test_a_tool_that_says_nothing_of_an_argument_is_a_mistake(self):
+        class Wrong(mcp.Server):
+            def tool_spin(self, speed: float = 1.0) -> list:
+                """Spins."""
+        with self.assertRaises(TypeError):
+            mcp._tool_specs(Wrong)
+
+    def test_an_argument_a_tool_does_not_take_is_said(self):
+        said = talk(ask(1, "tools/call", name="files", arguments={"folder": "x"}), folder=self.folder)
+        self.assertTrue(said[1]["result"]["isError"])
+        self.assertIn("has no argument folder", said[1]["result"]["content"][0]["text"])
+
     def test_a_revision_it_does_not_know_is_answered_with_its_newest(self):
         said = talk(ask(1, "initialize", protocolVersion="1999-01-01"), folder=self.folder)
         self.assertEqual(said[1]["result"]["protocolVersion"], mcp.PROTOCOLS[0])
