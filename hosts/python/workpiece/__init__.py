@@ -1148,11 +1148,12 @@ class Part:
         for step, texts in (notes or {}).items():
             texts = [texts] if isinstance(texts, str) else list(texts)
             # (A step of this part's own says it by the step that places the part.)
-            own = next((s for s in self._steps if isinstance(s, dict) and s.get("op") == "AddPart"
-                        and s.get("id") == step), None)
+            own = next((s for s in self._steps if isinstance(s, dict)
+                        and s.get("op") in ("AddPart", "StandardPart") and s.get("id") == step), None)
             if own is not None:
-                was = own["args"].get("text", "")
-                own["args"]["text"] = "\n".join(([was] if was else []) + [str(t) for t in texts])
+                hold = own["args"].setdefault("hold", {"mates": []})
+                was = hold.get("text", "")
+                hold["text"] = "\n".join(([was] if was else []) + [str(t) for t in texts])
                 continue
             for text in texts:
                 said.append({"step": step, "text": text})
@@ -1476,7 +1477,7 @@ class Part:
         if variant is not None:
             args["variant"] = variant
         if text:
-            args["text"] = str(text)
+            args["hold"]["text"] = str(text)
         made = self.op("AddPart", id or self._fresh(os.path.splitext(os.path.basename(part))[0]), **args)
         self._pose(at, euler)
         return made

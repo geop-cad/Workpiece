@@ -11,7 +11,7 @@ use std::sync::Arc;
 use workpiece_core::handles::{Board, Export};
 use workpiece_core::math::Point3;
 use workpiece_core::operation::Facts;
-use workpiece_core::widgets::{Button, HBox, Label, Mood, VBox, Widget};
+use workpiece_core::widgets::{Label, Mood, VBox, Widget};
 use workpiece_core::world::{Cutting, World};
 use workpiece_core::{
     Builder, Choices, Edit, EditContext, EditVisualization, Made, Operation, Placement,
@@ -647,7 +647,25 @@ impl InstructionsArgs {
             // How its step says it is shown: from where, and what is
             // said of it (each placed part's, once).
             let placed = |name: &String| world.instances.get(name).map(|i| &i.assembling);
-            let view = step.placed.iter().find_map(|n| placed(n)?.view);
+            use workpiece_core::world::ShownFrom;
+            let from = step
+                .placed
+                .iter()
+                .find_map(|n| Some(placed(n)?.view.clone()))
+                .unwrap_or_default();
+            // (The step before: of this part's own, in its frame.)
+            let before = out.iter().rev().find(|s| {
+                s.key
+                    .strip_prefix(within)
+                    .is_some_and(|own| !own.contains('/'))
+            });
+            let (view, side_before) = match from {
+                ShownFrom::Taken(view) => (Some(view), None),
+                // (A view the part no longer has: as where it shows best.)
+                ShownFrom::Named(name) => (world.views.get(&name).copied(), None),
+                ShownFrom::Previous => before.map_or((None, None), |b| (b.view, Some(b.side))),
+                ShownFrom::Auto => (None, None),
+            };
             let mut notes: Vec<String> = Vec::new();
             // (Each line of it a note of its own.)
             for text in step.placed.iter().filter_map(|n| Some(&placed(n)?.text)) {
@@ -665,6 +683,8 @@ impl InstructionsArgs {
             );
             let side = match self.cameras.iter().find(|c| said(&c.step)) {
                 Some(c) => c.side,
+                // (As the step before is seen.)
+                None if side_before.is_some() => side_before.unwrap_or(self.camera),
                 // (Its own view says from where: the side is not looked for.)
                 None if view.is_some() => self.camera,
                 // (Else from where what the step puts in shows best.)
@@ -906,26 +926,50 @@ impl Operation for InstructionsArgs {
     ) -> EditVisualization<Edit<Self, Showing>> {
         let facts = context.parts.facts();
         let showing = *showing;
+        use workpiece_core::hotkey::Hotkey;
+        use workpiece_core::widgets::{Group, ToolButton};
         let mut fields: Vec<Widget<Edit<Self, Showing>>> =
             workpiece_core::Arguments::fields(self, context)
                 .into_iter()
                 .map(|w| w.map(Edit::args))
                 .collect();
-        fields.push(
-            workpiece_core::widgets::Choice::new(
-                "Show",
-                vec!["Steps in 3D".to_owned(), "Pages".to_owned()],
-                usize::from(showing.pages),
-                move |i| {
-                    Edit::state(Showing {
-                        pages: i == 1,
-                        ..showing
-                    })
-                },
-            )
-            .with_icon("instructions")
-            .into(),
-        );
+        // (In groups: the fields of each stacked, not each a column of
+        // its own.)
+        let mut groups: Vec<Widget<Edit<Self, Showing>>> = match <[_; 8]>::try_from(fields) {
+            Ok(
+                [
+                    title,
+                    steps,
+                    drawn,
+                    looking,
+                    paper,
+                    section,
+                    subassemblies,
+                    dpi,
+                ],
+            ) => vec![
+                Group::new("Pages", vec![title, paper, steps]).into(),
+                Group::new("Pictures", vec![drawn, looking, dpi]).into(),
+                Group::new("Contents", vec![section, subassemblies]).into(),
+            ],
+            Err(all) => {
+                fields = all;
+                vec![Group::new("Instructions", fields).into()]
+            }
+        };
+        let show = workpiece_core::widgets::Choice::new(
+            "Show",
+            vec!["Steps in 3D".to_owned(), "Pages".to_owned()],
+            usize::from(showing.pages),
+            move |i| {
+                Edit::state(Showing {
+                    pages: i == 1,
+                    ..showing
+                })
+            },
+        )
+        .with_icon("instructions")
+        .into();
         let exports = exports(self, context.world, &facts);
         if !showing.pages {
             // The steps, played in the 3D view: worked out beside the
@@ -947,23 +991,37 @@ impl Operation for InstructionsArgs {
                 Some(_) => format!("{count} steps, playing"),
                 None => "being worked out…".to_owned(),
             };
-            fields.push(
-                HBox::new(vec![
-                    Button::new("◀", move || to(at.saturating_sub(1))).into(),
-                    Widget::Label(Label::new("Step", said, Mood::Plain)),
-                    Button::new("▶", move || to((at + 1).min(count.saturating_sub(1)))).into(),
-                    Button::new(if showing.paused { "Play" } else { "Pause" }, move || {
-                        Edit::state(Showing {
-                            step: at,
-                            paused: !showing.paused,
-                            ..showing
+            let play = move || {
+                Edit::state(Showing {
+                    step: at,
+                    paused: !showing.paused,
+                    ..showing
+                })
+            };
+            groups.push(
+                Group::new(
+                    "Show",
+                    vec![
+                        ToolButton::new("step-back", "Step back", Hotkey::shift(','), move || {
+                            to(at.saturating_sub(1))
                         })
-                    })
-                    .into(),
-                ])
+                        .into(),
+                        ToolButton::new("step-on", "Step on", Hotkey::shift('.'), move || {
+                            to((at + 1).min(count.saturating_sub(1)))
+                        })
+                        .into(),
+                        match showing.paused {
+                            true => ToolButton::new("play", "Play", Hotkey::shift('P'), play),
+                            false => ToolButton::new("pause", "Pause", Hotkey::shift('P'), play),
+                        }
+                        .into(),
+                        show,
+                        Widget::Label(Label::new("Step", said, Mood::Plain)),
+                    ],
+                )
                 .into(),
             );
-            let mut shown = EditVisualization::new(VBox::new(fields), BTreeMap::new());
+            let mut shown = EditVisualization::new(VBox::new(groups), BTreeMap::new());
             shown.playback = Some(match shots {
                 Some(shots) => workpiece_core::playback::Playback::Shots {
                     shots,
@@ -989,19 +1047,29 @@ impl Operation for InstructionsArgs {
         let at = showing.page.min(pages.len().saturating_sub(1));
         let count = pages.len();
         let to = move |page: usize| Edit::state(Showing { page, ..showing });
-        fields.push(
-            HBox::new(vec![
-                Button::new("◀", move || to(at.saturating_sub(1))).into(),
-                Widget::Label(Label::new(
-                    "Page",
-                    format!("{} / {count}", at + 1),
-                    Mood::Plain,
-                )),
-                Button::new("▶", move || to((at + 1).min(count.saturating_sub(1)))).into(),
-            ])
+        groups.push(
+            Group::new(
+                "Show",
+                vec![
+                    ToolButton::new("step-back", "Page back", Hotkey::shift(','), move || {
+                        to(at.saturating_sub(1))
+                    })
+                    .into(),
+                    ToolButton::new("step-on", "Page on", Hotkey::shift('.'), move || {
+                        to((at + 1).min(count.saturating_sub(1)))
+                    })
+                    .into(),
+                    show,
+                    Widget::Label(Label::new(
+                        "Page",
+                        format!("{} / {count}", at + 1),
+                        Mood::Plain,
+                    )),
+                ],
+            )
             .into(),
         );
-        let mut shown = EditVisualization::new(VBox::new(fields), BTreeMap::new());
+        let mut shown = EditVisualization::new(VBox::new(groups), BTreeMap::new());
         shown.placement = Placement::Workbench;
         let laid = &pages[at];
         let mut board = Board::new(laid.size, Rc::new(crate::bench::ink_of(laid)), |_| None);

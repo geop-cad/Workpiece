@@ -207,6 +207,11 @@ pub struct Fill {
     pub corners: [Point2; 3],
     /// Its colour: red, green and blue.
     pub colour: [u8; 3],
+    /// How near the eye each corner is, of a face of a shaded picture:
+    /// made into an image, what is nearest shows at each point (else the
+    /// last drawn, which is right only where the faces are put in order
+    /// of how far they are).
+    pub depth: Option<[f64; 3]>,
 }
 
 /// A view as it is laid out: what the user points at and drags.
@@ -579,6 +584,7 @@ impl Laid {
         self.fills.push(Fill {
             corners: [tip, back + across, back - across],
             colour: [0, 0, 0],
+            depth: None,
         });
     }
 }

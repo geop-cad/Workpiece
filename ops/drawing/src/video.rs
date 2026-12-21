@@ -376,14 +376,20 @@ pub fn shots(steps: Vec<FilmStep>) -> Vec<workpiece_core::playback::Shot> {
 /// of the assembly.
 pub fn inserting(world: &World, instance: &str) -> Option<workpiece_core::playback::Shot> {
     let placed = world.instances.get(instance)?;
-    let (view, text) = (placed.assembling.view, placed.assembling.text.clone());
+    let view = placed.assembling.view.view_in(&world.views);
+    let text = placed.assembling.text.clone();
     let mut world = world.clone();
     world.joints.clear();
     world.couplings.clear();
     let new = crate::instructions::bodies_of(&world, &[instance.to_owned()]);
     let step = FilmStep {
         caption: format!("Going in: {instance}"),
-        notes: (!text.is_empty()).then_some(text).into_iter().collect(),
+        notes: text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect(),
         world,
         new,
         side: Side::IsometricFrontLeft,

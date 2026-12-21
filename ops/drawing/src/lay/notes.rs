@@ -1848,6 +1848,7 @@ fn words_leader(laid: &mut Laid, rect: [Point2; 2], tip: Point2, lines: &[(Point
             laid.fills.push(super::Fill {
                 corners: [corners[0], corners[k], corners[k + 1]],
                 colour: [0, 0, 0],
+                depth: None,
             });
         }
     }
@@ -1946,6 +1947,7 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
                 on + Point2::new(-0.25, -0.43),
             ],
             colour: [0, 0, 0],
+            depth: None,
         });
         return from;
     }
@@ -2028,6 +2030,7 @@ fn leader(laid: &mut Laid, rect: [Point2; 2], on: Point2, out: Point2, triangle:
         laid.fills.push(super::Fill {
             corners: [on + base, on - base, on + out * h],
             colour: [0, 0, 0],
+            depth: None,
         });
         laid.line(on + out * h, knee, Pen::Narrow);
     } else {
@@ -2159,6 +2162,7 @@ pub(crate) fn draw_note(
                         tip + Point2::new(-0.25, -0.43),
                     ],
                     colour: [0, 0, 0],
+                    depth: None,
                 });
             }
             Some(Drawn {

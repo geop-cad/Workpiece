@@ -37,6 +37,19 @@ pub enum Ink {
         /// would be.
         preview: bool,
     },
+    /// A picture: its pixels (three bytes each, red, green and blue, row
+    /// by row from the top) over the rectangle from `lo` to `hi`, drawn
+    /// under the sheet's fills and lines.
+    Image {
+        /// Its lower left corner.
+        lo: Point2,
+        /// Its upper right corner.
+        hi: Point2,
+        /// Its pixels across and down.
+        size: [usize; 2],
+        /// Its pixels.
+        rgb: std::sync::Arc<Vec<u8>>,
+    },
     /// A line of text.
     Text {
         /// The point it is set by.

@@ -189,8 +189,19 @@ impl Part {
     /// said by stays where it was, as the subassembly's file is another.
     #[must_use]
     pub fn migrated(mut self) -> Self {
+        use workpiece_core::world::ShownFrom;
         use workpiece_ops_drawing::Instructions;
         use workpiece_ops_instances::AddPart;
+        use workpiece_ops_standard::StandardPart;
+        // What an Add part step said of how it is shown, before how it is
+        // held said it.
+        for op in &mut self.program {
+            if let Some(add) = op.downcast_mut::<AddPart>() {
+                add.args.hold = add.args.held();
+                add.args.old_view = None;
+                add.args.old_text.clear();
+            }
+        }
         let mut said: Vec<(
             String,
             Option<String>,
@@ -222,21 +233,26 @@ impl Part {
         }
         let mut moved: Vec<String> = Vec::new();
         for op in &mut self.program {
-            let Some(add) = op.downcast_mut::<AddPart>() else {
+            let id = op.id().to_owned();
+            let hold = if let Some(add) = op.downcast_mut::<AddPart>() {
+                &mut add.args.hold
+            } else if let Some(standard) = op.downcast_mut::<StandardPart>() {
+                &mut standard.args.hold
+            } else {
                 continue;
             };
             for (step, text, view) in &said {
-                if *step != add.id {
+                if *step != id {
                     continue;
                 }
                 if let Some(text) = text {
-                    add.args.text = match add.args.text.is_empty() {
+                    hold.text = match hold.text.is_empty() {
                         true => text.clone(),
-                        false => format!("{}\n{text}", add.args.text),
+                        false => format!("{}\n{text}", hold.text),
                     };
                 }
-                if view.is_some() {
-                    add.args.view = *view;
+                if let Some(view) = view {
+                    hold.view = ShownFrom::Taken(*view);
                 }
                 moved.push(step.clone());
             }
@@ -469,8 +485,13 @@ mod tests {
         let text = part.to_text()?;
         let read = Part::from_text(&text)?;
         let wing = read.program[0].downcast_ref::<AddPart>().expect("the step");
-        assert_eq!(wing.args.text, "Lower it onto the saddle\nSlide it forward");
-        let view = wing.args.view.expect("its view");
+        assert_eq!(
+            wing.args.hold.text,
+            "Lower it onto the saddle\nSlide it forward"
+        );
+        let workpiece_core::world::ShownFrom::Taken(view) = wing.args.hold.view else {
+            panic!("its view taken: {:?}", wing.args.hold.view);
+        };
         assert!(view.towards.abs_diff_eq(Point3::Z, 1e-12));
         // What is of a subassembly's step stays with the instructions.
         let instructions = read.program[1]
@@ -481,6 +502,21 @@ mod tests {
             [note("wing_asm/spar", "Glue the spar")]
         );
         assert!(instructions.args.cameras.is_empty());
+        // An Add part step as it said how it is shown before how it is
+        // held said it.
+        let before = r#"{"program":[{"AddPart":{"id":"lid","args":{"part":"lid.wpc",
+            "hold":{"mates":[],"fixed":true},"text":"Snap it on",
+            "view":{"right":[1,0,0],"up":[0,1,0],"towards":[0,0,1],"orthographic":true}}}}]}"#;
+        let read = Part::from_text(before)?;
+        let lid = read.program[0].downcast_ref::<AddPart>().expect("the step");
+        assert_eq!(lid.args.hold.text, "Snap it on");
+        assert!(matches!(
+            lid.args.hold.view,
+            workpiece_core::world::ShownFrom::Taken(_)
+        ));
+        let written = read.to_text()?;
+        let again = Part::from_text(&written)?;
+        assert_eq!(again, read);
         Ok(())
     }
 

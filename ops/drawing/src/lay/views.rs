@@ -31,6 +31,11 @@ pub struct Seen {
     /// [`shape`] met (the world's own, then each placed part's, by name).
     #[serde(default)]
     pub face_owners: Vec<usize>,
+    /// Of each face's triangle, how near the eye each corner is (along
+    /// the way it is looked at): what an image of it keeps the nearest
+    /// of at each point.
+    #[serde(default)]
+    pub face_depths: Vec<[f64; 3]>,
     /// Where a section cuts the model: triangles, to be hatched, each
     /// with the how manyth body it is of (each body is hatched its own
     /// way).
@@ -1424,7 +1429,10 @@ pub(super) fn see(
         Some(z) => Some(z),
         None => shaded.then(|| Nearest::of(&shape_of.triangles, &flat, towards)),
     };
-    let mut faces: Vec<(f64, [Point2; 3], f64, usize)> = shape_of
+    // (How far each is, where it is, how lit, of which body, how near
+    // each corner is.)
+    type Face = (f64, [Point2; 3], f64, usize, [f64; 3]);
+    let mut faces: Vec<Face> = shape_of
         .triangles
         .iter()
         .zip(shape_of.owners.iter().copied().chain(std::iter::repeat(0)))
@@ -1470,12 +1478,17 @@ pub(super) fn see(
                 p.map(flat),
                 0.35 + 0.65 * normal.dot(light).max(0.0),
                 owner,
+                p.map(|q| q.dot(towards)),
             )
         })
         .collect();
     faces.sort_by(|a, b| a.0.total_cmp(&b.0));
     seen.face_owners = faces.iter().map(|f| f.3).collect();
-    seen.faces = faces.into_iter().map(|(_, p, lit, _)| (p, lit)).collect();
+    seen.face_depths = faces.iter().map(|f| f.4).collect();
+    seen.faces = faces
+        .into_iter()
+        .map(|(_, p, lit, _, _)| (p, lit))
+        .collect();
     // Where it is cut: the triangles that lie in a piece of the
     // cutting line, between that piece's ends (the first and the last
     // run on).
@@ -2864,6 +2877,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
             laid.fills.push(Fill {
                 corners: corners.map(|p| placed.sheet(p)),
                 colour: [grey(214.0), grey(218.0), grey(226.0)],
+                depth: None,
             });
         }
     }
@@ -2899,6 +2913,7 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, placed: &Placed<'_>, all: &[P
                     laid.fills.push(Fill {
                         corners,
                         colour: [0, 0, 0],
+                        depth: None,
                     });
                 }
                 continue;

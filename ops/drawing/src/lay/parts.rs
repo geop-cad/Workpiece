@@ -382,6 +382,7 @@ fn dot(laid: &mut Laid, at: Point2) {
         laid.fills.push(Fill {
             corners: [at, at + from_angle(a) * r, at + from_angle(b) * r],
             colour: [0, 0, 0],
+            depth: None,
         });
     }
 }

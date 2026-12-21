@@ -112,7 +112,7 @@ impl Model {
                 let own_view = world
                     .instances
                     .get(&instance)
-                    .and_then(|i| i.assembling.view);
+                    .and_then(|i| i.assembling.view.view_in(&world.views));
                 let shot = workpiece_ops_drawing::video::inserting(&world, &instance);
                 self.played.shots = shot.map(|shot| Arc::new(vec![shot]));
                 self.played.at = 0;

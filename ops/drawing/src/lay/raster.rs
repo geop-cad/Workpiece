@@ -58,8 +58,18 @@ pub fn image(laid: &Laid, picture: &LaidPicture) -> Image {
     // (Millimetres of the page to samples, rows from the top.)
     let to = |p: Point2| ((p.x - picture.lo.x) * fine, (picture.hi.y - p.y) * fine);
     let fills = laid.fills.get(picture.fills.clone()).unwrap_or_default();
+    // (Faces that say how near they are: at each sample the nearest
+    // shows, wherever they were put in the list — a long face reaching
+    // over another is in front of it only where it is.)
+    let mut nearest = vec![f64::NEG_INFINITY; w * h];
     for fill in fills.iter().filter(|f| f.colour != PREVIEW) {
-        triangle(&mut canvas, w, h, fill.corners.map(to), fill.colour);
+        let corners = fill.corners.map(to);
+        match fill.depth {
+            Some(depth) => {
+                deep_triangle(&mut canvas, &mut nearest, w, h, corners, depth, fill.colour)
+            }
+            None => triangle(&mut canvas, w, h, corners, fill.colour),
+        }
     }
     let strokes = laid
         .strokes
@@ -94,6 +104,56 @@ pub fn image(laid: &Laid, picture: &LaidPicture) -> Image {
 
 /// Fills the triangle `corners` (in samples) with `colour`: each sample
 /// whose middle is in it.
+/// A triangle filled on `canvas` (`w` × `h` samples, rows from the top)
+/// where it is nearer than what is there (`nearest`, how near what each
+/// sample shows is): `depth` how near each corner is, in between as on a
+/// plane.
+fn deep_triangle(
+    canvas: &mut [u8],
+    nearest: &mut [f64],
+    w: usize,
+    h: usize,
+    corners: [(f64, f64); 3],
+    depth: [f64; 3],
+    colour: [u8; 3],
+) {
+    let [a, b, c] = corners;
+    let edge = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let area = edge(a, b, c);
+    if area.abs() < 1e-12 {
+        return;
+    }
+    let (x0, x1) = (a.0.min(b.0).min(c.0), a.0.max(b.0).max(c.0));
+    let (y0, y1) = (a.1.min(b.1).min(c.1), a.1.max(b.1).max(c.1));
+    let clamp = |v: f64, n: usize| v.clamp(0.0, n as f64) as usize;
+    let (x0, x1) = (clamp(x0.floor(), w), clamp(x1.ceil(), w));
+    let (y0, y1) = (clamp(y0.floor(), h), clamp(y1.ceil(), h));
+    for y in y0..y1 {
+        let py = y as f64 + 0.5;
+        for x in x0..x1 {
+            let p = (x as f64 + 0.5, py);
+            let (u, v, t) = (
+                edge(b, c, p) / area,
+                edge(c, a, p) / area,
+                edge(a, b, p) / area,
+            );
+            if u < 0.0 || v < 0.0 || t < 0.0 {
+                continue;
+            }
+            let d = u * depth[0] + v * depth[1] + t * depth[2];
+            let at = y * w + x;
+            // (Ties to what is drawn later: of faces in one plane, the
+            // last, as before.)
+            if d >= nearest[at] {
+                nearest[at] = d;
+                canvas[at * 3..at * 3 + 3].copy_from_slice(&colour);
+            }
+        }
+    }
+}
+
 fn triangle(canvas: &mut [u8], w: usize, h: usize, corners: [(f64, f64); 3], colour: [u8; 3]) {
     let [a, b, c] = corners;
     let edge = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
@@ -296,6 +356,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn of_faces_that_say_how_near_they_are_the_nearest_shows_whatever_their_order() {
+        let mut laid = Laid {
+            size: [100.0, 100.0],
+            wide: 0.5,
+            ..Laid::default()
+        };
+        // A near face, then a far one over it: the near one still shows
+        // where they overlap; the far one where it alone is.
+        let square = |colour: [u8; 3], x: f64, depth: f64| Fill {
+            corners: [
+                Point2::new(x, 0.0),
+                Point2::new(x + 20.0, 0.0),
+                Point2::new(x, 20.0),
+            ],
+            colour,
+            depth: Some([depth; 3]),
+        };
+        laid.fills.push(square([0, 0, 200], 0.0, 1.0));
+        laid.fills.push(square([200, 0, 0], 5.0, -1.0));
+        let picture = LaidPicture {
+            made: None,
+            lo: Point2::new(0.0, 0.0),
+            hi: Point2::new(30.0, 30.0),
+            fills: 0..2,
+            strokes: 0..0,
+            per_mm: 4.0,
+        };
+        let image = image(&laid, &picture);
+        let at = |x: f64, y: f64| {
+            let (px, py) = ((x * 4.0) as usize, ((30.0 - y) * 4.0) as usize);
+            let k = (py * image.width + px) * 3;
+            [image.rgb[k], image.rgb[k + 1], image.rgb[k + 2]]
+        };
+        assert_eq!(at(7.0, 2.0), [0, 0, 200], "the near face, over the far");
+        assert_eq!(
+            at(22.0, 1.0),
+            [200, 0, 0],
+            "the far face, where it alone is"
+        );
+    }
+
+    #[test]
     fn a_picture_is_its_triangles_on_white_and_deflates_small() {
         let mut laid = Laid {
             size: [100.0, 100.0],
@@ -309,6 +411,7 @@ mod tests {
                 Point2::new(10.0, 30.0),
             ],
             colour: [200, 0, 0],
+            depth: None,
         });
         laid.strokes.push(Stroke {
             a: Point2::new(0.0, 40.0),

@@ -151,6 +151,93 @@ impl Model {
     }
 
     /// Makes a new part at `path` and places it in the part that is focused. Whether the model is to be built again.
+    /// New part: an Add part step that makes a part, the step's dialog
+    /// open — its name typed there (`part1`, or the next free), how it is
+    /// held, how it goes in. The part is made once it is done (see
+    /// [`Model::make_new_part`]).
+    pub(super) fn start_new_part(&mut self) -> anyhow::Result<bool> {
+        let within = self.focused_part().context("no part to add it to")?;
+        let part = self.workspace.part(&within)?;
+        let mut name = "part1".to_owned();
+        for k in 1.. {
+            name = format!("part{k}");
+            let path = new_part_path(&within, &name);
+            if part.operation(&name).is_none()
+                && !self.workspace.parts.contains_key(&path)
+                && !workpiece_core::files::exists(&path)
+            {
+                break;
+            }
+        }
+        let op = workpiece_ops_instances::AddPart {
+            id: name.clone(),
+            args: workpiece_ops_instances::AddPartArgs {
+                new: Some(name),
+                hold: workpiece_ops_instances::placing::Hold::fixed(),
+                ..Default::default()
+            },
+        };
+        self.update(Message::AddOperation {
+            part: within,
+            op: op.into(),
+        })?;
+        Ok(false)
+    }
+
+    /// The part the step `id` of the part `within` names to make (a New
+    /// part's), and the path it is made at: none where it makes none.
+    /// Refused where the name is no name, or a part is there already.
+    pub(super) fn new_part_of(&self, within: &str, id: &str) -> anyhow::Result<Option<String>> {
+        let name = self
+            .workspace
+            .part(within)?
+            .operation(id)
+            .and_then(|op| op.downcast_ref::<workpiece_ops_instances::AddPart>())
+            .and_then(|add| add.args.new.clone());
+        let Some(name) = name else {
+            return Ok(None);
+        };
+        anyhow::ensure!(
+            !name.is_empty() && !name.contains(['/', '\\', ':']),
+            "{name:?} is no name for a part: type a name without slashes"
+        );
+        let path = new_part_path(within, &name);
+        anyhow::ensure!(
+            !self.workspace.parts.contains_key(&path) && !workpiece_core::files::exists(&path),
+            "there is a part {path} already: name the new part otherwise, or place that \
+             file (Add part)"
+        );
+        Ok(Some(path))
+    }
+
+    /// Makes the part at `path` that the step `id` of the part `within`
+    /// names, places it there, and goes on to it where it is in the
+    /// assembly. Its file is written with the part that places it.
+    pub(super) fn make_new_part(
+        &mut self,
+        within: &str,
+        id: &str,
+        path: String,
+    ) -> anyhow::Result<()> {
+        self.change(None, |ws| {
+            ws.parts.insert(path.clone(), Part::default());
+            let op = ws
+                .part_mut(within)?
+                .operation_mut(id)
+                .and_then(|op| op.downcast_mut::<workpiece_ops_instances::AddPart>())
+                .context("the step that makes the part")?;
+            op.args.part = path.clone();
+            op.args.new = None;
+            Ok(())
+        })?;
+        self.history.seal();
+        let mut focus = self.focus.clone();
+        focus.push(id.to_owned());
+        self.set_focus(focus);
+        self.tab = crate::message::Tab::Modeling;
+        Ok(())
+    }
+
     pub(super) fn on_new_part_here(&mut self, path: String) -> anyhow::Result<bool> {
         let rebuild = {
             let within = self.focused_part().context("no part to add it to")?;
@@ -194,5 +281,15 @@ impl Model {
             true
         };
         Ok(rebuild)
+    }
+}
+
+/// Where a new part named `name` is made: beside the part `within`.
+fn new_part_path(within: &str, name: &str) -> String {
+    let folder = workpiece_part::file_set::folder_of(within);
+    match folder.as_str() {
+        "" => format!("{name}.wpc"),
+        "/" => format!("/{name}.wpc"),
+        folder => format!("{folder}/{name}.wpc"),
     }
 }

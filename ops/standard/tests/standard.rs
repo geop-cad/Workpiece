@@ -109,6 +109,7 @@ fn the_catalogue_is_one_list_that_filters_narrow() -> anyhow::Result<()> {
     let nuts = Filter {
         family: Some(Family::Nuts),
         size: Some("M8".into()),
+        ..Filter::default()
     };
     let shown: Vec<_> = all.iter().filter(|e| nuts.takes(e)).collect();
     assert_eq!(shown.len(), 1);
@@ -125,12 +126,26 @@ fn the_catalogue_is_one_list_that_filters_narrow() -> anyhow::Result<()> {
     let screws = Filter {
         family: Some(Family::Screws),
         size: Some("M8".into()),
+        ..Filter::default()
     };
     let edit = op.args.visualize_edit(&context, &screws);
-    let Widget::VBox(fields) = &edit.dialog else {
-        anyhow::bail!("expected a column of fields");
+    let Widget::VBox(groups) = &edit.dialog else {
+        anyhow::bail!("expected a column of groups");
     };
-    let Some(Widget::Choice(list)) = fields.children.get(1) else {
+    let Some(Widget::Group(part)) = groups.children.first() else {
+        anyhow::bail!("expected what part it is first");
+    };
+    assert_eq!(part.label, "Part");
+    let labels: Vec<&str> = groups
+        .children
+        .iter()
+        .filter_map(|g| match g {
+            Widget::Group(g) => Some(g.label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, ["Part", "Held", "Goes in", "Instructions"]);
+    let Some(Widget::Choice(list)) = part.children.get(1) else {
         anyhow::bail!("expected the catalogue");
     };
     assert_eq!(list.shown, Shown::Searched);

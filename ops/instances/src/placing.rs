@@ -13,7 +13,9 @@ use workpiece_core::widgets::{
     Button, Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed,
     PoseInput, Scope, Table, ToolButton,
 };
-use workpiece_core::world::{Approach, Assembling, Connector, Instance, Joint, JointKind, Limits};
+use workpiece_core::world::{
+    Approach, Assembling, Connector, Instance, Joint, JointKind, Limits, ShownFrom,
+};
 use workpiece_core::{Builder, Edit, EditContext, Made, Pose, Widget, World};
 
 use crate::connector::Snap;
@@ -294,6 +296,13 @@ pub struct Hold {
     /// a direction or a path is picked.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub approach: Vec<workpiece_core::math::Point3>,
+    /// From where its step is shown in assembly instructions.
+    #[serde(skip_serializing_if = "ShownFrom::is_auto")]
+    pub view: ShownFrom,
+    /// What is said of how it is put in, under its step's caption in
+    /// assembly instructions (a note a line).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 /// How what a step places goes in, as assembly instructions show it.
@@ -461,7 +470,8 @@ pub fn place(
             assembling: Assembling {
                 way,
                 stretch: hold.stretch,
-                ..Assembling::default()
+                view: hold.view.clone(),
+                text: hold.text.clone(),
             },
         }),
     ));
@@ -581,8 +591,9 @@ fn path_of(world: &World, along: &Anchor) -> anyhow::Result<Vec<workpiece_core::
 /// is picked.
 pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget<Hold>> {
     let mut fields: Vec<Widget<Hold>> = vec![
+        // (Its group says what it is: the choice says no more.)
         Choice::new(
-            "Held",
+            "",
             vec!["By its mates".to_owned(), "Fixed".to_owned()],
             usize::from(hold.fixed),
             {
@@ -593,12 +604,10 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
                 }
             },
         )
-        .with_icon("constraint-fixed")
         .with_icons(vec![Some("constraint-free"), Some("constraint-fixed")])
         .into(),
     ];
     if hold.fixed {
-        fields.extend(goes_in_fields(hold, step));
         return fields;
     }
     let columns = ["Onto", "With", "Joint", ""].map(str::to_owned).to_vec();
@@ -664,7 +673,140 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
             .into(),
         );
     }
-    fields.extend(goes_in_fields(hold, step));
+    fields
+}
+
+/// The dialog of a step that places a part, after what part it is: how
+/// it is held (`pose`: where it is, fixed), how it goes in, and how its
+/// step is shown in assembly instructions — each a group of its own, as
+/// in every step that places a part. `with` makes a message of the hold
+/// changed; `preview` plays its going in.
+pub fn placing_groups<M: 'static>(
+    hold: &Hold,
+    context: &workpiece_core::EditContext<'_>,
+    seat: Option<&Mating>,
+    pose: Option<Widget<M>>,
+    with: impl Fn(Hold) -> M + Clone + 'static,
+    preview: impl Fn() -> M + 'static,
+) -> Vec<Widget<M>> {
+    use workpiece_core::widgets::Group;
+    let mapped = |fields: Vec<Widget<Hold>>| -> Vec<Widget<M>> {
+        fields
+            .into_iter()
+            .map(|field| field.map(with.clone()))
+            .collect()
+    };
+    let mut held = mapped(hold_fields(hold, context.step, seat));
+    held.extend(pose);
+    let mut shown = mapped(shown_fields(hold, context));
+    shown.push(
+        ToolButton::new(
+            "preview-assembly",
+            "Preview assembly",
+            Hotkey::shift('P'),
+            preview,
+        )
+        .with_hint("Play how it goes in: along its way, stretched where it gives way, then let go")
+        .into(),
+    );
+    vec![
+        Group::new("Held", held).into(),
+        Group::new("Goes in", mapped(goes_in_fields(hold, context.step))).into(),
+        Group::new("Instructions", shown).into(),
+    ]
+}
+
+/// The fields that say how the step is shown in assembly instructions:
+/// from where (the step before's view, where it shows best, a named view
+/// of the part, or the 3D view taken as it was), and what is said of how
+/// it is done.
+pub fn shown_fields(hold: &Hold, context: &workpiece_core::EditContext<'_>) -> Vec<Widget<Hold>> {
+    use workpiece_core::widgets::TextInput;
+    let named: Vec<String> = context.world.views.keys().cloned().collect();
+    let mut options = vec!["Previous".to_owned(), "Auto".to_owned()];
+    options.extend(named.iter().cloned());
+    // (A view named once and gone since still shows.)
+    if let ShownFrom::Named(name) = &hold.view
+        && !named.contains(name)
+    {
+        options.push(name.clone());
+    }
+    options.push("Taken".to_owned());
+    let taken = options.len() - 1;
+    let selected = match &hold.view {
+        ShownFrom::Previous => 0,
+        ShownFrom::Auto => 1,
+        ShownFrom::Named(name) => options.iter().position(|o| o == name).unwrap_or(1),
+        ShownFrom::Taken(_) => taken,
+    };
+    let camera = context.parts.camera();
+    let take = {
+        let (hold, camera) = (hold.clone(), camera.clone());
+        // The 3D view as it is now; else as it was taken before.
+        move || {
+            let now = camera.as_ref().and_then(|c| c());
+            let was = match &hold.view {
+                ShownFrom::Taken(view) => Some(*view),
+                _ => None,
+            };
+            now.or(was).map_or(ShownFrom::Auto, ShownFrom::Taken)
+        }
+    };
+    let choose = {
+        let (hold, options, take) = (hold.clone(), options.clone(), take.clone());
+        move |i: usize| Hold {
+            view: match i {
+                0 => ShownFrom::Previous,
+                1 => ShownFrom::Auto,
+                i if i == taken => match &hold.view {
+                    ShownFrom::Taken(view) => ShownFrom::Taken(*view),
+                    _ => take(),
+                },
+                i => ShownFrom::Named(options[i].clone()),
+            },
+            ..hold.clone()
+        }
+    };
+    let view = Choice::new("View", options, selected, choose)
+        .drop_down()
+        .into();
+    let mut fields: Vec<Widget<Hold>> = vec![match hold.view {
+        ShownFrom::Taken(_) => {
+            let again = {
+                let hold = hold.clone();
+                move || Hold {
+                    view: take(),
+                    ..hold.clone()
+                }
+            };
+            HBox::new(vec![
+                view,
+                ToolButton::new(
+                    "view-take",
+                    "Take the view again",
+                    Hotkey::shift('V'),
+                    again,
+                )
+                .with_hint("Show the step as the 3D view is now")
+                .disabled(camera.is_none().then(|| "There is no 3D view".to_owned()))
+                .into(),
+            ])
+            .into()
+        }
+        _ => view,
+    }];
+    let text = {
+        let hold = hold.clone();
+        move |text: String| Hold {
+            text: text.trim_end().to_owned(),
+            ..hold.clone()
+        }
+    };
+    fields.push(
+        TextInput::new("Text", hold.text.clone(), text)
+            .multiline()
+            .into(),
+    );
     fields
 }
 
@@ -691,12 +833,11 @@ pub fn goes_in_fields(hold: &Hold, step: &str) -> Vec<Widget<Hold>> {
     };
     let mut fields: Vec<Widget<Hold>> = vec![
         Choice::new(
-            "Goes in",
+            "",
             GoesIn::ALL.iter().map(|g| g.label().to_owned()).collect(),
             chosen,
             with_way,
         )
-        .with_icon("goes-in-auto")
         .with_icons(GoesIn::ALL.iter().map(|g| g.icon()).collect())
         .into(),
     ];
@@ -733,6 +874,16 @@ pub fn goes_in_fields(hold: &Hold, step: &str) -> Vec<Widget<Hold>> {
                 .into(),
             );
         }
+        // (Not mated, its way is looked for: nothing to turn round.)
+        GoesIn::Auto if hold.fixed || !hold.mates.iter().any(|m| m.pair().is_some()) => fields
+            .push(
+                Label::new(
+                    "",
+                    "Along its own axes, then the assembly's: the first that is clear",
+                    Mood::Plain,
+                )
+                .into(),
+            ),
         GoesIn::Auto => fields.push(
             HBox::new(vec![
                 Label::new(

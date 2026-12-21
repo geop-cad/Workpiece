@@ -29,8 +29,6 @@ pub enum Purpose {
     SaveAs,
     /// Fill the edit dialog's file field at this widget path.
     Field(Vec<usize>),
-    /// Name a new part, to add to the one worked on.
-    NewPart,
     /// Name the file the part's bodies are written to for other
     /// programs: STEP, or what the name's ending says (`.stl`, `.obj`, ...).
     Export,
@@ -505,15 +503,11 @@ impl FileDialog {
             previews.look_again(&self.files);
         }
         previews.work();
-        let saving = matches!(
-            self.purpose,
-            Purpose::SaveAs | Purpose::NewPart | Purpose::Export
-        );
+        let saving = matches!(self.purpose, Purpose::SaveAs | Purpose::Export);
         let title = match self.purpose {
             Purpose::Open => "Open part",
             Purpose::SaveAs => "Save part as",
             Purpose::Field(_) => "Choose a part or a STEP file",
-            Purpose::NewPart => "Name the new part",
             Purpose::WorkingFolder => "Choose the folder to work in",
             Purpose::Export => {
                 "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); of a Render step, a picture (.png); or, of assembly instructions, their pages (.pdf) or film (.mp4)"
@@ -647,7 +641,6 @@ impl FileDialog {
                 // (Enter does what the button does, when it can.)
                 let chosen = self.chosen();
                 let can = match self.purpose {
-                    Purpose::NewPart => !workpiece_core::files::exists(&chosen),
                     Purpose::Open | Purpose::Field(_) => {
                         self.files.contains(&chosen) || workpiece_core::files::exists(&chosen)
                     }
@@ -665,16 +658,13 @@ impl FileDialog {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let chosen = self.chosen();
-                let exists = if matches!(self.purpose, Purpose::Export | Purpose::NewPart) {
+                let exists = if self.purpose == Purpose::Export {
                     workpiece_core::files::exists(&chosen)
                 } else {
                     self.files.contains(&chosen)
                 };
-                // (A new part is a new file: it never replaces one.)
-                let new = self.purpose == Purpose::NewPart;
-                let ok = !self.name.trim().is_empty() && (saving || exists) && !(new && exists);
+                let ok = !self.name.trim().is_empty() && (saving || exists);
                 let label = match self.purpose {
-                    Purpose::NewPart => "Create",
                     Purpose::Export => "Export",
                     _ if saving => "Save",
                     _ => "Open",
@@ -688,9 +678,7 @@ impl FileDialog {
                 if ui.button("Cancel").clicked() {
                     result = Some(None);
                 }
-                if new && exists {
-                    ui.colored_label(color::ERROR, "there is a file of that name already");
-                } else if saving && exists {
+                if saving && exists {
                     ui.colored_label(color::ERROR, "replaces the file");
                 }
             });

@@ -42,7 +42,6 @@ mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-use anyhow::Context;
 use eframe::egui;
 use workpiece_core::{Placement, Widget};
 use workpiece_ui::{Message, Model, View};
@@ -186,9 +185,6 @@ enum FileAction {
     /// Read the part at this path (and what it places) and put it in the
     /// edit dialog's file field at this widget path.
     Choose(Vec<usize>, String),
-    /// Write a new, empty part to the file at this path, place it in the
-    /// focused part and focus it there.
-    NewPartHere(String),
     /// Close the active part (asking first, if that loses work).
     Close,
     /// Close the tab of the part at this path: as Close, once it is the
@@ -513,30 +509,6 @@ impl App {
                 if let Some(then) = self.after_save.take() {
                     self.closing(then)?;
                 }
-            }
-            FileAction::NewPartHere(path) => {
-                let within = self.model.focused_part().context("no part to add it to")?;
-                // A placed part is always a file: the new one is written
-                // first, beside the part that places it (as named), and
-                // that one must have a file to be beside.
-                anyhow::ensure!(
-                    self.model.saved.contains_key(&within),
-                    "{within} has no file yet: save it first (File → Save as…), \
-                     then make the new part in it"
-                );
-                anyhow::ensure!(
-                    !workpiece_core::files::exists(&path),
-                    "there is a file {path} already: name the new part otherwise, \
-                     or place that file (Add part)"
-                );
-                anyhow::ensure!(
-                    !self.model.workspace.parts.contains_key(&path),
-                    "there is a part {path:?} already"
-                );
-                files::save(&path, &workpiece_part::Part::default())?;
-                self.model
-                    .update(Message::NewPartHere(Some(path.clone())))?;
-                self.model.update(Message::Saved(path))?;
             }
             FileAction::Export(path) => {
                 let world = self.model.viewport.shown.world.clone();
@@ -1285,9 +1257,6 @@ impl eframe::App for App {
                     (Some(path), Purpose::Field(field)) => {
                         actions.push(FileAction::Choose(field, path));
                     }
-                    (Some(path), Purpose::NewPart) => {
-                        actions.push(FileAction::NewPartHere(path));
-                    }
                 }
             }
         }
@@ -1305,15 +1274,6 @@ impl eframe::App for App {
         }
 
         for message in out {
-            // A new part needs a name first: the dialog sends it on.
-            // (It goes beside the part it is placed in.)
-            if matches!(message, Message::NewPartHere(_)) {
-                let within = self.model.focused_part().unwrap_or_default();
-                let folder = workpiece_part::file_set::folder_of(&within);
-                let name = files::untitled(&self.model.workspace, &folder);
-                self.file_dialog = Some(FileDialog::new(Purpose::NewPart, &name));
-                continue;
-            }
             self.apply(message);
         }
         for action in actions {

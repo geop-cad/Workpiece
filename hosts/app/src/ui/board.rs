@@ -41,12 +41,19 @@ pub struct BoardPanel {
     /// [`Lines`]); and when the zoom last changed.
     lines: Option<Lines>,
     zoomed_at: f64,
+    /// The sheet's pictures, sent to the screen once (as long as its ink
+    /// is the same): each where it goes on the sheet.
+    pictures: Option<(std::rc::Rc<Vec<Ink>>, Pictures)>,
     /// Which of a wheel and a trackpad scrolls.
     scrolled: super::Scrolled,
     /// Whether two fingers are on the sheet, or were since the last was
     /// lifted: they move it, and none of them is the step's pointer.
     fingers: bool,
 }
+
+/// A sheet's pictures as the screen has them: each from its lower left
+/// to its upper right corner on the sheet.
+type Pictures = Vec<(Point2, Point2, egui::TextureHandle)>;
 
 /// What is on a sheet but its text, made into triangles once: a sheet
 /// of thousands of lines is drawn each frame by moving them, not by
@@ -67,6 +74,8 @@ impl Lines {
         let black = egui::Color32::from_rgb(12, 14, 18);
         for item in ink.iter() {
             match item {
+                // (Drawn on their own, under all else.)
+                Ink::Image { .. } => {}
                 Ink::Fill { corners, colour } => {
                     let [r, g, b] = *colour;
                     let colour = egui::Color32::from_rgb(r, g, b);
@@ -271,15 +280,15 @@ fn overlay(
     }
 }
 
-/// Paints the sheet: the paper, then what is on it (its fills and
-/// strokes from `lines`, made at about this zoom).
+/// Paints the sheet: the paper, then what is on it (its pictures, its
+/// fills and strokes from `lines`, made at about this zoom).
 fn paint(
     painter: &egui::Painter,
     rect: egui::Rect,
     board: &Board<Message>,
     to_screen: &dyn Fn(Point2) -> egui::Pos2,
     zoom: f32,
-    lines: &Lines,
+    (lines, pictures): (&Lines, &[(Point2, Point2, egui::TextureHandle)]),
 ) {
     painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(214, 217, 222));
     let paper = egui::Rect::from_two_pos(
@@ -293,10 +302,15 @@ fn paint(
     );
     painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
     let black = egui::Color32::from_rgb(12, 14, 18);
+    for (lo, hi, texture) in pictures {
+        let at = egui::Rect::from_two_pos(to_screen(*lo), to_screen(*hi));
+        let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        painter.image(texture.id(), at, whole, egui::Color32::WHITE);
+    }
     painter.add(lines.placed(zoom, to_screen(Point2::ZERO)));
     for ink in board.ink.iter() {
         match ink {
-            Ink::Fill { .. } | Ink::Stroke { .. } => {}
+            Ink::Fill { .. } | Ink::Stroke { .. } | Ink::Image { .. } => {}
             Ink::Text {
                 at,
                 text,
@@ -430,8 +444,31 @@ impl BoardPanel {
             let pan = self.pan;
             move |p: Point2| rect.min + pan + egui::vec2(p.x as f32 * zoom, -(p.y as f32) * zoom)
         };
+        let fresh = self
+            .pictures
+            .as_ref()
+            .is_none_or(|(of, _)| !std::rc::Rc::ptr_eq(of, &board.ink));
+        if fresh {
+            let mut pictures = Pictures::new();
+            for (k, ink) in board.ink.iter().enumerate() {
+                if let Ink::Image { lo, hi, size, rgb } = ink {
+                    let image = egui::ColorImage::from_rgb(*size, rgb);
+                    let texture = ui.ctx().load_texture(
+                        format!("sheet picture {k}"),
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    pictures.push((*lo, *hi, texture));
+                }
+            }
+            self.pictures = Some((board.ink.clone(), pictures));
+        }
         let lines = self.lines.as_ref().expect("made above");
-        paint(&painter, rect, board, &to_screen, zoom, lines);
+        let pictures = self
+            .pictures
+            .as_ref()
+            .map_or(&[][..], |(_, p)| p.as_slice());
+        paint(&painter, rect, board, &to_screen, zoom, (lines, pictures));
         let view = CanvasView {
             pixel: f64::from(1.0 / zoom),
             right: Point2::X,

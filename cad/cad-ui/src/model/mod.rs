@@ -718,7 +718,7 @@ impl Model {
             Message::AddOperation { part, op } => self.on_add_operation(part, op)?,
             Message::ReplaceOperation { part, op } => self.on_replace_operation(part, op)?,
             // (Without a path it is the host's: it asks for one.)
-            Message::NewPartHere(None) => false,
+            Message::NewPartHere(None) => self.start_new_part()?,
             Message::NewPartHere(Some(path)) => self.on_new_part_here(path)?,
             Message::Keep { part, id, kept } => {
                 self.touched();
@@ -870,9 +870,22 @@ impl Model {
             }
             Message::Edit(path) => self.on_edit(path)?,
             Message::FinishEdit => {
+                // A New part's step: the part it names made (refused,
+                // the dialog still open, where it cannot be).
+                let made = match (self.edit.as_ref(), self.focused_part()) {
+                    (Some(edit), Some(within)) => {
+                        let id = edit.path.last().cloned().unwrap_or_default();
+                        self.new_part_of(&within, &id)?
+                            .map(|path| (within, id, path))
+                    }
+                    _ => None,
+                };
                 // The sketch drawn for a step: on with that step, which
                 // now only goes with the sketch if it is cancelled.
                 self.end_edit(true);
+                if let Some((within, id, path)) = made {
+                    self.make_new_part(&within, &id, path)?;
+                }
                 true
             }
             Message::CancelEdit => self.on_cancel_edit()?,

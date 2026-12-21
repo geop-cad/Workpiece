@@ -111,6 +111,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
     });
     r.icon("drawing", include_str!("../icons/drawing.svg"));
     r.icon("instructions", include_str!("../icons/instructions.svg"));
+    r.icon("step-back", include_str!("../icons/step-back.svg"));
+    r.icon("step-on", include_str!("../icons/step-on.svg"));
+    r.icon("play", include_str!("../icons/play.svg"));
+    r.icon("pause", include_str!("../icons/pause.svg"));
     r.icon("camera-view", include_str!("../icons/camera-view.svg"));
     r.icon("section", include_str!("../icons/section.svg"));
     // (Of the panels that stand beside these tools.)

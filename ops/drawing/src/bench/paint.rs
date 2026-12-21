@@ -10,10 +10,46 @@ use super::pick::{Mark, Sheeted, marks};
 use super::{Bench, Grip, Selected, Tool};
 use crate::lay::{Laid, Placing};
 
+/// How many pixels a millimetre of the sheet a picture on it has as the
+/// workbench shows it (the PDF's are finer).
+const PREVIEW_PER_MM: f64 = 6.0;
+
 /// The sheet `laid` as ink: its filled areas, its lines, its text.
 pub(crate) fn ink(laid: &Laid) -> Vec<Ink> {
     let mut out = Vec::new();
-    for fill in &laid.fills {
+    // Shaded pictures (of assembly instructions) as images: of their
+    // faces, what is nearest shows at each point, which triangles drawn
+    // one over another in order of how far they are do not always show.
+    let mut imaged = vec![false; laid.fills.len()];
+    for picture in &laid.pictures {
+        let deep = laid
+            .fills
+            .get(picture.fills.clone())
+            .is_some_and(|f| f.iter().any(|f| f.depth.is_some()));
+        if !deep {
+            continue;
+        }
+        // (Its lines stay lines; as fine as a screen needs.)
+        let only_faces = crate::lay::raster::LaidPicture {
+            strokes: 0..0,
+            per_mm: picture.per_mm.min(PREVIEW_PER_MM),
+            made: None,
+            ..picture.clone()
+        };
+        let image = crate::lay::raster::image(laid, &only_faces);
+        out.push(Ink::Image {
+            lo: picture.lo,
+            hi: picture.hi,
+            size: [image.width, image.height],
+            rgb: std::sync::Arc::new(image.rgb),
+        });
+        for k in picture.fills.clone() {
+            if let Some(i) = imaged.get_mut(k) {
+                *i = true;
+            }
+        }
+    }
+    for (fill, _) in laid.fills.iter().zip(&imaged).filter(|(_, i)| !**i) {
         out.push(Ink::Fill {
             corners: fill.corners,
             colour: fill.colour,

@@ -1017,6 +1017,9 @@ pub struct Filter {
     pub family: Option<Family>,
     /// The only size that shows; every size while `None`.
     pub size: Option<String>,
+    /// How many times its going in was asked to be shown: each time it
+    /// is, it is played again.
+    pub previews: u32,
 }
 
 impl Filter {
@@ -1199,31 +1202,53 @@ impl Operation for StandardPartArgs {
         context: &EditContext<'_>,
         filter: &Filter,
     ) -> EditVisualization<Edit<StandardPartArgs, Filter>> {
-        // The catalogue, searched and filtered; then how it is held: its
-        // mates, the first at its seat; or, fixed, where it is (from the
-        // part's cache, and a gizmo there) — as for any part that is
-        // placed.
-        let mut all: Vec<Widget<Edit<StandardPartArgs, Filter>>> = filter_fields(filter)
+        // What part it is: the catalogue, searched and filtered. Then,
+        // as every step that places a part: how it is held (its mates,
+        // the first at its seat; or, fixed, where it is, from the part's
+        // cache, and a gizmo there), how it goes in, and how its step is
+        // shown.
+        use workpiece_core::widgets::Group;
+        let mut part: Vec<Widget<Edit<StandardPartArgs, Filter>>> = filter_fields(filter)
             .into_iter()
             .map(|field| field.map(Edit::state))
             .collect();
-        all.push(catalogue_field(self, filter).map(Edit::args));
+        part.push(catalogue_field(self, filter).map(Edit::args));
         if matches!(self.kind, StandardKind::Bearing | StandardKind::ShaftSeal) {
-            all.push(detail_field(self).map(Edit::args));
+            part.push(detail_field(self).map(Edit::args));
         }
+        let mut groups = vec![Group::new("Part", part).into()];
         let seat = seat_mate(self.kind);
-        for field in placing::hold_fields(&self.hold, context.step, Some(&seat)) {
+        let (pose, gizmo) = placing::placement(context.step, context, &self.hold);
+        let with = {
             let args = self.clone();
-            all.push(field.map(move |hold| {
+            move |hold| {
                 Edit::args(StandardPartArgs {
                     hold,
                     ..args.clone()
                 })
-            }));
+            }
+        };
+        let again = Filter {
+            previews: filter.previews + 1,
+            ..filter.clone()
+        };
+        groups.extend(placing::placing_groups(
+            &self.hold,
+            context,
+            Some(&seat),
+            pose,
+            with,
+            move || Edit::state(again.clone()),
+        ));
+        let mut shown = EditVisualization::new(workpiece_core::widgets::VBox::new(groups), gizmo);
+        // Its going in, played in the view as often as it is asked.
+        if filter.previews > 0 {
+            shown.playback = Some(workpiece_core::playback::Playback::Inserting {
+                instance: context.step.to_owned(),
+                run: filter.previews,
+            });
         }
-        let (pose, gizmo) = placing::placement(context.step, context, &self.hold);
-        all.extend(pose);
-        EditVisualization::new(workpiece_core::widgets::VBox::new(all), gizmo)
+        shown
     }
 
     fn summary(&self) -> String {
@@ -1254,6 +1279,7 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
             let mut filter = Filter {
                 family: i.checked_sub(1).map(|i| Family::ALL[i]),
                 size: filter.size.clone(),
+                previews: filter.previews,
             };
             let sizes = filter.sizes();
             filter.size = filter.size.filter(|s| sizes.contains(&s.as_str()));
@@ -1273,6 +1299,7 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
         move |i: usize| Filter {
             family: filter.family,
             size: i.checked_sub(1).map(|i| sizes[i].to_owned()),
+            previews: filter.previews,
         }
     };
     vec![
@@ -1342,5 +1369,5 @@ fn catalogue_field(args: &StandardPartArgs, filter: &Filter) -> Widget<StandardP
         a.size = entry.size.to_owned();
         a.length = entry.length.unwrap_or(a.length);
     });
-    Choice::new("Part", labels, chosen, set).searched().into()
+    Choice::new("", labels, chosen, set).searched().into()
 }

@@ -377,6 +377,7 @@ fn picture(
             laid.fills.push(Fill {
                 corners: corners.map(at),
                 colour,
+                depth: seen.face_depths.get(k).copied(),
             });
         }
     }

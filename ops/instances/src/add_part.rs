@@ -37,20 +37,39 @@ pub struct AddPartArgs {
     #[serde(default)]
     #[arg(hidden)]
     pub bodies: Vec<String>,
-    /// From where its step is shown in assembly instructions, in this
-    /// part's frame: the 3D view as it was when it was taken. Where none
-    /// is, from where what it puts in shows best.
+    /// The name of the part the step makes, while it is edited: once it
+    /// is done, a part of that name (beside the one it is in) is what it
+    /// places, and is worked on in place. Till then it places nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[arg(hidden)]
-    pub view: Option<workpiece_core::world::Viewpoint>,
-    /// What is said of how it is put in, under its step's caption in
-    /// assembly instructions.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub new: Option<String>,
+    /// From where its step was shown, as files said before how it is
+    /// shown was said by how it is held (read, never written: see
+    /// [`AddPartArgs::held`]).
+    #[serde(default, rename = "view", skip_serializing)]
     #[arg(hidden)]
-    pub text: String,
+    pub old_view: Option<workpiece_core::world::Viewpoint>,
+    /// What was said of how it is put in, as files said it before (read,
+    /// never written).
+    #[serde(default, rename = "text", skip_serializing)]
+    #[arg(hidden)]
+    pub old_text: String,
 }
 
 impl AddPartArgs {
+    /// How it is held, with what files said before of how its step is
+    /// shown (where how it is held says nothing of it).
+    pub fn held(&self) -> crate::placing::Hold {
+        let mut hold = self.hold.clone();
+        if let (Some(view), true) = (self.old_view, hold.view.is_auto()) {
+            hold.view = workpiece_core::world::ShownFrom::Taken(view);
+        }
+        if hold.text.is_empty() {
+            hold.text.clone_from(&self.old_text);
+        }
+        hold
+    }
+
     /// `world`, the part built, with only the bodies that come along.
     pub fn taken(
         &self,
@@ -174,16 +193,13 @@ impl Operation for AddPartArgs {
         // (Nothing is changed here: what it makes is put in by the
         // builder.)
         let mut out = workpiece_boolean::Out::default();
-        let world = builder.build(&self.part, self.variant.as_deref())?;
+        // (A part still to be made is nothing yet.)
+        let world = match self.new {
+            Some(_) => std::sync::Arc::new(workpiece_core::World::new()),
+            None => builder.build(&self.part, self.variant.as_deref())?,
+        };
         let world = self.taken(world)?;
-        crate::placing::place(&mut out.made, builder, id, world, &self.hold)?;
-        // How its step is shown: from where, and what is said of it.
-        for (_, placed) in &mut out.made.instances {
-            if let Some(placed) = placed {
-                placed.assembling.view = self.view;
-                placed.assembling.text = self.text.clone();
-            }
-        }
+        crate::placing::place(&mut out.made, builder, id, world, &self.held())?;
         Ok(out.made)
     }
 
@@ -192,26 +208,46 @@ impl Operation for AddPartArgs {
         context: &workpiece_core::EditContext<'_>,
         runs: &u32,
     ) -> EditVisualization<workpiece_core::Edit<AddPartArgs, u32>> {
-        // The dialog chooses the part's file, its variant, its bodies
-        // and how it is held: by its mates (dragged in the view as far
-        // as they let it), or fixed (its pose typed, or the gizmo
-        // dragged).
-        let args = self.clone();
-        // The fields the arguments give; where it is is the cache's.
-        let fields = workpiece_core::Arguments::fields(&args, context);
-        let (pose, gizmo) = crate::placing::placement(context.step, context, &self.hold);
-        let mut all: Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, u32>>> = fields
+        // What part it is (its file, variant and bodies; or the name of
+        // the part it makes), then — as every step that places a part —
+        // how it is held (by its mates, dragged in the view as far as
+        // they let it; or fixed, its pose typed or the gizmo dragged),
+        // how it goes in, and how its step is shown.
+        use workpiece_core::Edit;
+        use workpiece_core::widgets::Group;
+        let held = self.held();
+        let (pose, gizmo) = crate::placing::placement(context.step, context, &held);
+        let part: Vec<workpiece_core::Widget<Edit<AddPartArgs, u32>>> = part_fields(self, context)
             .into_iter()
-            .map(|field| field.map(workpiece_core::Edit::args))
+            .map(|field| field.map(Edit::args))
             .collect();
-        all.extend(pose);
-        all.extend(shown_fields(self, context, *runs));
-        let mut shown = EditVisualization::new(VBox::new(all), gizmo);
+        let mut groups = vec![Group::new("Part", part).into()];
+        let with = {
+            let args = self.clone();
+            move |hold| {
+                Edit::args(AddPartArgs {
+                    hold,
+                    old_view: None,
+                    old_text: String::new(),
+                    ..args.clone()
+                })
+            }
+        };
+        let runs = *runs;
+        groups.extend(crate::placing::placing_groups(
+            &held,
+            context,
+            None,
+            pose,
+            with,
+            move || Edit::state(runs + 1),
+        ));
+        let mut shown = EditVisualization::new(VBox::new(groups), gizmo);
         // Its going in, played in the view as often as it is asked.
-        if *runs > 0 {
+        if runs > 0 {
             shown.playback = Some(workpiece_core::playback::Playback::Inserting {
                 instance: context.step.to_owned(),
-                run: *runs,
+                run: runs,
             });
         }
         shown
@@ -224,95 +260,47 @@ impl Operation for AddPartArgs {
             0 => String::new(),
             _ => format!(" ({})", op.bodies.join(", ")),
         };
-        match &op.variant {
-            Some(variant) => format!("places {} [{variant}]{taken}{fixed}", op.part),
-            None => format!("places {}{taken}{fixed}", op.part),
+        match (&op.new, &op.variant) {
+            (Some(name), _) => format!("makes the part {name}{fixed}"),
+            (None, Some(variant)) => format!("places {} [{variant}]{taken}{fixed}", op.part),
+            (None, None) => format!("places {}{taken}{fixed}", op.part),
         }
     }
 }
 
-/// The fields that say how its step is shown in assembly instructions:
-/// what is said of it, from where it is seen (the 3D view as it is,
-/// taken), and the button that plays its going in, in the view.
-fn shown_fields(
-    args: &AddPartArgs,
-    context: &workpiece_core::EditContext<'_>,
-    runs: u32,
-) -> Vec<workpiece_core::Widget<workpiece_core::Edit<AddPartArgs, u32>>> {
-    use workpiece_core::Edit;
-    use workpiece_core::hotkey::Hotkey;
-    use workpiece_core::widgets::{HBox, Label, Mood, TextInput, ToolButton};
-    let text = {
-        let args = args.clone();
-        move |text: String| {
-            Edit::args(AddPartArgs {
-                text: text.trim_end().to_owned(),
-                ..args.clone()
-            })
-        }
-    };
-    let camera = context.parts.camera();
-    let take = {
-        let (args, camera) = (args.clone(), camera.clone());
-        move || {
-            let view = camera.as_ref().and_then(|c| c()).or(args.view);
-            Edit::args(AddPartArgs {
-                view,
-                ..args.clone()
-            })
-        }
-    };
-    let clear = {
-        let args = args.clone();
-        move || {
-            Edit::args(AddPartArgs {
-                view: None,
-                ..args.clone()
-            })
-        }
-    };
-    let said = match args.view {
-        Some(_) => "Its own, taken",
-        None => "Where what it puts in shows best",
-    };
-    vec![
-        TextInput::new("Instructions", args.text.clone(), text)
-            .multiline()
-            .into(),
-        HBox::new(vec![
-            Label::new("View", said, Mood::Plain).into(),
-            ToolButton::new("view-take", "Use this view", Hotkey::shift('V'), take)
-                .with_hint("Show its step in assembly instructions as the 3D view is now")
-                .disabled(camera.is_none().then(|| "There is no 3D view".to_owned()))
-                .into(),
-            ToolButton::new("view-go", "Clear the view", Hotkey::shift('K'), clear)
-                .with_hint("Show its step from where what it puts in shows best")
-                .disabled(
-                    args.view
-                        .is_none()
-                        .then(|| "It has no view of its own".to_owned()),
-                )
-                .into(),
-        ])
-        .into(),
-        ToolButton::new(
-            "preview-assembly",
-            "Preview assembly",
-            Hotkey::shift('P'),
-            move || Edit::state(runs + 1),
-        )
-        .with_hint("Play how it goes in: along its way, stretched where it gives way, then let go")
-        .into(),
-    ]
-}
-
-/// The fields that say what part it is, which of its variants, and
-/// how it is held: fixed or not, and its mates.
+/// The fields of the arguments: what part it is (see [`part_fields`]).
 fn fields_of(
     args: &AddPartArgs,
     context: &workpiece_core::EditContext<'_>,
 ) -> Vec<workpiece_core::Widget<AddPartArgs>> {
+    part_fields(args, context)
+}
+
+/// The fields that say what part it is: its file, which of its
+/// variants, which of its bodies; or, of a part it makes, its name.
+fn part_fields(
+    args: &AddPartArgs,
+    context: &workpiece_core::EditContext<'_>,
+) -> Vec<workpiece_core::Widget<AddPartArgs>> {
     let args = args.clone();
+    if let Some(name) = &args.new {
+        let named = {
+            let args = args.clone();
+            move |name: String| AddPartArgs {
+                new: Some(name.trim().to_owned()),
+                ..args.clone()
+            }
+        };
+        return vec![
+            workpiece_core::widgets::TextInput::new("Name", name.clone(), named).into(),
+            workpiece_core::widgets::Label::new(
+                "",
+                "Made beside this part once the step is done, then worked on here",
+                workpiece_core::widgets::Mood::Plain,
+            )
+            .into(),
+        ];
+    }
     let with_part = {
         let args = args.clone();
         // Another part has other variants.
@@ -324,7 +312,7 @@ fn fields_of(
         }
     };
     let mut fields: Vec<workpiece_core::Widget<AddPartArgs>> =
-        vec![FileInput::new("Part", args.part.clone(), PART_EXTENSION, with_part).into()];
+        vec![FileInput::new("File", args.part.clone(), PART_EXTENSION, with_part).into()];
     // The part as it is by default, or one of its variants.
     let variants = context.parts.variants(&args.part);
     if !variants.is_empty() || args.variant.is_some() {
@@ -368,15 +356,6 @@ fn fields_of(
             &args.bodies,
             with,
         ));
-    }
-    // How it is held: fixed or not, and its mates, each a reference on
-    // what is there, one of its own and the constraint between them.
-    for field in crate::placing::hold_fields(&args.hold, context.step, None) {
-        let args = args.clone();
-        fields.push(field.map(move |hold| AddPartArgs {
-            hold,
-            ..args.clone()
-        }));
     }
     fields
 }

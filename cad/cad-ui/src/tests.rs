@@ -520,10 +520,8 @@ fn placing_a_part_opens_its_file_field() -> anyhow::Result<()> {
     let dialog = View::new(&m)
         .edit_dialog
         .ok_or_else(|| anyhow::anyhow!("no dialog"))?;
-    let Widget::VBox(fields) = dialog.fields() else {
-        anyhow::bail!("expected fields");
-    };
-    let Some(Widget::FileInput(file)) = fields.children.first() else {
+    // (First, in the group that says what part it is.)
+    let Some(Widget::FileInput(file)) = dialog.fields().at(&[0, 0]) else {
         anyhow::bail!("expected the file field");
     };
     assert_eq!(file.extension, "wpc");
@@ -1836,14 +1834,17 @@ fn parameters_drive_steps_and_variants_show_and_place() -> anyhow::Result<()> {
     m.update(Message::Open("bolt".into()))?;
     click(&mut m, "Add part")?;
     let view = View::new(&m);
-    let Some(Widget::FileInput(file)) = view.edit_dialog.as_ref().and_then(|d| d.fields().at(&[0]))
+    let Some(Widget::FileInput(file)) = view
+        .edit_dialog
+        .as_ref()
+        .and_then(|d| d.fields().at(&[0, 0]))
     else {
         anyhow::bail!("expected the file field");
     };
     m.update(file.set("nut"))?;
     let view = View::new(&m);
     let dialog = view.edit_dialog.as_ref().expect("the dialog");
-    let Some(Widget::Choice(variants)) = dialog.fields().at(&[1]) else {
+    let Some(Widget::Choice(variants)) = dialog.fields().at(&[0, 1]) else {
         anyhow::bail!("expected the variants");
     };
     assert_eq!(variants.options, ["Default", "L"]);
@@ -2600,8 +2601,22 @@ fn a_placed_part_s_going_in_plays_in_the_view_once_and_its_view_is_taken() -> an
         });
         found
     };
-    // The view as it is, taken by the step.
-    let take = button(&m, "Use this view").expect("Use this view");
+    // The view as it is, taken by the step: chosen in the View box.
+    let take = {
+        let view = View::new(&m);
+        let dialog = view.edit_dialog.as_ref().expect("the dialog");
+        let mut found = None;
+        dialog.fields().visit(&mut |w| {
+            if let Widget::Choice(choice) = w
+                && choice.label == "View"
+            {
+                assert_eq!(choice.options.first().map(String::as_str), Some("Previous"));
+                assert_eq!(choice.options[choice.selected], "Auto");
+                found = choice.set(choice.options.len() - 1);
+            }
+        });
+        found.expect("the View box")
+    };
     m.update(take)?;
     let add = |m: &Model| {
         m.workspace
@@ -2612,7 +2627,9 @@ fn a_placed_part_s_going_in_plays_in_the_view_once_and_its_view_is_taken() -> an
             .cloned()
             .expect("the step")
     };
-    let taken = add(&m).args.view.expect("a view taken");
+    let workpiece_core::world::ShownFrom::Taken(taken) = add(&m).args.hold.view else {
+        panic!("a view taken");
+    };
     let back = m.viewport.camera.back().as_dvec3();
     assert!(taken.towards.abs_diff_eq(back, 1e-6), "{taken:?}");
     // Preview: its going in plays, the arm out on its way at first.
@@ -2699,6 +2716,87 @@ fn assembly_instructions_play_their_steps_in_the_view_or_show_their_pages() -> a
         "{kinds:?}"
     );
     assert!(view.viewport.caption.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_new_part_is_named_in_its_step_and_made_once_the_step_is_done() -> anyhow::Result<()> {
+    let mut m = hinged()?;
+    m.update(Message::NewPartHere(None))?;
+    // Its step's dialog: what part (a name), held, goes in, shown.
+    let view = View::new(&m);
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    let groups: Vec<String> = dialog
+        .fields()
+        .children()
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Group(g) => Some(g.label.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(groups, ["Part", "Held", "Goes in", "Instructions"]);
+    let mut named = None;
+    dialog.fields().visit(&mut |w| {
+        if let Widget::TextInput(input) = w
+            && input.label == "Name"
+        {
+            assert_eq!(input.value, "part1");
+            named = Some(input.set("bracket"));
+        }
+    });
+    m.update(named.expect("the Name field"))?;
+    // Nothing is made till it is done.
+    assert!(!m.workspace.parts.contains_key("bracket.wpc"));
+    m.update(Message::FinishEdit)?;
+    assert!(m.workspace.parts.contains_key("bracket.wpc"));
+    let add = m
+        .workspace
+        .part("hinged.wpc")?
+        .operation("part1")
+        .and_then(|op| op.downcast_ref::<workpiece_ops_instances::AddPart>())
+        .cloned()
+        .expect("the step");
+    assert_eq!(
+        (add.args.part.as_str(), add.args.new.as_deref()),
+        ("bracket.wpc", None)
+    );
+    // Worked on where it is in the assembly.
+    assert_eq!(m.focus.last().map(String::as_str), Some("part1"));
+    // A second is named as no other part is.
+    m.update(Message::Focus(Vec::new()))?;
+    m.update(Message::NewPartHere(None))?;
+    let mut name = None;
+    View::new(&m)
+        .edit_dialog
+        .as_ref()
+        .expect("the dialog")
+        .fields()
+        .visit(&mut |w| {
+            if let Widget::TextInput(input) = w
+                && input.label == "Name"
+            {
+                name = Some(input.value.clone());
+            }
+        });
+    assert_eq!(name.as_deref(), Some("part2"));
+    // One named as a part there is already is refused, the dialog open.
+    let mut again = None;
+    View::new(&m)
+        .edit_dialog
+        .as_ref()
+        .expect("the dialog")
+        .fields()
+        .visit(&mut |w| {
+            if let Widget::TextInput(input) = w
+                && input.label == "Name"
+            {
+                again = Some(input.set("bracket"));
+            }
+        });
+    m.update(again.expect("the Name field"))?;
+    assert!(m.update(Message::FinishEdit).is_err());
+    assert!(View::new(&m).edit_dialog.is_some());
     Ok(())
 }
 

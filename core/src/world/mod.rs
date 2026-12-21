@@ -23,7 +23,7 @@ pub use annotation::{
 };
 pub use cable::{Cable, CablePoint, Plug, Port, Through};
 pub use datum::{Datum, DatumAxis, DatumFrame, DatumPlane};
-pub use instance::{Approach, Assembling, Instance};
+pub use instance::{Approach, Assembling, Instance, ShownFrom};
 pub use joint::{Connector, Coupling, CouplingKind, Joint, JointKind, Limits};
 pub use look::{Look, Shade, Shades};
 pub use mass::{MassProperties, Spread};

@@ -41,10 +41,9 @@ pub struct Assembling {
     /// goes through nothing.
     #[serde(skip_serializing_if = "is_false")]
     pub stretch: bool,
-    /// From where its step is shown; from where it shows best, where
-    /// none is said. In the frame of the part it is placed in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub view: Option<crate::world::Viewpoint>,
+    /// From where its step is shown (see [`ShownFrom`]).
+    #[serde(skip_serializing_if = "ShownFrom::is_auto")]
+    pub view: ShownFrom,
     /// What is said of how it is put in, under its step's caption.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
@@ -55,6 +54,73 @@ impl Assembling {
     /// any part is.
     pub fn is_plain(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+/// From where a placed part's step is shown in assembly instructions.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "ShownFromRead")]
+pub enum ShownFrom {
+    /// From where the step before it is.
+    Previous,
+    /// From where what it puts in shows best.
+    #[default]
+    Auto,
+    /// From a named view of the part it is placed in.
+    Named(String),
+    /// From where the 3D view was when it was taken, in the frame of the
+    /// part it is placed in.
+    Taken(crate::world::Viewpoint),
+}
+
+impl ShownFrom {
+    /// Whether it is shown from where it shows best.
+    pub fn is_auto(&self) -> bool {
+        *self == ShownFrom::Auto
+    }
+
+    /// The view it says, of the views of the part it is placed in
+    /// (`views`): one taken, or one named that the part has. None where
+    /// it says none (from the step before, or where it shows best).
+    pub fn view_in(
+        &self,
+        views: &std::collections::BTreeMap<String, crate::world::Viewpoint>,
+    ) -> Option<crate::world::Viewpoint> {
+        match self {
+            ShownFrom::Taken(view) => Some(*view),
+            ShownFrom::Named(name) => views.get(name).copied(),
+            ShownFrom::Previous | ShownFrom::Auto => None,
+        }
+    }
+}
+
+/// [`ShownFrom`] as it is read: as it is written, or as a view alone (a
+/// view taken, as files said before there was a choice).
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ShownFromRead {
+    Now(ShownFromTagged),
+    Taken(crate::world::Viewpoint),
+}
+
+#[derive(serde::Deserialize)]
+enum ShownFromTagged {
+    Previous,
+    Auto,
+    Named(String),
+    Taken(crate::world::Viewpoint),
+}
+
+impl From<ShownFromRead> for ShownFrom {
+    fn from(read: ShownFromRead) -> Self {
+        match read {
+            ShownFromRead::Now(ShownFromTagged::Previous) => ShownFrom::Previous,
+            ShownFromRead::Now(ShownFromTagged::Auto) => ShownFrom::Auto,
+            ShownFromRead::Now(ShownFromTagged::Named(name)) => ShownFrom::Named(name),
+            ShownFromRead::Now(ShownFromTagged::Taken(view)) | ShownFromRead::Taken(view) => {
+                ShownFrom::Taken(view)
+            }
+        }
     }
 }
 
@@ -143,5 +209,35 @@ impl Instance {
         let mut reach = None;
         reach_of(&self.world, self.pose, &mut reach);
         reach
+    }
+}
+
+#[cfg(test)]
+mod shown_from_tests {
+    use super::*;
+
+    #[test]
+    fn where_a_step_is_shown_from_is_read_as_written_and_as_a_view_alone() {
+        let view = crate::world::Viewpoint {
+            right: crate::math::Point3::X,
+            up: crate::math::Point3::Y,
+            towards: crate::math::Point3::Z,
+            orthographic: true,
+            at: None,
+        };
+        for shown in [
+            ShownFrom::Previous,
+            ShownFrom::Auto,
+            ShownFrom::Named("front".into()),
+            ShownFrom::Taken(view),
+        ] {
+            let text = serde_json::to_string(&shown).unwrap();
+            assert_eq!(serde_json::from_str::<ShownFrom>(&text).unwrap(), shown);
+        }
+        let alone = serde_json::to_string(&view).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ShownFrom>(&alone).unwrap(),
+            ShownFrom::Taken(view)
+        );
     }
 }
