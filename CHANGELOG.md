@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - Outputs: a part's drawings, renderings and assembly instructions are its outputs, kept apart from the steps that build it, and shown after them in the timeline below a line. They are made of the part as its whole program leaves it, each by itself and side by side, so none can stand between steps by accident, and a change to one builds nothing again. Wherever one is added (scrubbed back, by a script, by an agent), it goes among the outputs; files of older versions with drawings among their steps read with them there. An output that could not be made says why on its row. In time the results of simulations will be outputs too.
