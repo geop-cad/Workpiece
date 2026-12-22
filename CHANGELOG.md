@@ -83,6 +83,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A point of a sketch held where another sketch's curve (or an edge, or an axis) passes through its plane did not follow when that sketch changed, and the sketch was not built again: such points are projections now, followed on every build, and what the sketch depends on. A point offered so by an earlier build follows too: the place nearest it where a curve passes through the plane now, from its next build on.
 - Tangent takes a spline and the line, arc or other spline it runs on from: it leaves in their direction where they meet (G1), as Curvature makes it run on with their bend too (G2).
 
+### Known issues
+
+- A drawing of a flat pattern comes out broken where a later step deletes the unfolded body (its flat view is empty): drawings are now made of the part as its whole program leaves it, and the body is gone by then. Until this is fixed, leave the unfolded body in the part (it then counts in the part's mass).
+
 ## [0.2.3] - 2026-12-15
 
 ### Added
