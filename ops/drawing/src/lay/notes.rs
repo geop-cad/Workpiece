@@ -3654,12 +3654,7 @@ pub(crate) fn draw(
         }
         // (Said of a flat pattern no view shows: nothing this sheet
         // lacks.)
-        let flat = subject
-            .world
-            .flat_patterns
-            .iter()
-            .find(|(_, of)| of.contains(name));
-        if flat.is_some_and(|(body, _)| !sheet.views.iter().any(|v| v.bodies.contains(body))) {
+        if sheet.is_of_other_flat_pattern(subject.world, name) {
             continue;
         }
         laid.missing.push(name.clone());

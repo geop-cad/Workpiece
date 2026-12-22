@@ -1259,7 +1259,17 @@ pub fn place(
     let said = subject.world.said(note)?;
     let said = &*said;
     let frames = views::frames(sheet, subject, kept, &mut Vec::new());
-    let fitting = || frames.iter().filter(|placed| notes::fits(said, *placed));
+    // (A size of a flat pattern, only where that shows.)
+    let flat = subject.world.flat_patterns.iter();
+    let flat = flat
+        .filter(|(_, of)| of.contains(note))
+        .map(|(body, _)| body)
+        .next();
+    let fitting = || {
+        frames.iter().filter(|placed| {
+            flat.is_none_or(|body| placed.view.bodies.contains(body)) && notes::fits(said, *placed)
+        })
+    };
     let placed = match view {
         Some(id) => frames
             .iter()

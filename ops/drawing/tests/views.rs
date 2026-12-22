@@ -262,14 +262,14 @@ fn dimensions_stand_where_a_view_sees_them_and_nowhere_else() -> anyhow::Result<
 fn a_flat_pattern_shows_only_in_the_views_that_name_it() -> anyhow::Result<()> {
     let mut b = blocks()?;
     let width = |b: &Standalone, bodies: &[&str]| {
-        let front = ViewKind::Base { side: Side::Front };
+        let top = ViewKind::Base { side: Side::Top };
         let laid = laid(
             b,
-            vec![sheet_view("front", front, [100.0, 100.0], bodies)],
+            vec![sheet_view("top", top, [100.0, 100.0], bodies)],
             vec![],
         );
         assert!(laid.problems.is_empty(), "{:?}", laid.problems);
-        (laid.views[0].half.x, laid.missing)
+        (laid.views[0].half.max_element(), laid.missing)
     };
     let (both, _) = width(&b, &[]);
     let (small, _) = width(&b, &["small"]);
@@ -280,6 +280,20 @@ fn a_flat_pattern_shows_only_in_the_views_that_name_it() -> anyhow::Result<()> {
     let said = ["small/distance".to_owned()].into();
     b.world.flat_patterns.insert("small".into(), said);
     assert_eq!(width(&b, &[]), (large, vec!["large/distance".to_owned()]));
+    let top = |bodies: &[&str]| {
+        let kind = ViewKind::Base { side: Side::Top };
+        sheet_view("top", kind, [100.0, 100.0], bodies)
+    };
+    let of = |bodies: &[&str], note: &str| {
+        let sheet = Sheet {
+            views: vec![top(bodies)],
+            ..Sheet::default()
+        };
+        sheet.is_of_other_flat_pattern(&b.world, note)
+    };
+    assert!(of(&[], "small/distance"));
+    assert!(!of(&["small"], "small/distance"));
+    assert!(!of(&[], "large/distance"));
     let (half, missing) = width(&b, &["small"]);
     assert_eq!(half, small);
     assert_eq!(missing, ["large/distance", "small/distance"]);

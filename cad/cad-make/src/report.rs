@@ -411,6 +411,10 @@ pub(crate) fn said(
                 .filter(|k| !world.annotations.contains_key(k) && world.said(k).is_some())
                 .collect();
             for said in world.annotations.keys().cloned().chain(of_parts) {
+                // (Whatever view it is asked for in: another sheet's.)
+                if sheet.is_of_other_flat_pattern(&world, &said) {
+                    continue;
+                }
                 let by = said_by(&said);
                 // (What is said of this one dimension goes before what
                 // is said of all its sketch's.)

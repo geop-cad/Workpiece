@@ -965,6 +965,16 @@ pub const SCALES: [[u32; 2]; 13] = [
 ];
 
 impl Sheet {
+    /// Whether `note` is said of a flat pattern of `world` that no view of
+    /// the sheet names: nothing for this sheet to say, nor to lack.
+    pub fn is_of_other_flat_pattern(&self, world: &workpiece_core::World, note: &str) -> bool {
+        let mut flat = world
+            .flat_patterns
+            .iter()
+            .filter(|(_, of)| of.contains(note));
+        flat.any(|(body, _)| !self.views.iter().any(|v| v.bodies.contains(body)))
+    }
+
     /// What is drawn on it by hand, as a sketch (an empty one, while
     /// nothing is).
     pub fn hand(&self) -> workpiece_ops_sketch::Sketch {
