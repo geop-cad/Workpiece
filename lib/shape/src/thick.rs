@@ -2581,18 +2581,27 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
     let walls: Vec<usize> = (0..solid.faces.len())
         .filter(|f| !open.contains(f))
         .collect();
+    // (Where that one would fold over itself, or come through the body's
+    // other side, it is trimmed there: see [`crate::inset`]. And so are
+    // walls no slab can be made of, or none that can be taken off one by
+    // one: those that bend more tightly than they are to be thick.)
     if let Some(made) = smooth_walls(solid, &walls, &[-thickness, 0.0], true, "thick") {
-        return made;
+        return made
+            .or_else(|folds| crate::inset::hollowed(solid, thickness, open).map_err(|_| folds));
     }
     let sharp = match thickened_once(solid, -thickness, Some(open), false, true) {
         Ok(made) => return Ok(made),
         Err(sharp) => sharp,
     };
-    // Where no two walls meet at an inside edge, the walls kept sharp
-    // are those of the shell with the rounds: that one is the same.
-    // Elsewhere it is not, and it is not made instead.
-    let half = std::f64::consts::PI;
-    let inside = (0..solid.edges.len()).find(|&e| {
+    // (Ribs with no room for a hollow in them, and then as above.)
+    let rest = |rest: &Solid, open: &[usize]| shelled(rest, thickness, open);
+    if let Some(Ok(made)) = crate::ribs::shelled_without(solid, thickness, open, &rest) {
+        return Ok(made);
+    }
+    if let Ok(made) = crate::inset::hollowed(solid, thickness, open) {
+        return Ok(made);
+    }
+    let beside = |e: usize| {
         let mut beside: Vec<usize> = Vec::new();
         for (f, face) in solid.faces.iter().enumerate() {
             for step in face.loops.iter().flatten() {
@@ -2602,11 +2611,38 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
                 }
             }
         }
-        beside.len() == 2
-            && beside.iter().all(|f| !open.contains(f))
+        beside
+    };
+    // Where a wall runs on smoothly into an opening (a round of the
+    // opening's own edge), it has no edge there to end at.
+    let smooth = (0..solid.edges.len()).find(|&e| {
+        let faces = beside(e);
+        faces.len() == 2
+            && faces.iter().filter(|f| open.contains(f)).count() == 1
+            && opening(solid, e).is_none()
+    });
+    let sharp = match smooth {
+        Some(e) => sharp.context(format!(
+            "the walls run on smoothly into the opening at the edge {:?}, with no edge to end \
+             at: open the face beside it too, or round that edge after the shell",
+            solid.edges[e].name.as_deref().unwrap_or("of the body")
+        )),
+        None => sharp,
+    };
+    // Where no two walls meet at an inside edge, the walls kept sharp
+    // are those of the shell with the rounds: that one is the same.
+    // Elsewhere it is not, and it is not made instead.
+    let half = std::f64::consts::PI;
+    let inside = (0..solid.edges.len()).find(|&e| {
+        let faces = beside(e);
+        faces.len() == 2
+            && faces.iter().all(|f| !open.contains(f))
             && opening(solid, e).is_some_and(|angle| angle > half + 1e-9)
     });
     if let Some(e) = inside {
+        if smooth.is_some() {
+            return Err(sharp);
+        }
         return Err(sharp.context(format!(
             "the walls cannot be brought to meet sharply inside the inside edge {:?}",
             solid.edges[e].name.as_deref().unwrap_or("of the body")

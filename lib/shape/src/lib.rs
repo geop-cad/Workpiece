@@ -8,7 +8,9 @@
 //!   through as it is slid, turned or screwed.
 //! * [`blend`] (with [`roll`]) rounds edges and cuts them off.
 //! * [`thick`] offsets faces: thickening, shelling, drafting, moving;
-//!   [`heal`] takes faces off and closes the body over.
+//!   [`heal`] takes faces off and closes the body over. (Walls that bend
+//!   more tightly than they are thick are moved in by `inset`, and ribs
+//!   with no room for a hollow left solid by `ribs`.)
 //! * [`surface`] works on sheets; [`split`] cuts by a plane; [`thread`]
 //!   finds cylinders and cuts threads.
 //! * [`known`] tells planes, cylinders and cones whatever surface
@@ -25,6 +27,7 @@ pub mod fit;
 pub mod freeblend;
 pub mod gn;
 pub mod heal;
+mod inset;
 pub mod interpolate;
 pub mod jet;
 pub mod known;
@@ -34,6 +37,7 @@ pub mod nsided;
 pub mod on;
 pub mod outline;
 pub mod paths;
+mod ribs;
 pub mod roll;
 pub mod split;
 pub mod surface;

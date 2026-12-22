@@ -67,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Shell hollows bodies whose rounds and free-form corners are tighter than the wall is thick (the car hood's fillets, 0.73 and 0.15 round under a wall of 1): the walls are moved in as one sheet, the creases where it passes through itself are followed, and what lies past them is taken off. Before, it said that an edge could not be moved off itself closely enough.
+- Shell leaves ribs, webs and necks thinner than two walls solid where they end partway along a wall or flush with an opening, and hollows the rest past them. Before, it was refused.
 - A part made of a material its folder's library has not (`Part(material="PLA")` where no PLA was added) is lint: the build says so, with the names there are and how to add one, where it was weighed as unknown without a word. The quick reference's example said a material that is not built in.
 - A length dimension with a negative value is refused at once, with how a side is said (where the point is drawn, or `symmetric`), where it was a conflict of the sketch's constraints that named neither.
 - A line, arc, circle or ellipse given a place where a point's name is meant says which curve and what it was given, in the script (`circle: center is a point's name ..., not (17.75, 0)`) and in the recipe, where it said only "a point's name".

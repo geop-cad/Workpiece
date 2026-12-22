@@ -703,7 +703,7 @@ fn wing_on_plate(sharp: bool) -> anyhow::Result<(workpiece_boolean::Solid, Vec<u
 }
 
 /// What a solid's checker finds wrong with it, written to a topology.
-fn faults(solid: &workpiece_boolean::Solid) -> Vec<String> {
+pub(crate) fn faults(solid: &workpiece_boolean::Solid) -> Vec<String> {
     let mut topo = workpiece_core::world::topo::Topo::new();
     if let Err(e) = workpiece_boolean::write(&mut topo, solid, "solid") {
         return vec![e.to_string()];
@@ -714,7 +714,7 @@ fn faults(solid: &workpiece_boolean::Solid) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn round(size: f64) -> Shape {
+pub(crate) fn round(size: f64) -> Shape {
     Shape::Fillet {
         by: crate::blend::By::Radius,
         size,
@@ -952,17 +952,17 @@ fn a_patch_has_four_edges() -> anyhow::Result<()> {
 
 /// A piece of an outline in ρ and z: where it goes to, and the centre
 /// of the arc it goes along, if it is not straight.
-type Piece = ((f64, f64), Option<(f64, f64)>);
+pub(crate) type Piece = ((f64, f64), Option<(f64, f64)>);
 
 /// What the outline from `start` through `pieces` (in ρ and z, counter-
 /// clockwise) sweeps turned all the way about the z axis: each piece a
 /// line to its point, or, with a centre, an arc about that to it.
-fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid> {
+pub(crate) fn turned(id: &str, start: (f64, f64), pieces: &[Piece]) -> anyhow::Result<Solid> {
     turned_through(id, start, pieces, std::f64::consts::TAU)
 }
 
 /// [`turned`], through `angle` only, from the plane y = 0 toward +y.
-fn turned_through(
+pub(crate) fn turned_through(
     id: &str,
     start: (f64, f64),
     pieces: &[Piece],

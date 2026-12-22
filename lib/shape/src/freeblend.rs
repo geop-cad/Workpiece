@@ -437,12 +437,12 @@ fn blend_of(
     ensure!(edge.ends[0] != edge.ends[1], "edge {name} is closed");
     // How it ends at each end.
     let mut ends = [End::Corner { vertex: 0 }; 2];
-    for k in 0..2 {
+    for (k, end) in ends.iter_mut().enumerate() {
         let v = edge.ends[k];
         let meeting = &around.at[v];
         let p = solid.vertices[v].point;
         if meeting.iter().all(|g| all.contains(g)) {
-            ends[k] = End::Corner { vertex: v };
+            *end = End::Corner { vertex: v };
         } else if meeting.len() == 3 && meeting.iter().filter(|g| all.contains(g)).count() == 1 {
             // The third face: of both other edges, not one of the two.
             let others: Vec<usize> = meeting.iter().copied().filter(|g| *g != e).collect();
@@ -453,7 +453,7 @@ fn blend_of(
                 .iter()
                 .copied()
                 .find(|f| fb.contains(f) && !faces.contains(f));
-            ends[k] = match face {
+            *end = match face {
                 Some(face) => End::Into { vertex: v, face },
                 // Both others free: the open side of a surface. The end's
                 // plane is theirs.
@@ -1124,15 +1124,15 @@ pub fn blended(
     }
     // Each blend's cut at a corner: its section where it is set back.
     let mut cuts: Vec<[Option<Arc<Curve3>>; 2]> = vec![[None, None]; blends.len()];
-    for (b, blend) in blends.iter().enumerate() {
-        for k in 0..2 {
+    for (cut, blend) in cuts.iter_mut().zip(&blends) {
+        for (k, cut) in cut.iter_mut().enumerate() {
             if matches!(blend.ends[k], End::Corner { .. }) {
                 let u = if k == 0 {
                     blend.keep[0].0
                 } else {
                     blend.keep[0].1
                 };
-                cuts[b][k] = Some(Arc::new(iso_at(&blend.surface, u)?));
+                *cut = Some(Arc::new(iso_at(&blend.surface, u)?));
             }
         }
     }

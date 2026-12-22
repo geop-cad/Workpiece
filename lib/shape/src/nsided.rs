@@ -539,22 +539,22 @@ fn factored(mut m: Vec<f64>, n: usize) -> anyhow::Result<Vec<f64>> {
 /// three right-hand sides at once.
 fn solved(l: &[f64], mut r: Vec<[f64; 3]>, n: usize) -> Vec<[f64; 3]> {
     for i in 0..n {
-        for c in 0..3 {
-            let mut x = r[i][c];
-            for k in 0..i {
-                x -= l[i * n + k] * r[k][c];
+        let mut x = r[i];
+        for k in 0..i {
+            for (x, y) in x.iter_mut().zip(r[k]) {
+                *x -= l[i * n + k] * y;
             }
-            r[i][c] = x / l[i * n + i];
         }
+        r[i] = x.map(|x| x / l[i * n + i]);
     }
     for i in (0..n).rev() {
-        for c in 0..3 {
-            let mut x = r[i][c];
-            for k in i + 1..n {
-                x -= l[k * n + i] * r[k][c];
+        let mut x = r[i];
+        for k in i + 1..n {
+            for (x, y) in x.iter_mut().zip(r[k]) {
+                *x -= l[k * n + i] * y;
             }
-            r[i][c] = x / l[i * n + i];
         }
+        r[i] = x.map(|x| x / l[i * n + i]);
     }
     r
 }
