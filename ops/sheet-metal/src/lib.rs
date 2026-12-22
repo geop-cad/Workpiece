@@ -26,7 +26,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         label: "Unfold",
         icon: "unfold",
         key: 'U',
-        hint: "Lay a bent sheet out flat from one of its faces — its flat pattern, as a new body",
+        hint: "Lay a bent sheet out flat from one of its faces — its flat pattern, to be drawn, not weighed or exported with the part",
         small: false,
         make: |cx| {
             Unfold {

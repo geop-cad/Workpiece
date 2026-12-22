@@ -503,7 +503,9 @@ impl Default for UnfoldArgs {
 /// id, that is the sheet before it was bent — its flat pattern — in the
 /// plane of the picked face; and the centre line of each bend on it, a
 /// datum axis `{id}/bend1`, … (what a drawing of the flat pattern draws
-/// as its bend lines). The bent body stays as it is.
+/// as its bend lines). The bent body stays as it is, and is the part:
+/// the flat one is there to be drawn and dimensioned, and is neither
+/// weighed, exported nor placed with it.
 pub type Unfold = workpiece_core::Step<UnfoldArgs>;
 
 impl Operation for UnfoldArgs {
@@ -542,6 +544,7 @@ impl Operation for UnfoldArgs {
             let (flat, bends) = unfolded(&solid, face, thickness, k, id)
                 .with_context(|| format!("laying {name} out flat"))?;
             out.write(&flat, id);
+            out.made.flat_patterns.push((id.to_owned(), Vec::new()));
             for (n, bend) in bends.iter().enumerate() {
                 let [from, to] = bend.line;
                 let axis = workpiece_core::world::DatumAxis::new(from, to - from)?;

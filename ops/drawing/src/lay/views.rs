@@ -2080,6 +2080,7 @@ pub(crate) fn see_all(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept) {
         return;
     }
     let world = subject.world;
+    let part = world.part();
     // (As many at once as there are threads to give them: each holds what
     // it sees of the whole model.)
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -2093,7 +2094,7 @@ pub(crate) fn see_all(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept) {
                         break;
                     };
                     let seen = if job.bodies.is_empty() {
-                        see(world, job.basis, job.middle, job.cut.as_ref(), job.shaded)
+                        see(&part, job.basis, job.middle, job.cut.as_ref(), job.shaded)
                     } else {
                         let only = named(world, &job.bodies);
                         see(&only, job.basis, job.middle, job.cut.as_ref(), job.shaded)
@@ -2126,12 +2127,14 @@ fn frames_as<'a>(
     asked: Option<&std::cell::RefCell<Vec<Job>>>,
 ) -> Vec<Placed<'a>> {
     let world = subject.world;
+    // (What a view shows that names no bodies.)
+    let part = world.part();
     let stamp = world.stamp;
     let middle_key = format!("{stamp}/middle");
     // (The model's middle, kept as a view of nothing is.)
     let middle = {
         let seen = kept.seen(middle_key, || {
-            let m = world_middle(world);
+            let m = world_middle(&part);
             Seen {
                 lo: Point2::new(m.x, m.y),
                 hi: Point2::new(m.z, 0.0),
@@ -2204,7 +2207,7 @@ fn frames_as<'a>(
                 }
                 kept.seen(key, || {
                     if view.bodies.is_empty() {
-                        return see(world, basis, middle, cut.as_ref(), shaded);
+                        return see(&part, basis, middle, cut.as_ref(), shaded);
                     }
                     see(&only(), basis, middle, cut.as_ref(), shaded)
                 })

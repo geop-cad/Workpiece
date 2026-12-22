@@ -1140,7 +1140,16 @@ impl Operation for DimensionArgs {
             },
             at,
         };
+        // (A size of a flat pattern is no size of the part.)
+        let flat = self
+            .of
+            .iter()
+            .find_map(|r| world.flat_pattern_of(&r.source));
         Ok(workpiece_core::Made {
+            flat_patterns: flat
+                .map(|body| (body.to_owned(), vec![id.to_owned()]))
+                .into_iter()
+                .collect(),
             annotations: vec![(id.to_owned(), note)],
             ..Default::default()
         })

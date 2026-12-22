@@ -463,6 +463,9 @@ pub struct Made<'a> {
     pub removed: Vec<String>,
     /// Bodies, by the names they get, in the order they are made.
     pub bodies: Vec<(String, Box<dyn Shape + 'a>)>,
+    /// Which bodies are flat patterns, by name, each with the annotations
+    /// it makes that are said of it (see [`World::flat_patterns`]).
+    pub flat_patterns: Vec<(String, Vec<String>)>,
     /// Sketches, by the names they get.
     pub profiles: Vec<(String, crate::world::Profile)>,
     /// Joints between placed parts.
@@ -508,6 +511,7 @@ impl<'a> Made<'a> {
             datums,
             removed,
             bodies,
+            flat_patterns,
             profiles,
             joints,
             couplings,
@@ -526,6 +530,7 @@ impl<'a> Made<'a> {
         } = self;
         datums.is_empty()
             && removed.is_empty()
+            && flat_patterns.is_empty()
             && bodies.is_empty()
             && profiles.is_empty()
             && joints.is_empty()
@@ -586,6 +591,9 @@ impl<'a> Made<'a> {
             .try_for_each(|(name, shape)| shape.write(&mut world.topo, name));
         world.topo.resume(watched);
         written?;
+        for (body, notes) in made.flat_patterns {
+            world.flat_patterns.entry(body).or_default().extend(notes);
+        }
         for (name, profile) in made.profiles {
             anyhow::ensure!(
                 !world.profiles.contains_key(&name),

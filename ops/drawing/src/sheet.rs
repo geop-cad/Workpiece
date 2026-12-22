@@ -324,7 +324,8 @@ pub struct SheetView {
     /// How it is drawn.
     #[serde(default)]
     pub style: Style,
-    /// The bodies it shows, by name; all of them, if none is named.
+    /// The bodies it shows, by name; all of them but flat patterns, if
+    /// none is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<String>,
     /// Of a section: whether only what the cut meets is drawn — the

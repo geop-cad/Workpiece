@@ -934,7 +934,12 @@ impl Builder for Run {
             own: HashMap::new(),
             seen: 0,
         };
-        Ok(run.part(path, variant, &|_| true)?.world)
+        // (Placed, it is the part alone, without its flat patterns.)
+        let world = run.part(path, variant, &|_| true)?.world;
+        Ok(match world.part() {
+            std::borrow::Cow::Owned(part) => Arc::new(part),
+            std::borrow::Cow::Borrowed(_) => world,
+        })
     }
 
     fn spanning(&self, steps: &[String]) -> anyhow::Result<(Arc<World>, Arc<World>)> {

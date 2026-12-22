@@ -15,7 +15,7 @@
 //! kept as [`Solid`]s) and come after every body it leaves alone, as
 //! they do when they are written again.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
 use workpiece_boolean::Solid;
@@ -147,6 +147,7 @@ pub(crate) struct Index {
     bodies: Vec<(String, u64)>,
     joints: u64,
     couplings: u64,
+    flat_patterns: BTreeMap<String, BTreeSet<String>>,
     annotations: BTreeMap<String, u64>,
     looks: BTreeMap<String, u64>,
     threads: BTreeMap<String, u64>,
@@ -185,6 +186,7 @@ impl Index {
                 .collect(),
             joints: text(&world.joints),
             couplings: text(&world.couplings),
+            flat_patterns: world.flat_patterns.clone(),
             annotations: world
                 .annotations
                 .iter()
@@ -237,6 +239,7 @@ impl Index {
         all.instances.clone_from(&world.instances);
         all.joints.clone_from(&world.joints);
         all.couplings.clone_from(&world.couplings);
+        all.flat_patterns.clone_from(&world.flat_patterns);
         all.annotations.clone_from(&world.annotations);
         all.looks.clone_from(&world.looks);
         all.threads.clone_from(&world.threads);
@@ -258,6 +261,7 @@ impl Index {
             self.bodies.iter().map(|b| (b.0.as_str(), b.1)).collect();
         by_name.hash(&mut h);
         (self.joints, self.couplings).hash(&mut h);
+        self.flat_patterns.hash(&mut h);
         self.annotations.hash(&mut h);
         self.looks.hash(&mut h);
         self.threads.hash(&mut h);
@@ -417,6 +421,7 @@ pub(crate) struct Effect {
     joints: Option<Vec<Joint>>,
     couplings: Option<Vec<Coupling>>,
     annotations: Vec<(String, Option<workpiece_core::world::Annotation>)>,
+    flat_patterns: Option<BTreeMap<String, BTreeSet<String>>>,
     looks: Vec<(String, Option<workpiece_core::world::Look>)>,
     threads: Vec<(String, Option<workpiece_core::world::Thread>)>,
     ports: Vec<(String, Option<workpiece_core::world::Port>)>,
@@ -517,6 +522,8 @@ impl Effect {
             joints: (before.joints != after.joints).then(|| world.joints.clone()),
             couplings: (before.couplings != after.couplings).then(|| world.couplings.clone()),
             annotations: changed(&before.annotations, &after.annotations, &world.annotations),
+            flat_patterns: (before.flat_patterns != after.flat_patterns)
+                .then(|| world.flat_patterns.clone()),
             looks: changed(&before.looks, &after.looks, &world.looks),
             threads: changed(&before.threads, &after.threads, &world.threads),
             ports: changed(&before.ports, &after.ports, &world.ports),
@@ -577,6 +584,9 @@ impl Effect {
             world.couplings.clone_from(couplings);
         }
         put(&mut world.annotations, &self.annotations);
+        if let Some(flat) = &self.flat_patterns {
+            world.flat_patterns.clone_from(flat);
+        }
         put(&mut world.looks, &self.looks);
         put(&mut world.threads, &self.threads);
         put(&mut world.ports, &self.ports);

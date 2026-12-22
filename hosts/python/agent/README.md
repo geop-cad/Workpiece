@@ -552,7 +552,9 @@ sheet's `general_tolerance=` (default "ISO 2768-mK"; the app: the sheet's proper
 sheet gives a size it holds of — a dimension or a hole's callout with no tolerance of its own (not
 in brackets, not boxed); an assembly's sheet of balloons only, or one whose every size is
 toleranced, leaves the cell empty. Its "Sheet" cell numbers the part's drawings in order (`1/2`,
-`2/2`), and every sheet gives the part's mass (a flat pattern laid out beside it is not weighed).
+`2/2`), and every sheet gives the part's mass (an Unfold step's flat pattern is not
+weighed, exported or placed: there is no need to delete it; a view shows it only by naming it,
+`bodies=["flat"]`).
 
 ### Surface texture
 

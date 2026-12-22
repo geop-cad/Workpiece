@@ -6037,3 +6037,28 @@ fn sections_go_after_the_row_selected_and_first_with_the_box_selected() -> anyho
     assert_eq!(sweep.sections[1].also.len(), 1, "{:?}", sweep.sections);
     Ok(())
 }
+
+#[test]
+fn a_flat_pattern_is_hidden_once_a_step_comes_after_it() -> anyhow::Result<()> {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/sheet_metal_cover/sheet_metal_cover.wpc"
+    );
+    let part = Part::from_text(&std::fs::read_to_string(file)?)?;
+    let after = part.program.iter().position(|op| op.id() == "flat");
+    let mut m = Model::default();
+    m.update(Message::Load {
+        parts: BTreeMap::from([("cover.wpc".into(), part)]),
+        open: Some("cover.wpc".into()),
+    })?;
+    let hidden = |m: &Model| m.hidden("cover.wpc", "flat", &m.used_datums("cover.wpc"));
+    assert_eq!(hidden(&m), (true, true));
+    // Its row in the tree shows it.
+    m.user_shown.insert(("cover.wpc".into(), "flat".into()));
+    assert_eq!(hidden(&m), (false, false));
+    m.user_shown.clear();
+    // Gone back to where it was just made, it shows.
+    m.scrub = after.map(|i| i + 1);
+    assert_eq!(hidden(&m), (false, false));
+    Ok(())
+}

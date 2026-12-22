@@ -511,7 +511,8 @@ impl App {
                 }
             }
             FileAction::Export(path) => {
-                let world = self.model.viewport.shown.world.clone();
+                // (The part alone, without its flat patterns.)
+                let world = self.model.viewport.shown.world.part();
                 let topo = &world.topo;
                 let unit = self.model.unit();
                 if path.to_lowercase().ends_with(".png") {

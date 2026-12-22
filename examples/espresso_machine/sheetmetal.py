@@ -112,14 +112,13 @@ def flat_pattern(p, face, t, dims, view_id="flat", at=()):
 def sheet_drawing(p, t, views, bends, notes_at=(300, 85), extra=(), fmt_="A3", scale=(1, 2), flat_view="flat",
                   bend_words=None):
     """The part's one sheet: its views (of the bent body only) and the flat pattern's view with
-    its bend lines, each said "BEND 90° R.."; then the flat body taken away again (the part
-    weighs as bent, and the assembly places it bent)."""
+    its bend lines, each said "BEND 90° R..". (The flat body is there to be drawn only: the part
+    weighs as bent, and the assembly places it bent.)"""
     lines = [{"of": f"flat/bend{k + 1}", "view": flat_view, "label": f"BEND 90° R{fmt(R_BEND(t))}" if not bend_words else bend_words[k],
               "label_at": "start"} for k in range(bends)]
     p.drawing(views=views, scale=scale, format=fmt_, id="drawing", general_tolerance="ISO 2768-m",
               centre_lines=["holes"] + lines,
               notes=notes_of(p) + notes_sheet(p, t, list(extra) + ["FLAT PATTERN: CUT FROM THE MODEL'S DXF"], notes_at))
-    p.op("DeleteBody", id="flat_gone", bodies=[topo("flat")])
 
 
 # ---------------------------------------------------------------------------------- the parts

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
+### Changed
+
+- Unfold's flat pattern is there to be drawn and dimensioned, not one more piece of the part: it is neither weighed, exported, rendered nor placed in an assembly, a view of a drawing shows it only where it names it (`bodies=["flat"]`), and its sizes are no sizes other sheets lack. Once a step comes after it, it is hidden in the view (its row in the tree shows it again). There is no need to delete it any more. Reports list it among the bodies as `flat_pattern`.
+
+### Fixed
+
+- A drawing of a flat pattern came out empty where a later step deleted the unfolded body, as parts did so that it did not weigh with them. Files that do are read without that deletion, and draw as they did before 0.3.0.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
@@ -85,7 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Known issues
 
-- A drawing of a flat pattern comes out broken where a later step deletes the unfolded body (its flat view is empty): drawings are now made of the part as its whole program leaves it, and the body is gone by then. Until this is fixed, leave the unfolded body in the part (it then counts in the part's mass).
+- A drawing of a flat pattern comes out broken where a later step deletes the unfolded body (its flat view is empty): drawings are now made of the part as its whole program leaves it, and the body is gone by then. Until this is fixed, leave the unfolded body in the part (it then counts in the part's mass). (Fixed in 0.3.1.)
 
 ## [0.2.3] - 2026-12-15
 

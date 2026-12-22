@@ -90,7 +90,7 @@ p.drawing(views=[view("top", "Top", (125, 190)), projected("front", "top", "Belo
                  notes=[note("top", (92, 8), f"{SLOTS}× SLOT {SLOT_WIDTH:g} × {SLOT_LENGTH:g}, PITCH {SLOT_PITCH:g}".replace(".", ","))])
 
 # The flat pattern: the sheet laid out in the base's plane, a body of its own, on a sheet of its own
-# with its developed width; then taken away again, so that the part weighs as the cover alone.
+# with its developed width. (A flat pattern is there to be drawn: the part weighs as the cover alone.)
 p.op("Unfold", id="flat", face=topo("base/end"), thickness=THICKNESS)
 rep = p.build(OUT)
 flat = next(b for b in rep.raw["bodies"] if b["name"] == "flat")
@@ -112,7 +112,6 @@ p.drawing(views=[view("top", "Top", (150, 165), bodies=["flat"])], scale=(1, 1),
           notes=[note("top", (-30, -124), f"FLAT PATTERN  K = 0,44  SHEET {THICKNESS:g} THICK".replace(".", ",")),
                  note("top", (-30, -102), f"BEND LINES {b1:.1f} AND {b4:.1f} EACH SIDE OF THE MIDDLE".replace(".", ",")),
                  note("top", (-30, -113), "HOLES AND SLOTS AS SHEET 1")])
-p.op("DeleteBody", id="flat_gone", bodies=[topo("flat")])
 
 rep = p.build(OUT, render=True, pictures=True, picture=os.path.join(HERE, "render.png"))
 rep.show()

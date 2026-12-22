@@ -1134,7 +1134,8 @@ impl Model {
     }
 
     /// The datums of the part at `part` that its shown steps refer to:
-    /// used, so hidden by default. Of the focused part only the steps
+    /// used, so hidden by default (and its flat patterns, which lie over
+    /// the part, once a step comes after them). Of the focused part only the steps
     /// shown count (going back in time shows what later steps hid).
     pub fn used_datums(&self, part: &str) -> BTreeSet<String> {
         let Ok(program) = self.workspace.part(part).map(|p| &p.program) else {
@@ -1152,6 +1153,11 @@ impl Model {
                 .iter()
                 .any(|op| op.id() == name && op.kind() == "AddFrame")
         };
+        let laid_out = program
+            .iter()
+            .take(steps.saturating_sub(1))
+            .filter(|op| op.kind() == "Unfold")
+            .map(|op| op.id().to_owned());
         program
             .iter()
             .take(steps)
@@ -1162,6 +1168,7 @@ impl Model {
                 Source::Datum(name) | Source::Profile(name) => Some(name),
                 Source::Topology(_) | Source::Placed { .. } => None,
             })
+            .chain(laid_out)
             .collect()
     }
 

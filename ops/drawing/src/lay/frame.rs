@@ -207,31 +207,6 @@ fn projection_symbol(laid: &mut Laid, centre: Point2, projection: Projection) {
 
 pub use workpiece_shape::weigh::{Weight, mass_text, solid_bodies, weight};
 
-/// `world` but for its flat patterns: the bodies an Unfold step laid
-/// flat, told by their bend lines (`flat/bend1`, … of the body `flat`).
-/// The same sheet as the part, they are no more of its mass.
-fn without_flat_patterns(world: &World) -> std::borrow::Cow<'_, World> {
-    let flat: Vec<_> = world
-        .topo
-        .bodies()
-        .ids()
-        .filter(|b| {
-            world
-                .topo
-                .name_of(*b)
-                .is_some_and(|name| world.datums.contains_key(format!("{name}/bend1").as_str()))
-        })
-        .collect();
-    if flat.is_empty() {
-        return std::borrow::Cow::Borrowed(world);
-    }
-    let mut part = world.clone();
-    for body in flat {
-        workpiece_boolean::remove(&mut part.topo, body);
-    }
-    std::borrow::Cow::Owned(part)
-}
-
 /// Whether the sheet gives a size its general tolerance would hold of:
 /// a dimension of its own, or one said of the model with no tolerance
 /// of its own (nor in brackets, nor theoretically exact), or a hole's
@@ -293,9 +268,13 @@ fn said(cell: &Cell, sheet: &Sheet, subject: &Subject<'_>) -> String {
                 // is placed in it too, not of a flat pattern laid out
                 // beside it — a flat pattern's sheet says what the part
                 // weighs.)
-                let part = without_flat_patterns(subject.world);
-                let w = weight(&part, subject.unit, subject.densities);
-                mass_text(w.kg, w.unweighed.len(), solid_bodies(&part), subject.unit)
+                let w = weight(subject.world, subject.unit, subject.densities);
+                mass_text(
+                    w.kg,
+                    w.unweighed.len(),
+                    solid_bodies(subject.world),
+                    subject.unit,
+                )
             }),
             "Document type" => given("Document type").unwrap_or_else(|| {
                 match subject.world.instances.is_empty() {

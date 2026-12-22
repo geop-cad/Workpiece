@@ -40,7 +40,7 @@ impl Operation for MassPropertiesArgs {
         let bodies: Vec<BodyId> = if self.bodies.is_empty() {
             topo.bodies()
                 .iter()
-                .filter(|(_, body)| body.kind == BodyKind::Solid)
+                .filter(|(id, body)| body.kind == BodyKind::Solid && !world.is_flat_pattern(*id))
                 .map(|(id, _)| id)
                 .collect()
         } else {

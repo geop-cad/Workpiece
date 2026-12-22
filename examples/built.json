@@ -433,7 +433,7 @@
  },
  "espresso_machine": {
   "back.wpc": {
-   "steps": 28,
+   "steps": 27,
    "failed": 0,
    "volumes": {
     "(own bodies)": 96422.60103407151
@@ -443,6 +443,11 @@
      "panel",
      76,
      206
+    ],
+    [
+     "flat",
+     52,
+     150
     ]
    ],
    "drawing_problems": 0
@@ -463,7 +468,7 @@
    "drawing_problems": 0
   },
   "base.wpc": {
-   "steps": 22,
+   "steps": 21,
    "failed": 0,
    "volumes": {
     "(own bodies)": 125344.99408263821
@@ -473,6 +478,11 @@
      "plate",
      63,
      149
+    ],
+    [
+     "flat",
+     25,
+     69
     ]
    ],
    "drawing_problems": 0
@@ -508,7 +518,7 @@
    "drawing_problems": 0
   },
   "cover.wpc": {
-   "steps": 16,
+   "steps": 15,
    "failed": 0,
    "volumes": {
     "(own bodies)": 286049.9853901
@@ -518,6 +528,11 @@
      "top",
      66,
      160
+    ],
+    [
+     "flat",
+     26,
+     72
     ]
    ],
    "drawing_problems": 0
@@ -1647,7 +1662,7 @@
    "drawing_problems": 0
   },
   "frame.wpc": {
-   "steps": 29,
+   "steps": 28,
    "failed": 0,
    "volumes": {
     "(own bodies)": 179595.95038735168
@@ -1657,12 +1672,17 @@
      "wall",
      83,
      197
+    ],
+    [
+     "flat",
+     29,
+     81
     ]
    ],
    "drawing_problems": 0
   },
   "front.wpc": {
-   "steps": 19,
+   "steps": 18,
    "failed": 0,
    "volumes": {
     "(own bodies)": 35212.39278223537
@@ -1672,6 +1692,11 @@
      "panel",
      38,
      100
+    ],
+    [
+     "flat",
+     22,
+     60
     ]
    ],
    "drawing_problems": 0
@@ -1692,7 +1717,7 @@
    "drawing_problems": 0
   },
   "grate.wpc": {
-   "steps": 14,
+   "steps": 13,
    "failed": 0,
    "volumes": {
     "(own bodies)": 33789.52742708405
@@ -1702,6 +1727,11 @@
      "plate",
      66,
      176
+    ],
+    [
+     "flat",
+     50,
+     144
     ]
    ],
    "drawing_problems": 0
@@ -1896,7 +1926,7 @@
    "drawing_problems": 0
   },
   "pump_bracket.wpc": {
-   "steps": 18,
+   "steps": 17,
    "failed": 0,
    "volumes": {
     "(own bodies)": 10192.746371700698
@@ -1906,6 +1936,11 @@
      "plate",
      35,
      93
+    ],
+    [
+     "flat",
+     17,
+     45
     ]
    ],
    "drawing_problems": 0
@@ -2001,7 +2036,7 @@
    "drawing_problems": 0
   },
   "tank.wpc": {
-   "steps": 15,
+   "steps": 14,
    "failed": 0,
    "volumes": {
     "(own bodies)": 98839.35390627309
@@ -2011,12 +2046,17 @@
      "floor",
      30,
      68
+    ],
+    [
+     "flat",
+     14,
+     36
     ]
    ],
    "drawing_problems": 0
   },
   "tank_lid.wpc": {
-   "steps": 8,
+   "steps": 7,
    "failed": 0,
    "volumes": {
     "(own bodies)": 13298.85395148963
@@ -2026,6 +2066,11 @@
      "plate",
      10,
      24
+    ],
+    [
+     "flat",
+     6,
+     12
     ]
    ],
    "drawing_problems": 0
@@ -2046,7 +2091,7 @@
    "drawing_problems": 0
   },
   "tray.wpc": {
-   "steps": 13,
+   "steps": 12,
    "failed": 0,
    "volumes": {
     "(own bodies)": 32489.442360233144
@@ -2056,6 +2101,11 @@
      "floor",
      30,
      68
+    ],
+    [
+     "flat",
+     14,
+     36
     ]
    ],
    "drawing_problems": 0
@@ -4571,7 +4621,7 @@
  },
  "sheet_metal_cover": {
   "sheet_metal_cover.wpc": {
-   "steps": 20,
+   "steps": 19,
    "failed": 0,
    "volumes": {
     "(own bodies)": 50442.809407994086
@@ -4581,6 +4631,11 @@
      "base",
      54,
      156
+    ],
+    [
+     "flat",
+     38,
+     108
     ]
    ],
    "drawing_problems": 0

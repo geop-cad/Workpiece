@@ -3039,18 +3039,6 @@
         },
         "id": "flat_pattern"
       }
-    },
-    {
-      "DeleteBody": {
-        "args": {
-          "bodies": [
-            {
-              "Topology": "flat"
-            }
-          ]
-        },
-        "id": "flat_gone"
-      }
     }
   ],
   "material": "Steel",

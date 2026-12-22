@@ -239,13 +239,13 @@ fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result
     }
     let mut part = match base {
         Some(base) => {
-            let split = Part::new(program);
+            let split = Part::new(program).migrated();
             let mut part = base.clone();
             part.program = split.program;
             part.outputs = split.outputs;
             part
         }
-        None => Part::new(program),
+        None => Part::new(program).migrated(),
     };
     if let Some(unit) = recipe.get("unit").filter(|u| !u.is_null()) {
         part.unit = serde_json::from_value(unit.clone()).context("the unit")?;

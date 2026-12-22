@@ -1906,15 +1906,13 @@ fn title_blocks_say_the_title_the_kind_and_the_mass_of_what_is_placed_too() -> a
     assert_eq!(cell(&laid, "Document type"), "Part drawing");
     assert_eq!(cell(&laid, "Sheet"), "1/1");
     // The second of two sheets says so; and a flat pattern laid out
-    // beside the part (the small block, with its bend lines) is not of
-    // its mass: each sheet says the part's, 0.5 g.
+    // beside the part (the small block) is not of its mass: each sheet
+    // says the part's, 0.5 g.
     let mut flat = blocks(10.0)?;
     flat.world.material = Some("Steel".into());
-    let bend = workpiece_core::world::DatumAxis::new(Point3::new(10.0, 0.0, 0.0), Point3::Y)?;
-    flat.world.datums.insert(
-        "small/bend1".into(),
-        workpiece_core::world::Datum::Axis(bend),
-    );
+    flat.world
+        .flat_patterns
+        .insert("small".into(), Default::default());
     let second = on_sheet(&flat, [2, 2]);
     assert_eq!(cell(&second, "Sheet"), "2/2");
     assert_eq!(cell(&second, "Mass"), "0.5 g");

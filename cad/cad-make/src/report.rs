@@ -755,6 +755,9 @@ pub(crate) fn said(
                           "instructions": instructions });
     if let Some(world) = &last {
         timed("lint and drawings");
+        // (Its bodies are listed with its flat patterns, each said to be
+        // one; it weighs, reaches and looks as the part without them.)
+        let part = world.part();
         all["bodies"] = bodies(world, workpiece_core::Pose::IDENTITY);
         let (surfaces, curves) = surfaces_and_curves(world);
         all["surfaces"] = surfaces;
@@ -875,15 +878,15 @@ pub(crate) fn said(
         all["masses"] = json!(parts);
         all["mass"] = json!(total);
         timed("faces, edges and how the bodies are spread");
-        if let Some((lo, hi)) = world.extent() {
+        if let Some((lo, hi)) = part.extent() {
             all["extent"] = json!([lo.to_array(), hi.to_array()]);
         }
-        for (body, volume) in volumes(world) {
+        for (body, volume) in volumes(&part) {
             say!(say, "        {body}: volume {volume}");
         }
         // (`--no-pictures`: the sheets are drawn, the four pictures not.)
         if let (Some(dir), false) = (render, args.iter().any(|a| a == "--no-pictures")) {
-            all["pictures"] = json!(pictures(world, &workspace.library, &dir)?);
+            all["pictures"] = json!(pictures(&part, &workspace.library, &dir)?);
             timed("pictures");
         }
         // A picture traced as the Render step traces one, if asked for.
@@ -926,7 +929,7 @@ pub(crate) fn said(
                 )
             });
             let passes = traced(
-                world,
+                &part,
                 &workspace.library,
                 &file,
                 size,
@@ -940,7 +943,7 @@ pub(crate) fn said(
                 size[0],
                 size[1]
             );
-            if let Some((lo, hi)) = workpiece_ui::preview::bounds(world, &workspace.library) {
+            if let Some((lo, hi)) = workpiece_ui::preview::bounds(&part, &workspace.library) {
                 say!(
                     say,
                     "bounds {:.1},{:.1},{:.1},{:.1},{:.1},{:.1}",
@@ -1015,7 +1018,7 @@ fn weighed(
     let (mut volume, mut mass, mut known) = (0.0, 0.0, true);
     let mut made_of = std::collections::BTreeSet::new();
     for (id, body) in topo.bodies().iter() {
-        if body.kind != BodyKind::Solid {
+        if body.kind != BodyKind::Solid || world.is_flat_pattern(id) {
             continue;
         }
         let (Some(name), Ok(solid)) = (topo.name_of(id), workpiece_boolean::read(topo, id)) else {
@@ -1179,13 +1182,18 @@ pub(crate) fn bodies(world: &World, pose: workpiece_core::Pose) -> Value {
                 }))
             })
             .collect();
-        all.push(json!({
+        let mut one = json!({
             "name": name,
             "volume": spread.volume,
             "centre": array(spread.centre),
             "faces": faces,
             "edges": edges,
-        }));
+        });
+        // (Laid out to be drawn, no more of the part.)
+        if world.is_flat_pattern(id) {
+            one["flat_pattern"] = json!(true);
+        }
+        all.push(one);
     }
     json!(all)
 }

@@ -40,6 +40,7 @@ workpiece-ops-step.workspace = true
 
 [dev-dependencies]
 workpiece-ops-testing.workspace = true
+workpiece-shape.workspace = true
 
 [lints]
 workspace = true

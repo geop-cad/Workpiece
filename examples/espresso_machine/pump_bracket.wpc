@@ -2520,18 +2520,6 @@
         },
         "id": "drawing"
       }
-    },
-    {
-      "DeleteBody": {
-        "args": {
-          "bodies": [
-            {
-              "Topology": "flat"
-            }
-          ]
-        },
-        "id": "flat_gone"
-      }
     }
   ],
   "material": "Stainless 1.4301",

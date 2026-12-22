@@ -259,6 +259,34 @@ fn dimensions_stand_where_a_view_sees_them_and_nowhere_else() -> anyhow::Result<
 }
 
 #[test]
+fn a_flat_pattern_shows_only_in_the_views_that_name_it() -> anyhow::Result<()> {
+    let mut b = blocks()?;
+    let width = |b: &Standalone, bodies: &[&str]| {
+        let front = ViewKind::Base { side: Side::Front };
+        let laid = laid(
+            b,
+            vec![sheet_view("front", front, [100.0, 100.0], bodies)],
+            vec![],
+        );
+        assert!(laid.problems.is_empty(), "{:?}", laid.problems);
+        (laid.views[0].half.x, laid.missing)
+    };
+    let (both, _) = width(&b, &[]);
+    let (small, _) = width(&b, &["small"]);
+    let (large, _) = width(&b, &["large"]);
+    assert!(large < both && small < both);
+    // The small block a flat pattern, with its depth said of it: a view
+    // of the part is of the large one alone, and does not lack the depth.
+    let said = ["small/distance".to_owned()].into();
+    b.world.flat_patterns.insert("small".into(), said);
+    assert_eq!(width(&b, &[]), (large, vec!["large/distance".to_owned()]));
+    let (half, missing) = width(&b, &["small"]);
+    assert_eq!(half, small);
+    assert_eq!(missing, ["large/distance", "small/distance"]);
+    Ok(())
+}
+
+#[test]
 fn a_section_shows_its_line_stands_upright_and_hatches_each_body_its_own_way() -> anyhow::Result<()>
 {
     use workpiece_ops_drawing::lay::Pen;

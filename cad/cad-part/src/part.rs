@@ -226,6 +226,34 @@ impl Part {
         Ok(part.migrated())
     }
 
+    /// Takes back what deletes a flat pattern a view of a drawing names
+    /// (see [`Part::migrated`]).
+    fn keep_drawn_flat_patterns(&mut self) {
+        use workpiece_ops_bodies::DeleteBody;
+        let drawn: Vec<String> = self
+            .outputs
+            .iter()
+            .filter_map(|op| op.downcast_ref::<workpiece_ops_drawing::Drawing>())
+            .flat_map(|d| d.args.views.iter().flat_map(|v| v.bodies.iter().cloned()))
+            .filter(|name| {
+                let step = self.program.iter().find(|op| op.id() == name);
+                step.is_some_and(|op| op.kind() == "Unfold")
+            })
+            .collect();
+        if drawn.is_empty() {
+            return;
+        }
+        self.program.retain_mut(|op| {
+            let Some(delete) = op.downcast_mut::<DeleteBody>() else {
+                return true;
+            };
+            let bodies = &mut delete.args.bodies;
+            let before = bodies.len();
+            bodies.retain(|b| !drawn.iter().any(|name| name == b.name()));
+            bodies.len() == before || !bodies.is_empty()
+        });
+    }
+
     /// The part as this program writes it, of one an older program
     /// wrote: what its assembly instructions said of a step of its own
     /// (what is said of how it is done, from where it is seen) is said
@@ -236,6 +264,9 @@ impl Part {
     /// in the order they were in, after those it has. (Made of the part
     /// whole now, where each was of the steps before it: the same, but
     /// for a drawing that showed the part half made.)
+    /// And of one that deleted a flat pattern once it was drawn, so that
+    /// it did not weigh with the part: it does not anyway now, and has to
+    /// be there to be drawn.
     #[must_use]
     pub fn migrated(mut self) -> Self {
         use workpiece_core::world::ShownFrom;
@@ -246,6 +277,7 @@ impl Part {
             self.program = program;
             self.outputs.extend(outputs);
         }
+        self.keep_drawn_flat_patterns();
         use workpiece_ops_drawing::Instructions;
         use workpiece_ops_instances::AddPart;
         use workpiece_ops_standard::StandardPart;
@@ -488,6 +520,84 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    /// A bent sheet, its flat pattern and a sheet of each.
+    fn cover() -> anyhow::Result<Part> {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/sheet_metal_cover/sheet_metal_cover.wpc"
+        );
+        Part::from_text(&std::fs::read_to_string(file)?)
+    }
+
+    #[test]
+    fn a_flat_pattern_is_there_but_no_part_of_the_part() -> anyhow::Result<()> {
+        use workpiece_core::Unit;
+        use workpiece_shape::weigh::{solid_bodies, weight};
+        let mut bent = cover()?;
+        bent.program
+            .retain(|op| !["flat", "developed"].contains(&op.id()));
+        let place = AddPart {
+            id: "placed".into(),
+            args: AddPartArgs {
+                part: "cover".into(),
+                ..AddPartArgs::default()
+            },
+        };
+        let ws = Workspace {
+            parts: BTreeMap::from([
+                ("cover".to_owned(), cover()?),
+                ("bent".to_owned(), bent),
+                ("top".to_owned(), Part::new(vec![place.into()])),
+            ]),
+            ..Workspace::default()
+        };
+        let cover = ws.build("cover")?;
+        let bodies = |w: &World| w.topo.bodies().iter().count();
+        // It is in the model, and its size too, but not in the part.
+        assert_eq!(bodies(&cover), 2);
+        assert!(cover.annotations.contains_key("developed"));
+        let part = cover.part();
+        assert_eq!(bodies(&part), 1);
+        assert!(!part.annotations.contains_key("developed"));
+        assert_ne!(part.stamp, cover.stamp);
+        // It weighs as if it had none, and is placed without it.
+        let steel = BTreeMap::from([("Steel".to_owned(), 7850.0)]);
+        let kg = |w: &World| weight(w, Unit::Millimetre, &steel).kg;
+        assert!(kg(&cover) > 0.0);
+        assert_eq!(kg(&cover), kg(&*ws.build("bent")?));
+        assert_eq!(solid_bodies(&cover), 1);
+        let top = ws.build("top")?;
+        assert_eq!(bodies(&top.instances["placed"].world), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_deleted_its_drawn_flat_pattern_is_read_with_it() -> anyhow::Result<()> {
+        use workpiece_ops_bodies::{DeleteBody, DeleteBodyArgs};
+        let delete = |bodies: &[&str]| -> AnyOperation {
+            DeleteBody {
+                id: "gone".into(),
+                args: DeleteBodyArgs {
+                    bodies: bodies.iter().map(|b| Reference::topology(*b)).collect(),
+                },
+            }
+            .into()
+        };
+        let read = |with: AnyOperation| -> anyhow::Result<Part> {
+            let mut part = cover()?;
+            part.program.push(with);
+            Part::from_text(&part.to_text()?)
+        };
+        assert!(read(delete(&["flat"]))?.operation("gone").is_none());
+        // What else it deletes, it does; and a body that is no flat
+        // pattern is deleted, drawn or not.
+        let both = read(delete(&["flat", "base"]))?;
+        let kept = both.operation("gone").context("the step")?;
+        assert_eq!(kept.references().len(), 1);
+        assert!(read(delete(&["base"]))?.operation("gone").is_some());
+        Ok(())
     }
 
     /// A part placing `part()` twice.

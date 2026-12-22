@@ -16,7 +16,7 @@ pub mod topo;
 pub mod view;
 pub mod visibility;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub use annotation::{
     Annotation, Callout, Characteristic, FeatureAxis, Measured, Note, Opaque, Removal, SketchOf,
@@ -87,6 +87,12 @@ pub struct World {
     /// (see [`Cable`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cables: BTreeMap<String, Cable>,
+    /// The bodies that are flat patterns: the part's own sheet laid out
+    /// flat, to be drawn and dimensioned, not one more piece of it (see
+    /// [`World::part`]), each by name with the annotations that are said
+    /// of it. One that is gone may still be named.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub flat_patterns: BTreeMap<String, BTreeSet<String>>,
     /// What the part is made of, where nothing else is said: a
     /// material, by its name in the library.
     pub material: Option<String>,
@@ -121,6 +127,7 @@ impl Default for World {
             warnings: BTreeMap::new(),
             ports: BTreeMap::new(),
             cables: BTreeMap::new(),
+            flat_patterns: BTreeMap::new(),
             material: None,
             designation: None,
             sectioned: Sectioned::Cut,
@@ -159,6 +166,57 @@ impl World {
         }
         let vertex = profile.vertices.iter().position(|v| v.name == part)?;
         Some((profile, ProfilePart::Vertex(vertex)))
+    }
+
+    /// Whether the body `body` is a flat pattern.
+    pub fn is_flat_pattern(&self, body: topo::BodyId) -> bool {
+        let name = || self.topo.name_of(body);
+        !self.flat_patterns.is_empty() && name().is_some_and(|n| self.flat_patterns.contains_key(n))
+    }
+
+    /// The flat pattern that what `source` names is, or is a face, an edge
+    /// or a vertex of.
+    pub fn flat_pattern_of(&self, source: &crate::Source) -> Option<&str> {
+        let crate::Source::Topology(name) = source else {
+            return None;
+        };
+        if self.flat_patterns.is_empty() {
+            return None;
+        }
+        let body = self.topo.owner(self.topo.referred(name)?)?;
+        self.topo
+            .name_of(body)
+            .filter(|n| self.flat_patterns.contains_key(*n))
+    }
+
+    /// The part itself: the world without its flat patterns and what is
+    /// said of them. What is
+    /// weighed, exported, rendered and placed in an assembly, and what a
+    /// view of a drawing shows that names no bodies. (Under a stamp of
+    /// its own: what is kept of one is not the other's.)
+    pub fn part(&self) -> std::borrow::Cow<'_, World> {
+        let flat: Vec<topo::BodyId> = match self.flat_patterns.is_empty() {
+            true => Vec::new(),
+            false => {
+                let all = self.topo.bodies().ids();
+                all.filter(|&b| self.is_flat_pattern(b)).collect()
+            }
+        };
+        if flat.is_empty() {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut part = self.clone();
+        part.topo.remove_bodies(&flat);
+        for note in part.flat_patterns.values().flatten() {
+            part.annotations.remove(note);
+        }
+        part.flat_patterns.clear();
+        if part.stamp != 0 {
+            part.stamp = (part.stamp ^ 0x666c_6174)
+                .wrapping_mul(0x0000_0100_0000_01b3)
+                .max(1);
+        }
+        std::borrow::Cow::Owned(part)
     }
 
     /// What is said of the model as `name`: of its own annotations, or —

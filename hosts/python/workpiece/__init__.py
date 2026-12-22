@@ -410,7 +410,7 @@ def view(id: str, side: str | None = None, at=None, scale=None, style: str = "Hi
     looking, by the id of a camera view step (`p.op("CameraView", "trimetric", looking=...)`),
     with its middle `at` (x, y) millimetres from the sheet's lower left corner.
     style: "HiddenRemoved", "HiddenDashed", "Wireframe", "Shaded". bodies: the names of the
-    bodies it shows (all of them, if not said) — one body of several per view; of an assembly,
+    bodies it shows (all of them but flat patterns, if not said) — one body of several per view; of an assembly,
     placed parts by their id ("base"), or bodies of one as "base/plate"; a name that is none of
     these is a problem of the drawing. section: the id of a Section step that cuts the model open
     in this view — a pictorial section ("Isometric") with the cut hatched. Instead of a side,

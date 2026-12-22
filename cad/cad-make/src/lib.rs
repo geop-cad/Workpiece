@@ -174,6 +174,8 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let world = engine
                 .build(&workspace, path, None, &|_| true, &cancel)
                 .map(|built| built.world)?;
+            // (Without its flat patterns.)
+            let world = world.part();
             let lower = out.to_ascii_lowercase();
             let exact = command == "step"
                 || lower.ends_with(".step")
@@ -283,7 +285,7 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             let margin = flag("--margin")
                 .and_then(|m| m.parse().ok())
                 .unwrap_or(0.05);
-            let found = overlap::overlaps(&world, margin);
+            let found = overlap::overlaps(&world.part(), margin);
             for o in &found {
                 say!(
                     say,

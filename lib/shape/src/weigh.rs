@@ -37,7 +37,7 @@ fn weigh(
 ) {
     let topo = &world.topo;
     for (id, body) in topo.bodies().iter() {
-        if body.kind != BodyKind::Solid {
+        if body.kind != BodyKind::Solid || world.is_flat_pattern(id) {
             continue;
         }
         let (Some(name), Ok(solid)) = (topo.name_of(id), workpiece_boolean::read(topo, id)) else {
@@ -87,7 +87,7 @@ pub fn solid_bodies(world: &World) -> usize {
         .topo
         .bodies()
         .iter()
-        .filter(|(_, b)| b.kind == BodyKind::Solid)
+        .filter(|(id, b)| b.kind == BodyKind::Solid && !world.is_flat_pattern(*id))
         .count();
     own + world
         .instances

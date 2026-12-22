@@ -3652,6 +3652,16 @@ pub(crate) fn draw(
         if sheet.notes.iter().any(|n| n.note == *name) || sheet.left_off.contains(name) {
             continue;
         }
+        // (Said of a flat pattern no view shows: nothing this sheet
+        // lacks.)
+        let flat = subject
+            .world
+            .flat_patterns
+            .iter()
+            .find(|(_, of)| of.contains(name));
+        if flat.is_some_and(|(body, _)| !sheet.views.iter().any(|v| v.bodies.contains(body))) {
+            continue;
+        }
         laid.missing.push(name.clone());
         let Some(only) = previews else {
             continue;
