@@ -2334,9 +2334,9 @@ impl<'a> Sheet<'a> {
         let mut corner: BTreeMap<usize, usize> = BTreeMap::new();
         for (e, edge) in self.edges.iter().enumerate() {
             if let Some(own) = edge.own {
-                for k in 0..2 {
+                for (k, &v) in solid.edges[own].ends.iter().enumerate() {
                     let r = find(&mut root, e * 2 + k);
-                    corner.insert(r, solid.edges[own].ends[k]);
+                    corner.insert(r, v);
                 }
             }
         }
