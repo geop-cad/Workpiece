@@ -55,6 +55,11 @@ pub struct Shown {
     /// Empty where less than the whole program is shown (scrubbed back,
     /// a step of it edited): they are of the part whole.
     pub outputs: std::collections::BTreeMap<String, String>,
+    /// The focused part, by its path, with all its steps, as it was built
+    /// last (none: it could not be). While a step is edited it stays what
+    /// it was: the steps after that one are built again once the edit is
+    /// done.
+    pub whole_part: Option<(String, Option<Arc<World>>)>,
 }
 
 /// Where the pointer is in the viewport.
@@ -210,6 +215,9 @@ impl Viewport {
 /// `preview`, the edited step is not applied. The active part shows as
 /// its `variant`.
 ///
+/// While a step is edited, those after it are not built: they show as
+/// they are in the part as it `was` built whole last, if it was.
+///
 /// The ghosts are everything else: each part the focus is placed in,
 /// whole but for the step placing it, and what the focused part's later
 /// steps add (what they build that the shown world, by name, has not).
@@ -227,6 +235,7 @@ pub(crate) fn shown(
     variant: Option<&str>,
     visibility: &dyn Fn(&str, &World) -> Visibility,
     display: super::display::Display,
+    was: Option<(String, Option<Arc<World>>)>,
 ) -> Shown {
     let mut shown = Shown::default();
     let mut errors = Vec::new();
@@ -331,6 +340,30 @@ pub(crate) fn shown(
         }
         _ => before.clone(),
     };
+    // The part whole: what shows, if that is all of it; while a step is
+    // edited, as it was (built, if it never was); else built.
+    let shown_steps = edited.map_or(steps, |step| step + 1);
+    let failed = !errors.is_empty();
+    let known = was;
+    let was = known
+        .clone()
+        .filter(|(part, _)| edited.is_some() && *part == located.part);
+    let whole = std::cell::OnceCell::new();
+    let whole_part = || -> Result<Arc<World>, String> {
+        let make = || {
+            if shown_steps >= program.len() {
+                return Ok(after.clone());
+            }
+            if let Some((_, world)) = &was {
+                return world.clone().ok_or_else(String::new);
+            }
+            engine
+                .build(workspace, &located.part, variant, &|_| true, cancel)
+                .map(|built| built.world)
+                .map_err(|e| format!("{e:#}"))
+        };
+        whole.get_or_init(make).clone()
+    };
     // What the view is cut open by, in the focused part's frame: the plane a sketch is drawn on, a
     // section of the focused part, or one of a part around it. The ghosts are cut by it too.
     let named = display
@@ -344,10 +377,7 @@ pub(crate) fn shown(
         .cut
         .as_deref()
         .filter(|name| !after.sections.contains_key(*name))
-        .and_then(|name| {
-            let built = engine.build(workspace, &located.part, variant, &|_| true, cancel);
-            built.ok()?.world.sections.get(name).cloned()
-        });
+        .and_then(|name| whole_part().ok()?.sections.get(name).cloned());
     let fallback = later.or_else(|| outer.clone());
     let focus_cut = display.plane.clone().or(named).or_else(|| fallback.clone());
     let cut_open = |world: Arc<World>, into: workpiece_core::Pose| match &focus_cut {
@@ -373,20 +403,32 @@ pub(crate) fn shown(
         ghosts.extend(scenes.draw(world, located.pose, Style::Failed, &Visibility::ALL));
     }
     // The steps after what is shown, as ghosts of what they add.
-    let shown_steps = edited.map_or(steps, |step| step + 1);
     if shown_steps < program.len() && preview {
-        match engine
-            .build(workspace, &located.part, variant, &|_| true, cancel)
-            .map(|b| b.world)
-        {
+        match whole_part() {
             Ok(end) => {
                 // (Cut open as what shows is.)
                 let end = cut_open(end, workpiece_core::Pose::IDENTITY);
                 ghost(&mut ghosts, &end, located.pose, &Visibility::of(&after));
             }
-            Err(e) => errors.push(format!("{e:#}")),
+            // (While a step is edited, what is wrong with those after it
+            // is told when they are built.)
+            Err(e) if was.is_none() => errors.push(e),
+            Err(_) => {}
         }
     }
+    // (One that could not be built leaves what was built before.)
+    let all = shown_steps >= program.len();
+    let built = match whole.get() {
+        Some(Ok(world)) => Some(world.clone()),
+        None if all => Some(after.clone()),
+        _ => None,
+    };
+    let kept = known.filter(|(part, _)| *part == located.part);
+    let whole_part = match built.filter(|_| !(all && failed)) {
+        Some(world) => Some((located.part.clone(), Some(world))),
+        None if edited.is_some() || failed => kept.or(Some((located.part.clone(), None))),
+        None => kept,
+    };
 
     // The bodies of the parts it places, each built whole (as its
     // build placed it, so kept already).
@@ -465,5 +507,6 @@ pub(crate) fn shown(
         placed,
         whole,
         outputs: shown.outputs,
+        whole_part,
     }
 }

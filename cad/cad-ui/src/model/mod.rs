@@ -1890,6 +1890,7 @@ impl Model {
             scenes: self.scenes.clone(),
             ..Model::default()
         };
+        let was = self.viewport.shown.whole_part.clone();
         let cancel = workpiece_part::Cancel::new();
         let build = {
             let cancel = cancel.clone();
@@ -1909,6 +1910,7 @@ impl Model {
                     of.variant.as_deref(),
                     &visibility,
                     of.display.clone(),
+                    was,
                 )
             }
         };

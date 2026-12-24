@@ -16,11 +16,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - What a gizmo drags goes with the pointer, and so does a point, edge or face of a SubD or Mesh dragged itself: it snaps only while Ctrl is held. (It jumped from one thing to snap to to the next.) Undone, the gizmo goes back too.
 - A SubD looks like one surface: of the edges between its patches only those along creases show, also after later steps (a shell, a cut).
 - Creases of a SubD have a sharpness: a slider from none, through ever tighter rounds, to sharp.
+- While a step is edited only that step is built again. Those after it stay as they were, as ghosts, and are built once the edit is done.
 - SubD and Mesh have no modes for points, edges and faces (1, 2, 3) any more: a click picks the point the pointer is at, else the edge, else the face, the nearest first, and what shows before what is behind. A right click goes on to the next under the pointer, as everywhere, past the gizmo too. Points, edges and faces can be picked together (Ctrl), and a frame dragged open takes all that is inside it.
 
 ### Fixed
 
-- A crease that ends in the middle of a SubD no longer breaks it, nor the shell after it: it is a tight round there. Steps that name a face of the mesh keep to it when a crease cuts it in pieces.
+- A crease that ends in the middle of a SubD no longer breaks it, nor the shell after it: it is a sharp edge that runs out into the smooth surface. A shell takes a SubD with creases as one surface, its inside meeting at the creases too; one that would fold over itself, where a crease ends or turns more tightly than the wall is thick, is refused and says where. Where a crease has more than two faces to a side, the surface runs on smoothly beside it. Steps that name a face of the mesh keep to it when a crease cuts it in pieces.
 - Parts of many small curved faces (a subdivision mesh, thickened) were slow to open, to point at and to sketch on. A face is now drawn as finely as its share of the part needs, not each as if it were all of it; what shows a step or a face under the pointer is made once, not for every frame; and a model shown cut open while a sketch is drawn is only cut again where its bodies changed.
 
 ## [0.3.1] - 2026-12-22
