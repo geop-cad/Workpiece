@@ -255,7 +255,7 @@ pub fn scene(world: &World, visibility: &Visibility) -> Rc<SnapTargets> {
 fn targets_of(world: &World, visibility: &Visibility) -> SnapTargets {
     let mut out = SnapTargets::default();
     let topo = &world.topo;
-    let shown = shown_topology(topo, visibility);
+    let shown = shown_topology(world, visibility);
     for &id in &shown.vertices {
         if let Some(v) = topo.vertex(id) {
             out.points.push((v.point, SnapKind::Point));

@@ -31,7 +31,7 @@ pub use canvas::{
     Canvas, CanvasDraw, CanvasEnter, CanvasEvent, CanvasEventKind, CanvasHandler, CanvasInput,
     CanvasShape, CanvasView, HEAD_LENGTH, HEAD_WIDTH, Tone,
 };
-pub use gizmo::{Gizmo, GizmoPart};
+pub use gizmo::{Gizmo, GizmoKind, GizmoPart};
 pub use linear::LinearHandle;
 pub use planar::PlanarHandle;
 pub use snap::{Snap, SnapKind, SnapKinds, SnapTargets};

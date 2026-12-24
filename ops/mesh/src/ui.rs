@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use workpiece_core::hotkey::{Hotkey, Key};
 use workpiece_core::math::Point3;
-use workpiece_core::widgets::{Choice, Group, Label, Mood, NumericInput, ToolButton};
+use workpiece_core::widgets::{Check, Choice, Group, Label, Mood, NumericInput, ToolButton};
 use workpiece_core::{Edit, Widget};
 
 use crate::MeshArgs;
@@ -270,7 +270,7 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
             "select",
             "Select",
             Hotkey::named(Key::Escape),
-            "Click a point, an edge or a face to pick it (Ctrl adds; near a point it is the point, near an edge the edge; a right click goes on to the next under the pointer, and what is behind), double-click an edge for its loop or a face for all that hangs together, drag over nothing to pick what is inside; drag the gizmo, or what is picked itself, to move and turn it, its outer ring to scale it; drag an arrow on its far side to stretch it",
+            "Click a point, an edge or a face to pick it (Ctrl adds; near a point it is the point, near an edge the edge; a right click goes on to the next under the pointer, and what is behind), double-click an edge for its loop or a face for all that hangs together, drag over nothing to pick what is inside; drag what is picked, or its gizmo. G moves it, R turns it, S scales it with the pointer: then X, Y or Z binds it to an axis, a number is how far, a click keeps it",
         ),
         Tool::Knife => (
             "mesh-knife",
@@ -281,7 +281,7 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
         Tool::LoopCut => (
             "mesh-loop-cut",
             "Loop cut",
-            Hotkey::key('R'),
+            Hotkey::ctrl('R'),
             "Click an edge to cut a loop of new edges around the mesh across it; then type how many and where",
         ),
         Tool::Draw => (
@@ -293,7 +293,7 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
         Tool::Line => (
             "mesh-line",
             "Line",
-            Hotkey::key('G'),
+            Hotkey::key('V'),
             "Click point after point: each joined to the one before by a line, the lines a curve of the subdivision (smooth, the limit curve). Double-click to end; one click leaves a point by itself, to extrude (E) into a line",
         ),
     }
@@ -671,6 +671,20 @@ impl Session {
                     })
                 })
                 .into(),
+            );
+        }
+        if self.args.smooth {
+            let args = self.args.clone();
+            let edges = Check::new("Edges", self.args.edges, move |edges| {
+                Edit::args(MeshArgs {
+                    edges,
+                    ..(*args).clone()
+                })
+            });
+            subd.push(
+                edges
+                    .with_hint("Show the edges between the patches the smooth surface is made of; off, it looks like one surface (creases and rims show either way)")
+                    .into(),
             );
         }
         children.push(Group::new("SubD", subd).into());

@@ -159,7 +159,10 @@ impl Last {
                 Ok((moved, picked.to_vec()))
             }
             What::Scale => {
-                let (frame, by) = (self.frame, self.by);
+                // (As good as nothing: flat.)
+                let flat = |x: f64| if x.abs() < 1e-6 { 0.0 } else { x };
+                let by = Point3::from_array(self.by.to_array().map(flat));
+                let frame = self.frame;
                 let back = frame.inverse();
                 let stretch = |p: Point3| frame.transform_point(back.transform_point(p) * by);
                 let moved = moved(base, picked, args.mirror, falloff, &stretch);
@@ -819,10 +822,10 @@ pub fn drag_gizmo(args: &MeshArgs, state: &MeshState, to: Pose) -> MeshEdit {
     translate(args, &next, step)
 }
 
-/// What is picked scaled by `by` more in all directions about the
-/// gizmo: by its outer ring. How far it is scaled in all goes on (and
-/// can be typed), from the mesh as it was.
-pub fn scale_all(args: &MeshArgs, state: &MeshState, by: f64) -> MeshEdit {
+/// What is picked scaled by `by` more along each axis of the gizmo,
+/// about it. How far it is scaled in all goes on (and can be typed),
+/// from the mesh as it was.
+pub fn scale(args: &MeshArgs, state: &MeshState, by: Point3) -> MeshEdit {
     let Some(pivot) = pivot(args, state) else {
         return Edit::state(state.clone());
     };

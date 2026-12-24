@@ -46,6 +46,12 @@ pub struct Viewport {
     pub over: std::sync::Arc<workpiece_rasterize::drawing::Drawing>,
     /// The text field the edited step has open in the scene.
     pub entry: Option<Entry>,
+    /// What the edited step's gizmo does, and whether it can scale; none
+    /// while no gizmo shows.
+    pub gizmo: Option<(workpiece_core::handles::GizmoKind, bool)>,
+    /// Whether a gizmo is dragged, or something moved, turned or scaled
+    /// from the keyboard: the keys are all for that (see [`Transform`](crate::Transform)).
+    pub transforming: bool,
     /// The camera.
     pub camera: Camera,
     /// The candidate under the pointer, highlighted.
@@ -126,6 +132,9 @@ pub fn describe_candidate(candidate: &Candidate) -> String {
             Some(GizmoPart::Translate(a)) => format!("{name}: move along {}", a.name()),
             Some(GizmoPart::Rotate(a)) => format!("{name}: turn about {}", a.name()),
             Some(GizmoPart::Plane(a)) => format!("{name}: move square to {}", a.name()),
+            Some(GizmoPart::Turn) => format!("{name}: turn as seen"),
+            Some(GizmoPart::Stretch(a)) => format!("{name}: scale along {}", a.name()),
+            Some(GizmoPart::StretchPlane(a)) => format!("{name}: scale square to {}", a.name()),
             Some(GizmoPart::Scale) => format!("{name}: scale all at once"),
             None => name.clone(),
         },
@@ -164,6 +173,8 @@ impl Viewport {
             handles: model.handle_scene(),
             over: model.hovered_scene(),
             entry: model.entry(),
+            gizmo: model.gizmo_shown(),
+            transforming: v.gizmo_drag().is_some(),
             camera: v.camera,
             hovered: pick(v.dragging().or(hovered)),
             candidate: candidate.filter(|_| v.dragging().is_none()),

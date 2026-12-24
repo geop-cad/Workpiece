@@ -267,6 +267,10 @@ pub enum Message {
     /// active part), or none: what it made — or the part it places —
     /// shows highlighted in the view.
     HoverStep(Option<Vec<String>>),
+    /// What the gizmo of the edited step does: moves, turns or scales.
+    SetGizmo(workpiece_core::handles::GizmoKind),
+    /// A key of moving, turning and scaling from the keyboard.
+    Transform(crate::Transform),
     /// Something happened to the pointer over the viewport.
     Pointer(Pointer),
     /// Move the camera.

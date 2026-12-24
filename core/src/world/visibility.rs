@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::World;
-use super::topo::{CoedgeKind, EdgeId, FaceId, NurbsSurface, Topo, VertexId};
+use super::topo::{CoedgeKind, EdgeId, FaceId, NurbsSurface, VertexId};
 use crate::math::Point3;
 
 /// The datums, bodies and instances hidden, by name.
@@ -160,8 +160,38 @@ pub struct Shown {
     pub vertices: Vec<VertexId>,
 }
 
-/// The faces, edges and vertices of `topo` shown under `visibility`.
-pub fn shown_topology(topo: &Topo, visibility: &Visibility) -> Shown {
+/// The seams of the bodies of `world` that are to look like one surface
+/// (see [`Look::seams`](super::Look::seams)).
+fn unseen_seams(world: &World) -> BTreeSet<EdgeId> {
+    let topo = &world.topo;
+    let mut found = BTreeSet::new();
+    for (name, look) in &world.looks {
+        if look.seams != Some(false) {
+            continue;
+        }
+        let faces = topo.resolve(name).and_then(|b| topo.body_faces(b));
+        for coedge in faces
+            .into_iter()
+            .flatten()
+            .filter_map(|f| topo.face(f))
+            .flat_map(|f| &f.loops)
+            .filter_map(|&l| topo.loop_(l))
+            .flat_map(|l| &l.coedges)
+            .filter_map(|&c| topo.coedge(c))
+        {
+            if let CoedgeKind::Edge { edge, .. } = coedge.kind
+                && topo.edge(edge).is_some_and(|e| e.smooth)
+            {
+                found.insert(edge);
+            }
+        }
+    }
+    found
+}
+
+/// The faces, edges and vertices of `world` shown under `visibility`.
+pub fn shown_topology(world: &World, visibility: &Visibility) -> Shown {
+    let topo = &world.topo;
     // What hidden bodies are made of.
     let mut hidden_faces = BTreeSet::new();
     for name in &visibility.bodies {
@@ -170,7 +200,7 @@ pub fn shown_topology(topo: &Topo, visibility: &Visibility) -> Shown {
         }
     }
     let mut seams = BTreeSet::new();
-    let mut hidden_edges = BTreeSet::new();
+    let mut hidden_edges = unseen_seams(world);
     // (A hidden curve's edges are in no face.)
     for name in &visibility.bodies {
         if let Some(body) = topo.resolve(name).and_then(|b| topo.body(b)) {

@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 
 use workpiece_core::Pose;
-use workpiece_core::handles::shape::Shape;
+use workpiece_core::handles::shape::{Shape, ring_pieces};
 use workpiece_core::handles::{
-    Canvas, CanvasShape, CanvasView, Handle, Space, SpaceShape, SpaceView, Tone,
+    Canvas, CanvasShape, CanvasView, GizmoKind, Handle, Space, SpaceShape, SpaceView, Tone,
 };
 use workpiece_core::math::{Point2, Point3};
 
@@ -18,7 +18,6 @@ const SHAFT_WIDTH: f32 = 3.0;
 const ARROW_WIDTH: f32 = 12.0;
 const RING_WIDTH: f32 = 2.6;
 const KNOB_SIZE: f32 = 12.0;
-const RING_SEGMENTS: usize = 64;
 /// A canvas's dashes and the gaps between them, in pixels.
 const DASH: f64 = 7.0;
 const DASH_GAP: f64 = 4.0;
@@ -233,7 +232,10 @@ fn space<M: 'static>(scene: &mut Scene, space: &Space<M>, pose: Pose, view: &Spa
 /// Adds `handles`, placed by `pose`, to `scene`. `pixel` gives the size of
 /// a pixel in model units at a (placed) point; `right` is the screen's
 /// right direction there and `up` its up direction (for canvases and
-/// spaces, which draw by them); `middle` is what the view looks at.
+/// spaces, which draw by them); `middle` is what the view looks at;
+/// gizmos show what does what `kind` says, or (none) not at all, while
+/// one is dragged.
+#[expect(clippy::too_many_arguments)]
 pub fn handles<M: 'static>(
     scene: &mut Scene,
     handles: &BTreeMap<String, Handle<M>>,
@@ -242,6 +244,7 @@ pub fn handles<M: 'static>(
     right: Point3,
     up: Point3,
     middle: Point3,
+    kind: Option<GizmoKind>,
 ) {
     // (A space first: the other handles show over what it draws.)
     let spaces = handles.values().filter(|h| matches!(h, Handle::Space(_)));
@@ -273,8 +276,16 @@ pub fn handles<M: 'static>(
             );
             continue;
         }
+        // (One that stands for a frame shows all the same.)
+        if let Handle::Gizmo(g) = handle
+            && kind.is_none()
+            && g.length.is_none()
+        {
+            continue;
+        }
+        let kind = kind.unwrap_or_default();
         let facing = pose.inverse().transform_vector(up.cross(right)) * -1.0;
-        for piece in handle.pieces(scale, facing.normalize_or_zero()) {
+        for piece in handle.pieces(scale, facing.normalize_or_zero(), kind) {
             let pick = scene.pick_id(Some(Pick::Handle {
                 name: name.clone(),
                 part: piece.part,
@@ -293,7 +304,17 @@ pub fn handles<M: 'static>(
                     center,
                     normal,
                     radius,
-                } => add.ring(center, normal, radius),
+                } => add.ring(ring_pieces(center, normal, radius, None)),
+                Shape::Arc {
+                    center,
+                    normal,
+                    radius,
+                    facing,
+                } => add.ring(ring_pieces(center, normal, radius, Some(facing))),
+                Shape::Bar(from, to) => {
+                    add.line(from, to, [SHAFT_WIDTH; 2]);
+                    add.knob(to);
+                }
                 Shape::Quad(corners) => add.quad(corners),
             }
         }
@@ -357,15 +378,9 @@ impl Painter<'_> {
         }
     }
 
-    fn ring(&mut self, center: Point3, normal: Point3, radius: f64) {
-        let u = normal.any_orthonormal_vector();
-        let v = normal.cross(u);
-        let at = |k: usize| {
-            let a = std::f64::consts::TAU * k as f64 / RING_SEGMENTS as f64;
-            center + (u * libm::cos(a) + v * libm::sin(a)) * radius
-        };
-        for k in 0..RING_SEGMENTS {
-            self.line(at(k), at(k + 1), [RING_WIDTH; 2]);
+    fn ring(&mut self, pieces: Vec<[Point3; 2]>) {
+        for [a, b] in pieces {
+            self.line(a, b, [RING_WIDTH; 2]);
         }
     }
 }
@@ -378,41 +393,53 @@ mod tests {
 
     #[test]
     fn gizmo_parts_are_picked_apart() {
-        let mut scene = Scene::default();
-        let g = Gizmo::new(Pose::IDENTITY, 100.0, |p| p);
-        let all = BTreeMap::from([("pose".to_owned(), Handle::from(g))]);
-        handles(
-            &mut scene,
-            &all,
-            Pose::IDENTITY,
-            &|_| 0.01,
-            Point3::X,
-            Point3::Y,
-            Point3::ZERO,
-        );
-        // The center, three arrows, three rings and three squares.
-        assert_eq!(scene.picks().len(), 10);
-        let square = Pick::Handle {
-            name: "pose".into(),
-            part: Some(GizmoPart::Plane(Axis::Z)),
-        };
-        let id = scene.index_of(&square);
-        assert_eq!(
+        let shown = |kind: Option<GizmoKind>| {
+            let mut scene = Scene::default();
+            let g = Gizmo::new(Pose::IDENTITY, 100.0, |p| p).with_scale(|_| Pose::IDENTITY);
+            let all = BTreeMap::from([("pose".to_owned(), Handle::from(g))]);
+            // (Looked at from a corner: every axis shows.)
+            let right = Point3::new(1.0, -1.0, 0.0).normalize();
+            let up = Point3::new(-1.0, -1.0, 2.0).normalize();
+            let (at, pixel) = (Point3::ZERO, |_: Point3| 0.01);
+            handles(
+                &mut scene,
+                &all,
+                Pose::IDENTITY,
+                &pixel,
+                right,
+                up,
+                at,
+                kind,
+            );
             scene
-                .front
-                .triangles
-                .iter()
-                .filter(|t| t.pick == id)
-                .count(),
-            2
-        );
-        let ring = Pick::Handle {
-            name: "pose".into(),
-            part: Some(GizmoPart::Rotate(Axis::Z)),
         };
-        let id = scene.index_of(&ring);
-        let ring_lines = scene.lines.lines.iter().filter(|l| l.pick == id).count();
-        assert_eq!(ring_lines, RING_SEGMENTS);
+        let count = |scene: &Scene, part: GizmoPart| {
+            let pick = scene.index_of(&Pick::Handle {
+                name: "pose".into(),
+                part: Some(part),
+            });
+            assert!(pick.is_some(), "{part:?}");
+            let lines = scene.lines.lines.iter().filter(|l| l.pick == pick);
+            let faces = scene.front.triangles.iter().filter(|t| t.pick == pick);
+            (lines.count(), faces.count())
+        };
+        // Moving: the middle, three arrows and three squares.
+        let scene = shown(Some(GizmoKind::Move));
+        assert_eq!(scene.picks().len(), 7);
+        assert_eq!(count(&scene, GizmoPart::Plane(Axis::Z)).1, 2);
+        // Turning: the near halves of three rings, and one around them.
+        let scene = shown(Some(GizmoKind::Rotate));
+        assert_eq!(scene.picks().len(), 4);
+        let (half, whole) = (
+            count(&scene, GizmoPart::Rotate(Axis::Z)).0,
+            count(&scene, GizmoPart::Turn).0,
+        );
+        assert!((31..=36).contains(&half), "{half}");
+        assert_eq!(whole, 64);
+        // Scaling: three bars, three squares, and the ring.
+        assert_eq!(shown(Some(GizmoKind::Scale)).picks().len(), 7);
+        // Dragged, it is out of the way.
+        assert!(shown(None).picks().is_empty());
     }
 
     #[test]
@@ -459,6 +486,7 @@ mod tests {
             Point3::Z,
             Point3::Y,
             Point3::ZERO,
+            None,
         );
         // A unit line in dashes of 7 pixels with gaps of 4: 9 full dashes
         // and the start of a tenth, then the arrowhead.
@@ -494,6 +522,7 @@ mod tests {
                 Point3::X,
                 Point3::Y,
                 Point3::ZERO,
+                None,
             );
             let lines = &scene.lines.lines;
             (

@@ -4756,7 +4756,8 @@ fn a_click_on_a_mesh_picks_the_point_edge_or_face_there() -> anyhow::Result<()> 
 }
 
 #[test]
-fn a_mesh_is_stretched_by_its_arrows_and_cut_by_a_loop() -> anyhow::Result<()> {
+fn a_mesh_is_stretched_by_the_bars_of_its_gizmo_and_cut_by_a_loop() -> anyhow::Result<()> {
+    use workpiece_core::handles::{GizmoKind, GizmoPart};
     use workpiece_ops_mesh::Item;
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
@@ -4764,18 +4765,22 @@ fn a_mesh_is_stretched_by_its_arrows_and_cut_by_a_loop() -> anyhow::Result<()> {
     assert!(!mesh(&m).0.smooth);
     hover(&mut m, Vec3::new(0.2, 0.1, 1.0))?;
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
-    // An arrow along x on the far side of the gizmo, half as far out as
-    // the face reaches, dragged twice as far out (free of snapping).
+    // The bar along x of the gizmo that scales, dragged twice as far out
+    // (free of snapping).
     m.update(Message::SuspendSnaps(true))?;
-    let reach = 2.0_f32.sqrt() / 2.0;
-    hover(&mut m, Vec3::new(-reach, 0.0, 1.0))?;
-    let Some(Candidate::Handle { name, .. }) = m.viewport.hovered().cloned() else {
-        anyhow::bail!("expected an arrow under the pointer");
-    };
-    assert_eq!(name, "scale-0");
+    m.update(Message::SetGizmo(GizmoKind::Scale))?;
+    let out = 45.0 * m.pixel(Point3::Z) as f32;
+    hover(&mut m, Vec3::new(out, 0.0, 1.0))?;
+    assert!(matches!(
+        m.viewport.hovered(),
+        Some(Candidate::Handle {
+            part: Some(GizmoPart::Stretch(Axis::X)),
+            ..
+        })
+    ));
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
-    hover(&mut m, Vec3::new(-2.0 * reach, 0.0, 1.0))?;
+    hover(&mut m, Vec3::new(2.0 * out, 0.0, 1.0))?;
     m.update(Message::Pointer(Pointer::DragEnd))?;
     let (args, state) = mesh(&m);
     let [Item::Face(top)] = state.picked[..] else {
@@ -4787,7 +4792,7 @@ fn a_mesh_is_stretched_by_its_arrows_and_cut_by_a_loop() -> anyhow::Result<()> {
         .fold(0.0, f64::max);
     assert!((wide - 2.0).abs() < 0.05, "{wide}");
     // The loop cut tool: a click on an edge cuts around, across it.
-    press_key(&mut m, workpiece_core::Hotkey::key('R'))?;
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('R'))?;
     hover(&mut m, Vec3::new(0.3, 1.0, -1.0))?;
     assert!(matches!(mesh(&m).1.hover, Some(Item::Edge(..))));
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
@@ -5573,9 +5578,175 @@ fn a_dragged_point_snaps_to_points_middles_and_the_grid() -> anyhow::Result<()> 
     Ok(())
 }
 
+/// How many edges of the model that shows are drawn, and how many of all
+/// it has are seams its surface runs on smoothly over.
+fn edges_and_seams(m: &Model) -> (usize, usize) {
+    let world = &m.viewport.shown.world;
+    let shown = workpiece_core::world::visibility::shown_topology(
+        world,
+        &workpiece_core::world::visibility::Visibility::ALL,
+    );
+    let seams = world.topo.edges().iter().filter(|(_, e)| e.smooth);
+    (shown.edges.len(), seams.count())
+}
+
+#[test]
+fn a_subd_looks_like_one_surface_unless_its_edges_are_asked_for() -> anyhow::Result<()> {
+    use workpiece_ops_faces::{Shell, ShellArgs};
+    use workpiece_ops_mesh::{Mesh, MeshArgs};
+    let mut m = model();
+    m.update(Message::Open("bolt".into()))?;
+    let subd = |edges: bool| -> AnyOperation {
+        let starting = MeshArgs::starting("subd1", 2.0, true);
+        Mesh {
+            args: MeshArgs {
+                edges,
+                ..starting.args
+            },
+            ..starting
+        }
+        .into()
+    };
+    m.update(Message::AddOperation {
+        part: "bolt".into(),
+        op: subd(false),
+    })?;
+    let (shown, seams) = edges_and_seams(&m);
+    assert!(shown == 0 && seams > 0, "{shown} of {seams}");
+    // Hollowed, open at one face: the rim shows, the seams still do not.
+    let topo = &m.viewport.shown.world.topo;
+    let open = topo.faces().ids().find_map(|f| topo.name_of(f));
+    let open = open.expect("a face").to_owned();
+    m.update(Message::AddOperation {
+        part: "bolt".into(),
+        op: Shell {
+            id: "shell1".into(),
+            args: ShellArgs {
+                faces: vec![workpiece_core::Reference::topology(open)],
+                thickness: workpiece_core::Measure::new(0.05),
+            },
+        }
+        .into(),
+    })?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let (rim, seams) = edges_and_seams(&m);
+    assert!(rim > 0 && rim <= 16 && seams > 2 * rim, "{rim} of {seams}");
+    // Asked for, all of them show, of the hollowed body too.
+    m.update(Message::Edit(vec!["shell1".into()]))?;
+    m.update(Message::ReplaceOperation {
+        part: "bolt".into(),
+        op: subd(true),
+    })?;
+    let (shown, now) = edges_and_seams(&m);
+    assert_eq!((shown, now), (rim + seams, seams));
+    Ok(())
+}
+
+#[test]
+fn what_is_picked_is_moved_turned_and_scaled_from_the_keyboard() -> anyhow::Result<()> {
+    use crate::Transform;
+    use workpiece_core::Hotkey;
+    use workpiece_core::handles::GizmoKind;
+    let mut m = model();
+    m.update(Message::Open("bolt".into()))?;
+    click(&mut m, "Mesh")?;
+    // (With nothing picked there is nothing to move.)
+    press_key(&mut m, Hotkey::ctrl('A'))?;
+    press_key(&mut m, Hotkey::ctrl('A'))?;
+    assert!(View::new(&m).viewport.gizmo.is_none());
+    hover(&mut m, Vec3::new(0.2, 0.1, 1.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    let (start, picked) = mesh(&m);
+    let [workpiece_ops_mesh::Item::Face(top)] = picked.picked[..] else {
+        anyhow::bail!("expected the top picked");
+    };
+    let key = |m: &mut Model, key: Transform| m.update(Message::Transform(key));
+    let type_in = |m: &mut Model, text: &str| -> anyhow::Result<()> {
+        text.chars()
+            .try_for_each(|c| m.update(Message::Transform(Transform::Type(c))))
+    };
+    let middle = |m: &Model| mesh(m).0.mesh.center(top);
+    // G, Z, a number, Enter: that far up, in one change.
+    press_key(&mut m, Hotkey::key('G'))?;
+    assert!(View::new(&m).viewport.transforming);
+    key(&mut m, Transform::Along(Axis::Z))?;
+    type_in(&mut m, "2.5")?;
+    // (What it does shows in place of the gizmo.)
+    let scene = m.handle_scene();
+    assert!(scene.labels.iter().any(|l| l.text == "Z 2.5"));
+    assert!(scene.picks().is_empty());
+    key(&mut m, Transform::Confirm)?;
+    assert!((middle(&m) - Point3::new(0.0, 0.0, 3.5)).length() < 1e-9);
+    assert!(!View::new(&m).viewport.transforming);
+    // Changed over to another axis, and another kind, it starts from
+    // where it was; given up, all is as it was.
+    let was = mesh(&m).0;
+    press_key(&mut m, Hotkey::key('G'))?;
+    type_in(&mut m, "-4")?;
+    assert!((middle(&m).x + 4.0).abs() < 1e-9);
+    key(&mut m, Transform::Across(Axis::X))?;
+    assert!((middle(&m) - Point3::new(0.0, -4.0, 3.5)).length() < 1e-9);
+    key(&mut m, Transform::Begin(GizmoKind::Rotate))?;
+    assert!((middle(&m) - Point3::new(0.0, 0.0, 3.5)).length() < 1e-9);
+    key(&mut m, Transform::Along(Axis::X))?;
+    type_in(&mut m, "90")?;
+    let normal = mesh(&m).0.mesh.normal(top);
+    assert!((normal + Point3::Y).length() < 1e-9, "{normal}");
+    key(&mut m, Transform::Cancel)?;
+    assert_eq!(mesh(&m).0, was);
+    // Scaled flat along x and back up, and the right button gives up too.
+    press_key(&mut m, Hotkey::key('S'))?;
+    key(&mut m, Transform::Along(Axis::X))?;
+    let wide = |m: &Model| {
+        let args = mesh(m).0;
+        let xs = args.mesh.faces[top].iter().map(|&v| args.mesh.points[v]);
+        xs.map(|p| (p.x.abs(), p.y.abs()))
+            .fold((0.0_f64, 0.0_f64), |a, b| (a.0.max(b.0), a.1.max(b.1)))
+    };
+    type_in(&mut m, "0")?;
+    assert_eq!(wide(&m), (0.0, 1.0));
+    type_in(&mut m, ".-5")?;
+    let (x, y) = wide(&m);
+    assert!((x - 0.5).abs() < 1e-6 && (y - 1.0).abs() < 1e-9, "{x} {y}");
+    m.update(Message::Pointer(Pointer::Cycle))?;
+    assert_eq!(mesh(&m).0, was);
+    // It follows the pointer with no button down; the click that keeps it
+    // picks nothing.
+    m.update(Message::SuspendSnaps(true))?;
+    hover(&mut m, Vec3::new(0.5, 0.5, 3.5))?;
+    press_key(&mut m, Hotkey::key('G'))?;
+    key(&mut m, Transform::Along(Axis::Y))?;
+    hover(&mut m, Vec3::new(0.5, 1.25, 3.5))?;
+    assert!((middle(&m).y - 0.75).abs() < 0.01, "{}", middle(&m));
+    m.update(Message::Pointer(Pointer::Press))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(mesh(&m).1.picked, picked.picked);
+    assert!((middle(&m).y - 0.75).abs() < 0.01);
+    // Dragged by an arrow, Escape puts it back too, the button still down.
+    let was = mesh(&m).0;
+    let at = m.gizmo_pose().expect("a gizmo").translation().as_vec3();
+    let up = |m: &Model, far: f32| at + Vec3::Z * far * m.pixel(at.as_dvec3()) as f32;
+    let (near, far) = (up(&m, 60.0), up(&m, 120.0));
+    hover(&mut m, near)?;
+    m.update(Message::Pointer(Pointer::Press))?;
+    m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
+    hover(&mut m, far)?;
+    assert!(mesh(&m).0 != was && View::new(&m).viewport.transforming);
+    key(&mut m, Transform::Cancel)?;
+    assert_eq!(mesh(&m).0, was);
+    hover(&mut m, near)?;
+    m.update(Message::Pointer(Pointer::DragEnd))?;
+    assert_eq!(mesh(&m).0, was);
+    // Each that was kept is a change to undo.
+    m.update(Message::Undo)?;
+    m.update(Message::Undo)?;
+    assert_eq!(mesh(&m).0, start);
+    Ok(())
+}
+
 #[test]
 fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
-    use workpiece_core::handles::GizmoPart;
+    use workpiece_core::handles::{GizmoKind, GizmoPart};
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
     click(&mut m, "SubD")?;
@@ -5598,6 +5769,7 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
         size: SIZE,
     };
     m.update(Message::SuspendSnaps(true))?;
+    m.update(Message::SetGizmo(GizmoKind::Scale))?;
     m.update(Message::Pointer(at(ring)))?;
     assert!(matches!(
         m.viewport.hovered(),
@@ -5609,7 +5781,7 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
     m.update(Message::Pointer(at(ring * 1.5)))?;
-    let factor = m.viewport.gizmo_drag().map(|d| d.factor);
+    let factor = m.viewport.gizmo_drag().map(|d| d.factors.x);
     m.update(Message::Pointer(Pointer::DragEnd))?;
     assert!(factor.is_some_and(|f| (f - 1.5).abs() < 0.01), "{factor:?}");
     let (scaled, state) = mesh(&m);
