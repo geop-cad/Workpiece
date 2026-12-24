@@ -318,6 +318,8 @@ pub struct Model {
     pub snaps_held: bool,
     /// Whether Shift is held (a sketch's drawing then snaps to nothing).
     pub shift_held: bool,
+    /// Whether Ctrl is held: what a gizmo moves snaps while it is.
+    ctrl_held: bool,
     /// The size datums are drawn at, if not as large as the model makes
     /// them (see [`World::datum_size`]).
     pub datum_size: Option<f64>,
@@ -825,6 +827,14 @@ impl Model {
             }
             Message::HoldShift(held) => {
                 self.shift_held = held;
+                false
+            }
+            Message::HoldCtrl(held) => {
+                self.ctrl_held = held;
+                // (What is dragged goes where it does with it, or without.)
+                if let (Some(_), Some(at)) = (self.viewport.gizmo_drag(), self.viewport.pointer) {
+                    self.drag(at, at)?;
+                }
                 false
             }
             Message::SetPreview(on) => {
@@ -2205,9 +2215,11 @@ impl Model {
                 up: local.transform_vector(camera.up().as_dvec3()),
                 pixel: self.pixel(pose.transform_point(space.anchor)),
             };
-            // What the pointer snaps to: while something is dragged,
-            // or always for a space that places points.
-            let wants = space.placing || kind == CanvasEventKind::Drag;
+            // What the pointer snaps to: always for a space that places
+            // points; else while something is dragged (where that goes
+            // free, with Ctrl held, as by a gizmo).
+            let wants =
+                space.placing || (kind == CanvasEventKind::Drag && (!space.free || self.ctrl_held));
             let snap = if wants {
                 self.snap_at(&space.targets, &ray, None)
             } else {
@@ -3076,6 +3088,9 @@ impl Model {
             }
             Pointer::DragEnd => {
                 self.viewport.snapped = None;
+                if let Some(ended) = self.gizmo_ended() {
+                    self.update(ended)?;
+                }
                 self.viewport.before = None;
                 // Where the last move of the pointer took the parts it
                 // drags, then built there.

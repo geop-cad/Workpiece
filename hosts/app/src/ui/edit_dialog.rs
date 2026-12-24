@@ -465,6 +465,19 @@ impl Fields<'_> {
                     // A number is dragged or typed; typing =name / 2 where
                     // the field takes formulas makes it one.
                     let mut value = input.value;
+                    if let Some((least, most)) = input.range {
+                        let slider = egui::Slider::new(&mut value, least..=most);
+                        let response = super::slider(ui, slider.fixed_decimals(2));
+                        if response.changed()
+                            && let Some(message) = input.set(value)
+                        {
+                            self.out.push(Message::Continuing(Box::new(message)));
+                        }
+                        if response.drag_stopped() || response.lost_focus() {
+                            self.out.push(Message::EndEdit);
+                        }
+                        return;
+                    }
                     let typed = std::cell::RefCell::new(None);
                     // (A whole number — a count — shows and drags as one.)
                     let mut field = if input.integer {

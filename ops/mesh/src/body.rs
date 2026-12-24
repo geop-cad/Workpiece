@@ -4,7 +4,7 @@
 //! controls, the faces sharing the curves of their edges. A closed
 //! mesh makes a solid, an open one a sheet.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -23,6 +23,9 @@ pub struct Piece {
     pub solid: Solid,
     /// Whether it encloses a volume.
     pub closed: bool,
+    /// Where it is creased but not sharp: the names of the faces on the
+    /// two sides, the lower first.
+    pub rounded: BTreeSet<(String, String)>,
 }
 
 /// The mesh ready to be made faces of: what faces nothing is gone,
@@ -86,9 +89,11 @@ struct Maker<'a> {
     edges: BTreeMap<(usize, usize), usize>,
     /// How often each edge is walked, each way.
     walked: Vec<[usize; 2]>,
-    /// Of a smooth body, the edges that stay sharp (creases); `None`
-    /// for a flat-faced body, all of whose edges are.
-    creases: Option<std::collections::BTreeSet<crate::poly::Edge>>,
+    /// Of a smooth body, its creased edges, and how much each is; `None`
+    /// for a flat-faced body, all of whose edges are sharp.
+    creases: Option<BTreeMap<crate::poly::Edge, f64>>,
+    /// The faces at each edge.
+    beside: Vec<Vec<usize>>,
 }
 
 impl Maker<'_> {
@@ -131,11 +136,13 @@ impl Maker<'_> {
                     smooth: false,
                 });
                 self.walked.push([0, 0]);
+                self.beside.push(Vec::new());
                 self.edges.insert(key, self.solid.edges.len() - 1);
                 self.solid.edges.len() - 1
             }
         };
         self.walked[found][usize::from(reversed)] += 1;
+        self.beside[found].push(self.solid.faces.len());
         let (first, last) = if reversed {
             (uv_to, uv_from)
         } else {
@@ -151,13 +158,18 @@ impl Maker<'_> {
     }
 
     fn face(&mut self, surface: NurbsSurface, walk: Vec<Use>, name: String, tolerance: f64) {
+        // (A face made pieces of is what refers to it whole means.)
+        let also = workpiece_boolean::io::wholes(&name);
         self.solid.faces.push(Face {
             surface: Arc::new(surface),
             outward: true,
             loops: vec![walk],
             tolerance: self.tolerance + tolerance,
+            also: also
+                .iter()
+                .map(|whole| format!("{}/{whole}", self.id))
+                .collect(),
             name: Some(format!("{}/{name}", self.id)),
-            also: Vec::new(),
             smooth: Vec::new(),
         });
     }
@@ -169,14 +181,28 @@ impl Maker<'_> {
         );
         let closed = self.walked.iter().all(|w| *w == [1, 1]);
         let mut solid = self.solid;
-        // Of a smooth body, each edge between two patches but a crease
-        // is a seam the surface runs on smoothly across.
+        // Of a smooth body, each edge between two patches but a sharp
+        // crease is a seam the surface runs on smoothly across.
+        let mut rounded = BTreeSet::new();
         if let Some(creases) = &self.creases {
             for (key, &e) in &self.edges {
-                solid.edges[e].smooth = self.walked[e] == [1, 1] && !creases.contains(key);
+                let crease = creases.get(key);
+                solid.edges[e].smooth =
+                    self.walked[e] == [1, 1] && crease.is_none_or(|weight| *weight < 1.0);
+                if let (true, Some(_), [f, g]) =
+                    (solid.edges[e].smooth, crease, &self.beside[e][..])
+                {
+                    let name = |f: usize| solid.faces[f].name.clone().unwrap_or_default();
+                    let (f, g) = (name(*f), name(*g));
+                    rounded.insert(if f <= g { (f, g) } else { (g, f) });
+                }
             }
         }
-        Ok(Piece { solid, closed })
+        Ok(Piece {
+            solid,
+            closed,
+            rounded,
+        })
     }
 }
 
@@ -190,6 +216,7 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
         edges: BTreeMap::new(),
         walked: Vec::new(),
         creases: None,
+        beside: Vec::new(),
     };
     for &f in piece {
         let ring = &poly.faces[f];
@@ -248,11 +275,117 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
     maker.done()
 }
 
+/// How many times faces are cut in four towards a point that is not
+/// plain (see [`subd::regular`]): around it the surface is only come
+/// close to.
+const CLOSER: usize = 1;
+
+/// The mesh after some steps of subdivision, and what is made of it.
+struct Level {
+    poly: Poly,
+    /// What each face is called, after `{id}/`.
+    names: Vec<String>,
+    /// The faces to make something of here: not only there for what is
+    /// beside them.
+    own: Vec<usize>,
+    patches: subd::Patches,
+    /// The faces cut in four, made one level finer.
+    cut: BTreeSet<usize>,
+    /// The points on the edges, one level finer.
+    middles: BTreeMap<crate::poly::Edge, usize>,
+}
+
+/// The faces of `own` that are to be cut in four, `depth` steps of
+/// subdivision in: those that are more than one bicubic patch, till they
+/// are small.
+fn to_cut(poly: &Poly, own: &[usize], depth: usize) -> BTreeSet<usize> {
+    let plain = subd::regular(poly);
+    let passing = subd::passing(poly);
+    let wanted = |v: usize| passing[v] || (!plain[v] && depth < CLOSER);
+    let mut cut: BTreeSet<usize> = own
+        .iter()
+        .copied()
+        .filter(|&f| poly.faces[f].iter().any(|&v| wanted(v)))
+        .collect();
+    // (Around a point that is not plain all or none are: patches of two
+    // levels only fit each other where both are the very surface.)
+    loop {
+        let odd: BTreeSet<usize> = cut
+            .iter()
+            .flat_map(|&f| poly.faces[f].iter().copied())
+            .filter(|&v| !plain[v])
+            .collect();
+        let more: Vec<usize> = own
+            .iter()
+            .copied()
+            .filter(|f| !cut.contains(f) && poly.faces[*f].iter().any(|v| odd.contains(v)))
+            .collect();
+        if more.is_empty() {
+            return cut;
+        }
+        cut.extend(more);
+    }
+}
+
+/// The levels of the faces `piece` of `poly`, each finer than the last:
+/// only what is cut in the one before, and the faces around it.
+fn levels(poly: &Poly, piece: &[usize]) -> Vec<Level> {
+    let mut poly = poly.clone();
+    let mut names: Vec<String> = (0..poly.faces.len()).map(|f| format!("f{f}")).collect();
+    let mut own = piece.to_vec();
+    let mut all: Vec<Level> = Vec::new();
+    loop {
+        let cut = to_cut(&poly, &own, all.len());
+        let patches = subd::patches(&poly);
+        // What the next is made of: the faces cut, and all at their
+        // corners (the surface hangs on those).
+        let corners: BTreeSet<usize> = cut
+            .iter()
+            .flat_map(|&f| poly.faces[f].iter().copied())
+            .collect();
+        let kept: Vec<usize> = (0..poly.faces.len())
+            .filter(|&f| poly.faces[f].iter().any(|v| corners.contains(v)))
+            .collect();
+        let part = Poly {
+            points: poly.points.clone(),
+            faces: kept.iter().map(|&f| poly.faces[f].clone()).collect(),
+            creases: poly.creases.clone(),
+            ..Poly::default()
+        };
+        let (finer, middles) = subd::refined_with(&part);
+        let finer_names = kept
+            .iter()
+            .flat_map(|&f| (0..4).map(move |quarter| (f, quarter)))
+            .map(|(f, quarter)| format!("{}.{quarter}", names[f]))
+            .collect();
+        let finer_own = kept
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| cut.contains(f))
+            .flat_map(|(k, _)| 4 * k..4 * k + 4)
+            .collect();
+        let done = cut.is_empty();
+        all.push(Level {
+            poly: std::mem::replace(&mut poly, finer),
+            names: std::mem::replace(&mut names, finer_names),
+            own: std::mem::replace(&mut own, finer_own),
+            patches,
+            cut,
+            middles,
+        });
+        if done {
+            return all;
+        }
+    }
+}
+
 /// The smooth body of the faces `piece` of `poly`, all quads: a
 /// bicubic face for each, where the surface is the plain bicubic one
 /// (see [`subd::regular`]) — and four for a face with a corner where
 /// it is not, of the mesh one step finer, so that the surface is only
-/// come close to in the quarter of the face at that corner.
+/// come close to in the quarter of the face at that corner. Along
+/// creases that are not sharp for good it is cut on, till they are
+/// smooth: the round there is the very surface.
 fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Result<Piece> {
     let mut maker = Maker {
         id,
@@ -262,31 +395,15 @@ fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Res
         edges: BTreeMap::new(),
         walked: Vec::new(),
         creases: None,
+        beside: Vec::new(),
     };
-    let coarse = subd::patches(poly);
-    let (finer, middle_of) = subd::refined_with(poly);
-    // (The points of `poly` keep their numbers in `finer`, and each edge
-    // of `finer` has a point of its own: an edge of either is a crease
+    let levels = levels(poly, piece);
+    // (The points of a level keep their numbers in the finer ones, and
+    // each edge has a point of its own there: an edge of any is a crease
     // if it is one of its own.)
-    maker.creases = Some(poly.creases.union(&finer.creases).copied().collect());
-    let fine = subd::patches(&finer);
-    let plain = subd::regular(poly);
-    let whole = |f: usize| poly.faces[f].iter().all(|&v| plain[v]);
-    // The edges that are in two halves: those of a face in four.
-    let mut halved = std::collections::BTreeSet::new();
-    for &f in piece {
-        if !whole(f) {
-            let ring = &poly.faces[f];
-            for k in 0..4 {
-                halved.insert(edge(ring[k], ring[(k + 1) % 4]));
-            }
-        }
-    }
+    let creases = levels.iter().flat_map(|level| &level.poly.creases);
+    maker.creases = Some(creases.map(|(&e, &weight)| (e, weight)).collect());
     let knots = || vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
-    let surface_of = |grid: [[Point3; 4]; 4]| {
-        let control: Vec<Point3> = grid.iter().flatten().copied().collect();
-        NurbsSurface::new(3, 3, knots(), knots(), 4, 4, control, None)
-    };
     let curve_of = |patches: &subd::Patches, a: usize, b: usize| {
         let (lo, hi) = (a.min(b), a.max(b));
         let control = vec![
@@ -298,46 +415,43 @@ fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Res
         Ok(Curve3::new(3, knots(), control, None)?)
     };
     let uv = [Point2::ZERO, Point2::X, Point2::ONE, Point2::Y];
-    for &f in piece {
-        let ring = &poly.faces[f];
-        if whole(f) {
-            let surface = surface_of(coarse.grid(f, ring))?;
+    for (depth, level) in levels.iter().enumerate() {
+        let Level { poly, patches, .. } = level;
+        // The edges that are in two halves: those of a face in four.
+        let halved: BTreeSet<crate::poly::Edge> = level
+            .cut
+            .iter()
+            .flat_map(|&f| {
+                let ring = &poly.faces[f];
+                (0..4).map(|k| edge(ring[k], ring[(k + 1) % 4]))
+            })
+            .collect();
+        for &f in level.own.iter().filter(|f| !level.cut.contains(f)) {
+            let ring = &poly.faces[f];
+            let control: Vec<Point3> = patches.grid(f, ring).iter().flatten().copied().collect();
+            let surface = NurbsSurface::new(3, 3, knots(), knots(), 4, 4, control, None)?;
             let mut walk = Vec::with_capacity(8);
             for k in 0..4 {
                 let next = (k + 1) % 4;
                 let (a, b) = (ring[k], ring[next]);
-                if halved.contains(&edge(a, b)) {
-                    let m = middle_of[&edge(a, b)];
-                    let half = (uv[k] + uv[next]) / 2.0;
-                    let at = |v: usize| fine.corners[v];
-                    walk.push(maker.step((a, m), (uv[k], half), (at(a), at(m)), &|| {
-                        curve_of(&fine, a, m)
-                    })?);
-                    walk.push(maker.step((m, b), (half, uv[next]), (at(m), at(b)), &|| {
-                        curve_of(&fine, m, b)
-                    })?);
-                } else {
-                    let ends = (fine.corners[a], fine.corners[b]);
-                    let curve = || curve_of(&coarse, a, b);
+                let key = edge(a, b);
+                let finer = levels.get(depth + 1).filter(|_| halved.contains(&key));
+                let Some(finer) = finer else {
+                    let ends = (patches.corners[a], patches.corners[b]);
+                    let curve = || curve_of(patches, a, b);
                     walk.push(maker.step((a, b), (uv[k], uv[next]), ends, &curve)?);
+                    continue;
+                };
+                let m = level.middles[&key];
+                let half = (uv[k] + uv[next]) / 2.0;
+                let patches = &finer.patches;
+                for ((a, b), uvs) in [((a, m), (uv[k], half)), ((m, b), (half, uv[next]))] {
+                    let ends = (patches.corners[a], patches.corners[b]);
+                    let curve = || curve_of(patches, a, b);
+                    walk.push(maker.step((a, b), uvs, ends, &curve)?);
                 }
             }
-            maker.face(surface, walk, format!("f{f}"), 0.0);
-            continue;
-        }
-        for quarter in 0..4 {
-            let g = 4 * f + quarter;
-            let ring = &finer.faces[g];
-            let surface = surface_of(fine.grid(g, ring))?;
-            let mut walk = Vec::with_capacity(4);
-            for k in 0..4 {
-                let next = (k + 1) % 4;
-                let (a, b) = (ring[k], ring[next]);
-                let ends = (fine.corners[a], fine.corners[b]);
-                let curve = || curve_of(&fine, a, b);
-                walk.push(maker.step((a, b), (uv[k], uv[next]), ends, &curve)?);
-            }
-            maker.face(surface, walk, format!("f{f}.{quarter}"), 0.0);
+            maker.face(surface, walk, level.names[f].clone(), 0.0);
         }
     }
     maker.done()
@@ -349,7 +463,8 @@ fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Res
 /// more steps of subdivision than it takes to make quads of it —
 /// more, smaller faces, closer to the true surface around the points
 /// where not four quads meet. Its faces are called after the quads:
-/// `{id}/f3`, or — a quad made four faces of — `{id}/f3.0` …
+/// `{id}/f3`, or — a quad made four faces of — `{id}/f3.0` …, and four
+/// of one of those `{id}/f3.0.0` …
 pub fn bodies(
     poly: &Poly,
     smooth_surface: bool,
@@ -384,6 +499,7 @@ pub fn bodies(
             .map(|piece| faceted(&mesh, piece, id, tolerance))
             .collect();
     }
+    mesh = subd::settled(&mesh);
     let all_quads = |mesh: &Poly| mesh.faces.iter().all(|ring| ring.len() == 4);
     if !all_quads(&mesh) {
         mesh = subd::refined(&mesh);

@@ -201,6 +201,8 @@ pub struct ViewportPanel {
     alt: bool,
     /// Whether Shift was held, as the model was told last.
     shift: bool,
+    /// Whether Ctrl is held, as it was told last.
+    ctrl: bool,
     /// Which of a wheel and a trackpad scrolls.
     scrolled: super::Scrolled,
     /// What a finger on the screen, while it is down, is doing.
@@ -272,6 +274,7 @@ impl ViewportPanel {
             held: None,
             alt: false,
             shift: false,
+            ctrl: false,
             scrolled: super::Scrolled::default(),
             finger: None,
         }
@@ -449,6 +452,12 @@ impl ViewportPanel {
         if shift != self.shift {
             self.shift = shift;
             out.push(Message::HoldShift(shift));
+        }
+        // Ctrl held: what a gizmo drags snaps.
+        let ctrl = ui.input(|i| i.modifiers.command);
+        if ctrl != self.ctrl {
+            self.ctrl = ctrl;
+            out.push(Message::HoldCtrl(ctrl));
         }
         if !touched {
             if response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
@@ -1151,8 +1160,8 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
                 use workpiece_ui::handles::GizmoKind;
                 for (kind, key, hint) in [
                     (GizmoKind::Move, 'G', "Move by arrows (one axis), squares (two) or the middle"),
-                    (GizmoKind::Rotate, 'R', "Turn by a ring about each axis, or the outer one as seen"),
-                    (GizmoKind::Scale, 'S', "Scale by bars (one axis), squares (two) or the ring (all)"),
+                    (GizmoKind::Rotate, 'R', "Turn by a ring about each axis, or the middle freely"),
+                    (GizmoKind::Scale, 'S', "Scale by bars (one axis), squares (two) or the middle (all)"),
                 ] {
                     if kind == GizmoKind::Scale && !scales {
                         continue;

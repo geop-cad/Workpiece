@@ -67,11 +67,6 @@ pub struct MeshArgs {
     /// (made on the Surfacing tab); else a closed mesh makes a solid.
     #[serde(default)]
     pub surface: bool,
-    /// Whether the edges between the patches of the smooth surface are
-    /// seen; else it looks like one surface. (Creases and rims are seen
-    /// either way.)
-    #[serde(default)]
-    pub edges: bool,
 }
 
 impl MeshArgs {
@@ -116,7 +111,6 @@ impl MeshArgs {
                 finer: 0,
                 mirror: [false; 3],
                 surface: false,
-                edges: false,
             },
         }
     }
@@ -133,7 +127,6 @@ impl MeshArgs {
                 finer: 0,
                 mirror: [false; 3],
                 surface: true,
-                edges: false,
             },
         }
     }
@@ -168,11 +161,13 @@ impl Operation for MeshArgs {
             } else {
                 format!("{}/body{}", id, k + 1)
             };
-            // (By its name, so that it holds for what later steps make
-            // of the body too.)
-            if self.smooth && !self.edges {
+            // A smooth surface looks like one: of the edges between its
+            // patches only those along creases are seen. (By its name,
+            // so that it holds for what later steps make of the body
+            // too.)
+            if self.smooth {
                 let look = workpiece_core::world::Look {
-                    seams: Some(false),
+                    seams: Some(piece.rounded.clone()),
                     ..Default::default()
                 };
                 out.made.looks.push((name.clone(), look));
@@ -228,6 +223,7 @@ impl Operation for MeshArgs {
             let (a, s) = (args.clone(), state.clone());
             Space::new(anchor, draw, move |event| session::handle(&a, &s, event))
                 .with_targets(snap_targets(&args.mesh, &state))
+                .dragging_free()
                 .placing(matches!(state.tool, Tool::Draw | Tool::Line))
         };
         handles.insert("mesh".to_owned(), space.into());
@@ -236,9 +232,11 @@ impl Operation for MeshArgs {
             if state.tool == Tool::Select {
                 let (a, s) = (args.clone(), state.clone());
                 let (a2, s2) = (args.clone(), state.clone());
+                let (a3, s3) = (args.clone(), state.clone());
                 let gizmo =
                     Gizmo::new(pivot, GIZMO_SIZE, move |to| session::drag_gizmo(&a, &s, to))
-                        .with_scale(move |by| session::scale(&a2, &s2, by));
+                        .with_scale(move |by| session::scale(&a2, &s2, by))
+                        .with_end(move || session::let_go(&a3, &s3));
                 handles.insert("gizmo".to_owned(), gizmo.into());
             }
         }

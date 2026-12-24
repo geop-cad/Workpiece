@@ -27,6 +27,9 @@ pub struct NumericInput<M> {
     /// Whether it holds a whole number (a count): shown and entered
     /// without decimals.
     pub integer: bool,
+    /// The least and the most it can be, if it is set by a slider
+    /// between them.
+    pub range: Option<(f64, f64)>,
     /// The message for a value the user entered.
     pub on_change: WidgetHandler<f64, M>,
     /// The message for what the user entered that is no number alone
@@ -51,6 +54,7 @@ impl<M: 'static> NumericInput<M> {
             written: None,
             focus: None,
             integer: false,
+            range: None,
             on_change: Box::new(on_change),
             on_text: None,
         }
@@ -90,6 +94,7 @@ impl<M: 'static> NumericInput<M> {
             written: measure.is_written().then(|| measure.to_string()),
             focus: None,
             integer: false,
+            range: None,
             on_change: Box::new(move |x| number(was.valued(x))),
             on_text: Some(Box::new(move |text: String| {
                 on_change(Measure::parse(&text, &parameters))
@@ -102,6 +107,13 @@ impl<M: 'static> NumericInput<M> {
     #[must_use]
     pub fn focused(mut self, key: impl Into<String>) -> Self {
         self.focus = Some(key.into());
+        self
+    }
+
+    /// The same field as a slider from `least` to `most`.
+    #[must_use]
+    pub fn slider(mut self, least: f64, most: f64) -> Self {
+        self.range = Some((least, most));
         self
     }
 
@@ -131,6 +143,10 @@ impl<M: 'static> NumericInput<M> {
     /// message.
     pub fn set(&self, value: f64) -> Option<M> {
         let value = if self.integer { value.round() } else { value };
+        let value = match self.range {
+            Some((least, most)) => value.max(least).min(most),
+            None => value,
+        };
         value.is_finite().then(|| (self.on_change)(value))
     }
 
@@ -156,6 +172,7 @@ impl<M: 'static> NumericInput<M> {
             written: self.written,
             focus: self.focus,
             integer: self.integer,
+            range: self.range,
             on_change: map_handler(self.on_change, f),
             on_text: self.on_text.map(|h| map_handler(h, f)),
         }

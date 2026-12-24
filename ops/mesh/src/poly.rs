@@ -34,9 +34,11 @@ pub struct Poly {
     /// The faces: each the points around it, counter-clockwise seen
     /// from outside.
     pub faces: Vec<Vec<usize>>,
-    /// The edges that stay sharp when the mesh is subdivided.
-    #[serde(default)]
-    pub creases: BTreeSet<Edge>,
+    /// The creased edges, each with its weight, from 0 (as smooth as any)
+    /// to 1 (sharp): how much of the rounding of the subdivided surface
+    /// across it is taken away.
+    #[serde(default, with = "written_creases")]
+    pub creases: BTreeMap<Edge, f64>,
     /// The free edges: lines between two points that are the edge of
     /// no face. Those that run on from each other make a curve: the
     /// limit curve of their subdivision.
@@ -47,6 +49,41 @@ pub struct Poly {
     /// sharp.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub corners: BTreeSet<usize>,
+}
+
+/// Creases as they are written: an edge that is sharp as its two points,
+/// any other as those and its weight.
+mod written_creases {
+    use super::{BTreeMap, Edge, edge};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        Sharp((usize, usize)),
+        Weighted((usize, usize, f64)),
+    }
+
+    pub fn serialize<S: Serializer>(all: &BTreeMap<Edge, f64>, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(all.iter().map(|(&(a, b), &weight)| {
+            if weight >= 1.0 {
+                Written::Sharp((a, b))
+            } else {
+                Written::Weighted((a, b, weight))
+            }
+        }))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<Edge, f64>, D::Error> {
+        let all = Vec::<Written>::deserialize(d)?;
+        Ok(all
+            .into_iter()
+            .map(|one| match one {
+                Written::Sharp((a, b)) => (edge(a, b), 1.0),
+                Written::Weighted((a, b, weight)) => (edge(a, b), weight.clamp(0.0, 1.0)),
+            })
+            .collect())
+    }
 }
 
 /// Where an edge is walked: by face `face`, from its corner `corner`
@@ -279,7 +316,7 @@ impl Poly {
         let creases = self
             .creases
             .iter()
-            .filter_map(|&(a, b)| Some(edge(now[a]?, now[b]?)))
+            .filter_map(|(&(a, b), &weight)| Some((edge(now[a]?, now[b]?), weight)))
             .collect();
         let lines = self
             .lines
@@ -355,7 +392,7 @@ impl Poly {
         }
         self.faces.retain(|ring| ring.len() >= 3);
         let have = self.edges();
-        self.creases.retain(|e| have.contains_key(e));
+        self.creases.retain(|e, _| have.contains_key(e));
         let points = self.points.len();
         self.lines
             .retain(|e| e.0 != e.1 && e.1 < points && !have.contains_key(e));

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use workpiece_core::hotkey::{Hotkey, Key};
 use workpiece_core::math::Point3;
-use workpiece_core::widgets::{Check, Choice, Group, Label, Mood, NumericInput, ToolButton};
+use workpiece_core::widgets::{Choice, Group, Label, Mood, NumericInput, ToolButton};
 use workpiece_core::{Edit, Widget};
 
 use crate::MeshArgs;
@@ -673,18 +673,22 @@ impl Session {
                 .into(),
             );
         }
-        if self.args.smooth {
-            let args = self.args.clone();
-            let edges = Check::new("Edges", self.args.edges, move |edges| {
-                Edit::args(MeshArgs {
-                    edges,
-                    ..(*args).clone()
-                })
-            });
+        // How sharp the picked edges are.
+        let edges = crate::ops::creasable(&self.args.mesh, &self.state.picked);
+        if self.args.smooth && !edges.is_empty() {
+            let creases = &self.args.mesh.creases;
+            let weight = |e| creases.get(e).copied().unwrap_or(0.0);
+            let now = edges.iter().map(weight).fold(0.0, f64::max);
+            let (args, picked) = (self.args.clone(), self.state.picked.clone());
             subd.push(
-                edges
-                    .with_hint("Show the edges between the patches the smooth surface is made of; off, it looks like one surface (creases and rims show either way)")
-                    .into(),
+                NumericInput::new("Sharpness", now, move |weight: f64| {
+                    Edit::args(MeshArgs {
+                        mesh: crate::ops::crease_by(&args.mesh, &picked, weight),
+                        ..(*args).clone()
+                    })
+                })
+                .slider(0.0, 1.0)
+                .into(),
             );
         }
         children.push(Group::new("SubD", subd).into());

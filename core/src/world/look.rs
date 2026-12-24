@@ -1,6 +1,8 @@
 //! How bodies and faces look and what they are made of: a material by
 //! its name, and a colour over the material's.
 
+use std::collections::BTreeSet;
+
 use std::collections::BTreeMap;
 
 use super::World;
@@ -25,11 +27,12 @@ pub struct Look {
     /// show it whole.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<u8>,
-    /// Whether the seams of a body are seen: the edges its surface runs
-    /// on smoothly over ([`Edge::smooth`](super::topo::Edge::smooth)), as
-    /// between the patches of a subdivision surface. Not said: they are.
+    /// Which seams of a body are seen: of the edges its surface runs on
+    /// smoothly over ([`Edge::smooth`](super::topo::Edge::smooth)), as
+    /// between the patches of a subdivision surface, those between two
+    /// faces of these names (the lower first). Not said: all are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seams: Option<bool>,
+    pub seams: Option<BTreeSet<(String, String)>>,
 }
 
 impl Look {
@@ -45,7 +48,7 @@ impl Look {
                 (None, None) => under.colour,
             },
             opacity: self.opacity.or(under.opacity),
-            seams: self.seams.or(under.seams),
+            seams: self.seams.clone().or_else(|| under.seams.clone()),
         }
     }
 }

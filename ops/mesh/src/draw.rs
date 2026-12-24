@@ -121,7 +121,7 @@ pub fn shapes(args: &MeshArgs, state: &MeshState, view: &SpaceView) -> Vec<Space
             (Tone::Hover, 3.0)
         } else if of_picked_face {
             (Tone::Selected, 1.8)
-        } else if poly.creases.contains(&(a, b)) {
+        } else if poly.creases.contains_key(&(a, b)) {
             (Tone::Projected, 2.6)
         } else if beside.len() == 1 {
             (Tone::Constrained, 2.2)

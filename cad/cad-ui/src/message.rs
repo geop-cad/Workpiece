@@ -224,6 +224,8 @@ pub enum Message {
     /// Whether Shift is held: in a sketch, what is drawn goes free of
     /// snapping while it is.
     HoldShift(bool),
+    /// Whether Ctrl is held: what is dragged by a gizmo snaps while it is.
+    HoldCtrl(bool),
     /// Close the edit dialog, undoing every change since it opened.
     CancelEdit,
     /// Keep where the parts dragged since the Move panel opened are.

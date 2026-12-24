@@ -257,7 +257,9 @@ fn meshes_make_sound_bodies() -> anyhow::Result<()> {
     let up = top(&creased);
     let ring = creased.faces[up].clone();
     for k in 0..4 {
-        creased.creases.insert(edge(ring[k], ring[(k + 1) % 4]));
+        creased
+            .creases
+            .insert(edge(ring[k], ring[(k + 1) % 4]), 1.0);
     }
     let sharp = body::bodies(&creased, true, 0, "m")?;
     let (u, _) = workpiece_ops_testing::sound(&sharp[0].solid)?;
@@ -317,7 +319,8 @@ fn a_mirror_takes_the_upper_half() {
 fn a_mesh_step_is_written_read_and_built() -> anyhow::Result<()> {
     use workpiece_ops_mesh::Mesh;
     let mut step = MeshArgs::starting("subd1", 2.0, true);
-    step.args.mesh.creases.insert((0, 1));
+    step.args.mesh.creases.insert((0, 1), 1.0);
+    step.args.mesh.creases.insert((1, 2), 0.4);
     step.args.mirror = [true, false, false];
     let text = serde_json::to_string(&step)?;
     let read: Mesh = serde_json::from_str(&text)?;

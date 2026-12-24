@@ -160,33 +160,40 @@ pub struct Shown {
     pub vertices: Vec<VertexId>,
 }
 
-/// The seams of the bodies of `world` that are to look like one surface
-/// (see [`Look::seams`](super::Look::seams)).
+/// The seams of the bodies of `world` that are not to be seen (see
+/// [`Look::seams`](super::Look::seams)).
 fn unseen_seams(world: &World) -> BTreeSet<EdgeId> {
     let topo = &world.topo;
-    let mut found = BTreeSet::new();
+    let mut unseen = BTreeSet::new();
     for (name, look) in &world.looks {
-        if look.seams != Some(false) {
+        let Some(seen) = &look.seams else {
             continue;
-        }
+        };
+        // The faces at each seam.
+        let mut at: BTreeMap<EdgeId, Vec<&str>> = BTreeMap::new();
         let faces = topo.resolve(name).and_then(|b| topo.body_faces(b));
-        for coedge in faces
-            .into_iter()
-            .flatten()
-            .filter_map(|f| topo.face(f))
-            .flat_map(|f| &f.loops)
-            .filter_map(|&l| topo.loop_(l))
-            .flat_map(|l| &l.coedges)
-            .filter_map(|&c| topo.coedge(c))
-        {
-            if let CoedgeKind::Edge { edge, .. } = coedge.kind
-                && topo.edge(edge).is_some_and(|e| e.smooth)
+        for f in faces.into_iter().flatten() {
+            let coedges = topo.face(f).into_iter().flat_map(|f| &f.loops);
+            for coedge in coedges
+                .filter_map(|&l| topo.loop_(l))
+                .flat_map(|l| &l.coedges)
+                .filter_map(|&c| topo.coedge(c))
             {
-                found.insert(edge);
+                if let CoedgeKind::Edge { edge, .. } = coedge.kind
+                    && topo.edge(edge).is_some_and(|e| e.smooth)
+                {
+                    at.entry(edge).or_default().extend(topo.name_of(f));
+                }
             }
         }
+        unseen.extend(at.into_iter().filter_map(|(edge, mut faces)| {
+            faces.sort_unstable();
+            let is_seen = !seen.is_empty()
+                && matches!(faces[..], [f, g] if seen.contains(&(f.to_owned(), g.to_owned())));
+            (!is_seen).then_some(edge)
+        }));
     }
-    found
+    unseen
 }
 
 /// The faces, edges and vertices of `world` shown under `visibility`.

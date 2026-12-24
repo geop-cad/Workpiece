@@ -72,14 +72,17 @@ pub enum GizmoPart {
     /// The square between the two other axes, that moves in the plane
     /// square to this one (as a frame's inset planes lie).
     Plane(Axis),
-    /// The outer ring, facing the eye, that turns about the way the eye
-    /// looks.
+    /// The middle of what turns: turned about the way the eye looks (from
+    /// the keyboard).
     Turn,
+    /// The middle of what turns: rolled freely, like a ball under the
+    /// pointer.
+    Roll,
     /// The bar that scales along an axis.
     Stretch(Axis),
     /// The square between the two other axes, that scales along both.
     StretchPlane(Axis),
-    /// The outer ring, facing the eye, that scales all dimensions at
+    /// The middle of what scales, that scales all dimensions at
     /// once: by how much farther from the centre the pointer is than
     /// where it took hold.
     Scale,
@@ -101,6 +104,8 @@ pub struct Gizmo<M> {
     /// The message for a drag that scales: the factors it scales by along
     /// its axes since the drag before. None: the gizmo does not scale.
     pub on_scale: Option<WidgetHandler<Point3, M>>,
+    /// The message for when it is let go of, if there is one.
+    pub on_end: Option<WidgetHandler<(), M>>,
 }
 
 impl GizmoPart {
@@ -108,7 +113,7 @@ impl GizmoPart {
     pub fn kind(self) -> GizmoKind {
         match self {
             GizmoPart::Free | GizmoPart::Translate(_) | GizmoPart::Plane(_) => GizmoKind::Move,
-            GizmoPart::Rotate(_) | GizmoPart::Turn => GizmoKind::Rotate,
+            GizmoPart::Rotate(_) | GizmoPart::Turn | GizmoPart::Roll => GizmoKind::Rotate,
             GizmoPart::Stretch(_) | GizmoPart::StretchPlane(_) | GizmoPart::Scale => {
                 GizmoKind::Scale
             }
@@ -118,7 +123,7 @@ impl GizmoPart {
     /// The axes it is bound to: moves or scales along, or turns about.
     pub fn axes(self) -> Vec<Axis> {
         match self {
-            GizmoPart::Free | GizmoPart::Turn | GizmoPart::Scale => Vec::new(),
+            GizmoPart::Free | GizmoPart::Turn | GizmoPart::Roll | GizmoPart::Scale => Vec::new(),
             GizmoPart::Translate(a) | GizmoPart::Rotate(a) | GizmoPart::Stretch(a) => vec![a],
             GizmoPart::Plane(a) | GizmoPart::StretchPlane(a) => vec![a.next(), a.next().next()],
         }
@@ -150,6 +155,7 @@ impl<M: 'static> Gizmo<M> {
             length: None,
             on_drag: Box::new(on_drag),
             on_scale: None,
+            on_end: None,
         }
     }
 
@@ -166,6 +172,13 @@ impl<M: 'static> Gizmo<M> {
     #[must_use]
     pub fn with_scale(mut self, on_scale: impl Fn(Point3) -> M + 'static) -> Self {
         self.on_scale = Some(Box::new(on_scale));
+        self
+    }
+
+    /// The same gizmo, producing `on_end()` when it is let go of.
+    #[must_use]
+    pub fn with_end(mut self, on_end: impl Fn() -> M + 'static) -> Self {
+        self.on_end = Some(Box::new(move |()| on_end()));
         self
     }
 
@@ -204,7 +217,7 @@ impl<M: 'static> Gizmo<M> {
                 let on_plane = |ray: &Ray| ray.intersect_plane(o, n).map(|t| ray.at(t));
                 Pose::from_translation(on_plane(to)? - on_plane(from)?) * pose
             }
-            GizmoPart::Rotate(_) | GizmoPart::Turn => {
+            GizmoPart::Rotate(_) | GizmoPart::Turn | GizmoPart::Roll => {
                 let (axis, angle) = Self::angle(pose, part, from, to, None)?;
                 Self::turned(pose, axis, angle)
             }
@@ -242,8 +255,15 @@ impl<M: 'static> Gizmo<M> {
         reach: Option<f64>,
     ) -> Option<(Point3, f64)> {
         let o = pose.translation();
-        let a = Self::turns_about(pose, part, from)?;
         let eye = -from.direction();
+        if part == GizmoPart::Roll {
+            // (The side of the ball that is seen goes with the pointer.)
+            let at = |ray: &Ray| ray.intersect_plane(o, eye).map(|t| ray.at(t));
+            let went = at(to)? - at(from)?;
+            let angle = went.length() / reach?.max(1e-300);
+            return Some((eye.cross(went).try_normalize().unwrap_or(eye), angle));
+        }
+        let a = Self::turns_about(pose, part, from)?;
         let square = a.dot(eye);
         let arm = |ray: &Ray, n: Point3| ray.intersect_plane(o, n).map(|t| ray.at(t) - o);
         let around = |n: Point3| -> Option<f64> {
@@ -263,29 +283,44 @@ impl<M: 'static> Gizmo<M> {
         Some((a, angle))
     }
 
-    /// The factor `part` of a gizmo at `pose` scales by when the pointer
-    /// goes from `from` to `to`: how much farther from the middle it is —
-    /// along the axis for a bar, in its plane for a square; as seen, for
-    /// the outer ring, and where nothing is `held` (scaled from the
-    /// keyboard).
-    pub fn factor(pose: Pose, part: GizmoPart, from: &Ray, to: &Ray, held: bool) -> Option<f64> {
+    /// The factor `part` of a gizmo at `pose`, `size` large, scales by
+    /// when the pointer goes from `from` to `to`: how much farther from
+    /// the middle it is — along the axis for a bar, in its plane for a
+    /// square, as seen where nothing is `held` (scaled from the keyboard).
+    /// Taken hold of near the middle it counts as farther out, so that a
+    /// small move never scales a lot. The knob in the middle doubles for
+    /// each `size` the pointer goes the way it grows (what `held` says:
+    /// right and up on the screen), and halves for each it goes back.
+    pub fn factor(
+        pose: Pose,
+        part: GizmoPart,
+        from: &Ray,
+        to: &Ray,
+        held: Option<Point3>,
+        size: f64,
+    ) -> Option<f64> {
         let o = pose.translation();
-        let out = |ray: &Ray, n: Point3| {
-            ray.intersect_plane(o, n)
-                .map(|t| ray.at(t).distance(o))
-                .filter(|far| *far > 0.0)
-        };
-        let by = match part {
-            GizmoPart::Stretch(axis) if held => {
+        let out = |ray: &Ray, n: Point3| ray.intersect_plane(o, n).map(|t| ray.at(t).distance(o));
+        let eye = from.direction();
+        let (was, now) = match (part, held) {
+            (GizmoPart::Stretch(axis), Some(_)) => {
                 let along = |ray: &Ray| ray.closest_on_line(o, pose.axis(axis));
-                along(to)? / along(from)?
+                let side = if along(from)? < 0.0 { -1.0 } else { 1.0 };
+                (along(from)? * side, along(to)? * side)
             }
-            GizmoPart::StretchPlane(axis) if held => {
+            (GizmoPart::StretchPlane(axis), Some(_)) => {
                 let n = pose.axis(axis);
-                out(to, n)? / out(from, n)?
+                (out(from, n)?, out(to, n)?)
             }
-            _ => out(to, from.direction())? / out(from, from.direction())?,
+            (_, Some(grows)) => {
+                let at = |ray: &Ray| ray.intersect_plane(o, eye).map(|t| ray.at(t));
+                let went = (at(to)? - at(from)?).dot(grows) / size.max(1e-300);
+                let by = libm::exp2(went);
+                return by.is_finite().then_some(by);
+            }
+            _ => (out(from, eye)?, out(to, eye)?),
         };
+        let by = 1.0 + (now - was) / was.max(size * 0.5).max(1e-300);
         by.is_finite().then_some(by.max(0.0))
     }
 
@@ -296,6 +331,7 @@ impl<M: 'static> Gizmo<M> {
             length: self.length,
             on_drag: map_handler(self.on_drag, f),
             on_scale: self.on_scale.map(|on| map_handler(on, f)),
+            on_end: self.on_end.map(|on| map_handler(on, f)),
         }
     }
 }
@@ -380,22 +416,24 @@ mod tests {
                 .abs_diff_eq(Point3::new(2.0, 0.0, 1.0), 1e-9)
         );
 
-        // The outer ring scales by how much farther out the pointer is; a
-        // bar by how much farther along it.
+        // A bar scales by how much farther along it the pointer is.
         let at = gizmo().pose;
         let by = |part, held, from: &Ray, to: &Ray| {
-            Gizmo::<Pose>::factor(at, part, from, to, held).unwrap_or(f64::NAN)
+            Gizmo::<Pose>::factor(at, part, from, to, held, 2.0).unwrap_or(f64::NAN)
         };
         let near = |got: f64, wanted: f64| assert!((got - wanted).abs() < 1e-12, "{got}");
-        near(
-            by(GizmoPart::Scale, true, &down(1.0, 0.0), &down(1.5, 0.0)),
-            1.5,
-        );
-        let bar = GizmoPart::Stretch(Axis::X);
-        near(by(bar, true, &down(1.0, 0.0), &down(2.0, 5.0)), 2.0);
-        near(by(bar, true, &down(1.0, 0.0), &down(-1.0, 0.0)), 0.0);
-        // (Nothing held: as far from the middle as seen.)
-        near(by(bar, false, &down(1.0, 0.0), &down(0.0, 3.0)), 3.0);
+        let (bar, held) = (GizmoPart::Stretch(Axis::X), Some(Point3::X + Point3::Y));
+        near(by(bar, held, &down(1.0, 0.0), &down(2.0, 5.0)), 2.0);
+        near(by(bar, held, &down(1.0, 0.0), &down(-1.0, 0.0)), 0.0);
+        // (Nothing held: as far from the middle as seen; and from close to
+        // it, no more than from half its size.)
+        near(by(bar, None, &down(1.0, 0.0), &down(0.0, 3.0)), 3.0);
+        near(by(bar, None, &down(0.01, 0.0), &down(0.11, 0.0)), 1.1);
+        // The middle, by how far the pointer goes, wherever it is held.
+        let all = GizmoPart::Scale;
+        near(by(all, held, &down(0.1, 0.0), &down(2.1, 0.0)), 2.0);
+        near(by(all, held, &down(0.1, 0.0), &down(-1.9, 0.0)), 0.5);
+        near(by(all, held, &down(0.0, 0.1), &down(0.0, 0.1)), 1.0);
         assert_eq!(bar.factors(2.0), Point3::new(2.0, 1.0, 1.0));
         assert_eq!(
             GizmoPart::StretchPlane(Axis::X).factors(2.0),
@@ -415,6 +453,17 @@ mod tests {
         let x = GizmoPart::Rotate(Axis::X);
         let along = turned(x, Some(2.0), &down(0.0, 0.0), &down(0.0, -1.0));
         assert!(along.is_some_and(|a| (a - 0.5).abs() < 1e-12), "{along:?}");
+        // Rolled by the middle, what is seen of it goes with the pointer.
+        let rolled = Gizmo::<Pose>::angle(
+            at,
+            GizmoPart::Roll,
+            &down(0.0, 0.0),
+            &down(1.0, 0.0),
+            Some(2.0),
+        );
+        let rolled =
+            rolled.map(|(axis, angle)| Gizmo::<Pose>::turned(at, axis, angle).axis(Axis::Z));
+        assert!(rolled.is_some_and(|z| (z.x - libm::sin(0.5)).abs() < 1e-12 && z.y.abs() < 1e-12));
         // Turned about the way the eye looks, and from the keyboard, it is
         // how the pointer goes round on the screen.
         for (part, reach) in [(GizmoPart::Turn, Some(2.0)), (x, None)] {

@@ -12,12 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The gizmo does one thing at a time: Move, Rotate or Scale, chosen above the view. It also works from the keyboard, as in Blender: G, R or S moves, turns or scales what is picked with the pointer; X, Y or Z binds it to an axis (with Shift, to the plane across it), a number typed is how far, a click or Enter keeps it, a right click or Escape puts it back. While it is dragged, the axis and how far it went show in its place, and turns snap to 5° while the grid is snapped to. In SubD and Mesh, Loop cut is now Ctrl+R and Line V.
-- A SubD looks like one surface: the edges between its patches are not shown, nor pointed at, also after later steps (a shell, a cut). Edges, in its ribbon, shows them; it is kept with the step. Creases and rims show either way. Parts made before open with the edges hidden.
+- The gizmo does one thing at a time: Move, Rotate or Scale, chosen above the view, with a small ring in the middle that moves, rolls or scales freely. It also works from the keyboard, as in Blender: G, R or S moves, turns or scales what is picked with the pointer; X, Y or Z binds it to an axis (with Shift, to the plane across it), a number typed is how far, a click or Enter keeps it, a right click or Escape puts it back. While it is dragged, the axis and how far it went show in its place. In SubD and Mesh, Loop cut is now Ctrl+R and Line V.
+- What a gizmo drags goes with the pointer, and so does a point, edge or face of a SubD or Mesh dragged itself: it snaps only while Ctrl is held. (It jumped from one thing to snap to to the next.) Undone, the gizmo goes back too.
+- A SubD looks like one surface: of the edges between its patches only those along creases show, also after later steps (a shell, a cut).
+- Creases of a SubD have a sharpness: a slider from none, through ever tighter rounds, to sharp.
 - SubD and Mesh have no modes for points, edges and faces (1, 2, 3) any more: a click picks the point the pointer is at, else the edge, else the face, the nearest first, and what shows before what is behind. A right click goes on to the next under the pointer, as everywhere, past the gizmo too. Points, edges and faces can be picked together (Ctrl), and a frame dragged open takes all that is inside it.
 
 ### Fixed
 
+- A crease that ends in the middle of a SubD no longer breaks it, nor the shell after it: it is a tight round there. Steps that name a face of the mesh keep to it when a crease cuts it in pieces.
 - Parts of many small curved faces (a subdivision mesh, thickened) were slow to open, to point at and to sketch on. A face is now drawn as finely as its share of the part needs, not each as if it were all of it; what shows a step or a face under the pointer is made once, not for every frame; and a model shown cut open while a sketch is drawn is only cut again where its bodies changed.
 
 ## [0.3.1] - 2026-12-22
