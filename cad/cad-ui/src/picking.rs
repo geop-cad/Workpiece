@@ -495,7 +495,9 @@ const CHUNK: usize = 32;
 #[derive(Default)]
 pub(crate) struct Sampled {
     pub(crate) edges: HashMap<workpiece_core::world::topo::EdgeId, Vec<Point3>>,
-    pub(crate) faces: HashMap<workpiece_core::world::topo::FaceId, Vec<[Point3; 3]>>,
+    /// (The meshes the faces are drawn with.)
+    pub(crate) faces:
+        HashMap<workpiece_core::world::topo::FaceId, std::sync::Arc<tessellate::FaceMesh>>,
     edge_bounds: HashMap<workpiece_core::world::topo::EdgeId, Bounds>,
     face_bounds: HashMap<workpiece_core::world::topo::FaceId, (Bounds, Vec<(Bounds, usize)>)>,
     /// Around all the world's own topology (not what it places).
@@ -518,12 +520,12 @@ impl Sampled {
         if !whole.near(ray) {
             return None;
         }
-        let triangles = self.faces.get(&id)?;
+        let triangles = &self.faces.get(&id)?.triangles;
         chunks
             .iter()
             .filter(|(b, _)| b.near(ray))
             .flat_map(|&(_, at)| &triangles[at..(at + CHUNK).min(triangles.len())])
-            .filter_map(|[a, b, c]| ray.hit_triangle(*a, *b, *c))
+            .filter_map(|([a, b, c], _)| ray.hit_triangle(*a, *b, *c))
             .filter(|&t| kept(ray, cut, t))
             .min_by(f64::total_cmp)
     }
@@ -587,14 +589,15 @@ pub(crate) fn sampled(world: &World) -> std::sync::Arc<Sampled> {
                 out.edges.insert(id, points);
             }
         }
+        let faces = tessellate::Faces::of(topo);
         for id in topo.faces().ids() {
-            if let Some(mesh) = tessellate::face(topo, id) {
-                let triangles: Vec<[Point3; 3]> = mesh.triangles.iter().map(|t| t.0).collect();
+            if let Some(mesh) = faces.face(id) {
+                let triangles = &mesh.triangles;
                 let chunks: Vec<(Bounds, usize)> = (0..triangles.len())
                     .step_by(CHUNK)
                     .filter_map(|at| {
                         let end = (at + CHUNK).min(triangles.len());
-                        Bounds::of(triangles[at..end].iter().flatten()).map(|b| (b, at))
+                        Bounds::of(triangles[at..end].iter().flat_map(|t| &t.0)).map(|b| (b, at))
                     })
                     .collect();
                 let whole = chunks.iter().fold(None, |b, c| Bounds::join(b, Some(c.0)));
@@ -603,7 +606,7 @@ pub(crate) fn sampled(world: &World) -> std::sync::Arc<Sampled> {
                     out.bounds = Bounds::join(out.bounds, Some(whole));
                 }
                 out.triangles += triangles.len();
-                out.faces.insert(id, triangles);
+                out.faces.insert(id, mesh);
             }
         }
         let points: Vec<Point3> = topo.vertices().iter().map(|(_, v)| v.point).collect();
@@ -875,7 +878,7 @@ fn collect(
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|face| sampled.faces.get(&face))
-                .flatten()
+                .flat_map(|mesh| mesh.triangles.iter().map(|t| &t.0))
                 .collect();
             let t = cut_face(ray, cut, &triangles);
             hits.add(reference(Source::Topology(name.to_owned())), false, FACE, t);

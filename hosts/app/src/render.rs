@@ -118,6 +118,8 @@ pub struct Frame {
     pub scene: Vec<Layer>,
     /// The parts around it.
     pub ghosts: Vec<Layer>,
+    /// What the pointer is at, over all that.
+    pub over: Vec<Layer>,
     /// The edited step's handles.
     pub handles: Layer,
 }
@@ -697,7 +699,7 @@ impl Renderer {
     pub fn paint(&mut self, gl: &glow::Context, info: &egui::PaintCallbackInfo, frame: &Frame) {
         // What is drawn is uploaded unless it is there; what is no longer
         // drawn is let go.
-        for layer in frame.scene.iter().chain(&frame.ghosts) {
+        for layer in frame.scene.iter().chain(&frame.ghosts).chain(&frame.over) {
             let mut slot = self.scenes.remove(&layer.id);
             Self::upload(gl, &mut slot, layer);
             if let Some(uploaded) = slot {
@@ -708,6 +710,7 @@ impl Renderer {
             .scene
             .iter()
             .chain(&frame.ghosts)
+            .chain(&frame.over)
             .map(|l| l.id)
             .collect();
         let gone: Vec<u64> = self
@@ -805,6 +808,13 @@ impl Renderer {
             }
         });
         each(&frame.scene, &mut |l, s| {
+            for (program, buffer) in programs.into_iter().zip(&s.front) {
+                Self::draw(gl, program, buffer, frame, viewport, l, HOVER);
+            }
+        });
+        each(&frame.over, &mut |l, s| {
+            Self::draw(gl, &self.line, &s.lines, frame, viewport, l, HOVER);
+            Self::draw(gl, &self.point, &s.vertices, frame, viewport, l, HOVER);
             for (program, buffer) in programs.into_iter().zip(&s.front) {
                 Self::draw(gl, program, buffer, frame, viewport, l, HOVER);
             }

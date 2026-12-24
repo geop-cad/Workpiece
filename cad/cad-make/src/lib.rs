@@ -242,9 +242,10 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 .build(&workspace, path, None, &|_| true, &cancel)
                 .map(|built| built.world)?;
             let topo = &world.topo;
+            let faces = workpiece_rasterize::tessellate::Faces::of(topo);
             for (body, _) in topo.bodies().iter() {
                 for face in topo.body_faces(body).unwrap_or_default() {
-                    let Some(mesh) = workpiece_rasterize::tessellate::face(topo, face) else {
+                    let Some(mesh) = faces.face(face) else {
                         continue;
                     };
                     let mut normals: Vec<[i64; 3]> = mesh

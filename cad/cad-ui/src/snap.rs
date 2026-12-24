@@ -290,8 +290,9 @@ fn targets_of(world: &World, visibility: &Visibility) -> SnapTargets {
         }
     }
     // The middles of flat faces.
+    let faces = workpiece_rasterize::tessellate::Faces::of(topo);
     for &id in &shown.faces {
-        let Some(mesh) = workpiece_rasterize::tessellate::face(topo, id) else {
+        let Some(mesh) = faces.face(id) else {
             continue;
         };
         let mut area = 0.0;

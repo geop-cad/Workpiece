@@ -593,17 +593,21 @@ fn a_placed_part_brings_the_bodies_ticked() -> anyhow::Result<()> {
     m.update(row(&m, "b", 0).context("a tick for b")?)?;
     // A row under the pointer shows its body over everything, the one
     // left out too (as the part has it whole).
-    let quiet = m.handle_scene().lines.lines.len();
+    assert!(m.hovered_scene().items.is_empty());
     m.update(Message::Point(Some(workpiece_core::widgets::Pointed {
         instance: vec!["p".into()],
         source: Source::Topology("b".into()),
     })))?;
-    assert!(
-        m.handle_scene().lines.lines.len() >= quiet + 12,
-        "b's edges"
-    );
-    assert!(!m.handle_scene().front.triangles.is_empty(), "b's faces");
+    let over = m.hovered_scene();
+    let scene = &over.items.first().context("b over the model")?.scene;
+    assert!(scene.lines.lines.len() >= 12, "b's edges");
+    assert!(!scene.front.triangles.is_empty(), "b's faces");
+    // It is the same scene as long as the pointer is at the same, however
+    // the view turns: not made again for every frame.
+    m.update(Message::Camera(CameraMove::Orbit([30.0, 10.0])))?;
+    assert!(std::sync::Arc::ptr_eq(&over, &m.hovered_scene()));
     m.update(Message::Point(None))?;
+    assert!(m.hovered_scene().items.is_empty());
     m.update(Message::FinishEdit)?;
     let Some(AddPart { args, .. }) = m.workspace.parts["bolt"].program[0].downcast_ref::<AddPart>()
     else {
@@ -2369,8 +2373,9 @@ fn sweeps_pick_sketches_and_bodies_and_drag_their_distance() -> anyhow::Result<(
         source: Source::Topology("extrude1".into()),
     };
     assert_eq!(m.viewport.hovered(), Some(&body));
-    // It shows outlined, with the handles.
-    assert!(!m.handle_scene().lines.lines.is_empty());
+    // It shows outlined.
+    let over = m.hovered_scene();
+    assert!(!over.items[0].scene.lines.lines.is_empty());
     m.update(Message::Pointer(Pointer::Click { add: false }))?;
     let Some(combine) = m.workspace.parts["bolt"]
         .program

@@ -381,6 +381,9 @@ pub struct Model {
     /// Parts dragged where no step is edited, till they are kept there or
     /// put back (see [`Moved`]).
     pub(crate) moved: Option<Moved>,
+    /// What was last drawn for what the pointer is at (see
+    /// [`Self::hovered_scene`]).
+    over: OverKept,
 }
 
 /// Parts dragged where no step is edited: a move, kept (Apply) or put
@@ -410,6 +413,42 @@ pub(crate) struct HeldNote {
     pub(crate) at: workpiece_core::math::Point3,
     /// Whether it was dropped, and the sketch has it.
     pub(crate) dropped: bool,
+}
+
+/// What the pointer is at, of which model: all that what is drawn for
+/// it is made from.
+#[derive(Debug)]
+struct Over {
+    world: std::sync::Arc<World>,
+    before: std::sync::Arc<World>,
+    pose: workpiece_core::Pose,
+    picking: bool,
+    marked: Vec<(Vec<String>, Source, [f32; 4])>,
+}
+
+impl PartialEq for Over {
+    fn eq(&self, other: &Self) -> bool {
+        // (The very worlds: they are held, so no other can be where one
+        // of them was.)
+        std::sync::Arc::ptr_eq(&self.world, &other.world)
+            && std::sync::Arc::ptr_eq(&self.before, &other.before)
+            && self.pose == other.pose
+            && self.picking == other.picking
+            && self.marked == other.marked
+    }
+}
+
+/// What was last drawn for what the pointer is at.
+#[derive(Debug, Default)]
+struct OverKept(
+    std::sync::Mutex<Option<(Over, std::sync::Arc<workpiece_rasterize::drawing::Drawing>)>>,
+);
+
+/// (Another model keeps its own.)
+impl Clone for OverKept {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 /// What a picture is traced from, kept by what tells it from another.
@@ -1338,7 +1377,6 @@ impl Model {
         }
         self.draw_snap(&mut scene);
         self.outline_picked(&mut scene);
-        self.outline_hovered(&mut scene);
         if let Some(pose) = self.offered_connector() {
             self.draw_connector(&mut scene, &pose);
         }
@@ -1975,6 +2013,7 @@ impl Model {
             }
         }
         self.viewport.shown = shown;
+        self.over = OverKept::default();
         self.viewport.candidates.clear();
         // (A dimension dropped shows where the build put it now.)
         if self.held_note.as_ref().is_some_and(|h| h.dropped) {
@@ -2360,23 +2399,71 @@ impl Model {
         });
     }
 
-    /// Draws the candidate under the pointer over everything — one that
-    /// lies behind what is in front of it (cycled to with the right
-    /// button) shows through — and what the row of the dialog under the
-    /// pointer stands for (a body of the part being placed).
-    fn outline_hovered(&self, scene: &mut Scene) {
+    /// What is drawn over everything for what the pointer is at: the
+    /// candidate under it — one that lies behind what is in front of it
+    /// (cycled to with the right button) shows through —, what the row
+    /// of the dialog under it stands for (a body of the part being
+    /// placed) and what the step under it made. The same scene, not
+    /// made (nor sent to the graphics card) again, as long as the
+    /// pointer is at the same thing of the same model: a body may be of
+    /// hundreds of thousands of triangles.
+    pub fn hovered_scene(&self) -> std::sync::Arc<workpiece_rasterize::drawing::Drawing> {
+        let marked = self.marked();
+        let shown = &self.viewport.shown;
+        let of = Over {
+            world: shown.world.clone(),
+            before: shown.before.clone(),
+            pose: shown.pose,
+            picking: self.picking().is_some(),
+            marked,
+        };
+        let mut kept = self.over.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((what, drawing)) = &*kept
+            && *what == of
+        {
+            return drawing.clone();
+        }
+        let mut scene = Scene::default();
+        for (instance, source, color) in &of.marked {
+            self.overlay(&mut scene, instance, source, *color);
+        }
+        // (Ready at once, never what was marked before in its place.)
+        scene.live = true;
+        let mut drawing = workpiece_rasterize::drawing::Drawing::default();
+        if !scene.is_empty() {
+            drawing.items.push(workpiece_rasterize::drawing::Placed {
+                scene: std::sync::Arc::new(scene),
+                pose: workpiece_core::Pose::IDENTITY,
+                instance: Vec::new(),
+                base: 0,
+                warp: None,
+            });
+        }
+        let drawing = std::sync::Arc::new(drawing);
+        *kept = Some((of, drawing.clone()));
+        drawing
+    }
+
+    /// What [`hovered_scene`](Self::hovered_scene) draws, and in which
+    /// colours.
+    fn marked(&self) -> Vec<(Vec<String>, Source, [f32; 4])> {
         use workpiece_rasterize::palette;
+        let mut out = Vec::new();
         if self.viewport.dragging().is_none()
             && let Some(Candidate::Reference { instance, source }) = self.viewport.hovered()
         {
-            self.overlay(scene, instance, source, palette::HANDLE_HOVER);
+            out.push((instance.clone(), source.clone(), palette::HANDLE_HOVER));
         }
         if let Some(pointed) = self.edit.as_ref().and_then(|e| e.pointed.as_ref()) {
-            self.overlay(scene, &pointed.instance, &pointed.source, palette::HOVER);
+            out.push((
+                pointed.instance.clone(),
+                pointed.source.clone(),
+                palette::HOVER,
+            ));
         }
-        for (instance, source) in self.made_by_hovered_step() {
-            self.overlay(scene, &instance, &source, palette::HOVER);
-        }
+        let made = self.made_by_hovered_step().into_iter();
+        out.extend(made.map(|(instance, source)| (instance, source, palette::HOVER)));
+        out
     }
 
     /// What the step of the timeline under the pointer stands for in the
@@ -2594,7 +2681,8 @@ impl Model {
                 }
             }
             let shade = [color[0], color[1], color[2], 0.28];
-            for [a, b, c] in sampled.faces.get(&face).into_iter().flatten() {
+            let mesh = sampled.faces.get(&face);
+            for ([a, b, c], _) in mesh.into_iter().flat_map(|m| &m.triangles) {
                 let normal = (*b - *a).cross(*c - *a).normalize_or_zero();
                 let normal = pose.transform_vector(normal).as_vec3();
                 scene.front.triangles.push(workpiece_rasterize::Triangle {
