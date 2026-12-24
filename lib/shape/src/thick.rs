@@ -5712,6 +5712,28 @@ impl<'a> Network<'a> {
         Ok(far)
     }
 
+    /// The first of the walls around the corner `v` that go on into each
+    /// other over edges there, one of them `f`.
+    fn around(&self, v: usize, f: usize) -> usize {
+        let mut all = vec![f];
+        let mut k = 0;
+        while k < all.len() {
+            for (e, at) in self.beside.iter().enumerate() {
+                let [a, b] = &at[..] else { continue };
+                if !self.solid.edges[e].ends.contains(&v) {
+                    continue;
+                }
+                for (a, b) in [(a.0, b.0), (b.0, a.0)] {
+                    if a == all[k] && !all.contains(&b) {
+                        all.push(b);
+                    }
+                }
+            }
+            k += 1;
+        }
+        all.into_iter().min().unwrap_or(f)
+    }
+
     /// The walls moved by `distance` each of `layers` (nothing: the
     /// walls themselves), as one solid: one layer, the closed body that
     /// far off; two, the wall between them, closed by faces square to
@@ -5833,17 +5855,21 @@ impl<'a> Network<'a> {
         if layers.len() == 2 {
             // Along each open edge, the face square to the walls from
             // the one layer to the other.
-            let mut up: BTreeMap<usize, usize> = BTreeMap::new();
+            // (Where walls only touch at a corner, one from there for each.)
+            let mut up: BTreeMap<(usize, usize), usize> = BTreeMap::new();
             let mut count: BTreeMap<usize, usize> = BTreeMap::new();
             for (e, at) in self.beside.iter().enumerate() {
                 let [(f, reversed, pcurve)] = &at[..] else {
                     continue;
                 };
                 let edge = &solid.edges[e];
-                for v in edge.ends {
-                    if up.contains_key(&v) {
+                let corners = edge.ends.map(|v| (v, self.around(v, *f)));
+                for key in corners {
+                    if up.contains_key(&key) {
                         continue;
                     }
+                    let v = key.0;
+                    let known = up.keys().filter(|k| k.0 == v).count();
                     let (lower, upper) = (vertices_of[0][&v], vertices_of[1][&v]);
                     out.edges.push(Edge {
                         curve: Arc::new(Curve3::line(
@@ -5853,11 +5879,14 @@ impl<'a> Network<'a> {
                         range: (0.0, 1.0),
                         ends: [lower, upper],
                         tolerance: within * 4.0,
-                        name: Some(format!("{id}/up/v{v}")),
+                        name: Some(match known {
+                            0 => format!("{id}/up/v{v}"),
+                            k => format!("{id}/up/v{v}/{k}"),
+                        }),
                         also: Vec::new(),
                         smooth: false,
                     });
-                    up.insert(v, out.edges.len() - 1);
+                    up.insert(key, out.edges.len() - 1);
                 }
                 let (lower, upper) = (edges_of[0][&e], edges_of[1][&e]);
                 let high = out.edges[upper].curve.clone();
@@ -5904,7 +5933,7 @@ impl<'a> Network<'a> {
                     },
                     Use {
                         walk: Walk::Edge {
-                            edge: up[&edge.ends[1]],
+                            edge: up[&corners[1]],
                             reversed: false,
                         },
                         pcurve: line(uv(t1, 0.0), uv(t1, 1.0), (0.0, 1.0))?,
@@ -5918,7 +5947,7 @@ impl<'a> Network<'a> {
                     },
                     Use {
                         walk: Walk::Edge {
-                            edge: up[&edge.ends[0]],
+                            edge: up[&corners[0]],
                             reversed: true,
                         },
                         pcurve: line(uv(t0, 0.0), uv(t0, 1.0), (0.0, 1.0))?,
