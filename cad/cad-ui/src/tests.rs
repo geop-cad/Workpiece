@@ -5512,12 +5512,13 @@ fn drag_point(
 }
 
 #[test]
-fn a_dragged_point_snaps_to_points_middles_and_the_grid() -> anyhow::Result<()> {
+fn a_dragged_point_snaps_to_points_middles_and_the_grid_while_ctrl_is_held() -> anyhow::Result<()> {
     use workpiece_core::handles::{SnapKind, SnapKinds};
     let mut m = with_box()?;
     click(&mut m, "SubD")?;
     // The mesh's corner onto a corner of the box: there, exactly.
     let corner = Point3::new(1.0, -1.0, 1.0);
+    m.update(Message::HoldCtrl(true))?;
     let at = |m: &Model, p: Point3| {
         let (args, _) = mesh(m);
         args.mesh.points.iter().position(|q| q.distance(p) < 1e-9)
@@ -5578,67 +5579,54 @@ fn a_dragged_point_snaps_to_points_middles_and_the_grid() -> anyhow::Result<()> 
     Ok(())
 }
 
-/// How many edges of the model that shows are drawn, and how many of all
-/// it has are seams its surface runs on smoothly over.
-fn edges_and_seams(m: &Model) -> (usize, usize) {
-    let world = &m.viewport.shown.world;
-    let shown = workpiece_core::world::visibility::shown_topology(
-        world,
-        &workpiece_core::world::visibility::Visibility::ALL,
-    );
-    let seams = world.topo.edges().iter().filter(|(_, e)| e.smooth);
-    (shown.edges.len(), seams.count())
-}
-
 #[test]
-fn a_subd_looks_like_one_surface_unless_its_edges_are_asked_for() -> anyhow::Result<()> {
+fn a_subd_looks_like_one_surface_but_for_its_creases() -> anyhow::Result<()> {
     use workpiece_ops_faces::{Shell, ShellArgs};
-    use workpiece_ops_mesh::{Mesh, MeshArgs};
-    let mut m = model();
-    m.update(Message::Open("bolt".into()))?;
-    let subd = |edges: bool| -> AnyOperation {
-        let starting = MeshArgs::starting("subd1", 2.0, true);
-        Mesh {
-            args: MeshArgs {
-                edges,
-                ..starting.args
-            },
-            ..starting
+    use workpiece_ops_mesh::{Item, Mesh, MeshArgs, ops};
+    // How many edges show, of the part with a step or two.
+    let shown = |crease: f64, hollow: bool| -> anyhow::Result<usize> {
+        let mut m = model();
+        m.update(Message::Open("bolt".into()))?;
+        let mut subd: Mesh = MeshArgs::starting("subd1", 2.0, true);
+        let mesh = &subd.args.mesh;
+        let up = (0..mesh.faces.len()).max_by(|&f, &g| {
+            let high = |f: usize| mesh.center(f).z;
+            high(f).total_cmp(&high(g))
+        });
+        let down = (0..mesh.faces.len()).find(|&f| mesh.center(f).z < -0.9);
+        let ring = mesh.faces[up.expect("a face")].clone();
+        let edge = Item::Edge(ring[0].min(ring[1]), ring[0].max(ring[1]));
+        subd.args.mesh = ops::crease_by(mesh, &[edge], crease);
+        let mut steps: Vec<AnyOperation> = vec![subd.into()];
+        if hollow {
+            let open = format!("subd1/f{}", down.expect("a face"));
+            let faces = vec![workpiece_core::Reference::topology(open)];
+            let thickness = workpiece_core::Measure::new(0.02);
+            let args = ShellArgs { faces, thickness };
+            let id = "shell1".into();
+            steps.push(Shell { id, args }.into());
         }
-        .into()
+        for op in steps {
+            let part = "bolt".into();
+            m.update(Message::AddOperation { part, op })?;
+        }
+        assert!(m.error().is_none(), "{:?}", m.error());
+        let world = &m.viewport.shown.world;
+        let all = workpiece_core::world::visibility::Visibility::ALL;
+        Ok(
+            workpiece_core::world::visibility::shown_topology(world, &all)
+                .edges
+                .len(),
+        )
     };
-    m.update(Message::AddOperation {
-        part: "bolt".into(),
-        op: subd(false),
-    })?;
-    let (shown, seams) = edges_and_seams(&m);
-    assert!(shown == 0 && seams > 0, "{shown} of {seams}");
-    // Hollowed, open at one face: the rim shows, the seams still do not.
-    let topo = &m.viewport.shown.world.topo;
-    let open = topo.faces().ids().find_map(|f| topo.name_of(f));
-    let open = open.expect("a face").to_owned();
-    m.update(Message::AddOperation {
-        part: "bolt".into(),
-        op: Shell {
-            id: "shell1".into(),
-            args: ShellArgs {
-                faces: vec![workpiece_core::Reference::topology(open)],
-                thickness: workpiece_core::Measure::new(0.05),
-            },
-        }
-        .into(),
-    })?;
-    assert!(m.error().is_none(), "{:?}", m.error());
-    let (rim, seams) = edges_and_seams(&m);
-    assert!(rim > 0 && rim <= 16 && seams > 2 * rim, "{rim} of {seams}");
-    // Asked for, all of them show, of the hollowed body too.
-    m.update(Message::Edit(vec!["shell1".into()]))?;
-    m.update(Message::ReplaceOperation {
-        part: "bolt".into(),
-        op: subd(true),
-    })?;
-    let (shown, now) = edges_and_seams(&m);
-    assert_eq!((shown, now), (rim + seams, seams));
+    // None of the seams; along a crease, what there is of it.
+    assert_eq!(shown(0.0, false)?, 0);
+    let soft = shown(0.5, false)?;
+    assert!(soft > 0 && soft <= 4, "{soft}");
+    // Hollowed — open at a face of the mesh, whatever it was cut into —
+    // the rim shows besides, and the crease still.
+    let (plain, creased) = (shown(0.0, true)?, shown(0.5, true)?);
+    assert!(plain > 0 && creased >= plain + soft, "{plain}, {creased}");
     Ok(())
 }
 
@@ -5745,7 +5733,73 @@ fn what_is_picked_is_moved_turned_and_scaled_from_the_keyboard() -> anyhow::Resu
 }
 
 #[test]
-fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
+fn a_gizmo_goes_with_the_pointer_and_stands_where_what_it_moved_is() -> anyhow::Result<()> {
+    use workpiece_core::handles::{GizmoKind, GizmoPart};
+    // (A box round the mesh: plenty to snap to, and snapping is on.)
+    let mut m = with_box()?;
+    click(&mut m, "SubD")?;
+    let corner = Point3::new(1.0, -1.0, 1.0);
+    hover(&mut m, corner.as_vec3())?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    let v = match mesh(&m).1.picked[..] {
+        [workpiece_ops_mesh::Item::Vertex(v)] => v,
+        _ => anyhow::bail!("expected a point picked"),
+    };
+    let place = |m: &Model| mesh(m).0.mesh.points[v];
+    let to = |p: [f32; 2]| {
+        Message::Pointer(Pointer::Moved {
+            position: p,
+            size: SIZE,
+        })
+    };
+    // Dragged by the middle a few pixels at a time, it is under the
+    // pointer all along.
+    let [x, y] = screen(&m, corner.as_vec3());
+    m.update(to([x, y]))?;
+    m.update(Message::Pointer(Pointer::Press))?;
+    m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
+    for k in 1..=30 {
+        let wanted = [x - 3.0 * k as f32, y + 2.0 * k as f32];
+        m.update(to(wanted))?;
+        let now = screen(&m, place(&m).as_vec3());
+        let off = (now[0] - wanted[0]).hypot(now[1] - wanted[1]);
+        assert!(off < 0.5, "{off} pixels off after {k}");
+    }
+    m.update(Message::Pointer(Pointer::DragEnd))?;
+    let stands = |m: &Model| m.gizmo_pose().expect("a gizmo");
+    assert!((stands(&m).translation() - place(&m)).length() < 1e-9);
+    // Undone, the gizmo is back with it.
+    m.update(Message::Undo)?;
+    assert!((place(&m) - corner).length() < 1e-9);
+    assert!((stands(&m).translation() - corner).length() < 1e-9);
+    // Turned (rolled by the middle), bit by bit; let go of, the gizmo
+    // stands along the axes again.
+    m.update(Message::SetGizmo(GizmoKind::Rotate))?;
+    m.update(to([x, y]))?;
+    m.update(Message::Pointer(Pointer::Press))?;
+    m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
+    let mut was = 0.0;
+    for k in 1..=30 {
+        m.update(to([x + 3.0 * k as f32, y]))?;
+        let angle = m.viewport.gizmo_drag().map_or(0.0, |d| d.angle);
+        let step = (angle - was).to_degrees();
+        assert!((1.0..4.0).contains(&step), "{step}° at {k}");
+        was = angle;
+    }
+    assert!(matches!(
+        m.viewport.dragging(),
+        Some(Candidate::Handle {
+            part: Some(GizmoPart::Roll),
+            ..
+        })
+    ));
+    m.update(Message::Pointer(Pointer::DragEnd))?;
+    assert_eq!(stands(&m).rotation(), Pose::IDENTITY.rotation());
+    Ok(())
+}
+
+#[test]
+fn the_gizmo_scales_all_at_once_by_its_middle() -> anyhow::Result<()> {
     use workpiece_core::handles::{GizmoKind, GizmoPart};
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
@@ -5761,16 +5815,15 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
         let p = a.mesh.faces[top][0];
         a.mesh.points[p].distance(middle)
     };
-    // The ring, out beyond the arrows, round the middle as seen.
+    // The middle: twice as large for each length of
+    // the gizmo the pointer goes to the right.
     let [x, y] = screen(&m, middle.as_vec3());
-    let ring = 1.25 * 90.0;
     let at = |r: f32| Pointer::Moved {
-        position: [x - r, y],
+        position: [x + r, y],
         size: SIZE,
     };
-    m.update(Message::SuspendSnaps(true))?;
     m.update(Message::SetGizmo(GizmoKind::Scale))?;
-    m.update(Message::Pointer(at(ring)))?;
+    m.update(Message::Pointer(at(0.0)))?;
     assert!(matches!(
         m.viewport.hovered(),
         Some(Candidate::Handle {
@@ -5780,16 +5833,20 @@ fn the_gizmo_scales_all_at_once_by_its_outer_ring() -> anyhow::Result<()> {
     ));
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
-    m.update(Message::Pointer(at(ring * 1.5)))?;
+    m.update(Message::Pointer(at(45.0)))?;
     let factor = m.viewport.gizmo_drag().map(|d| d.factors.x);
     m.update(Message::Pointer(Pointer::DragEnd))?;
-    assert!(factor.is_some_and(|f| (f - 1.5).abs() < 0.01), "{factor:?}");
+    let wanted = f64::from(2.0_f32.sqrt());
+    assert!(
+        factor.is_some_and(|f| (f - wanted).abs() < 0.01),
+        "{factor:?}"
+    );
     let (scaled, state) = mesh(&m);
     let by = reach(&scaled) / reach(&args);
-    assert!((by - 1.5).abs() < 0.01, "{by}");
+    assert!((by - wanted).abs() < 0.01, "{by}");
     // It can be typed on: the factor of all three axes.
     let last = state.last.expect("the scale, to type");
-    assert!((last.by.x - 1.5).abs() < 0.01 && (last.by.z - 1.5).abs() < 0.01);
+    assert!((last.by.x - wanted).abs() < 0.01 && (last.by.z - wanted).abs() < 0.01);
     Ok(())
 }
 

@@ -7,13 +7,75 @@
 //!
 //! Creased edges and the rim of an open mesh stay sharp: along them
 //! the surface ends in the curve their points control, and a point
-//! where more than two of them meet is a corner.
+//! where more than two of them meet is a corner. An edge creased less
+//! than all the way (after DeRose, Kass and Truong) stays sharp for the
+//! first steps only and is smooth from then on: it ends in a round, the
+//! narrower the more it is creased.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use workpiece_core::math::Point3;
 
 use crate::poly::{Edge, Poly, edge};
+
+/// The largest weight short of a sharp edge: three steps of subdivision
+/// stay sharp, and the round is an eighth as wide as with no crease.
+/// (Narrower ones take many small faces, and are soon bent more tightly
+/// than a wall inside them is thick.)
+const MOST: f64 = 1.0 - 1.0 / 8.0;
+/// The weight from which an edge is as good as sharp, and is.
+const SHARP: f64 = 0.985;
+
+/// `poly` with its creases as the surface is made with them: sharp, or
+/// with no narrower a round than is worth its faces. A sharp crease only
+/// stays one where it runs on at both ends, into itself, others or the
+/// rim: one that ends in the middle of the surface would have to fade
+/// from an edge to none on its last stretch, and is a narrow round all
+/// along instead, which the surface ends well.
+#[must_use]
+pub fn settled(poly: &Poly) -> Poly {
+    let mut made = poly.clone();
+    for weight in made.creases.values_mut() {
+        *weight = if *weight >= SHARP {
+            1.0
+        } else {
+            weight.clamp(0.0, MOST)
+        };
+    }
+    let sides = made.edges();
+    loop {
+        let mut meet = vec![0usize; made.points.len()];
+        for (e, sides) in &sides {
+            if sides.len() != 2 || made.creases.get(e) == Some(&1.0) {
+                meet[e.0] += 1;
+                meet[e.1] += 1;
+            }
+        }
+        let mut loose = 0;
+        for (e, weight) in &mut made.creases {
+            if *weight == 1.0
+                && sides.get(e).is_some_and(|s| s.len() == 2)
+                && (meet[e.0] == 1 || meet[e.1] == 1)
+            {
+                *weight = MOST;
+                loose += 1;
+            }
+        }
+        if loose == 0 {
+            return made;
+        }
+    }
+}
+
+/// How many steps of subdivision an edge creased by `weight` stays sharp
+/// for: each takes half of what is left of the round.
+fn steps(weight: f64) -> f64 {
+    if weight >= 1.0 {
+        f64::INFINITY
+    } else {
+        -libm::log2(1.0 - weight.max(0.0))
+    }
+}
 
 /// What a point is to the surface.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,34 +89,72 @@ enum Kind {
     Corner,
 }
 
-/// The edges of a mesh that stay sharp, and what each point is by
-/// them.
-struct Sharp {
-    edges: BTreeSet<Edge>,
-    kinds: Vec<Kind>,
+fn kind_of(far: &[usize]) -> Kind {
+    match far[..] {
+        [] | [_] => Kind::Smooth,
+        [a, b] => Kind::Crease(a, b),
+        _ => Kind::Corner,
+    }
 }
 
-fn sharp(poly: &Poly) -> Sharp {
-    let sides = poly.edges();
-    let edges: BTreeSet<Edge> = sides
-        .iter()
-        .filter(|(e, s)| s.len() != 2 || poly.creases.contains(e))
-        .map(|(&e, _)| e)
-        .collect();
-    let mut ends: Vec<Vec<usize>> = vec![Vec::new(); poly.points.len()];
-    for &(a, b) in &edges {
-        ends[a].push(b);
-        ends[b].push(a);
+/// The edges of a mesh that are sharp, or stay so for some steps, and
+/// how many; and the ones at each point.
+struct Sharp {
+    edges: BTreeMap<Edge, f64>,
+    at: Vec<Vec<(usize, f64)>>,
+}
+
+impl Sharp {
+    fn of(poly: &Poly) -> Self {
+        let edges: BTreeMap<Edge, f64> = poly
+            .edges()
+            .iter()
+            .filter_map(|(&e, sides)| {
+                let steps = match sides.len() {
+                    2 => steps(poly.creases.get(&e).copied().unwrap_or(0.0)),
+                    _ => f64::INFINITY,
+                };
+                (steps > 0.0).then_some((e, steps))
+            })
+            .collect();
+        let mut at = vec![Vec::new(); poly.points.len()];
+        for (&(a, b), &steps) in &edges {
+            at[a].push((b, steps));
+            at[b].push((a, steps));
+        }
+        Self { edges, at }
     }
-    let kinds = ends
+
+    /// What point `v` is by its edges sharp for more than `least` steps.
+    fn kind(&self, v: usize, least: f64) -> Kind {
+        let far: Vec<usize> = self.at[v]
+            .iter()
+            .filter(|(_, steps)| *steps > least)
+            .map(|(far, _)| *far)
+            .collect();
+        kind_of(&far)
+    }
+
+    /// What each point is by the edges that are sharp for good.
+    fn kinds(&self) -> Vec<Kind> {
+        (0..self.at.len()).map(|v| self.kind(v, f64::MAX)).collect()
+    }
+
+    /// Whether edge `e` is sharp for good.
+    fn for_good(&self, e: &Edge) -> bool {
+        self.edges.get(e) == Some(&f64::INFINITY)
+    }
+}
+
+/// The points of `poly` at which an edge ends that stays sharp for some
+/// steps only.
+pub fn passing(poly: &Poly) -> Vec<bool> {
+    let sharp = Sharp::of(poly);
+    sharp
+        .at
         .iter()
-        .map(|far| match far[..] {
-            [] | [_] => Kind::Smooth,
-            [a, b] => Kind::Crease(a, b),
-            _ => Kind::Corner,
-        })
-        .collect();
-    Sharp { edges, kinds }
+        .map(|at| at.iter().any(|(_, steps)| steps.is_finite()))
+        .collect()
 }
 
 /// One step of subdivision: every face cut in quads about a new point
@@ -70,7 +170,7 @@ pub fn refined(poly: &Poly) -> Poly {
 /// number.
 pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
     let sides = poly.edges();
-    let Sharp { edges, kinds } = sharp(poly);
+    let sharp = Sharp::of(poly);
     let n = poly.points.len();
     let mut made = Poly::default();
     // The old points first (those of no face stay as they are), then
@@ -81,11 +181,12 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
     let mut edge_points = Vec::new();
     for (k, (&(a, b), beside)) in sides.iter().enumerate() {
         let middle = (poly.points[a] + poly.points[b]) / 2.0;
-        let at = if edges.contains(&(a, b)) {
+        let steps = sharp.edges.get(&(a, b)).copied().unwrap_or(0.0);
+        let at = if steps >= 1.0 {
             middle
         } else {
             let faces: Point3 = beside.iter().map(|s| centers[s.face]).sum();
-            (middle + faces / 2.0) / 2.0
+            ((middle + faces / 2.0) / 2.0).lerp(middle, steps)
         };
         edge_point.insert((a, b), n + poly.faces.len() + k);
         edge_points.push(at);
@@ -94,8 +195,7 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
     let at = poly.faces_at();
     for v in 0..n {
         let p = poly.points[v];
-        let moved = match kinds[v] {
-            _ if at[v].is_empty() => p,
+        let by = |kind: Kind| match kind {
             Kind::Corner => p,
             Kind::Crease(a, b) => (poly.points[a] + 6.0 * p + poly.points[b]) / 8.0,
             Kind::Smooth => {
@@ -107,6 +207,24 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
                     .sum::<Point3>()
                     / count;
                 (faces + 2.0 * edges + (count - 3.0) * p) / count
+            }
+        };
+        let moved = if at[v].is_empty() {
+            p
+        } else {
+            // (Where some of its edges are sharp for the last part of a
+            // step: that part of the way from what it is without them.)
+            let (now, then) = (sharp.kind(v, 0.0), sharp.kind(v, 1.0));
+            if now == then {
+                by(now)
+            } else {
+                let last: Vec<f64> = sharp.at[v]
+                    .iter()
+                    .map(|(_, steps)| *steps)
+                    .filter(|steps| *steps <= 1.0)
+                    .collect();
+                let part = last.iter().sum::<f64>() / last.len().max(1) as f64;
+                by(then).lerp(by(now), part)
             }
         };
         made.points.push(moved);
@@ -125,10 +243,13 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
             ]);
         }
     }
-    for &(a, b) in &poly.creases {
+    // (With a step less to stay sharp for: twice as far from sharp. Kept
+    // at none too: where the crease was still shows.)
+    for (&(a, b), &weight) in &poly.creases {
         if let Some(&middle) = edge_point.get(&(a, b)) {
-            made.creases.insert(edge(a, middle));
-            made.creases.insert(edge(middle, b));
+            let left = (2.0 * weight - 1.0).max(0.0);
+            made.creases.insert(edge(a, middle), left);
+            made.creases.insert(edge(middle, b), left);
         }
     }
     (made, edge_point)
@@ -136,16 +257,19 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
 
 /// Whether the surface around each point of `poly` is the plain
 /// bicubic one: four quads meet there and no crease, or it is on a
-/// crease (or the rim) that runs straight through, two quads on each
-/// side of it. Around the other points the patches only come close to
+/// sharp crease (or the rim) that runs straight through, two quads on
+/// each side of it. Around the other points the patches only come close to
 /// the surface.
 pub fn regular(poly: &Poly) -> Vec<bool> {
-    let Sharp { kinds, .. } = sharp(poly);
+    let sharp = Sharp::of(poly);
+    let kinds = sharp.kinds();
     let beside = poly.beside();
     let at = poly.faces_at();
     (0..poly.points.len())
         .map(|v| match kinds[v] {
-            Kind::Smooth => beside[v].len() == 4 && at[v].len() == 4,
+            _ if sharp.at[v].iter().any(|(_, steps)| steps.is_finite()) => false,
+            // (Nor does a crease end there.)
+            Kind::Smooth => beside[v].len() == 4 && at[v].len() == 4 && sharp.at[v].is_empty(),
             Kind::Corner => false,
             Kind::Crease(a, b) => {
                 let rim = beside[v].len() == 3 && at[v].len() == 2;
@@ -191,9 +315,11 @@ impl Patches {
     }
 }
 
-/// The patches of `poly`, whose faces are all quads.
+/// The patches of `poly`, whose faces are all quads. (Edges that stay
+/// sharp for some steps only count as smooth: see [`passing`].)
 pub fn patches(poly: &Poly) -> Patches {
-    let Sharp { edges, kinds } = sharp(poly);
+    let sharp = Sharp::of(poly);
+    let kinds = sharp.kinds();
     let beside = poly.beside();
     let n = poly.points.len();
     let at = |v: usize| poly.points[v];
@@ -240,7 +366,7 @@ pub fn patches(poly: &Poly) -> Patches {
     };
     for v in 0..n {
         for &w in &beside[v] {
-            let sharp_here = edges.contains(&edge(v, w)) && kinds[v] != Kind::Smooth;
+            let sharp_here = sharp.for_good(&edge(v, w)) && kinds[v] != Kind::Smooth;
             let point = if sharp_here {
                 (2.0 * at(v) + at(w)) / 3.0
             } else {

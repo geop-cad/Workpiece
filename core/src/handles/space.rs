@@ -152,6 +152,9 @@ pub struct Space<M> {
     /// under the pointer snaps (and shows where) while it hovers too,
     /// not only while something is dragged.
     pub placing: bool,
+    /// Whether what is dragged goes with the pointer, and snaps only
+    /// while Ctrl is held; else it snaps unless that is held off.
+    pub free: bool,
 }
 
 impl<M: 'static> Space<M> {
@@ -167,6 +170,7 @@ impl<M: 'static> Space<M> {
             on_event: Rc::new(on_event),
             targets: Rc::default(),
             placing: false,
+            free: false,
         }
     }
 
@@ -175,6 +179,14 @@ impl<M: 'static> Space<M> {
     #[must_use]
     pub fn placing(mut self, placing: bool) -> Self {
         self.placing = placing;
+        self
+    }
+
+    /// The same space, what is dragged in it going free (see
+    /// [`Self::free`]).
+    #[must_use]
+    pub fn dragging_free(mut self) -> Self {
+        self.free = true;
         self
     }
 
@@ -203,6 +215,7 @@ impl<M: 'static> Space<M> {
             on_event: Rc::new(move |e| on_event(e).map(|m| f(m))),
             targets: self.targets,
             placing: self.placing,
+            free: self.free,
         }
     }
 }

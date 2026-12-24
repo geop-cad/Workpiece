@@ -427,16 +427,16 @@ mod tests {
         let scene = shown(Some(GizmoKind::Move));
         assert_eq!(scene.picks().len(), 7);
         assert_eq!(count(&scene, GizmoPart::Plane(Axis::Z)).1, 2);
-        // Turning: the near halves of three rings, and one around them.
+        // Turning: the near halves of three rings, and the middle.
         let scene = shown(Some(GizmoKind::Rotate));
         assert_eq!(scene.picks().len(), 4);
         let (half, whole) = (
             count(&scene, GizmoPart::Rotate(Axis::Z)).0,
-            count(&scene, GizmoPart::Turn).0,
+            count(&scene, GizmoPart::Roll).0,
         );
         assert!((31..=36).contains(&half), "{half}");
-        assert_eq!(whole, 64);
-        // Scaling: three bars, three squares, and the ring.
+        assert!(whole >= 64, "{whole}");
+        // Scaling: three bars, three squares, and the middle.
         assert_eq!(shown(Some(GizmoKind::Scale)).picks().len(), 7);
         // Dragged, it is out of the way.
         assert!(shown(None).picks().is_empty());

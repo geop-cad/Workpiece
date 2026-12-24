@@ -223,8 +223,8 @@ pub struct MeshState {
     /// (see [`under`]), and the ray they are under: it holds while the
     /// pointer rests there.
     pub cycled: Option<(Ray, Item)>,
-    /// Where the gizmo is, once it was dragged; else it is in the
-    /// middle of what is picked.
+    /// Where the gizmo is while it is dragged; else it is in the middle
+    /// of what is picked.
     pub gizmo: Option<Pose>,
     /// Whether the gizmo stands along the normal of what is picked
     /// (else along the world's axes).
@@ -820,6 +820,14 @@ pub fn drag_gizmo(args: &MeshArgs, state: &MeshState, to: Pose) -> MeshEdit {
         return Edit::state(next);
     }
     translate(args, &next, step)
+}
+
+/// The gizmo let go of: it stands in the middle of what is picked again,
+/// along the axes it is said to.
+pub fn let_go(_: &MeshArgs, state: &MeshState) -> MeshEdit {
+    let mut next = state.clone();
+    next.gizmo = None;
+    Edit::state(next)
 }
 
 /// What is picked scaled by `by` more along each axis of the gizmo,

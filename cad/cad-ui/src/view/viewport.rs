@@ -132,6 +132,7 @@ pub fn describe_candidate(candidate: &Candidate) -> String {
             Some(GizmoPart::Translate(a)) => format!("{name}: move along {}", a.name()),
             Some(GizmoPart::Rotate(a)) => format!("{name}: turn about {}", a.name()),
             Some(GizmoPart::Plane(a)) => format!("{name}: move square to {}", a.name()),
+            Some(GizmoPart::Roll) => format!("{name}: turn freely"),
             Some(GizmoPart::Turn) => format!("{name}: turn as seen"),
             Some(GizmoPart::Stretch(a)) => format!("{name}: scale along {}", a.name()),
             Some(GizmoPart::StretchPlane(a)) => format!("{name}: scale square to {}", a.name()),

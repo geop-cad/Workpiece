@@ -4,7 +4,7 @@
 //! Escape) puts it back; X, Y and Z bind it to an axis, with Shift to the
 //! plane across it, and a number typed is how far.
 
-use workpiece_core::handles::{Gizmo, GizmoKind, GizmoPart, Handle, SnapKind, shape};
+use workpiece_core::handles::{Gizmo, GizmoKind, GizmoPart, Handle, shape};
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::{AnyEditState, Ray};
 use workpiece_rasterize::palette::{AXES, HANDLE, PREVIEW};
@@ -54,8 +54,10 @@ pub struct Before {
     state: Option<AnyEditState>,
 }
 
-/// The angles turns snap to, in degrees, while the grid is snapped to.
+/// The angles turns snap to, in degrees.
 const ANGLE_STEP: f64 = 5.0;
+/// The factors scaling snaps to.
+const FACTOR_STEP: f64 = 0.1;
 /// A factor nothing is scaled below: what is scaled flat can still be
 /// scaled up again while it is dragged on.
 const LEAST_FACTOR: f64 = 1e-9;
@@ -277,13 +279,24 @@ impl Model {
             // (It goes as far as said, onto nothing.)
             self.viewport.snapped = None;
         }
-        let reach = self.gizmo_size(name)? * shape::RING_RADIUS;
+        let size = self.gizmo_size(name)?;
+        let reach = size * shape::RING_RADIUS;
         let start = drag.pose;
         let scaled = match part.kind() {
             GizmoKind::Scale => {
                 let factor = match typed {
                     Some(typed) => typed,
-                    None => Gizmo::<Message>::factor(start, part, &from, &to, !keyed)?,
+                    None => {
+                        let camera = &self.viewport.camera;
+                        let grows = (camera.right() + camera.up()).as_dvec3();
+                        let back = self.viewport.shown.pose.inverse();
+                        let held = (!keyed).then(|| back.transform_vector(grows));
+                        let factor = Gizmo::<Message>::factor(start, part, &from, &to, held, size)?;
+                        match self.snaps_gizmo() {
+                            true => (factor / FACTOR_STEP).round() * FACTOR_STEP,
+                            false => factor,
+                        }
+                    }
                 };
                 let factors = part.factors(factor.max(LEAST_FACTOR));
                 let by = factors / drag.factors;
@@ -295,7 +308,7 @@ impl Model {
                 let (axis, angle) = Gizmo::<Message>::angle(start, part, &from, &to, held)?;
                 drag.angle = match typed {
                     Some(typed) => typed.to_radians(),
-                    None if self.in_space() && self.snap_kinds().takes(SnapKind::Grid) => {
+                    None if self.snaps_gizmo() => {
                         let step = ANGLE_STEP.to_radians();
                         (angle / step).round() * step
                     }
@@ -316,7 +329,7 @@ impl Model {
                         let own = self
                             .session()
                             .and_then(|s| s.space().map(|(_, space)| space.targets.clone()));
-                        match own {
+                        match own.filter(|_| self.snaps_gizmo()) {
                             Some(own) => self.snap_gizmo(&own, start, part, moved, &to),
                             None => moved,
                         }
@@ -348,9 +361,24 @@ impl Model {
         Some(g.length.unwrap_or(g.size * self.pixel(at)))
     }
 
-    /// Whether the edited step is edited in the scene.
-    fn in_space(&self) -> bool {
-        self.session().is_some_and(|s| s.space().is_some())
+    /// Whether a gizmo that is dragged snaps: while Ctrl is held. It goes
+    /// with the pointer otherwise — what it would snap to is all around
+    /// it, and it would jump from one to the next.
+    fn snaps_gizmo(&self) -> bool {
+        self.ctrl_held && !self.snaps_held
+    }
+
+    /// What a gizmo let go of says, if it does.
+    pub(super) fn gizmo_ended(&self) -> Option<Message> {
+        self.viewport.gizmo_drag()?;
+        let Some(Candidate::Handle { name, .. }) = self.viewport.dragging() else {
+            return None;
+        };
+        let session = self.session()?;
+        match session.visualization.handles.get(name)? {
+            Handle::Gizmo(g) => g.on_end.as_ref().map(|on| on(())),
+            _ => None,
+        }
     }
 
     /// While a gizmo is dragged, in its place: the axes it is bound to,
@@ -454,12 +482,16 @@ impl Model {
         format!("{names} {said}").trim().to_owned()
     }
 
-    /// While something is moved from the keyboard, what the keys do.
+    /// While a gizmo is dragged, what the keys do.
     pub(super) fn keyed_hint(&self) -> Option<String> {
-        self.viewport.keyed.as_ref().map(|_| {
-            "X, Y, Z: along that axis (Shift: across it) · type how far · click or Enter keeps it, right click or Esc puts it back"
-                .to_owned()
-        })
+        self.viewport.gizmo_drag()?;
+        let said = match self.viewport.keyed {
+            Some(_) => {
+                "X, Y, Z: along that axis (Shift: across it) · type how far · Ctrl: snap · click or Enter keeps it, right click or Esc puts it back"
+            }
+            None => "Ctrl: snap · Esc puts it back",
+        };
+        Some(said.to_owned())
     }
 
     /// Where the gizmo stands.

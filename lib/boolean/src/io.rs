@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use workpiece_core::world::topo::{
     Body, BodyId, BodyKind, Coedge, CoedgeKind, Edge as TopoEdge, EdgeId, EntityId,
-    Face as TopoFace, FaceUse, Loop, Lump, Orientation, Shell, Topo, Vertex as TopoVertex,
+    Face as TopoFace, FaceId, FaceUse, Loop, Lump, Orientation, Shell, Topo, Vertex as TopoVertex,
     VertexId,
 };
 
@@ -115,11 +115,7 @@ fn read_as(topo: &Topo, body: BodyId, kind: BodyKind) -> Result<Solid, Refusal> 
             loops,
             tolerance: face.tolerance,
             name: topo.name_of(face_use.face).map(str::to_owned),
-            also: topo
-                .also_of(face_use.face)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            also: known_as(topo, face_use.face),
             smooth: Vec::new(),
         });
     }
@@ -505,4 +501,32 @@ impl Out<'_> {
         let sheet = Sheet(sheet.clone());
         self.made.bodies.push((name.to_owned(), Box::new(sheet)));
     }
+}
+
+/// What the face of a mesh called `name` is a piece of, by name: a face
+/// `m/f3` cut in four is `m/f3.0` to `m/f3.3`, one of those again
+/// `m/f3.0.0` …
+pub fn wholes(name: &str) -> Vec<String> {
+    let start = name.rfind('/').map_or(0, |at| at + 1);
+    let mut pieces = name[start..].split('.');
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let face = pieces.next().and_then(|f| f.strip_prefix('f'));
+    if !face.is_some_and(digits) || !pieces.clone().all(digits) {
+        return Vec::new();
+    }
+    let dots = name[start..].match_indices('.').map(|(at, _)| start + at);
+    dots.rev().map(|at| name[..at].to_owned()).collect()
+}
+
+/// The other names of `face`: those it is known by, and those of what it
+/// is a piece of (which the topology keeps for one piece only).
+fn known_as(topo: &Topo, face: FaceId) -> Vec<String> {
+    let mut all: Vec<String> = topo.also_of(face).into_iter().map(str::to_owned).collect();
+    for whole in topo.name_of(face).map(wholes).unwrap_or_default() {
+        // (Unless there is a face called that.)
+        if topo.lookup(&whole).is_none() && !all.contains(&whole) {
+            all.push(whole);
+        }
+    }
+    all
 }

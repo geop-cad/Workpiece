@@ -99,11 +99,11 @@ fn raised(
     made.creases = poly
         .creases
         .iter()
-        .map(|&(a, b)| {
+        .map(|(&(a, b), &weight)| {
             if inside.contains(&(a, b)) {
-                edge(now(a), now(b))
+                (edge(now(a), now(b)), weight)
             } else {
-                (a, b)
+                ((a, b), weight)
             }
         })
         .collect();
@@ -266,12 +266,12 @@ pub fn split_edges(
             made.points.push(poly.points[a].lerp(poly.points[b], t));
             points.push(made.points.len() - 1);
         }
-        if made.creases.remove(&(a, b)) {
+        if let Some(weight) = made.creases.remove(&(a, b)) {
             let mut along = vec![a];
             along.extend(&points);
             along.push(b);
             made.creases
-                .extend(along.windows(2).map(|w| edge(w[0], w[1])));
+                .extend(along.windows(2).map(|w| (edge(w[0], w[1]), weight)));
         }
         new.insert((a, b), points);
     }
@@ -697,11 +697,11 @@ pub fn bevel(poly: &Poly, picked: &[Item], width: f64) -> Done {
     made.creases = poly
         .creases
         .iter()
-        .filter(|e| !edges.contains(e))
-        .map(|&(a, b)| {
+        .filter(|(e, _)| !edges.contains(e))
+        .map(|(&(a, b), &weight)| {
             let a_now = slide.get(&(a, b)).copied().unwrap_or(a);
             let b_now = slide.get(&(b, a)).copied().unwrap_or(b);
-            edge(a_now, b_now)
+            (edge(a_now, b_now), weight)
         })
         .collect();
     let used: BTreeSet<usize> = made.faces.iter().flatten().copied().collect();
@@ -1049,9 +1049,9 @@ fn welded_by(poly: &Poly, to: &BTreeMap<usize, usize>, kept: &[Point3Key]) -> (P
     made.creases = poly
         .creases
         .iter()
-        .map(|&(a, b)| edge(now(a), now(b)))
+        .map(|(&(a, b), &weight)| (edge(now(a), now(b)), weight))
         .collect();
-    made.creases.retain(|&(a, b)| a != b);
+    made.creases.retain(|&(a, b), _| a != b);
     made.lines = poly
         .lines
         .iter()
@@ -1435,7 +1435,7 @@ pub fn quads(poly: &Poly, picked: &[Item]) -> Done {
             || both
                 .iter()
                 .any(|f| !faces.contains(f) || poly.faces[*f].len() != 3)
-            || poly.creases.contains(e)
+            || poly.creases.contains_key(e)
         {
             continue;
         }
@@ -1503,6 +1503,32 @@ pub fn flatten(poly: &Poly, picked: &[Item]) -> Done {
     Ok((made, picked.to_vec()))
 }
 
+/// The edges a crease of `picked` is of: those picked, and those around
+/// the picked faces.
+pub fn creasable(poly: &Poly, picked: &[Item]) -> BTreeSet<Edge> {
+    let mut edges = poly.edges_of(picked);
+    for f in poly.faces_of(picked) {
+        let ring = &poly.faces[f];
+        for k in 0..ring.len() {
+            edges.insert(edge(ring[k], ring[(k + 1) % ring.len()]));
+        }
+    }
+    edges
+}
+
+/// The picked edges creased by `weight`: 0 is no crease, 1 is sharp.
+pub fn crease_by(poly: &Poly, picked: &[Item], weight: f64) -> Poly {
+    let mut made = poly.clone();
+    for e in creasable(poly, picked) {
+        if weight > 0.0 {
+            made.creases.insert(e, weight.min(1.0));
+        } else {
+            made.creases.remove(&e);
+        }
+    }
+    made
+}
+
 /// The picked edges creased — kept sharp when the mesh is subdivided
 /// — or, if all of them are, smooth again.
 pub fn crease(poly: &Poly, picked: &[Item]) -> Done {
@@ -1524,23 +1550,13 @@ pub fn crease(poly: &Poly, picked: &[Item]) -> Done {
         }
         return Ok((made, picked.to_vec()));
     }
-    let mut edges = poly.edges_of(picked);
-    for f in poly.faces_of(picked) {
-        let ring = &poly.faces[f];
-        for k in 0..ring.len() {
-            edges.insert(edge(ring[k], ring[(k + 1) % ring.len()]));
-        }
-    }
+    let edges = creasable(poly, picked);
     if edges.is_empty() {
         return no("Pick the edges to crease, or the points of lines to make corners of");
     }
-    let mut made = poly.clone();
-    if edges.iter().all(|e| poly.creases.contains(e)) {
-        made.creases.retain(|e| !edges.contains(e));
-    } else {
-        made.creases.extend(edges);
-    }
-    Ok((made, picked.to_vec()))
+    let all = edges.iter().all(|e| poly.creases.contains_key(e));
+    let weight = if all { 0.0 } else { 1.0 };
+    Ok((crease_by(poly, picked, weight), picked.to_vec()))
 }
 
 /// The picked faces (all, when none is) given a thickness: a second
@@ -1574,9 +1590,9 @@ pub fn solidify(poly: &Poly, picked: &[Item], thickness: f64) -> Done {
     for (a, b) in rim(poly, &faces) {
         made.faces.push(vec![b, a, double[&a], double[&b]]);
     }
-    for &(a, b) in &poly.creases {
+    for (&(a, b), &weight) in &poly.creases {
         if let (Some(&a), Some(&b)) = (double.get(&a), double.get(&b)) {
-            made.creases.insert(edge(a, b));
+            made.creases.insert(edge(a, b), weight);
         }
     }
     Ok((made, now))
@@ -1614,10 +1630,10 @@ pub fn mirrored(poly: &Poly, axes: [bool; 3], near: f64) -> Poly {
             .map(|ring| ring.iter().rev().map(|&v| image[v]).collect())
             .collect();
         made.faces.extend(images);
-        let creases: Vec<Edge> = made
+        let creases: Vec<(Edge, f64)> = made
             .creases
             .iter()
-            .map(|&(a, b)| edge(image[a], image[b]))
+            .map(|(&(a, b), &weight)| (edge(image[a], image[b]), weight))
             .collect();
         made.creases.extend(creases);
         let lines: Vec<Edge> = made
