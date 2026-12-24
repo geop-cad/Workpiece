@@ -1667,6 +1667,27 @@ pub fn items_on(poly: &Poly, points: &BTreeSet<usize>, like: Item) -> Vec<Item> 
     }
 }
 
+/// All that lies on `points`, nothing said twice: the faces of them
+/// only, the edges between two of them that are of none of those faces,
+/// and the points that are of none of either.
+pub fn all_on(poly: &Poly, points: &BTreeSet<usize>) -> Vec<Item> {
+    let mut all = items_on(poly, points, Item::Face(0));
+    let sides = poly.edges();
+    let whole = poly.faces_of(&all);
+    let edges = items_on(poly, points, Item::Edge(0, 0));
+    all.extend(edges.into_iter().filter(|item| {
+        let Item::Edge(a, b) = *item else {
+            return false;
+        };
+        !sides
+            .get(&(a, b))
+            .is_some_and(|beside| beside.iter().any(|s| whole.contains(&s.face)))
+    }));
+    let of = poly.points_of(&all);
+    all.extend(points.difference(&of).map(|&v| Item::Vertex(v)));
+    all
+}
+
 /// What is picked and what is beside it (`more`), or what is picked
 /// but for what is at its rim.
 pub fn grown(poly: &Poly, picked: &[Item], more: bool) -> Vec<Item> {

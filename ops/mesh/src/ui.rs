@@ -13,7 +13,7 @@ use crate::MeshArgs;
 use crate::ops::{self, Done};
 use crate::poly::{Item, Poly};
 use crate::prims::Primitive;
-use crate::session::{self, Last, MeshEdit, MeshState, Mode, Tool, What};
+use crate::session::{self, Last, MeshEdit, MeshState, Tool, What};
 
 /// What the ribbon is built from.
 pub(crate) struct Session {
@@ -270,7 +270,7 @@ fn tool_info(tool: Tool) -> (&'static str, &'static str, Hotkey, &'static str) {
             "select",
             "Select",
             Hotkey::named(Key::Escape),
-            "Click to pick (Ctrl adds), double-click an edge for its loop or a face for all that hangs together, drag over nothing to pick what is inside; drag the gizmo, or what is picked itself, to move and turn it, its outer ring to scale it; drag an arrow on its far side to stretch it",
+            "Click a point, an edge or a face to pick it (Ctrl adds; near a point it is the point, near an edge the edge; a right click goes on to the next under the pointer, and what is behind), double-click an edge for its loop or a face for all that hangs together, drag over nothing to pick what is inside; drag the gizmo, or what is picked itself, to move and turn it, its outer ring to scale it; drag an arrow on its far side to stretch it",
         ),
         Tool::Knife => (
             "mesh-knife",
@@ -305,14 +305,13 @@ fn perform(args: &MeshArgs, state: &MeshState, action: Action) -> MeshEdit {
     let again = |what: What| session::redo(args, state, Last::new(what, poly, picked));
     let done = |done: Done| session::finish(args, state, done);
     let pick = |picked: Vec<Item>| Edit::state(state.with_picked(picked));
-    let like = match state.mode {
-        Mode::Vertex => Item::Vertex(0),
-        Mode::Edge => Item::Edge(0, 0),
-        Mode::Face => Item::Face(0),
-    };
+    // All there is: of the kind that is picked, else of every kind.
     let everything = || {
         let all: BTreeSet<usize> = (0..poly.points.len()).collect();
-        ops::items_on(poly, &all, like)
+        match picked.first() {
+            Some(&like) => ops::items_on(poly, &all, like),
+            None => ops::all_on(poly, &all),
+        }
     };
     match action {
         Action::Extrude => again(What::Extrude),
@@ -341,7 +340,7 @@ fn perform(args: &MeshArgs, state: &MeshState, action: Action) -> MeshEdit {
         Action::Duplicate => done(ops::duplicate(poly, picked)),
         Action::All => {
             let all = everything();
-            if picked.len() == all.len() {
+            if !picked.is_empty() && all.iter().all(|item| picked.contains(item)) {
                 pick(Vec::new())
             } else {
                 pick(all)
@@ -353,7 +352,10 @@ fn perform(args: &MeshArgs, state: &MeshState, action: Action) -> MeshEdit {
                 .filter(|item| !picked.contains(item))
                 .collect(),
         ),
-        Action::Linked => pick(ops::items_on(poly, &ops::linked(poly, picked), like)),
+        Action::Linked => pick(match picked.first() {
+            Some(&like) => ops::items_on(poly, &ops::linked(poly, picked), like),
+            None => Vec::new(),
+        }),
         Action::Loop | Action::Ring => {
             let mut found = Vec::new();
             for start in poly.edges_of(picked) {
@@ -437,46 +439,6 @@ impl Session {
         })
         .with_hint(hint)
         .active(self.state.tool == tool)
-    }
-
-    /// What is picked — points, edges or faces — as one choice of
-    /// three pictures, by the keys 1, 2 and 3 too. Choosing one puts the
-    /// tool in use down.
-    fn modes(&self) -> Choice<MeshEdit> {
-        const MODES: [(Mode, &str, &str, char); 3] = [
-            (Mode::Vertex, "mesh-points", "Points", '1'),
-            (Mode::Edge, "mesh-edges", "Edges", '2'),
-            (Mode::Face, "mesh-faces", "Faces", '3'),
-        ];
-        let (args, state) = (self.args.clone(), self.state.clone());
-        let chosen = MODES
-            .iter()
-            .position(|m| m.0 == self.state.mode)
-            .unwrap_or(2);
-        Choice::new(
-            "Pick",
-            MODES.iter().map(|m| m.2.to_owned()).collect(),
-            chosen,
-            move |k| {
-                let mode = MODES[k.min(2)].0;
-                let like = match mode {
-                    Mode::Vertex => Item::Vertex(0),
-                    Mode::Edge => Item::Edge(0, 0),
-                    Mode::Face => Item::Face(0),
-                };
-                // What is picked stays picked, as what it is in the new
-                // mode: the points of it, or what lies between them.
-                let points = args.mesh.points_of(&state.picked);
-                let picked = ops::items_on(&args.mesh, &points, like);
-                let mut next = state.with_tool(Tool::Select).with_picked(picked);
-                next.mode = mode;
-                next.hover = None;
-                Edit::state(next)
-            },
-        )
-        .with_icon(None)
-        .with_icons(MODES.iter().map(|m| Some(m.1)).collect())
-        .with_hotkeys(MODES.iter().map(|m| Some(Hotkey::key(m.3))).collect())
     }
 
     fn primitive(&self, kind: Primitive) -> ToolButton<MeshEdit> {
@@ -634,7 +596,13 @@ impl Session {
             Group::new(label, tools.into_iter().map(Widget::from).collect()).into()
         };
         let mut children: Vec<Widget<MeshEdit>> = vec![self.status().into()];
-        children.push(Group::new("Select", vec![self.modes().into()]).into());
+        // (No tool to choose, and no key to take, while it is in use: Esc
+        // then ends the step.)
+        let select = self.tool(Tool::Select).disabled(
+            (self.state.tool == Tool::Select)
+                .then(|| "In use: click a point, an edge or a face".to_owned()),
+        );
+        children.push(group("Select", vec![select]));
         let mut add: Vec<ToolButton<MeshEdit>> =
             Primitive::ALL.map(|kind| self.primitive(kind)).to_vec_of();
         add.push(self.tool(Tool::Draw));
@@ -859,9 +827,6 @@ impl<T, const N: usize> ToVecOf<T> for [T; N] {
 pub(crate) fn icons(r: &mut workpiece_core::Registry) {
     r.icon("subd", include_str!("../icons/subd.svg"));
     r.icon("mesh", include_str!("../icons/mesh.svg"));
-    r.icon("mesh-points", include_str!("../icons/mesh-points.svg"));
-    r.icon("mesh-edges", include_str!("../icons/mesh-edges.svg"));
-    r.icon("mesh-faces", include_str!("../icons/mesh-faces.svg"));
     r.icon("mesh-all", include_str!("../icons/mesh-all.svg"));
     r.icon("mesh-invert", include_str!("../icons/mesh-invert.svg"));
     r.icon("mesh-linked", include_str!("../icons/mesh-linked.svg"));

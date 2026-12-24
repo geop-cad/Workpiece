@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The desktop application opens parts of other CAD programs (File, Open): SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape. Where its sketches, extrusions, revolutions, fillets and chamfers can all be made again and come to the shape the file has, the part opens with its history, to edit as any other; else as a fixed shape, and it says why. Assemblies are not opened yet, and nothing is written back to these formats. The files are read by [cadmpeg](https://github.com/cadmpeg/cadmpeg); the browser's version leaves this out, and `--no-default-features` builds the application without it.
 
+### Changed
+
+- SubD and Mesh have no modes for points, edges and faces (1, 2, 3) any more: a click picks the point the pointer is at, else the edge, else the face, the nearest first, and what shows before what is behind. A right click goes on to the next under the pointer, as everywhere, past the gizmo too. Points, edges and faces can be picked together (Ctrl), and a frame dragged open takes all that is inside it.
+
 ### Fixed
 
 - Parts of many small curved faces (a subdivision mesh, thickened) were slow to open, to point at and to sketch on. A face is now drawn as finely as its share of the part needs, not each as if it were all of it; what shows a step or a face under the pointer is made once, not for every frame; and a model shown cut open while a sketch is drawn is only cut again where its bodies changed.

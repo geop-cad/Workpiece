@@ -17,29 +17,6 @@ use crate::prims::Primitive;
 /// What an edit of a mesh changes.
 pub type MeshEdit = Edit<MeshArgs, MeshState>;
 
-/// What is picked: points, edges or faces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
-pub enum Mode {
-    /// Points.
-    Vertex,
-    /// Edges.
-    Edge,
-    /// Faces.
-    #[default]
-    Face,
-}
-
-impl Mode {
-    /// The mode that picks things like `item`.
-    pub fn of(item: &Item) -> Mode {
-        match item {
-            Item::Vertex(_) => Mode::Vertex,
-            Item::Edge(..) => Mode::Edge,
-            Item::Face(_) => Mode::Face,
-        }
-    }
-}
-
 /// What the pointer does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum Tool {
@@ -233,14 +210,16 @@ pub struct Band {
 /// The state of an edit session.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MeshState {
-    /// What kind of thing is picked.
-    pub mode: Mode,
     /// The tool in use.
     pub tool: Tool,
     /// What is picked.
     pub picked: Vec<Item>,
     /// What is under the pointer.
     pub hover: Option<Item>,
+    /// What the right button went on to of the things under the pointer
+    /// (see [`under`]), and the ray they are under: it holds while the
+    /// pointer rests there.
+    pub cycled: Option<(Ray, Item)>,
     /// Where the gizmo is, once it was dragged; else it is in the
     /// middle of what is picked.
     pub gizmo: Option<Pose>,
@@ -277,6 +256,7 @@ impl MeshState {
         Self {
             tool,
             hover: None,
+            cycled: None,
             band: None,
             grab: None,
             knife: None,
@@ -291,9 +271,7 @@ impl MeshState {
     /// was.
     #[must_use]
     pub fn with_picked(&self, picked: Vec<Item>) -> Self {
-        let mode = picked.first().map_or(self.mode, Mode::of);
         Self {
-            mode,
             picked,
             gizmo: None,
             last: None,
@@ -391,57 +369,135 @@ pub fn frame_at(poly: &Poly, picked: &[Item], middle: Point3) -> Pose {
     Pose::from_axes(middle, x, z.cross(x))
 }
 
-/// What of `kind` the ray points at: the face it goes into first, or
-/// the point or edge it passes nearest that no face is in front of.
-pub fn pick(poly: &Poly, ray: &Ray, mode: Mode) -> Option<(Item, Point3)> {
-    let mut face: Option<(f64, usize)> = None;
+/// Something of the mesh the pointer is at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Under {
+    /// What it is.
+    pub item: Item,
+    /// Where on it the pointer is.
+    pub at: Point3,
+    /// How many faces are in front of it.
+    pub behind: usize,
+}
+
+/// All of the mesh the ray points at, in the order it is picked in: what
+/// shows, then what is behind one face, behind two, ...; of each, the
+/// points before the edges before the face; of points (and of edges) the
+/// ones nearest the ray, of those as near the ones nearest the eye.
+///
+/// A point or an edge is pointed at within the ray's radius, but no
+/// farther off than a quarter of the shortest edge at the point, or of the
+/// width of the faces beside the edge: however small a face shows, most of
+/// its middle is the face.
+pub fn under(poly: &Poly, ray: &Ray) -> Vec<Under> {
+    // The faces the ray goes into.
+    let mut faces: Vec<(f64, usize)> = Vec::new();
     for (f, ring) in poly.faces.iter().enumerate() {
-        for k in 1..ring.len().saturating_sub(1) {
-            let [a, b, c] = [ring[0], ring[k], ring[k + 1]].map(|v| poly.points[v]);
-            if let Some(t) = ray.hit_triangle(a, b, c)
-                && face.is_none_or(|(least, _)| t < least)
-            {
-                face = Some((t, f));
-            }
+        let hit = (1..ring.len().saturating_sub(1))
+            .filter_map(|k| {
+                let [a, b, c] = [ring[0], ring[k], ring[k + 1]].map(|v| poly.points[v]);
+                ray.hit_triangle(a, b, c)
+            })
+            .min_by(f64::total_cmp);
+        faces.extend(hit.map(|t| (t, f)));
+    }
+    faces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // How many faces hide what is at `t`: those in front of it, but for
+    // the faces it is of, and what it lies on as good as.
+    let behind = |t: f64, own: &dyn Fn(usize) -> bool| {
+        faces
+            .iter()
+            .filter(|&&(at, f)| t > at + ray.radius_at(at) * 4.0 && !own(f))
+            .count()
+    };
+    let sides = poly.edges();
+    let long = |(a, b): Edge| poly.points[a].distance(poly.points[b]);
+    let all_edges = poly.all_edges();
+    // What is found, with how far along the ray and how far off it (in
+    // radii) it is.
+    let mut found: Vec<(Under, f64, f64)> = Vec::new();
+    let near = |t: f64, off: f64, room: f64| {
+        let radius = ray.radius_at(t).max(1e-300);
+        // (Never less than a sixth of the radius, about a pixel: what has
+        // no size to speak of can still be pointed at.)
+        (off <= radius * (room / 4.0 / radius).clamp(1.0 / 6.0, 1.0)).then_some(off / radius)
+    };
+    for (v, &p) in poly.points.iter().enumerate() {
+        let Some(t) = ray.hit_point(p) else { continue };
+        let room = all_edges
+            .iter()
+            .filter(|e| e.0 == v || e.1 == v)
+            .map(|&e| long(e))
+            .fold(f64::INFINITY, f64::min);
+        if let Some(off) = near(t, p.distance(ray.at(t)), room) {
+            let of = Under {
+                item: Item::Vertex(v),
+                at: p,
+                behind: behind(t, &|f| poly.faces[f].contains(&v)),
+            };
+            found.push((of, t, off));
         }
     }
-    // What a face hides: all behind it, but for what lies on it.
-    let hidden = |t: f64| face.is_some_and(|(at, _)| t > at + ray.radius_at(at) * 4.0);
-    match mode {
-        Mode::Face => face.map(|(t, f)| (Item::Face(f), ray.at(t))),
-        Mode::Vertex => {
-            let mut best: Option<(f64, usize)> = None;
-            for (v, &p) in poly.points.iter().enumerate() {
-                let Some(t) = ray.hit_point(p) else { continue };
-                if hidden(t) {
-                    continue;
-                }
-                let off = p.distance(ray.at(t)) / ray.radius_at(t).max(1e-300);
-                if best.is_none_or(|(least, _)| off < least) {
-                    best = Some((off, v));
-                }
-            }
-            best.map(|(_, v)| (Item::Vertex(v), poly.points[v]))
-        }
-        Mode::Edge => {
-            let mut best: Option<(f64, Edge, Point3)> = None;
-            for &(a, b) in &poly.all_edges() {
-                let (pa, pb) = (poly.points[a], poly.points[b]);
-                let Some(t) = ray.hit_segment(pa, pb) else {
-                    continue;
-                };
-                if hidden(t) {
-                    continue;
-                }
-                let on = nearest_on(pa, pb, ray);
-                let off = on.distance(ray.at(t)) / ray.radius_at(t).max(1e-300);
-                if best.is_none_or(|(least, ..)| off < least) {
-                    best = Some((off, (a, b), on));
-                }
-            }
-            best.map(|(_, (a, b), on)| (Item::Edge(a, b), on))
+    for &(a, b) in &all_edges {
+        let Some(t) = ray.hit_segment(poly.points[a], poly.points[b]) else {
+            continue;
+        };
+        let beside = sides.get(&(a, b)).map_or(&[][..], Vec::as_slice);
+        let room = beside
+            .iter()
+            .map(|s| poly.area_normal(s.face).length() / 2.0 / long((a, b)).max(1e-300))
+            .fold(f64::INFINITY, f64::min);
+        let on = nearest_on(poly.points[a], poly.points[b], ray);
+        if let Some(off) = near(t, on.distance(ray.at(t)), room) {
+            let of = Under {
+                item: Item::Edge(a, b),
+                at: on,
+                behind: behind(t, &|f| beside.iter().any(|s| s.face == f)),
+            };
+            found.push((of, t, off));
         }
     }
+    for (behind, &(t, f)) in faces.iter().enumerate() {
+        let of = Under {
+            item: Item::Face(f),
+            at: ray.at(t),
+            behind,
+        };
+        found.push((of, t, 0.0));
+    }
+    let first = found.iter().map(|f| f.1).fold(f64::INFINITY, f64::min);
+    let rank = |item: &Item| match item {
+        Item::Vertex(_) => 0,
+        Item::Edge(..) => 1,
+        Item::Face(_) => 2,
+    };
+    // (Farther from the eye counts for as much as half a radius off.)
+    let far = |t: f64, off: f64| {
+        let deep = (t - first) / (ray.radius_at(t).max(1e-300) * 8.0);
+        off + deep.min(1.0) / 2.0
+    };
+    found.sort_by(|(a, ta, oa), (b, tb, ob)| {
+        (a.behind, rank(&a.item))
+            .cmp(&(b.behind, rank(&b.item)))
+            .then(far(*ta, *oa).total_cmp(&far(*tb, *ob)))
+    });
+    found.into_iter().map(|(of, ..)| of).collect()
+}
+
+/// The point of the mesh the ray is at, of those that show.
+fn vertex_at(poly: &Poly, ray: &Ray) -> Option<usize> {
+    under(poly, ray).iter().find_map(|u| match u.item {
+        Item::Vertex(v) if u.behind == 0 => Some(v),
+        _ => None,
+    })
+}
+
+/// The edge the ray is at, of those that show, and where on it.
+fn edge_at(poly: &Poly, ray: &Ray) -> Option<(Edge, Point3)> {
+    under(poly, ray).iter().find_map(|u| match u.item {
+        Item::Edge(a, b) if u.behind == 0 => Some(((a, b), u.at)),
+        _ => None,
+    })
 }
 
 /// The point of the segment from `a` to `b` nearest the ray.
@@ -456,12 +512,10 @@ fn nearest_on(a: Point3, b: Point3, ray: &Ray) -> Point3 {
 /// Where the knife would cut: at a point of the mesh, or on an edge
 /// (in its middle, if the pointer is near that).
 fn knife_at(poly: &Poly, ray: &Ray) -> Option<Cursor> {
-    if let Some((Item::Vertex(v), _)) = pick(poly, ray, Mode::Vertex) {
+    if let Some(v) = vertex_at(poly, ray) {
         return Some(Cursor::Vertex(v));
     }
-    let (Item::Edge(a, b), on) = pick(poly, ray, Mode::Edge)? else {
-        return None;
-    };
+    let ((a, b), on) = edge_at(poly, ray)?;
     let long = poly.points[a].distance(poly.points[b]);
     let mut t = if long > 0.0 {
         on.distance(poly.points[a]) / long
@@ -526,13 +580,33 @@ fn changed(state: &MeshState, next: MeshState) -> Option<MeshEdit> {
 fn select(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEdit> {
     let poly = &args.mesh;
     let (ray, view) = (&event.ray, &event.view);
-    let under = || pick(poly, ray, state.mode);
+    // What is picked here: what the right button went on to, while the
+    // pointer rests; else the first of what it is at.
+    let all = || under(poly, ray);
+    let nth = |all: &[Under]| {
+        state
+            .cycled
+            .filter(|(at, _)| at == ray)
+            .and_then(|(_, item)| all.iter().position(|u| u.item == item))
+            .unwrap_or(0)
+    };
+    let under = || {
+        let all = all();
+        all.get(nth(&all)).map(|u| (u.item, u.at))
+    };
     let mut next = state.clone();
     match event.kind {
-        CanvasEventKind::Next => None,
+        CanvasEventKind::Next => {
+            let all = all();
+            let item = all.get((nth(&all) + 1) % all.len().max(1))?.item;
+            next.cycled = Some((*ray, item));
+            next.hover = Some(item);
+            changed(state, next)
+        }
         CanvasEventKind::Hover => {
             // (The button may be down: a drag starts with a move.)
             next.hover = under().map(|(item, _)| item);
+            next.cycled = state.cycled.filter(|(at, _)| at == ray);
             changed(state, next)
         }
         CanvasEventKind::Click => {
@@ -636,18 +710,12 @@ fn select(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshE
             let points: BTreeSet<usize> = (0..poly.points.len())
                 .filter(|&v| inside(poly.points[v]))
                 .collect();
-            let like = match state.mode {
-                Mode::Vertex => Item::Vertex(0),
-                Mode::Edge => Item::Edge(0, 0),
-                Mode::Face => Item::Face(0),
-            };
             let mut picked = if event.add {
                 state.picked.clone()
             } else {
                 Vec::new()
             };
-            for item in ops::items_on(poly, &points, like) {
-                // (A point of no face is no point to pick.)
+            for item in ops::all_on(poly, &points) {
                 if !picked.contains(&item) {
                     picked.push(item);
                 }
@@ -824,17 +892,15 @@ fn knife(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEd
 
 fn loop_cut(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEdit> {
     let poly = &args.mesh;
-    let under = pick(poly, &event.ray, Mode::Edge).map(|(item, _)| item);
+    let under = edge_at(poly, &event.ray).map(|(e, _)| e);
     match event.kind {
         CanvasEventKind::Hover => {
             let mut next = state.clone();
-            next.hover = under;
+            next.hover = under.map(|(a, b)| Item::Edge(a, b));
             changed(state, next)
         }
         CanvasEventKind::Click => {
-            let Item::Edge(a, b) = under? else {
-                return None;
-            };
+            let (a, b) = under?;
             let mut next = state.clone();
             next.hover = None;
             let last = Last::new(What::LoopCut(edge(a, b)), poly, &[]);
@@ -880,7 +946,7 @@ fn draw(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEdi
     let poly = &args.mesh;
     let (ray, view) = (&event.ray, &event.view);
     let at = || -> Option<Cursor> {
-        if let Some((Item::Vertex(v), _)) = pick(poly, ray, Mode::Vertex) {
+        if let Some(v) = vertex_at(poly, ray) {
             return Some(Cursor::Vertex(v));
         }
         // (A point of no face is found too: the corners drawn so far.)
@@ -944,7 +1010,7 @@ fn lines(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEd
     let (ray, view) = (&event.ray, &event.view);
     let at = || -> Option<Cursor> {
         if event.snap.is_none()
-            && let Some((Item::Vertex(v), _)) = pick(poly, ray, Mode::Vertex)
+            && let Some(v) = vertex_at(poly, ray)
         {
             return Some(Cursor::Vertex(v));
         }
