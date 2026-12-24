@@ -4593,7 +4593,7 @@ fn mesh(m: &Model) -> (workpiece_ops_mesh::MeshArgs, workpiece_ops_mesh::MeshSta
 
 #[test]
 fn meshes_are_edited_by_their_faces_edges_and_points() -> anyhow::Result<()> {
-    use workpiece_ops_mesh::{Item, Mode};
+    use workpiece_ops_mesh::Item;
     let mut m = model();
     m.update(Message::Open("bolt".into()))?;
     click(&mut m, "SubD")?;
@@ -4637,9 +4637,7 @@ fn meshes_are_edited_by_their_faces_edges_and_points() -> anyhow::Result<()> {
     assert!((up - 0.5).abs() < 0.05, "{up}");
     m.update(Message::SuspendSnaps(false))?;
     // A frame dragged open beside the mesh and over it picks what is
-    // inside: in the mode of points, all of them.
-    press_key(&mut m, workpiece_core::Hotkey::key('1'))?;
-    assert_eq!(mesh(&m).1.mode, Mode::Vertex);
+    // inside.
     m.update(Message::Pointer(Pointer::Moved {
         position: [5.0, 5.0],
         size: SIZE,
@@ -4666,7 +4664,7 @@ fn meshes_are_edited_by_their_faces_edges_and_points() -> anyhow::Result<()> {
         })
         .count();
     assert!(showing >= 8);
-    assert_eq!(state.picked.len(), showing);
+    assert_eq!(args.mesh.points_of(&state.picked).len(), showing);
     assert!(state.band.is_none());
     // One undo step for each: the move, the extrusion, the step.
     m.update(Message::Undo)?;
@@ -4675,6 +4673,85 @@ fn meshes_are_edited_by_their_faces_edges_and_points() -> anyhow::Result<()> {
     m.update(Message::Redo)?;
     m.update(Message::FinishEdit)?;
     assert!(m.viewport.shown.world.topo.lookup("subd1").is_some());
+    Ok(())
+}
+
+#[test]
+fn a_click_on_a_mesh_picks_the_point_edge_or_face_there() -> anyhow::Result<()> {
+    use workpiece_ops_mesh::Item;
+    let mut m = model();
+    m.update(Message::Open("bolt".into()))?;
+    click(&mut m, "Mesh")?;
+    let rest = |m: &mut Model| -> anyhow::Result<()> {
+        // (As the host does each frame on a canvas with no handle under
+        // the pointer: it is where it was.)
+        if !m.viewport.candidates.is_empty() {
+            return Ok(());
+        }
+        let at = m.viewport.pointer.expect("a pointer");
+        m.update(Message::Pointer(Pointer::Moved {
+            position: at.position,
+            size: at.size,
+        }))
+        .map(|_| ())
+    };
+    let cycle = |m: &mut Model| m.update(Message::Pointer(Pointer::Cycle)).map(|_| ());
+    let pick = |m: &mut Model, add: bool| -> anyhow::Result<Vec<Item>> {
+        m.update(Message::Pointer(Pointer::Press))?;
+        m.update(Message::Pointer(Pointer::Click { add }))?;
+        Ok(mesh(m).1.picked)
+    };
+    // At a corner its point, along an edge the edge, else the face; with
+    // Ctrl, all three.
+    // (Each away from the gizmo of the one before.)
+    hover(&mut m, Vec3::new(1.0, 1.0, 1.0))?;
+    assert!(matches!(pick(&mut m, false)?[..], [Item::Vertex(_)]));
+    hover(&mut m, Vec3::new(0.3, 1.0, -1.0))?;
+    assert!(matches!(pick(&mut m, false)?[..], [Item::Edge(..)]));
+    hover(&mut m, Vec3::new(1.0, 1.0, 1.0))?;
+    pick(&mut m, true)?;
+    hover(&mut m, Vec3::new(-0.6, 0.5, 1.0))?;
+    let picked = pick(&mut m, true)?;
+    assert!(
+        matches!(picked[..], [Item::Edge(..), Item::Vertex(_), Item::Face(_)]),
+        "{picked:?}"
+    );
+    // The right button goes on to what is behind, which holds while the
+    // pointer rests, and is what a click picks; then round to the first.
+    hover(&mut m, Vec3::new(0.2, 0.3, 1.0))?;
+    let Some(front) = mesh(&m).1.hover else {
+        anyhow::bail!("nothing under the pointer");
+    };
+    cycle(&mut m)?;
+    rest(&mut m)?;
+    let back = mesh(&m).1.hover;
+    assert!(matches!(back, Some(Item::Face(_))) && back != Some(front));
+    assert_eq!(pick(&mut m, false)?, back.into_iter().collect::<Vec<_>>());
+    cycle(&mut m)?;
+    assert_eq!(mesh(&m).1.hover, Some(front));
+    // Moved, it starts again at the first.
+    cycle(&mut m)?;
+    hover(&mut m, Vec3::new(0.25, 0.35, 1.0))?;
+    assert_eq!(mesh(&m).1.hover, Some(front));
+    // Over the gizmo of what is picked it goes on past the gizmo.
+    pick(&mut m, false)?;
+    hover(&mut m, Vec3::new(0.0, 0.0, 1.0))?;
+    let grips = m.viewport.candidates.len();
+    assert!(grips > 0, "the gizmo is under the pointer");
+    for _ in 0..grips {
+        cycle(&mut m)?;
+        rest(&mut m)?;
+        if m.viewport.candidates.is_empty() {
+            break;
+        }
+    }
+    assert!(m.viewport.candidates.is_empty());
+    assert_eq!(mesh(&m).1.hover, Some(front));
+    cycle(&mut m)?;
+    rest(&mut m)?;
+    let behind = mesh(&m).1.hover;
+    assert_ne!(behind, Some(front));
+    assert_eq!(pick(&mut m, false)?, behind.into_iter().collect::<Vec<_>>());
     Ok(())
 }
 
@@ -5434,7 +5511,6 @@ fn a_dragged_point_snaps_to_points_middles_and_the_grid() -> anyhow::Result<()> 
     use workpiece_core::handles::{SnapKind, SnapKinds};
     let mut m = with_box()?;
     click(&mut m, "SubD")?;
-    press_key(&mut m, workpiece_core::Hotkey::key('1'))?;
     // The mesh's corner onto a corner of the box: there, exactly.
     let corner = Point3::new(1.0, -1.0, 1.0);
     let at = |m: &Model, p: Point3| {

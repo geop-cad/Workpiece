@@ -9,7 +9,7 @@ use workpiece_core::math::Point3;
 use crate::MeshArgs;
 use crate::ops;
 use crate::poly::{Edge, Item, Poly};
-use crate::session::{MeshState, Mode, Tool};
+use crate::session::{MeshState, Tool};
 
 /// How faint what lies on the far side shows.
 const BEHIND: f32 = 0.22;
@@ -144,10 +144,8 @@ pub fn shapes(args: &MeshArgs, state: &MeshState, view: &SpaceView) -> Vec<Space
         };
         shapes.push(line(poly.points[a], poly.points[b], tone, width, 1.0));
     }
-    // The points: all of them where points are picked or cut at, else
-    // those that are picked.
-    let all_points =
-        state.mode == Mode::Vertex || matches!(state.tool, Tool::Knife | Tool::Draw | Tool::Line);
+    // The points: all of them, but where only edges are clicked.
+    let all_points = state.tool != Tool::LoopCut;
     let picked_points: BTreeSet<usize> = state
         .picked
         .iter()

@@ -137,6 +137,10 @@ pub struct Viewport {
     pub candidates: Vec<Candidate>,
     /// The current candidate, cycled with the right mouse button.
     pub candidate: usize,
+    /// The ray the pointer was at when cycling went past the edited step's
+    /// handles, on to the canvas under them: while it rests there, they
+    /// are not in the way.
+    pub past_grips: Option<workpiece_core::Ray>,
     /// What the pointer is doing with its button down.
     pub gesture: Gesture,
     /// What the point moved or placed snapped to last, while it shows.

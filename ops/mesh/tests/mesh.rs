@@ -405,3 +405,62 @@ fn points_are_extruded_into_lines_that_make_curves() -> anyhow::Result<()> {
     assert_eq!(lines::runs(&step.args.mesh).len(), 2);
     Ok(())
 }
+
+/// A ray straight down at `x`, `y`, with a pick radius.
+fn down(x: f64, y: f64, radius: f64) -> workpiece_core::Ray {
+    workpiece_core::Ray::new(
+        Point3::new(x, y, 10.0),
+        -Point3::Z,
+        workpiece_core::Projection::Orthographic { radius },
+    )
+    .expect("a ray")
+}
+
+#[test]
+fn points_edges_and_faces_are_found_in_the_order_they_are_picked_in() {
+    let mesh = cube();
+    let kinds = |x: f64, y: f64, radius: f64| -> Vec<(char, usize)> {
+        workpiece_ops_mesh::session::under(&mesh, &down(x, y, radius))
+            .iter()
+            .map(|u| match u.item {
+                Item::Vertex(_) => ('v', u.behind),
+                Item::Edge(..) => ('e', u.behind),
+                Item::Face(_) => ('f', u.behind),
+            })
+            .collect()
+    };
+    // In the middle, the face on top, then the one below.
+    assert_eq!(kinds(0.1, 0.2, 0.1), [('f', 0), ('f', 1)]);
+    // By an edge: it first, and the same again below. (The upright face
+    // is seen edge on.)
+    assert_eq!(
+        kinds(0.95, 0.2, 0.1),
+        [('e', 0), ('f', 0), ('e', 1), ('f', 1)]
+    );
+    let corner = kinds(0.95, 0.96, 0.1);
+    assert_eq!(corner[0], ('v', 0));
+    assert!(corner.iter().filter(|k| **k == ('v', 1)).count() == 1);
+    assert!(corner.is_sorted_by_key(|k| k.1));
+    // However small the mesh shows (here the whole of it within the
+    // radius), all three are there to be picked.
+    assert_eq!(kinds(0.1, 0.2, 2.0)[0], ('f', 0));
+    assert_eq!(kinds(0.95, 0.2, 2.0)[0], ('e', 0));
+    assert_eq!(kinds(0.95, 0.9, 2.0)[0], ('v', 0));
+}
+
+#[test]
+fn what_a_frame_takes_in_is_picked_whole_and_once() {
+    let mut mesh = cube();
+    let face = mesh.faces[top(&mesh)].clone();
+    mesh.points.push(Point3::new(5.0, 0.0, 0.0));
+    let mut points: BTreeSet<usize> = face.into_iter().collect();
+    // The face on top, and a point below it: the edge down to that.
+    let below = (0..8).find(|v| !points.contains(v)).expect("a point below");
+    points.extend([below, 8]);
+    let all = ops::all_on(&mesh, &points);
+    assert!(
+        matches!(all[..], [Item::Face(_), Item::Edge(..), Item::Vertex(8)]),
+        "{all:?}"
+    );
+    assert_eq!(mesh.points_of(&all), points);
+}

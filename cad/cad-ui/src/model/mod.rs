@@ -2882,7 +2882,12 @@ impl Model {
                 // A canvas takes the pointer whole, but for the step's
                 // other handles on it: those are grabbed first.
                 if self.canvas_name().is_some() {
-                    let grips = self.grips(at);
+                    let past = self.viewport.past_grips.take();
+                    self.viewport.past_grips = past.filter(|ray| self.ray(at) == Some(*ray));
+                    let grips = match self.viewport.past_grips {
+                        Some(_) => Vec::new(),
+                        None => self.grips(at),
+                    };
                     if !grips.is_empty() {
                         self.viewport.candidate = 0;
                         self.viewport.candidates = grips;
@@ -2903,6 +2908,21 @@ impl Model {
             Pointer::Cycle => {
                 self.settle_hover();
                 let n = self.viewport.candidates.len().max(1);
+                // On a canvas: past the step's handles there, if the
+                // pointer is on any, then on through what the canvas has
+                // under it.
+                if let (Some(_), Some(at)) = (self.canvas_name(), self.viewport.pointer) {
+                    if !self.on_grip() {
+                        self.canvas_event(CanvasEventKind::Next, at, false)?;
+                        return Ok(());
+                    }
+                    if self.viewport.candidate + 1 >= n {
+                        self.viewport.past_grips = self.ray(at);
+                        self.viewport.candidates.clear();
+                        self.canvas_event(CanvasEventKind::Hover, at, false)?;
+                        return Ok(());
+                    }
+                }
                 self.viewport.candidate = (self.viewport.candidate + 1) % n;
             }
             Pointer::Click { add } => {

@@ -35,7 +35,7 @@ use workpiece_core::{Axis, Builder, EditContext, EditVisualization, Operation, S
 
 pub use poly::{Item, Poly};
 pub use prims::Primitive;
-pub use session::{MeshState, Mode, Tool};
+pub use session::{MeshState, Tool};
 
 use session::{Last, MeshEdit, What};
 
