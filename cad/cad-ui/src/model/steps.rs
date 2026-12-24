@@ -240,7 +240,7 @@ impl Model {
                 _ => false,
             };
             if !takes {
-                self.notice = Some("The field that is picking takes no such thing.".to_owned());
+                self.tell("The field that is picking takes no such thing.".to_owned());
                 return Ok(false);
             }
             self.viewport.candidates = vec![Candidate::Reference {

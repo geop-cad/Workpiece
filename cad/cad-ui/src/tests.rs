@@ -3695,6 +3695,13 @@ fn a_reference_that_lost_its_name_is_found_again_and_said() -> anyhow::Result<()
         notice.contains("box1/gone") && notice.contains("box1/start/e11"),
         "{notice}"
     );
+    // It stays while it is read, and goes by itself after a while.
+    m.poll();
+    assert!(m.notice().is_some());
+    assert!(m.told_for().is_some_and(|left| left.as_secs() < 30));
+    m.told.as_mut().expect("what was told").1 = web_time::Instant::now();
+    m.poll();
+    assert_eq!((m.notice(), m.told_for()), (None, None));
     Ok(())
 }
 
