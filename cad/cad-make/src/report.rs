@@ -1044,7 +1044,7 @@ fn weighed(
     let made_of = made_of.into_iter().collect::<Vec<_>>().join(", ");
     // (The density weighed by, kg/m³: the library's for the material
     // named, over all of the bodies.)
-    let density = (known && volume > 0.0).then(|| mass / (volume * cubic));
+    let density = (known && volume > 0.0).then_some(mass / (volume * cubic));
     (volume, known.then_some(mass), made_of, density)
 }
 

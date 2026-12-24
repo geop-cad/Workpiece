@@ -791,7 +791,7 @@ impl InstructionsArgs {
             self.per_page.count(),
             style,
             [long, short],
-            (self.dpi > 0.0).then(|| self.dpi / 25.4),
+            (self.dpi > 0.0).then_some(self.dpi / 25.4),
             pictured,
         )
     }

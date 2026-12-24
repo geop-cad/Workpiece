@@ -125,7 +125,7 @@ fn tightest(topo: &Topo, face: FaceId) -> Option<f64> {
         let (lo, hi) = solid.extent();
         (hi - lo).length()
     };
-    (most * size > 1e-6).then(|| 1.0 / most)
+    (most * size > 1e-6).then_some(1.0 / most)
 }
 
 fn area(topo: &Topo, face: FaceId) -> Option<f64> {

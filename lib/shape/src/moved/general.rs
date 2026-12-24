@@ -354,7 +354,7 @@ fn cut_at(
         let n = poly.corners.len();
         let share = |g: &[f64], c: usize| {
             let (a, b) = (g[c], g[(c + 1) % n]);
-            ((a > 0.0) != (b > 0.0)).then(|| a / (a - b))
+            ((a > 0.0) != (b > 0.0)).then_some(a / (a - b))
         };
         for c in 0..n {
             for k in 2..over.len() {
