@@ -32,7 +32,10 @@ fn long_box() -> Poly {
             vec![2, 1, 6, 5],
             vec![2, 5, 4, 3],
             vec![0, 7, 6, 1],
-        ],
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect(),
         ..Poly::default()
     }
 }

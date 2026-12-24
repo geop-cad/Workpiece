@@ -43,7 +43,7 @@ impl Default for Camera {
         Self {
             target: Vec3::ZERO,
             rotation: orientation(back, UP),
-            distance: 150.0,
+            distance: 300.0,
             fov_y: 40f32.to_radians(),
             orthographic: true,
         }

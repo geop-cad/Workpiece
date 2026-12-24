@@ -4,7 +4,7 @@
 //! Escape) puts it back; X, Y and Z bind it to an axis, with Shift to the
 //! plane across it, and a number typed is how far.
 
-use workpiece_core::handles::{Gizmo, GizmoKind, GizmoPart, Handle, shape};
+use workpiece_core::handles::{Gizmo, GizmoKind, GizmoPart, Handle, SnapKind, shape};
 use workpiece_core::math::{Axis, Point3};
 use workpiece_core::{AnyEditState, Ray};
 use workpiece_rasterize::palette::{AXES, HANDLE, PREVIEW};
@@ -57,7 +57,7 @@ pub struct Before {
 /// The angles turns snap to, in degrees.
 const ANGLE_STEP: f64 = 5.0;
 /// The factors scaling snaps to.
-const FACTOR_STEP: f64 = 0.1;
+const FACTOR_STEP: f64 = 0.05;
 /// A factor nothing is scaled below: what is scaled flat can still be
 /// scaled up again while it is dragged on.
 const LEAST_FACTOR: f64 = 1e-9;
@@ -267,6 +267,7 @@ impl Model {
             keyed.unplaced = false;
             drag.at = to;
         }
+        let pointer = to;
         let (from, to) = (self.local_ray(drag.at)?, self.local_ray(to)?);
         let keyed = self.viewport.keyed.is_some();
         let typed = self
@@ -329,8 +330,8 @@ impl Model {
                         let own = self
                             .session()
                             .and_then(|s| s.space().map(|(_, space)| space.targets.clone()));
-                        match own.filter(|_| self.snaps_gizmo()) {
-                            Some(own) => self.snap_gizmo(&own, start, part, moved, &to),
+                        match own {
+                            Some(own) => self.snap_gizmo(&own, start, part, moved, pointer),
                             None => moved,
                         }
                     }
@@ -361,11 +362,10 @@ impl Model {
         Some(g.length.unwrap_or(g.size * self.pixel(at)))
     }
 
-    /// Whether a gizmo that is dragged snaps: while Ctrl is held. It goes
-    /// with the pointer otherwise — what it would snap to is all around
-    /// it, and it would jump from one to the next.
+    /// Whether turns and factors go by whole steps: as places go by the
+    /// grid.
     fn snaps_gizmo(&self) -> bool {
-        self.ctrl_held && !self.snaps_held
+        self.snap_kinds().takes(SnapKind::Grid)
     }
 
     /// What a gizmo let go of says, if it does.

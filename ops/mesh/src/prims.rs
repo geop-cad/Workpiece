@@ -98,12 +98,15 @@ fn grid(n: usize, half: f64) -> Poly {
     let index = |i: usize, j: usize| j * (n + 1) + i;
     for j in 0..n {
         for i in 0..n {
-            made.faces.push(vec![
-                index(i, j),
-                index(i + 1, j),
-                index(i + 1, j + 1),
-                index(i, j + 1),
-            ]);
+            made.faces.push(
+                (vec![
+                    index(i, j),
+                    index(i + 1, j),
+                    index(i + 1, j + 1),
+                    index(i, j + 1),
+                ])
+                .into(),
+            );
         }
     }
     made
@@ -165,14 +168,14 @@ fn cylinder(n: usize, half: f64, cone: bool) -> Poly {
     if cone {
         made.points.push(Point3::new(0.0, 0.0, half));
         for k in 0..n {
-            made.faces.push(vec![k, (k + 1) % n, n]);
+            made.faces.push((vec![k, (k + 1) % n, n]).into());
         }
     } else {
         made.points.extend((0..n).map(|k| around(k, half)));
         made.faces.push((n..2 * n).collect());
         for k in 0..n {
             let next = (k + 1) % n;
-            made.faces.push(vec![k, next, n + next, n + k]);
+            made.faces.push((vec![k, next, n + next, n + k]).into());
         }
     }
     made
@@ -199,12 +202,15 @@ fn torus(n: usize, half: f64) -> Poly {
     let index = |i: usize, j: usize| (i % n) * m + j % m;
     for i in 0..n {
         for j in 0..m {
-            made.faces.push(vec![
-                index(i, j),
-                index(i + 1, j),
-                index(i + 1, j + 1),
-                index(i, j + 1),
-            ]);
+            made.faces.push(
+                (vec![
+                    index(i, j),
+                    index(i + 1, j),
+                    index(i + 1, j + 1),
+                    index(i, j + 1),
+                ])
+                .into(),
+            );
         }
     }
     made

@@ -10,6 +10,7 @@ use workpiece_core::math::Point3;
 use workpiece_core::{Edit, Pose, Ray};
 
 use crate::MeshArgs;
+use crate::face::Face;
 use crate::ops::{self, Done};
 use crate::poly::{Edge, Item, Poly, edge};
 use crate::prims::Primitive;
@@ -148,7 +149,7 @@ impl Last {
                 made.faces.extend(
                     new.faces
                         .iter()
-                        .map(|r| r.iter().map(|v| v + points).collect()),
+                        .map(|r| r.iter().map(|v| v + points).collect::<Face>()),
                 );
                 let picked = (faces..made.faces.len()).map(Item::Face).collect();
                 Ok((made, picked))
@@ -174,7 +175,7 @@ impl Last {
 
 /// How large what is added is, in millimetres: a box's edge, a plane's
 /// side, the diameter of a cylinder, a cone, a sphere, a torus.
-pub const ADD_SIZE: f64 = 10.0;
+pub const ADD_SIZE: f64 = 100.0;
 
 /// A point the pointer is at, for a tool that cuts or draws.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -752,7 +753,7 @@ pub fn redo(args: &MeshArgs, state: &MeshState, last: Last) -> MeshEdit {
             next.last = Some(last);
             Edit::both(
                 MeshArgs {
-                    mesh,
+                    mesh: mesh.with_names(),
                     ..args.clone()
                 },
                 next,
@@ -772,7 +773,7 @@ pub fn finish(args: &MeshArgs, state: &MeshState, done: Done) -> MeshEdit {
     match done {
         Ok((mesh, picked)) => Edit::both(
             MeshArgs {
-                mesh,
+                mesh: mesh.with_names(),
                 ..args.clone()
             },
             state.with_picked(picked),
@@ -807,7 +808,7 @@ pub fn drag_gizmo(args: &MeshArgs, state: &MeshState, to: Pose) -> MeshEdit {
         next.note = None;
         return Edit::both(
             MeshArgs {
-                mesh,
+                mesh: mesh.with_names(),
                 ..args.clone()
             },
             next,
@@ -887,7 +888,7 @@ fn knife(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEd
             next.gizmo = None;
             Some(Edit::both(
                 MeshArgs {
-                    mesh,
+                    mesh: mesh.with_names(),
                     ..args.clone()
                 },
                 next,
@@ -946,7 +947,7 @@ pub fn close_drawn(args: &MeshArgs, state: &MeshState) -> MeshEdit {
     }
     Edit::both(
         MeshArgs {
-            mesh,
+            mesh: mesh.with_names(),
             ..args.clone()
         },
         next,
@@ -1002,7 +1003,7 @@ fn draw(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEdi
             next.gizmo = None;
             Some(Edit::both(
                 MeshArgs {
-                    mesh,
+                    mesh: mesh.with_names(),
                     ..args.clone()
                 },
                 next,
@@ -1069,7 +1070,7 @@ fn lines(args: &MeshArgs, state: &MeshState, event: SpaceEvent) -> Option<MeshEd
             next.tool = Tool::Line;
             Some(Edit::both(
                 MeshArgs {
-                    mesh,
+                    mesh: mesh.with_names(),
                     ..args.clone()
                 },
                 next,

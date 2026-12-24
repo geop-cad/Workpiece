@@ -383,7 +383,7 @@ fn perform(args: &MeshArgs, state: &MeshState, action: Action) -> MeshEdit {
         Action::CloseFace => session::close_drawn(args, state),
         Action::ApplyMirror => Edit::both(
             MeshArgs {
-                mesh: args.whole(),
+                mesh: args.whole().with_names(),
                 mirror: [false; 3],
                 ..args.clone()
             },
@@ -429,7 +429,7 @@ impl Session {
                 next.tool = tool;
                 return Edit::both(
                     MeshArgs {
-                        mesh,
+                        mesh: mesh.with_names(),
                         ..(*args).clone()
                     },
                     next,
@@ -573,20 +573,10 @@ impl Session {
         Some(Group::new(name, fields))
     }
 
-    /// What the mesh is, and why what was asked last was not done.
-    fn status(&self) -> Label {
-        if let Some(note) = &self.state.note {
-            return Label::new("Mesh", note.clone(), Mood::Warning);
-        }
-        let poly = &self.args.mesh;
-        let open = poly.edges().values().filter(|s| s.len() == 1).count();
-        let text = format!(
-            "{} pts, {} faces, {}",
-            poly.points.len(),
-            poly.faces.len(),
-            if open == 0 { "closed" } else { "open" }
-        );
-        Label::new("Mesh", text, Mood::Plain)
+    /// Why what was asked last was not done, if it was not.
+    fn status(&self) -> Option<Label> {
+        let note = self.state.note.clone()?;
+        Some(Label::new("Mesh", note, Mood::Warning))
     }
 
     /// The ribbon: what is picked, the tools, what is done to the
@@ -595,7 +585,8 @@ impl Session {
         let group = |label: &str, tools: Vec<ToolButton<MeshEdit>>| -> Widget<MeshEdit> {
             Group::new(label, tools.into_iter().map(Widget::from).collect()).into()
         };
-        let mut children: Vec<Widget<MeshEdit>> = vec![self.status().into()];
+        let mut children: Vec<Widget<MeshEdit>> = Vec::new();
+        children.extend(self.status().map(Widget::from));
         // (No tool to choose, and no key to take, while it is in use: Esc
         // then ends the step.)
         let select = self.tool(Tool::Select).disabled(
@@ -658,21 +649,8 @@ impl Session {
         if let Some(last) = self.last_fields() {
             children.push(last.into());
         }
-        // The subdivision's own: which edges stay sharp, and how fine
-        // its surface is made.
+        // The subdivision's own: which edges stay sharp.
         let mut subd: Vec<Widget<MeshEdit>> = vec![self.action(Action::Crease).into()];
-        if self.args.smooth {
-            let args = self.args.clone();
-            subd.push(
-                NumericInput::integer("Finer", self.args.finer as i64, move |x: i64| {
-                    Edit::args(MeshArgs {
-                        finer: x.clamp(0, 3) as usize,
-                        ..(*args).clone()
-                    })
-                })
-                .into(),
-            );
-        }
         // How sharp the picked edges are.
         let edges = crate::ops::creasable(&self.args.mesh, &self.state.picked);
         if self.args.smooth && !edges.is_empty() {
@@ -730,7 +708,7 @@ impl Session {
                         args.mesh.clone()
                     };
                     MeshArgs {
-                        mesh,
+                        mesh: mesh.with_names(),
                         mirror,
                         ..args.clone()
                     }

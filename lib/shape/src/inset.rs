@@ -24,14 +24,18 @@
 //!   creases bound, and the creases as its edges; and of an opening
 //!   what the walls leave of it.
 //!
+//! Where a wall runs on smoothly into an opening it ends square to itself:
+//! a strip across it there, from the edge to where the wall is moved to, is
+//! of the sheet too.
+//!
 //! What is made is measured before it is handed back: no point of it is
-//! nearer to a wall than the wall is thick. What this is not for (walls
-//! that run on smoothly into an opening, an edge that is an outside one
+//! nearer to a wall than the wall is thick. What this is not for (an edge that is an outside one
 //! along a part of it and an inside one along another, strips inside two
 //! inside edges that lie on each other: a rib, see [`crate::ribs`]) is
 //! refused.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 
 use anyhow::{Context, bail, ensure};
@@ -49,6 +53,17 @@ const SLIGHT: f64 = 0.1;
 /// (radians): with less, the two are one smooth wall — what they pass
 /// each other by is then a hundred-thousandth of the wall's thickness.
 const FADED: f64 = 0.009;
+
+/// The same where the two have an outside edge between them: one that runs
+/// out into a smooth wall is followed as far as it can be told.
+const OUTSIDE: f64 = 0.002;
+
+/// How near to a rim a place is on it, as a share of the walls' thickness.
+const ON_RIM: f64 = 5e-3;
+
+/// How far a wall may turn into an opening beside it (radians) for it to
+/// end there square to itself.
+const BLUNT: f64 = 1.2;
 
 /// How closely the sheet is looked at, as a share of the walls' thickness:
 /// first, and where that is not enough.
@@ -98,6 +113,8 @@ struct Cell {
     /// edge that edge and how far.
     of: usize,
     strip: Option<(usize, f64)>,
+    /// Whether it is the end of a wall at an opening, square to the wall.
+    end: bool,
     /// Whether it is an opening: where it is, and no wall.
     door: bool,
     tolerance: f64,
@@ -138,6 +155,9 @@ enum End {
     Over(usize, f64),
     /// Where its feet come together.
     Faded,
+    /// It came to where one of the two walls moved in folds over, away from
+    /// the other's place: no side of the inside, all along.
+    Folded,
     /// At a third place of the walls as near.
     Third,
     /// At a corner of the sheet: that end (0 or 1) of that edge of it.
@@ -152,9 +172,36 @@ struct Arc2 {
     ends: [End; 2],
 }
 
+/// Things by the cube of space they are in.
+type Cells<T> = HashMap<(i32, i32, i32), T, BuildHasherDefault<Quick>>;
+
+/// A quick hash of three whole numbers: cubes are looked up by the hundred
+/// for every place.
+#[derive(Default)]
+struct Quick(u64);
+
+impl Hasher for Quick {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_i32(i32::from(*b));
+        }
+    }
+
+    fn write_i32(&mut self, k: i32) {
+        let k = u64::from(k.cast_unsigned());
+        self.0 = (self.0.rotate_left(21) ^ k).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
 /// A place the walls are looked at.
 struct Sample {
     at: Point3,
+    /// The wall's normal there.
+    normal: Point3,
     foot: Foot,
 }
 
@@ -164,13 +211,21 @@ struct Sheet<'a> {
     within: f64,
     cells: Vec<Cell>,
     edges: Vec<SheetEdge>,
-    samples: HashMap<(i32, i32, i32), Vec<Sample>>,
+    samples: Cells<Vec<Sample>>,
     /// The places of the openings, as those of the walls.
-    doors: HashMap<(i32, i32, i32), Vec<Sample>>,
+    doors: Cells<Vec<Sample>>,
+    /// Where an opening may be near: cubes four times as wide.
+    by_doors: HashSet<(i32, i32, i32), BuildHasherDefault<Quick>>,
     /// The two strips inside each inside edge; and where those edges are,
     /// each place with its pair and the parameter along it.
     folds: Vec<[usize; 2]>,
-    folded: HashMap<(i32, i32, i32), Vec<(usize, f64)>>,
+    folded: Cells<Vec<(usize, f64)>>,
+    /// The outside edges: the two faces, and what each has of the edge.
+    outside: Vec<([usize; 2], [usize; 2])>,
+    /// The rims the walls end at square to themselves, in short pieces: the
+    /// walls are as near there as they are thick, but no nearer to what is
+    /// beside them.
+    rims: Cells<Vec<[Point3; 2]>>,
     /// The least angle at which two faces beside each other make a
     /// crease, where they do not quite run on smoothly.
     slight: BTreeMap<(usize, usize), f64>,
@@ -197,7 +252,7 @@ pub(crate) fn hollowed(solid: &Solid, d: f64, open: &[usize]) -> anyhow::Result<
 
 /// What `of` says of each of `n` things, in their order: shared out over
 /// the processors there are.
-fn each<T: Send>(n: usize, of: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(crate) fn each<T: Send>(n: usize, of: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let threads = if workpiece_core::HAS_THREADS {
         workpiece_core::threads().min(n)
     } else {
@@ -419,6 +474,8 @@ enum Way {
     Mitred,
     /// Straight on past an opening.
     Past,
+    /// It ends square to itself, at an opening it runs on into smoothly.
+    Square,
     /// On into another opening.
     Door,
     /// Nowhere: it comes to a point there.
@@ -535,6 +592,7 @@ impl Ons<'_> {
                 let past = (std::f64::consts::FRAC_PI_2 - turn).max(0.0);
                 self.across(u, t).0 * (self.d * (libm::tan(past) * 1.05 + 0.3))
             }
+            Way::Square => n * self.d,
             Way::Mitred => n * self.d - (n + m) * (self.d / (1.0 + n.dot(m))),
             Way::On | Way::Ends | Way::Door | Way::Point => Point3::ZERO,
         }
@@ -841,12 +899,67 @@ impl<'a> Sheet<'a> {
                 }
             } else {
                 ensure!(
-                    least > 0.17,
+                    least > 0.17 || (most < BLUNT && least > -BLUNT),
                     "the walls run on into the opening at the edge {:?}, not across it",
                     edge.name.as_deref().unwrap_or("of the body")
                 );
-                Way::Past
+                if least > 0.17 { Way::Past } else { Way::Square }
             };
+        }
+        // (Along one rim all of one kind, where it can be: from the one to
+        // the other the wall's end would make a step.)
+        let at_rim = |e: usize| beside[e].iter().find(|u| wall(u.0)).map(|u| u.0);
+        let runs_on = |a: usize, b: usize| {
+            a == b
+                || (0..ways.len()).any(|e| {
+                    let of: Vec<usize> = beside[e].iter().map(|u| u.0).collect();
+                    lean[e] <= SLIGHT && of.contains(&a) && of.contains(&b)
+                })
+        };
+        let mut queue: Vec<usize> = (0..ways.len())
+            .filter(|&e| ways[e] == Way::Square)
+            .collect();
+        let mut square = queue.clone();
+        while let Some(e) = queue.pop() {
+            for g in 0..ways.len() {
+                let meet = solid.edges[g]
+                    .ends
+                    .iter()
+                    .any(|v| solid.edges[e].ends.contains(v));
+                if ways[g] != Way::Past || !meet || square.contains(&g) {
+                    continue;
+                }
+                let (Some(a), Some(b)) = (at_rim(e), at_rim(g)) else {
+                    continue;
+                };
+                if runs_on(a, b) && lean[g] < BLUNT {
+                    square.push(g);
+                    queue.push(g);
+                }
+            }
+        }
+        for e in square {
+            ways[e] = Way::Square;
+        }
+        for (f, face) in solid.faces.iter().enumerate().filter(|(f, _)| wall(*f)) {
+            for ring in &face.loops {
+                let way = |step: &Use| match step.walk {
+                    Walk::Edge { edge, .. } => Some((edge, ways[edge])),
+                    Walk::Pole { .. } => None,
+                };
+                for (k, step) in ring.iter().enumerate() {
+                    let next = way(&ring[(k + 1) % ring.len()]);
+                    if let (Some((e, a)), Some((_, b))) = (way(step), next) {
+                        ensure!(
+                            !matches!((a, b), (Way::Square, Way::Past) | (Way::Past, Way::Square)),
+                            "the wall {:?} runs on smoothly into one opening and ends at \
+                             another beside it, at the edge {:?}",
+                            solid.faces[f].name.as_deref().unwrap_or("of the body"),
+                            solid.edges[e].name.as_deref().unwrap_or("of the body")
+                        );
+                    }
+                }
+            }
         }
         let mut sheet = Self {
             solid,
@@ -854,10 +967,13 @@ impl<'a> Sheet<'a> {
             within,
             cells: Vec::new(),
             edges: Vec::new(),
-            samples: HashMap::new(),
-            doors: HashMap::new(),
+            samples: Cells::default(),
+            doors: Cells::default(),
+            by_doors: HashSet::default(),
             folds: Vec::new(),
-            folded: HashMap::new(),
+            folded: Cells::default(),
+            rims: Cells::default(),
+            outside: Vec::new(),
             slight: BTreeMap::new(),
             fine,
         };
@@ -908,6 +1024,7 @@ impl<'a> Sheet<'a> {
                 loops: face.loops.iter().map(|_| Vec::new()).collect(),
                 of: f,
                 strip: None,
+                end: false,
                 door: !wall(f),
                 tolerance: face.tolerance.max(near),
                 outline: Vec::new(),
@@ -963,10 +1080,29 @@ impl<'a> Sheet<'a> {
                             .then(|| sheet.meet(feet, near, on.along(e, t).normalize_or_zero()))
                             .flatten()
                             .filter(|s| s.at.distance(near) < d * apart * 0.5);
-                        Ok(vec![met.map_or(near, |s| s.at)])
+                        // (Less and less so toward where the walls fold
+                        // over: they meet anywhere there, or nowhere.)
+                        let left = sheet.left(feet[0]).min(sheet.left(feet[1]));
+                        let share = ((left - 0.05) / 0.2).clamp(0.0, 1.0);
+                        let share = share * share * (3.0 - 2.0 * share);
+                        Ok(vec![met.map_or(near, |s| near + (s.at - near) * share)])
                     };
-                    let curve =
-                        fitted(range, &breaks, &mut at, &farthest, (within, loose))?.remove(0);
+                    // (Nothing of what is folded over is kept.)
+                    let apart = |t: f64, x: &[Point3], y: &[Point3]| {
+                        let left = |k: usize, u| {
+                            sheet.left(Foot {
+                                cell: cells[k],
+                                uv: on.under(u, t),
+                            })
+                        };
+                        let share = if left(0, a).min(left(1, b)) < 0.0 {
+                            0.02
+                        } else {
+                            1.0
+                        };
+                        farthest(t, x, y) * share
+                    };
+                    let curve = fitted(range, &breaks, &mut at, &apart, (within, loose))?.remove(0);
                     let k = push(&mut sheet, Arc::new(curve), range, Rim::Shared, None);
                     made.insert((e, a.0), k);
                     made.insert((e, b.0), k);
@@ -983,8 +1119,14 @@ impl<'a> Sheet<'a> {
                         made.insert((e, u.0), k);
                     }
                 }
-                Way::Mitred => {
+                Way::Square | Way::Mitred => {
                     for &u in uses {
+                        if !wall(u.0) {
+                            let (curve, range) = (edge.curve.clone(), edge.range);
+                            let k = push(&mut sheet, curve, range, Rim::Shared, Some(e));
+                            made.insert((e, u.0), k);
+                            continue;
+                        }
                         let mut at = |t: f64| Ok(vec![on.point(e, t) - on.normal(u, t) * d]);
                         let curve =
                             fitted(range, &breaks, &mut at, &farthest, (within, loose))?.remove(0);
@@ -1069,7 +1211,7 @@ impl<'a> Sheet<'a> {
                             Some((slid, _)) => pcurve = Arc::new(slid),
                             None => pcurve = on.lengthened(u, within)?,
                         }
-                    } else if matches!(ways[e], Way::On | Way::Mitred) {
+                    } else if matches!(ways[e], Way::On | Way::Mitred | Way::Square) && wall(f) {
                         pcurve = on.lengthened(u, within)?;
                     }
                     // (An outside edge that ends at an opening: straight on
@@ -1120,6 +1262,25 @@ impl<'a> Sheet<'a> {
             }
         }
         sheet.run_on(&on, &made, &cell_of, loose)?;
+        for (edge, _) in solid
+            .edges
+            .iter()
+            .zip(&ways)
+            .filter(|(_, w)| **w == Way::Square)
+        {
+            let (t0, t1) = edge.range;
+            let long: f64 = (0..32)
+                .map(|k| [k, k + 1].map(|k| edge.point(t0 + (t1 - t0) * f64::from(k) / 32.0)))
+                .map(|[a, b]| a.distance(b))
+                .sum();
+            let n = ((long / (d * 0.1)).ceil() as usize).clamp(8, 20_000);
+            let at = |k: usize| edge.point(t0 + (t1 - t0) * k as f64 / n as f64);
+            for k in 0..n {
+                let piece = [at(k), at(k + 1)];
+                let key = sheet.key(piece[0]);
+                sheet.rims.entry(key).or_default().push(piece);
+            }
+        }
         // How much two faces that share a corner may lean from each other
         // where they are to be one.
         for (e, way) in ways.iter().enumerate() {
@@ -1142,6 +1303,17 @@ impl<'a> Sheet<'a> {
                     let most = sheet.slight.entry((a, b)).or_insert(0.0);
                     *most = most.max(lean[e] * 1.5);
                 }
+            }
+        }
+        // (But two that end at an outside edge between them make a crease all
+        // along it, however slight that gets toward its end.)
+        for (e, uses) in beside.iter().enumerate() {
+            if let (Way::Ends, &[a, b]) = (ways[e], &uses[..]) {
+                let [a, b] = [a, b].map(|u| cell_of[&u.0]);
+                sheet.slight.insert((a, b), OUTSIDE - FADED);
+                sheet.slight.insert((b, a), OUTSIDE - FADED);
+                let made = uses.iter().map(|u| made[&(e, u.0)]).collect::<Vec<_>>();
+                sheet.outside.push(([a, b], [made[0], made[1]]));
             }
         }
         for c in 0..sheet.cells.len() {
@@ -1222,7 +1394,8 @@ impl<'a> Sheet<'a> {
             for (l, ring) in solid.faces[f].loops.iter().enumerate() {
                 for s in 0..ring.len() {
                     let u = (f, l, s);
-                    if on.way(u) != Way::Mitred {
+                    let square = on.way(u) == Way::Square;
+                    if on.way(u) != Way::Mitred && !square || self.cells[cell_of[&f]].door {
                         continue;
                     }
                     let (e, reversed) = on.edge_of(u);
@@ -1235,6 +1408,15 @@ impl<'a> Sheet<'a> {
                     let mut free = [false; 2];
                     for k in 0..2 {
                         let own = end(u, (k == 1) != reversed);
+                        if square {
+                            // (Up to the opening's edge, as long as that is;
+                            // and on into the end beside it, if one is.)
+                            let last = (k == 1) != reversed;
+                            let n = ring.len();
+                            let next = (f, l, if last { (s + 1) % n } else { (s + n - 1) % n });
+                            free[k] = own.0 > 1 && on.way(next) != Way::Square;
+                            continue;
+                        }
                         let theirs = end(other, (k == 1) != turned);
                         free[k] = own.0 > 1;
                         let far = match own.0.cmp(&theirs.0) {
@@ -1260,15 +1442,20 @@ impl<'a> Sheet<'a> {
                         fitted((t0, t1), &breaks, &mut at, &farthest, (self.within, loose))?;
                     let moved = ruled(&curves[0], &curves[1])?;
                     let half = (t0 + t1) / 2.0;
-                    let outward = moved
-                        .normal_at(Point2::new(half, 0.5))
-                        .dot(on.normal(u, half))
-                        > 0.0;
+                    let out = if square {
+                        -on.across(u, half).0
+                    } else {
+                        on.normal(u, half)
+                    };
+                    let outward = moved.normal_at(Point2::new(half, 0.5)).dot(out) > 0.0;
                     let c = self.cells.len();
                     let uv = Point2::new;
                     let far_pc = line2((t0, t1), uv(t0, 1.0), uv(t1, 1.0))?;
                     let near_pc = line2((t0, t1), uv(t0, 0.0), uv(t1, 0.0))?;
                     let own = made[&(e, f)];
+                    if square {
+                        mitres.insert(e, made[&(e, other.0)]);
+                    }
                     let far = *mitres.entry(e).or_insert_with(|| {
                         self.edges.push(SheetEdge {
                             curve: Arc::new(curves[1].clone()),
@@ -1342,6 +1529,7 @@ impl<'a> Sheet<'a> {
                         ]],
                         of: f,
                         strip: Some((e, to(half).length())),
+                        end: square,
                         door: false,
                         tolerance: self.within,
                         outline: Vec::new(),
@@ -1453,7 +1641,7 @@ impl<'a> Sheet<'a> {
             let Some(wall) = self.cells[c].wall.clone() else {
                 continue;
             };
-            let (nu, nv) = self.grid(c, self.d * 0.15, 900);
+            let (nu, nv) = self.grid(c, self.d * 0.27, 900);
             let (lo, hi) = self.reach(c);
             let bounds = &self.cells[c].bounds;
             let rows = each(nu, |i| {
@@ -1463,15 +1651,28 @@ impl<'a> Sheet<'a> {
                     lo + (hi - lo) * share
                 });
                 let within = places.filter(|uv| inside(*uv, bounds));
-                let samples = within.map(|uv| Sample {
-                    at: wall.point_at(uv.x, uv.y),
-                    foot: Foot { cell: c, uv },
+                let samples = within.map(|uv| {
+                    let foot = Foot { cell: c, uv };
+                    Sample {
+                        at: wall.point_at(uv.x, uv.y),
+                        normal: self.normal(foot),
+                        foot,
+                    }
                 });
                 samples.collect::<Vec<_>>()
             });
             for sample in rows.into_iter().flatten() {
                 let key = self.key(sample.at);
                 let all = if self.cells[c].door {
+                    let near = (0..27).map(|i| {
+                        let wide = (key.0 >> 2, key.1 >> 2, key.2 >> 2);
+                        (
+                            wide.0 + i % 3 - 1,
+                            wide.1 + i / 3 % 3 - 1,
+                            wide.2 + i / 9 - 1,
+                        )
+                    });
+                    self.by_doors.extend(near);
                     &mut self.doors
                 } else {
                     &mut self.samples
@@ -1479,6 +1680,64 @@ impl<'a> Sheet<'a> {
                 all.entry(key).or_default().push(sample);
             }
         }
+    }
+
+    /// Whether nothing but the one smooth wall at `at` is anywhere near
+    /// what of it is within `far` of there, moved in: then no crease is.
+    fn clear(&self, at: Foot, far: f64) -> bool {
+        // (Normals this far apart, as a cosine, are of another wall or of
+        // one that bends as tightly as the walls are thick.)
+        const ALIKE: f64 = 0.85;
+        let cell = &self.cells[at.cell];
+        if cell.door || cell.wall.is_none() {
+            return false;
+        }
+        let n = self.normal(at);
+        let p = reaching(&cell.moved, at.uv).0;
+        let k = self.key(p);
+        let reach = self.d + far;
+        let wide = (reach * 2.0 / self.d).ceil() as i32;
+        for x in -wide..=wide {
+            for y in -wide..=wide {
+                for z in -wide..=wide {
+                    let key = (k.0 + x, k.1 + y, k.2 + z);
+                    if self.doors.contains_key(&key) || self.folded.contains_key(&key) {
+                        return false;
+                    }
+                    let all = self.samples.get(&key).into_iter().flatten();
+                    if all
+                        .into_iter()
+                        .any(|s| s.normal.dot(n) < ALIKE && s.at.distance(p) < reach)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether `q`, a place of a wall or an opening, is on a rim the wall
+    /// ends at square to itself, or nearer to one than `near`.
+    fn by_rim(&self, q: Point3, near: f64) -> bool {
+        if self.rims.is_empty() {
+            return false;
+        }
+        let k = self.key(q);
+        let wide = (near * 2.0 / self.d).ceil() as i32;
+        let n = 2 * wide + 1;
+        (0..n * n * n).any(|i| {
+            let key = (
+                k.0 + i % n - wide,
+                k.1 + i / n % n - wide,
+                k.2 + i / (n * n) - wide,
+            );
+            self.rims.get(&key).into_iter().flatten().any(|[a, b]| {
+                let way = *b - *a;
+                let l = (q - *a).dot(way) / way.length_squared().max(1e-300);
+                (*a + way * l.clamp(0.0, 1.0)).distance(q) < near
+            })
+        })
     }
 
     fn key(&self, p: Point3) -> (i32, i32, i32) {
@@ -1517,10 +1776,10 @@ impl<'a> Sheet<'a> {
     /// The opening `p` is out past, if it is past one that is none of
     /// `known`, and how far.
     fn past(&self, p: Point3, known: &[Foot]) -> Option<(Foot, f64)> {
-        if self.doors.is_empty() {
+        let k = self.key(p);
+        if !self.by_doors.contains(&(k.0 >> 2, k.1 >> 2, k.2 >> 2)) {
             return None;
         }
-        let k = self.key(p);
         let mut best: Option<(f64, &Sample)> = None;
         for x in -4..=4 {
             for y in -4..=4 {
@@ -1544,7 +1803,9 @@ impl<'a> Sheet<'a> {
             return None;
         }
         let (at, far) = self.within(p, s.foot);
-        (far < -self.within).then_some((at, far))
+        (far < -self.within
+            && !self.by_rim(reaching(self.surface(at.cell), at.uv).0, self.d * ON_RIM))
+        .then_some((at, far))
     }
 
     /// The place of the walls nearer to `p` than `d`, or the opening `p`
@@ -1652,6 +1913,12 @@ impl<'a> Sheet<'a> {
     /// The place of the walls nearer to `p` than `d`, if one is, that is
     /// none of `known`: the nearest, and how near.
     fn nearer(&self, p: Point3, known: &[Foot]) -> Option<(Foot, f64)> {
+        self.nearer_past(p, known, ON_RIM)
+    }
+
+    /// The same, but for places of the walls nearer to a rim a wall ends at
+    /// square to itself than `rim`, a share of `d`.
+    fn nearer_past(&self, p: Point3, known: &[Foot], rim: f64) -> Option<(Foot, f64)> {
         let d = self.d;
         let near = d * 1.03;
         let k = self.key(p);
@@ -1694,7 +1961,7 @@ impl<'a> Sheet<'a> {
             if r >= d * (1.0 - 1e-6) - self.within || best.is_some_and(|b| b.1 <= r) {
                 continue;
             }
-            if !inside(uv, &cell.bounds) {
+            if !inside(uv, &cell.bounds) || self.by_rim(wall.point_at(uv.x, uv.y), d * rim) {
                 continue;
             }
             let at = Foot {
@@ -1702,6 +1969,14 @@ impl<'a> Sheet<'a> {
                 uv,
             };
             let n = self.normal(at);
+            // (Not square to the wall there: the wall runs on nearer to `p`
+            // past the end of this face. By an opening it may end there.)
+            if !self.rims.is_empty()
+                && (wall.point_at(uv.x, uv.y) - p).dot(n) < r * 0.8
+                && self.by_rim(p, d * 1.5)
+            {
+                continue;
+            }
             let own = known.iter().any(|k| {
                 let least = self.faded(k.cell, at.cell);
                 if self.normal(*k).dot(n) > libm::cos(least) {
@@ -1913,6 +2188,22 @@ impl<'a> Sheet<'a> {
                 });
                 return Ok((arcs, false));
             }
+            // (Into a fold: not a side of the inside from there on.)
+            let left = self.left(spot.feet[0]).min(self.left(spot.feet[1]));
+            let faded = || {
+                let [a, b] = spot.feet.map(|f| reaching(self.surface(f.cell), f.uv).0);
+                match a.distance(b) < d * 0.2 || angle < least * 4.0 {
+                    true => End::Faded,
+                    false => End::Folded,
+                }
+            };
+            if left < -0.05 {
+                arcs.push(Arc2 {
+                    spots,
+                    ends: [start, faded()],
+                });
+                return Ok((arcs, false));
+            }
             let to = spot.at + now * h;
             let mut guess = spot.feet;
             for f in &mut guess {
@@ -1936,12 +2227,13 @@ impl<'a> Sheet<'a> {
             let Some(next) = next else {
                 h /= 2.0;
                 if h < d * 1e-4 {
-                    // (Close to where its feet come together, it can no
-                    // longer be told where it is.)
-                    if angle < least * 4.0 {
+                    // (Close to where its feet come together, or where the
+                    // moved wall folds over, it can no longer be told where
+                    // it is.)
+                    if angle < least * 4.0 || left < 0.05 {
                         arcs.push(Arc2 {
                             spots,
-                            ends: [start, End::Faded],
+                            ends: [start, faded()],
                         });
                         return Ok((arcs, false));
                     }
@@ -1954,6 +2246,26 @@ impl<'a> Sheet<'a> {
                 }
                 continue;
             };
+            // (Past its end, where its feet are one, it would go back the
+            // way it came, the one foot where the other was.)
+            let between = |s: &Spot| {
+                let [a, b] = s.feet.map(|f| reaching(self.surface(f.cell), f.uv).0);
+                b - a
+            };
+            let (was, is) = (between(&spot), between(&next));
+            let (a, b) = (was.length(), is.length());
+            // (Beside an outside edge the two are one all along.)
+            if was.dot(is) < -0.9 * a * b && a.min(b) > self.within && a.max(b) < d {
+                h /= 2.0;
+                if h < d * 1e-3 {
+                    arcs.push(Arc2 {
+                        spots,
+                        ends: [start, End::Faded],
+                    });
+                    return Ok((arcs, false));
+                }
+                continue;
+            }
             // Over an edge, with one foot or the other?
             let mut over: Option<(f64, usize, (usize, usize), f64)> = None;
             for (k, &from) in came.iter().enumerate() {
@@ -1963,6 +2275,17 @@ impl<'a> Sheet<'a> {
                 {
                     over = Some((x, k, step, t));
                 }
+            }
+            // (Right back over the edge it came over? Then it runs along
+            // that edge, more or less: looked at more closely.)
+            if let Some((_, k, step, t)) = over
+                && let Some((was, at)) = came[k]
+                && self.cells[spot.feet[k].cell].loops[step.0][step.1].edge == was
+                && (t - at).abs() < 0.05 * (self.edges[was].range.1 - self.edges[was].range.0)
+                && h > d * 2e-3
+            {
+                h /= 2.0;
+                continue;
             }
             let lost = |f: Foot| {
                 let (lo, hi) = self.reach(f.cell);
@@ -1979,17 +2302,36 @@ impl<'a> Sheet<'a> {
             let target = match over {
                 None => (next, None),
                 Some((_, k, step, t)) => {
-                    let c = spot.feet[k].cell;
-                    let step = &self.cells[c].loops[step.0][step.1];
-                    let edge = &self.edges[step.edge];
-                    let landed = self.land(&next, k, (c, &step.pcurve), edge.range, t);
-                    let Some((at, t)) = landed.filter(|l| l.0.at.distance(spot.at) < 3.0 * h)
-                    else {
+                    let lands = |k: usize, step: (usize, usize), t: f64| {
+                        let c = spot.feet[k].cell;
+                        let step = &self.cells[c].loops[step.0][step.1];
+                        let range = self.edges[step.edge].range;
+                        let (at, t) = self.land(&next, k, (c, &step.pcurve), range, t)?;
+                        (at.at.distance(spot.at) < 3.0 * h)
+                            .then_some((at, Some((k, step.edge, t, c))))
+                    };
+                    // (Was the other foot over an edge of its own before
+                    // that? By a corner the two may be all but at once.)
+                    let first = lands(k, step, t).map(|landed| {
+                        let (from, to) = (spot.feet[1 - k], landed.0.feet[1 - k]);
+                        if inside(to.uv, &self.cells[to.cell].bounds) {
+                            return landed;
+                        }
+                        let sooner = self.leaves(from.cell, from.uv, to.uv, came[1 - k]);
+                        let sooner = sooner
+                            .and_then(|(_, step, t)| lands(1 - k, step, t))
+                            .filter(|s| {
+                                let near = s.0.at.distance(spot.at);
+                                near + self.within < landed.0.at.distance(spot.at)
+                            });
+                        sooner.unwrap_or(landed)
+                    });
+                    let Some(landed) = first else {
                         h /= 2.0;
                         ensure!(h > d * 1e-5, "a crease could not be led over an edge");
                         continue;
                     };
-                    (at, Some((k, step.edge, t, c)))
+                    landed
                 }
             };
             // Another wall as near before that?
@@ -2105,13 +2447,21 @@ impl<'a> Sheet<'a> {
                 // (Over a sharp edge of the sheet, on into the next face,
                 // whichever way that is.)
                 let (ahead, _) = self.along(&spot);
+                let (_, du, dv) = reaching(&self.cells[next.0].moved, spot.feet[k].uv);
+                let within = |by: Point3| {
+                    let uv = spot.feet[k].uv + level(du, dv, by);
+                    inside(uv, &self.cells[next.0].bounds)
+                };
+                let into = |way: Point3| within(way * (h * 0.1));
+                // (The two faces may stand a hair apart there: told from
+                // farther in too.)
+                let far = h.max(d * 0.03);
                 if ahead.dot(way).abs() < 0.9 {
-                    let into = |way: Point3| {
-                        let (_, du, dv) = reaching(&self.cells[next.0].moved, spot.feet[k].uv);
-                        let by = level(du, dv, way * h);
-                        inside(spot.feet[k].uv + by * 0.1, &self.cells[next.0].bounds)
-                    };
                     way = if into(ahead) { ahead } else { -ahead };
+                } else if !into(way) && !within(way * far) && into(-way) && within(-way * far) {
+                    // (Over the slightest of edges a crease all but as
+                    // slight can turn back, along its other side.)
+                    way = -way;
                 }
                 spots = vec![spot];
                 start = End::Over(e, t);
@@ -2131,6 +2481,8 @@ impl<'a> Sheet<'a> {
     fn creases(&self) -> anyhow::Result<Vec<Arc2>> {
         let d = self.d;
         let mut all: Vec<Arc2> = Vec::new();
+        // (Followed into a fold: only so as not to do it again.)
+        let mut folds: Vec<Arc2> = Vec::new();
         for c in 0..self.cells.len() {
             let (nu, nv) = self.grid(c, d * self.fine, 260);
             let (lo, hi) = self.reach(c);
@@ -2144,8 +2496,35 @@ impl<'a> Sheet<'a> {
             };
             // (None: not in the face.)
             workpiece_core::cancel::checkpoint();
+            // (In blocks: nothing is looked for where only the one wall is.)
+            const BLOCK: usize = 8;
+            let (bu, bv) = (nu / BLOCK + 1, nv / BLOCK + 1);
+            let clear: Vec<bool> = each(bu, |i| {
+                let row = (0..bv).map(|j| {
+                    let ends = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(x, y)| {
+                        let at = |k: usize, x: usize, n: usize| ((k + x) * BLOCK).min(n);
+                        uv(at(i, x, nu), at(j, y, nv))
+                    });
+                    let middle = (ends[0] + ends[3]) / 2.0;
+                    let place = |uv| reaching(&self.cells[c].moved, uv).0;
+                    let far = ends.map(|e| place(e).distance(place(middle)));
+                    let far = far.into_iter().fold(0.0, f64::max) * 1.2 + d * 0.3;
+                    self.clear(
+                        Foot {
+                            cell: c,
+                            uv: middle,
+                        },
+                        far,
+                    )
+                });
+                row.collect::<Vec<_>>()
+            })
+            .concat();
             let state: Vec<Option<bool>> = each(nu + 1, |i| {
                 let row = (0..=nv).map(|j| {
+                    if clear[i / BLOCK * bv + j / BLOCK] {
+                        return None;
+                    }
                     let at = uv(i, j);
                     inside(at, &self.cells[c].bounds)
                         .then(|| self.valid(Foot { cell: c, uv: at }).is_none())
@@ -2174,7 +2553,7 @@ impl<'a> Sheet<'a> {
                         let Some(seed) = self.seed(c, good, bad) else {
                             continue;
                         };
-                        let known = all.iter().any(|arc| {
+                        let known = all.iter().chain(&folds).any(|arc| {
                             arc.spots.windows(2).any(|w| {
                                 let (p, q) = (w[0].at, w[1].at);
                                 let l = ((seed.at - p).dot(q - p)
@@ -2199,7 +2578,17 @@ impl<'a> Sheet<'a> {
                             all.extend(ahead);
                             continue;
                         }
+                        let folded = |arcs: &[Arc2]| arcs.iter().any(|a| a.ends[1] == End::Folded);
+                        if folded(&ahead) {
+                            folds.extend(ahead);
+                            continue;
+                        }
                         let (mut back, _) = self.follow(seed, -1.0)?;
+                        if folded(&back) {
+                            folds.extend(ahead);
+                            folds.extend(back);
+                            continue;
+                        }
                         // The two as one, through the seed.
                         for arc in &mut back {
                             arc.spots.reverse();
@@ -2221,33 +2610,58 @@ impl<'a> Sheet<'a> {
             }
         }
         // (Each once: twice over, the faces it bounds would be too.)
-        for (i, a) in all.iter().enumerate() {
-            let cells = |arc: &Arc2| {
-                let [p, q] = arc.spots[arc.spots.len() / 2].feet.map(|f| f.cell);
-                (p.min(q), p.max(q))
-            };
+        let cells = |arc: &Arc2| {
+            let [p, q] = arc.spots[arc.spots.len() / 2].feet.map(|f| f.cell);
+            (p.min(q), p.max(q))
+        };
+        let on = |p: Point3, arc: &Arc2| {
+            arc.spots.windows(2).any(|w| {
+                let way = w[1].at - w[0].at;
+                let l = (p - w[0].at).dot(way) / way.length_squared().max(1e-300);
+                (w[0].at + way * l.clamp(0.0, 1.0)).distance(p) < d * 0.01
+            })
+        };
+        let mut once: Vec<Arc2> = Vec::new();
+        for a in all {
             let long: f64 = a.spots.windows(2).map(|w| w[0].at.distance(w[1].at)).sum();
-            if long < d * 0.05 {
-                continue;
-            }
-            let m = a.spots.len() / 2;
-            let p = (a.spots[m - 1].at + a.spots[m].at) / 2.0;
-            for b in all[..i].iter().filter(|b| cells(b) == cells(a)) {
-                let twice = b.spots.windows(2).any(|w| {
-                    let way = w[1].at - w[0].at;
-                    let l = (p - w[0].at).dot(way) / way.length_squared().max(1e-300);
-                    (0.0..=1.0).contains(&l) && (w[0].at + way * l).distance(p) < d * 0.01
-                });
+            if long >= d * 0.05 {
+                let m = a.spots.len() / 2;
+                let p = (a.spots[m - 1].at + a.spots[m].at) / 2.0;
+                let twice: Vec<&Arc2> = once
+                    .iter()
+                    .filter(|b| cells(b) == cells(&a) && on(p, b))
+                    .collect();
+                // (All of it, from the other end maybe: the same.)
+                let same = |b: &&Arc2| {
+                    a.spots.iter().all(|s| on(s.at, b)) && b.spots.iter().all(|s| on(s.at, &a))
+                };
+                if twice.iter().any(same) {
+                    continue;
+                }
                 ensure!(
-                    !twice,
+                    twice.is_empty(),
                     "a crease inside the walls was found twice, near ({:.4}, {:.4}, {:.4})",
                     p.x,
                     p.y,
                     p.z
                 );
             }
+            once.push(a);
         }
-        Ok(all)
+        Ok(once)
+    }
+
+    /// How much of the wall's size is left at `foot` when it is moved in,
+    /// in the direction it shrinks the most in: less than nothing where the
+    /// wall is bent more tightly than it is thick. The moved wall has folded
+    /// over there, and nothing of it is a side of the inside: another place
+    /// of the wall is nearer.
+    fn left(&self, foot: Foot) -> f64 {
+        let (_, mu, mv) = reaching(&self.cells[foot.cell].moved, foot.uv);
+        let (_, wu, wv) = reaching(self.surface(foot.cell), foot.uv);
+        let (a, b) = (level(wu, wv, mu), level(wu, wv, mv));
+        let (half, det) = ((a.x + b.y) / 2.0, a.perp_dot(b));
+        half - (half * half - det).max(0.0).sqrt()
     }
 
     /// The crease between a place of face `c` that is inside and one that
@@ -2324,13 +2738,26 @@ impl<'a> Sheet<'a> {
                 root[a] = b;
             }
         }
-        let mut corners: BTreeMap<usize, Vec<Point3>> = BTreeMap::new();
+        let mut corners: BTreeMap<usize, Vec<(Point3, Rim)>> = BTreeMap::new();
         for (e, edge) in self.edges.iter().enumerate() {
             for (k, t) in [edge.range.0, edge.range.1].into_iter().enumerate() {
                 let r = find(&mut root, e * 2 + k);
-                corners.entry(r).or_default().push(edge.curve.point_at(t));
+                corners
+                    .entry(r)
+                    .or_default()
+                    .push((edge.curve.point_at(t), edge.rim));
             }
         }
+        // (An end of a face past a crease is where the wall is, not moved.)
+        let corners: BTreeMap<usize, Vec<Point3>> = corners
+            .into_iter()
+            .map(|(r, all)| {
+                let moved = all.iter().filter(|c| c.1 != Rim::End).map(|c| c.0);
+                let moved: Vec<Point3> = moved.collect();
+                let any = all.iter().map(|c| c.0).collect();
+                (r, if moved.is_empty() { any } else { moved })
+            })
+            .collect();
         let mut corner: BTreeMap<usize, usize> = BTreeMap::new();
         for (e, edge) in self.edges.iter().enumerate() {
             if let Some(own) = edge.own {
@@ -2364,7 +2791,7 @@ impl<'a> Sheet<'a> {
                 .sum();
             let ends = [arc.spots[0].at, arc.spots[arc.spots.len() - 1].at];
             if arc.ends.contains(&End::Around)
-                || arc.ends.contains(&End::Faded)
+                || arc.ends.contains(&End::Faded) && long > self.within * 4.0
                 || long > 3.0 * (close[0] + close[1])
             {
                 return true;
@@ -2388,6 +2815,9 @@ impl<'a> Sheet<'a> {
             false
         });
         let mut ends: Vec<[usize; 2]> = Vec::new();
+        // (What is left of an outside edge past where its crease fades out:
+        // what the two faces have of it, from where, to which end.)
+        let mut stubs: Vec<([usize; 2], (f64, usize), usize)> = Vec::new();
         for arc in &creases {
             let mut own = [0; 2];
             for k in 0..2 {
@@ -2411,6 +2841,17 @@ impl<'a> Sheet<'a> {
                             v
                         })
                     }
+                    // (All but faded out as it comes to the edge itself.)
+                    End::Over(e, _)
+                        if self.edges[e].rim == Rim::End
+                            && self.along(spot).1 < 0.05
+                            && self.stub(spot).is_some() =>
+                    {
+                        let (uses, t, k) = self.stub(spot).expect("it is some");
+                        let v = vertex(&mut out, spot.at);
+                        stubs.push((uses, (t, v), k));
+                        v
+                    }
                     End::Over(e, t) => {
                         // (The stretch before it ends where this starts.)
                         let range = self.edges[e].range;
@@ -2427,20 +2868,38 @@ impl<'a> Sheet<'a> {
                             }
                         }
                     }
-                    End::Faded => {
-                        let v = vertex(&mut out, spot.at);
-                        if spot.feet[0].cell != spot.feet[1].cell {
-                            // On the edge its feet come together over.
-                            let (e, t, off) = self
-                                .between(spot)
-                                .context("a crease fades out between two walls apart")?;
-                            ensure!(
-                                off < d * 0.02,
-                                "a crease fades out away from the edge its feet meet over"
-                            );
-                            marks[e].push((t, v));
+                    End::Faded | End::Folded => {
+                        // On the edge its feet come together over; or at the
+                        // corner, where the two only share that (the end of
+                        // an outside edge that runs out into a smooth wall).
+                        let one = spot.feet[0].cell == spot.feet[1].cell;
+                        let edge = self.between(spot).filter(|b| b.2 < d * 0.02);
+                        let sharp = self.corner_between(spot).filter(|c| c.2 < d * 0.05);
+                        let stub = self.stub(spot).filter(|_| !one && edge.is_none());
+                        match (edge, sharp) {
+                            _ if one => vertex(&mut out, spot.at),
+                            _ if stub.is_some() => {
+                                let (uses, t, k) = stub.expect("it is some");
+                                let v = vertex(&mut out, spot.at);
+                                stubs.push((uses, (t, v), k));
+                                v
+                            }
+                            (Some((e, t, _)), _) => {
+                                let v = vertex(&mut out, spot.at);
+                                marks[e].push((t, v));
+                                v
+                            }
+                            (None, Some((e, k, _))) => corner[&find(&mut root, e * 2 + k)],
+                            (None, None) => bail!(
+                                "a crease fades out between two walls apart, near ({:.4}, \
+                                 {:.4}, {:.4}): {:?} {:?}",
+                                spot.at.x,
+                                spot.at.y,
+                                spot.at.z,
+                                self.between(spot).map(|b| b.2 / d),
+                                self.corner_between(spot).map(|b| b.2 / d)
+                            ),
                         }
-                        v
                     }
                 };
             }
@@ -2454,8 +2913,64 @@ impl<'a> Sheet<'a> {
             leaves: Point2,
             comes: Point2,
         }
+        // (And what each edge at the end of a wall square to itself is cut in:
+        // the one part the end's own, the other the opening's that stays.)
+        let mut parts: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         let mut halves: Vec<Vec<Half>> = self.cells.iter().map(|_| Vec::new()).collect();
+        for &(uses, (t, v), k) in &stubs {
+            let of = uses.map(|e| (&self.edges[e], &self.edges[e].uses[0]));
+            let range = of[0].0.range;
+            let (a, b) = if k == 1 { (t, range.1) } else { (range.0, t) };
+            let sharp = corner[&find(&mut root, uses[0] * 2 + k)];
+            let (va, vb) = if k == 1 { (v, sharp) } else { (sharp, v) };
+            let on = |(_, (c, pcurve)): (&SheetEdge, &(usize, Arc<Curve2>)), t: f64| {
+                reaching(&self.cells[*c].moved, pcurve.point_at(t)).0
+            };
+            let mut at = |t: f64| Ok(vec![(on(of[0], t) + on(of[1], t)) / 2.0]);
+            let loose = d * 0.01;
+            let curve = fitted((a, b), &[], &mut at, &farthest, (self.within, loose))?.remove(0);
+            let apart = (0..=8)
+                .map(|i| a + (b - a) * f64::from(i) / 8.0)
+                .map(|t| on(of[0], t).distance(on(of[1], t)))
+                .fold(self.within, f64::max);
+            out.edges.push(Edge {
+                curve: Arc::new(curve),
+                range: (a, b),
+                ends: [va, vb],
+                tolerance: apart,
+                name: None,
+                also: Vec::new(),
+                smooth: true,
+            });
+            let made = out.edges.len() - 1;
+            for (e, (_, (c, pcurve))) in uses.into_iter().zip(of) {
+                let own = self.cells[*c].loops.iter().flatten().find(|s| s.edge == e);
+                let reversed = own.context("an edge of no face")?.reversed;
+                let (p, q) = (pcurve.point_at(a), pcurve.point_at(b));
+                let (from, to, leaves, comes) = if reversed {
+                    (vb, va, q, p)
+                } else {
+                    (va, vb, p, q)
+                };
+                halves[*c].push(Half {
+                    step: Use {
+                        walk: Walk::Edge {
+                            edge: made,
+                            reversed,
+                        },
+                        pcurve: pcurve.clone(),
+                    },
+                    from,
+                    to,
+                    leaves,
+                    comes,
+                });
+            }
+        }
         for (e, edge) in self.edges.iter().enumerate() {
+            if stubs.iter().any(|s| s.0.contains(&e)) {
+                continue;
+            }
             let (t0, t1) = edge.range;
             let mut stops = marks[e].clone();
             stops.push((t0, corner[&find(&mut root, e * 2)]));
@@ -2466,17 +2981,21 @@ impl<'a> Sheet<'a> {
                 if b - a <= (t1 - t0) * 1e-9 {
                     continue;
                 }
+                let door_of = |u: &&(usize, Arc<Curve2>)| self.cells[u.0].door;
+                let square = edge.uses.len() == 2 && edge.uses.iter().filter(door_of).count() == 1;
+                let looked = edge.uses.iter().find(door_of).filter(|_| square);
+                let looked = looked.unwrap_or(&edge.uses[0]);
                 let good = [0.5, 0.31, 0.73]
                     .into_iter()
                     .filter(|x| {
-                        let (cell, pcurve) = &edge.uses[0];
+                        let (cell, pcurve) = looked;
                         let uv = pcurve.point_at(a + (b - a) * x);
                         self.valid(Foot { cell: *cell, uv }).is_none()
                     })
                     .count();
                 // (Of an opening, what is left is what is wall.)
                 let door = self.cells[edge.uses[0].0].door;
-                if door != (good < 2) {
+                if !square && door != (good < 2) {
                     ensure!(
                         !door || edge.rim != Rim::End,
                         "the inside of the walls comes out at an opening's edge"
@@ -2488,7 +3007,7 @@ impl<'a> Sheet<'a> {
                     .point_at(a)
                     .distance(edge.curve.point_at((a + b) / 2.0));
                 ensure!(
-                    door || edge.rim != Rim::End || long < d * 1e-2,
+                    door || square || edge.rim != Rim::End || long < d * 1e-2,
                     "the walls moved in do not meet inside an outside edge, near ({:.4}, {:.4}, \
                      {:.4})",
                     edge.curve.point_at((a + b) / 2.0).x,
@@ -2526,12 +3045,19 @@ impl<'a> Sheet<'a> {
                             tolerance: self.within,
                             name: None,
                             also: Vec::new(),
-                            smooth: !door,
+                            smooth: if square { good < 2 } else { !door },
                         });
                         out.edges.len() - 1
                     }
                 };
+                if square && let Some(own) = edge.own {
+                    out.edges[made].smooth = good < 2 && solid.edges[own].smooth;
+                    parts.entry(own).or_default().push(made);
+                }
                 for (c, pcurve) in &edge.uses {
+                    if square && self.cells[*c].door != (good < 2) {
+                        continue;
+                    }
                     let own = self.cells[*c]
                         .loops
                         .iter()
@@ -2618,7 +3144,7 @@ impl<'a> Sheet<'a> {
             }
         }
         // Around each face, step after step.
-        let mut inner: Vec<usize> = Vec::new();
+        let mut inner: Vec<(usize, bool)> = Vec::new();
         let halves_were: Vec<usize> = halves.iter().map(Vec::len).collect();
         for (c, own) in halves.iter_mut().enumerate() {
             let cell = &self.cells[c];
@@ -2718,7 +3244,7 @@ impl<'a> Sheet<'a> {
                     });
                     continue;
                 }
-                inner.push(out.faces.len());
+                inner.push((out.faces.len(), cell.end));
                 let name = match (cell.strip, part) {
                     (None, 0) => format!("thick/f{}/far", cell.of),
                     (None, k) => format!("thick/f{}/far{k}", cell.of),
@@ -2749,7 +3275,25 @@ impl<'a> Sheet<'a> {
         let doors: Vec<usize> = self.cells.iter().filter(|c| c.door).map(|c| c.of).collect();
         for (f, face) in solid.faces.iter().enumerate() {
             if !doors.contains(&f) {
-                out.faces.push(face.clone());
+                let mut face = face.clone();
+                for ring in &mut face.loops {
+                    let cut = |step: &Use| match step.walk {
+                        Walk::Edge { edge, reversed } => {
+                            let mut into = parts.get(&edge).cloned().unwrap_or(vec![edge]);
+                            if reversed {
+                                into.reverse();
+                            }
+                            let step = |edge| Use {
+                                walk: Walk::Edge { edge, reversed },
+                                pcurve: step.pcurve.clone(),
+                            };
+                            into.into_iter().map(step).collect()
+                        }
+                        Walk::Pole { .. } => vec![step.clone()],
+                    };
+                    *ring = ring.iter().flat_map(cut).collect();
+                }
+                out.faces.push(face);
             }
         }
         // (Only what is used.)
@@ -2763,6 +3307,61 @@ impl<'a> Sheet<'a> {
             bail!("the shell would not be sound ({first})");
         }
         Ok(out)
+    }
+
+    /// Where a crease that ends at `spot` leaves the rest of the outside
+    /// edge it is inside of a smooth one: what the two faces have of that
+    /// edge, where on it, and which end of it the crease goes toward.
+    fn stub(&self, spot: &Spot) -> Option<([usize; 2], f64, usize)> {
+        let cells = spot.feet.map(|f| f.cell);
+        let on = spot.feet.map(|f| reaching(self.surface(f.cell), f.uv).0);
+        let on = (on[0] + on[1]) / 2.0;
+        self.outside
+            .iter()
+            .filter(|(of, _)| *of == cells || [of[1], of[0]] == cells)
+            .filter_map(|(_, uses)| {
+                let edge = &self.edges[uses[0]];
+                let (t0, t1) = edge.range;
+                let off = |t: f64| edge.curve.point_at(t).distance(on);
+                let (mut lo, mut hi) = (t0, t1);
+                for _ in 0..60 {
+                    let step = (hi - lo) / 8.0;
+                    let best = (0..=8)
+                        .map(|k| lo + step * f64::from(k))
+                        .min_by(|a, b| off(*a).total_cmp(&off(*b)))?;
+                    (lo, hi) = ((best - step).max(t0), (best + step).min(t1));
+                }
+                let t = (lo + hi) / 2.0;
+                let turn = |t: f64| {
+                    let normal = |e: usize| {
+                        let (cell, pcurve) = &self.edges[e].uses[0];
+                        let uv = pcurve.point_at(t);
+                        self.normal(Foot { cell: *cell, uv })
+                    };
+                    normal(uses[0]).cross(normal(uses[1])).length()
+                };
+                let k = usize::from(turn(t1) < turn(t0));
+                (off(t) < self.d * 0.02).then_some((*uses, t, k))
+            })
+            .next()
+    }
+
+    /// The corner of the sheet both faces under the feet of `spot` have,
+    /// nearest to it: the end of an edge, and how far off.
+    fn corner_between(&self, spot: &Spot) -> Option<(usize, usize, f64)> {
+        let corners = |c: usize| {
+            let steps = self.cells[c].loops.iter().flatten();
+            steps.flat_map(|step| {
+                let edge = &self.edges[step.edge];
+                [(0, edge.range.0), (1, edge.range.1)]
+                    .map(|(k, t)| (step.edge, k, edge.curve.point_at(t)))
+            })
+        };
+        let near = self.d * 0.05;
+        corners(spot.feet[0].cell)
+            .filter(|a| corners(spot.feet[1].cell).any(|b| b.2.distance(a.2) < near))
+            .map(|(e, k, p)| (e, k, p.distance(spot.at)))
+            .min_by(|a, b| a.2.total_cmp(&b.2))
     }
 
     /// The edge of the sheet between the two feet of `spot`, where on it
@@ -2869,9 +3468,13 @@ impl<'a> Sheet<'a> {
 
     /// An error if a place of the faces `faces` of `inside_of` is nearer to
     /// a wall than the wall is to be thick.
-    fn measured(&self, inside_of: &Solid, faces: &[usize]) -> anyhow::Result<()> {
+    fn measured(&self, inside_of: &Solid, faces: &[(usize, bool)]) -> anyhow::Result<()> {
         let most = (self.d * 2e-3).max(self.solid.tolerance() * 2.0);
-        for face in faces.iter().map(|f| &inside_of.faces[*f]) {
+        for &(face, end) in faces {
+            let face = &inside_of.faces[face];
+            // (The end of a wall starts at the wall: what is beside the rim
+            // it is at is no other wall come near.)
+            let rim = if end { 1.0 } else { ON_RIM };
             let laid: Vec<Vec<Point2>> = face
                 .loops
                 .iter()
@@ -2895,7 +3498,7 @@ impl<'a> Sheet<'a> {
                     let share = Point2::new((i as f64 + 0.47) / 40.0, (f64::from(j) + 0.53) / 40.0);
                     let uv = lo + (hi - lo) * share;
                     let p = inside(uv, &laid).then(|| face.surface.point_at(uv.x, uv.y))?;
-                    let (at, r) = self.nearer(p, &[])?;
+                    let (at, r) = self.nearer_past(p, &[], rim)?;
                     (r < self.d - most).then_some((p, at, r))
                 })
             });

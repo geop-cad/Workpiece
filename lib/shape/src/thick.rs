@@ -15,7 +15,8 @@
 //! a torus is one of the same kind and is met exactly, and any other as
 //! closely as asked.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use anyhow::{Context, ensure};
@@ -5322,7 +5323,9 @@ impl<'a> Network<'a> {
     /// Where a face moved by `d` would turn over itself, said in words:
     /// told from the points moved, sideways too.
     fn turns(&self, d: f64) -> Option<String> {
-        for &f in &self.walls {
+        let found = crate::inset::each(self.walls.len(), |k| {
+            let f = self.walls[k];
+            let along_face = self.along_rows(f);
             let surface = &self.solid.faces[f].surface;
             let ((u0, u1), (v0, v1)) = surface.domain();
             let (hu, hv) = ((u1 - u0) * 1e-4, (v1 - v0) * 1e-4);
@@ -5331,7 +5334,7 @@ impl<'a> Network<'a> {
                     let u = (u0 + (u1 - u0) * f64::from(i) / 8.0).clamp(u0 + hu, u1 - hu);
                     let v = (v0 + (v1 - v0) * f64::from(j) / 8.0).clamp(v0 + hv, v1 - hv);
                     let at = |u: f64, v: f64| {
-                        surface.point_at(u, v) + self.by(self.along_face(f, Point2::new(u, v)), d)
+                        surface.point_at(u, v) + self.by(along_face(Point2::new(u, v)), d)
                     };
                     let along = at(u + hu, v) - at(u - hu, v);
                     let across = at(u, v + hv) - at(u, v - hv);
@@ -5352,8 +5355,9 @@ impl<'a> Network<'a> {
                     }
                 }
             }
-        }
-        None
+            None
+        });
+        found.into_iter().flatten().next()
     }
 
     /// The way the point at `t` of edge `e` is moved by its faces alone:
@@ -5416,14 +5420,38 @@ impl<'a> Network<'a> {
     /// change, so that the faces moved off two patches meet at the slope
     /// the patches do. (About a corner, where that would not be smooth,
     /// it is faded over to a Coons patch of the sides' differences.)
-    fn along_face(&self, f: usize, uv: Point2) -> Point3 {
+    /// (For many places of the wall: they are in rows and columns, mostly,
+    /// and what is so at its sides is worked out once for each of those.)
+    fn along_rows(&self, f: usize) -> impl Fn(Point2) -> Point3 {
+        let known: RefCell<HashMap<(usize, u64), Point3>> = RefCell::default();
+        move |uv| {
+            self.along_face_by(f, uv, &|k, x| {
+                let key = (k, x.to_bits());
+                if let Some(off) = known.borrow().get(&key) {
+                    return *off;
+                }
+                let off = self.side_off(f, k, x);
+                known.borrow_mut().insert(key, off);
+                off
+            })
+        }
+    }
+
+    /// The way the point at `uv` of wall `f` is moved, `side_off` saying
+    /// what [`Network::side_off`] does.
+    fn along_face_by(
+        &self,
+        f: usize,
+        uv: Point2,
+        side_off: &dyn Fn(usize, f64) -> Point3,
+    ) -> Point3 {
         let face = &self.solid.faces[f];
         let ((u0, u1), (v0, v1)) = face.surface.domain();
         let x = ((uv.x - u0) / (u1 - u0)).clamp(0.0, 1.0);
         let y = ((uv.y - v0) / (v1 - v0)).clamp(0.0, 1.0);
         // The sides: lowest v, highest v, lowest u, highest u.
         let sides: [Point3; 4] =
-            std::array::from_fn(|k| self.side_off(f, k, if k < 2 { uv.x } else { uv.y }));
+            std::array::from_fn(|k| side_off(k, if k < 2 { uv.x } else { uv.y }));
         let fade = |t: f64| t * t * (3.0 - 2.0 * t);
         let coons = {
             let (fx, fy) = (fade(x), fade(y));
@@ -5605,7 +5633,9 @@ impl<'a> Network<'a> {
                 (f, beside.flat_map(|g| &corners[g]).copied().collect())
             })
             .collect();
-        for &f in &self.walls {
+        let found = crate::inset::each(self.walls.len(), |k| {
+            let f = self.walls[k];
+            let along_face = self.along_rows(f);
             let face = &self.solid.faces[f];
             let least: BTreeMap<usize, f64> = self
                 .walls
@@ -5614,7 +5644,7 @@ impl<'a> Network<'a> {
                 .map(|&g| (g, reach * 0.8))
                 .collect();
             for uv in grid(f, 8) {
-                let moved = face.surface.point_at(uv.x, uv.y) + self.by(self.along_face(f, uv), d);
+                let moved = face.surface.point_at(uv.x, uv.y) + self.by(along_face(uv), d);
                 let k = key(moved);
                 for dx in -1..=1 {
                     for dy in -1..=1 {
@@ -5646,8 +5676,40 @@ impl<'a> Network<'a> {
                     }
                 }
             }
+            None
+        });
+        found.into_iter().flatten().next()
+    }
+
+    /// The surface of wall `f` moved by `d`.
+    fn face_made(&self, f: usize, d: f64) -> anyhow::Result<NurbsSurface> {
+        let face = &self.solid.faces[f];
+        let along_face = self.along_rows(f);
+        let moved = |u: f64, v: f64| {
+            face.surface.point_at(u, v) + self.by(along_face(Point2::new(u, v)), d)
+        };
+        let far = refit(&face.surface, &moved, self.within)
+            .with_context(|| format!("moving the face {:?}", face.name))?;
+        // (Not turned over anywhere: the patch bends less tightly than that
+        // everywhere — see `folds`.)
+        let ((u0, u1), (v0, v1)) = far.domain();
+        for i in 0..=8 {
+            for j in 0..=8 {
+                let uv = Point2::new(
+                    u0 + (u1 - u0) * f64::from(i) / 8.0,
+                    v0 + (v1 - v0) * f64::from(j) / 8.0,
+                );
+                ensure!(
+                    far.normal_at(uv).dot(face.surface.normal_at(uv)) > 0.0
+                        || self.creased && flat_corner(&face.surface, uv),
+                    "the face {:?} moved by {} turns over itself: it is bent more tightly than \
+                     that",
+                    face.name,
+                    d.abs()
+                );
+            }
         }
-        None
+        Ok(far)
     }
 
     /// The walls moved by `distance` each of `layers` (nothing: the
@@ -5678,8 +5740,19 @@ impl<'a> Network<'a> {
                 });
                 vertices.insert(v, out.vertices.len() - 1);
             }
+            // (Each edge and each face by itself, as many at once as the
+            // machine does.)
+            let curves = crate::inset::each(self.beside.len(), |e| {
+                let edge = &solid.edges[e];
+                let moved = |t: f64| edge.point(t) + self.by(self.along_edge(e, t), d);
+                (d != 0.0 && !self.beside[e].is_empty())
+                    .then(|| pair(&edge.curve, edge.range, &moved, within))
+            });
+            let surfaces = crate::inset::each(self.walls.len(), |k| {
+                (d != 0.0).then(|| self.face_made(self.walls[k], d))
+            });
             let mut edges = BTreeMap::new();
-            for (e, at) in self.beside.iter().enumerate() {
+            for ((e, at), curve) in self.beside.iter().enumerate().zip(curves) {
                 if at.is_empty() {
                     continue;
                 }
@@ -5688,16 +5761,13 @@ impl<'a> Network<'a> {
                 // (A seam between two walls stays one; where a wall ends
                 // the edge is between it and something else.)
                 let smooth = edge.smooth && at.len() == 2;
-                out.edges.push(if d == 0.0 {
-                    Edge {
+                out.edges.push(match curve.transpose()? {
+                    None => Edge {
                         ends,
                         smooth,
                         ..edge.clone()
-                    }
-                } else {
-                    let moved = |t: f64| edge.point(t) + self.by(self.along_edge(e, t), d);
-                    let (_, curve) = pair(&edge.curve, edge.range, &moved, within)?;
-                    Edge {
+                    },
+                    Some((_, curve)) => Edge {
                         curve: Arc::new(curve),
                         range: edge.range,
                         ends,
@@ -5705,41 +5775,15 @@ impl<'a> Network<'a> {
                         name: Some(format!("{id}/far/e{e}")),
                         also: Vec::new(),
                         smooth,
-                    }
+                    },
                 });
                 edges.insert(e, out.edges.len() - 1);
             }
-            for &f in &self.walls {
+            for (&f, surface) in self.walls.iter().zip(surfaces) {
                 let face = &solid.faces[f];
-                let surface = if d == 0.0 {
-                    face.surface.clone()
-                } else {
-                    let moved = |u: f64, v: f64| {
-                        let uv = Point2::new(u, v);
-                        face.surface.point_at(u, v) + self.by(self.along_face(f, uv), d)
-                    };
-                    let far = refit(&face.surface, &moved, within)
-                        .with_context(|| format!("moving the face {:?}", face.name))?;
-                    // (Not turned over anywhere: the patch bends less
-                    // tightly than that everywhere — see `folds`.)
-                    let ((u0, u1), (v0, v1)) = far.domain();
-                    for i in 0..=8 {
-                        for j in 0..=8 {
-                            let uv = Point2::new(
-                                u0 + (u1 - u0) * f64::from(i) / 8.0,
-                                v0 + (v1 - v0) * f64::from(j) / 8.0,
-                            );
-                            ensure!(
-                                far.normal_at(uv).dot(face.surface.normal_at(uv)) > 0.0
-                                    || self.creased && flat_corner(&face.surface, uv),
-                                "the face {:?} moved by {} turns over itself: it is bent more \
-                                 tightly than that",
-                                face.name,
-                                d.abs()
-                            );
-                        }
-                    }
-                    Arc::new(far)
+                let surface = match surface.transpose()? {
+                    None => face.surface.clone(),
+                    Some(moved) => Arc::new(moved),
                 };
                 let loops = face
                     .loops

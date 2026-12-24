@@ -9,8 +9,13 @@
 //! resolves ([`settle`] notes it); when the name resolves no longer,
 //! the piece of the same kind that is now nearest to there is taken in
 //! its place, if one is clearly it — nearer by half than any other, and
-//! not far from where the lost one was.
+//! not far from where the lost one was. (Not so a face of a mesh: its
+//! name is its own, so that face is gone, and what is beside it is
+//! another. Only what is in its very place is taken.)
 
+use std::collections::BTreeMap;
+
+use serde_json::Value;
 use workpiece_core::math::Point3;
 use workpiece_core::world::topo::{CoedgeKind, EntityId, Topo};
 use workpiece_core::{AnyOperation, Cache, Source, World};
@@ -65,8 +70,8 @@ fn place(topo: &Topo, id: EntityId) -> Option<(f64, Point3)> {
 }
 
 /// The name of the piece of kind `kind` that is where `at` was, if one
-/// clearly is.
-fn found(topo: &Topo, kind: f64, at: Point3) -> Option<String> {
+/// clearly is, no farther off than `most` of the size of all there is.
+fn found(topo: &Topo, kind: f64, at: Point3, most: f64) -> Option<String> {
     let mut nearest: Vec<(f64, &str)> = topo
         .names()
         .iter()
@@ -89,7 +94,88 @@ fn found(topo: &Topo, kind: f64, at: Point3) -> Option<String> {
     let size = (hi - lo).length();
     let next = nearest.get(1).map_or(f64::INFINITY, |n| n.0);
     let clearly = distance <= 1e-9 * size.max(1.0) || 2.0 * distance < next;
-    (size.is_finite() && distance <= 0.1 * size && clearly).then(|| name.to_owned())
+    (size.is_finite() && distance <= most * size && clearly).then(|| name.to_owned())
+}
+
+/// What the faces of some meshes were called and are: of each mesh its
+/// step, and by each old name (`f84`) the new (`f26y`).
+pub(crate) type Renamed = [(String, BTreeMap<String, String>)];
+
+/// Calls the faces of meshes by their new names in all that `value` says,
+/// the names of its entries too.
+pub(crate) fn rename_faces(value: &mut Value, renamed: &Renamed) {
+    match value {
+        Value::String(text) => {
+            if let Some(now) = with_new_names(text, renamed) {
+                *text = now;
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(|v| rename_faces(v, renamed)),
+        Value::Object(all) => {
+            for (key, mut own) in std::mem::take(all) {
+                rename_faces(&mut own, renamed);
+                all.insert(with_new_names(&key, renamed).unwrap_or(key), own);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `text` with the new names of faces, if it has an old one: a face
+/// `m/f84`, or one between those an edge or a corner is
+/// (`m/edge[f26+f84]`; in their order, as those are called).
+fn with_new_names(text: &str, renamed: &Renamed) -> Option<String> {
+    let mut now = text.to_owned();
+    for (id, names) in renamed {
+        let start = format!("{id}/");
+        if !now.contains(&start) {
+            continue;
+        }
+        let mut made = String::with_capacity(now.len());
+        // Whether what is in the brackets here is of this mesh, and where
+        // in `made` they start.
+        let mut brackets: Vec<(bool, usize)> = Vec::new();
+        let mut word = String::new();
+        let mut own = false;
+        let end = |made: &mut String, word: &mut String, own: bool, within: bool| {
+            let (face, quarters) = word.split_at(word.find('.').unwrap_or(word.len()));
+            let new = names.get(face).filter(|_| own || within);
+            // (A face that was a quarter of a face is one still.)
+            made.push_str(new.map_or(face, String::as_str));
+            made.push_str(quarters);
+            word.clear();
+        };
+        for c in now.chars() {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+                word.push(c);
+                continue;
+            }
+            let within = brackets.last().is_some_and(|b| b.0) && !made.ends_with('/');
+            let is_mesh = c == '/' && word == *id;
+            let of_mesh = own;
+            end(&mut made, &mut word, own, within);
+            own = is_mesh;
+            match c {
+                '[' => brackets.push((of_mesh, made.len() + 1)),
+                ']' => {
+                    if let Some((_, from)) = brackets.pop() {
+                        let mut between: Vec<&str> = made[from..].split('+').collect();
+                        if !made[from..].contains('[') {
+                            between.sort_unstable();
+                            let sorted = between.join("+");
+                            made.truncate(from);
+                            made.push_str(&sorted);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            made.push(c);
+        }
+        end(&mut made, &mut word, own, false);
+        now = made;
+    }
+    (now != text).then_some(now)
 }
 
 /// Notes in `cache` where what `op` refers to is in `world`, the world
@@ -116,8 +202,14 @@ pub(crate) fn settle(
             Some(id) => place(topo, id),
             None => {
                 // Lost: what is where it was.
+                let most = if workpiece_boolean::io::of_mesh(name) {
+                    1e-3
+                } else {
+                    0.1
+                };
                 let lost = kept.as_deref().filter(|k| k.len() == 4);
-                let other = lost.and_then(|k| found(topo, k[0], Point3::new(k[1], k[2], k[3])));
+                let other =
+                    lost.and_then(|k| found(topo, k[0], Point3::new(k[1], k[2], k[3]), most));
                 other.and_then(|other| {
                     let at = place(topo, topo.referred(&other)?);
                     let to = Source::Topology(other);
@@ -141,4 +233,39 @@ pub(crate) fn settle(
         cache.replace(&owner, noted);
     }
     pointed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn faces_of_meshes_are_called_by_their_new_names_everywhere() {
+        let names = [("f58", "f0y"), ("f84", "f26y")];
+        let names = names.map(|(a, b)| (a.to_owned(), b.to_owned()));
+        let renamed = [("subd1".to_owned(), BTreeMap::from(names))];
+        for (was, now) in [
+            ("subd1/f84", "subd1/f26y"),
+            ("subd1/f84.2.1", "subd1/f26y.2.1"),
+            ("shell1@refs/subd1/f84", "shell1@refs/subd1/f26y"),
+            ("subd1/edge[f0.2+f58.1]", "subd1/edge[f0.2+f0y.1]"),
+            ("subd1/edge[f3+f84]", "subd1/edge[f26y+f3]"),
+            (
+                "shell1/edge[subd1/f3+subd1/f84]",
+                "shell1/edge[subd1/f26y+subd1/f3]",
+            ),
+        ] {
+            assert_eq!(with_new_names(was, &renamed).as_deref(), Some(now));
+        }
+        for other in [
+            "subd1/f26",
+            "subd2/f84",
+            "subd1",
+            "f84",
+            "subd1/f840",
+            "shell1/f84",
+        ] {
+            assert_eq!(with_new_names(other, &renamed), None, "{other}");
+        }
+    }
 }

@@ -5512,13 +5512,12 @@ fn drag_point(
 }
 
 #[test]
-fn a_dragged_point_snaps_to_points_middles_and_the_grid_while_ctrl_is_held() -> anyhow::Result<()> {
+fn a_dragged_point_snaps_to_points_middles_and_the_grid() -> anyhow::Result<()> {
     use workpiece_core::handles::{SnapKind, SnapKinds};
     let mut m = with_box()?;
     click(&mut m, "SubD")?;
     // The mesh's corner onto a corner of the box: there, exactly.
     let corner = Point3::new(1.0, -1.0, 1.0);
-    m.update(Message::HoldCtrl(true))?;
     let at = |m: &Model, p: Point3| {
         let (args, _) = mesh(m);
         args.mesh.points.iter().position(|q| q.distance(p) < 1e-9)
@@ -5567,7 +5566,7 @@ fn a_dragged_point_snaps_to_points_middles_and_the_grid_while_ctrl_is_held() -> 
     m.update(Message::Pointer(Pointer::DragEnd))?;
     assert_eq!(snapped.map(|s| s.kind), Some(SnapKind::Grid));
     let now = mesh(&m).0.mesh.points[v];
-    let step = workpiece_core::handles::snap::grid_step(m.pixel(now));
+    let step = workpiece_core::handles::snap::grid_step(m.pixel(now) * crate::snap::DRAGGED_GRID);
     assert!((now.x - was.x).abs() < 1e-9 && (now.y - was.y).abs() < 1e-9);
     let steps = now.z / step;
     assert!(
@@ -5752,19 +5751,25 @@ fn a_gizmo_goes_with_the_pointer_and_stands_where_what_it_moved_is() -> anyhow::
             size: SIZE,
         })
     };
-    // Dragged by the middle a few pixels at a time, it is under the
-    // pointer all along.
+    // Dragged by the middle a few pixels at a time, it goes with the
+    // pointer: snapping pulls it the last bit onto what it comes to, no
+    // farther; and with Alt held it is under the pointer all along.
     let [x, y] = screen(&m, corner.as_vec3());
     m.update(to([x, y]))?;
     m.update(Message::Pointer(Pointer::Press))?;
     m.update(Message::Pointer(Pointer::DragStart { outer: false }))?;
-    for k in 1..=30 {
+    let mut snapped = 0;
+    for k in 1..=60 {
+        m.update(Message::SuspendSnaps(k > 30))?;
         let wanted = [x - 3.0 * k as f32, y + 2.0 * k as f32];
         m.update(to(wanted))?;
         let now = screen(&m, place(&m).as_vec3());
         let off = (now[0] - wanted[0]).hypot(now[1] - wanted[1]);
-        assert!(off < 0.5, "{off} pixels off after {k}");
+        let most = if k > 30 { 0.5 } else { 11.0 };
+        assert!(off < most, "{off} pixels off after {k}");
+        snapped += usize::from(m.viewport.snapped.is_some());
     }
+    assert_eq!(snapped, 30, "all along, but with Alt held");
     m.update(Message::Pointer(Pointer::DragEnd))?;
     let stands = |m: &Model| m.gizmo_pose().expect("a gizmo");
     assert!((stands(&m).translation() - place(&m)).length() < 1e-9);
@@ -5823,6 +5828,8 @@ fn the_gizmo_scales_all_at_once_by_its_middle() -> anyhow::Result<()> {
         size: SIZE,
     };
     m.update(Message::SetGizmo(GizmoKind::Scale))?;
+    // (Free of the whole steps it goes by.)
+    m.update(Message::SuspendSnaps(true))?;
     m.update(Message::Pointer(at(0.0)))?;
     assert!(matches!(
         m.viewport.hovered(),
