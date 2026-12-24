@@ -619,3 +619,26 @@ fn a_moved_face_has_an_arrow_for_how_far() -> anyhow::Result<()> {
     assert!(args.flip && (args.distance.value - 0.25).abs() < 1e-9);
     Ok(())
 }
+
+#[test]
+fn a_shell_with_no_room_for_a_hollow_says_that_it_stays_closed() -> anyhow::Result<()> {
+    use workpiece_ops_faces::{Shell, ShellArgs};
+    // The 4 × 4 × 2 box, open at the top: walls 0.5 thick leave a hollow,
+    // walls 2.5 thick fill it.
+    for (thickness, warned) in [(0.5, false), (2.5, true)] {
+        let mut b = Standalone::new();
+        base(&mut b)?;
+        Shell {
+            id: "shell".into(),
+            args: ShellArgs {
+                faces: vec![Source::Topology(block_face("base", "top")).into()],
+                thickness: Measure::new(thickness),
+            },
+        }
+        .apply(&mut b)?;
+        let said = b.world.warnings.get("shell").cloned().unwrap_or_default();
+        assert_eq!(said.len(), usize::from(warned), "{said:?} at {thickness}");
+        assert!(said.iter().all(|s| s.contains("not hollow")), "{said:?}");
+    }
+    Ok(())
+}

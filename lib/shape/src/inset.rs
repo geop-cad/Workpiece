@@ -15,11 +15,15 @@
 //!   straight to where it meets the next inside an inside edge, and past
 //!   the edges of an opening. The openings are of it too, where they are:
 //!   the inside of the walls ends in a crease with them as with a wall.
+//!   (Where two walls run on into each other only nearly smoothly, both go
+//!   the same way at the edge between them, for the sheet to be closed:
+//!   see [`Joined`].)
 //! * The creases ([`Sheet::creases`]): found on a grid over every face,
 //!   and followed foot by foot — over the edges of the sheet from face to
 //!   face — to where they end: at a third place as near, where they fade
 //!   out (the two feet come together, at a round just as tight as the
-//!   wall is thick), or where they come back to.
+//!   wall is thick), or where they come back to. One that was not found is
+//!   told by the faces it leaves open, and looked for there.
 //! * What is left ([`Sheet::trimmed`]): of every face the part the
 //!   creases bound, and the creases as its edges; and of an opening
 //!   what the walls leave of it.
@@ -36,10 +40,9 @@
 //! around it meet has nothing behind it, and stays closed.
 //!
 //! What is made is measured before it is handed back: no point of it is
-//! nearer to a wall than the wall is thick. What this is not for (an edge
-//! that is an outside one along a part of it and an inside one along another, strips inside two
-//! inside edges that lie on each other: a rib, see [`crate::ribs`]) is
-//! refused.
+//! nearer to a wall than the wall is thick, but for a share of that
+//! ([`EVEN`]). What this is not for (strips inside two inside edges that lie
+//! on each other: a rib, see [`crate::ribs`]) is refused.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -68,6 +71,11 @@ const OUTSIDE: f64 = 0.002;
 /// Where another wall is nearer by less than this share of the walls'
 /// thickness, that alone does not tell what of an edge is left.
 const EVEN: f64 = 4e-3;
+
+/// What the creases leave open closer together than this share of the
+/// walls' thickness is one corner: what is between them is too small to be
+/// made out.
+const CORNER: f64 = 6e-3;
 
 /// What a crease would still cut off beyond a place of it is nothing if it
 /// is thinner than this share of the walls' thickness: it ends there.
@@ -152,7 +160,7 @@ struct Stretch {
 }
 
 /// A place on the sheet.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Foot {
     cell: usize,
     uv: Point2,
@@ -176,8 +184,8 @@ enum End {
     /// It came to where one of the two walls moved in folds over, away from
     /// the other's place: no side of the inside, all along.
     Folded,
-    /// At a third place of the walls as near.
-    Third,
+    /// At a third place of the walls as near: that.
+    Third(Foot),
     /// At a corner of the sheet: that end (0 or 1) of that edge of it.
     Corner(usize, usize),
     /// Where it started.
@@ -312,10 +320,27 @@ struct Sheet<'a> {
     stands: BTreeMap<usize, usize>,
 }
 
+/// Why a body cannot be hollowed open: however closely it is looked at, its
+/// walls are too thick for that.
+#[derive(Debug)]
+pub(crate) struct Shut;
+
+impl std::fmt::Display for Shut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(
+            "the walls are so thick that they meet behind the openings: nothing would be open. \
+             Make the walls thinner, or open more faces",
+        )
+    }
+}
+
+impl std::error::Error for Shut {}
+
 /// The shell of `solid` with walls `d` thick inside it, open through its
 /// faces `open`: its walls moved in as one sheet, trimmed where that
 /// goes through itself.
 pub(crate) fn hollowed(solid: &Solid, d: f64, open: &[usize]) -> anyhow::Result<Solid> {
+    let solid = &prepared(solid)?;
     let mut why = None;
     // (A crease shorter than the grid is wide is missed, and what is
     // made found wanting: looked at more closely then.)
@@ -330,8 +355,16 @@ pub(crate) fn hollowed(solid: &Solid, d: f64, open: &[usize]) -> anyhow::Result<
             sheet.later = open.to_vec();
             sheet.trimmed()
         };
-        if tight && let Ok(made) = later() {
-            return Ok(made);
+        if tight {
+            match later() {
+                Ok(made) => return Ok(made),
+                Err(e) if e.is::<Shut>() => return Err(e),
+                Err(e) => why = why.or(Some(e)),
+            }
+            // (The other way has been tried.)
+            if fine < FINE[0] {
+                continue;
+            }
         }
         match sheet.and_then(Sheet::trimmed) {
             Ok(made) => return Ok(made),
@@ -345,6 +378,173 @@ pub(crate) fn hollowed(solid: &Solid, d: f64, open: &[usize]) -> anyhow::Result<
         }
     }
     Err(why.expect("it was tried"))
+}
+
+/// `solid` with every edge one kind of edge, outside or inside, all along:
+/// cut where it goes over from the one to the other. And with its flat faces
+/// that come to a corner of their surface where its two sides are in line
+/// (which says of no direction there how it goes on) on a plain plane.
+fn prepared(solid: &Solid) -> anyhow::Result<Solid> {
+    let mut out = solid.clone();
+    for f in 0..out.faces.len() {
+        let surface = out.faces[f].surface.clone();
+        let ((u0, u1), (v0, v1)) = surface.domain();
+        let corners = [(u0, v0), (u1, v0), (u0, v1), (u1, v1)];
+        let flat = |(u, v): (f64, f64)| crate::thick::flat_corner(&surface, Point2::new(u, v));
+        if corners.into_iter().any(flat)
+            && let Some((plane, laid)) = on_plane(&out, f)
+        {
+            out.faces[f].surface = Arc::new(plane);
+            let steps = out.faces[f].loops.iter_mut().flatten();
+            for (step, pcurve) in steps.zip(laid) {
+                step.pcurve = Arc::new(pcurve);
+            }
+        }
+    }
+    for e in 0..solid.edges.len() {
+        let mut beside = Vec::new();
+        for (f, face) in out.faces.iter().enumerate() {
+            let steps = face.loops.iter().flatten();
+            let along = steps.filter(|s| matches!(s.walk, Walk::Edge { edge, .. } if edge == e));
+            beside.extend(along.map(|s| (f, s.clone())));
+        }
+        let [(a, step), (b, other)] = &beside[..] else {
+            continue;
+        };
+        let curve = out.edges[e].curve.clone();
+        let turn = |t: f64| turning(&out, (*a, step), (*b, other), &curve, t);
+        let (t0, t1) = out.edges[e].range;
+        const PARTS: i32 = 32;
+        let at = |k: i32| t0 + (t1 - t0) * f64::from(k) / f64::from(PARTS);
+        let turns: Vec<f64> = (0..=PARTS).map(|k| turn(at(k))).collect();
+        let least = turns.iter().copied().fold(f64::INFINITY, f64::min);
+        let most = turns.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        // (Not one that is all but smooth, nor a crease that only fades out.)
+        if least > -FADED || most < FADED || most - least < SLIGHT {
+            continue;
+        }
+        let mut cuts = Vec::new();
+        let mut was: Option<(f64, f64)> = None;
+        for (k, &turn_here) in turns.iter().enumerate() {
+            if turn_here.abs() < FADED * 0.5 {
+                continue;
+            }
+            let here = at(k as i32);
+            if let Some((from, before)) = was
+                && before * turn_here < 0.0
+            {
+                let (mut lo, mut hi) = (from, here);
+                for _ in 0..50 {
+                    let mid = (lo + hi) / 2.0;
+                    if turn(mid) * before > 0.0 {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                cuts.push((lo + hi) / 2.0);
+            }
+            was = Some((here, turn_here));
+        }
+        // (From the far end: what is before a cut keeps the edge's place.)
+        for t in cuts.into_iter().rev() {
+            cut_at(&mut out, e, t);
+        }
+    }
+    Ok(out)
+}
+
+/// How the faces `a` and `b` of `solid` turn at `t` of the edge `curve` both
+/// walk (radians): more than nothing at an outside edge, less at an inside
+/// one.
+fn turning(
+    solid: &Solid,
+    (a, step): (usize, &Use),
+    (b, other): (usize, &Use),
+    curve: &Curve3,
+    t: f64,
+) -> f64 {
+    let normal = |f: usize, step: &Use| {
+        let face = &solid.faces[f];
+        out_of(&face.surface, face.outward, step.pcurve.point_at(t))
+    };
+    let (na, nb) = (normal(a, step), normal(b, other));
+    let on = curve.derivative_at(t).1;
+    let reversed = matches!(step.walk, Walk::Edge { reversed: true, .. });
+    // (The face lies to the left of its walk seen from its own normal's
+    // side.)
+    let on = if reversed == solid.faces[a].outward {
+        -on
+    } else {
+        on
+    };
+    libm::atan2(na.cross(nb).dot(on.normalize_or_zero()), na.dot(nb))
+}
+
+/// The plane face `f` of `solid` lies on, if it is flat, and its edges'
+/// curves in that, in the order it walks them.
+fn on_plane(solid: &Solid, f: usize) -> Option<(NurbsSurface, Vec<Curve2>)> {
+    let face = &solid.faces[f];
+    let surface = &face.surface;
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let middle = Point2::new((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let (from, up) = (
+        surface.point_at(middle.x, middle.y),
+        surface.normal_at(middle),
+    );
+    let points = surface.control_points();
+    let size = points.iter().map(|p| p.distance(from)).fold(0.0, f64::max);
+    if points
+        .iter()
+        .any(|p| (*p - from).dot(up).abs() > size * 1e-9)
+    {
+        return None;
+    }
+    let (x, y) = up.any_orthonormal_pair();
+    let y = if x.cross(y).dot(up) < 0.0 { -y } else { y };
+    let mut laid = Vec::new();
+    for step in face.loops.iter().flatten() {
+        let Walk::Edge { edge, .. } = step.walk else {
+            return None;
+        };
+        let curve = &solid.edges[edge].curve;
+        let points = curve.control_points().iter().map(|p| *p - from);
+        let points = points.map(|p| Point2::new(p.dot(x), p.dot(y))).collect();
+        let (knots, weights) = (curve.knots().to_vec(), curve.weights().to_vec());
+        laid.push(Curve2::new(curve.degree(), knots, points, Some(weights)).ok()?);
+    }
+    let ends = |k: usize| vec![-size, -size, size, size][k];
+    let knots: Vec<f64> = (0..4).map(ends).collect();
+    let at = |u: f64, v: f64| from + x * u + y * v;
+    let points = vec![
+        at(-size, -size),
+        at(-size, size),
+        at(size, -size),
+        at(size, size),
+    ];
+    let plane = NurbsSurface::new(1, 1, knots.clone(), knots, 2, 2, points, None).ok()?;
+    (plane.normal_at(Point2::ZERO).dot(up) > 0.0).then_some((plane, laid))
+}
+
+/// Where in `range` `curve` is nearest to `p`, and how near.
+fn nearest(curve: &Curve3, range: (f64, f64), p: Point3) -> (f64, f64) {
+    let off = |t: f64| curve.point_at(t).distance(p);
+    let step = (range.1 - range.0) / 64.0;
+    let best = (0..=64)
+        .map(|k| range.0 + step * f64::from(k))
+        .min_by(|a, b| off(*a).total_cmp(&off(*b)))
+        .unwrap_or(range.0);
+    let (mut lo, mut hi) = ((best - step).max(range.0), (best + step).min(range.1));
+    for _ in 0..60 {
+        let (x, y) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if off(x) < off(y) {
+            hi = y;
+        } else {
+            lo = x;
+        }
+    }
+    let t = (lo + hi) / 2.0;
+    (t, off(t))
 }
 
 /// What `of` says of each of `n` things, in their order: shared out over
@@ -715,11 +915,51 @@ fn cut_at(out: &mut Solid, e: usize, t: f64) -> (usize, usize) {
     (made, v)
 }
 
+/// The outlines `a` and `b` as one: from where they are nearest to each other
+/// along a new edge from the one to the other, and back.
+fn bridged(
+    out: &mut Solid,
+    mut a: Vec<Side>,
+    mut b: Vec<Side>,
+    within: f64,
+) -> anyhow::Result<Vec<Side>> {
+    let first = |out: &Solid, (e, back): Side| out.edges[e].ends[usize::from(back)];
+    let mut best: Option<(f64, usize, usize)> = None;
+    for (i, p) in a.iter().enumerate() {
+        for (j, q) in b.iter().enumerate() {
+            let [p, q] = [*p, *q].map(|s| out.vertices[first(out, s)].point);
+            if best.is_none_or(|b| p.distance(q) < b.0) {
+                best = Some((p.distance(q), i, j));
+            }
+        }
+    }
+    let (_, i, j) = best.context("an outline has edges")?;
+    a.rotate_left(i);
+    b.rotate_left(j);
+    let ends = [first(out, a[0]), first(out, b[0])];
+    let points = ends.map(|v| out.vertices[v].point).to_vec();
+    out.edges.push(Edge {
+        curve: Arc::new(Curve3::new(1, vec![0.0, 0.0, 1.0, 1.0], points, None)?),
+        range: (0.0, 1.0),
+        ends,
+        tolerance: within,
+        name: None,
+        also: Vec::new(),
+        smooth: false,
+    });
+    let made = out.edges.len() - 1;
+    a.push((made, false));
+    a.extend(b);
+    a.push((made, true));
+    Ok(a)
+}
+
 /// Opens `out`, a body hollowed all around, at the faces `open` of `solid`:
 /// takes those out and what is inside them, and ends the walls there with
 /// faces from the edge of the opening to what is left of it moved in. `of`
 /// says which face each of its first faces is the inside of, and `stands`
-/// which edge of the solid an edge inside is, moved in.
+/// which edge of the solid an edge inside is, moved in, and `hollow` whether
+/// a place is farther than the walls are thick from all of them.
 fn opened(
     out: &mut Solid,
     solid: &Solid,
@@ -727,6 +967,7 @@ fn opened(
     open: &[usize],
     stands: &BTreeMap<usize, usize>,
     (d, within): (f64, f64),
+    hollow: &dyn Fn(Point3) -> bool,
 ) -> anyhow::Result<()> {
     let n = of.len();
     // (The walls' outsides follow, one for each face of the solid.)
@@ -808,7 +1049,14 @@ fn opened(
             }
             continue;
         };
-        let chain = chains.swap_remove(k);
+        let mut chain = chains.swap_remove(k);
+        // (Where two walls meet halfway across it, the inside comes to it on
+        // both sides of that: the one outline and the other are one then,
+        // with an edge between them there that is walked both ways.)
+        while let Some(k) = (0..chains.len()).find(|k| known(&chains[*k]) > 0) {
+            let other = chains.swap_remove(k);
+            chain = bridged(out, chain, other, within)?;
+        }
         // Where each corner of the inner edge belongs on the rim.
         let m = chain.len();
         let spans: Vec<Option<(f64, f64)>> = chain
@@ -824,11 +1072,14 @@ fn opened(
             let (g, back) = chain[k];
             out.edges[g].ends[usize::from(back)]
         };
-        let nearest = |p: Point3| {
+        // (The nearest place of the rim from one to another.)
+        let nearest = |p: Point3, (from, to): (f64, f64)| {
             let far = |s: f64| on(s).distance_squared(p);
-            let (mut best, mut step) = (0.0, 1.0 / 64.0);
-            for i in 0..rim.len() * 64 {
-                let s = i as f64 * step;
+            let parts = ((to - from) * 64.0).ceil().max(1.0) as usize;
+            let mut step = (to - from) / parts as f64;
+            let mut best = from;
+            for i in 0..=parts {
+                let s = from + i as f64 * step;
                 if far(s) < far(best) {
                     best = s;
                 }
@@ -836,12 +1087,13 @@ fn opened(
             while step > 1e-7 {
                 step /= 2.0;
                 for s in [best - step, best + step] {
+                    let s = s.clamp(from, to);
                     if far(s) < far(best) {
                         best = s;
                     }
                 }
             }
-            best.rem_euclid(whole)
+            best
         };
         // (From one that is known on; round and round, never back.)
         let start = spans
@@ -850,11 +1102,11 @@ fn opened(
             .context("it has some")?;
         let base = spans[start].context("it is one")?.0;
         let ahead = |s: f64| (s - base).rem_euclid(whole);
-        let mut at: Vec<f64> = (0..m)
+        let there: Vec<Option<f64>> = (0..m)
             .map(|i| {
                 let k = (start + i) % m;
                 let (before, here) = (spans[(k + m - 1) % m], spans[k]);
-                match (i, before, here) {
+                Some(match (i, before, here) {
                     (0, ..) => 0.0,
                     (_, Some(a), Some(b)) => {
                         let (a, b) = (ahead(a.1), ahead(b.0));
@@ -866,8 +1118,22 @@ fn opened(
                     }
                     (_, Some(a), None) => ahead(a.1),
                     (_, None, Some(b)) => ahead(b.0),
-                    (_, None, None) => ahead(nearest(out.vertices[first(k)].point)),
-                }
+                    (_, None, None) => return None,
+                })
+            })
+            .collect();
+        // (Between those known before and after it: the rim may come near on
+        // its other side.)
+        let mut at: Vec<f64> = (0..m)
+            .map(|i| {
+                there[i].unwrap_or_else(|| {
+                    let from = there[..i].iter().rev().flatten().next();
+                    let to = there[i..].iter().flatten().next();
+                    let from = from.copied().unwrap_or(0.0);
+                    let to = to.copied().unwrap_or(whole).max(from);
+                    let p = out.vertices[first((start + i) % m)].point;
+                    nearest(p, (from + base, to + base)) - base
+                })
             })
             .collect();
         at.push(whole);
@@ -911,6 +1177,13 @@ fn opened(
             let (p, q) = if back { (made, g) } else { (g, made) };
             inner[k] = (a, s, (p, back));
             inner.insert(k + 1, (s, b, (q, back)));
+            // (An edge between two outlines is walked the other way too.)
+            if let Some(k) = inner.iter().position(|i| i.2 == (g, !back)) {
+                let (a, b, _) = inner[k];
+                let s = b - (b - a) * x;
+                inner[k] = (a, s, (q, !back));
+                inner.insert(k + 1, (s, b, (p, !back)));
+            }
         }
         // (The parts of each edge of the rim: how far from its start.)
         let mut cuts: Vec<Vec<(f64, usize)>> = rim.iter().map(|s| vec![(0.0, s.0)]).collect();
@@ -969,12 +1242,6 @@ fn opened(
             let (rim_from, rim_to) = ends_of(out, part.1);
             let rim_to = if over { rim_to } else { rim_from };
             let (in_from, in_to) = ends_of(out, side);
-            let far = [(rim_from, in_from), (rim_to, in_to)]
-                .map(|(v, w)| out.vertices[v].point.distance(out.vertices[w].point));
-            ensure!(
-                far[0].max(far[1]) < d * 2.5,
-                "the wall's end at the opening would reach across the inside"
-            );
             let mut rib = |out: &mut Solid, v: usize, w: usize| -> anyhow::Result<usize> {
                 if let Some(e) = ribs.get(&(v, w)) {
                     return Ok(*e);
@@ -1006,6 +1273,20 @@ fn opened(
             let made = fitted((0.0, 1.0), &[], &mut row, &farthest, (within * 2.0, loose))
                 .context("the wall's end at an opening")?;
             let surface = ruled(&made[0], &made[1])?;
+            // (All of it is wall: an end that went through the inside would
+            // close some of that off.)
+            for i in 0..15 {
+                let share = Point2::new([0.1, 0.3, 0.5, 0.7, 0.9][i % 5], [0.2, 0.5, 0.8][i / 5]);
+                let p = surface.point_at(share.x, share.y);
+                ensure!(
+                    !hollow(p),
+                    "the wall's end at the opening would go through the inside at ({:.3}, {:.3}, \
+                     {:.3})",
+                    p.x,
+                    p.y,
+                    p.z
+                );
+            }
             let (left, right) = (rib(out, rim_from, in_from)?, rib(out, rim_to, in_to)?);
             // (Along `u` with the rim, along `v` in: its normal goes into
             // the wall.)
@@ -1071,10 +1352,9 @@ fn opened(
         chains.is_empty(),
         "the inside comes to an opening more than once"
     );
-    ensure!(
-        !ends.is_empty(),
-        "the walls meet behind the openings: nothing would be open"
-    );
+    if ends.is_empty() {
+        return Err(Shut.into());
+    }
     let mut k = 0;
     out.faces.retain(|_| {
         k += 1;
@@ -1151,6 +1431,187 @@ enum Way {
     Door,
     /// Nowhere: it comes to a point there.
     Point,
+}
+
+/// Which way the walls of a body are moved so that they stay closed: patches
+/// that run on into each other only nearly smoothly, moved each along its own
+/// normals, would come apart by as much. Along an edge between two all of
+/// them go along the mean of their normals, at a corner along that of all
+/// that run on into each other there — as far as it takes to be one off them
+/// —, and in between a wall's own normal is bent over to those (see
+/// [`crate::thick::carried_in`]).
+struct Joined<'a> {
+    solid: &'a Solid,
+    /// The edges they are joined along: the two uses.
+    edges: BTreeMap<usize, [Spot3; 2]>,
+    /// For each wall that is a whole patch, its sides.
+    sides: BTreeMap<usize, [Vec<crate::thick::Side>; 4]>,
+    /// The way a corner of a wall goes: by the corner and the wall.
+    corners: BTreeMap<(usize, usize), Point3>,
+}
+
+impl<'a> Joined<'a> {
+    fn of(solid: &'a Solid, beside: &[Vec<Spot3>], over: &dyn Fn(usize) -> bool) -> Self {
+        let mut sides = BTreeMap::new();
+        for (e, uses) in beside.iter().enumerate() {
+            for u in uses.iter().filter(|_| over(e)) {
+                if let std::collections::btree_map::Entry::Vacant(new) = sides.entry(u.0)
+                    && let Some(all) = crate::thick::Side::all(solid, u.0)
+                {
+                    new.insert(all);
+                }
+            }
+        }
+        let mut edges = BTreeMap::new();
+        for (e, uses) in beside.iter().enumerate().filter(|(e, _)| over(*e)) {
+            if let [a, b] = uses[..]
+                && a.0 != b.0
+                && sides.contains_key(&a.0)
+                && sides.contains_key(&b.0)
+            {
+                edges.insert(e, [a, b]);
+            }
+        }
+        // The walls around each corner, those joined there together.
+        let mut around: BTreeMap<usize, Vec<Vec<usize>>> = BTreeMap::new();
+        for (&e, [a, b]) in &edges {
+            for v in solid.edges[e].ends {
+                let lots = around.entry(v).or_default();
+                let mut lot = vec![a.0, b.0];
+                lots.retain(|l| {
+                    let apart = !l.contains(&a.0) && !l.contains(&b.0);
+                    if !apart {
+                        lot.extend(l);
+                    }
+                    apart
+                });
+                lot.sort_unstable();
+                lot.dedup();
+                lots.push(lot);
+            }
+        }
+        let mut corners = BTreeMap::new();
+        for (v, lots) in around {
+            for lot in lots {
+                let normals = lot.iter().flat_map(|&f| {
+                    let face = &solid.faces[f];
+                    let steps = face.loops.iter().flatten();
+                    steps
+                        .filter(move |step| solid.ends(step).0 == v)
+                        .map(move |step| out_of(&face.surface, face.outward, solid.start(step)))
+                });
+                let normals: Vec<Point3> = normals.collect();
+                let way = normals.iter().sum::<Point3>().normalize_or_zero();
+                // (No less than one off any of them.)
+                let least = normals.iter().map(|n| n.dot(way)).fold(1.0, f64::min);
+                let way = way / least.max(0.5);
+                corners.extend(lot.iter().map(|&f| ((v, f), way)));
+            }
+        }
+        Self {
+            solid,
+            edges,
+            sides,
+            corners,
+        }
+    }
+
+    fn has(&self, e: usize) -> bool {
+        self.edges.contains_key(&e)
+    }
+
+    /// The way edge `e` goes at `t`, as an edge of wall `f`.
+    fn beside(&self, f: usize, e: usize, t: f64) -> Point3 {
+        let edge = &self.solid.edges[e];
+        let own = |f: usize, t: f64| {
+            let face = &self.solid.faces[f];
+            let mut steps = face.loops.iter().flatten();
+            let step = steps.find(|s| matches!(s.walk, Walk::Edge { edge, .. } if edge == e));
+            let uv = step.expect("an edge of the wall").pcurve.point_at(t);
+            out_of(&face.surface, face.outward, uv)
+        };
+        let mean = |t: f64| match self.edges.get(&e) {
+            Some([a, b]) => {
+                let sum = own(a.0, t) + own(b.0, t);
+                sum * (2.0 / sum.length_squared())
+            }
+            None => own(f, t),
+        };
+        let (t0, t1) = edge.range;
+        let l = (t - t0) / (t1 - t0);
+        let [a, b] = [(edge.ends[0], t0), (edge.ends[1], t1)].map(|(v, t)| {
+            let way = self.corners.get(&(v, f));
+            way.map_or(Point3::ZERO, |way| *way - mean(t))
+        });
+        mean(t) + a * (1.0 - l) + b * l
+    }
+
+    /// The way the edge `e` between two walls goes at `t`, if they are
+    /// joined along it.
+    fn along_edge(&self, e: usize, t: f64) -> Option<Point3> {
+        let [a, _] = self.edges.get(&e)?;
+        let (t0, t1) = self.solid.edges[e].range;
+        Some(self.beside(a.0, e, t.clamp(t0, t1)))
+    }
+
+    /// The way each point of wall `f` goes, if that is not simply along its
+    /// normal.
+    fn along(&self, f: usize) -> Option<impl Fn(Point2) -> Point3> {
+        let four = self.sides.get(&f)?;
+        let face = &self.solid.faces[f];
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let own = move |uv: Point2| out_of(&face.surface, face.outward, uv);
+        let side_at = move |k: usize, uv: Point2| match k {
+            0 => Point2::new(uv.x, v0),
+            1 => Point2::new(uv.x, v1),
+            2 => Point2::new(u0, uv.y),
+            _ => Point2::new(u1, uv.y),
+        };
+        let off = move |k: usize, x: f64| {
+            let (e, t) = crate::thick::Side::at(&four[k], k, x, self.solid);
+            self.beside(f, e, t) - own(side_at(k, Point2::new(x, x)))
+        };
+        let differs = (0..4).any(|k| {
+            let (a, b) = if k < 2 { (u0, u1) } else { (v0, v1) };
+            (0..=8).any(|i| off(k, a + (b - a) * f64::from(i) / 8.0).length() > 1e-9)
+        });
+        if !differs {
+            return None;
+        }
+        let corners = [off(0, u0), off(0, u1), off(1, u0), off(1, u1)];
+        // (The places asked for are in rows and columns, mostly.)
+        let known: std::cell::RefCell<HashMap<(usize, u64), Point3>> = Default::default();
+        Some(move |uv: Point2| {
+            let sides: [Point3; 4] = std::array::from_fn(|k| {
+                let x = if k < 2 { uv.x } else { uv.y };
+                let key = (k, x.to_bits());
+                if let Some(off) = known.borrow().get(&key) {
+                    return *off;
+                }
+                let off = off(k, x);
+                known.borrow_mut().insert(key, off);
+                off
+            });
+            let x = ((uv.x - u0) / (u1 - u0)).clamp(0.0, 1.0);
+            let y = ((uv.y - v0) / (v1 - v0)).clamp(0.0, 1.0);
+            // (What goes sideways at the sides goes sideways here too, where
+            // the wall may face another way: the wall gets no thinner by it.)
+            let n = own(uv);
+            let aside = crate::thick::carried_in(x, y, sides, corners);
+            let up = |k: usize, of: Point3| Point3::new(of.dot(own(side_at(k, uv))), 0.0, 0.0);
+            let corner = |k: usize, of: Point3| {
+                let at = Point2::new([u0, u1][k % 2], [v0, v1][k / 2]);
+                Point3::new(of.dot(own(at)), 0.0, 0.0)
+            };
+            let more = crate::thick::carried_in(
+                x,
+                y,
+                std::array::from_fn(|k| up(k, sides[k])),
+                std::array::from_fn(|k| corner(k, corners[k])),
+            );
+            n * (1.0 + more.x) + (aside - n * aside.dot(n))
+        })
+    }
 }
 
 /// The walls of a body as they run on past its openings.
@@ -1685,7 +2146,9 @@ impl<'a> Sheet<'a> {
             on.walls.insert(f, solid.faces[f].surface.clone());
         }
         on.lengthen();
-        // The walls, run on as far as that takes, and moved.
+        // The walls, run on as far as that takes, and moved: all along the
+        // edges they run on smoothly over to the same place.
+        let joined = Joined::of(solid, &beside, &|e| ways[e] == Way::On && lean[e] <= SLIGHT);
         let mut cell_of: BTreeMap<usize, usize> = BTreeMap::new();
         workpiece_core::cancel::checkpoint();
         let all = each(solid.faces.len(), |f| -> anyhow::Result<_> {
@@ -1695,9 +2158,28 @@ impl<'a> Sheet<'a> {
             }
             let by = if face.outward { -d } else { d };
             let surface = on.wider(f)?;
-            let mut near = close;
+            let way = joined
+                .along(f)
+                .filter(|_| surface.domain() == face.surface.domain());
+            let moved = |u: f64, v: f64| {
+                let n = surface.normal_at(Point2::new(u, v));
+                let own = if face.outward { n } else { -n };
+                let way = way.as_ref().map_or(own, |way| way(Point2::new(u, v)));
+                surface.point_at(u, v) - way * d
+            };
+            // (Bent over from its own normals to its edges' a wall is as good
+            // as it needs to be long before it is that close.)
+            let mut near = if way.is_some() {
+                close.max(d * 3e-5)
+            } else {
+                close
+            };
             loop {
-                match crate::thick::offset_surface(&surface, &|_| by, near) {
+                let made = match way {
+                    Some(_) => crate::thick::moved_surface(&surface, &moved, near),
+                    None => crate::thick::offset_surface(&surface, &|_| by, near),
+                };
+                match made {
                     Ok(moved) => return Ok((surface, moved, near)),
                     Err(_) if near < loose * 0.1 => near = (near * 10.0).min(loose * 0.1),
                     Err(e) => {
@@ -1751,6 +2233,9 @@ impl<'a> Sheet<'a> {
             let mut at = |t: f64| {
                 let (na, nb) = (on.normal(a, t), on.normal(b, t));
                 let p = on.point(e, t);
+                if let Some(way) = joined.along_edge(e, t) {
+                    return Ok(vec![p - way * d]);
+                }
                 let near = p - (na + nb) * (d / (1.0 + na.dot(nb)));
                 // (That is where the planes the two are level with
                 // meet; where they lean from each other so much
@@ -1897,7 +2382,7 @@ impl<'a> Sheet<'a> {
         // (Where the walls do not quite run on smoothly, the edge has slid
         // along them: where to, for each of its two.)
         let slides: Vec<(Spot3, usize)> = (0..solid.edges.len())
-            .filter(|&e| ways[e] == Way::On && lean[e] > 1e-3)
+            .filter(|&e| ways[e] == Way::On && lean[e] > 1e-3 && !joined.has(e))
             .flat_map(|e| beside[e].iter().map(move |u| (*u, e)))
             .collect();
         let slid = each(slides.len(), |k| {
@@ -1960,7 +2445,7 @@ impl<'a> Sheet<'a> {
                     let mut pcurve = step.pcurve.clone();
                     if ways[e] == Way::Past && wall(f) {
                         pcurve = on.beyond(u)?;
-                    } else if ways[e] == Way::On && lean[e] > 1e-3 {
+                    } else if ways[e] == Way::On && lean[e] > 1e-3 && !joined.has(e) {
                         // (Where the walls do not quite run on smoothly,
                         // the edge has slid along them.)
                         pcurve = match slid.remove(&u) {
@@ -3157,6 +3642,30 @@ impl<'a> Sheet<'a> {
         )
     }
 
+    /// Whether halfway from `a` to `b` along a crease its feet are about
+    /// halfway too: else the two are of different creases.
+    fn steady(&self, a: &Spot, b: &Spot) -> bool {
+        let way = (b.at - a.at).normalize_or_zero();
+        let mut feet = a.feet;
+        for (f, g) in feet.iter_mut().zip(b.feet) {
+            f.uv = (f.uv + g.uv) / 2.0;
+        }
+        let far = a.at.distance(b.at);
+        if far <= self.within {
+            return true;
+        }
+        let on = (a.at + b.at) / 2.0;
+        self.meet(feet, on, way).is_some_and(|m| {
+            m.at.distance(on) < far * 0.25
+                && (0..2).all(|k| {
+                    let [p, q, m] =
+                        [a, b, &m].map(|s| reaching(self.surface(s.feet[k].cell), s.feet[k].uv).0);
+                    let off = m.distance((p + q) / 2.0);
+                    off < p.distance(q) * 0.3 + self.d * 2e-3
+                })
+        })
+    }
+
     /// Where the way from `from` to `to` in face `c` first leaves it: the
     /// step it leaves over, and where on its edge.
     fn leaves(
@@ -3211,6 +3720,7 @@ impl<'a> Sheet<'a> {
         way *= sign;
         let mut h = d * 0.1;
         let mut gone = 0.0;
+        let mut slides = 0;
         for _ in 0..20_000 {
             let (now, angle) = self.along(&spot);
             let now = if now.dot(way) < 0.0 { -now } else { now };
@@ -3270,6 +3780,7 @@ impl<'a> Sheet<'a> {
                     // (And where the feet run far ahead of it, by steps as
                     // much shorter.)
                     && (apart < d * 0.1 || apart < h * 8.0 || h < d * 1e-3)
+                    && (h < d * 2e-3 || self.steady(&spot, n))
             });
             let Some(next) = next else {
                 h /= 2.0;
@@ -3354,6 +3865,21 @@ impl<'a> Sheet<'a> {
                         let step = &self.cells[c].loops[step.0][step.1];
                         let range = self.edges[step.edge].range;
                         let (at, t) = self.land(&next, k, (c, &step.pcurve), range, t)?;
+                        // (The first place it comes to the edge at: up to there
+                        // it is in the face.)
+                        let first = |to: &Spot| {
+                            let way = (to.at - spot.at).normalize_or_zero();
+                            let bounds = &self.cells[c].bounds;
+                            [0.6, 0.85, 0.95].into_iter().all(|x| {
+                                let mut feet = spot.feet;
+                                for (f, g) in feet.iter_mut().zip(to.feet) {
+                                    f.uv += (g.uv - f.uv) * x;
+                                }
+                                let on = spot.at + (to.at - spot.at) * x;
+                                self.meet(feet, on, way)
+                                    .is_none_or(|m| inside(m.feet[k].uv, bounds))
+                            })
+                        };
                         // (Between here and the next, with the other foot
                         // too: there are other places on that edge.)
                         let wall = |f: Foot| reaching(self.surface(f.cell), f.uv).0;
@@ -3365,8 +3891,9 @@ impl<'a> Sheet<'a> {
                         (near
                             && ahead
                             && at.at.distance(spot.at) < 3.0 * h
-                            && self.along(&at).1 > angle * 0.5)
-                            .then_some((at, Some((k, step.edge, t, c))))
+                            && self.along(&at).1 > angle * 0.5
+                            && (h < d * 2e-3 || self.steady(&spot, &at) && first(&at)))
+                        .then_some((at, Some((k, step.edge, t, c))))
                     };
                     // (Was the other foot over an edge of its own before
                     // that? By a corner the two may be all but at once.)
@@ -3438,7 +3965,14 @@ impl<'a> Sheet<'a> {
                             }
                             let there = from.at + now * by;
                             self.meet(guess, there, now).filter(|s| {
-                                s.at.distance(there) < by.abs() && self.along(s).1 > angle * 0.5
+                                let within = |k: usize| {
+                                    let bounds = &self.cells[s.feet[k].cell].bounds;
+                                    inside(s.feet[k].uv, bounds) || !inside(from.feet[k].uv, bounds)
+                                };
+                                s.at.distance(there) < by.abs()
+                                    && self.along(s).1 > angle * 0.5
+                                    && within(0)
+                                    && within(1)
                             })
                         };
                         let step = d * 1e-3;
@@ -3462,16 +3996,29 @@ impl<'a> Sheet<'a> {
                 }
                 while spots.len() > 1
                     && (last.at - spots[spots.len() - 1].at).dot(now) < self.within
-                    && last.at.distance(spots[spots.len() - 1].at) < d * 0.05
+                    && last.at.distance(spots[spots.len() - 1].at) < d * 0.3
                 {
                     spots.pop();
                 }
                 if last.at.distance(spots[spots.len() - 1].at) > self.within {
                     spots.push(last);
                 }
+                // (No other wall, but another place of the same where that is
+                // just as round as it is thick: on from there.)
+                if slides < 32
+                    && let Some(on) = self.slid(&last, third, now)
+                {
+                    slides += 1;
+                    gone += on.at.distance(spot.at);
+                    spots.push(on);
+                    way = now;
+                    spot = on;
+                    h = d * 0.02;
+                    continue;
+                }
                 arcs.push(Arc2 {
                     spots,
-                    ends: [start, End::Third],
+                    ends: [start, End::Third(self.within(last.at, third).0)],
                 });
                 return Ok((arcs, false));
             }
@@ -3553,7 +4100,8 @@ impl<'a> Sheet<'a> {
                     .land(&spot, k, (next.0, &next.1), edge.range, t)
                     .filter(|l| {
                         let (then, now) = (self.along(&l.0).1, self.along(&spot).1);
-                        l.0.at.distance(spot.at) < d * 0.01 && then > now * 0.5
+                        let same = then > now * 0.5 && then < now * 2.0 + 0.02;
+                        l.0.at.distance(spot.at) < d * 0.01 && same
                     });
                 if let Some((at, t)) = from {
                     spot = at;
@@ -3601,6 +4149,54 @@ impl<'a> Sheet<'a> {
         bail!("a crease inside the walls comes to no end")
     }
 
+    /// Where the crease goes on `way` from `spot`, where `third` comes as
+    /// near, if that is on the same wall as one of its feet and all between
+    /// the two is at one place moved in, but for less than a place of an edge
+    /// may be off ([`EVEN`]): a little on, with its feet on those places of the walls nearest there.
+    fn slid(&self, spot: &Spot, third: Foot, way: Point3) -> Option<Spot> {
+        let d = self.d;
+        // (Which of the feet a place takes over from.)
+        let over = |at: &Spot, to: Foot| {
+            (0..2).find(|&k| {
+                let from = at.feet[k];
+                let wall = |f: Foot| reaching(self.surface(f.cell), f.uv).0;
+                from.cell == to.cell
+                    && wall(from).distance(wall(to)) < d * 0.6
+                    && [0.25, 0.5, 0.75].into_iter().all(|x| {
+                        let uv = from.uv + (to.uv - from.uv) * x;
+                        let there = reaching(&self.cells[to.cell].moved, uv).0;
+                        there.distance(at.at) < d * EVEN
+                    })
+            })
+        };
+        let first = over(spot, third)?;
+        for far in [0.003, 0.01, 0.03, 0.06] {
+            let to = spot.at + way * (d * far);
+            let mut feet = spot.feet;
+            feet[first] = third;
+            for _ in 0..12 {
+                let Some(on) = self.meet(feet, to, way) else {
+                    break;
+                };
+                if on.at.distance(to) > d * (0.01 + far * 0.5)
+                    || self.along(&on).1 < self.faded(feet[0].cell, feet[1].cell) * 4.0
+                    // (Over an edge it is led with more care.)
+                    || !on.feet.iter().all(|f| inside(f.uv, &self.cells[f.cell].bounds))
+                {
+                    break;
+                }
+                let near = self.inner(on.at, &on.feet);
+                let Some((next, _)) = near.filter(|n| n.1 < -d * CLOSED) else {
+                    return Some(on);
+                };
+                let Some(k) = over(&on, next) else { break };
+                feet = on.feet;
+                feet[k] = next;
+            }
+        }
+        None
+    }
+
     fn surface(&self, c: usize) -> &NurbsSurface {
         self.cells[c].wall.as_ref().unwrap_or(&self.cells[c].moved)
     }
@@ -3642,6 +4238,105 @@ impl<'a> Sheet<'a> {
         back.push(middle);
         back.extend(ahead);
         Ok((back, false))
+    }
+
+    /// Whether `arc` ends at `at` with its feet where `pair` are.
+    fn starts(&self, arc: &Arc2, at: Point3, pair: [Foot; 2]) -> bool {
+        let wall = |f: Foot| reaching(self.surface(f.cell), f.uv).0;
+        let near = |a: Foot, b: Foot| wall(a).distance(wall(b)) < self.d * 0.01;
+        let ends = [arc.spots[0], arc.spots[arc.spots.len() - 1]];
+        ends.iter().any(|s| {
+            let [a, b] = s.feet;
+            s.at.distance(at) < self.d * 0.02
+                && (near(a, pair[0]) && near(b, pair[1]) || near(a, pair[1]) && near(b, pair[0]))
+        })
+    }
+
+    /// Whether one of `arcs`, between the two walls of `pair`, runs on
+    /// through `at`, where the wall at `third` is as near: past it by too
+    /// little to have been told. It ends there, then.
+    fn cut_short(&self, arcs: &mut [Arc2], at: Point3, pair: [Foot; 2], third: Foot) -> bool {
+        let d = self.d;
+        let wall = |f: Foot| reaching(self.surface(f.cell), f.uv).0;
+        for arc in arcs {
+            let cells = arc.spots[0].feet.map(|f| f.cell);
+            let own = pair.map(|f| f.cell);
+            let pair = match cells {
+                c if c == own => pair,
+                [a, b] if [b, a] == own => [pair[1], pair[0]],
+                _ => continue,
+            };
+            let through = arc.spots.windows(2).position(|w| {
+                let way = w[1].at - w[0].at;
+                let l = (at - w[0].at).dot(way) / way.length_squared().max(1e-300);
+                let same = (0..2).all(|k| {
+                    let [a, b] = [w[0], w[1]].map(|s| wall(s.feet[k]));
+                    wall(pair[k]).distance(a + (b - a) * l) < d * 0.1
+                });
+                (0.0..=1.0).contains(&l) && (w[0].at + way * l).distance(at) < d * 0.01 && same
+            });
+            let Some(k) = through else { continue };
+            // (Right beside it: the wall there may be another one's soon.)
+            let [before, after] = [arc.spots[k].at, arc.spots[k + 1].at].map(|p| {
+                let way = p - at;
+                let far = way.length().max(1e-300);
+                self.within(at + way * (d * 0.02 / far).min(1.0), third).1
+            });
+            let spot = Spot { feet: pair, at };
+            if before.min(after) >= 0.0 || before.max(after) <= 0.0 {
+                continue;
+            }
+            if after < 0.0 {
+                arc.spots.truncate(k + 1);
+                arc.spots.push(spot);
+                arc.ends[1] = End::Third(third);
+            } else {
+                arc.spots.drain(..=k);
+                arc.spots.insert(0, spot);
+                arc.ends[0] = End::Third(third);
+            }
+            return true;
+        }
+        false
+    }
+
+    /// A place a little way along the crease between the two walls of
+    /// `pair`, off from `at` where the walls at `feet` are as near, to the
+    /// side the others are farther on; and a place of the walls none of those
+    /// that is as near as they are, if there is one.
+    fn off_from(&self, at: Point3, pair: [Foot; 2], feet: &[Foot]) -> (Option<Spot>, Option<Foot>) {
+        let wall = |f: Foot| reaching(self.surface(f.cell), f.uv).0;
+        let mut more = None;
+        let (way, _) = self.along(&Spot { feet: pair, at });
+        for far in [1e-3, 3e-4, 3e-3, 0.01] {
+            let far = self.d * far;
+            for way in [way, -way] {
+                let mut guess = pair;
+                for f in &mut guess {
+                    let (_, du, dv) = reaching(&self.cells[f.cell].moved, f.uv);
+                    f.uv += level(du, dv, way * far);
+                }
+                let Some(spot) = self.meet(guess, at + way * far, way) else {
+                    continue;
+                };
+                let [a, b] = spot.feet.map(|f| f.cell);
+                let held = |f: &Foot| inside(f.uv, &self.cells[f.cell].bounds);
+                if spot.at.distance(at) >= far * 3.0 || !spot.feet.iter().all(held) {
+                    continue;
+                }
+                match self.inner(spot.at, &spot.feet) {
+                    Some((near, _)) => {
+                        let other = |f: &Foot| wall(*f).distance(wall(near)) > self.d * 0.01;
+                        more = more.or(feet.iter().all(other).then_some(near));
+                    }
+                    None if self.along(&spot).1 > self.faded(a, b) && !self.closes(&spot) => {
+                        return (Some(spot), more);
+                    }
+                    None => {}
+                }
+            }
+        }
+        (None, more)
     }
 
     /// Every crease of the sheet.
@@ -3716,9 +4411,48 @@ impl<'a> Sheet<'a> {
             }
             changes
         });
+        // And along the edges, right beside them: a crease shorter than the
+        // grid is fine crosses one all the same, where two walls opposite each
+        // other pass by a little only.
+        let along: Vec<Option<(usize, Vec<Change>)>> = each(self.edges.len(), |e| {
+            let edge = &self.edges[e];
+            let (c, pcurve) = edge.uses.first().filter(|_| edge.rim == Rim::Shared)?;
+            let (t0, t1) = edge.range;
+            let (lo, hi) = self.reach(*c);
+            let beside = |x: f64| {
+                let t = t0 + (t1 - t0) * x;
+                let (uv, way) = pcurve.derivative_at(t);
+                let off = way.perp().normalize_or_zero() * (hi - lo).min_element() * 1e-4;
+                let all = [uv + off, uv - off];
+                all.into_iter()
+                    .find(|uv| inside(*uv, &self.cells[*c].bounds))
+            };
+            let point = |x: f64| edge.curve.point_at(t0 + (t1 - t0) * x);
+            let long = point(0.0).distance(point(0.5)) + point(0.5).distance(point(1.0));
+            let n = (long / (d * self.fine)).ceil().clamp(2.0, 64.0) as usize;
+            let shares = (0..=n).map(|i| (i as f64 / n as f64).clamp(2e-3, 1.0 - 2e-3));
+            let mut changes = Vec::new();
+            let mut last: Option<(Point2, bool)> = None;
+            for x in shares {
+                let here = beside(x).map(|uv| {
+                    let good = self.valid(Foot { cell: *c, uv }).is_none();
+                    (uv, good)
+                });
+                match (last, here) {
+                    (Some((a, true)), Some((b, false))) | (Some((b, false)), Some((a, true))) => {
+                        changes.push((a, b));
+                    }
+                    _ => {}
+                }
+                last = here;
+            }
+            Some((*c, changes))
+        });
+        let along = along.into_iter().flatten();
         let changes: Vec<(usize, Change)> = changes
             .into_iter()
             .enumerate()
+            .chain(along)
             .flat_map(|(c, all)| all.into_iter().map(move |change| (c, change)))
             .collect();
         let mut seeds: Vec<Spot> = each(changes.len(), |k| {
@@ -3735,6 +4469,13 @@ impl<'a> Sheet<'a> {
                 (w[0].at + way * l.clamp(0.0, 1.0)).distance(p) < d * 0.01
             })
         };
+        let cells = |arc: &Arc2| {
+            let [p, q] = arc.spots[arc.spots.len() / 2].feet.map(|f| f.cell);
+            (p.min(q), p.max(q))
+        };
+        // (All of the one is on the other.)
+        let whole =
+            |a: &Arc2, b: &Arc2| cells(a) == cells(b) && a.spots.iter().all(|s| on(s.at, b));
         // (Some at once, far enough apart to be of different creases: as
         // many on every machine, for the same to come out.)
         const AT_ONCE: usize = 16;
@@ -3763,28 +4504,82 @@ impl<'a> Sheet<'a> {
             let mut known = known.into_iter();
             seeds.retain(|_| !known.next().unwrap_or(true));
         }
+        // Where three walls are as near three creases meet, one between
+        // each two of them: those shorter than the grid is fine are found
+        // from there.
+        let mut looked = 0;
+        while looked < all.len() {
+            let ends: Vec<(Spot, Foot)> = all[looked..]
+                .iter()
+                .flat_map(|arc| {
+                    let spots = [arc.spots[0], arc.spots[arc.spots.len() - 1]];
+                    arc.ends.into_iter().zip(spots)
+                })
+                .filter_map(|(end, spot)| match end {
+                    End::Third(third) => Some((spot, third)),
+                    _ => None,
+                })
+                .collect();
+            looked = all.len();
+            for (spot, third) in ends {
+                // (Where the body is the same on both sides, two walls go
+                // over to other places of them at once: four are as near.)
+                let mut feet = vec![spot.feet[0], spot.feet[1], third];
+                let mut pairs = vec![(0, 2), (1, 2)];
+                while let Some((a, b)) = pairs.pop() {
+                    let pair = [feet[a], feet[b]];
+                    let known = all.iter().chain(&folds);
+                    if known.clone().any(|arc| self.starts(arc, spot.at, pair)) {
+                        continue;
+                    }
+                    let other = (0..3).find(|k| *k != a && *k != b).unwrap_or(0);
+                    if self.cut_short(&mut all, spot.at, pair, feet[other]) {
+                        continue;
+                    }
+                    let (seed, more) = self.off_from(spot.at, pair, &feet);
+                    if let Some(more) = more.filter(|_| feet.len() < 6) {
+                        pairs.extend((0..feet.len()).map(|k| (k, feet.len())));
+                        feet.push(more);
+                    }
+                    let Some(seed) = seed else {
+                        continue;
+                    };
+                    // (Not to be followed: the outline says so.)
+                    if let Ok((mut arcs, folded)) = self.through(seed) {
+                        arcs.retain(|a| all.iter().chain(&folds).all(|b| !whole(a, b)));
+                        if folded { &mut folds } else { &mut all }.extend(arcs);
+                    }
+                }
+            }
+        }
         // (Each once: twice over, the faces it bounds would be too.)
-        let cells = |arc: &Arc2| {
-            let [p, q] = arc.spots[arc.spots.len() / 2].feet.map(|f| f.cell);
-            (p.min(q), p.max(q))
-        };
         let mut once: Vec<Arc2> = Vec::new();
         for a in all {
+            // (Out and back the same way: begun right at an edge, it was led
+            // to one side of that both ways. It is looked for again where
+            // faces are left open.)
+            let back = a.spots.windows(3).any(|w| {
+                let [p, q] = [w[1].at - w[0].at, w[2].at - w[1].at];
+                p.normalize_or_zero().dot(q.normalize_or_zero()) < -0.9
+            });
+            let shut = a.spots[0].at.distance(a.spots[a.spots.len() - 1].at) < d * 1e-3;
+            if back && shut {
+                continue;
+            }
             let long: f64 = a.spots.windows(2).map(|w| w[0].at.distance(w[1].at)).sum();
             if a.spots.len() > 1 {
                 let m = a.spots.len() / 2;
                 let p = (a.spots[m - 1].at + a.spots[m].at) / 2.0;
+                // (All of it, or that of it which could be followed from
+                // there: the longer is it.)
+                if once.iter().any(|b| whole(&a, b)) {
+                    continue;
+                }
+                once.retain(|b| b.spots.len() < 2 || !whole(b, &a));
                 let twice: Vec<&Arc2> = once
                     .iter()
                     .filter(|b| cells(b) == cells(&a) && on(p, b))
                     .collect();
-                // (All of it, from the other end maybe: the same.)
-                let same = |b: &&Arc2| {
-                    a.spots.iter().all(|s| on(s.at, b)) && b.spots.iter().all(|s| on(s.at, &a))
-                };
-                if twice.iter().any(same) {
-                    continue;
-                }
                 ensure!(
                     twice.is_empty() || long < d * 0.05,
                     "a crease inside the walls was found twice, near ({:.4}, {:.4}, {:.4})",
@@ -3992,7 +4787,7 @@ impl<'a> Sheet<'a> {
                 own[k] = match arc.ends[k] {
                     End::Around if k == 1 && arc.ends[0] == End::Around => own[0],
                     End::Corner(e, k) => corner[&find(&mut root, e * 2 + k)],
-                    End::Around | End::Third => {
+                    End::Around | End::Third(_) => {
                         let whole = short.iter().find(|s| s.0.distance(spot.at) < d * 1e-3);
                         let near = thirds
                             .iter()
@@ -4130,72 +4925,142 @@ impl<'a> Sheet<'a> {
                 });
             }
         }
-        let mut pieces: Vec<Part> = Vec::new();
-        for (e, edge) in self.edges.iter().enumerate() {
-            if stubs.iter().any(|s| s.0.contains(&e)) {
-                continue;
-            }
-            let (t0, t1) = edge.range;
-            let mut stops = marks[e].clone();
-            stops.push((t0, corner[&find(&mut root, e * 2)]));
-            stops.push((t1, corner[&find(&mut root, e * 2 + 1)]));
-            stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for w in stops.windows(2) {
-                let ((a, va), (b, vb)) = (w[0], w[1]);
-                if b - a <= (t1 - t0) * 1e-9 {
-                    continue;
-                }
-                let door_of = |u: &&(usize, Arc<Curve2>)| self.cells[u.0].door;
-                let square = edge.uses.len() == 2 && edge.uses.iter().filter(door_of).count() == 1;
-                let looked = edge.uses.iter().find(door_of).filter(|_| square);
-                let looked = looked.unwrap_or(&edge.uses[0]);
-                // (By less than the sheet is made closely: no nearer.)
-                let near = [0.5, 0.31, 0.73].map(|x| {
-                    let (cell, pcurve) = looked;
-                    let uv = pcurve.point_at(a + (b - a) * x);
-                    let near = self.valid(Foot { cell: *cell, uv });
-                    near.map_or(0.0, |(_, by)| (-by / d).max(0.0))
-                });
-                let good = near.iter().filter(|by| **by < 1e-3).count();
-                let door = self.cells[edge.uses[0].0].door;
-                let worst = near.into_iter().fold(0.0, f64::max);
-                let point = |x: f64| edge.curve.point_at(a + (b - a) * x);
-                let long = point(0.0).distance(point(0.5)) + point(0.5).distance(point(1.0));
-                let end = edge.uses.iter().any(|u| self.cells[u.0].end);
-                let even = !square && !door && !end && edge.rim == Rim::Shared && worst < EVEN;
-                let kept = good >= 2;
-                pieces.push(Part {
-                    edge: e,
-                    range: (a, b),
-                    ends: [va, vb],
-                    kept,
-                    cut: square,
-                    even: (even && (worst > 0.0 || long < d * 0.3)).then_some(if kept {
-                        EVEN * 1.01 - worst
-                    } else {
-                        worst
-                    }),
-                });
-            }
-        }
-        let mut around: BTreeMap<(usize, usize), i32> = BTreeMap::new();
-        for (c, own) in halves.iter().enumerate() {
-            for half in own {
-                *around.entry((c, half.from)).or_default() += 1;
-                *around.entry((c, half.to)).or_default() -= 1;
-            }
-        }
-        for (arc, own) in creases.iter().zip(&ends) {
-            for k in 0..2 {
-                let by = if self.turned(arc, k) { -1 } else { 1 };
-                let c = arc.spots[0].feet[k].cell;
-                *around.entry((c, own[0])).or_default() += by;
-                *around.entry((c, own[1])).or_default() -= by;
-            }
-        }
-        self.settled(&mut pieces, around);
         // (What is left of an edge may be too short to be one: a place.)
         let mut one: Vec<usize> = (0..out.vertices.len()).collect();
+        let join = |one: &mut Vec<usize>, a: usize, b: usize| {
+            for v in one.iter_mut() {
+                if *v == a.max(b) {
+                    *v = a.min(b);
+                }
+            }
+        };
+        let mut tries = 0;
+        let mut pieces = loop {
+            let mut pieces: Vec<Part> = Vec::new();
+            for (e, edge) in self.edges.iter().enumerate() {
+                if stubs.iter().any(|s| s.0.contains(&e)) {
+                    continue;
+                }
+                let (t0, t1) = edge.range;
+                let mut stops = marks[e].clone();
+                stops.push((t0, corner[&find(&mut root, e * 2)]));
+                stops.push((t1, corner[&find(&mut root, e * 2 + 1)]));
+                stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for w in stops.windows(2) {
+                    let ((a, va), (b, vb)) = (w[0], w[1]);
+                    if b - a <= (t1 - t0) * 1e-9 {
+                        continue;
+                    }
+                    let door_of = |u: &&(usize, Arc<Curve2>)| self.cells[u.0].door;
+                    let square =
+                        edge.uses.len() == 2 && edge.uses.iter().filter(door_of).count() == 1;
+                    let looked = edge.uses.iter().find(door_of).filter(|_| square);
+                    let looked = looked.unwrap_or(&edge.uses[0]);
+                    // (By less than the sheet is made closely: no nearer.)
+                    let near = [0.5, 0.31, 0.73].map(|x| {
+                        let (cell, pcurve) = looked;
+                        let uv = pcurve.point_at(a + (b - a) * x);
+                        let at = Foot { cell: *cell, uv };
+                        let near = self.valid(at);
+                        let near = near.map_or(0.0, |(_, by)| (-by / d).max(0.0));
+                        // (Folded over it is no side of the inside, by
+                        // however little it is.)
+                        let wall = !square && self.cells[*cell].wall.is_some();
+                        let folded = wall && !self.cells[*cell].door && self.left(at) < -0.01;
+                        if folded { near.max(1.1e-3) } else { near }
+                    });
+                    let good = near.iter().filter(|by| **by < 1e-3).count();
+                    let door = self.cells[edge.uses[0].0].door;
+                    let worst = near.into_iter().fold(0.0, f64::max);
+                    let point = |x: f64| edge.curve.point_at(a + (b - a) * x);
+                    let long = point(0.0).distance(point(0.5)) + point(0.5).distance(point(1.0));
+                    let end = edge.uses.iter().any(|u| self.cells[u.0].end);
+                    let even = !square && !door && !end && edge.rim == Rim::Shared && worst < EVEN;
+                    let kept = good >= 2;
+                    pieces.push(Part {
+                        edge: e,
+                        range: (a, b),
+                        ends: [one[va], one[vb]],
+                        kept,
+                        cut: square,
+                        even: (even && (worst > 0.0 || long < d * 0.3)).then_some(if kept {
+                            EVEN * 1.01 - worst
+                        } else {
+                            worst
+                        }),
+                    });
+                }
+            }
+            let mut around: BTreeMap<(usize, usize), i32> = BTreeMap::new();
+            for (c, own) in halves.iter().enumerate() {
+                for half in own {
+                    *around.entry((c, one[half.from])).or_default() += 1;
+                    *around.entry((c, one[half.to])).or_default() -= 1;
+                }
+            }
+            for (arc, own) in creases.iter().zip(&ends) {
+                for k in 0..2 {
+                    let by = if self.turned(arc, k) { -1 } else { 1 };
+                    let c = arc.spots[0].feet[k].cell;
+                    *around.entry((c, one[own[0]])).or_default() += by;
+                    *around.entry((c, one[own[1]])).or_default() -= by;
+                }
+            }
+            let around = self.settled(&mut pieces, around);
+            // Does a face not close around? Where what it is left open at is
+            // all but one place, it is one, of the edges through it too.
+            tries += 1;
+            let open: Vec<(usize, usize)> =
+                around.iter().filter(|a| *a.1 != 0).map(|a| *a.0).collect();
+            if open.is_empty() || tries > 6 {
+                break pieces;
+            }
+            if let Some(k) = self.idle(&creases, &ends, &one, &out, &around) {
+                creases.remove(k);
+                ends.remove(k);
+                continue;
+            }
+            let near = d * CORNER;
+            let mut changed = false;
+            for &(_, a) in &open {
+                for &(_, b) in &open {
+                    let at = |v: usize| out.vertices[v].point;
+                    if one[a] != one[b] && at(a).distance(at(b)) < near {
+                        let (a, b) = (one[a], one[b]);
+                        join(&mut one, a, b);
+                        changed = true;
+                    }
+                }
+            }
+            for &(c, v) in &open {
+                let v = one[v];
+                let p = out.vertices[v].point;
+                for step in self.cells[c].loops.iter().flatten() {
+                    let edge = &self.edges[step.edge];
+                    let ends = [0, 1].map(|k| one[corner[&find(&mut root, step.edge * 2 + k)]]);
+                    let known = marks[step.edge].iter().any(|m| one[m.1] == v);
+                    if edge.rim != Rim::Shared || known || ends.contains(&v) {
+                        continue;
+                    }
+                    let (t, off) = nearest(&edge.curve, edge.range, p);
+                    if off < near {
+                        marks[step.edge].push((t, v));
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                // (All that is open is known: what is missing between?)
+                let missing = self.missing(&around, &out);
+                if missing.is_empty() {
+                    break pieces;
+                }
+                for (arc, own) in missing {
+                    creases.push(arc);
+                    ends.push(own);
+                }
+            }
+        };
         let long = |part: &Part| {
             let edge = &self.edges[part.edge];
             let at = |x: f64| {
@@ -4205,13 +5070,6 @@ impl<'a> Sheet<'a> {
             at(0.0).distance(at(0.5)) + at(0.5).distance(at(1.0))
         };
         let least = d * 2e-3 + self.within * 4.0;
-        let join = |one: &mut Vec<usize>, a: usize, b: usize| {
-            for v in one.iter_mut() {
-                if *v == a.max(b) {
-                    *v = a.min(b);
-                }
-            }
-        };
         let mut left = Vec::new();
         for (arc, own) in creases.into_iter().zip(ends) {
             let pairs = arc.spots.windows(2);
@@ -4219,7 +5077,7 @@ impl<'a> Sheet<'a> {
             let [a, b] = own.map(|v| one[v]);
             if a != b && long < least {
                 join(&mut one, a, b);
-            } else {
+            } else if a != b || long > d * CORNER * 2.0 {
                 left.push((arc, own));
             }
         }
@@ -4228,6 +5086,9 @@ impl<'a> Sheet<'a> {
             let edge = &self.edges[part.edge];
             let inner = !part.cut && edge.uses.iter().all(|u| !self.cells[u.0].door);
             let [a, b] = part.ends.map(|v| one[v]);
+            if inner && a == b && long(part) < d * CORNER * 2.0 {
+                return false;
+            }
             if !inner || !part.kept || edge.rim != Rim::Shared || a == b || long(part) > least {
                 return true;
             }
@@ -4551,7 +5412,16 @@ impl<'a> Sheet<'a> {
         }
         if !self.later.is_empty() {
             let of: Vec<usize> = inner.iter().map(|(_, c)| self.cells[*c].of).collect();
-            opened(&mut out, solid, &of, &self.later, &stands, (d, self.within))?;
+            let hollow = |p: Point3| self.nearer(p, &[]).is_none();
+            opened(
+                &mut out,
+                solid,
+                &of,
+                &self.later,
+                &stands,
+                (d, self.within),
+                &hollow,
+            )?;
         }
         gathered(&mut out, solid.edges.len());
         // (Only what is used.)
@@ -4583,8 +5453,13 @@ impl<'a> Sheet<'a> {
     /// What of the edges of the sheet is an edge of the inside, told by what
     /// is nearest there. Where that is nearly even it says nothing: there,
     /// what makes every face close around. `around` is how often each corner
-    /// of a face is left, less how often it is come to, by all else.
-    fn settled(&self, parts: &mut [Part], mut around: BTreeMap<(usize, usize), i32>) {
+    /// of a face is left, less how often it is come to, by all else; and
+    /// what it is with them, all none if every face closes.
+    fn settled(
+        &self,
+        parts: &mut [Part],
+        mut around: BTreeMap<(usize, usize), i32>,
+    ) -> BTreeMap<(usize, usize), i32> {
         let ways = |part: &Part| -> Vec<(usize, usize, usize)> {
             let edge = &self.edges[part.edge];
             let uses = edge.uses.iter().filter_map(|(c, pcurve)| {
@@ -4679,6 +5554,174 @@ impl<'a> Sheet<'a> {
                 parts[k].kept = !parts[k].kept;
             }
         }
+        around
+    }
+
+    /// The creases that were not found: where two faces are open at the same
+    /// two corners (`around`: see [`Self::settled`]), the one from where the
+    /// other comes to, there is one between them from corner to corner. It is
+    /// looked for right there, and is one only if all of it is as far from
+    /// both walls as they are thick, and no nearer to another.
+    fn missing(
+        &self,
+        around: &BTreeMap<(usize, usize), i32>,
+        out: &Solid,
+    ) -> Vec<(Arc2, [usize; 2])> {
+        let mut open: BTreeMap<usize, Vec<(usize, i32)>> = BTreeMap::new();
+        for (&(c, v), &n) in around.iter().filter(|a| *a.1 != 0) {
+            open.entry(c).or_default().push((v, n));
+        }
+        let mut left = around.clone();
+        let mut found = Vec::new();
+        for (&c, own) in &open {
+            for (&e, theirs) in open.range(c + 1..) {
+                for &(a, _) in own.iter().filter(|o| o.1 > 0) {
+                    for &(b, _) in own.iter().filter(|o| o.1 < 0) {
+                        let across = |v: usize, sign: i32| {
+                            theirs.iter().any(|t| t.0 == v && t.1.signum() == sign)
+                        };
+                        let still = [((c, a), 1), ((c, b), -1), ((e, a), -1), ((e, b), 1)];
+                        if !across(a, -1)
+                            || !across(b, 1)
+                            || still.iter().any(|(at, sign)| left[at].signum() != *sign)
+                        {
+                            continue;
+                        }
+                        let ends = [a, b].map(|v| out.vertices[v].point);
+                        let Some(arc) = self.across_gap([c, e], ends) else {
+                            continue;
+                        };
+                        // (With each face on its own side of it.)
+                        let by = |k: usize| if self.turned(&arc, k) { -1 } else { 1 };
+                        if by(0) != -1 || by(1) != 1 {
+                            continue;
+                        }
+                        for (at, sign) in still {
+                            *left.entry(at).or_default() -= sign;
+                        }
+                        found.push((arc, [a, b]));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The crease between the faces `cells` from the one of `ends` to the
+    /// other, if there is one that way.
+    fn across_gap(&self, cells: [usize; 2], ends: [Point3; 2]) -> Option<Arc2> {
+        let d = self.d;
+        let whole = ends[1] - ends[0];
+        let long = whole.length();
+        let way = whole.try_normalize()?;
+        // (The place of a face nearest to an end of it.)
+        let under = |c: usize, p: Point3| {
+            let cell = &self.cells[c];
+            let (lo, hi) = self.reach(c);
+            let far = |uv: Point2| reaching(&cell.moved, uv).0.distance(p);
+            const PARTS: i32 = 16;
+            let grid = (0..=PARTS).flat_map(|i| (0..=PARTS).map(move |j| (i, j)));
+            let grid = grid.map(|(i, j)| {
+                let share = Point2::new(f64::from(i), f64::from(j)) / f64::from(PARTS);
+                lo + (hi - lo) * share
+            });
+            let near = grid.min_by(|a, b| far(*a).total_cmp(&far(*b)))?;
+            let (uv, off) = foot(&cell.moved, p, near);
+            (off < d * 0.02).then_some(Foot { cell: c, uv })
+        };
+        let spot = |p: Point3| {
+            // (The corner may be a little beside the crease itself.)
+            let feet = [under(cells[0], p)?, under(cells[1], p)?];
+            let on = self.meet(feet, p, way);
+            on.filter(|on| on.at.distance(p) < d * 0.02)
+        };
+        let (first, last) = (spot(ends[0])?, spot(ends[1])?);
+        let open = [&first, &last].map(|s| self.along(s).1);
+        let least = open[0].min(open[1]) * 0.5;
+        let parts = (long / (d * 0.02)).ceil().max(2.0);
+        let mut spots = vec![first];
+        for k in 1..parts as usize {
+            let x = k as f64 / parts;
+            let mut feet = first.feet;
+            for (f, g) in feet.iter_mut().zip(last.feet) {
+                f.uv += (g.uv - f.uv) * x;
+            }
+            // (From between those of its ends, or from what is nearest.)
+            let p = ends[0] + whole * x;
+            let good = |on: &Spot| {
+                let nearer = self.inner(on.at, &on.feet);
+                on.at.distance(p) < long * 0.3 + d * 1e-3
+                    && self.along(on).1 > least
+                    && nearer.is_none_or(|n| n.1 > -d * EVEN)
+            };
+            let between = self.meet(feet, p, way).filter(good);
+            let on = between.or_else(|| {
+                let feet = [under(cells[0], p)?, under(cells[1], p)?];
+                self.meet(feet, p, way).filter(good)
+            })?;
+            spots.push(on);
+        }
+        spots.push(last);
+        Some(Arc2 {
+            spots,
+            ends: [End::Around; 2],
+        })
+    }
+
+    /// Which of the `creases`, if one of them is short and bounds nothing:
+    /// without it less is open of the faces (`around`: see
+    /// [`Self::settled`]), those of their corners that are all but one place
+    /// taken as one.
+    fn idle(
+        &self,
+        creases: &[Arc2],
+        ends: &[[usize; 2]],
+        one: &[usize],
+        out: &Solid,
+        around: &BTreeMap<(usize, usize), i32>,
+    ) -> Option<usize> {
+        let open: BTreeSet<usize> = around.iter().filter(|a| *a.1 != 0).map(|a| a.0.1).collect();
+        let at = |v: usize| out.vertices[v].point;
+        let short: Vec<usize> = (0..creases.len())
+            .filter(|&k| {
+                let long: f64 = creases[k]
+                    .spots
+                    .windows(2)
+                    .map(|w| w[0].at.distance(w[1].at))
+                    .sum();
+                long < self.d * 0.05 && ends[k].iter().any(|v| open.contains(&one[*v]))
+            })
+            .collect();
+        let mut near: Vec<usize> = open.iter().copied().collect();
+        near.extend(short.iter().flat_map(|&k| ends[k].map(|v| one[v])));
+        let place = |v: usize| {
+            let there = near
+                .iter()
+                .filter(|w| at(**w).distance(at(v)) < self.d * CORNER);
+            there.copied().min().unwrap_or(v)
+        };
+        let left = |without: &[usize]| -> i32 {
+            let mut sums: BTreeMap<(usize, usize), i32> = BTreeMap::new();
+            for (&(c, v), n) in around.iter().filter(|a| *a.1 != 0) {
+                *sums.entry((c, place(v))).or_default() += n;
+            }
+            for &k in without {
+                for i in 0..2 {
+                    let by = if self.turned(&creases[k], i) { 1 } else { -1 };
+                    let c = creases[k].spots[0].feet[i].cell;
+                    *sums.entry((c, place(one[ends[k][0]]))).or_default() += by;
+                    *sums.entry((c, place(one[ends[k][1]]))).or_default() -= by;
+                }
+            }
+            sums.values().map(|n| n.abs()).sum()
+        };
+        let now = left(&[]);
+        let sets = short.iter().flat_map(|&a| {
+            let two = short.iter().filter(move |b| a < **b);
+            std::iter::once(vec![a]).chain(two.map(move |&b| vec![a, b]))
+        });
+        let best = sets.map(|set| (left(&set), set)).min();
+        best.filter(|b| b.0 < now).map(|b| b.1[0])
     }
 
     /// Where a crease that ends at `spot` leaves the rest of the outside
@@ -4818,7 +5861,7 @@ impl<'a> Sheet<'a> {
                 .max(under(1).distance(made[0]))
         };
         let breaks: Vec<f64> = along.iter().copied().skip(3).step_by(3).collect();
-        let loose = (self.d * 2e-3).max(self.solid.tolerance() * 2.0);
+        let loose = (self.d * 5e-3).max(self.solid.tolerance() * 2.0);
         let made = fitted(
             (0.0, whole),
             &breaks,
@@ -4847,7 +5890,8 @@ impl<'a> Sheet<'a> {
     /// An error if a place of the faces `faces` of `inside_of` is nearer to
     /// a wall than the wall is to be thick.
     fn measured(&self, inside_of: &Solid, faces: &[(usize, usize)]) -> anyhow::Result<()> {
-        let most = (self.d * 2e-3).max(self.solid.tolerance() * 2.0);
+        // (As near as a place of an edge may be to stay.)
+        let most = (self.d * EVEN).max(self.solid.tolerance() * 2.0);
         let thin = each(faces.len(), |k| {
             let (face, c) = faces[k];
             let face = &inside_of.faces[face];
