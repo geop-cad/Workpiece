@@ -4,7 +4,7 @@
 use workpiece_boolean::Solid;
 use workpiece_boolean::model::Walk;
 use workpiece_core::math::Point3;
-use workpiece_ops_mesh::poly::Poly;
+use workpiece_ops_mesh::poly::{Item, Poly};
 use workpiece_ops_mesh::{Primitive, body, ops};
 use workpiece_ops_testing::sound;
 use workpiece_shape::thick;
@@ -35,7 +35,10 @@ fn spiked() -> Poly {
             vec![2, 3, 5, 4],
             vec![10, 5, 3, 0, 6],
             vec![7, 1, 2, 8],
-        ],
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect(),
         ..Poly::default()
     };
     ops::mirrored(&half, [false, true, false], half.size() * 1e-6)
@@ -126,7 +129,7 @@ fn wall(outer: f64, inner: f64, t: f64) -> f64 {
 #[test]
 fn a_subdivision_body_is_shelled() {
     let solid = smooth(&spiked());
-    let open = face(&solid, "subd/f7");
+    let open = face(&solid, "subd/f1.3");
     let t = 0.05;
     let hollow = thick::shelled(&solid, t, &[open]).unwrap();
     let (volume, _) = sound(&hollow).unwrap();
@@ -204,4 +207,62 @@ fn a_subdivision_cube_is_shelled_and_offset() {
         (volume - wanted).abs() < (wanted - whole) * 2e-3,
         "{volume} is not {wanted}"
     );
+}
+
+/// Walls thicker than the body is round: a cube 100 across comes out round
+/// to a radius of 14 at its corners, a tower on one to 7 at its foot.
+#[test]
+fn walls_are_thicker_than_the_body_is_round() {
+    let cube = Primitive::Box.mesh(100.0, 1, Point3::ZERO);
+    let top = (0..6)
+        .max_by(|&a, &b| cube.center(a).z.total_cmp(&cube.center(b).z))
+        .unwrap();
+    let picked = [Item::Face(top)];
+    let (tower, _) = ops::inset(&cube, &picked, 25.0, 0.0, false).unwrap();
+    let (tower, _) = ops::extrude(&tower, &picked, 60.0).unwrap();
+    for (mesh, t, opened) in [
+        (&cube, 20.0, false),
+        (&cube, 20.0, true),
+        (&tower, 12.0, false),
+    ] {
+        let solid = smooth(&mesh.clone().with_names());
+        let open: Vec<usize> = (0..solid.faces.len())
+            .filter(|&f| {
+                let name = solid.faces[f].name.as_deref().unwrap();
+                opened && name.starts_with(&format!("subd/f{top}."))
+            })
+            .collect();
+        assert_eq!(open.len(), if opened { 4 } else { 0 });
+        let (whole, _) = sound(&solid).unwrap();
+        let hollow = thick::shelled(&solid, t, &open).unwrap();
+        let (volume, _) = sound(&hollow).unwrap();
+        assert!(volume > 0.0 && volume < whole, "{volume} of {whole}");
+        // No corner of the inside is nearer to the body's faces than the
+        // wall is thick, and those are as far.
+        let walls: Vec<Point3> = (0..solid.faces.len())
+            .filter(|f| !open.contains(f))
+            .flat_map(|f| {
+                let s = &solid.faces[f].surface;
+                let ((u0, u1), (v0, v1)) = s.domain();
+                (0..=60 * 61 + 60).map(move |k| {
+                    let share = |k: i32| f64::from(k) / 60.0;
+                    let (i, j) = (share(k / 61), share(k % 61));
+                    s.point_at(u0 + (u1 - u0) * i, v0 + (v1 - v0) * j)
+                })
+            })
+            .collect();
+        let mut inner = 0;
+        for v in &hollow.vertices {
+            let far = walls
+                .iter()
+                .map(|w| w.distance(v.point))
+                .min_by(f64::total_cmp);
+            let far = far.unwrap();
+            if far > t * 0.5 {
+                assert!((far - t).abs() < t * 0.01, "{far} at {:?}", v.point);
+                inner += 1;
+            }
+        }
+        assert!(inner >= 8, "{inner} corners inside");
+    }
 }

@@ -14,7 +14,7 @@ use workpiece_core::math::{Point2, Point3};
 use workpiece_core::world::topo::{Curve2, Curve3, NurbsSurface};
 
 use crate::ops;
-use crate::poly::{Poly, edge};
+use crate::poly::{Item, Poly, edge};
 use crate::subd;
 
 /// A piece of a mesh as a body, and whether it is closed: a solid.
@@ -270,7 +270,7 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
             let line = move || Ok(Curve3::line(lo, hi)?);
             walk.push(maker.step((a, b), (uv[k], uv[next]), (at[k], at[next]), &line)?);
         }
-        maker.face(surface, walk, format!("f{f}"), off);
+        maker.face(surface, walk, ring.called.to_string(), off);
     }
     maker.done()
 }
@@ -278,8 +278,6 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
 /// The mesh after some steps of subdivision, and what is made of it.
 struct Level {
     poly: Poly,
-    /// What each face is called, after `{id}/`.
-    names: Vec<String>,
     /// The faces to make something of here: not only there for what is
     /// beside them.
     own: Vec<usize>,
@@ -327,7 +325,6 @@ fn to_cut(poly: &Poly, own: &[usize], depth: usize) -> BTreeSet<usize> {
 /// only what is cut in the one before, and the faces around it.
 fn levels(poly: &Poly, piece: &[usize]) -> Vec<Level> {
     let mut poly = poly.clone();
-    let mut names: Vec<String> = (0..poly.faces.len()).map(|f| format!("f{f}")).collect();
     let mut own = piece.to_vec();
     let mut all: Vec<Level> = Vec::new();
     loop {
@@ -349,11 +346,6 @@ fn levels(poly: &Poly, piece: &[usize]) -> Vec<Level> {
             ..Poly::default()
         };
         let (finer, middles) = subd::refined_with(&part);
-        let finer_names = kept
-            .iter()
-            .flat_map(|&f| (0..4).map(move |quarter| (f, quarter)))
-            .map(|(f, quarter)| format!("{}.{quarter}", names[f]))
-            .collect();
         let finer_own = kept
             .iter()
             .enumerate()
@@ -363,7 +355,6 @@ fn levels(poly: &Poly, piece: &[usize]) -> Vec<Level> {
         let done = cut.is_empty();
         all.push(Level {
             poly: std::mem::replace(&mut poly, finer),
-            names: std::mem::replace(&mut names, finer_names),
             own: std::mem::replace(&mut own, finer_own),
             patches,
             cut,
@@ -447,15 +438,15 @@ fn smooth(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Res
                     walk.push(maker.step((a, b), uvs, ends, &curve)?);
                 }
             }
-            maker.face(surface, walk, level.names[f].clone(), 0.0);
+            maker.face(surface, walk, level.poly.faces[f].called.to_string(), 0.0);
         }
     }
     maker.done()
 }
 
 /// The bodies of `poly`, one for each piece of it that hangs
-/// together, their faces called `{id}/f0`, `{id}/f1`, …: flat-faced,
-/// or (`smooth`) the subdivision surface it controls, after `finer`
+/// together, their faces called as the mesh's are (`{id}/f0`,
+/// `{id}/f1`, …): flat-faced, or (`smooth`) the subdivision surface it controls, after `finer`
 /// more steps of subdivision than it takes to make quads of it —
 /// more, smaller faces, closer to the true surface around the points
 /// where not four quads meet. Its faces are called after the quads:
@@ -467,13 +458,30 @@ pub fn bodies(
     finer: usize,
     id: &str,
 ) -> anyhow::Result<Vec<Piece>> {
-    let mut mesh = sound(poly);
-    anyhow::ensure!(!mesh.faces.is_empty(), "the mesh has no faces");
+    let mesh = prepared(poly, smooth_surface, finer)?;
     let tolerance = mesh.size() * 1e-10;
+    if !smooth_surface {
+        return pieces_of(&mesh)
+            .iter()
+            .map(|piece| faceted(&mesh, piece, id, tolerance))
+            .collect();
+    }
+    pieces_of(&mesh)
+        .iter()
+        .map(|piece| smooth(&mesh, piece, id, tolerance))
+        .collect::<anyhow::Result<Vec<_>>>()
+        .context("the surface of the mesh")
+}
+
+/// The mesh whose faces are made faces of the body of `poly`: flat ones,
+/// or quads. Each is called after the face of `poly` it is of.
+pub(crate) fn prepared(poly: &Poly, smooth_surface: bool, finer: usize) -> anyhow::Result<Poly> {
+    let mut mesh = sound(&poly.clone().with_names());
+    anyhow::ensure!(!mesh.faces.is_empty(), "the mesh has no faces");
     if !smooth_surface {
         // A face of five corners or more that is not flat is made
         // triangles of, about its middle.
-        let bent: Vec<crate::poly::Item> = (0..mesh.faces.len())
+        let bent: Vec<usize> = (0..mesh.faces.len())
             .filter(|&f| {
                 let ring = &mesh.faces[f];
                 if ring.len() <= 4 {
@@ -484,20 +492,25 @@ pub fn bodies(
                 at.iter()
                     .any(|p| (*p - middle).dot(normal).abs() > mesh.size() * 1e-7)
             })
-            .map(crate::poly::Item::Face)
             .collect();
         if !bent.is_empty() {
-            let (cut, _) = ops::triangulate(&mesh, &bent, true).map_err(anyhow::Error::msg)?;
+            let picked: Vec<Item> = bent.iter().copied().map(Item::Face).collect();
+            let (mut cut, made) =
+                ops::triangulate(&mesh, &picked, true).map_err(anyhow::Error::msg)?;
+            let mut made = made.into_iter();
+            for f in bent {
+                for (k, piece) in made.by_ref().take(mesh.faces[f].len()).enumerate() {
+                    if let Item::Face(g) = piece {
+                        cut.faces[g].called = mesh.faces[f].called.piece(k);
+                    }
+                }
+            }
             mesh = cut;
         }
-        return pieces_of(&mesh)
-            .iter()
-            .map(|piece| faceted(&mesh, piece, id, tolerance))
-            .collect();
+        return Ok(mesh);
     }
     mesh = subd::settled(&mesh);
-    let all_quads = |mesh: &Poly| mesh.faces.iter().all(|ring| ring.len() == 4);
-    if !all_quads(&mesh) {
+    if !mesh.faces.iter().all(|ring| ring.len() == 4) {
         mesh = subd::refined(&mesh);
     }
     for _ in 0..finer.min(3) {
@@ -508,9 +521,5 @@ pub fn bodies(
         "the mesh is too fine to make a surface of ({} faces)",
         mesh.faces.len()
     );
-    pieces_of(&mesh)
-        .iter()
-        .map(|piece| smooth(&mesh, piece, id, tolerance))
-        .collect::<anyhow::Result<Vec<_>>>()
-        .context("the surface of the mesh")
+    Ok(mesh)
 }

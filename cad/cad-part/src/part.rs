@@ -254,6 +254,32 @@ impl Part {
         });
     }
 
+    /// The part with the faces of its meshes called by names of their own,
+    /// where an older program called them by where they were among the
+    /// faces (see [`MeshArgs::name_faces`](workpiece_ops_mesh::MeshArgs)):
+    /// all that refers to them, by whatever step, does by the new names.
+    fn with_named_faces(mut self) -> Self {
+        let mut renamed = Vec::new();
+        for op in &mut self.program {
+            let id = op.id().to_owned();
+            if let Some(mesh) = op.downcast_mut::<workpiece_ops_mesh::Mesh>() {
+                let names = mesh.args.name_faces();
+                if !names.is_empty() {
+                    renamed.push((id, names.into_iter().collect()));
+                }
+            }
+        }
+        if renamed.is_empty() {
+            return self;
+        }
+        let read = || -> anyhow::Result<Self> {
+            let mut value = serde_json::to_value(&self)?;
+            crate::naming::rename_faces(&mut value, &renamed);
+            Ok(serde_json::from_value(value)?)
+        };
+        read().unwrap_or(self)
+    }
+
     /// The part as this program writes it, of one an older program
     /// wrote: what its assembly instructions said of a step of its own
     /// (what is said of how it is done, from where it is seen) is said
@@ -264,6 +290,8 @@ impl Part {
     /// in the order they were in, after those it has. (Made of the part
     /// whole now, where each was of the steps before it: the same, but
     /// for a drawing that showed the part half made.)
+    /// And of one whose meshes' faces were called by their number: by
+    /// names of their own.
     /// And of one that deleted a flat pattern once it was drawn, so that
     /// it did not weigh with the part: it does not anyway now, and has to
     /// be there to be drawn.
@@ -278,6 +306,7 @@ impl Part {
             self.outputs.extend(outputs);
         }
         self.keep_drawn_flat_patterns();
+        self = self.with_named_faces();
         use workpiece_ops_drawing::Instructions;
         use workpiece_ops_instances::AddPart;
         use workpiece_ops_standard::StandardPart;
@@ -520,6 +549,128 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    /// Builds `part`, and keeps what was worked out with it, as a file of
+    /// it does.
+    fn built(part: &mut Part) -> anyhow::Result<std::sync::Arc<World>> {
+        let ws = Workspace {
+            parts: BTreeMap::from([("part".to_owned(), part.clone())]),
+            ..Workspace::default()
+        };
+        let (world, cache) = ws.build_cached("part", &|_| true)?;
+        part.cache = cache;
+        Ok(world)
+    }
+
+    #[test]
+    fn a_shell_stays_open_where_it_was_when_its_mesh_changes() -> anyhow::Result<()> {
+        use workpiece_ops_faces::{Shell, ShellArgs};
+        use workpiece_ops_mesh::poly::Item;
+        use workpiece_ops_mesh::{Mesh, MeshArgs, Primitive, ops};
+        use workpiece_shape::weigh::solid_bodies;
+        let mesh = Primitive::Box.mesh(20.0, 1, Point3::ZERO).with_names();
+        let mut part = Part::new(vec![
+            Mesh {
+                id: "box".into(),
+                args: MeshArgs {
+                    mesh,
+                    smooth: false,
+                    ..MeshArgs::default()
+                },
+            }
+            .into(),
+            Shell {
+                id: "shell".into(),
+                args: ShellArgs {
+                    faces: vec![Reference::topology("box/f4")],
+                    thickness: 1.0.into(),
+                },
+            }
+            .into(),
+        ]);
+        let volume = |w: &World| -> f64 {
+            let all = w.topo.bodies().iter();
+            let read = all.map(|(body, _)| workpiece_boolean::read(&w.topo, body).expect("read"));
+            read.map(|s| workpiece_boolean::measure(&s).volume).sum()
+        };
+        let was = volume(&*built(&mut part)?);
+        assert!((was - (8000.0 - 18.0 * 18.0 * 19.0)).abs() < 1e-3, "{was}");
+        // A face before it cut in four: it is another in the row of them.
+        let mesh_of = |part: &mut Part, now: &dyn Fn(&workpiece_ops_mesh::poly::Poly) -> _| {
+            let step = part.program[0].downcast_mut::<Mesh>().expect("the mesh");
+            step.args.mesh = now(&step.args.mesh);
+        };
+        mesh_of(&mut part, &|mesh| {
+            let mut mesh = ops::inset(mesh, &[Item::Face(0)], 4.0, 0.0, false)
+                .expect("inset")
+                .0;
+            mesh.faces.rotate_left(3);
+            mesh.with_names()
+        });
+        let world = built(&mut part)?;
+        assert_eq!(solid_bodies(&world), 1);
+        assert!((volume(&world) - was).abs() < was * 1e-6);
+        // Gone, and another near where it was: missed, as nobody
+        // picked that.
+        mesh_of(&mut part, &|mesh| {
+            let mut mesh = mesh.clone();
+            let old = mesh.faces.iter().position(|f| f.called.id == Some(4));
+            let old = mesh.faces.remove(old.expect("the face"));
+            let ring: Vec<usize> = old.iter().copied().collect();
+            let away = (0..mesh.faces.len()).fold(Point3::ZERO, |sum, f| sum - mesh.center(f));
+            for &p in &ring {
+                mesh.points[p] += away.normalize() * 2.0;
+            }
+            mesh.faces.push(ring.into());
+            mesh.with_names()
+        });
+        let error = built(&mut part).map(|_| ()).expect_err("the face is gone");
+        assert!(format!("{error:#}").contains("box/f4"), "{error:#}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_with_old_names_of_mesh_faces_is_read_with_the_new() -> anyhow::Result<()> {
+        use workpiece_ops_faces::{Shell, ShellArgs};
+        use workpiece_ops_mesh::poly::Poly;
+        use workpiece_ops_mesh::{Mesh, MeshArgs, Primitive};
+        // Half a box, and its mirror image: that had the numbers from 5 on.
+        let whole = Primitive::Box.mesh(20.0, 1, Point3::Y * 10.0);
+        let mut half: Poly = whole.clone();
+        half.faces
+            .retain(|f| f.iter().any(|&p| whole.points[p].y.abs() > 1e-9));
+        assert_eq!((half.faces.len(), half.named), (5, 0));
+        let mut part = Part::new(vec![
+            Mesh {
+                id: "box".into(),
+                args: MeshArgs {
+                    mesh: half,
+                    smooth: false,
+                    mirror: [false, true, false],
+                    ..MeshArgs::default()
+                },
+            }
+            .into(),
+            Shell {
+                id: "shell".into(),
+                args: ShellArgs {
+                    faces: vec![Reference::topology("box/f7")],
+                    thickness: 1.0.into(),
+                },
+            }
+            .into(),
+        ]);
+        let text = part.to_text()?;
+        part = Part::from_text(&text)?;
+        let shell = part.program[1].downcast_ref::<Shell>().expect("the shell");
+        let picked = format!("{:?}", shell.args.faces);
+        assert!(picked.contains("box/f2y"), "{picked}");
+        built(&mut part)?;
+        // (Once: written and read again, it stays.)
+        let again = part.to_text()?;
+        assert_eq!(Part::from_text(&again)?.to_text()?, again);
+        Ok(())
     }
 
     /// A bent sheet, its flat pattern and a sheet of each.

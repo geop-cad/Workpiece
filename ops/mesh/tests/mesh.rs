@@ -467,3 +467,84 @@ fn what_a_frame_takes_in_is_picked_whole_and_once() {
     );
     assert_eq!(mesh.points_of(&all), points);
 }
+
+#[test]
+fn a_face_keeps_its_name_whatever_is_done_to_the_others() -> anyhow::Result<()> {
+    use std::collections::BTreeMap;
+    use workpiece_ops_mesh::MeshArgs;
+    // Where the middle of each face is, by its name in the body.
+    let faces = |args: &MeshArgs| -> anyhow::Result<BTreeMap<String, Point3>> {
+        let mut named = BTreeMap::new();
+        for piece in body::bodies(&args.whole(), true, 0, "m")? {
+            for face in &piece.solid.faces {
+                let name = face.name.clone().expect("a name");
+                named.insert(name, face.surface.point_at(0.5, 0.5));
+            }
+        }
+        Ok(named)
+    };
+    let mut args = MeshArgs::starting("m", 2.0, true).args;
+    args.mesh = Primitive::Box.mesh(2.0, 4, Point3::Y * 3.0).with_names();
+    args.mirror = [false, true, false];
+    let before = faces(&args)?;
+    // (Those at the corners of the box are in quarters.)
+    let whole = |name: &str| name.split('.').next().map(str::to_owned);
+    let named: BTreeSet<_> = before.keys().filter_map(|n| whole(n)).collect();
+    assert_eq!(named.len(), 2 * 96);
+    assert!(named.contains("m/f95y") && !named.contains("m/f96"));
+    // The images are the images.
+    for (name, at) in before.iter().filter(|(name, _)| !name.contains(['y', '.'])) {
+        let image = before[&format!("{name}y")];
+        assert!(
+            image.distance(Point3::new(at.x, -at.y, at.z)) < 1e-9,
+            "{name}"
+        );
+    }
+    // A face extruded goes on, and so do all others, images too; the new
+    // ones have new names.
+    let count = args.mesh.faces.len();
+    args.mesh = ops::extrude(&args.mesh, &[Item::Face(17)], 0.1)
+        .unwrap()
+        .0
+        .with_names();
+    let raised = faces(&args)?;
+    assert_eq!(args.mesh.faces.len(), count + 4);
+    let still: BTreeSet<_> = raised.keys().filter_map(|n| whole(n)).collect();
+    assert!(named.is_subset(&still));
+    assert!(raised.keys().any(|n| n.starts_with("m/f99y")));
+    let far = |name: &str| before[name].distance(raised[name]);
+    assert!(far("m/f85") < 1e-9 && far("m/f85y") < 1e-9);
+    // One gone, those after it are called what they were; and its name is
+    // given to no other.
+    args.mesh = ops::delete(&args.mesh, &[Item::Face(3)])
+        .unwrap()
+        .0
+        .with_names();
+    args.mesh = ops::subdivide(&args.mesh, &[Item::Face(40)])
+        .unwrap()
+        .0
+        .with_names();
+    let less = faces(&args)?;
+    let gone = |n: &String| n.starts_with("m/f3.") || n == "m/f3" || n.starts_with("m/f3y");
+    assert!(!less.keys().any(gone));
+    // (All in quarters now: some of the faces have five corners.)
+    let at = (0..4).map(|k| less[&format!("m/f85y.{k}")]).sum::<Point3>() / 4.0;
+    assert!(before["m/f85y"].distance(at) < 0.05);
+    // Written and read, it is the same mesh.
+    let text = serde_json::to_string(&args.mesh)?;
+    assert_eq!(serde_json::from_str::<Poly>(&text)?, args.mesh);
+    Ok(())
+}
+
+#[test]
+fn a_mesh_of_an_older_program_says_what_its_faces_were_called() -> anyhow::Result<()> {
+    let mut args = workpiece_ops_mesh::MeshArgs::starting("m", 2.0, true).args;
+    args.mesh = Primitive::Box.mesh(2.0, 1, Point3::Y * 3.0);
+    args.mirror = [false, true, false];
+    assert_eq!(args.mesh.named, 0);
+    let names = args.name_faces();
+    assert_eq!(names.len(), 6);
+    assert_eq!(names[2], ("f8".to_owned(), "f2y".to_owned()));
+    assert!(args.name_faces().is_empty());
+    Ok(())
+}

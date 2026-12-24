@@ -511,11 +511,27 @@ pub fn wholes(name: &str) -> Vec<String> {
     let mut pieces = name[start..].split('.');
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let face = pieces.next().and_then(|f| f.strip_prefix('f'));
-    if !face.is_some_and(digits) || !pieces.clone().all(digits) {
+    // (Its mirror image across y is `m/f3y`.)
+    let number = |s: &str| digits(s.trim_end_matches(['x', 'y', 'z']));
+    if !face.is_some_and(number) || !pieces.clone().all(digits) {
         return Vec::new();
     }
     let dots = name[start..].match_indices('.').map(|(at, _)| start + at);
     dots.rev().map(|at| name[..at].to_owned()).collect()
+}
+
+/// Whether `name` is one of a face of a mesh (or a quarter of one), which
+/// is that face's own for as long as it is there.
+pub fn of_mesh(name: &str) -> bool {
+    let own = name.rsplit('/').next().unwrap_or(name);
+    let pieces = own.split('.');
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    pieces.enumerate().all(|(k, piece)| match k {
+        0 => piece
+            .strip_prefix('f')
+            .is_some_and(|face| digits(face.trim_end_matches(['x', 'y', 'z']))),
+        _ => digits(piece),
+    })
 }
 
 /// The other names of `face`: those it is known by, and those of what it

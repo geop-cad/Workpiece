@@ -201,8 +201,6 @@ pub struct ViewportPanel {
     alt: bool,
     /// Whether Shift was held, as the model was told last.
     shift: bool,
-    /// Whether Ctrl is held, as it was told last.
-    ctrl: bool,
     /// Which of a wheel and a trackpad scrolls.
     scrolled: super::Scrolled,
     /// What a finger on the screen, while it is down, is doing.
@@ -274,7 +272,6 @@ impl ViewportPanel {
             held: None,
             alt: false,
             shift: false,
-            ctrl: false,
             scrolled: super::Scrolled::default(),
             finger: None,
         }
@@ -452,12 +449,6 @@ impl ViewportPanel {
         if shift != self.shift {
             self.shift = shift;
             out.push(Message::HoldShift(shift));
-        }
-        // Ctrl held: what a gizmo drags snaps.
-        let ctrl = ui.input(|i| i.modifiers.command);
-        if ctrl != self.ctrl {
-            self.ctrl = ctrl;
-            out.push(Message::HoldCtrl(ctrl));
         }
         if !touched {
             if response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {

@@ -895,11 +895,57 @@ impl Topo {
     /// face.
     pub fn referred(&self, name: &str) -> Option<EntityId> {
         self.seen.named(name);
-        self.names.known(name).or_else(|| {
-            let (whole, piece) = name.rsplit_once('#')?;
-            let numbered = !piece.is_empty() && piece.bytes().all(|b| b.is_ascii_digit());
-            numbered.then(|| self.referred(whole))?
-        })
+        self.names
+            .known(name)
+            .or_else(|| {
+                let (whole, piece) = name.rsplit_once('#')?;
+                let numbered = !piece.is_empty() && piece.bytes().all(|b| b.is_ascii_digit());
+                numbered.then(|| self.referred(whole))?
+            })
+            .or_else(|| self.rejoined(name))
+    }
+
+    /// What is called `name` but for that the faces of a mesh in it are
+    /// whole again: they were in quarters (`m/f3.1`, and the quarters of
+    /// those) and are not any more.
+    fn rejoined(&self, name: &str) -> Option<EntityId> {
+        // Where in `name` the last quarter of each such face is said.
+        let quarters = |name: &str| -> Vec<std::ops::Range<usize>> {
+            let word = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '_';
+            let mut found = Vec::new();
+            let mut at = 0;
+            for piece in name.split_inclusive(|c| !word(c)) {
+                let own = piece.trim_end_matches(|c| !word(c));
+                let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+                if let Some((whole, quarter)) = own.rsplit_once('.')
+                    && let Some(face) = whole.strip_prefix('f')
+                    && face.starts_with(|c: char| c.is_ascii_digit())
+                    && digits(quarter)
+                {
+                    found.push(at + whole.len()..at + own.len());
+                }
+                at += piece.len();
+            }
+            found
+        };
+        // (One after the other, each and any of them: an edge is between
+        // two, a corner between a few.)
+        let mut names = vec![name.to_owned()];
+        let mut k = 0;
+        while k < names.len() && names.len() < 200 {
+            for range in quarters(&names[k]) {
+                let mut whole = names[k].clone();
+                whole.replace_range(range, "");
+                if let Some(found) = self.names.known(&whole) {
+                    return Some(found);
+                }
+                if !names.contains(&whole) {
+                    names.push(whole);
+                }
+            }
+            k += 1;
+        }
+        None
     }
 
     /// The entity called `name`, if it is of kind `T`

@@ -9,14 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The gizmo does one thing at a time: Move, Rotate or Scale, chosen above the view, with a small ring in the middle that moves, rolls or scales freely. It also works from the keyboard, as in Blender: G, R or S moves, turns or scales what is picked with the pointer; X, Y or Z binds it to an axis (with Shift, to the plane across it), a number typed is how far, a click or Enter keeps it, a right click or Escape puts it back. While it is dragged, the axis and how far it went show in its place. In SubD and Mesh, Loop cut is now Ctrl+R and Line V.
-- What a gizmo drags goes with the pointer, and so does a point, edge or face of a SubD or Mesh dragged itself: it snaps only while Ctrl is held. (It jumped from one thing to snap to to the next.) Undone, the gizmo goes back too.
+- What a gizmo drags goes with the pointer, and so does a point, edge or face of a SubD or Mesh dragged itself. It snaps only to what comes close to it, as set under Snaps, and not while Alt is held. (It jumped from one thing to snap to to the next.) Undone, the gizmo goes back too.
 - A SubD looks like one surface: of the edges between its patches only those along creases show, also after later steps (a shell, a cut).
 - Creases of a SubD have a sharpness: a slider from none, through ever tighter rounds, to sharp.
 - While a step is edited only that step is built again. Those after it stay as they were, as ghosts, and are built once the edit is done.
+- Faces of a SubD or Mesh have names of their own for good: whatever is added, cut or deleted elsewhere, a shell, a sketch or a fillet keeps the faces and edges it picked. A face that is gone is reported missing; the nearest other one is no longer taken in its place. Files with the old names are read with the new ones.
+- New SubD and Mesh bodies are 100 mm across, not 10. The "Finer" setting and the count of points and faces over the view are gone.
+- Shelling a body of many smooth patches is several times faster.
 - SubD and Mesh have no modes for points, edges and faces (1, 2, 3) any more: a click picks the point the pointer is at, else the edge, else the face, the nearest first, and what shows before what is behind. A right click goes on to the next under the pointer, as everywhere, past the gizmo too. Points, edges and faces can be picked together (Ctrl), and a frame dragged open takes all that is inside it.
 
 ### Fixed
 
+- A shell can be thicker than the body is round, on many shapes: the inside is cut where its walls meet, and comes out with a sharp edge there. Where that cannot be worked out, the shell is refused and says where.
+- A wall that runs on smoothly into the opening of a shell ends square to itself there. It was refused.
 - A crease that ends in the middle of a SubD no longer breaks it, nor the shell after it: it is a sharp edge that runs out into the smooth surface. A shell takes a SubD with creases as one surface, its inside meeting at the creases too; one that would fold over itself, where a crease ends or turns more tightly than the wall is thick, is refused and says where. Where a crease has more than two faces to a side, the surface runs on smoothly beside it. Steps that name a face of the mesh keep to it when a crease cuts it in pieces.
 - Parts of many small curved faces (a subdivision mesh, thickened) were slow to open, to point at and to sketch on. A face is now drawn as finely as its share of the part needs, not each as if it were all of it; what shows a step or a face under the pointer is made once, not for every frame; and a model shown cut open while a sketch is drawn is only cut again where its bodies changed.
 

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use workpiece_core::math::Point3;
 
+use crate::face::Face;
 use crate::poly::{Edge, Item, Poly, edge};
 
 /// What an operation gives: the new mesh and what is picked in it, or
@@ -90,11 +91,11 @@ fn raised(
         for k in 0..ring.len() {
             inside.insert(edge(ring[k], ring[(k + 1) % ring.len()]));
         }
-        made.faces[f] = ring.iter().map(|&v| now(v)).collect();
+        made.faces[f].set(ring.iter().map(|&v| now(v)).collect());
     }
     for &(a, b) in &around {
         inside.remove(&edge(a, b));
-        made.faces.push(vec![a, b, now(b), now(a)]);
+        made.faces.push(vec![a, b, now(b), now(a)].into());
     }
     made.creases = poly
         .creases
@@ -288,7 +289,7 @@ pub fn split_edges(
                 }
             }
         }
-        *ring = with;
+        ring.set(with);
     }
     (made, new)
 }
@@ -313,8 +314,8 @@ pub fn connect(poly: &mut Poly, a: usize, b: usize) -> bool {
         let one: Vec<usize> = ring[lo..=hi].to_vec();
         let mut other: Vec<usize> = ring[hi..].to_vec();
         other.extend(&ring[..=lo]);
-        poly.faces[f] = one;
-        poly.faces.push(other);
+        poly.faces[f].set(one);
+        poly.faces.push(other.into());
         return true;
     }
     false
@@ -484,10 +485,10 @@ pub fn subdivide(poly: &Poly, picked: &[Item]) -> Done {
             for k in (0..n).step_by(2) {
                 let quad = vec![middle, ring[(k + n - 1) % n], ring[k], ring[(k + 1) % n]];
                 if k == 0 {
-                    made.faces[f] = quad;
+                    made.faces[f].set(quad);
                     now.push(Item::Face(f));
                 } else {
-                    made.faces.push(quad);
+                    made.faces.push(quad.into());
                     now.push(Item::Face(made.faces.len() - 1));
                 }
             }
@@ -623,7 +624,7 @@ pub fn bevel(poly: &Poly, picked: &[Item], width: f64) -> Done {
             with.extend(&now);
             corner.insert((f, v), now);
         }
-        made.faces[f] = with;
+        made.faces[f].set(with);
     }
     // A face in place of each edge.
     let mut now = Vec::new();
@@ -772,7 +773,9 @@ fn merged(poly: &Poly, regions: &[BTreeSet<usize>]) -> (Poly, Vec<usize>) {
         }
         if let Some([ring]) = loops_around(poly, region).as_deref() {
             gone.extend(region.iter().copied());
-            rings.push(ring.clone());
+            // (The first of them, grown.)
+            let first = region.iter().next().expect("two faces or more");
+            rings.push(Face::new(ring.clone(), poly.faces[*first].called.clone()));
         }
     }
     let count = poly.faces.len() - gone.len();
@@ -1125,7 +1128,7 @@ pub fn bridge(poly: &Poly, picked: &[Item]) -> Done {
     let mut runs: Vec<(Vec<usize>, bool)> = Vec::new();
     if faces.len() == 2 {
         for &f in &faces {
-            runs.push((poly.faces[f].clone(), true));
+            runs.push((poly.faces[f].to_vec(), true));
         }
         made.faces = poly
             .faces
@@ -1408,10 +1411,10 @@ pub fn triangulate(poly: &Poly, picked: &[Item], poke: bool) -> Done {
         }
         for (k, triangle) in triangles.into_iter().enumerate() {
             if k == 0 {
-                made.faces[f] = triangle;
+                made.faces[f].set(triangle);
                 now.push(Item::Face(f));
             } else {
-                made.faces.push(triangle);
+                made.faces.push(triangle.into());
                 now.push(Item::Face(made.faces.len() - 1));
             }
         }
@@ -1584,11 +1587,11 @@ pub fn solidify(poly: &Poly, picked: &[Item], thickness: f64) -> Done {
                 })
             })
             .collect();
-        made.faces.push(ring);
+        made.faces.push(ring.into());
         now.push(Item::Face(made.faces.len() - 1));
     }
     for (a, b) in rim(poly, &faces) {
-        made.faces.push(vec![b, a, double[&a], double[&b]]);
+        made.faces.push(vec![b, a, double[&a], double[&b]].into());
     }
     for (&(a, b), &weight) in &poly.creases {
         if let (Some(&a), Some(&b)) = (double.get(&a), double.get(&b)) {
@@ -1622,12 +1625,15 @@ pub fn mirrored(poly: &Poly, axes: [bool; 3], near: f64) -> Poly {
             }
         }
         // (A face that lies in the plane is its own image: it goes.)
-        let flat = |ring: &Vec<usize>| ring.iter().all(|&v| image[v] == v);
+        let flat = |ring: &Face| ring.iter().all(|&v| image[v] == v);
         made.faces.retain(|ring| !flat(ring));
-        let images: Vec<Vec<usize>> = made
+        let images: Vec<Face> = made
             .faces
             .iter()
-            .map(|ring| ring.iter().rev().map(|&v| image[v]).collect())
+            .map(|face| {
+                let ring = face.iter().rev().map(|&v| image[v]).collect();
+                Face::new(ring, face.called.mirrored(axis))
+            })
             .collect();
         made.faces.extend(images);
         let creases: Vec<(Edge, f64)> = made
@@ -1817,10 +1823,10 @@ pub fn upper_half(poly: &Poly, axis: usize, near: f64) -> Poly {
         if let [i, j] = on[..] {
             let n = ring.len();
             if (j - i) >= 2 && (i + n - j) >= 2 {
-                made.faces[f] = ring[i..=j].to_vec();
+                made.faces[f].set(ring[i..=j].to_vec());
                 let mut other = ring[j..].to_vec();
                 other.extend(&ring[..=i]);
-                made.faces.push(other);
+                made.faces.push(other.into());
             }
         }
     }

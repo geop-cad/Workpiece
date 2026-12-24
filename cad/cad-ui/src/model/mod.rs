@@ -27,6 +27,7 @@ use session::Origin;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::snap::{DRAGGED_GRID, Reach};
 use anyhow::Context;
 use glam::{Vec2, Vec3};
 use workpiece_core::ReferenceKind;
@@ -318,8 +319,6 @@ pub struct Model {
     pub snaps_held: bool,
     /// Whether Shift is held (a sketch's drawing then snaps to nothing).
     pub shift_held: bool,
-    /// Whether Ctrl is held: what a gizmo moves snaps while it is.
-    ctrl_held: bool,
     /// The size datums are drawn at, if not as large as the model makes
     /// them (see [`World::datum_size`]).
     pub datum_size: Option<f64>,
@@ -823,18 +822,14 @@ impl Model {
             }
             Message::SuspendSnaps(held) => {
                 self.snaps_held = held;
-                false
-            }
-            Message::HoldShift(held) => {
-                self.shift_held = held;
-                false
-            }
-            Message::HoldCtrl(held) => {
-                self.ctrl_held = held;
                 // (What is dragged goes where it does with it, or without.)
                 if let (Some(_), Some(at)) = (self.viewport.gizmo_drag(), self.viewport.pointer) {
                     self.drag(at, at)?;
                 }
+                false
+            }
+            Message::HoldShift(held) => {
+                self.shift_held = held;
                 false
             }
             Message::SetPreview(on) => {
@@ -2218,17 +2213,19 @@ impl Model {
                 pixel: self.pixel(pose.transform_point(space.anchor)),
             };
             // What the pointer snaps to: always for a space that places
-            // points; else while something is dragged (where that goes
-            // free, with Ctrl held, as by a gizmo).
-            let wants =
-                space.placing || (kind == CanvasEventKind::Drag && (!space.free || self.ctrl_held));
+            // points; else while something is dragged, from nearer by.
+            let wants = space.placing || kind == CanvasEventKind::Drag;
+            let (reach, fine) = match space.placing {
+                true => (Reach::PLACED, 1.0),
+                false => (Reach::DRAGGED, DRAGGED_GRID),
+            };
             let snap = if wants {
-                self.snap_at(&space.targets, &ray, None)
+                self.snap_at(&space.targets, &ray, None, reach)
             } else {
                 None
             };
             let grid = (wants && self.snap_kinds().takes(SnapKind::Grid))
-                .then(|| workpiece_core::handles::snap::grid_step(view.pixel));
+                .then(|| workpiece_core::handles::snap::grid_step(view.pixel * fine));
             self.viewport.snapped = snap;
             let message = space.event(workpiece_core::handles::SpaceEvent {
                 kind,
@@ -4026,7 +4023,13 @@ impl Model {
     /// What `ray` (in the focused part's coordinates) snaps to: of the
     /// world the edited step is applied to, and `own` (the step's own);
     /// `from` is where a drag started (for a perpendicular).
-    fn snap_at(&self, own: &SnapTargets, ray: &Ray, from: Option<Point3>) -> Option<Snap> {
+    fn snap_at(
+        &self,
+        own: &SnapTargets,
+        ray: &Ray,
+        from: Option<Point3>,
+        reach: Reach,
+    ) -> Option<Snap> {
         let kinds = self.snap_kinds();
         if !kinds.on {
             return None;
@@ -4035,73 +4038,81 @@ impl Model {
         let scene = crate::snap::scene(&shown.before, &shown.visibility);
         let pose = shown.pose;
         let pixel = |p: Point3| self.pixel(pose.transform_point(p));
-        crate::snap::find(&[&scene, own], ray, &pixel, &kinds, from)
+        crate::snap::find(&[&scene, own], ray, &pixel, &kinds, from, reach)
     }
 
     /// `pose`, where a drag of `part` of a gizmo that stood at `start`
-    /// took it with the pointer's ray `ray`, snapped: the centre knob
-    /// onto what the pointer snaps to, else onto the grid in the plane
-    /// facing the eye; along an arrow, onto what the pointer snaps to
-    /// as seen along the axis (where that is nearest it), else so far
-    /// that it lands on the grid. What it snapped to shows.
+    /// took it with the pointer at `to`, snapped: by the centre knob onto
+    /// what it itself all but touches, else onto the grid in the plane
+    /// facing the eye; along an arrow or in a plane, level with what the
+    /// pointer is at, where that is all but where it is, else onto the
+    /// grid. It never leaves the pointer by more than [`Reach::DRAGGED`]
+    /// for a thing. What it snapped to shows.
     fn snap_gizmo(
         &mut self,
         own: &SnapTargets,
         start: Pose,
         part: GizmoPart,
         pose: Pose,
-        ray: &Ray,
+        to: PointerAt,
     ) -> Pose {
-        let kinds = self.snap_kinds();
+        use workpiece_core::handles::snap::{grid_along, grid_in_plane, grid_step};
         let from = start.translation();
-        let snap = self.snap_at(own, ray, Some(from));
         let at = pose.translation();
-        let step = workpiece_core::handles::snap::grid_step(
-            self.pixel(self.viewport.shown.pose.transform_point(at)),
-        );
-        let grid = kinds.takes(SnapKind::Grid);
-        let (to, kind) = match part {
-            GizmoPart::Free => match snap {
-                Some(snap) => (snap.at, Some(snap.kind)),
-                None if grid => (
-                    workpiece_core::handles::snap::grid_in_plane(at, ray.direction(), step),
-                    Some(SnapKind::Grid),
-                ),
-                None => (at, None),
-            },
-            GizmoPart::Translate(axis) => {
-                let a = start.axis(axis);
-                match snap {
-                    Some(snap) => (from + a * (snap.at - from).dot(a), Some(snap.kind)),
-                    None if grid => {
-                        let travel = workpiece_core::handles::snap::grid_along(
-                            from,
-                            a,
-                            (at - from).dot(a),
-                            step,
-                        );
-                        (from + a * travel, Some(SnapKind::Grid))
-                    }
-                    None => (at, None),
-                }
-            }
-            GizmoPart::Plane(axis) => {
-                // In the plane square to the axis through where it was.
-                let n = start.axis(axis);
-                let flat = |p: Point3| p - n * (p - from).dot(n);
-                match snap {
-                    Some(snap) => (flat(snap.at), Some(snap.kind)),
-                    None if grid => (
-                        workpiece_core::handles::snap::grid_in_plane(at, n, step),
-                        Some(SnapKind::Grid),
-                    ),
-                    None => (at, None),
-                }
-            }
-            _ => (at, None),
+        let shown = self.viewport.shown.pose;
+        let seen = |p: Point3| self.on_screen(shown.transform_point(p), to.size);
+        // (Its own place, not the pointer's: it may be held beside it.)
+        let looks = match part {
+            GizmoPart::Free => seen(at).map(|position| PointerAt { position, ..to }),
+            _ => Some(to),
         };
-        self.viewport.snapped = kind.map(|kind| Snap { at: to, kind });
-        pose.with_translation(to)
+        let ray = looks.and_then(|at| self.local_ray(at));
+        let snap = ray.and_then(|ray| self.snap_at(own, &ray, Some(from), Reach::DRAGGED));
+        let bound = |p: Point3| match part {
+            GizmoPart::Translate(axis) => {
+                from + start.axis(axis) * (p - from).dot(start.axis(axis))
+            }
+            GizmoPart::Plane(axis) => p - start.axis(axis) * (p - from).dot(start.axis(axis)),
+            _ => p,
+        };
+        let snap = snap
+            .map(|snap| Snap {
+                at: bound(snap.at),
+                ..snap
+            })
+            .filter(|snap| {
+                let off = seen(snap.at).zip(seen(at));
+                let off = off.map(|(p, q)| (p[0] - q[0]).hypot(p[1] - q[1]));
+                off.is_some_and(|off| f64::from(off) <= Reach::DRAGGED.points)
+            });
+        let grid = || {
+            let step = grid_step(self.pixel(shown.transform_point(at)) * DRAGGED_GRID);
+            let at = match part {
+                GizmoPart::Free => grid_in_plane(at, ray?.direction(), step),
+                GizmoPart::Translate(axis) => {
+                    let a = start.axis(axis);
+                    from + a * grid_along(from, a, (at - from).dot(a), step)
+                }
+                GizmoPart::Plane(axis) => grid_in_plane(at, start.axis(axis), step),
+                _ => return None,
+            };
+            let kind = SnapKind::Grid;
+            self.snap_kinds().takes(kind).then_some(Snap { at, kind })
+        };
+        let snapped = snap.or_else(grid);
+        self.viewport.snapped = snapped;
+        pose.with_translation(snapped.map_or(at, |snap| snap.at))
+    }
+
+    /// Where `p`, a point of the world, is on a view of `size`.
+    fn on_screen(&self, p: Point3, size: [f32; 2]) -> Option<[f32; 2]> {
+        let clip = self.viewport.camera.view_proj(size[0] / size[1]) * p.as_vec3().extend(1.0);
+        (clip.w > 0.0).then(|| {
+            [
+                (clip.x / clip.w + 1.0) / 2.0 * size[0],
+                (1.0 - clip.y / clip.w) / 2.0 * size[1],
+            ]
+        })
     }
 }
 

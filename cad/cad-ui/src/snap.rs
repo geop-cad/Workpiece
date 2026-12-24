@@ -22,8 +22,32 @@ use workpiece_core::world::visibility::shown_topology;
 use workpiece_core::world::{Datum, Visibility, World};
 use workpiece_core::{Projection, Ray};
 
-/// How near the pointer, in pixels, a point is snapped to.
-pub const REACH_PX: f64 = 12.0;
+/// How near, in pixels, what is snapped to is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reach {
+    /// A point of any kind.
+    pub points: f64,
+    /// An edge, or where two cross.
+    pub edges: f64,
+}
+
+impl Reach {
+    /// For a point placed: the pointer goes to what it is to land on.
+    pub const PLACED: Reach = Reach {
+        points: 12.0,
+        edges: 12.0,
+    };
+    /// For what is dragged: it goes with the pointer, and is pulled the
+    /// last bit only onto what it all but touches. (Pulled from farther
+    /// away it would jump from one thing to the next.)
+    pub const DRAGGED: Reach = Reach {
+        points: 10.0,
+        edges: 5.0,
+    };
+}
+
+/// How much finer the grid is for what is dragged than for a point placed.
+pub const DRAGGED_GRID: f64 = 0.4;
 
 /// How far `p` is from `ray`'s line, in model units; none behind the
 /// eye.
@@ -46,7 +70,7 @@ fn nearest_on(a: Point3, b: Point3, ray: &Ray) -> Point3 {
 }
 
 /// What `ray` points at among `targets`, of the kinds `kinds` takes,
-/// within [`REACH_PX`] of the pointer (`pixel` gives the size of a pixel
+/// within `reach` of the pointer (`pixel` gives the size of a pixel
 /// at a point): the nearest point-like target (a point, a middle, a
 /// centre, a quadrant point); else where two edges cross as seen; else
 /// the foot of the perpendicular from `from` onto an edge; else the
@@ -58,6 +82,7 @@ pub fn find(
     pixel: &dyn Fn(Point3) -> f64,
     kinds: &SnapKinds,
     from: Option<Point3>,
+    reach: Reach,
 ) -> Option<Snap> {
     if !kinds.on {
         return None;
@@ -71,7 +96,7 @@ pub fn find(
             if !kinds.takes(kind) {
                 continue;
             }
-            if let Some(d) = within(at, REACH_PX)
+            if let Some(d) = within(at, reach.points)
                 && best.is_none_or(|(least, _)| d < least)
             {
                 best = Some((d, Snap { at, kind }));
@@ -85,7 +110,7 @@ pub fn find(
     let near: Vec<[Point3; 2]> = targets
         .iter()
         .flat_map(|t| t.segments.iter().copied())
-        .filter(|&[a, b]| within(nearest_on(a, b, ray), 2.0 * REACH_PX).is_some())
+        .filter(|&[a, b]| within(nearest_on(a, b, ray), 2.0 * reach.points).is_some())
         .take(400)
         .collect();
     if kinds.takes(SnapKind::Crossing) {
@@ -95,7 +120,7 @@ pub fn find(
                 let Some(at) = crossing(ray, *s, *q) else {
                     continue;
                 };
-                if let Some(d) = within(at, REACH_PX)
+                if let Some(d) = within(at, reach.edges)
                     && best.is_none_or(|(least, _)| d < least)
                 {
                     best = Some((d, at));
@@ -118,7 +143,7 @@ pub fn find(
                 (0.0..=1.0).contains(&s).then(|| a + d * s)
             })
             .filter(|p| p.distance(from) > 1e-9)
-            .filter_map(|p| Some((within(p, REACH_PX)?, p)))
+            .filter_map(|p| Some((within(p, reach.points)?, p)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, at)) = foot {
             return Some(Snap {
@@ -131,7 +156,7 @@ pub fn find(
         let on = near
             .iter()
             .map(|&[a, b]| nearest_on(a, b, ray))
-            .filter_map(|p| Some((within(p, REACH_PX)?, p)))
+            .filter_map(|p| Some((within(p, reach.edges)?, p)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, at)) = on {
             return Some(Snap {

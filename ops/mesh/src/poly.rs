@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use workpiece_core::math::Point3;
 
+use crate::face::{Called, Face};
+
 /// An edge: its two points, the lower first.
 pub type Edge = (usize, usize);
 
@@ -28,27 +30,101 @@ pub enum Item {
 
 /// A polygon mesh.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "Written", into = "Written")]
 pub struct Poly {
     /// The points.
     pub points: Vec<Point3>,
     /// The faces: each the points around it, counter-clockwise seen
     /// from outside.
-    pub faces: Vec<Vec<usize>>,
+    pub faces: Vec<Face>,
+    /// How many names of faces were given so far, those of faces that are
+    /// gone among them: none is given again. (None yet in a mesh as older
+    /// programs wrote it: see [`crate::MeshArgs::name_faces`].)
+    pub named: usize,
     /// The creased edges, each with its weight, from 0 (as smooth as any)
     /// to 1 (sharp): how much of the rounding of the subdivided surface
     /// across it is taken away.
-    #[serde(default, with = "written_creases")]
     pub creases: BTreeMap<Edge, f64>,
     /// The free edges: lines between two points that are the edge of
     /// no face. Those that run on from each other make a curve: the
     /// limit curve of their subdivision.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub lines: BTreeSet<Edge>,
     /// The points where the curve of the lines through them has a
     /// corner (a crease of a point): it runs into them and out again
     /// sharp.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub corners: BTreeSet<usize>,
+}
+
+/// A mesh as it is written.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Written {
+    points: Vec<Point3>,
+    faces: Vec<Vec<usize>>,
+    #[serde(default)]
+    named: usize,
+    /// What the faces are called, unless by where they are among them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    names: Vec<String>,
+    #[serde(default, with = "written_creases")]
+    creases: BTreeMap<Edge, f64>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    lines: BTreeSet<Edge>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    corners: BTreeSet<usize>,
+}
+
+impl From<Poly> for Written {
+    fn from(poly: Poly) -> Self {
+        let plain = |(k, face): (usize, &Face)| {
+            let own = Called {
+                id: Some(k),
+                ..Called::default()
+            };
+            face.called == own
+        };
+        let names = if poly.named == 0 || poly.faces.iter().enumerate().all(plain) {
+            Vec::new()
+        } else {
+            poly.faces.iter().map(|f| f.called.to_string()).collect()
+        };
+        Self {
+            points: poly.points,
+            faces: poly.faces.iter().map(|f| f.to_vec()).collect(),
+            named: poly.named,
+            names,
+            creases: poly.creases,
+            lines: poly.lines,
+            corners: poly.corners,
+        }
+    }
+}
+
+impl TryFrom<Written> for Poly {
+    type Error = String;
+
+    fn try_from(written: Written) -> Result<Self, String> {
+        let mut faces: Vec<Face> = written.faces.into_iter().map(Face::from).collect();
+        if !written.names.is_empty() && written.names.len() != faces.len() {
+            return Err("a mesh has as many names of faces as it has faces".to_owned());
+        }
+        for (face, name) in faces.iter_mut().zip(&written.names) {
+            face.called = name.parse()?;
+        }
+        let mut poly = Self {
+            points: written.points,
+            faces,
+            named: written.named,
+            creases: written.creases,
+            lines: written.lines,
+            corners: written.corners,
+        };
+        if poly.named > 0 && written.names.is_empty() {
+            for (k, face) in poly.faces.iter_mut().enumerate() {
+                face.called.id = Some(k);
+            }
+        }
+        Ok(poly)
+    }
 }
 
 /// Creases as they are written: an edge that is sharp as its two points,
@@ -97,6 +173,32 @@ pub struct Side {
 }
 
 impl Poly {
+    /// Gives each face that has no name yet one no face had before. Of
+    /// several of the same name (one was cut in pieces, or doubled) the
+    /// first keeps it.
+    pub fn name_faces(&mut self) {
+        let known = self.faces.iter().filter_map(|f| f.called.id).max();
+        self.named = self.named.max(known.map_or(0, |id| id + 1));
+        let mut have = BTreeSet::new();
+        for face in &mut self.faces {
+            let own = &face.called;
+            if own.id.is_none() || !own.part.is_empty() || !have.insert(own.clone()) {
+                face.called = Called {
+                    id: Some(self.named),
+                    ..Called::default()
+                };
+                self.named += 1;
+            }
+        }
+    }
+
+    /// The mesh, each of its faces with a name ([`Self::name_faces`]).
+    #[must_use]
+    pub fn with_names(mut self) -> Self {
+        self.name_faces();
+        self
+    }
+
     /// The edges, each with the faces that walk it.
     pub fn edges(&self) -> BTreeMap<Edge, Vec<Side>> {
         let mut all: BTreeMap<Edge, Vec<Side>> = BTreeMap::new();
@@ -311,7 +413,10 @@ impl Poly {
         let faces = self
             .faces
             .iter()
-            .filter_map(|ring| ring.iter().map(|&v| now[v]).collect::<Option<Vec<_>>>())
+            .filter_map(|face| {
+                let ring = face.iter().map(|&v| now[v]).collect::<Option<Vec<_>>>();
+                Some(Face::new(ring?, face.called.clone()))
+            })
             .collect();
         let creases = self
             .creases
@@ -327,6 +432,7 @@ impl Poly {
         let mut made = Poly {
             points,
             faces,
+            named: self.named,
             creases,
             lines,
             corners,
@@ -419,7 +525,7 @@ impl Poly {
         if same > other {
             ring.reverse();
         }
-        self.faces.push(ring);
+        self.faces.push(ring.into());
         self.faces.len() - 1
     }
 

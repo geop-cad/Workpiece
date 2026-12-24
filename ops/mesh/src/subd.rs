@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use workpiece_core::math::Point3;
 
+use crate::face::Face;
 use crate::poly::{Edge, Poly, edge};
 
 /// The largest weight short of a sharp edge: three steps of subdivision
@@ -255,12 +256,13 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
         let m = ring.len();
         for k in 0..m {
             let (prev, v, next) = (ring[(k + m - 1) % m], ring[k], ring[(k + 1) % m]);
-            made.faces.push(vec![
+            let quarter = vec![
                 v,
                 edge_point[&edge(v, next)],
                 face_point(f),
                 edge_point[&edge(prev, v)],
-            ]);
+            ];
+            made.faces.push(Face::new(quarter, ring.called.piece(k)));
         }
     }
     // (With a step less to stay sharp for: twice as far from sharp. Kept

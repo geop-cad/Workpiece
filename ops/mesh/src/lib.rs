@@ -18,6 +18,7 @@
 
 pub mod body;
 mod draw;
+pub mod face;
 pub mod lines;
 pub mod ops;
 pub mod poly;
@@ -70,10 +71,32 @@ pub struct MeshArgs {
 }
 
 impl MeshArgs {
+    /// Gives the faces of a mesh an older program wrote names of their
+    /// own; those have been called by where they were among the faces,
+    /// images and all, which was another whenever a face came or went.
+    /// Says what each was called and is called now, where that is not the
+    /// same.
+    pub fn name_faces(&mut self) -> Vec<(String, String)> {
+        if self.mesh.named > 0 {
+            return Vec::new();
+        }
+        self.mesh.name_faces();
+        let whole = self.whole();
+        let made = body::prepared(&whole, self.smooth, self.finer);
+        let faces = made.map(|mesh| mesh.faces).unwrap_or_default();
+        faces
+            .iter()
+            .enumerate()
+            .map(|(k, face)| (format!("f{k}"), face.called.to_string()))
+            .filter(|(was, now)| was != now)
+            .collect()
+    }
+
     /// The mesh with its mirror images.
     pub fn whole(&self) -> Poly {
         if self.mirror.contains(&true) {
-            ops::mirrored(&self.mesh, self.mirror, self.mesh.size() * 1e-6)
+            let mesh = self.mesh.clone().with_names();
+            ops::mirrored(&mesh, self.mirror, mesh.size() * 1e-6)
         } else {
             self.mesh.clone()
         }
@@ -106,7 +129,7 @@ impl MeshArgs {
         Mesh {
             id: id.into(),
             args: MeshArgs {
-                mesh: Primitive::Box.mesh(size, 1, Point3::ZERO),
+                mesh: Primitive::Box.mesh(size, 1, Point3::ZERO).with_names(),
                 smooth,
                 finer: 0,
                 mirror: [false; 3],
@@ -122,7 +145,7 @@ impl MeshArgs {
         Mesh {
             id: id.into(),
             args: MeshArgs {
-                mesh: Primitive::Plane.mesh(size, 3, Point3::ZERO),
+                mesh: Primitive::Plane.mesh(size, 3, Point3::ZERO).with_names(),
                 smooth,
                 finer: 0,
                 mirror: [false; 3],
@@ -223,7 +246,6 @@ impl Operation for MeshArgs {
             let (a, s) = (args.clone(), state.clone());
             Space::new(anchor, draw, move |event| session::handle(&a, &s, event))
                 .with_targets(snap_targets(&args.mesh, &state))
-                .dragging_free()
                 .placing(matches!(state.tool, Tool::Draw | Tool::Line))
         };
         handles.insert("mesh".to_owned(), space.into());
