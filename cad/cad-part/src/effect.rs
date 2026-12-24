@@ -19,113 +19,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
 use workpiece_boolean::Solid;
-use workpiece_core::world::topo::{
-    BodyId, BodyKind, CoedgeKind, EdgeId, EntityId, FaceId, Topo, VertexId,
-};
+use workpiece_core::world::topo::hashed::{Hashed, body, edge, face, vertex};
+use workpiece_core::world::topo::{BodyId, BodyKind, CoedgeKind, EntityId, Topo};
 use workpiece_core::world::{Coupling, Datum, Instance, Joint, Profile};
 use workpiece_core::{Read, Source, World};
-
-type Hashed = std::collections::hash_map::DefaultHasher;
-
-fn floats(h: &mut Hashed, xs: &[f64]) {
-    xs.len().hash(h);
-    for x in xs {
-        x.to_bits().hash(h);
-    }
-}
 
 fn text(value: &impl std::fmt::Debug) -> u64 {
     let mut h = Hashed::new();
     format!("{value:?}").hash(&mut h);
-    h.finish()
-}
-
-fn vertex(h: &mut Hashed, topo: &Topo, id: VertexId) {
-    if let Some(v) = topo.vertex(id) {
-        topo.name_of(id).hash(h);
-        floats(h, &v.point.to_array());
-        v.tolerance.to_bits().hash(h);
-    }
-}
-
-fn edge(h: &mut Hashed, topo: &Topo, id: EdgeId) {
-    let Some(e) = topo.edge(id) else {
-        return;
-    };
-    topo.name_of(id).hash(h);
-    floats(h, &[e.t0, e.t1, e.tolerance]);
-    if let Some(curve) = topo.curve(e.curve) {
-        curve.degree().hash(h);
-        floats(h, curve.knots());
-        floats(h, curve.weights());
-        for p in curve.control_points() {
-            floats(h, &p.to_array());
-        }
-    }
-    vertex(h, topo, e.start);
-    vertex(h, topo, e.end);
-}
-
-fn face(h: &mut Hashed, topo: &Topo, id: FaceId) {
-    let Some(f) = topo.face(id) else {
-        return;
-    };
-    topo.name_of(id).hash(h);
-    f.tolerance.to_bits().hash(h);
-    if let Some(surface) = topo.surface(f.surface) {
-        surface.degrees().hash(h);
-        surface.counts().hash(h);
-        let (ku, kv) = surface.knots();
-        floats(h, ku);
-        floats(h, kv);
-        floats(h, surface.weights());
-        for p in surface.control_points() {
-            floats(h, &p.to_array());
-        }
-    }
-    for &l in &f.loops {
-        let Some(lp) = topo.loop_(l) else {
-            continue;
-        };
-        lp.coedges.len().hash(h);
-        for &c in &lp.coedges {
-            let Some(coedge) = topo.coedge(c) else {
-                continue;
-            };
-            match coedge.kind {
-                CoedgeKind::Edge {
-                    edge: used,
-                    orientation,
-                } => {
-                    format!("{orientation:?}").hash(h);
-                    edge(h, topo, used);
-                }
-                CoedgeKind::Pole { vertex: at, .. } => vertex(h, topo, at),
-            }
-            if let Some(pcurve) = coedge.pcurve.and_then(|p| topo.pcurve(p)) {
-                pcurve.degree().hash(h);
-                floats(h, pcurve.knots());
-                floats(h, pcurve.weights());
-                for p in pcurve.control_points() {
-                    floats(h, &p.to_array());
-                }
-            }
-        }
-    }
-}
-
-/// What a body is, hashed: its kind, and every face of it with its
-/// edges and vertices, their names and their geometry.
-fn body(topo: &Topo, id: BodyId) -> u64 {
-    let mut h = Hashed::new();
-    topo.name_of(id).hash(&mut h);
-    if let Some(b) = topo.body(id) {
-        format!("{:?}", b.kind).hash(&mut h);
-        (b.free_edges.len(), b.free_vertices.len()).hash(&mut h);
-    }
-    for f in topo.body_faces(id).unwrap_or_default() {
-        face(&mut h, topo, f);
-    }
     h.finish()
 }
 
@@ -308,107 +209,136 @@ fn owners(topo: &Topo) -> HashMap<EntityId, BodyId> {
     of
 }
 
-/// What `source` names in `world`, hashed; with `whole`, the body a
-/// piece of topology is of instead of the piece.
-fn named(
-    h: &mut Hashed,
-    world: &World,
-    source: &Source,
-    whole: Option<&HashMap<EntityId, BodyId>>,
-) {
-    format!("{source:?}").hash(h);
-    match source {
-        Source::Datum(name) => world.datums.get(name).map(text).hash(h),
-        Source::FrameAxis { frame, .. } => world.datums.get(frame).map(text).hash(h),
-        // (A curve of a sketch, `sketch1/e7`: the sketch it is of.)
-        Source::Profile(name) => world.profile_named(name).map(|(p, _)| text(p)).hash(h),
-        Source::Topology(name) => {
-            let topo = &world.topo;
-            let Some(id) = topo.referred(name) else {
-                "missing".hash(h);
-                return;
-            };
-            if let Some(owner) = whole.and_then(|of| of.get(&id)) {
-                body(topo, *owner).hash(h);
-                return;
+/// A world that steps may have read before, to tell whether it still
+/// has what they read ([`input`](Self::input)).
+pub(crate) struct Now<'a> {
+    world: &'a World,
+    /// The bodies looked at so far, hashed: a step that refers to a
+    /// hundred edges of a body reads that body a hundred times.
+    bodies: HashMap<BodyId, u64>,
+    /// See [`owners`].
+    owners: Option<HashMap<EntityId, BodyId>>,
+}
+
+impl<'a> Now<'a> {
+    pub(crate) fn of(world: &'a World) -> Self {
+        Self {
+            world,
+            bodies: HashMap::new(),
+            owners: None,
+        }
+    }
+
+    fn body(&mut self, id: BodyId) -> u64 {
+        *self
+            .bodies
+            .entry(id)
+            .or_insert_with(|| body(&self.world.topo, id))
+    }
+
+    /// What `source` names, hashed; with `whole`, the body a piece of
+    /// topology is of instead of the piece.
+    fn named(&mut self, h: &mut Hashed, source: &Source, whole: bool) {
+        let world = self.world;
+        format!("{source:?}").hash(h);
+        match source {
+            Source::Datum(name) => world.datums.get(name).map(text).hash(h),
+            Source::FrameAxis { frame, .. } => world.datums.get(frame).map(text).hash(h),
+            // (A curve of a sketch, `sketch1/e7`: the sketch it is of.)
+            Source::Profile(name) => world.profile_named(name).map(|(p, _)| text(p)).hash(h),
+            Source::Topology(name) => {
+                let topo = &world.topo;
+                let Some(id) = topo.referred(name) else {
+                    "missing".hash(h);
+                    return;
+                };
+                if whole {
+                    let owners = self.owners.get_or_insert_with(|| owners(topo));
+                    if let Some(owner) = owners.get(&id).copied() {
+                        self.body(owner).hash(h);
+                        return;
+                    }
+                }
+                match id {
+                    EntityId::Body(b) => self.body(b).hash(h),
+                    EntityId::Face(f) => face(h, topo, f),
+                    EntityId::Edge(e) => edge(h, topo, e),
+                    EntityId::Vertex(v) => vertex(h, topo, v),
+                    other => format!("{other:?}").hash(h),
+                }
             }
-            match id {
-                EntityId::Body(b) => body(topo, b).hash(h),
-                EntityId::Face(f) => face(h, topo, f),
-                EntityId::Edge(e) => edge(h, topo, e),
-                EntityId::Vertex(v) => vertex(h, topo, v),
-                other => format!("{other:?}").hash(h),
+            // Something of a placed part: the part as it was built, and
+            // where it is.
+            Source::Placed { instance, .. } => world.instances.get(instance).map(placed).hash(h),
+        }
+    }
+
+    /// What a step that read `reads` of a world depends on of this
+    /// one, hashed: the same, where it would read the same again.
+    pub(crate) fn input(&mut self, reads: &[Read]) -> u64 {
+        let world = self.world;
+        let mut h = Hashed::new();
+        if reads.contains(&Read::Everything) {
+            Index::of(world).all().hash(&mut h);
+            return h.finish();
+        }
+        for read in reads {
+            match read {
+                Read::Source(source) => self.named(&mut h, source, false),
+                Read::Owner(source) => self.named(&mut h, source, true),
+                Read::Body(name) => {
+                    name.hash(&mut h);
+                    let id = world.topo.names().id_of(name);
+                    let id = id.and_then(|id| BodyId::try_from(id).ok());
+                    id.map(|b| self.body(b)).hash(&mut h);
+                }
+                Read::Listing => {
+                    for (name, id) in bodies(&world.topo) {
+                        name.hash(&mut h);
+                        format!("{:?}", world.topo.body(id).map(|b| b.kind)).hash(&mut h);
+                    }
+                }
+                Read::Instance(name) => {
+                    name.hash(&mut h);
+                    world.instances.get(name).map(placed).hash(&mut h);
+                }
+                Read::Placed => {
+                    let names: Vec<&String> = world.instances.keys().collect();
+                    names.hash(&mut h);
+                }
+                Read::Reach(name) => {
+                    name.hash(&mut h);
+                    let reach = world.instances.get(name).and_then(Instance::reach);
+                    reach.map(|(lo, hi)| (text(&lo), text(&hi))).hash(&mut h);
+                }
+                Read::Joint(name) => {
+                    name.hash(&mut h);
+                    world
+                        .joints
+                        .iter()
+                        .find(|j| j.name == *name)
+                        .map(text)
+                        .hash(&mut h);
+                }
+                Read::Bodies => {
+                    let all: BTreeMap<String, u64> = bodies(&world.topo)
+                        .into_iter()
+                        .map(|(name, id)| (name, self.body(id)))
+                        .collect();
+                    all.hash(&mut h);
+                }
+                Read::Everything => {}
             }
         }
-        // Something of a placed part: the part as it was built, and
-        // where it is.
-        Source::Placed { instance, .. } => world.instances.get(instance).map(placed).hash(h),
+        h.finish()
     }
 }
 
 /// What a step that read `reads` of a world depends on of `world`,
-/// hashed: the same, where it would read the same again.
+/// hashed (see [`Now::input`]).
 pub(crate) fn input(world: &World, reads: &[Read]) -> u64 {
-    let mut h = Hashed::new();
-    if reads.contains(&Read::Everything) {
-        Index::of(world).all().hash(&mut h);
-        return h.finish();
-    }
-    let of = reads
-        .iter()
-        .any(|r| matches!(r, Read::Owner(_)))
-        .then(|| owners(&world.topo));
-    for read in reads {
-        match read {
-            Read::Source(source) => named(&mut h, world, source, None),
-            Read::Owner(source) => named(&mut h, world, source, of.as_ref()),
-            Read::Body(name) => {
-                name.hash(&mut h);
-                let id = world.topo.names().id_of(name);
-                let id = id.and_then(|id| BodyId::try_from(id).ok());
-                id.map(|b| body(&world.topo, b)).hash(&mut h);
-            }
-            Read::Listing => {
-                for (name, id) in bodies(&world.topo) {
-                    name.hash(&mut h);
-                    format!("{:?}", world.topo.body(id).map(|b| b.kind)).hash(&mut h);
-                }
-            }
-            Read::Instance(name) => {
-                name.hash(&mut h);
-                world.instances.get(name).map(placed).hash(&mut h);
-            }
-            Read::Placed => {
-                let names: Vec<&String> = world.instances.keys().collect();
-                names.hash(&mut h);
-            }
-            Read::Reach(name) => {
-                name.hash(&mut h);
-                let reach = world.instances.get(name).and_then(Instance::reach);
-                reach.map(|(lo, hi)| (text(&lo), text(&hi))).hash(&mut h);
-            }
-            Read::Joint(name) => {
-                name.hash(&mut h);
-                world
-                    .joints
-                    .iter()
-                    .find(|j| j.name == *name)
-                    .map(text)
-                    .hash(&mut h);
-            }
-            Read::Bodies => {
-                let all: BTreeMap<String, u64> = bodies(&world.topo)
-                    .into_iter()
-                    .map(|(name, id)| (name, body(&world.topo, id)))
-                    .collect();
-                all.hash(&mut h);
-            }
-            Read::Everything => {}
-        }
-    }
-    h.finish()
+    Now::of(world).input(reads)
 }
-
 /// What a step did to a world.
 pub(crate) struct Effect {
     datums: Vec<(String, Option<Datum>)>,

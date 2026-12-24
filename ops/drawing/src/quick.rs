@@ -79,7 +79,7 @@ pub struct Shape {
     /// that part is.
     pub sectioned: Vec<(workpiece_core::world::Sectioned, workpiece_core::Pose)>,
     /// How coarsely its faces are cut into triangles (see
-    /// [`tessellate::face_by`]): 0 until `shape` decides it by how many
+    /// [`tessellate::Faces::coarse`]): 0 until `shape` decides it by how many
     /// faces the model has.
     pub coarse: usize,
 }
@@ -303,13 +303,14 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
             .flat_map(|l| &l.shells)
             .filter_map(|&s| topo.shell(s))
             .flat_map(|s| &s.faces);
+        let faces = tessellate::Faces::of(topo);
         let mut done = Vec::new();
         for face_use in uses {
             if done.contains(&face_use.face) {
                 continue;
             }
             done.push(face_use.face);
-            let Some(mesh) = tessellate::face_by(topo, face_use.face, out.coarse) else {
+            let Some(mesh) = faces.coarse(face_use.face, out.coarse) else {
                 continue;
             };
             let forward = matches!(

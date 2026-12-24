@@ -184,8 +184,10 @@ fn radius(topo: &Topo, edge: EdgeId) -> Option<f64> {
 
 /// Points all over `thing`, to tell how far it is from another by.
 fn points(topo: &Topo, thing: Thing) -> Vec<Point3> {
+    let faces = tessellate::Faces::of(topo);
     let of_face = |face: FaceId| -> Vec<Point3> {
-        tessellate::face(topo, face)
+        faces
+            .face(face)
             .map(|mesh| mesh.triangles.iter().flat_map(|t| t.0).collect())
             .unwrap_or_default()
     };

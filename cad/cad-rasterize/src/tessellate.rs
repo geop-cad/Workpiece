@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use workpiece_core::keep::{Keep, held};
 use workpiece_core::math::angle_between;
 
 use workpiece_core::math::{Point2, Point3};
@@ -31,21 +32,31 @@ const ROUND: f64 = 0.002;
 /// finer than its facets need to look round, so that the stripes of a
 /// zebra analysis run smoothly across it.
 const ZEBRA_STEP: f64 = 4.0 * std::f64::consts::PI / 180.0;
-/// How many steps, at least, a bending face's whole size is sampled in:
-/// no step is longer than that share of it.
+/// How many steps, at least, the size of a part is sampled in: no step
+/// on a face that bends is longer than that share of it. (Of the part,
+/// not of the face: a hood's one panel gets them all, each of the
+/// hundreds of small faces a free form is made of a few.)
 const LONGEST_STEPS: usize = 120;
 /// The fewest steps a direction that bends is sampled in from side to
-/// side, shared among its spans (each gets two at least).
+/// side, shared among its spans (each gets one at least), of a face as
+/// large as its part; a smaller one gets as many fewer.
 const GENTLEST: usize = 48;
 
 #[cfg(test)]
 fn samples(surface: &NurbsSurface, along_v: bool) -> Vec<f64> {
-    samples_by(surface, along_v, 1, 1)
+    samples_by(surface, along_v, 1, 1, 0.0)
 }
 
 /// As [`samples`], `coarse` times as few steps where the surface turns
-/// (two to a span at least).
-fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize, fine: usize) -> Vec<f64> {
+/// (two to a span at least), on a part of size `part` (0: the face is
+/// all of it).
+fn samples_by(
+    surface: &NurbsSurface,
+    along_v: bool,
+    coarse: usize,
+    fine: usize,
+    part: f64,
+) -> Vec<f64> {
     let coarse = coarse.max(1);
     let fine = fine.max(1);
     let finest = (FINEST * fine / coarse).max(2);
@@ -93,6 +104,9 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize, fine: usize)
         }
         lo.distance(hi)
     };
+    let part = part.max(longest);
+    // How much of the part the face is.
+    let share = if part > 0.0 { longest / part } else { 1.0 };
     let mut out = Vec::new();
     for pair in distinct.windows(2) {
         // How much the surface turns along the span: its lines across
@@ -141,13 +155,14 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize, fine: usize)
         // a flat face's angles.) One that only twists gets a step for
         // each 192nd of a turn its normal turns.
         let step = std::f64::consts::TAU / (8 * finest) as f64;
+        // (Coarsely: as many as it turns, one at least.)
+        let least = if coarse > 1 {
+            1
+        } else {
+            let whole = gentlest as f64 * share;
+            ((whole / (distinct.len() - 1) as f64).ceil() as usize).max(1)
+        };
         let per_span = if bends > 1e-3 {
-            // (Coarsely: as many as it turns, one at least.)
-            let least = if coarse > 1 {
-                1
-            } else {
-                (gentlest / (distinct.len() - 1)).max(2)
-            };
             ((bends.max(twists) / step).ceil() as usize).clamp(least, finest.max(least))
         } else if twists > 1e-3 {
             ((twists / step).ceil() as usize).clamp(if coarse > 1 { 1 } else { 2 }, finest)
@@ -165,15 +180,15 @@ fn samples_by(surface: &NurbsSurface, along_v: bool, coarse: usize, fine: usize)
             let step = 2.0 * libm::acos(1.0 - (round / radius).min(1.0));
             let enough = (bends / step.max(1e-6)).ceil() as usize;
             let mirrored = (bends * fine as f64 / ZEBRA_STEP).ceil() as usize;
-            per_span.min(enough.max(mirrored).max(2))
+            per_span.min(enough.max(mirrored).max(least.min(2)))
         } else {
             per_span
         };
-        // No step longer than a share of the face (a long gentle span in
+        // No step longer than a share of the part (a long gentle span in
         // few steps has long thin triangles, and the light mirrored in
         // them breaks at each one's sides). Coarsely, as many fewer.
-        let per_span = if bends > 1e-3 && longest > 0.0 && long > 0.0 {
-            let most = (long / (longest / (LONGEST_STEPS * fine) as f64)).ceil() as usize / coarse;
+        let per_span = if bends > 1e-3 && part > 0.0 && long > 0.0 {
+            let most = (long / (part / (LONGEST_STEPS * fine) as f64)).ceil() as usize / coarse;
             per_span.max(most.min(finest))
         } else {
             per_span
@@ -691,68 +706,103 @@ fn slice(triangles: Vec<[Point2; 3]>, axis: usize, values: &[f64]) -> Vec<[Point
     out
 }
 
-/// Samples `face` of `topo`: the region its loops bound in (u, v) (all of
-/// the domain without loops), cut into triangles no wider than a step of
-/// the grid where the surface curves.
-///
-/// A face is sampled once: what it is made of (its surface, and the
-/// curves of its loops in (u, v)) is what its triangles are kept under,
-/// so the same face in another world — the bodies a step did not touch,
-/// an imported model while a fillet beside it is edited — is not sampled
+/// The faces of a topology, to sample: each as finely as it needs on a
+/// part of that size, and made once — kept by what the face is made of,
+/// so the same face in another world (the bodies a step did not touch,
+/// an imported model while a fillet beside it is edited) is not sampled
 /// again.
-pub fn face(topo: &Topo, id: FaceId) -> Option<Arc<FaceMesh>> {
-    face_by(topo, id, 1)
+#[derive(Debug, Clone, Copy)]
+pub struct Faces<'a> {
+    topo: &'a Topo,
+    /// The size of the part: a power of two at most as large as it is.
+    /// (So that a face is as it was after a change that makes the part a
+    /// little larger or smaller.)
+    size: i32,
 }
 
-/// As [`face`], `fine` times as finely where the face bends (1 as
-/// usual; more for a zebra analysis looked at closely, whose stripes
-/// follow the normals from corner to corner of each triangle).
-pub fn face_fine(topo: &Topo, id: FaceId, fine: usize) -> Option<Arc<FaceMesh>> {
-    kept(topo, id, 1, fine)
-}
-
-/// `face` sampled `coarse` times as coarsely where it turns (see
-/// [`face`]): for a picture of so many faces — a whole machine — that
-/// the fine triangles of all of them would not fit in memory.
-pub fn face_by(topo: &Topo, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> {
-    kept(topo, id, coarse, 1)
-}
-
-/// The face's mesh, `coarse` times as coarse and `fine` times as fine,
-/// made once.
-fn kept(topo: &Topo, id: FaceId, coarse: usize, fine: usize) -> Option<Arc<FaceMesh>> {
-    static KEPT: Mutex<Kept> = Mutex::new(Kept {
-        meshes: None,
-        triangles: 0,
-    });
-    let (coarse, fine) = (coarse.max(1), fine.max(1));
-    let key = made_of(topo, id)? ^ ((coarse as u128 - 1) | ((fine as u128 - 1) << 16));
-    {
-        let kept = crate::drawing::held(&KEPT);
-        if let Some(mesh) = kept.meshes.as_ref().and_then(|m| m.get(&key)) {
-            return Some(mesh.clone());
+impl<'a> Faces<'a> {
+    /// Those of `topo`. (Looks at all of it, to know its size: made once
+    /// for all the faces that are asked for.)
+    pub fn of(topo: &'a Topo) -> Self {
+        let (mut lo, mut hi) = (
+            Point3::splat(f64::INFINITY),
+            Point3::splat(f64::NEG_INFINITY),
+        );
+        let mut take = |p: Point3| {
+            lo = lo.min(p);
+            hi = hi.max(p);
+        };
+        for (_, vertex) in topo.vertices().iter() {
+            take(vertex.point);
         }
+        for (_, edge) in topo.edges().iter() {
+            if let Some(curve) = topo.curve(edge.curve) {
+                take(curve.point_at((edge.t0 + edge.t1) / 2.0));
+            }
+        }
+        let size = lo.distance(hi);
+        let size = if size.is_finite() && size > 0.0 {
+            libm::floor(libm::log2(size)) as i32
+        } else {
+            i32::MIN
+        };
+        Self { topo, size }
     }
-    let mesh = sample(topo, id, coarse, fine)?;
-    let mesh = Arc::new(mesh);
-    let mut kept = crate::drawing::held(&KEPT);
-    // (No more than some millions of triangles are held: each is 144
-    // bytes, and a big assembly's drawing holds as many again of its own.)
-    if kept.triangles > 5_000_000 {
-        kept.meshes = None;
-        kept.triangles = 0;
+
+    /// The mesh of the face `id`.
+    pub fn face(&self, id: FaceId) -> Option<Arc<FaceMesh>> {
+        self.kept(id, 1, 1)
     }
-    kept.triangles += mesh.triangles.len();
-    kept.meshes
-        .get_or_insert_with(HashMap::new)
-        .insert(key, mesh.clone());
-    Some(mesh)
+
+    /// As [`face`](Self::face), `fine` times as finely where it bends (1
+    /// as usual; more for a zebra analysis looked at closely, whose
+    /// stripes follow the normals from corner to corner of each
+    /// triangle).
+    pub fn fine(&self, id: FaceId, fine: usize) -> Option<Arc<FaceMesh>> {
+        self.kept(id, 1, fine)
+    }
+
+    /// As [`face`](Self::face), `coarse` times as coarsely where it
+    /// turns: for a picture of so many faces — a whole machine — that
+    /// the fine triangles of all of them would not fit in memory.
+    pub fn coarse(&self, id: FaceId, coarse: usize) -> Option<Arc<FaceMesh>> {
+        self.kept(id, coarse, 1)
+    }
+
+    /// The face's mesh, `coarse` times as coarse and `fine` times as
+    /// fine, made once.
+    fn kept(&self, id: FaceId, coarse: usize, fine: usize) -> Option<Arc<FaceMesh>> {
+        // (No more than some millions of triangles are held: each is 144
+        // bytes, and a big assembly's drawing holds as many again of its
+        // own.)
+        static KEPT: Mutex<Option<Keep<u128, FaceMesh>>> = Mutex::new(None);
+        const MOST: usize = 5_000_000;
+        let (coarse, fine) = (coarse.max(1), fine.max(1));
+        let size = u128::from(self.size.cast_unsigned()) << 32;
+        let key =
+            made_of(self.topo, id)? ^ ((coarse as u128 - 1) | ((fine as u128 - 1) << 16) | size);
+        {
+            let mut kept = held(&KEPT);
+            if let Some(mesh) = kept.get_or_insert_default().get(&key) {
+                return Some(mesh);
+            }
+        }
+        let part = if self.size == i32::MIN {
+            0.0
+        } else {
+            libm::exp2(f64::from(self.size))
+        };
+        let mesh = Arc::new(sample(self.topo, id, (coarse, fine), part)?);
+        let mut kept = held(&KEPT);
+        let weight = mesh.triangles.len();
+        Some(kept.get_or_insert_default().put(key, mesh, weight, MOST))
+    }
 }
 
-/// The faces sampled so far, by what they are made of.
-struct Kept {
-    meshes: Option<HashMap<u128, Arc<FaceMesh>>>,
-    triangles: usize,
+/// The mesh of the one face `id` of `topo`. (Of many of them:
+/// [`Faces::of`] it once.)
+pub fn face(topo: &Topo, id: FaceId) -> Option<Arc<FaceMesh>> {
+    Faces::of(topo).face(id)
 }
 
 /// What `face` of `topo` is made of, hashed: its surface and the curves
@@ -813,12 +863,12 @@ fn made_of(topo: &Topo, id: FaceId) -> Option<u128> {
     Some((u128::from(hash(1)) << 64) | u128::from(hash(2)))
 }
 
-fn sample(topo: &Topo, id: FaceId, coarse: usize, fine: usize) -> Option<FaceMesh> {
+fn sample(topo: &Topo, id: FaceId, (coarse, fine): (usize, usize), part: f64) -> Option<FaceMesh> {
     let face = topo.face(id)?;
     let surface = topo.surface(face.surface)?;
     let (us, vs) = (
-        samples_by(surface, false, coarse, fine),
-        samples_by(surface, true, coarse, fine),
+        samples_by(surface, false, coarse, fine, part),
+        samples_by(surface, true, coarse, fine, part),
     );
     let mut rings = loop_polygons(topo, id);
     if rings.is_empty() {
@@ -1061,9 +1111,10 @@ pub fn volume(topo: &Topo, body: BodyId) -> f64 {
         .flat_map(|l| &l.shells)
         .filter_map(|&s| topo.shell(s))
         .flat_map(|s| &s.faces);
+    let faces = Faces::of(topo);
     let mut total = 0.0;
     for face_use in uses {
-        let Some(mesh) = face(topo, face_use.face) else {
+        let Some(mesh) = faces.face(face_use.face) else {
             continue;
         };
         let sign = match face_use.orientation {
@@ -1080,6 +1131,7 @@ pub fn volume(topo: &Topo, body: BodyId) -> f64 {
 /// The solid bodies of `topo`, each by name with its sampled faces'
 /// triangles, wound to face out of it.
 pub(crate) fn solids(topo: &Topo) -> Vec<(String, Vec<[Point3; 3]>)> {
+    let faces = Faces::of(topo);
     let mut all = Vec::new();
     for (id, body) in topo.bodies().iter() {
         if body.kind != workpiece_core::world::topo::BodyKind::Solid {
@@ -1094,7 +1146,7 @@ pub(crate) fn solids(topo: &Topo) -> Vec<(String, Vec<[Point3; 3]>)> {
             .filter_map(|&s| topo.shell(s))
             .flat_map(|s| &s.faces);
         for face_use in uses {
-            let Some(mesh) = face(topo, face_use.face) else {
+            let Some(mesh) = faces.face(face_use.face) else {
                 continue;
             };
             let forward = matches!(face_use.orientation, Orientation::Forward);
@@ -1272,6 +1324,38 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_small_face_of_a_large_part_is_drawn_in_few_steps() -> anyhow::Result<()> {
+        // A gently bent sheet of 100 mm (a rise of 2): on its own, and
+        // one of the many such faces a free form of 3 m is made of.
+        let mut points = Vec::new();
+        for (x, z) in [(0.0, 0.0), (50.0, 4.0), (100.0, 0.0)] {
+            for y in [0.0, 100.0] {
+                points.push(Point3::new(x, y, z));
+            }
+        }
+        let surface = NurbsSurface::new(
+            2,
+            1,
+            vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            vec![0.0, 0.0, 1.0, 1.0],
+            3,
+            2,
+            points,
+            None,
+        )?;
+        let steps = |part: f64| samples_by(&surface, false, 1, 1, part).len() - 1;
+        assert!(steps(0.0) >= FINEST, "{}", steps(0.0));
+        assert!(
+            (2..=FINEST / 2).contains(&steps(3000.0)),
+            "{}",
+            steps(3000.0)
+        );
+        // (A part no larger than the face changes nothing.)
+        assert_eq!(steps(0.0), steps(100.0));
+        Ok(())
+    }
 
     #[test]
     fn samples_cover_each_span_as_it_turns() -> anyhow::Result<()> {

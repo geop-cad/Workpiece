@@ -34,6 +34,7 @@
 
 pub mod arena;
 pub mod entity;
+pub mod hashed;
 pub mod naming;
 pub mod nurbs;
 pub mod validation;

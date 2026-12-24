@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Parts of many small curved faces (a subdivision mesh, thickened) were slow to open, to point at and to sketch on. A face is now drawn as finely as its share of the part needs, not each as if it were all of it; what shows a step or a face under the pointer is made once, not for every frame; and a model shown cut open while a sketch is drawn is only cut again where its bodies changed.
+
 ## [0.3.1] - 2026-12-22
 
 ### Changed

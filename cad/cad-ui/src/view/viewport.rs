@@ -41,6 +41,9 @@ pub struct Viewport {
     pub ghosts: Arc<Drawing>,
     /// The edited step's handles, drawn on top.
     pub handles: Scene,
+    /// What the pointer is at, drawn over everything (the same as long
+    /// as it is at the same).
+    pub over: std::sync::Arc<workpiece_rasterize::drawing::Drawing>,
     /// The text field the edited step has open in the scene.
     pub entry: Option<Entry>,
     /// The camera.
@@ -159,6 +162,7 @@ impl Viewport {
                 }
             },
             handles: model.handle_scene(),
+            over: model.hovered_scene(),
             entry: model.entry(),
             camera: v.camera,
             hovered: pick(v.dragging().or(hovered)),

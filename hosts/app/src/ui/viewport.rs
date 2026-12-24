@@ -671,11 +671,13 @@ impl ViewportPanel {
         let mut layers = self.scenes.layers(&[
             (view.scene.as_ref(), highlight),
             (view.ghosts.as_ref(), Highlight::NONE),
+            (view.over.as_ref(), Highlight::NONE),
         ]);
         if self.scenes.busy {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(16));
         }
+        let over = layers.pop().unwrap_or_default();
         let ghosts = layers.pop().unwrap_or_default();
         let scene = layers.pop().unwrap_or_default();
         let camera = &view.camera;
@@ -701,6 +703,7 @@ impl ViewportPanel {
             background: color::CANVAS,
             scene,
             ghosts,
+            over,
             handles: Layer {
                 // Made anew every frame, so uploaded anew every frame:
                 // an id of its own each time, and never one of a scene

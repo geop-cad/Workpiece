@@ -64,6 +64,8 @@ fn walk(world: &World, ray: &Ray, pose: Pose, path: &mut Vec<String>, best: &mut
         return;
     };
     let topo = &world.topo;
+    // (Known only once the ray comes near one of them.)
+    let faces = std::cell::OnceCell::new();
     for (id, face) in topo.faces().iter() {
         let Some(surface) = topo.surface(face.surface) else {
             continue;
@@ -78,7 +80,8 @@ fn walk(world: &World, ray: &Ray, pose: Pose, path: &mut Vec<String>, best: &mut
         if !through(&local, bounds) {
             continue;
         }
-        let Some(mesh) = tessellate::face(topo, id) else {
+        let faces = faces.get_or_init(|| tessellate::Faces::of(topo));
+        let Some(mesh) = faces.face(id) else {
             continue;
         };
         for ([a, b, c], _) in &mesh.triangles {

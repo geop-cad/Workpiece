@@ -727,9 +727,11 @@ impl Run {
                 .get(&i)
                 .map(|own| hash((*own, format!("{parameters:?}"))));
             let ways = met.and_then(|key| lock(&self.inner.memo).effects.get(&key).cloned());
-            let known = ways.unwrap_or_default().into_iter().find_map(|way| {
-                (effect::input(&self.world, &way.reads) == way.input).then_some(way.effect)
-            });
+            let mut now = effect::Now::of(&self.world);
+            let known = ways
+                .unwrap_or_default()
+                .into_iter()
+                .find_map(|way| (now.input(&way.reads) == way.input).then_some(way.effect));
             if let Some(known) = known
                 && let Ok(solved) = known.apply(&mut self.world)
             {

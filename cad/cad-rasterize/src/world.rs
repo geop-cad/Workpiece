@@ -268,6 +268,8 @@ impl Painter<'_> {
                 body_of.insert(face, body);
             }
         }
+        let faces = tessellate::Faces::of(topo);
+        let fine = usize::from(visibility.fineness.max(1));
         for &id in &shown.faces {
             let body = body_of.get(&id).and_then(|b| topo.name_of(*b));
             let look = world.face_look(id, body);
@@ -290,8 +292,7 @@ impl Painter<'_> {
             if let Some(opacity) = look.opacity.filter(|o| *o < 100) {
                 color[3] *= f32::from(opacity) / 100.0;
             }
-            let fine = usize::from(visibility.fineness.max(1));
-            let Some(mesh) = tessellate::face_fine(topo, id, fine) else {
+            let Some(mesh) = faces.fine(id, fine) else {
                 continue;
             };
             let pick = self.named(topo, id);

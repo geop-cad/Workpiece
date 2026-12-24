@@ -7,10 +7,11 @@
 //! assembly makes a drawing with the same scenes and other poses: nothing
 //! is rasterized again, and whoever draws it has nothing new to upload.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
+use workpiece_core::keep::{Keep, held};
 use workpiece_core::world::{Visibility, World};
 use workpiece_core::{Pose, Source};
 
@@ -122,31 +123,19 @@ impl Drawing {
     }
 }
 
-/// Locks `mutex`; in a browser by spinning, as the page's thread may
-/// not wait (the build threads hold it for a moment).
-pub(crate) fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    if cfg!(target_arch = "wasm32") {
-        loop {
-            match mutex.try_lock() {
-                Ok(guard) => return guard,
-                Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
-                Err(std::sync::TryLockError::WouldBlock) => std::hint::spin_loop(),
-            }
-        }
-    }
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The scenes kept: by what world they are of, how it is drawn and what
 /// of it is hidden.
 #[derive(Debug, Default)]
 pub struct Scenes {
-    kept: Mutex<HashMap<(u64, Style, u64), Arc<Scene>>>,
+    kept: Mutex<Keep<(u64, Style, u64), Scene>>,
 }
 
-/// How many scenes are kept before the oldest are let go (all of them:
-/// what is still drawn is rasterized again).
-const KEPT: usize = 2048;
+/// How much is kept before the scenes asked for longest ago are let go:
+/// in triangles (of some 100 bytes each), a scene counting as
+/// [`SCENE`] of them besides its own.
+const KEPT: usize = 12_000_000;
+/// See [`KEPT`]: some thousands of small scenes are kept.
+const SCENE: usize = 4_000;
 
 impl Scenes {
     /// None kept yet.
@@ -169,16 +158,16 @@ impl Scenes {
         format!("{visibility:?}").hash(&mut hasher);
         let key = (world.stamp, style, hasher.finish());
         if let Some(scene) = held(&self.kept).get(&key) {
-            return scene.clone();
+            return scene;
         }
         // (Made without holding the others: a thread that wants another
         // scene meanwhile — the interface's, drawing — does not wait.)
         let scene = make();
-        let mut kept = held(&self.kept);
-        if kept.len() >= KEPT {
-            kept.clear();
-        }
-        kept.entry(key).or_insert(scene).clone()
+        let weight = SCENE
+            + scene.triangles.triangles.len()
+            + scene.front.triangles.len()
+            + scene.lines.lines.len() / 2;
+        held(&self.kept).put(key, scene, weight, KEPT)
     }
 
     /// The drawing of `world`, placed by `pose`, leaving out what

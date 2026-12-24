@@ -102,6 +102,19 @@ pub fn cut_left_of(
     let Some(prism) = prism(origin, x, y, path, far) else {
         return out;
     };
+    // (What it is cut by, to know the same cut again.)
+    let by = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for p in [origin, x, y] {
+            p.to_array().map(f64::to_bits).hash(&mut h);
+        }
+        for p in path {
+            p.to_array().map(f64::to_bits).hash(&mut h);
+        }
+        far.to_bits().hash(&mut h);
+        h.finish()
+    };
     let bodies: Vec<_> = out
         .topo
         .bodies()
@@ -110,19 +123,23 @@ pub fn cut_left_of(
         .map(|(id, _)| id)
         .collect();
     for body in bodies {
-        let Ok(solid) = workpiece_boolean::read(&out.topo, body) else {
-            continue;
-        };
         let Some(name) = out.topo.name_of(body).map(str::to_owned) else {
             continue;
         };
-        let Ok(kept) = workpiece_boolean::combine(workpiece_boolean::Op::Cut, &solid, &prism)
-        else {
+        let what = (
+            workpiece_core::world::topo::hashed::body(&out.topo, body),
+            by,
+        );
+        let Some(kept) = left(what, || {
+            let solid = workpiece_boolean::read(&out.topo, body).ok()?;
+            let cut = workpiece_boolean::combine(workpiece_boolean::Op::Cut, &solid, &prism);
+            Some(cut.ok()?.solid)
+        }) else {
             continue;
         };
         workpiece_boolean::remove(&mut out.topo, body);
-        if !kept.solid.is_empty() {
-            let _ = workpiece_boolean::write(&mut out.topo, &kept.solid, &name);
+        if !kept.is_empty() {
+            let _ = workpiece_boolean::write(&mut out.topo, &kept, &name);
         }
     }
     out.cut_away.push(workpiece_core::world::Cutting {
@@ -148,6 +165,36 @@ pub fn cut_left_of(
         instance.world = Arc::new(inner);
     }
     out
+}
+
+/// What a cut leaves of a body, kept by what the body is (hashed) and
+/// what it is cut by: a model shown cut open is cut again with every
+/// change to it, and most of its bodies are as they were — all of them,
+/// while a sketch is drawn. None: it could not be cut.
+fn left(what: (u64, u64), cut: impl FnOnce() -> Option<Solid>) -> Option<Arc<Solid>> {
+    use std::sync::Mutex;
+    static LEFT: Mutex<Option<workpiece_core::Keep<(u64, u64), Solid>>> = Mutex::new(None);
+    // (In control points, of 32 bytes: some hundred megabytes.)
+    const MOST: usize = 4_000_000;
+    let kept = || workpiece_core::keep::held(&LEFT);
+    if let Some(found) = kept().get_or_insert_default().get(&what) {
+        return Some(found);
+    }
+    // (Made without holding the others: a cut may take long.)
+    let made = cut()?;
+    let weight = 64
+        + made
+            .faces
+            .iter()
+            .map(|f| 16 + f.surface.control_points().len())
+            .sum::<usize>()
+        + made
+            .edges
+            .iter()
+            .map(|e| 8 + e.curve.control_points().len())
+            .sum::<usize>();
+    let made = Arc::new(made);
+    Some(kept().get_or_insert_default().put(what, made, weight, MOST))
 }
 
 /// The solid of everything to the left of `path` (see [`cut_left_of`]).
@@ -218,4 +265,34 @@ pub fn left_whole(world: &World, cut: &workpiece_core::world::Cutting) -> bool {
     };
     let taken = |p: Point3| line.takes_away(p);
     !corners(lo, hi).into_iter().all(taken)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_body_cut_the_same_again_is_not_cut_again() -> anyhow::Result<()> {
+        let axes = [Point3::X, Point3::Y, Point3::Z];
+        let block = |size: f64| {
+            workpiece_boolean::block("b", Point3::ZERO, axes, [size; 3])
+                .map_err(|e| anyhow::anyhow!("{e}"))
+        };
+        let mut made = 0;
+        let mut cut = |what: (u64, u64), size: f64| -> anyhow::Result<Option<Arc<Solid>>> {
+            let solid = block(size)?;
+            Ok(left(what, || {
+                made += 1;
+                Some(solid)
+            }))
+        };
+        // (Keys no body of another test has.)
+        let first = cut((1, 1), 1.0)?;
+        let again = cut((1, 1), 1.0)?;
+        let other = cut((2, 1), 2.0)?;
+        assert!(matches!((&first, &again), (Some(a), Some(b)) if Arc::ptr_eq(a, b)));
+        assert!(matches!((&first, &other), (Some(a), Some(b)) if !Arc::ptr_eq(a, b)));
+        assert_eq!(made, 2);
+        Ok(())
+    }
 }
