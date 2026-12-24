@@ -143,6 +143,16 @@ pub struct Viewport {
     pub past_grips: Option<workpiece_core::Ray>,
     /// What the pointer is doing with its button down.
     pub gesture: Gesture,
+    /// What the edited step's gizmo does.
+    pub gizmo: workpiece_core::handles::GizmoKind,
+    /// While something is moved, turned or scaled from the keyboard (the
+    /// gesture is that of its gizmo, with no button down): what is typed.
+    pub keyed: Option<super::gizmo::Keyed>,
+    /// How everything was when the gizmo that is held was taken hold of.
+    pub(crate) before: Option<super::gizmo::Before>,
+    /// Whether the button went down to keep what was moved from the
+    /// keyboard: what follows of that click does nothing more.
+    pub(crate) spent: bool,
     /// What the point moved or placed snapped to last, while it shows.
     pub snapped: Option<workpiece_core::handles::Snap>,
 }
@@ -155,8 +165,12 @@ pub struct GizmoDrag {
     pub pose: workpiece_core::Pose,
     /// Where the pointer was.
     pub at: PointerAt,
-    /// How much it has scaled all at once since (its outer ring).
-    pub factor: f64,
+    /// Where it took the gizmo.
+    pub now: workpiece_core::Pose,
+    /// How far it turned it, in radians.
+    pub angle: f64,
+    /// How much it has scaled along each axis since.
+    pub factors: workpiece_core::math::Point3,
 }
 
 impl Viewport {

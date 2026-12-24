@@ -32,8 +32,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use workpiece_core::handles::shape::Shape;
-use workpiece_core::handles::{GizmoPart, Handle};
+use workpiece_core::handles::shape::{Shape, ring_pieces};
+use workpiece_core::handles::{GizmoKind, GizmoPart, Handle};
 use workpiece_core::math::{Axis, Point2, Point3};
 use workpiece_core::world::topo::{BodyKind, EntityId};
 use workpiece_core::world::visibility::shown_topology;
@@ -557,12 +557,9 @@ impl Sampled {
         visibility: &Visibility,
     ) -> std::borrow::Cow<'a, workpiece_core::world::visibility::Shown> {
         if visibility.bodies.is_empty() {
-            std::borrow::Cow::Borrowed(
-                self.shown
-                    .get_or_init(|| shown_topology(&world.topo, visibility)),
-            )
+            std::borrow::Cow::Borrowed(self.shown.get_or_init(|| shown_topology(world, visibility)))
         } else {
-            std::borrow::Cow::Owned(shown_topology(&world.topo, visibility))
+            std::borrow::Cow::Owned(shown_topology(world, visibility))
         }
     }
 }
@@ -942,12 +939,13 @@ fn collect(
 
 /// The pieces of `handles` (placed by `pose`) that `ray` hits, in
 /// candidate order. `pixel` gives the size of a pixel in model units at a
-/// (placed) point, as for drawing.
+/// (placed) point, and gizmos show what `kind` says, as for drawing.
 pub fn handles<M: 'static>(
     handles: &BTreeMap<String, Handle<M>>,
     pose: Pose,
     ray: &Ray,
     pixel: &dyn Fn(Point3) -> f64,
+    kind: GizmoKind,
 ) -> Vec<Candidate> {
     let mut hits = Hits::default();
     let Some(ray) = place(ray, pose.inverse()) else {
@@ -955,7 +953,7 @@ pub fn handles<M: 'static>(
     };
     for (name, handle) in handles {
         let scale = pixel(pose.transform_point(handle.anchor()));
-        for piece in handle.pieces(scale, -ray.direction()) {
+        for piece in handle.pieces(scale, -ray.direction(), kind) {
             let candidate = || Candidate::Handle {
                 name: name.clone(),
                 part: piece.part,
@@ -975,6 +973,19 @@ pub fn handles<M: 'static>(
                     normal,
                     radius,
                 } => (PLANE, ray.hit_circle(center, normal, radius)),
+                Shape::Arc {
+                    center,
+                    normal,
+                    radius,
+                    facing,
+                } => {
+                    let near = ring_pieces(center, normal, radius, Some(facing))
+                        .into_iter()
+                        .filter_map(|[a, b]| ray.hit_segment(a, b))
+                        .min_by(f64::total_cmp);
+                    (PLANE, near)
+                }
+                Shape::Bar(from, to) => (AXIS, ray.hit_segment(from, to)),
                 Shape::Quad([a, b, c, d]) => (PLANE, hit_quad(&ray, [a, b, c, d])),
             };
             // (Handles are drawn in front of everything.)

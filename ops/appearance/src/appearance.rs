@@ -51,6 +51,7 @@ impl Operation for AppearanceArgs {
             material: args.material.clone(),
             colour: args.colour,
             opacity: args.opacity.map(|o| o.min(100)),
+            seams: None,
         };
         let mut made = Made::default();
         for picked in &args.of {

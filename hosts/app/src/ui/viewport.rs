@@ -429,6 +429,11 @@ impl ViewportPanel {
             }
             _ => {}
         }
+        // (A press beside the view, on the ribbon say, keeps what is
+        // moved from the keyboard, before it does what it does.)
+        if view.transforming && !response.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
+            out.push(Message::Transform(workpiece_ui::Transform::Confirm));
+        }
         // A finger on the screen: what it does is told the model in place
         // of what a mouse's left button does (after where it is, above:
         // a tap is there before anything was under it).
@@ -1141,6 +1146,29 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
                     .response
                     .on_hover_text(hint);
             };
+            // What the gizmo does, while one shows.
+            if let Some((now, scales)) = view.gizmo {
+                use workpiece_ui::handles::GizmoKind;
+                for (kind, key, hint) in [
+                    (GizmoKind::Move, 'G', "Move by arrows (one axis), squares (two) or the middle"),
+                    (GizmoKind::Rotate, 'R', "Turn by a ring about each axis, or the outer one as seen"),
+                    (GizmoKind::Scale, 'S', "Scale by bars (one axis), squares (two) or the ring (all)"),
+                ] {
+                    if kind == GizmoKind::Scale && !scales {
+                        continue;
+                    }
+                    let text = egui::RichText::new(kind.label()).size(11.5);
+                    let hint = format!("{hint}. Or press {key}: it follows the pointer, bound to an axis by X, Y or Z, as far as you type");
+                    if ui
+                        .selectable_label(now == kind, text)
+                        .on_hover_text(hint)
+                        .clicked()
+                    {
+                        out.push(Message::SetGizmo(kind));
+                    }
+                }
+                ui.separator();
+            }
             // The selection filter: what can be pointed at in the scene.
             {
                 use workpiece_core::ReferenceKind as Kind;

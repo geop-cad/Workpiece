@@ -1758,6 +1758,10 @@ fn shortcuts(ui: &mut egui::Ui, view: &View, actions: &mut Vec<FileAction>) -> V
     let mut save_as = false;
     // While a field has the keyboard, plain keys are typed into it.
     let typing = ui.ctx().memory(|m| m.focused().is_some());
+    // While something is moved from the keyboard, all keys are for that.
+    if view.viewport.transforming && !typing {
+        return ui.input_mut(transform_keys);
+    }
     let mut hotkeys = view.hotkeys();
     // Shift+R before R: a press with more modifiers also matches fewer.
     hotkeys.sort_by_key(|(key, _)| std::cmp::Reverse(u8::from(key.ctrl) + u8::from(key.shift)));
@@ -1820,6 +1824,55 @@ fn shortcuts(ui: &mut egui::Ui, view: &View, actions: &mut Vec<FileAction>) -> V
         actions.push(FileAction::SaveAsDialog);
     }
     out
+}
+
+/// What the keys pressed say of what is moved, turned or scaled from the
+/// keyboard. All of them are taken: none does anything else meanwhile.
+fn transform_keys(i: &mut egui::InputState) -> Vec<Message> {
+    use egui::{Event, Key};
+    use workpiece_ui::Transform;
+    use workpiece_ui::handles::Axis;
+    use workpiece_ui::handles::GizmoKind;
+    let mut out = Vec::new();
+    i.events.retain(|event| {
+        let said = match event {
+            Event::Text(text) => {
+                let far = text
+                    .chars()
+                    .filter(|c| c.is_ascii_digit() || matches!(c, '-' | '.' | ','));
+                out.extend(far.map(Transform::Type));
+                return false;
+            }
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if !modifiers.command && !modifiers.alt => {
+                let bind = |axis| match modifiers.shift {
+                    true => Transform::Across(axis),
+                    false => Transform::Along(axis),
+                };
+                match key {
+                    Key::X => Some(bind(Axis::X)),
+                    Key::Y => Some(bind(Axis::Y)),
+                    Key::Z => Some(bind(Axis::Z)),
+                    Key::G => Some(Transform::Begin(GizmoKind::Move)),
+                    Key::R => Some(Transform::Begin(GizmoKind::Rotate)),
+                    Key::S => Some(Transform::Begin(GizmoKind::Scale)),
+                    Key::Backspace => Some(Transform::Erase),
+                    Key::Enter => Some(Transform::Confirm),
+                    Key::Escape => Some(Transform::Cancel),
+                    _ => None,
+                }
+            }
+            Event::Key { .. } => None,
+            _ => return true,
+        };
+        out.extend(said);
+        false
+    });
+    out.into_iter().map(Message::Transform).collect()
 }
 
 /// The dimensions of the sketches of the part being worked on, as a

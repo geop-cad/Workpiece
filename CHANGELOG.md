@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The gizmo does one thing at a time: Move, Rotate or Scale, chosen above the view. It also works from the keyboard, as in Blender: G, R or S moves, turns or scales what is picked with the pointer; X, Y or Z binds it to an axis (with Shift, to the plane across it), a number typed is how far, a click or Enter keeps it, a right click or Escape puts it back. While it is dragged, the axis and how far it went show in its place, and turns snap to 5° while the grid is snapped to. In SubD and Mesh, Loop cut is now Ctrl+R and Line V.
+- A SubD looks like one surface: the edges between its patches are not shown, nor pointed at, also after later steps (a shell, a cut). Edges, in its ribbon, shows them; it is kept with the step. Creases and rims show either way. Parts made before open with the edges hidden.
 - SubD and Mesh have no modes for points, edges and faces (1, 2, 3) any more: a click picks the point the pointer is at, else the edge, else the face, the nearest first, and what shows before what is behind. A right click goes on to the next under the pointer, as everywhere, past the gizmo too. Points, edges and faces can be picked together (Ctrl), and a frame dragged open takes all that is inside it.
 
 ### Fixed

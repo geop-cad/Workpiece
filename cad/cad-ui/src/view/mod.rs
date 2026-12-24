@@ -133,6 +133,21 @@ impl View {
     /// viewport's buttons.
     pub fn hotkeys(&self) -> Vec<(Hotkey, Press)> {
         let mut keys: Vec<(Hotkey, Press)> = Vec::new();
+        // (Of a gizmo that shows: what it is at is moved, turned and
+        // scaled by them.)
+        if let Some((_, scales)) = self.viewport.gizmo {
+            use workpiece_core::handles::GizmoKind;
+            for (key, kind) in [
+                ('G', GizmoKind::Move),
+                ('R', GizmoKind::Rotate),
+                ('S', GizmoKind::Scale),
+            ] {
+                if kind != GizmoKind::Scale || scales {
+                    let begin = Message::Transform(crate::Transform::Begin(kind));
+                    keys.push((Hotkey::key(key), Press::Message(Box::new(begin))));
+                }
+            }
+        }
         let mut ribbon_shows = true;
         if let Some(dialog) = &self.edit_dialog {
             ribbon_shows = dialog.placement == Placement::Popup;

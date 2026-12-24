@@ -10,6 +10,7 @@ pub mod camera;
 pub mod display;
 mod files;
 pub mod focus;
+pub mod gizmo;
 mod history;
 mod notes;
 mod playback;
@@ -30,7 +31,7 @@ use anyhow::Context;
 use glam::{Vec2, Vec3};
 use workpiece_core::ReferenceKind;
 use workpiece_core::handles::{
-    CanvasEvent, CanvasEventKind, Gizmo, GizmoPart, Handle, Snap, SnapKind, SnapKinds, SnapTargets,
+    CanvasEvent, CanvasEventKind, GizmoPart, Handle, Snap, SnapKind, SnapKinds, SnapTargets,
 };
 use workpiece_core::math::Point3;
 use workpiece_core::world::{DatumPlane, ORIGIN, Visibility};
@@ -527,6 +528,20 @@ impl Model {
                 return Ok(());
             }
         }
+        // (What is moved from the keyboard is done with before anything
+        // else is done.)
+        if matches!(
+            message,
+            Message::Undo
+                | Message::Redo
+                | Message::Edit(_)
+                | Message::FinishEdit
+                | Message::CancelEdit
+                | Message::SetGizmo(_)
+                | Message::Open(_)
+        ) {
+            self.keep_keyed()?;
+        }
         let rebuild = match message {
             Message::StopBuild => {
                 if let Some(pending) = self.pending.take() {
@@ -981,6 +996,11 @@ impl Model {
                 false
             }
             Message::Pointer(pointer) => return self.pointer(pointer),
+            Message::SetGizmo(kind) => {
+                self.viewport.gizmo = kind;
+                false
+            }
+            Message::Transform(key) => self.transform(key)?,
             Message::Camera(movement) => {
                 self.camera(movement);
                 false
@@ -1018,8 +1038,8 @@ impl Model {
     /// was dragged does not move, or references that were found again
     /// under another name.
     pub fn notice(&self) -> Option<String> {
-        self.unmoved
-            .clone()
+        self.keyed_hint()
+            .or_else(|| self.unmoved.clone())
             .filter(|why| !why.is_empty())
             .or_else(|| self.notice.clone())
     }
@@ -1373,8 +1393,14 @@ impl Model {
                 right,
                 self.viewport.camera.up().as_dvec3(),
                 self.viewport.camera.target.as_dvec3(),
+                // (While it is dragged, what it does shows in its place.)
+                match self.viewport.gizmo_drag() {
+                    Some(_) => None,
+                    None => Some(self.viewport.gizmo),
+                },
             );
         }
+        self.draw_gizmo_drag(&mut scene);
         self.draw_snap(&mut scene);
         self.outline_picked(&mut scene);
         if let Some(pose) = self.offered_connector() {
@@ -1385,8 +1411,7 @@ impl Model {
     }
 
     /// Where the point moved or placed snapped to, as the sketcher shows
-    /// it: a dot, and the badge of what it is on beside it; and, while
-    /// the gizmo's outer ring is dragged, how much it scales by.
+    /// it: a dot, and the badge of what it is on beside it.
     fn draw_snap(&self, scene: &mut Scene) {
         use workpiece_rasterize::palette::PREVIEW;
         // (Only while a step is edited in the scene.)
@@ -1417,17 +1442,6 @@ impl Model {
                 pick: None,
             });
             scene.labels.push(label(at, snap.kind.badge().to_owned()));
-        }
-        let scaling = matches!(
-            self.viewport.dragging(),
-            Some(Candidate::Handle {
-                part: Some(GizmoPart::Scale),
-                ..
-            })
-        );
-        if let (true, Some(drag)) = (scaling, self.viewport.gizmo_drag()) {
-            let at = pose.transform_point(drag.pose.translation());
-            scene.labels.push(label(at, format!("×{:.3}", drag.factor)));
         }
     }
 
@@ -2259,7 +2273,13 @@ impl Model {
         };
         let pixel = |at| self.pixel(at);
         let handles = &session.visualization.handles;
-        picking::handles(handles, self.viewport.shown.pose, &ray, &pixel)
+        picking::handles(
+            handles,
+            self.viewport.shown.pose,
+            &ray,
+            &pixel,
+            self.viewport.gizmo,
+        )
     }
 
     /// Whether the pointer is on one of the edited step's handles.
@@ -2861,6 +2881,33 @@ impl Model {
     }
 
     fn pointer(&mut self, pointer: Pointer) -> anyhow::Result<()> {
+        // While something is moved from the keyboard: a click keeps it (as
+        // the button goes down; the rest of that click is nothing more),
+        // the other button puts it back.
+        let keyed = self.viewport.keyed.is_some();
+        match pointer {
+            Pointer::Press if keyed => {
+                self.keep_keyed()?;
+                self.viewport.spent = true;
+                return Ok(());
+            }
+            Pointer::Click { .. } | Pointer::DoubleClick if keyed => return self.keep_keyed(),
+            Pointer::Cycle if keyed => {
+                self.let_go();
+                self.rebuild();
+                return Ok(());
+            }
+            Pointer::Press => self.viewport.spent = false,
+            Pointer::Click { .. } | Pointer::DoubleClick | Pointer::DragEnd
+                if std::mem::take(&mut self.viewport.spent) =>
+            {
+                return Ok(());
+            }
+            Pointer::DragStart { .. } | Pointer::TouchStart if self.viewport.spent => {
+                return Ok(());
+            }
+            _ => {}
+        }
         match pointer {
             Pointer::Moved { position, size } => {
                 // (What was asked for where the pointer was is no answer
@@ -2997,21 +3044,7 @@ impl Model {
                         on: handle @ Candidate::Handle { .. },
                         at,
                     } => {
-                        let pose = match &handle {
-                            Candidate::Handle { name, .. } => self.session().and_then(|session| {
-                                match session.visualization.handles.get(name) {
-                                    Some(Handle::Gizmo(g)) => Some(g.pose),
-                                    _ => None,
-                                }
-                            }),
-                            _ => None,
-                        };
-                        let gizmo = pose.map(|pose| viewport::GizmoDrag {
-                            pose,
-                            at,
-                            factor: 1.0,
-                        });
-                        self.viewport.gesture = Gesture::Handle { handle, gizmo };
+                        self.take_hold(handle, at);
                         // Drag from where the button went down.
                         if let Some(now) = self.viewport.pointer {
                             return self.drag(at, now);
@@ -3043,6 +3076,7 @@ impl Model {
             }
             Pointer::DragEnd => {
                 self.viewport.snapped = None;
+                self.viewport.before = None;
                 // Where the last move of the pointer took the parts it
                 // drags, then built there.
                 self.take_dragged(true)?;
@@ -3586,8 +3620,13 @@ impl Model {
                 // The handles stay draggable while picking: they come
                 // first.
                 let pixel = |at| self.pixel(at);
-                let mut handles =
-                    picking::handles(&session.visualization.handles, shown.pose, &ray, &pixel);
+                let mut handles = picking::handles(
+                    &session.visualization.handles,
+                    shown.pose,
+                    &ray,
+                    &pixel,
+                    self.viewport.gizmo,
+                );
                 let field = edit::widget_at(&session.visualization.dialog, field);
                 let references = match field {
                     // References resolve in the world before the step.
@@ -3666,7 +3705,13 @@ impl Model {
             }
             (Some(session), None) => {
                 let pixel = |at| self.pixel(at);
-                picking::handles(&session.visualization.handles, shown.pose, &ray, &pixel)
+                picking::handles(
+                    &session.visualization.handles,
+                    shown.pose,
+                    &ray,
+                    &pixel,
+                    self.viewport.gizmo,
+                )
             }
             (None, _) => picking::references(
                 &shown.world,
@@ -3927,57 +3972,22 @@ impl Model {
             self.canvas_event(CanvasEventKind::Drag, to, false)?;
             return Ok(());
         }
-        let (Some(from), Some(to)) = (self.ray(from), self.ray(to)) else {
-            return Ok(());
-        };
+        if let (Some(Handle::Gizmo(_)), Some(part)) =
+            (session.visualization.handles.get(&name), part)
+        {
+            return match self.drag_gizmo(&name, part, to) {
+                Some(message) => self.update(message),
+                None => Ok(()),
+            };
+        }
         // Handles live in the focused part's coordinates.
-        let local = self.viewport.shown.pose.inverse();
-        let place = |r: &Ray| {
-            Ray::new(
-                local.transform_point(r.start()),
-                local.transform_vector(r.direction()),
-                r.projection(),
-            )
-        };
-        let (Some(from), Some(to)) = (place(&from), place(&to)) else {
+        let (Some(from), Some(to)) = (self.local_ray(from), self.local_ray(to)) else {
             return Ok(());
         };
         let message = match (session.visualization.handles.get(&name), part) {
             (Some(Handle::Linear(h)), None) => h.drag(&from, &to),
             (Some(Handle::Angular(h)), None) => h.drag(&from, &to),
             (Some(Handle::Planar(h)), _) => h.drag(&from, &to),
-            (Some(Handle::Gizmo(g)), Some(GizmoPart::Scale)) => {
-                let by = Gizmo::<Message>::factor(g.origin(), &from, &to);
-                if let (
-                    Gesture::Handle {
-                        gizmo: Some(drag), ..
-                    },
-                    Some(by),
-                ) = (&mut self.viewport.gesture, by)
-                {
-                    drag.factor *= by;
-                }
-                g.drag(GizmoPart::Scale, &from, &to)
-            }
-            (Some(Handle::Gizmo(g)), Some(part)) => match self.viewport.gizmo_drag() {
-                // From where the drag started, onto what it snaps to.
-                Some(start) => {
-                    let begun = self.ray(start.at).and_then(|r| place(&r));
-                    begun
-                        .and_then(|begun| Gizmo::<Message>::moved(start.pose, part, &begun, &to))
-                        .map(|pose| {
-                            let space = session.space().map(|(_, s)| s.targets.clone());
-                            let pose = match space {
-                                Some(targets) => {
-                                    self.snap_gizmo(&targets, start.pose, part, pose, &to)
-                                }
-                                None => pose,
-                            };
-                            (g.on_drag)(pose)
-                        })
-                }
-                None => g.drag(part, &from, &to),
-            },
             _ => None,
         };
         match message {
@@ -4071,7 +4081,7 @@ impl Model {
                     None => (at, None),
                 }
             }
-            GizmoPart::Rotate(_) | GizmoPart::Scale => (at, None),
+            _ => (at, None),
         };
         self.viewport.snapped = kind.map(|kind| Snap { at: to, kind });
         pose.with_translation(to)

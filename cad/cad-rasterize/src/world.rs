@@ -246,7 +246,7 @@ impl Painter<'_> {
 
     fn topo(&mut self, world: &World, visibility: &Visibility) {
         let topo = &world.topo;
-        let shown = shown_topology(topo, visibility);
+        let shown = shown_topology(world, visibility);
         // Surfaces (sheets) show in a color of their own.
         let mut of_sheets = std::collections::BTreeSet::new();
         for (body, _) in topo

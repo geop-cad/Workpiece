@@ -29,15 +29,15 @@ mod ui;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use workpiece_core::handles::{Gizmo, Handle, LinearHandle, SnapKind, SnapTargets, Space};
+use workpiece_core::handles::{Gizmo, Handle, SnapKind, SnapTargets, Space};
 use workpiece_core::math::Point3;
-use workpiece_core::{Axis, Builder, EditContext, EditVisualization, Operation, Source, Widget};
+use workpiece_core::{Builder, EditContext, EditVisualization, Operation, Source, Widget};
 
 pub use poly::{Item, Poly};
 pub use prims::Primitive;
 pub use session::{MeshState, Tool};
 
-use session::{Last, MeshEdit, What};
+use session::MeshEdit;
 
 /// The name of the wire body of a mesh step's curves (its lines).
 pub fn curves_name(id: &str) -> String {
@@ -67,6 +67,11 @@ pub struct MeshArgs {
     /// (made on the Surfacing tab); else a closed mesh makes a solid.
     #[serde(default)]
     pub surface: bool,
+    /// Whether the edges between the patches of the smooth surface are
+    /// seen; else it looks like one surface. (Creases and rims are seen
+    /// either way.)
+    #[serde(default)]
+    pub edges: bool,
 }
 
 impl MeshArgs {
@@ -111,6 +116,7 @@ impl MeshArgs {
                 finer: 0,
                 mirror: [false; 3],
                 surface: false,
+                edges: false,
             },
         }
     }
@@ -127,6 +133,7 @@ impl MeshArgs {
                 finer: 0,
                 mirror: [false; 3],
                 surface: true,
+                edges: false,
             },
         }
     }
@@ -161,6 +168,15 @@ impl Operation for MeshArgs {
             } else {
                 format!("{}/body{}", id, k + 1)
             };
+            // (By its name, so that it holds for what later steps make
+            // of the body too.)
+            if self.smooth && !self.edges {
+                let look = workpiece_core::world::Look {
+                    seams: Some(false),
+                    ..Default::default()
+                };
+                out.made.looks.push((name.clone(), look));
+            }
             if piece.closed && !self.surface {
                 out.write(&piece.solid, &name);
             } else {
@@ -216,60 +232,14 @@ impl Operation for MeshArgs {
         };
         handles.insert("mesh".to_owned(), space.into());
         if let Some(pivot) = session::pivot(&args, &state) {
-            // The gizmo moves and turns what is picked, and scales it
-            // all at once by its outer ring; an arrow along each axis
-            // stretches it, on the other side of the middle, out of the
-            // gizmo's way.
+            // The gizmo moves, turns and scales what is picked.
             if state.tool == Tool::Select {
-                let side = -1.0;
                 let (a, s) = (args.clone(), state.clone());
                 let (a2, s2) = (args.clone(), state.clone());
                 let gizmo =
                     Gizmo::new(pivot, GIZMO_SIZE, move |to| session::drag_gizmo(&a, &s, to))
-                        .with_scale(move |by| session::scale_all(&a2, &s2, by));
+                        .with_scale(move |by| session::scale(&a2, &s2, by));
                 handles.insert("gizmo".to_owned(), gizmo.into());
-                // As long as what is picked reaches, times how far it
-                // is stretched.
-                let scaling = state
-                    .last
-                    .clone()
-                    .filter(|l| l.what == What::Scale && l.picked == state.picked);
-                let base = scaling.as_ref().map_or(&args.mesh, |l| &*l.base);
-                let reach = base
-                    .points_of(&state.picked)
-                    .iter()
-                    .map(|&v| base.points[v].distance(pivot.translation()))
-                    .fold(0.0, f64::max);
-                // (The arrows stand inside what they stretch.)
-                let reach = if reach > 0.0 {
-                    reach * 0.5
-                } else {
-                    base.mean_edge() * 0.5
-                };
-                let by = scaling.as_ref().map_or(Point3::ONE, |l| l.by);
-                for axis in Axis::ALL {
-                    let (a, s, scaling) = (args.clone(), state.clone(), scaling.clone());
-                    let k = axis.index();
-                    let handle = LinearHandle::new(
-                        pivot.translation(),
-                        pivot.axis(axis) * side,
-                        reach * by[k],
-                        move |value: f64| {
-                            let mut last = scaling.clone().unwrap_or_else(|| {
-                                let mut last = Last::new(What::Scale, &a.mesh, &s.picked);
-                                last.frame = pivot;
-                                last
-                            });
-                            last.by[k] = value / reach;
-                            let mut state = (*s).clone();
-                            state.gizmo = Some(pivot);
-                            session::redo(&a, &state, last)
-                        },
-                    );
-                    if let Some(handle) = handle {
-                        handles.insert(format!("scale-{k}"), handle.into());
-                    }
-                }
             }
         }
         let session = ui::Session { args, state };

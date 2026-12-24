@@ -22,8 +22,15 @@ pub mod view;
 
 pub use message::{CameraMove, Message, Panel, Pointer, Tab};
 pub use model::Model;
+pub use model::gizmo::Transform;
 pub use picking::Candidate;
 pub use view::View;
+
+/// What the host says of gizmos.
+pub mod handles {
+    pub use workpiece_core::handles::GizmoKind;
+    pub use workpiece_core::math::Axis;
+}
 
 #[cfg(test)]
 mod tests;

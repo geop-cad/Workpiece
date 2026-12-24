@@ -97,7 +97,7 @@ impl Gather<'_> {
             }
         }
         let faces = workpiece_rasterize::tessellate::Faces::of(topo);
-        for face in shown_topology(topo, visibility).faces {
+        for face in shown_topology(world, visibility).faces {
             let look = world.face_look(face, body_of.get(&face).copied());
             let surface = self.surface(&look);
             let Some(mesh) = faces.face(face) else {
