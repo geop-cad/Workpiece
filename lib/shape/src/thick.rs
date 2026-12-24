@@ -15,7 +15,7 @@
 //! a torus is one of the same kind and is met exactly, and any other as
 //! closely as asked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use anyhow::{Context, ensure};
@@ -4957,6 +4957,13 @@ fn shut_short_of_edges(
 /// subdivision surface meet only that nearly, not exactly, about the
 /// points where not four of them meet.
 const SEAM: f64 = 0.1;
+/// How far the normals of the faces beside a crease may part (radians): a
+/// sharper one is moved farther along than its faces are wide.
+const CREASE: f64 = 2.3;
+/// The angles between a wall and the opening beside it (radians) from
+/// which the wall starts to end in the opening's own plane, and from which
+/// it does: at a smooth edge it ends square to itself.
+const FLUSH: (f64, f64) = (0.5, 0.9);
 
 /// A side of a whole patch: a stretch of the rim of its (u, v) that one
 /// of its edges runs along.
@@ -4978,17 +4985,19 @@ struct Side {
 /// that the faces moved off the patches meet at their edges again, and
 /// run on into each other as smoothly as the patches do.
 ///
-/// Moved by `d`, a point goes `d` along that way, and a little further
-/// at a seam that is not quite smooth: as far as it takes to be `d` off
-/// both faces there.
+/// Moved by `d`, a point goes `d` along that way, and further at a seam
+/// that is not smooth: as far as it takes to be `d` off both faces there.
+/// So a body most of whose edges are seams may have creases too, wherever
+/// they fade out: the faces moved off meet there in a mitre, which fades
+/// with them.
 struct Network<'a> {
     solid: &'a Solid,
     walls: Vec<usize>,
     /// For each edge, the walls along it: the face, whether it walks the
     /// edge against the edge's curve, and its curve in the face's (u, v).
     beside: Vec<Vec<(usize, bool, Arc<Curve2>)>>,
-    /// The way each corner of the walls is moved (a length less than
-    /// one where the faces there are not quite one plane).
+    /// The way each corner of the walls is moved, as long as it takes to
+    /// be one off all the faces there.
     corner: BTreeMap<usize, Point3>,
     /// For each wall, its four sides: lowest v, highest v, lowest u,
     /// highest u.
@@ -4999,14 +5008,31 @@ struct Network<'a> {
     /// For each wall, how far the ways its corners are moved are from
     /// its normal there: at lowest u and v, highest u, highest v, both.
     corners: BTreeMap<usize, [Point3; 4]>,
+    /// Of each edge of an opening that is a crease, the face the wall is
+    /// open at and the edge's curve in its (u, v).
+    opening: BTreeMap<usize, (usize, Arc<Curve2>)>,
+    /// Whether some of the edges are creases.
+    creased: bool,
+    /// The corners at which a wall has a [`flat_corner`].
+    flat: BTreeSet<usize>,
     within: f64,
 }
 
 impl<'a> Network<'a> {
+    /// How sharp edge `e` may be: whether it is said to be a seam or a
+    /// crease.
+    fn sharpest(solid: &Solid, e: usize, creased: bool) -> f64 {
+        if creased && !solid.edges[e].smooth {
+            CREASE
+        } else {
+            SEAM
+        }
+    }
+
     /// The network of faces `walls` of `solid`, if they are one: and,
     /// with `tangent_rims`, meeting the faces of the solid that are not
     /// walls smoothly too (where the wall is to end square to itself).
-    fn of(solid: &'a Solid, walls: &[usize], tangent_rims: bool) -> Option<Self> {
+    fn of(solid: &'a Solid, walls: &[usize], tangent_rims: bool, reach: f64) -> Option<Self> {
         if walls.len() < 2 {
             return None;
         }
@@ -5071,11 +5097,27 @@ impl<'a> Network<'a> {
             sides,
             ends: BTreeMap::new(),
             corners: BTreeMap::new(),
+            opening: BTreeMap::new(),
+            creased: false,
+            flat: BTreeSet::new(),
             within: size * 1e-7,
         };
+        // (Mostly seams: a subdivision surface with creases, not a body
+        // whose faces are patches each by itself.)
+        let inner = net
+            .beside
+            .iter()
+            .enumerate()
+            .filter(|(_, at)| at.len() == 2);
+        let (all, smooth) = inner.fold((0, 0), |(all, smooth), (e, _)| {
+            (all + 1, smooth + usize::from(solid.edges[e].smooth))
+        });
+        let creased = smooth < all && 2 * smooth > all;
+        net.creased = creased;
         // Every edge between two walls a seam, and (with
         // `tangent_rims`) every edge between a wall and the rest.
         let mut seams = 0;
+        let mut openings = Vec::new();
         for (e, at) in net.beside.iter().enumerate() {
             let others: Vec<(usize, Arc<Curve2>)> = match at.len() {
                 0 => continue,
@@ -5107,13 +5149,20 @@ impl<'a> Network<'a> {
                 let t = a + (b - a) * f64::from(k) / 6.0;
                 let mine = normal_out(&solid.faces[at[0].0], at[0].2.point_at(t));
                 let theirs = normal_out(&solid.faces[*g], other.point_at(t));
-                if libm::acos(mine.dot(theirs).clamp(-1.0, 1.0)) > SEAM {
+                let angle = libm::acos(mine.dot(theirs).clamp(-1.0, 1.0));
+                if angle > Self::sharpest(solid, e, creased) {
                     return None;
                 }
+            }
+            if at.len() == 1 && creased && !solid.edges[e].smooth {
+                openings.push((e, *g, other.clone()));
             }
         }
         if seams == 0 {
             return None;
+        }
+        for (e, g, pcurve) in openings {
+            net.opening.insert(e, (g, pcurve));
         }
         // The corners: along the normal of all the faces there, and as
         // much less than one as those lean from it.
@@ -5128,17 +5177,49 @@ impl<'a> Network<'a> {
                     .push(normal_out(face, solid.start(step)));
             }
         }
-        for (v, all) in normals {
+        for (v, mut all) in normals {
+            // One off each of them, and in the plane of an opening.
             let way = all.iter().copied().sum::<Point3>().try_normalize()?;
             let lean = all.iter().map(|n| n.dot(way)).sum::<f64>() / all.len() as f64;
-            net.corner.insert(v, way * lean);
+            if !creased {
+                net.corner.insert(v, way * lean);
+                continue;
+            }
+            if lean < 0.2 {
+                return None;
+            }
+            let mut planes: Vec<(Point3, f64, f64)> =
+                all.drain(..).map(|n| (n, 1.0, 1.0)).collect();
+            for (&e, (g, pcurve)) in &net.opening {
+                let edge = &solid.edges[e];
+                let Some(end) = edge.ends.iter().position(|w| *w == v) else {
+                    continue;
+                };
+                let t = if end == 0 { edge.range.0 } else { edge.range.1 };
+                let other = normal_out(&solid.faces[*g], pcurve.point_at(t));
+                let (wall, _, own) = &net.beside[e][0];
+                let mine = normal_out(&solid.faces[*wall], own.point_at(t));
+                planes.push((other, 0.0, flush(mine, other)));
+            }
+            net.corner.insert(v, off_all(&planes, way / lean));
+        }
+        if creased {
+            net.spread(reach);
+            for &f in walls {
+                let face = &solid.faces[f];
+                for step in face.loops.iter().flatten() {
+                    if flat_corner(&face.surface, step.pcurve.point_at(solid.span(step).0)) {
+                        net.flat.insert(solid.ends(step).0);
+                    }
+                }
+            }
         }
         for (e, at) in net.beside.iter().enumerate() {
             if at.is_empty() {
                 continue;
             }
             let edge = &solid.edges[e];
-            let off = |v: usize, t: f64| net.corner[&v] - net.mean(e, t);
+            let off = |v: usize, t: f64| net.corner[&v] - net.off_edge(e, t);
             let ends = [
                 off(edge.ends[0], edge.range.0),
                 off(edge.ends[1], edge.range.1),
@@ -5158,21 +5239,173 @@ impl<'a> Network<'a> {
         Some(net)
     }
 
-    /// The mean of the normals of the walls along edge `e` at its `t`.
-    fn mean(&self, e: usize, t: f64) -> Point3 {
-        let at = &self.beside[e];
-        at.iter()
-            .map(|(f, _, pc)| normal_out(&self.solid.faces[*f], pc.point_at(t)))
-            .sum::<Point3>()
-            / at.len() as f64
+    /// Beside a crease the corners go along with it, the less the farther
+    /// off they are: moved by `reach`, the crease goes sideways too, seen
+    /// from either face, and the patches beside it may be narrower than
+    /// that.
+    fn spread(&mut self, reach: f64) {
+        // (Over some times that way; a few rounds more than it takes to
+        // get that far over patches that small.)
+        const OVER: f64 = 4.0;
+        const ROUNDS: usize = 200;
+        let solid = self.solid;
+        let mut held: BTreeSet<usize> = BTreeSet::new();
+        let mut rims: BTreeMap<usize, Point3> = BTreeMap::new();
+        let mut beside: BTreeMap<usize, Vec<(usize, f64)>> = BTreeMap::new();
+        for (e, at) in self.beside.iter().enumerate() {
+            let edge = &solid.edges[e];
+            let [a, b] = edge.ends;
+            if at.is_empty() || a == b {
+                continue;
+            }
+            let along = solid.vertices[b].point - solid.vertices[a].point;
+            if at.len() == 2 && !edge.smooth {
+                held.extend([a, b]);
+            }
+            if at.len() == 1 {
+                // (A rim: only along itself.)
+                let way = along.normalize_or_zero();
+                for v in [a, b] {
+                    let rim = rims.entry(v).or_default();
+                    *rim += if rim.dot(way) < 0.0 { -way } else { way };
+                }
+            }
+            let near = 1.0 / along.length_squared().max(self.within * self.within);
+            beside.entry(a).or_default().push((b, near));
+            beside.entry(b).or_default().push((a, near));
+        }
+        if held.is_empty() || reach <= 0.0 {
+            return;
+        }
+        let fades = 1.0 / (OVER * reach).powi(2);
+        let own = self.corner.clone();
+        // How far each goes sideways, more than by its own faces.
+        let mut aside: BTreeMap<usize, Point3> = BTreeMap::new();
+        for _ in 0..ROUNDS {
+            let mut most: f64 = 0.0;
+            for (&v, near) in &beside {
+                if held.contains(&v) {
+                    continue;
+                }
+                let Some(up) = own[&v].try_normalize() else {
+                    continue;
+                };
+                let (mut sum, mut all) = (Point3::ZERO, fades);
+                for &(w, by) in near {
+                    let way = if held.contains(&w) {
+                        own[&w]
+                    } else {
+                        aside.get(&w).copied().unwrap_or_default()
+                    };
+                    sum += (way - up * way.dot(up)) * by;
+                    all += by;
+                }
+                let mut way = sum / all;
+                if let Some(rim) = rims.get(&v) {
+                    let rim = rim.normalize_or_zero();
+                    way = rim * way.dot(rim);
+                }
+                let was = aside.insert(v, way).unwrap_or_default();
+                most = most.max(was.distance(way));
+            }
+            if most < 1e-9 {
+                break;
+            }
+        }
+        for (v, way) in aside {
+            if let Some(corner) = self.corner.get_mut(&v) {
+                *corner += way;
+            }
+        }
     }
 
-    /// The way the point at `t` of edge `e` is moved.
+    /// Where a face moved by `d` would turn over itself, said in words:
+    /// told from the points moved, sideways too.
+    fn turns(&self, d: f64) -> Option<String> {
+        for &f in &self.walls {
+            let surface = &self.solid.faces[f].surface;
+            let ((u0, u1), (v0, v1)) = surface.domain();
+            let (hu, hv) = ((u1 - u0) * 1e-4, (v1 - v0) * 1e-4);
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    let u = (u0 + (u1 - u0) * f64::from(i) / 8.0).clamp(u0 + hu, u1 - hu);
+                    let v = (v0 + (v1 - v0) * f64::from(j) / 8.0).clamp(v0 + hv, v1 - hv);
+                    let at = |u: f64, v: f64| {
+                        surface.point_at(u, v) + self.by(self.along_face(f, Point2::new(u, v)), d)
+                    };
+                    let along = at(u + hu, v) - at(u - hu, v);
+                    let across = at(u, v + hv) - at(u, v - hv);
+                    let uv = Point2::new(u, v);
+                    let up = along.cross(across).dot(surface.normal_at(uv));
+                    if up <= 0.0 && !flat_corner(surface, uv) {
+                        let at = surface.point_at(u, v);
+                        return Some(format!(
+                            "the face {:?} is bent more tightly than the wall is thick, or \
+                             narrower beside a crease: moved {:.3} it would turn over itself at \
+                             ({:.3}, {:.3}, {:.3})",
+                            self.solid.faces[f].name.as_deref().unwrap_or("of the body"),
+                            d.abs(),
+                            at.x,
+                            at.y,
+                            at.z,
+                        ));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The way the point at `t` of edge `e` is moved by its faces alone:
+    /// as far as it takes to be one off them.
+    fn off_edge(&self, e: usize, t: f64) -> Point3 {
+        let at = &self.beside[e];
+        let mean = at
+            .iter()
+            .map(|(f, _, pc)| normal_out(&self.solid.faces[*f], pc.point_at(t)))
+            .sum::<Point3>()
+            / at.len() as f64;
+        if !self.creased {
+            return mean;
+        }
+        let square = mean / mean.length_squared();
+        let Some((g, pcurve)) = self.opening.get(&e) else {
+            return square;
+        };
+        let other = normal_out(&self.solid.faces[*g], pcurve.point_at(t));
+        let within = mean - other * mean.dot(other);
+        let along = within / within.dot(mean).max(1e-12);
+        square.lerp(along, flush(mean, other))
+    }
+
+    /// The way the point at `t` of edge `e` is moved. (Where a crease
+    /// bounds a patch with a [`flat_corner`], as the corner is for a while:
+    /// moved by any less the same all along, it could bend the other way
+    /// there, and the patch would turn over.)
     fn along_edge(&self, e: usize, t: f64) -> Point3 {
+        let mut way = self.beside_corners(e, t);
+        let edge = &self.solid.edges[e];
+        if edge.smooth || self.flat.is_empty() {
+            return way;
+        }
+        let (t0, t1) = edge.range;
+        let l = (t - t0) / (t1 - t0);
+        for (v, off) in [(edge.ends[0], l), (edge.ends[1], 1.0 - l)] {
+            if self.flat.contains(&v) {
+                let fade = off * off * off * (10.0 + off * (6.0 * off - 15.0));
+                way = self.corner[&v].lerp(way, fade);
+            }
+        }
+        way
+    }
+
+    /// The way the point at `t` of edge `e` is moved by its faces, and by
+    /// how its ends are.
+    fn beside_corners(&self, e: usize, t: f64) -> Point3 {
         let (t0, t1) = self.solid.edges[e].range;
         let l = (t - t0) / (t1 - t0);
         let [a, b] = self.ends[&e];
-        self.mean(e, t) + a * (1.0 - l) + b * l
+        self.off_edge(e, t) + a * (1.0 - l) + b * l
     }
 
     /// The way the point at `uv` of wall `f` is moved: its own normal,
@@ -5260,10 +5493,15 @@ impl<'a> Network<'a> {
         self.along_edge(side.edge, t) - normal_out(face, on)
     }
 
-    /// `way` lengthened to move a point by `d`: as far as it takes to
-    /// be `d` off the faces it is the mean of.
-    fn by(way: Point3, d: f64) -> Point3 {
-        way * (d / way.length_squared())
+    /// How far a point goes along its `way` to be moved by `d`. Among
+    /// seams only, the ways are the mean of the normals of the faces there,
+    /// lengthened here; where there are creases they are that long already.
+    fn by(&self, way: Point3, d: f64) -> Point3 {
+        if self.creased {
+            way * d
+        } else {
+            way * (d / way.length_squared())
+        }
     }
 
     /// Where moving the walls by `d` (out of the body, or into it for
@@ -5344,10 +5582,39 @@ impl<'a> Network<'a> {
                 cells.entry((k.x, k.y, k.z)).or_default().push((p, f));
             }
         }
+        // (Faces that meet, or with one between them, are not each other's
+        // far side: about a corner
+        // of theirs a moved point may be a little nearer to them, where
+        // the corner is not quite as far off each as an edge is.)
+        let corners = |f: usize| -> BTreeSet<usize> {
+            let steps = self.solid.faces[f].loops.iter().flatten();
+            steps.map(|step| self.solid.ends(step).0).collect()
+        };
+        let corners: BTreeMap<usize, BTreeSet<usize>> =
+            self.walls.iter().map(|&f| (f, corners(f))).collect();
+        let mut at: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (&f, corners) in &corners {
+            for &v in corners {
+                at.entry(v).or_default().push(f);
+            }
+        }
+        let around: BTreeMap<usize, BTreeSet<usize>> = corners
+            .iter()
+            .map(|(&f, own)| {
+                let beside = own.iter().flat_map(|v| &at[v]);
+                (f, beside.flat_map(|g| &corners[g]).copied().collect())
+            })
+            .collect();
         for &f in &self.walls {
             let face = &self.solid.faces[f];
+            let least: BTreeMap<usize, f64> = self
+                .walls
+                .iter()
+                .filter(|g| !around[&f].is_disjoint(&corners[g]))
+                .map(|&g| (g, reach * 0.8))
+                .collect();
             for uv in grid(f, 8) {
-                let moved = face.surface.point_at(uv.x, uv.y) + Self::by(self.along_face(f, uv), d);
+                let moved = face.surface.point_at(uv.x, uv.y) + self.by(self.along_face(f, uv), d);
                 let k = key(moved);
                 for dx in -1..=1 {
                     for dy in -1..=1 {
@@ -5355,8 +5622,9 @@ impl<'a> Network<'a> {
                             let Some(near) = cells.get(&(k.x + dx, k.y + dy, k.z + dz)) else {
                                 continue;
                             };
+                            let least = |g: &usize| *least.get(g).unwrap_or(&(reach * 0.95));
                             if let Some((p, g)) =
-                                near.iter().find(|(p, _)| p.distance(moved) < reach * 0.95)
+                                near.iter().find(|(p, g)| p.distance(moved) < least(g))
                             {
                                 return Some(format!(
                                     "the wall {reach:.3} thick would run into the body's other \
@@ -5403,7 +5671,7 @@ impl<'a> Network<'a> {
                     at.clone()
                 } else {
                     Vertex {
-                        point: at.point + Self::by(self.corner[&v], d),
+                        point: at.point + self.by(self.corner[&v], d),
                         tolerance: at.tolerance.max(within * 4.0),
                         name: None,
                     }
@@ -5427,7 +5695,7 @@ impl<'a> Network<'a> {
                         ..edge.clone()
                     }
                 } else {
-                    let moved = |t: f64| edge.point(t) + Self::by(self.along_edge(e, t), d);
+                    let moved = |t: f64| edge.point(t) + self.by(self.along_edge(e, t), d);
                     let (_, curve) = pair(&edge.curve, edge.range, &moved, within)?;
                     Edge {
                         curve: Arc::new(curve),
@@ -5448,7 +5716,7 @@ impl<'a> Network<'a> {
                 } else {
                     let moved = |u: f64, v: f64| {
                         let uv = Point2::new(u, v);
-                        face.surface.point_at(u, v) + Self::by(self.along_face(f, uv), d)
+                        face.surface.point_at(u, v) + self.by(self.along_face(f, uv), d)
                     };
                     let far = refit(&face.surface, &moved, within)
                         .with_context(|| format!("moving the face {:?}", face.name))?;
@@ -5462,7 +5730,8 @@ impl<'a> Network<'a> {
                                 v0 + (v1 - v0) * f64::from(j) / 8.0,
                             );
                             ensure!(
-                                far.normal_at(uv).dot(face.surface.normal_at(uv)) > 0.0,
+                                far.normal_at(uv).dot(face.surface.normal_at(uv)) > 0.0
+                                    || self.creased && flat_corner(&face.surface, uv),
                                 "the face {:?} moved by {} turns over itself: it is bent more \
                                  tightly than that",
                                 face.name,
@@ -5635,6 +5904,49 @@ impl<'a> Network<'a> {
     }
 }
 
+/// Whether two sides of a patch run on into each other at `uv`, a corner
+/// of it between two creases: which way up it is there cannot be told.
+fn flat_corner(surface: &NurbsSurface, uv: Point2) -> bool {
+    let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
+    du.cross(dv).length() < 1e-3 * du.length() * dv.length()
+}
+
+/// How far a wall with normal `mine` ends in the plane of the opening
+/// with normal `other` beside it, from 0 (square to itself) to 1 (see
+/// [`FLUSH`]).
+fn flush(mine: Point3, other: Point3) -> f64 {
+    let angle = libm::acos(mine.dot(other).clamp(-1.0, 1.0));
+    let t = ((angle - FLUSH.0) / (FLUSH.1 - FLUSH.0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The way near `from` that is as far off each of the `planes` — by unit
+/// normal, with a weight — as is said with it. Where they are as good as
+/// one plane it stays what it is along that: they do not say.
+fn off_all(planes: &[(Point3, f64, f64)], from: Point3) -> Point3 {
+    const HELD: f64 = 0.1;
+    // (The least squares' matrix, symmetric, by its columns; and undone.)
+    let mut sum = [Point3::X * HELD, Point3::Y * HELD, Point3::Z * HELD];
+    for (n, _, weight) in planes {
+        for (column, by) in sum.iter_mut().zip([n.x, n.y, n.z]) {
+            *column += *n * (by * weight);
+        }
+    }
+    let [a, b, c] = sum;
+    let size = a.dot(b.cross(c));
+    let undone =
+        |v: Point3| Point3::new(v.dot(b.cross(c)), v.dot(c.cross(a)), v.dot(a.cross(b))) / size;
+    let mut way = from;
+    for _ in 0..12 {
+        let left: Point3 = planes
+            .iter()
+            .map(|(n, far, weight)| *n * ((far - n.dot(way)) * weight))
+            .sum();
+        way += undone(left);
+    }
+    way
+}
+
 /// The walls `walls` of `solid` moved by each of `layers` (see
 /// [`Network::made`]) where they are one smooth network of patches
 /// (rims square to them only where they meet the rest smoothly, with
@@ -5647,11 +5959,16 @@ fn smooth_walls(
     tangent_rims: bool,
     id: &str,
 ) -> Option<anyhow::Result<Solid>> {
-    let net = Network::of(solid, walls, tangent_rims)?;
-    let refused = layers
-        .iter()
-        .filter(|d| **d != 0.0)
-        .find_map(|d| net.folds(*d).or_else(|| net.crowds(*d)));
+    let reach = layers.iter().fold(0.0_f64, |most, d| most.max(d.abs()));
+    let net = Network::of(solid, walls, tangent_rims, reach)?;
+    let refused = layers.iter().filter(|d| **d != 0.0).find_map(|d| {
+        let folds = if net.creased {
+            net.turns(*d)
+        } else {
+            net.folds(*d)
+        };
+        folds.or_else(|| net.crowds(*d))
+    });
     if let Some(why) = refused {
         return Some(Err(anyhow::anyhow!(why)));
     }

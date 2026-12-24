@@ -12,7 +12,7 @@
 //! first steps only and is smooth from then on: it ends in a round, the
 //! narrower the more it is creased.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use workpiece_core::math::Point3;
 
@@ -27,11 +27,7 @@ const MOST: f64 = 1.0 - 1.0 / 8.0;
 const SHARP: f64 = 0.985;
 
 /// `poly` with its creases as the surface is made with them: sharp, or
-/// with no narrower a round than is worth its faces. A sharp crease only
-/// stays one where it runs on at both ends, into itself, others or the
-/// rim: one that ends in the middle of the surface would have to fade
-/// from an edge to none on its last stretch, and is a narrow round all
-/// along instead, which the surface ends well.
+/// with no narrower a round than is worth its faces.
 #[must_use]
 pub fn settled(poly: &Poly) -> Poly {
     let mut made = poly.clone();
@@ -42,29 +38,7 @@ pub fn settled(poly: &Poly) -> Poly {
             weight.clamp(0.0, MOST)
         };
     }
-    let sides = made.edges();
-    loop {
-        let mut meet = vec![0usize; made.points.len()];
-        for (e, sides) in &sides {
-            if sides.len() != 2 || made.creases.get(e) == Some(&1.0) {
-                meet[e.0] += 1;
-                meet[e.1] += 1;
-            }
-        }
-        let mut loose = 0;
-        for (e, weight) in &mut made.creases {
-            if *weight == 1.0
-                && sides.get(e).is_some_and(|s| s.len() == 2)
-                && (meet[e.0] == 1 || meet[e.1] == 1)
-            {
-                *weight = MOST;
-                loose += 1;
-            }
-        }
-        if loose == 0 {
-            return made;
-        }
-    }
+    made
 }
 
 /// How many steps of subdivision an edge creased by `weight` stays sharp
@@ -157,6 +131,41 @@ pub fn passing(poly: &Poly) -> Vec<bool> {
         .collect()
 }
 
+/// How many times faces are cut in four towards a point that is not plain
+/// (see [`regular`]): around it the surface is only come close to.
+const CLOSER: usize = 1;
+/// The same towards the end of a sharp crease, where it runs out into the
+/// smooth surface, and where creases meet.
+const CLOSER_END: usize = 2;
+/// The same where a sharp crease has more than two faces to a side.
+const CLOSER_WIDE: usize = 5;
+
+/// How many times the faces at each point of `poly` are worth cutting in
+/// four, where it is not plain, for the patches to run on smoothly.
+pub fn closer(poly: &Poly) -> Vec<usize> {
+    let sharp = Sharp::of(poly);
+    let kinds = sharp.kinds();
+    let creased = |v: usize| {
+        let mut at = sharp.at[v].iter();
+        at.any(|(w, steps)| steps.is_infinite() && poly.creases.contains_key(&edge(v, *w)))
+    };
+    let mut made: Vec<usize> = (0..poly.points.len())
+        .map(|v| match kinds[v] {
+            Kind::Smooth if creased(v) => CLOSER_END,
+            _ => CLOSER,
+        })
+        .collect();
+    for (v, _) in fans(poly, &sharp, &kinds) {
+        if kinds[v] == Kind::Corner && creased(v) {
+            made[v] = CLOSER_END;
+        }
+    }
+    for (v, _) in wide(poly, &sharp).into_keys() {
+        made[v] = CLOSER_WIDE;
+    }
+    made
+}
+
 /// One step of subdivision: every face cut in quads about a new point
 /// in its middle and one on each of its edges, all moved towards the
 /// smooth surface.
@@ -179,6 +188,7 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
     let centers: Vec<Point3> = (0..poly.faces.len()).map(|f| poly.center(f)).collect();
     let mut edge_point: BTreeMap<Edge, usize> = BTreeMap::new();
     let mut edge_points = Vec::new();
+    let wide = wide(poly, &sharp);
     for (k, (&(a, b), beside)) in sides.iter().enumerate() {
         let middle = (poly.points[a] + poly.points[b]) / 2.0;
         let steps = sharp.edges.get(&(a, b)).copied().unwrap_or(0.0);
@@ -186,7 +196,17 @@ pub fn refined_with(poly: &Poly) -> (Poly, BTreeMap<Edge, usize>) {
             middle
         } else {
             let faces: Point3 = beside.iter().map(|s| centers[s.face]).sum();
-            ((middle + faces / 2.0) / 2.0).lerp(middle, steps)
+            // (Drawn in towards a point with many faces to one side of a
+            // crease, by how many: else the surface flattens out about it
+            // the more slowly the more there are.)
+            let drawn = |v: usize, w: usize| {
+                let by = wide.get(&(v, w)).map_or(0.0, |&faces| {
+                    libm::cos(std::f64::consts::PI / faces as f64) / 4.0
+                });
+                (poly.points[v] - poly.points[w]) * by
+            };
+            let smooth = (middle + faces / 2.0) / 2.0 + drawn(a, b) + drawn(b, a);
+            smooth.lerp(middle, steps)
         };
         edge_point.insert((a, b), n + poly.faces.len() + k);
         edge_points.push(at);
@@ -265,8 +285,11 @@ pub fn regular(poly: &Poly) -> Vec<bool> {
     let kinds = sharp.kinds();
     let beside = poly.beside();
     let at = poly.faces_at();
+    // (Nor beside a point towards which the edges are drawn in.)
+    let drawn: BTreeSet<usize> = wide(poly, &sharp).keys().map(|(_, w)| *w).collect();
     (0..poly.points.len())
         .map(|v| match kinds[v] {
+            _ if drawn.contains(&v) => false,
             _ if sharp.at[v].iter().any(|(_, steps)| steps.is_finite()) => false,
             // (Nor does a crease end there.)
             Kind::Smooth => beside[v].len() == 4 && at[v].len() == 4 && sharp.at[v].is_empty(),
@@ -315,6 +338,65 @@ impl Patches {
     }
 }
 
+/// The faces at each point on a crease or a rim of `poly`, those between
+/// two of its sharp edges together: each by the points next to it in the
+/// face, after it and before it. Of those with an edge between them only.
+fn fans(poly: &Poly, sharp: &Sharp, kinds: &[Kind]) -> Vec<(usize, Vec<(usize, usize)>)> {
+    let mut at: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+    for ring in &poly.faces {
+        for (k, &v) in ring.iter().enumerate() {
+            if kinds[v] != Kind::Smooth {
+                let n = ring.len();
+                let beside = (ring[(k + 1) % n], ring[(k + n - 1) % n]);
+                at.entry(v).or_default().push(beside);
+            }
+        }
+    }
+    let mut fans = Vec::new();
+    for (v, mut left) in at {
+        while let Some(start) = left.pop() {
+            let mut fan = vec![start];
+            let mut k = 0;
+            while let Some(&(a, b)) = fan.get(k) {
+                let shares = |f: &(usize, usize)| {
+                    [a, b]
+                        .into_iter()
+                        .any(|w| (f.0 == w || f.1 == w) && !sharp.for_good(&edge(v, w)))
+                };
+                let (more, rest) = left.into_iter().partition(shares);
+                left = rest;
+                fan.extend::<Vec<_>>(more);
+                k += 1;
+            }
+            if fan.len() > 1 {
+                fans.push((v, fan));
+            }
+        }
+    }
+    fans
+}
+
+/// The edges from a point on a crease that is sharp for good to one beside
+/// it, where more than two faces are to that side of the crease: how many.
+fn wide(poly: &Poly, sharp: &Sharp) -> BTreeMap<(usize, usize), usize> {
+    let kinds = sharp.kinds();
+    let mut wide = BTreeMap::new();
+    for (v, fan) in fans(poly, sharp, &kinds) {
+        let creased = matches!(kinds[v], Kind::Crease(a, b)
+            if [a, b].iter().any(|w| poly.creases.contains_key(&edge(v, *w))));
+        if creased && fan.len() > 2 {
+            for (next, prev) in &fan {
+                for w in [*next, *prev] {
+                    if !sharp.for_good(&edge(v, w)) {
+                        wide.insert((v, w), fan.len());
+                    }
+                }
+            }
+        }
+    }
+    wide
+}
+
 /// The patches of `poly`, whose faces are all quads. (Edges that stay
 /// sharp for some steps only count as smooth: see [`passing`].)
 pub fn patches(poly: &Poly) -> Patches {
@@ -358,11 +440,22 @@ pub fn patches(poly: &Poly) -> Patches {
         };
         made.corners.push(corner);
     }
-    // How many edges meet at a point, as the rules count them: at a
-    // crease or a corner the surface is as beside a regular rim.
-    let count = |v: usize| match kinds[v] {
+    // How many edges meet at a point, as the rules count them for the
+    // face or the edge there (each by the point after it): at a crease or a
+    // corner the surface is as beside a regular rim; but a side of a crease
+    // with more faces than that is half of a turn of twice as many.
+    let fans = fans(poly, &sharp, &kinds);
+    let mut turns: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for (v, fan) in &fans {
+        if fan.len() > 2 && matches!(kinds[*v], Kind::Crease(..)) {
+            for (next, _) in fan {
+                turns.insert((*v, *next), 2.0 * fan.len() as f64);
+            }
+        }
+    }
+    let count = |v: usize, next: usize| match kinds[v] {
         Kind::Smooth => beside[v].len() as f64,
-        _ => 4.0,
+        _ => turns.get(&(v, next)).copied().unwrap_or(4.0),
     };
     for v in 0..n {
         for &w in &beside[v] {
@@ -370,7 +463,7 @@ pub fn patches(poly: &Poly) -> Patches {
             let point = if sharp_here {
                 (2.0 * at(v) + at(w)) / 3.0
             } else {
-                let c = count(v);
+                let c = count(v, w);
                 let wing = wings.get(&(v, w)).copied().unwrap_or_default();
                 (2.0 * c * at(v) + 4.0 * at(w) + wing) / (2.0 * c + 10.0)
             };
@@ -403,6 +496,37 @@ pub fn patches(poly: &Poly) -> Patches {
             }
         }
     }
+    // On a crease or a rim the same, on each side of it by itself: the
+    // plane goes through the crease's own line there.
+    for (v, fan) in fans {
+        let corner = made.corners[v];
+        let off = |w: usize| made.along[&(v, w)] - corner;
+        let around: Point3 = fan.iter().map(|&(a, b)| off(a).cross(off(b))).sum();
+        // (The edges between two of its faces, and those it ends at.)
+        let first: BTreeSet<usize> = fan.iter().map(|f| f.0).collect();
+        let last: BTreeSet<usize> = fan.iter().map(|f| f.1).collect();
+        let rims: Vec<Point3> = first.symmetric_difference(&last).map(|&w| off(w)).collect();
+        let [a, b] = rims[..] else { continue };
+        let normal = match kinds[v] {
+            Kind::Crease(..) => (a - b)
+                .try_normalize()
+                .and_then(|along| around.reject_from_normalized(along).try_normalize()),
+            // (At a corner through both its creases there, where those
+            // say a plane.)
+            _ => {
+                let normal = a.cross(b);
+                let normal = normal * normal.dot(around).signum();
+                let flat = normal.length() > 0.1 * a.length() * b.length();
+                normal.try_normalize().filter(|_| flat)
+            }
+        };
+        let Some(normal) = normal else { continue };
+        for w in first.intersection(&last) {
+            if let Some(p) = made.along.get_mut(&(v, *w)) {
+                *p -= normal * (*p - corner).dot(normal);
+            }
+        }
+    }
     for ring in &poly.faces {
         let mut inside = [Point3::ZERO; 4];
         for (k, point) in inside.iter_mut().enumerate() {
@@ -412,7 +536,7 @@ pub fn patches(poly: &Poly) -> Patches {
                 ring[(k + 2) % 4],
                 ring[(k + 3) % 4],
             );
-            let c = count(v);
+            let c = count(v, next);
             *point = (c * at(v) + 2.0 * at(next) + 2.0 * at(prev) + at(far)) / (c + 5.0);
         }
         made.inside.push(inside);

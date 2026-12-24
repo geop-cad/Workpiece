@@ -42,6 +42,45 @@ fn fit(solid: &Solid) -> (f64, f64) {
     (off, kink.to_degrees())
 }
 
+/// How far the inside of a shell about `thick` thick is off its outside,
+/// at least and at most.
+fn wall(shell: &Solid, thick: f64) -> (f64, f64) {
+    let points = |inside: bool, n: u32| -> Vec<Point3> {
+        let of = |name: &Option<String>| name.as_deref().is_some_and(|n| n.ends_with("/far"));
+        let faces = shell.faces.iter().filter(|f| of(&f.name) == inside);
+        faces
+            .flat_map(|f| {
+                let ((u0, u1), (v0, v1)) = f.surface.domain();
+                (0..=n).flat_map(move |i| {
+                    (0..=n).map(move |j| {
+                        let (x, y) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
+                        f.surface.point_at(u0 + (u1 - u0) * x, v0 + (v1 - v0) * y)
+                    })
+                })
+            })
+            .collect()
+    };
+    let cell = |p: Point3| (p / (2.0 * thick)).floor().as_ivec3().to_array();
+    let mut outside: std::collections::BTreeMap<[i32; 3], Vec<Point3>> = Default::default();
+    for p in points(false, 50) {
+        outside.entry(cell(p)).or_default().push(p);
+    }
+    let (mut least, mut most) = (f64::INFINITY, 0.0_f64);
+    for p in points(true, 4) {
+        let [x, y, z] = cell(p);
+        let mut near = f64::INFINITY;
+        for k in 0..27 {
+            let at = [x + k % 3 - 1, y + k / 3 % 3 - 1, z + k / 9 - 1];
+            for q in outside.get(&at).into_iter().flatten() {
+                near = near.min(p.distance(*q));
+            }
+        }
+        least = least.min(near);
+        most = most.max(near);
+    }
+    (least, most)
+}
+
 /// A box with a spike: points where three and where five edges meet.
 fn spiked() -> Poly {
     let mut made = Primitive::Box.mesh(4.0, 2, Point3::ZERO);
@@ -83,9 +122,11 @@ fn any_edge_can_be_creased_by_any_weight() {
             let (off, kink) = fit(&piece.solid);
             assert!(off < 1e-12, "{what}: {off}");
             assert!(kink < as_it_was + 2.0, "{what}: {kink}° of {as_it_was}°");
-            // It shows where it is, and the surface keeps closer to the
-            // mesh the more it is creased.
-            assert!(!piece.rounded.is_empty(), "{what}");
+            // It shows where it is, as an edge or where that would be, and
+            // the surface keeps closer to the mesh the more it is creased.
+            let sharp = piece.solid.edges.iter().any(|e| !e.smooth);
+            assert_eq!(sharp, weight == 1.0, "{what}");
+            assert_ne!(sharp, !piece.rounded.is_empty(), "{what}");
             let far = (volume(&piece) - volume(&plain)).abs();
             assert!(far > before - 1e-9, "{what}: {far} after {before}");
             before = far;
@@ -100,7 +141,7 @@ fn any_edge_can_be_creased_by_any_weight() {
 }
 
 #[test]
-fn a_crease_is_sharp_where_it_runs_on_and_a_tight_round_where_it_ends() {
+fn a_full_crease_is_an_edge_of_the_body_wherever_it_ends() {
     let mesh = Primitive::Box.mesh(4.0, 3, Point3::ZERO);
     let top: Vec<Edge> = edges(&mesh)
         .into_iter()
@@ -113,14 +154,27 @@ fn a_crease_is_sharp_where_it_runs_on_and_a_tight_round_where_it_ends() {
     // All around: an edge of the body.
     let round = made(&ops::crease_by(&mesh, &items(&top), 1.0));
     assert!(sharp(&round) >= 12 && round.rounded.is_empty());
-    // One short of that: no edge, a round.
+    // One short of that, two that meet at a point, and one alone: edges
+    // of the body too, which end in its smooth surface.
     let open = made(&ops::crease_by(&mesh, &items(&top[1..]), 1.0));
-    assert_eq!(sharp(&open), 0);
-    assert!(!open.rounded.is_empty());
-    // Both make a shell.
-    for piece in [&round, &open] {
+    assert!(sharp(&open) >= 11 && open.rounded.is_empty());
+    let (a, b) = top[0];
+    let next = top[1..].iter().find(|e| e.0 == b || e.1 == b || e.0 == a);
+    let two = made(&ops::crease_by(
+        &mesh,
+        &items(&[top[0], *next.unwrap()]),
+        1.0,
+    ));
+    assert!(sharp(&two) >= 2 && two.rounded.is_empty());
+    let one = made(&ops::crease_by(&mesh, &items(&top[..1]), 1.0));
+    assert!(sharp(&one) >= 1 && one.rounded.is_empty());
+    // All make a shell.
+    for piece in [&round, &open, &two, &one] {
         let shell = workpiece_shape::thick::shelled(&piece.solid, 0.05, &[]).unwrap();
         workpiece_ops_testing::sound(&shell).unwrap();
+        // The wall is as thick as it is to be, beside the creases too.
+        let (near, far) = wall(&shell, 0.05);
+        assert!(near > 0.046 && far < 0.054, "{near} to {far}");
     }
 }
 

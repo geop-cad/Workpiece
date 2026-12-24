@@ -6372,3 +6372,40 @@ fn a_flat_pattern_is_hidden_once_a_step_comes_after_it() -> anyhow::Result<()> {
     assert_eq!(hidden(&m), (false, false));
     Ok(())
 }
+
+#[test]
+fn while_a_step_is_edited_those_after_it_wait() -> anyhow::Result<()> {
+    let mut m = model();
+    m.update(Message::Open("bolt".into()))?;
+    for (id, x) in [("f", 0.0), ("g", 1.0), ("h", 2.0)] {
+        let op = frame(id, x);
+        let part = "bolt".into();
+        m.update(Message::AddOperation { part, op })?;
+        m.update(Message::FinishEdit)?;
+    }
+    let whole = |m: &Model| {
+        let (_, world) = m.viewport.shown.whole_part.clone().expect("the part");
+        world.expect("built")
+    };
+    let was = whole(&m);
+    assert!(was.datums.contains_key("h"));
+    m.update(Message::Edit(vec!["f".into()]))?;
+    // The step edited is built, the part whole is what it was: there as
+    // ghosts.
+    let part = "bolt".into();
+    let op = frame("f", 7.0);
+    m.update(Message::ReplaceOperation { part, op })?;
+    let at = |world: &workpiece_core::World| match &world.datums["f"] {
+        workpiece_core::world::Datum::Frame(frame) => frame.origin().x,
+        _ => f64::NAN,
+    };
+    assert!((at(&m.viewport.shown.world) - 7.0).abs() < 1e-12);
+    assert!(!m.viewport.shown.world.datums.contains_key("g"));
+    assert!(std::sync::Arc::ptr_eq(&whole(&m), &was));
+    assert!(!m.viewport.shown.ghosts.is_empty());
+    // Done, all of it is.
+    m.update(Message::FinishEdit)?;
+    assert!((at(&whole(&m)) - 7.0).abs() < 1e-12);
+    assert!(m.viewport.shown.world.datums.contains_key("h"));
+    Ok(())
+}

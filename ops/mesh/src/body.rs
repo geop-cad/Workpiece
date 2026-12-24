@@ -275,11 +275,6 @@ fn faceted(poly: &Poly, piece: &[usize], id: &str, tolerance: f64) -> anyhow::Re
     maker.done()
 }
 
-/// How many times faces are cut in four towards a point that is not
-/// plain (see [`subd::regular`]): around it the surface is only come
-/// close to.
-const CLOSER: usize = 1;
-
 /// The mesh after some steps of subdivision, and what is made of it.
 struct Level {
     poly: Poly,
@@ -301,7 +296,8 @@ struct Level {
 fn to_cut(poly: &Poly, own: &[usize], depth: usize) -> BTreeSet<usize> {
     let plain = subd::regular(poly);
     let passing = subd::passing(poly);
-    let wanted = |v: usize| passing[v] || (!plain[v] && depth < CLOSER);
+    let closer = subd::closer(poly);
+    let wanted = |v: usize| passing[v] || (!plain[v] && depth < closer[v]);
     let mut cut: BTreeSet<usize> = own
         .iter()
         .copied()
