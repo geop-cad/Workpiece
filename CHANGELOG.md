@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- What the view says at the bottom left in passing (a reference that is no more and was found again) goes after some seconds. It stayed until the application was closed.
 - A shell can be thicker than the body is round, on many shapes: the inside is cut where its walls meet, and comes out with a sharp edge there. Where that cannot be worked out, the shell is refused and says where.
 - A wall that runs on smoothly into the opening of a shell ends square to itself there. It was refused.
 - A crease that ends in the middle of a SubD no longer breaks it, nor the shell after it: it is a sharp edge that runs out into the smooth surface. A shell takes a SubD with creases as one surface, its inside meeting at the creases too; one that would fold over itself, where a crease ends or turns more tightly than the wall is thick, is refused and says where. Where a crease has more than two faces to a side, the surface runs on smoothly beside it. Steps that name a face of the mesh keep to it when a crease cuts it in pieces.

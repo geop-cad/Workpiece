@@ -856,6 +856,10 @@ impl eframe::App for App {
         #[cfg(not(target_arch = "wasm32"))]
         self.agents(ui.ctx());
         let building = self.model.poll();
+        // (What the user was told goes after a while, moved or not.)
+        if let Some(left) = self.model.told_for() {
+            ui.ctx().request_repaint_after(left);
+        }
         // What is under the pointer is found beside the interface: look
         // again shortly for the answer.
         if self.model.working_beside() {

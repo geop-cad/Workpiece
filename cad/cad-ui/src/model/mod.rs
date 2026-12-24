@@ -360,9 +360,10 @@ pub struct Model {
     /// What the picture that is edited is traced from, kept while the
     /// model and its materials are the same.
     pub(crate) picture_kept: PictureKept,
-    /// What was last found again of what steps referred to (see
-    /// [`Self::notice`]).
-    notice: Option<String>,
+    /// What the user was last told that is over once said, such as what
+    /// was found again of what steps referred to, and until when it shows
+    /// (see [`Self::notice`]).
+    pub(crate) told: Option<(String, web_time::Instant)>,
     /// Why the placed part the pointer last tried to drag did not move
     /// (or moves as it may not seem to), till the button goes down again.
     unmoved: Option<String>,
@@ -1046,7 +1047,22 @@ impl Model {
         self.keyed_hint()
             .or_else(|| self.unmoved.clone())
             .filter(|why| !why.is_empty())
-            .or_else(|| self.notice.clone())
+            .or_else(|| self.told.as_ref().map(|t| t.0.clone()))
+    }
+
+    /// Tells the user `what`, for as long as it takes to read it.
+    pub(crate) fn tell(&mut self, what: String) {
+        let lines = what.lines().count().clamp(1, 10) as u64;
+        let long = std::time::Duration::from_secs(6 + 2 * lines);
+        self.told = Some((what, web_time::Instant::now() + long));
+    }
+
+    /// How long what the user was told still shows, if anything does:
+    /// whoever draws the model looks again then (it goes with
+    /// [`Self::poll`]).
+    pub fn told_for(&self) -> Option<std::time::Duration> {
+        let (_, until) = self.told.as_ref()?;
+        Some(until.saturating_duration_since(web_time::Instant::now()))
     }
 
     /// Why what is shown could not be built, if it could not and should
@@ -1958,6 +1974,9 @@ impl Model {
     /// one is still running (so that whoever draws the model looks
     /// again).
     pub fn poll(&mut self) -> bool {
+        if self.told_for().is_some_and(|left| left.is_zero()) {
+            self.told = None;
+        }
         self.take_hovered();
         self.take_previewed();
         // (What the edited step plays may have been worked out beside.)
@@ -1965,7 +1984,7 @@ impl Model {
             self.sync_playback();
         }
         if let Err(e) = self.take_dragged(false) {
-            self.notice = Some(format!("{e:#}"));
+            self.tell(format!("{e:#}"));
         }
         let Some(pending) = &self.pending else {
             return false;
@@ -2030,7 +2049,7 @@ impl Model {
                 }
             }
             if !told.is_empty() {
-                self.notice = Some(told.join("\n"));
+                self.tell(told.join("\n"));
             }
         }
         self.viewport.shown = shown;
