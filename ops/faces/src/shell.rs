@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use anyhow::ensure;
-use workpiece_boolean::read;
+use workpiece_boolean::{Solid, face_area, read};
 use workpiece_core::{Builder, Measure, Operation};
 
 /// Where a body is opened, and how thick its wall is left.
@@ -80,6 +80,9 @@ impl Operation for ShellArgs {
                 ));
             }
             let hollow = workpiece_shape::thick::shelled(&solid, thickness, &open)?;
+            if let Some(why) = shut(&solid, &open, &hollow, &picked) {
+                out.warnings.push((id.to_owned(), why));
+            }
             out.removed.push(name.clone());
             out = out.and(name.clone(), hollow);
         }
@@ -97,4 +100,41 @@ impl Operation for ShellArgs {
             if n == 1 { "pick" } else { "picks" }
         )
     }
+}
+
+/// What to say of the openings `open` of `solid` that `hollow`, its shell,
+/// is not open at (by the names they were `picked` by), if there are any.
+fn shut(solid: &Solid, open: &[usize], hollow: &Solid, picked: &[&str]) -> Option<String> {
+    // (All of it: what is left of a flat one is the ends of the walls.)
+    let there = |f: usize| {
+        let name = solid.faces[f].name.as_ref();
+        let known = (0..hollow.faces.len()).filter(|g| hollow.faces[*g].name.as_ref() == name);
+        let left: f64 = known.map(|g| face_area(hollow, g)).sum();
+        name.is_some() && left > face_area(solid, f) * 0.999
+    };
+    let mut names: Vec<&str> = Vec::new();
+    let mut left = 0;
+    for f in open.iter().copied().filter(|f| there(*f)) {
+        let face = &solid.faces[f];
+        left += 1;
+        let also = face.also.iter().map(String::as_str);
+        let known = face.name.as_deref().into_iter().chain(also);
+        for name in known.filter(|n| picked.contains(n)).take(1) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let names = names.join(", ");
+    Some(if left == open.len() {
+        format!("the body is not hollow: walls this thick fill it, and it stays closed at {names}")
+    } else {
+        format!(
+            "it stays closed at {names}: the walls beside it are so thick that they meet behind \
+             it. Make the walls thinner to open it"
+        )
+    })
 }

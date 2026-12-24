@@ -345,3 +345,84 @@ fn openings_are_narrower_than_the_wall_is_thick() {
         }
     }
 }
+
+/// A cube with its edges rounded much more tightly, by a loop of faces near
+/// each end of two of its ways.
+fn tight() -> Poly {
+    let mut mesh = Primitive::Box.mesh(100.0, 1, Point3::ZERO).with_names();
+    for way in [Point3::Z, -Point3::Z, Point3::X, -Point3::X] {
+        let face = toward(&mesh, way);
+        let (made, _) = ops::inset(&mesh, &[Item::Face(face)], 8.0, 0.0, false).unwrap();
+        mesh = made.with_names();
+    }
+    mesh
+}
+
+/// A cube with a tower half as wide on it.
+fn tower() -> Poly {
+    let cube = Primitive::Box.mesh(100.0, 1, Point3::ZERO).with_names();
+    let top = Item::Face(toward(&cube, Point3::Z));
+    let (mesh, _) = ops::inset(&cube, &[top], 25.0, 0.0, false).unwrap();
+    let (mesh, _) = ops::extrude(&mesh, &[top], 60.0).unwrap();
+    mesh.with_names()
+}
+
+/// The face of `mesh` farthest `way`.
+fn toward(mesh: &Poly, way: Point3) -> usize {
+    let far = |f: &usize| mesh.center(*f).dot(way);
+    (0..mesh.faces.len())
+        .max_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap()
+}
+
+/// Walls much thicker than the edges are round, all the way to where hardly
+/// a hollow is left: the walls they make fold over, cross and end in points.
+#[test]
+fn walls_are_far_thicker_than_the_body_is_round() {
+    for (mesh, all) in [(tight(), [12.0, 16.0, 20.0]), (tower(), [8.0, 12.0, 16.0])] {
+        let solid = smooth(&mesh);
+        let side = patches(&solid, toward(&mesh, Point3::Y));
+        let mut before = 0.0;
+        for t in all {
+            let (_, closed) = shelled(&solid, t, &[]);
+            let (_, open) = shelled(&solid, t, &side);
+            assert!(closed > before && open < closed, "{closed}, {open} at {t}");
+            before = closed;
+        }
+    }
+}
+
+/// A sharp crease around the base, whose corners are none in the base
+/// itself; and along one edge alone, that starts as an inside edge.
+#[test]
+fn creased_bodies_are_shelled() {
+    let cube = Primitive::Box.mesh(100.0, 1, Point3::ZERO).with_names();
+    let ring = cube.faces[toward(&cube, -Point3::Z)].clone();
+    let edges: Vec<Item> = (0..4)
+        .map(|k| (ring[k], ring[(k + 1) % 4]))
+        .map(|(a, b)| Item::Edge(a.min(b), a.max(b)))
+        .collect();
+    for creased in [&edges[..], &edges[..1]] {
+        let mesh = ops::crease_by(&cube, creased, 1.0);
+        let solid = smooth(&mesh);
+        for way in [Point3::Y, Point3::Z] {
+            let open = patches(&solid, toward(&mesh, way));
+            let mut before = 0.0;
+            for t in [6.0, 12.0, 20.0] {
+                let (_, volume) = shelled(&solid, t, &open);
+                assert!(volume > before, "{volume} at {t}, {before} thinner");
+                before = volume;
+            }
+        }
+    }
+}
+
+/// The walls of a tower meet behind an opening in its top: that is said.
+#[test]
+fn walls_that_leave_nothing_open_are_refused() {
+    let mesh = tower();
+    let solid = smooth(&mesh);
+    let open = patches(&solid, toward(&mesh, Point3::Z));
+    let refused = thick::shelled(&solid, 21.0, &open).unwrap_err().to_string();
+    assert!(refused.contains("nothing would be open"), "{refused}");
+}

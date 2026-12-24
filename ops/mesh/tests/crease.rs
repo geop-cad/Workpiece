@@ -47,17 +47,22 @@ fn fit(solid: &Solid) -> (f64, f64) {
 fn wall(shell: &Solid, thick: f64) -> (f64, f64) {
     let points = |inside: bool, n: u32| -> Vec<Point3> {
         let of = |name: &Option<String>| name.as_deref().is_some_and(|n| n.ends_with("/far"));
-        let faces = shell.faces.iter().filter(|f| of(&f.name) == inside);
+        let faces = shell.faces.iter().enumerate();
         faces
-            .flat_map(|f| {
+            .filter(|(_, f)| of(&f.name) == inside)
+            .flat_map(|(k, f)| {
                 let ((u0, u1), (v0, v1)) = f.surface.domain();
                 (0..=n).flat_map(move |i| {
                     (0..=n).map(move |j| {
                         let (x, y) = (f64::from(i) / f64::from(n), f64::from(j) / f64::from(n));
-                        f.surface.point_at(u0 + (u1 - u0) * x, v0 + (v1 - v0) * y)
+                        let p = f.surface.point_at(u0 + (u1 - u0) * x, v0 + (v1 - v0) * y);
+                        (k, p)
                     })
                 })
             })
+            // (Of the inside only what is left of it where its walls meet.)
+            .filter(|(k, p)| !inside || workpiece_boolean::lies_on(shell, *k, *p, 1e-6))
+            .map(|(_, p)| p)
             .collect()
     };
     let cell = |p: Point3| (p / (2.0 * thick)).floor().as_ivec3().to_array();

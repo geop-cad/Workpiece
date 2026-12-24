@@ -42,6 +42,16 @@ pub fn offset_surface(
         let at = surface.point_at(u, v);
         at + surface.normal_at(Point2::new(u, v)) * off(at)
     };
+    moved_surface(surface, &moved, within)
+}
+
+/// The surface that is at `moved(u, v)` over the (u, v) of `surface`, about
+/// as far from it everywhere: see [`offset_surface`].
+pub(crate) fn moved_surface(
+    surface: &NurbsSurface,
+    moved: &dyn Fn(f64, f64) -> Point3,
+    within: f64,
+) -> anyhow::Result<NurbsSurface> {
     let (p, q) = surface.degrees();
     let (ku, kv) = surface.knots();
     let weight = weight_of(surface)?;
@@ -50,7 +60,7 @@ pub fn offset_surface(
         (p, q),
         (ku.to_vec(), kv.to_vec()),
         &weight,
-        &moved,
+        moved,
         within,
         few,
     )?;
@@ -74,7 +84,7 @@ pub fn offset_surface(
     let degrees = (p.max(HIGHER), q.max(HIGHER));
     let knots = (raised(p, ku), raised(q, kv));
     close_enough(
-        crate::fit::surface(degrees, knots, &weight, &moved, within, 600)?,
+        crate::fit::surface(degrees, knots, &weight, moved, within, 600)?,
         within,
     )
 }
@@ -2587,8 +2597,27 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
     // walls no slab can be made of, or none that can be taken off one by
     // one: those that bend more tightly than they are to be thick.)
     if let Some(made) = smooth_walls(solid, &walls, &[-thickness, 0.0], true, "thick") {
-        return made
-            .or_else(|folds| crate::inset::hollowed(solid, thickness, open).map_err(|_| folds));
+        // (Beside a crease the walls go sideways too, and may come out
+        // thinner by some: trimmed they do not.)
+        if let Ok(whole) = made {
+            let net = Network::of(solid, &walls, true, thickness);
+            if net.is_some_and(|net| net.creased && net.thins(-thickness))
+                && let Ok(trimmed) = crate::inset::hollowed(solid, thickness, open)
+            {
+                return Ok(trimmed);
+            }
+            return Ok(whole);
+        }
+        return made.or_else(|folds| {
+            let trimmed = crate::inset::hollowed(solid, thickness, open);
+            trimmed.map_err(|why| {
+                if why.is::<crate::inset::Shut>() {
+                    why
+                } else {
+                    folds
+                }
+            })
+        });
     }
     let sharp = match thickened_once(solid, -thickness, Some(open), false, true) {
         Ok(made) => return Ok(made),
@@ -2599,8 +2628,10 @@ pub fn shelled(solid: &Solid, thickness: f64, open: &[usize]) -> anyhow::Result<
     if let Some(Ok(made)) = crate::ribs::shelled_without(solid, thickness, open, &rest) {
         return Ok(made);
     }
-    if let Ok(made) = crate::inset::hollowed(solid, thickness, open) {
-        return Ok(made);
+    match crate::inset::hollowed(solid, thickness, open) {
+        Ok(made) => return Ok(made),
+        Err(why) if why.is::<crate::inset::Shut>() => return Err(why),
+        Err(_) => {}
     }
     let beside = |e: usize| {
         let mut beside: Vec<usize> = Vec::new();
@@ -4968,13 +4999,127 @@ const FLUSH: (f64, f64) = (0.5, 0.9);
 
 /// A side of a whole patch: a stretch of the rim of its (u, v) that one
 /// of its edges runs along.
-struct Side {
+pub(crate) struct Side {
     /// Where along the side it is, from and to (in u for a side of
     /// lowest or highest v, else in v).
     lo: f64,
     hi: f64,
-    edge: usize,
+    pub(crate) edge: usize,
     pcurve: Arc<Curve2>,
+}
+
+impl Side {
+    /// The four sides of face `f` of `solid`, if it is a whole patch with
+    /// one outline of edges: lowest v, highest v, lowest u, highest u.
+    pub(crate) fn all(solid: &Solid, f: usize) -> Option<[Vec<Self>; 4]> {
+        let face = &solid.faces[f];
+        let [walk] = &face.loops[..] else {
+            return None;
+        };
+        let ((u0, u1), (v0, v1)) = face.surface.domain();
+        let near = 1e-9 * ((u1 - u0) + (v1 - v0));
+        let mut four: [Vec<Self>; 4] = Default::default();
+        for step in walk {
+            let Walk::Edge { edge, .. } = step.walk else {
+                return None;
+            };
+            let (a, b) = solid.edges[edge].range;
+            let at = [a, (a + b) / 2.0, b].map(|t| step.pcurve.point_at(t));
+            let on = |k: usize| match k {
+                0 => at.iter().all(|p| (p.y - v0).abs() <= near),
+                1 => at.iter().all(|p| (p.y - v1).abs() <= near),
+                2 => at.iter().all(|p| (p.x - u0).abs() <= near),
+                _ => at.iter().all(|p| (p.x - u1).abs() <= near),
+            };
+            let k = (0..4).find(|&k| on(k))?;
+            let (x0, x1) = if k < 2 {
+                (at[0].x, at[2].x)
+            } else {
+                (at[0].y, at[2].y)
+            };
+            four[k].push(Self {
+                lo: x0.min(x1),
+                hi: x0.max(x1),
+                edge,
+                pcurve: step.pcurve.clone(),
+            });
+        }
+        // (All of each side: a whole patch.)
+        for (k, side) in four.iter().enumerate() {
+            let span = if k < 2 { u1 - u0 } else { v1 - v0 };
+            let covered: f64 = side.iter().map(|s| s.hi - s.lo).sum();
+            if (covered - span).abs() > 1e-6 * span {
+                return None;
+            }
+        }
+        Some(four)
+    }
+
+    /// Which of the stretches of side `k` of a face is at `x` along it, and
+    /// the parameter of its edge there.
+    pub(crate) fn at(all: &[Self], k: usize, x: f64, solid: &Solid) -> (usize, f64) {
+        let coordinate = |p: Point2| if k < 2 { p.x } else { p.y };
+        let side = all
+            .iter()
+            .min_by(|a, b| {
+                let miss = |s: &Self| (s.lo - x).max(x - s.hi).max(0.0);
+                miss(a).total_cmp(&miss(b))
+            })
+            .expect("a side has an edge");
+        let (a, b) = solid.edges[side.edge].range;
+        let pc = &side.pcurve;
+        let (ca, cb) = (coordinate(pc.point_at(a)), coordinate(pc.point_at(b)));
+        let t = if pc.degree() == 1 && pc.control_points().len() == 2 {
+            a + (b - a) * ((x - ca) / (cb - ca)).clamp(0.0, 1.0)
+        } else {
+            let (mut a, mut b) = (a, b);
+            for _ in 0..60 {
+                let m = (a + b) / 2.0;
+                if (coordinate(pc.point_at(m)) < x) == (cb > ca) {
+                    a = m;
+                } else {
+                    b = m;
+                }
+            }
+            (a + b) / 2.0
+        };
+        (side.edge, t)
+    }
+}
+
+/// What is `sides` at the four sides of a patch (lowest v, highest v, lowest
+/// u, highest u: there where `x` and `y`, from 0 to 1, are) and `corners` at
+/// its corners (at lowest u and v, highest u, highest v, both), carried in
+/// from them: each side's straight in, weighed by how near the side is (as
+/// the inverse square of the way to it), so that across a side it does not
+/// change; about a corner, where that would not be smooth, faded over to a
+/// Coons patch.
+pub(crate) fn carried_in(x: f64, y: f64, sides: [Point3; 4], corners: [Point3; 4]) -> Point3 {
+    let fade = |t: f64| t * t * (3.0 - 2.0 * t);
+    let coons = {
+        let (fx, fy) = (fade(x), fade(y));
+        let [c00, c10, c01, c11] = corners;
+        sides[0] * (1.0 - fy) + sides[1] * fy + sides[2] * (1.0 - fx) + sides[3] * fx
+            - (c00 * ((1.0 - fx) * (1.0 - fy))
+                + c10 * (fx * (1.0 - fy))
+                + c01 * ((1.0 - fx) * fy)
+                + c11 * (fx * fy))
+    };
+    let away = [y, 1.0 - y, x, 1.0 - x].map(|a| a * a);
+    let weights: [f64; 4] =
+        std::array::from_fn(|k| (0..4).filter(|j| *j != k).map(|j| away[j]).product());
+    let total: f64 = weights.iter().sum();
+    let corner = (x.min(1.0 - x).powi(2) + y.min(1.0 - y).powi(2)).sqrt();
+    // (Faded as smoothly as a fit wants it: not to bend more
+    // sharply where the fade ends.)
+    let smooth = |t: f64| t * t * t * (10.0 + t * (6.0 * t - 15.0));
+    let near = 1.0 - smooth((corner / 0.3).min(1.0));
+    if total > 0.0 && near < 1.0 {
+        let carried = (0..4).map(|k| sides[k] * weights[k]).sum::<Point3>() / total;
+        coons * near + carried * (1.0 - near)
+    } else {
+        coons
+    }
 }
 
 /// Faces of a solid that are one smooth network of patches — each a
@@ -5045,13 +5190,7 @@ impl<'a> Network<'a> {
         let mut sides = BTreeMap::new();
         for &f in walls {
             let face = &solid.faces[f];
-            let [walk] = &face.loops[..] else {
-                return None;
-            };
-            let ((u0, u1), (v0, v1)) = face.surface.domain();
-            let near = 1e-9 * ((u1 - u0) + (v1 - v0));
-            let mut four: [Vec<Side>; 4] = Default::default();
-            for step in walk {
+            for step in face.loops.iter().flatten() {
                 let Walk::Edge { edge, reversed } = step.walk else {
                     return None;
                 };
@@ -5059,35 +5198,8 @@ impl<'a> Network<'a> {
                     return None;
                 }
                 beside[edge].push((f, reversed, step.pcurve.clone()));
-                let (a, b) = solid.edges[edge].range;
-                let at = [a, (a + b) / 2.0, b].map(|t| step.pcurve.point_at(t));
-                let on = |k: usize| match k {
-                    0 => at.iter().all(|p| (p.y - v0).abs() <= near),
-                    1 => at.iter().all(|p| (p.y - v1).abs() <= near),
-                    2 => at.iter().all(|p| (p.x - u0).abs() <= near),
-                    _ => at.iter().all(|p| (p.x - u1).abs() <= near),
-                };
-                let k = (0..4).find(|&k| on(k))?;
-                let (x0, x1) = if k < 2 {
-                    (at[0].x, at[2].x)
-                } else {
-                    (at[0].y, at[2].y)
-                };
-                four[k].push(Side {
-                    lo: x0.min(x1),
-                    hi: x0.max(x1),
-                    edge,
-                    pcurve: step.pcurve.clone(),
-                });
             }
-            // (All of each side: a whole patch.)
-            for (k, side) in four.iter().enumerate() {
-                let span = if k < 2 { u1 - u0 } else { v1 - v0 };
-                let covered: f64 = side.iter().map(|s| s.hi - s.lo).sum();
-                if (covered - span).abs() > 1e-6 * span {
-                    return None;
-                }
-            }
+            let four = Side::all(solid, f)?;
             sides.insert(f, four);
         }
         let mut net = Self {
@@ -5452,32 +5564,7 @@ impl<'a> Network<'a> {
         // The sides: lowest v, highest v, lowest u, highest u.
         let sides: [Point3; 4] =
             std::array::from_fn(|k| side_off(k, if k < 2 { uv.x } else { uv.y }));
-        let fade = |t: f64| t * t * (3.0 - 2.0 * t);
-        let coons = {
-            let (fx, fy) = (fade(x), fade(y));
-            let [c00, c10, c01, c11] = self.corners[&f];
-            sides[0] * (1.0 - fy) + sides[1] * fy + sides[2] * (1.0 - fx) + sides[3] * fx
-                - (c00 * ((1.0 - fx) * (1.0 - fy))
-                    + c10 * (fx * (1.0 - fy))
-                    + c01 * ((1.0 - fx) * fy)
-                    + c11 * (fx * fy))
-        };
-        let away = [y, 1.0 - y, x, 1.0 - x].map(|a| a * a);
-        let weights: [f64; 4] =
-            std::array::from_fn(|k| (0..4).filter(|j| *j != k).map(|j| away[j]).product());
-        let total: f64 = weights.iter().sum();
-        let corner = (x.min(1.0 - x).powi(2) + y.min(1.0 - y).powi(2)).sqrt();
-        // (Faded as smoothly as a fit wants it: not to bend more
-        // sharply where the fade ends.)
-        let smooth = |t: f64| t * t * t * (10.0 + t * (6.0 * t - 15.0));
-        let near = 1.0 - smooth((corner / 0.3).min(1.0));
-        let blend = if total > 0.0 && near < 1.0 {
-            let carried = (0..4).map(|k| sides[k] * weights[k]).sum::<Point3>() / total;
-            coons * near + carried * (1.0 - near)
-        } else {
-            coons
-        };
-        normal_out(face, uv) + blend
+        normal_out(face, uv) + carried_in(x, y, sides, self.corners[&f])
     }
 
     /// How far the way side `k` of wall `f` (see [`Network::sides`]) is
@@ -5491,34 +5578,8 @@ impl<'a> Network<'a> {
             2 => Point2::new(u0, x),
             _ => Point2::new(u1, x),
         };
-        let coordinate = |p: Point2| if k < 2 { p.x } else { p.y };
-        let side = self.sides[&f][k]
-            .iter()
-            .min_by(|a, b| {
-                let miss = |s: &Side| (s.lo - x).max(x - s.hi).max(0.0);
-                miss(a).total_cmp(&miss(b))
-            })
-            .expect("a whole patch has four sides");
-        // Where on the edge that is: its curve in (u, v) runs one way
-        // along the side — a line, mostly, read straight off.
-        let (a, b) = self.solid.edges[side.edge].range;
-        let pc = &side.pcurve;
-        let (ca, cb) = (coordinate(pc.point_at(a)), coordinate(pc.point_at(b)));
-        let t = if pc.degree() == 1 && pc.control_points().len() == 2 {
-            a + (b - a) * ((x - ca) / (cb - ca)).clamp(0.0, 1.0)
-        } else {
-            let (mut a, mut b) = (a, b);
-            for _ in 0..60 {
-                let m = (a + b) / 2.0;
-                if (coordinate(pc.point_at(m)) < x) == (cb > ca) {
-                    a = m;
-                } else {
-                    b = m;
-                }
-            }
-            (a + b) / 2.0
-        };
-        self.along_edge(side.edge, t) - normal_out(face, on)
+        let (edge, t) = Side::at(&self.sides[&f][k], k, x, self.solid);
+        self.along_edge(edge, t) - normal_out(face, on)
     }
 
     /// How far a point goes along its `way` to be moved by `d`. Among
@@ -5571,8 +5632,8 @@ impl<'a> Network<'a> {
         Some(format!(
             "the face {:?} is bent more tightly than the wall is thick: at ({:.3}, {:.3}, \
              {:.3}) it is round to a radius of {radius:.3}, and moved {:.3} its moved \
-             surface would fold over itself there — trimming it where it crosses itself is \
-             not made yet; walls up to {:.3} thick fold nowhere",
+             surface folds over itself there, which could not be trimmed off it; walls up to \
+             {:.3} thick fold nowhere",
             self.solid.faces[f].name.as_deref().unwrap_or("of the body"),
             at.x,
             at.y,
@@ -5679,6 +5740,53 @@ impl<'a> Network<'a> {
             None
         });
         found.into_iter().flatten().next()
+    }
+
+    /// Whether moving the walls by `d` takes places of them clearly nearer
+    /// than that to a wall.
+    fn thins(&self, d: f64) -> bool {
+        let reach = d.abs();
+        let key = |p: Point3| (p / reach).floor().as_ivec3();
+        let share =
+            |(lo, hi): (f64, f64), k: u32, n: u32| lo + (hi - lo) * f64::from(k) / f64::from(n);
+        let grid = |f: usize, n: u32| {
+            let (across, up) = self.solid.faces[f].surface.domain();
+            (0..(n + 1) * (n + 1))
+                .map(move |k| Point2::new(share(across, k / (n + 1), n), share(up, k % (n + 1), n)))
+        };
+        type Known = Vec<(Point3, usize, Point2)>;
+        let mut cells: BTreeMap<(i32, i32, i32), Known> = BTreeMap::new();
+        for &f in &self.walls {
+            for uv in grid(f, 16) {
+                let p = self.solid.faces[f].surface.point_at(uv.x, uv.y);
+                let k = key(p);
+                cells.entry((k.x, k.y, k.z)).or_default().push((p, f, uv));
+            }
+        }
+        let thin = crate::inset::each(self.walls.len(), |k| {
+            let f = self.walls[k];
+            let along_face = self.along_rows(f);
+            let surface = &self.solid.faces[f].surface;
+            grid(f, 8).any(|uv| {
+                let moved = surface.point_at(uv.x, uv.y) + self.by(along_face(uv), d);
+                let k = key(moved);
+                let beside = (-1..=1).flat_map(|x| {
+                    (-1..=1).flat_map(move |y| (-1..=1).map(move |z| (k.x + x, k.y + y, k.z + z)))
+                });
+                let near = beside.filter_map(|k| cells.get(&k)).flatten();
+                let far = |p: &Point3| p.distance_squared(moved);
+                let near = near.min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)));
+                near.is_some_and(|(_, g, uv)| {
+                    let (_, r) = workpiece_boolean::geometry::foot(
+                        &self.solid.faces[*g].surface,
+                        moved,
+                        *uv,
+                    );
+                    r < reach * 0.995
+                })
+            })
+        });
+        thin.contains(&true)
     }
 
     /// The surface of wall `f` moved by `d`.
@@ -5979,7 +6087,7 @@ impl<'a> Network<'a> {
 
 /// Whether two sides of a patch run on into each other at `uv`, a corner
 /// of it between two creases: which way up it is there cannot be told.
-fn flat_corner(surface: &NurbsSurface, uv: Point2) -> bool {
+pub(crate) fn flat_corner(surface: &NurbsSurface, uv: Point2) -> bool {
     let (_, du, dv) = surface.derivatives_at(uv.x, uv.y);
     du.cross(dv).length() < 1e-3 * du.length() * dv.length()
 }
