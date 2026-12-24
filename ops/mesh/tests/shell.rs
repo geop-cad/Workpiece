@@ -169,14 +169,9 @@ fn a_subdivision_body_is_shelled() {
         assert!(seen, "{v:?} is in no mirror image");
     }
 
-    // Thicker than it is round at the spike: refused, saying where.
-    let error = thick::shelled(&solid, 0.2, &[open]).unwrap_err();
-    let said = format!("{error:#}");
-    assert!(
-        said.contains("is bent more tightly than the wall is thick")
-            && said.contains("walls up to 0.10"),
-        "{said}"
-    );
+    // Thicker than it is round at the spike, too.
+    let (_, thicker) = shelled(&solid, 0.2, &[open]);
+    assert!(thicker > volume * 3.0, "{thicker}, {volume} at {t}");
 }
 
 #[test]
@@ -237,32 +232,116 @@ fn walls_are_thicker_than_the_body_is_round() {
         let hollow = thick::shelled(&solid, t, &open).unwrap();
         let (volume, _) = sound(&hollow).unwrap();
         assert!(volume > 0.0 && volume < whole, "{volume} of {whole}");
-        // No corner of the inside is nearer to the body's faces than the
-        // wall is thick, and those are as far.
-        let walls: Vec<Point3> = (0..solid.faces.len())
-            .filter(|f| !open.contains(f))
-            .flat_map(|f| {
-                let s = &solid.faces[f].surface;
-                let ((u0, u1), (v0, v1)) = s.domain();
-                (0..=60 * 61 + 60).map(move |k| {
-                    let share = |k: i32| f64::from(k) / 60.0;
-                    let (i, j) = (share(k / 61), share(k % 61));
-                    s.point_at(u0 + (u1 - u0) * i, v0 + (v1 - v0) * j)
-                })
-            })
-            .collect();
-        let mut inner = 0;
-        for v in &hollow.vertices {
-            let far = walls
-                .iter()
-                .map(|w| w.distance(v.point))
-                .min_by(f64::total_cmp);
-            let far = far.unwrap();
-            if far > t * 0.5 {
-                assert!((far - t).abs() < t * 0.01, "{far} at {:?}", v.point);
-                inner += 1;
-            }
-        }
+        let inner = corners_inside(&solid, &hollow, t, &open);
         assert!(inner >= 8, "{inner} corners inside");
+    }
+}
+
+/// The faces of `solid` that come from the face `f` of its mesh.
+fn patches(solid: &Solid, f: usize) -> Vec<usize> {
+    let own = format!("subd/f{f}");
+    (0..solid.faces.len())
+        .filter(|&k| {
+            let name = solid.faces[k].name.as_deref().unwrap();
+            name == own || name.starts_with(&format!("{own}."))
+        })
+        .collect()
+}
+
+/// How many corners the inside of `hollow` has: none nearer to a wall of
+/// `solid` than `t`, and none farther off.
+fn corners_inside(solid: &Solid, hollow: &Solid, t: f64, open: &[usize]) -> usize {
+    let walls: Vec<Point3> = (0..solid.faces.len())
+        .filter(|f| !open.contains(f))
+        .flat_map(|f| {
+            let s = &solid.faces[f].surface;
+            let ((u0, u1), (v0, v1)) = s.domain();
+            (0..=60 * 61 + 60).map(move |k| {
+                let share = |k: i32| f64::from(k) / 60.0;
+                let (i, j) = (share(k / 61), share(k % 61));
+                s.point_at(u0 + (u1 - u0) * i, v0 + (v1 - v0) * j)
+            })
+        })
+        .collect();
+    let far = hollow.vertices.iter().map(|v| {
+        let all = walls.iter().map(|w| w.distance(v.point));
+        (v.point, all.min_by(f64::total_cmp).unwrap())
+    });
+    let inside: Vec<(Point3, f64)> = far.filter(|(_, far)| *far > t * 0.5).collect();
+    for (p, far) in &inside {
+        assert!((far - t).abs() < t * 0.01, "{far} at {p:?}");
+    }
+    inside.len()
+}
+
+/// `solid` shelled, sound, and with every corner inside as far off the walls
+/// as those are thick: its volume.
+fn shelled(solid: &Solid, t: f64, open: &[usize]) -> (Solid, f64) {
+    let (whole, _) = sound(solid).unwrap();
+    let hollow = thick::shelled(solid, t, open).unwrap();
+    let (volume, _) = sound(&hollow).unwrap();
+    assert!(volume > 0.0 && volume < whole, "{volume} of {whole}");
+    assert!(corners_inside(solid, &hollow, t, open) >= 4);
+    (hollow, volume)
+}
+
+/// Openings that touch at a corner only: the walls between them come to
+/// nothing there, and each opening has ends of its own around it.
+#[test]
+fn openings_touch_at_one_corner() {
+    let mesh = Primitive::Box.mesh(100.0, 2, Point3::ZERO).with_names();
+    let mut top: Vec<usize> = (0..mesh.faces.len())
+        .filter(|&f| mesh.center(f).z > 49.0)
+        .collect();
+    assert_eq!(top.len(), 4);
+    let first = top.remove(0);
+    let c = mesh.center(first);
+    let other = top
+        .into_iter()
+        .max_by(|&a, &b| {
+            c.distance(mesh.center(a))
+                .total_cmp(&c.distance(mesh.center(b)))
+        })
+        .unwrap();
+    let solid = smooth(&mesh);
+    let mut before = 0.0;
+    for t in [3.0, 8.0, 15.0] {
+        let open = [patches(&solid, first), patches(&solid, other)].concat();
+        let (hollow, volume) = shelled(&solid, t, &open);
+        assert!(volume > before, "{volume} at {t}, {before} thinner");
+        before = volume;
+        for f in open {
+            let name = solid.faces[f].name.as_deref();
+            assert!(hollow.faces.iter().all(|h| h.name.as_deref() != name));
+        }
+    }
+}
+
+/// Walls thicker than a small opening is wide, and than the body is round:
+/// each ends square to itself there, and both openings stay open.
+#[test]
+fn openings_are_narrower_than_the_wall_is_thick() {
+    let cube = Primitive::Box.mesh(100.0, 1, Point3::ZERO).with_names();
+    let height = |f: &usize| cube.center(*f).z;
+    let by = |a: &usize, b: &usize| height(a).total_cmp(&height(b));
+    let (up, down) = ((0..6).max_by(by).unwrap(), (0..6).min_by(by).unwrap());
+    for inset in [38.0, 45.0] {
+        let (mesh, _) = ops::inset(&cube, &[Item::Face(up)], inset, 0.0, false).unwrap();
+        let solid = smooth(&mesh.with_names());
+        let (small, large) = (patches(&solid, up), patches(&solid, down));
+        let open = [small, large.clone()].concat();
+        let mut before = 0.0;
+        // (At 20 and at 24 both feet of a crease come to an edge at once.)
+        for t in [4.0, 12.0, 20.0, 24.0] {
+            let (hollow, volume) = shelled(&solid, t, &open);
+            assert!(volume > before, "{volume} at {t}, {before} thinner");
+            before = volume;
+            for &f in &open {
+                let name = solid.faces[f].name.as_deref();
+                assert!(hollow.faces.iter().all(|h| h.name.as_deref() != name));
+            }
+            let (_, alone) = shelled(&solid, t, &large);
+            assert!(alone > volume, "{alone} with one opening, {volume}");
+        }
     }
 }
