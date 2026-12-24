@@ -31,6 +31,7 @@ members = [
     "cad/cad-rasterize",
     "cad/cad-ui",
     "cad/cad-make",
+    "cad/cad-convert",
     "hosts/app",
     "bench/boolean",
     "bench/conformance",
@@ -88,6 +89,7 @@ workpiece-part = { path = "cad/cad-part" }
 workpiece-rasterize = { path = "cad/cad-rasterize" }
 workpiece-ui = { path = "cad/cad-ui" }
 workpiece-make = { path = "cad/cad-make" }
+workpiece-convert = { path = "cad/cad-convert" }
 eframe = { version = "0.36.2", default-features = false }
 
 # The geometry is slow without the optimizer (a fillet takes seconds):
@@ -100,6 +102,153 @@ opt-level = 3
 
 # The application for the browser (`hosts/website/frontend/app/build.sh`): optimized as a
 # release build, and linked as one unit, which makes the download smaller.
+# What reads other programs' files (cad/cad-convert) is a million and a
+# half lines that run once for each file opened: built to be small in a
+# release, and quickly while developing.
+[profile.release.package.cadmpeg-asm]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-asm]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-catia]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-catia]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-creo]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-creo]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-f3d]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-f3d]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-freecad]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-freecad]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-inventor]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-inventor]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-nx]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-nx]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-onshape]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-onshape]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-sldprt]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-sldprt]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-solidedge]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-solidedge]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-codec-step]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-codec-step]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-container]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-container]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-core]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-core]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-ir]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-ir]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-measure]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-measure]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-parasolid]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-parasolid]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-protein]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-protein]
+opt-level = 0
+debug = false
+
+[profile.release.package.cadmpeg-registry]
+opt-level = "z"
+codegen-units = 4
+
+[profile.dev.package.cadmpeg-registry]
+opt-level = 0
+debug = false
+
 [profile.web]
 inherits = "release"
 lto = true

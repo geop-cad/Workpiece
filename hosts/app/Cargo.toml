@@ -13,6 +13,13 @@ publish = false
 name = "workpiece-app"
 path = "src/main.rs"
 
+[features]
+default = ["foreign"]
+# Opens the files of other CAD programs. What reads them is large, and
+# takes long to compile the first time: `--no-default-features` leaves it
+# out. (The browser's program never has it, whatever is asked for.)
+foreign = ["dep:workpiece-convert"]
+
 [dependencies]
 # What the command line does: the application is the command line too
 # when it is started with a command (`src/agent.rs`), an agent's steps
@@ -59,6 +66,7 @@ egui_extras = { version = "0.36.2", default-features = false, features = ["svg"]
 web-time = "1.1.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+workpiece-convert = { workspace = true, optional = true }
 eframe = { workspace = true, features = ["default_fonts"] }
 
 [dev-dependencies]

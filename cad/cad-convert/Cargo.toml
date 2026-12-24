@@ -1,0 +1,45 @@
+[package]
+name = "workpiece-convert"
+description = "Reads the files of other CAD programs (SolidWorks, Fusion, Inventor, NX, Creo, CATIA, FreeCAD, Onshape) as Workpiece parts, with their history where it can be rebuilt."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+libm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+# What reads the files. Large: only the desktop application has it. One
+# version of all three, as they ask for.
+cadmpeg-core = "=0.7.13"
+cadmpeg-ir = "=0.7.13"
+cadmpeg-registry = { version = "=0.7.13", default-features = false, features = [
+    "catia",
+    "creo",
+    "f3d",
+    "fcstd",
+    "inventor",
+    "nx",
+    "onshape",
+    "sldprt",
+    "solidedge",
+    "step",
+] }
+workpiece-core.workspace = true
+workpiece-boolean.workspace = true
+workpiece-shape.workspace = true
+workpiece-part.workspace = true
+workpiece-ops-blend.workspace = true
+workpiece-ops-datum.workspace = true
+workpiece-ops-sketch.workspace = true
+workpiece-ops-step.workspace = true
+workpiece-ops-sweep.workspace = true
+
+[lints]
+workspace = true

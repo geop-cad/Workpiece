@@ -425,10 +425,10 @@ pub fn export(path: &str, bytes: impl AsRef<[u8]>) -> anyhow::Result<()> {
 }
 
 /// What a folder holds that the file dialog shows: its folders, and its
-/// part files (with `placing`, its STEP files too) as paths the rest of
+/// part files (and the files `takes` says yes to) as paths the rest of
 /// the program reads them by (see [`path_for`]); each sorted, hidden
 /// ones left out.
-pub fn folder(dir: &Path, placing: bool) -> (Vec<String>, Vec<String>) {
+pub fn folder(dir: &Path, takes: &dyn Fn(&str) -> bool) -> (Vec<String>, Vec<String>) {
     let (mut folders, mut parts) = (Vec::new(), Vec::new());
     let Ok(entries) = std::fs::read_dir(dir) else {
         return (folders, parts);
@@ -441,9 +441,7 @@ pub fn folder(dir: &Path, placing: bool) -> (Vec<String>, Vec<String>) {
         let path = entry.path();
         if path.is_dir() {
             folders.push(name);
-        } else if path.extension().is_some_and(|e| e == PART_EXTENSION)
-            || (placing && workpiece_part::is_step(&name))
-        {
+        } else if path.extension().is_some_and(|e| e == PART_EXTENSION) || takes(&name) {
             parts.push(path_for(&path));
         }
     }

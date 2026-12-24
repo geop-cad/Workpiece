@@ -58,7 +58,7 @@ fn written(path: &str) -> Option<u64> {
 /// of the part as it is, or one taken of it as it builds now (with the
 /// parts it places, and the materials of the working directory).
 fn of_file(path: &str) -> Option<Pixels> {
-    if workpiece_part::is_step(path) {
+    if workpiece_part::is_step(path) || crate::foreign::is_foreign(path) {
         return None;
     }
     let part = Part::from_text(&workpiece_core::files::read_to_string(path).ok()?).ok()?;

@@ -33,6 +33,7 @@ mod agent;
 mod assistant;
 mod demo;
 mod files;
+mod foreign;
 mod icons;
 #[cfg(target_arch = "wasm32")]
 mod kernel;
@@ -280,6 +281,11 @@ struct App {
     previews: ui::previews::Previews,
     /// The last file error, shown until dismissed.
     error: Option<String>,
+    /// What there is to say of the file just opened, until dismissed.
+    said: Option<String>,
+    /// The file of another program that is being read.
+    #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+    reading: Option<foreign::Reading>,
     title: String,
     /// The question what becomes of the work not saved, while it is
     /// asked.
@@ -320,6 +326,8 @@ fn threaded(model: &mut Model) {
 impl App {
     /// A new part (or the demo).
     fn new(gl: Option<&eframe::glow::Context>) -> anyhow::Result<Self> {
+        #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+        let mut reading = None;
         let model = match std::env::var("WORKPIECE_DEMO").ok().as_deref() {
             Some("edit") => demo::model(Some("pin"))?,
             Some("frame") => demo::model(Some("top"))?,
@@ -333,16 +341,23 @@ impl App {
                 Some(path) => {
                     // (Worked on in its folder, as if started there.)
                     let path = files::enter_folder_of(&path)?;
-                    let parts = files::load(&path, &workpiece_part::Workspace::default())?;
                     let mut model = Model::default();
+                    #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+                    if foreign::is_foreign(&path) {
+                        reading = Some(foreign::Reading::start(&path, &model.workspace)?);
+                    }
+                    // (One of another program is read beside the window.)
+                    let parts = if foreign::is_foreign(&path) {
+                        Default::default()
+                    } else {
+                        files::load(&path, &workpiece_part::Workspace::default())?
+                    };
+                    let open = (!foreign::is_foreign(&path)).then_some(path);
                     // (Built beside the interface from the start: a part
                     // that takes long to build opens a window at once.)
                     threaded(&mut model);
                     // (Read from their files: they are saved as they are.)
-                    model.update(Message::Load {
-                        parts,
-                        open: Some(path),
-                    })?;
+                    model.update(Message::Load { parts, open })?;
                     model
                 }
                 // (In a browser, the start screen shows first.)
@@ -433,6 +448,9 @@ impl App {
             file_dialog: None,
             previews: Default::default(),
             error: None,
+            said: None,
+            #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+            reading,
             title: String::new(),
             asking: None,
             after_save: None,
@@ -724,6 +742,12 @@ impl App {
                 self.model.update(Message::Close)?;
                 // A file elsewhere: its folder is worked in from now on.
                 let path = self.enter_folder_of(&path)?;
+                #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+                if foreign::is_foreign(&path) {
+                    let reading = foreign::Reading::start(&path, &self.model.workspace)?;
+                    self.reading = Some(reading);
+                    return Ok(());
+                }
                 let parts = files::load(&path, &self.model.workspace)?;
                 self.model.update(Message::Load {
                     parts,
@@ -740,6 +764,42 @@ impl App {
             Then::Enter(dir) => self.enter(&dir)?,
         }
         Ok(())
+    }
+
+    /// Takes the file of another program that was being read, once it is:
+    /// a new part, which has no file yet.
+    #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+    fn take_read(&mut self, ctx: &egui::Context) {
+        let Some(reading) = &self.reading else { return };
+        let Some(read) = reading.poll() else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            egui::Area::new(egui::Id::new("reading"))
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(format!("Reading {}…", reading.path));
+                        });
+                    });
+                });
+            return;
+        };
+        self.reading = None;
+        let opened = read.and_then(|read| {
+            self.model.update(Message::New(read.name))?;
+            self.model.update(Message::ReplacePart {
+                part: Box::new(read.part),
+                placed: Default::default(),
+            })?;
+            self.fit = true;
+            Ok(read.said)
+        });
+        match opened {
+            Ok(said) => self.said = Some(said),
+            Err(e) => self.error = Some(format!("{e:#}")),
+        }
     }
 
     /// Saves what `then` would lose, then does it. A part that has no
@@ -855,6 +915,8 @@ impl eframe::App for App {
         self.web_frame(ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
         self.agents(ui.ctx());
+        #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
+        self.take_read(ui.ctx());
         let building = self.model.poll();
         // What is under the pointer is found beside the interface: look
         // again shortly for the answer.
@@ -1315,6 +1377,20 @@ impl eframe::App for App {
                     ui.colored_label(theme::color::ERROR, error);
                     if ui.button("OK").clicked() {
                         self.error = None;
+                    }
+                });
+        }
+
+        if let Some(said) = self.said.clone() {
+            egui::Window::new("Opened")
+                .collapsible(false)
+                .resizable(false)
+                .default_width(460.0)
+                .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
+                .show(ui.ctx(), |ui| {
+                    ui.label(said);
+                    if ui.button("OK").clicked() {
+                        self.said = None;
                     }
                 });
         }

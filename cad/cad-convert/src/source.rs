@@ -1,0 +1,1034 @@
+//! A file of another CAD program, read by cadmpeg and turned into this
+//! crate's own [`History`]. All that knows how cadmpeg says things is in
+//! this file.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+
+use anyhow::{Context, bail};
+use cadmpeg_core::decode::{DecodeArena, DecodeContext, DecodePolicy, ResourceLimits, View};
+use cadmpeg_ir::design::construction::{Construction, FrameValue, kinds};
+use cadmpeg_ir::design::container::{Container, Rollback};
+use cadmpeg_ir::design::dimension::Dimension;
+use cadmpeg_ir::design::evaluation::Evaluation;
+use cadmpeg_ir::design::feature::{Feature as SourceFeature, FeatureOperation};
+use cadmpeg_ir::design::ids::ContainerId;
+use cadmpeg_ir::design::ops::datum::DatumElement;
+use cadmpeg_ir::design::ops::dressup::{ChamferSize, FilletProfile, FilletSet, FilletSize};
+use cadmpeg_ir::design::ops::shared::{Limit, Span};
+use cadmpeg_ir::design::ops::sketch::{
+    AngleOperands, DefiningRole, DistanceAxis, EntityDefinition, Operand, Planar, PlanarCurve,
+    RadialMeasure, SketchConstraint, SketchEntity, SketchPlane, SketchRelation,
+};
+use cadmpeg_ir::design::ops::swept::{Extrude, ExtrudeDirection, ExtrudeOrigin, PrimitiveShape};
+use cadmpeg_ir::design::options::{
+    BodyForm, Boolean, BooleanOp, LoopNesting, ProfileRef, SolidOutput, SymmetricMeasure,
+};
+use cadmpeg_ir::design::parameter::ParameterDefinition;
+use cadmpeg_ir::design::refs::{EntityRef, Evaluated, Member, Position};
+use cadmpeg_ir::design::regions::Arrangements;
+use cadmpeg_ir::design::selection::{
+    Fragment, MemberOrder, PickTarget, Picked, Picks, PrincipalEntity, Selection, SelectionRule,
+};
+use cadmpeg_ir::document::CadIr;
+use cadmpeg_ir::document::Topology;
+use cadmpeg_ir::geometry::{CurveGeometry, SolvedCurveGeometry};
+use cadmpeg_ir::{DecodeOptions, SourceFidelity};
+use cadmpeg_registry::{DETECTION_PREFIX_LEN, InputCatalog, ResolvedSource};
+
+use crate::history::{
+    Area, Areas, Constraint, EdgeAt, Entity, Feature, History, Locus, Op, Says, Shape, Sketch,
+    Stretch, V2, V3, What,
+};
+
+/// A file as it was read.
+pub struct Source {
+    ir: CadIr,
+    fidelity: SourceFidelity,
+}
+
+/// Reads the file at `path`: what kind it is shows by what is in it.
+pub fn read(path: &Path) -> anyhow::Result<Source> {
+    let mut file =
+        std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut prefix = Vec::new();
+    (&mut file)
+        .take(DETECTION_PREFIX_LEN as u64)
+        .read_to_end(&mut prefix)?;
+    file.seek(SeekFrom::Start(0))?;
+    let catalog = InputCatalog::with_builtins();
+    let arena = DecodeArena::new();
+    let policy = DecodePolicy {
+        limits: ResourceLimits::desktop(),
+    };
+    let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy)?;
+    let found =
+        catalog.resolve_seekable_source(&ctx, View::over_retained(&prefix), &mut file, None);
+    let ResolvedSource::Native { codec, .. } = found.map_err(|e| anyhow::anyhow!("{e}"))? else {
+        bail!("{}: not a kind of file that can be read", path.display());
+    };
+    file.seek(SeekFrom::Start(0))?;
+    let options = DecodeOptions {
+        policy,
+        ..DecodeOptions::default()
+    };
+    let read = codec.decode(&mut file, &options);
+    let (ir, _, fidelity) = read.map_err(|e| anyhow::anyhow!("{e}"))?.into_parts();
+    Ok(Source { ir, fidelity })
+}
+
+impl Source {
+    /// Whether it places parts, rather than being one.
+    pub fn is_assembly(&self) -> bool {
+        use cadmpeg_ir::products::ProductDefinitionKind as Kind;
+        // (A FreeCAD part is of bodies, each an object that is placed
+        // once: that is one part. The same placed twice, or anything
+        // placed that is a part or an assembly itself, is not.)
+        let model = &self.ir.model;
+        let mut placed = BTreeSet::new();
+        model.occurrences.iter().any(|o| {
+            let of = model
+                .product_definitions
+                .iter()
+                .find(|d| d.id == o.prototype);
+            !of.is_some_and(|d| d.kind == Some(Kind::Object))
+                || !placed.insert(o.prototype.to_string())
+        })
+    }
+
+    /// Its final shape, as a STEP file.
+    pub fn step(&self) -> anyhow::Result<String> {
+        use cadmpeg_ir::codec::write::{EncodeInput, target::TargetRequest};
+        anyhow::ensure!(
+            !self.ir.geometry.faces.is_empty(),
+            "the file has no faces that can be read"
+        );
+        let input = EncodeInput::new(&self.ir, Some(&self.fidelity))
+            .with_target(TargetRequest::Explicit("ap214"));
+        let plan = cadmpeg_registry::build_encoder(cadmpeg_registry::Format::Step)
+            .plan(input)
+            .map_err(|e| anyhow::anyhow!("its shape cannot be written as STEP: {e}"))?;
+        let mut out = Vec::new();
+        plan.write_to(&mut out)
+            .map_err(|e| anyhow::anyhow!("writing STEP: {e}"))?;
+        Ok(String::from_utf8(out)?)
+    }
+
+    /// Its history, if it has one.
+    pub fn history(&self) -> Option<History> {
+        let ir = &self.ir;
+        let (order, after_mark) = order(ir)?;
+        let mut reader = Reader {
+            ir,
+            sketches: BTreeMap::new(),
+            areas: Arrangements::default(),
+            before: Vec::new(),
+            solid: false,
+        };
+        for s in &ir.design.sketches {
+            if let Some(sketch) = reader.sketch(s) {
+                reader.sketches.insert(s.id.to_string(), sketch);
+            }
+        }
+        let mut features = Vec::new();
+        for f in order {
+            let suppressed = f.suppressed.as_ref();
+            let suppressed =
+                suppressed.is_some_and(|s| ir.dimension_value(s).ok() == Some(Some(true)));
+            let kind = kind(&f.definition.operation);
+            let what = reader.what(f, &kind).map_err(|e| format!("{e:#}"));
+            let left_out = suppressed || after_mark.contains(&f.id.to_string());
+            if !left_out {
+                reader.before.push(Member::Feature(f.id.clone()));
+                reader.solid |= !matches!(what, Ok(What::Sketch(_) | What::Datum));
+            }
+            features.push(Feature {
+                id: f.id.to_string(),
+                name: f.name.clone().unwrap_or_else(|| kind.clone()),
+                kind,
+                suppressed: left_out,
+                what,
+            });
+        }
+        Some(History {
+            features,
+            sketches: reader.sketches,
+        })
+    }
+}
+
+/// The features in the order they are made, and those the history is
+/// rolled back before.
+fn order(ir: &CadIr) -> Option<(Vec<&SourceFeature>, BTreeSet<String>)> {
+    let design = &ir.design;
+    let features: BTreeMap<String, &SourceFeature> = design
+        .features
+        .iter()
+        .map(|f| (f.id.to_string(), f))
+        .collect();
+    let containers: BTreeMap<String, &Container> = design
+        .containers
+        .iter()
+        .map(|c| (c.id().to_string(), c))
+        .collect();
+    let mut walk = Walk {
+        features,
+        containers,
+        seen: BTreeSet::new(),
+        order: Vec::new(),
+        after_mark: BTreeSet::new(),
+    };
+    for scope in &design.scopes {
+        for root in &scope.roots {
+            walk.container(root, false);
+        }
+    }
+    (!walk.order.is_empty()).then_some((walk.order, walk.after_mark))
+}
+
+struct Walk<'a> {
+    features: BTreeMap<String, &'a SourceFeature>,
+    containers: BTreeMap<String, &'a Container>,
+    seen: BTreeSet<String>,
+    order: Vec<&'a SourceFeature>,
+    after_mark: BTreeSet<String>,
+}
+
+impl Walk<'_> {
+    fn container(&mut self, id: &ContainerId, mut rolled: bool) {
+        if !self.seen.insert(id.to_string()) {
+            return;
+        }
+        match self.containers.get(&id.to_string()).copied() {
+            Some(Container::Ordered {
+                members, rollback, ..
+            }) => {
+                for m in members {
+                    rolled |= matches!(rollback, Some(Rollback::Before(at)) if at == m);
+                    self.member(m, rolled);
+                }
+            }
+            Some(Container::Unordered { members, .. } | Container::Unstated { members, .. }) => {
+                for m in members {
+                    self.member(m, rolled);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn member(&mut self, m: &Member, rolled: bool) {
+        match m {
+            Member::Container(c) => self.container(c, rolled),
+            Member::Feature(f) => {
+                let id = f.to_string();
+                if !self.seen.insert(id.clone()) {
+                    return;
+                }
+                let Some(feature) = self.features.get(&id).copied() else {
+                    return;
+                };
+                // (Where nothing says the order, what a feature is made
+                // of comes before it.)
+                for needed in needs(&feature.definition.operation) {
+                    if self.features.contains_key(&needed.to_string()) {
+                        self.member(&Member::Feature(needed), rolled);
+                    }
+                }
+                if rolled {
+                    self.after_mark.insert(id);
+                }
+                self.order.push(feature);
+            }
+        }
+    }
+}
+
+/// The features `of` names as what it is made of.
+fn needs(of: &FeatureOperation) -> Vec<cadmpeg_ir::design::ids::FeatureId> {
+    fn named(v: &serde_json::Value, out: &mut Vec<cadmpeg_ir::design::ids::FeatureId>) {
+        match v {
+            serde_json::Value::Object(o) => {
+                let picks = matches!(
+                    o.get("kind").and_then(|k| k.as_str()),
+                    Some("feature" | "feature_result")
+                );
+                if let (true, Some(id)) = (picks, o.get("value")) {
+                    out.extend(serde_json::from_value(id.clone()).ok());
+                }
+                o.values().for_each(|v| named(v, out));
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|v| named(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Ok(v) = serde_json::to_value(of) {
+        named(&v, &mut out);
+    }
+    out
+}
+
+/// What cadmpeg calls the kind of `of`.
+fn kind(of: &FeatureOperation) -> String {
+    let native = match of {
+        FeatureOperation::Native { kind, .. } => serde_json::to_value(kind).ok(),
+        FeatureOperation::Unresolved { family, .. } => serde_json::to_value(family).ok(),
+        _ => serde_json::to_value(of)
+            .ok()
+            .and_then(|v| v.get("kind").cloned()),
+    };
+    let named = native.as_ref().and_then(|v| v.as_str());
+    named.unwrap_or("feature").to_owned()
+}
+
+struct Reader<'a> {
+    ir: &'a CadIr,
+    sketches: BTreeMap<String, Sketch>,
+    areas: Arrangements,
+    /// The features before the one that is read.
+    before: Vec<Member>,
+    /// Whether one of them made a body.
+    solid: bool,
+}
+
+/// A name of the source's as words.
+fn said(name: &str) -> String {
+    name.replace('_', " ")
+}
+
+impl Reader<'_> {
+    /// The value of a dimension, whether written in place or a
+    /// parameter's.
+    fn value<T>(&self, d: &Dimension<T>, of: &str) -> anyhow::Result<f64>
+    where
+        T: Clone + serde::de::DeserializeOwned + Into<f64>,
+    {
+        let value = self.ir.dimension_value(d);
+        let value = value.map_err(|e| anyhow::anyhow!("its {of}: {e}"))?;
+        Ok(value
+            .with_context(|| format!("the file does not say its {of}"))?
+            .into())
+    }
+
+    fn yes(&self, d: Option<&Dimension<bool>>, of: &str) -> anyhow::Result<bool> {
+        let Some(d) = d else { return Ok(false) };
+        let value = self.ir.dimension_value(d);
+        let value = value.map_err(|e| anyhow::anyhow!("its {of}: {e}"))?;
+        value.with_context(|| format!("the file does not say its {of}"))
+    }
+
+    fn what(&self, f: &SourceFeature, kind: &str) -> anyhow::Result<What> {
+        anyhow::ensure!(f.placement.is_none(), "a feature moved after it is made");
+        Ok(match &f.definition.operation {
+            FeatureOperation::Sketch(id) => What::Sketch(id.to_string()),
+            FeatureOperation::Datum(d) => match d.element {
+                DatumElement::Points(_)
+                | DatumElement::Axis(_)
+                | DatumElement::Plane(_)
+                | DatumElement::Frame(_) => What::Datum,
+            },
+            FeatureOperation::Extrude(e) => self.extrude(e)?,
+            FeatureOperation::Revolve(r) => {
+                solid(&r.output)?;
+                anyhow::ensure!(r.fit.is_none(), "a revolution of an offset profile");
+                let axis = r.axis.as_ref().and_then(|a| a.resolved.clone());
+                let axis = axis.context("the file does not say its axis")?;
+                let (from, to) = match r.span.as_ref().context("the file does not say its angle")? {
+                    Span::Between { start, end } => (-self.angle(start)?, self.angle(end)?),
+                    Span::Symmetric {
+                        amount: Some(amount),
+                        measure: Some(measure),
+                        ..
+                    } => {
+                        let half = self.value(amount, "angle")? / per(*measure);
+                        (-half, half)
+                    }
+                    Span::Symmetric { .. } => bail!("the file does not say its angle"),
+                };
+                let symmetric = (from + to).abs() < 1e-9;
+                anyhow::ensure!(
+                    symmetric || from.abs() < 1e-9 || to.abs() < 1e-9,
+                    "a revolution both ways, not as far"
+                );
+                What::Revolve {
+                    profile: self.profile(&r.profile, r.loops.as_ref())?,
+                    origin: xyz(axis.origin.get()),
+                    direction: unit(axis.direction),
+                    angle: if symmetric { to - from } else { from + to },
+                    symmetric,
+                    op: self.op(&r.output)?,
+                }
+            }
+            FeatureOperation::Primitive(p) => {
+                solid(&p.output)?;
+                let PrimitiveShape::Box { size } = &p.shape else {
+                    bail!("{} features", shape_name(&p.shape));
+                };
+                let frame = match &p.placement {
+                    Some(c) => Some(resolved(c).context("the file does not say where it is")?),
+                    None => None,
+                };
+                let mut sizes = [0.0; 3];
+                for (to, size) in sizes.iter_mut().zip(size) {
+                    let size = size.as_ref().context("the file does not say its size")?;
+                    *to = self.value(size, "size")?;
+                }
+                What::Block {
+                    origin: frame.as_ref().map_or([0.0; 3], |f| xyz(f.origin.get())),
+                    x: frame.as_ref().map_or([1.0, 0.0, 0.0], |f| unit(f.x_axis)),
+                    y: frame.as_ref().map_or([0.0, 1.0, 0.0], |f| unit(f.y_axis)),
+                    size: sizes,
+                    op: self.op(&p.output)?,
+                }
+            }
+            FeatureOperation::Fillet(round) => {
+                let [set] = round.sets.as_slice() else {
+                    bail!("a fillet of several sizes")
+                };
+                let FilletSet::Edges { edges, section, .. } = set else {
+                    bail!("a fillet between faces")
+                };
+                anyhow::ensure!(
+                    matches!(section.profile, None | Some(FilletProfile::Circular)),
+                    "a fillet that is not round"
+                );
+                let Some(FilletSize::Radius(radius)) = &section.size else {
+                    bail!("a fillet without one radius")
+                };
+                What::Fillet {
+                    edges: self.edges(edges)?,
+                    radius: self.value(radius, "radius")?,
+                }
+            }
+            FeatureOperation::Chamfer(cut) => {
+                let [set] = cut.sets.as_slice() else {
+                    bail!("a chamfer of several sizes")
+                };
+                let Some(ChamferSize::Distance(distance)) = &set.size else {
+                    bail!("a chamfer without one distance")
+                };
+                What::Chamfer {
+                    edges: self.edges(&set.edges)?,
+                    distance: self.value(distance, "distance")?,
+                }
+            }
+            FeatureOperation::Unresolved { .. } => {
+                bail!("the file's {} could not be read", said(kind))
+            }
+            _ => bail!("{} features", said(kind)),
+        })
+    }
+
+    fn extrude(&self, e: &Extrude) -> anyhow::Result<What> {
+        solid(&e.output)?;
+        let tapered = e.draft.as_ref().is_some_and(|d| {
+            let straight = |a: &Option<Dimension<_>>| match a {
+                Some(a) => matches!(self.value(a, "taper"), Ok(v) if v == 0.0),
+                None => true,
+            };
+            !straight(&d.end) || !straight(&d.start)
+        });
+        anyhow::ensure!(!tapered, "a tapered extrusion");
+        anyhow::ensure!(e.fit.is_none(), "an extrusion of an offset profile");
+        anyhow::ensure!(
+            !self.yes(e.outside.as_ref(), "side")?,
+            "a cut of what is outside its profile"
+        );
+        let profile = self.profile(&e.profile, e.loops.as_ref())?;
+        let along = match &e.direction {
+            None => 1.0,
+            Some(ExtrudeDirection::ProfileNormal { reversed }) => {
+                if self.yes(reversed.as_ref(), "direction")? {
+                    -1.0
+                } else {
+                    1.0
+                }
+            }
+            Some(ExtrudeDirection::Along { direction, .. }) => {
+                let way = unit(
+                    direction
+                        .resolved
+                        .context("the file does not say its direction")?,
+                );
+                let normal = self.sketches.get(&profile.sketch);
+                let normal = normal.context("a sketch without a plane")?.normal;
+                let cos: f64 = way.iter().zip(normal).map(|(a, b)| a * b).sum();
+                anyhow::ensure!((cos.abs() - 1.0).abs() < 1e-9, "a slanted extrusion");
+                cos.signum()
+            }
+        };
+        let start = match &e.origin {
+            None | Some(ExtrudeOrigin::ProfilePlane) => 0.0,
+            Some(ExtrudeOrigin::Offset(d)) => self.value(d, "offset")?,
+            Some(_) => bail!("an extrusion that starts at something picked"),
+        };
+        let (from, to) = match e
+            .span
+            .as_ref()
+            .context("the file does not say how far it goes")?
+        {
+            Span::Between { start, end } => (-self.length(start)?, self.length(end)?),
+            Span::Symmetric {
+                amount: Some(amount),
+                measure: Some(measure),
+                ..
+            } => {
+                let half = self.value(amount, "length")? / per(*measure);
+                (-half, half)
+            }
+            Span::Symmetric {
+                amount: Some(_), ..
+            } => bail!("the file does not say whether its length is of one side or of both"),
+            Span::Symmetric { .. } => bail!("an extrusion both ways without a length"),
+        };
+        Ok(What::Extrude {
+            profile,
+            reach: (along * (start + from), along * (start + to)),
+            op: self.op(&e.output)?,
+        })
+    }
+
+    fn length(&self, l: &Limit<cadmpeg_ir::scalar::Length>) -> anyhow::Result<f64> {
+        match l {
+            Limit::AtOrigin => Ok(0.0),
+            Limit::Amount(d) => self.value(d, "length"),
+            other => bail!("an extrusion that ends {}", ends(other)),
+        }
+    }
+
+    fn angle(&self, l: &Limit<cadmpeg_ir::scalar::Angle>) -> anyhow::Result<f64> {
+        match l {
+            Limit::AtOrigin => Ok(0.0),
+            Limit::Amount(d) => self.value(d, "angle"),
+            Limit::ThroughAll => Ok(std::f64::consts::TAU),
+            other => bail!("a revolution that ends {}", ends(other)),
+        }
+    }
+
+    fn op(&self, out: &SolidOutput) -> anyhow::Result<Op> {
+        Ok(match &out.boolean {
+            Some(Boolean::NewBody) => Op::New,
+            // (What is joined to nothing is a body of its own.)
+            Some(Boolean::Apply {
+                op: BooleanOp::Join,
+                ..
+            }) if !self.solid => Op::New,
+            None if !self.solid => Op::New,
+            None => bail!("the file does not say what it does to the bodies there are"),
+            Some(Boolean::Apply { op, .. }) => match op {
+                BooleanOp::Join => Op::Join,
+                BooleanOp::Cut => Op::Cut,
+                BooleanOp::Intersect => Op::Intersect,
+                _ => bail!("the way it is combined with the bodies there are"),
+            },
+        })
+    }
+
+    /// The areas of its sketch a feature takes.
+    fn profile(&self, of: &ProfileRef, loops: Option<&LoopNesting>) -> anyhow::Result<Areas> {
+        anyhow::ensure!(
+            matches!(loops, None | Some(LoopNesting::Alternate)),
+            "a profile whose loops do not take turns as areas and holes"
+        );
+        let picks = picked(of).context("the file's profile could not be read")?;
+        let mut sketches = BTreeSet::new();
+        for &p in &picks {
+            sketches.insert(match &p.target {
+                PickTarget::Sketch(s)
+                | PickTarget::SketchRegion { sketch: s, .. }
+                | PickTarget::SketchLoopRegion { sketch: s, .. } => s.clone(),
+                PickTarget::SketchEntity(e) => {
+                    let mut all = self.ir.design.sketch_entities.iter();
+                    let e = all.find(|x| x.id == *e);
+                    e.context("a profile of a curve that is not there")?
+                        .sketch
+                        .clone()
+                }
+                PickTarget::FeatureResult(f) | PickTarget::Feature(f) => {
+                    let mut all = self.ir.design.sketches.iter();
+                    let s = all.find(|s| s.owner == *f);
+                    s.context("a profile that is no sketch")?.id.clone()
+                }
+                _ => bail!("a profile that is no sketch"),
+            });
+        }
+        let mut sketches = sketches.into_iter();
+        let (Some(sketch), None) = (sketches.next(), sketches.next()) else {
+            bail!("a profile of several sketches")
+        };
+        let whole = |picks: Vec<Area>| Areas {
+            sketch: sketch.to_string(),
+            picks,
+        };
+        // (All of a sketch, areas inside others being holes, is what
+        // Workpiece takes when no area is said.)
+        if picks.iter().any(|p| {
+            matches!(
+                p.target,
+                PickTarget::Sketch(_) | PickTarget::FeatureResult(_) | PickTarget::Feature(_)
+            )
+        }) {
+            return Ok(whole(Vec::new()));
+        }
+        // Areas said by their boundary are taken as they are said.
+        let said: Option<Vec<Area>> = picks
+            .iter()
+            .map(|p| match &p.target {
+                PickTarget::SketchRegion { region, .. } => {
+                    Some(area(region.outer.iter().map(|u| {
+                        (u.entity.to_string(), u.fragment.as_ref(), u.reversed)
+                    })))
+                }
+                _ => None,
+            })
+            .collect();
+        if let Some(said) = said {
+            return Ok(whole(said));
+        }
+        let found = (|| {
+            let entities = self.ir.design.sketch_entities.as_slice();
+            let arranged = self.areas.get(entities, &sketch)?;
+            let mut own = self.ir.design.sketches.iter();
+            let own = own
+                .find(|s| s.id == sketch)
+                .ok_or("its sketch is not there")?;
+            let taken = arranged.taken_in(of, own)?;
+            let faces = arranged.faces()?.faces();
+            let taken: BTreeSet<usize> = taken.into_iter().flatten().collect();
+            let areas = taken.into_iter().map(|k| {
+                area(
+                    faces[k]
+                        .outer
+                        .iter()
+                        .map(|u| (u.entity.to_string(), u.fragment.as_ref(), Some(u.reversed))),
+                )
+            });
+            Ok::<Vec<Area>, &'static str>(areas.collect())
+        })();
+        match found {
+            Ok(areas) if !areas.is_empty() => Ok(whole(areas)),
+            Ok(_) => bail!("a profile without an area"),
+            // Curves that go round one area, whatever they are.
+            Err(why) => {
+                let curves: Option<Vec<String>> = picks
+                    .iter()
+                    .map(|p| match &p.target {
+                        PickTarget::SketchEntity(e) => Some(e.to_string()),
+                        _ => None,
+                    })
+                    .collect();
+                let curves = curves.with_context(|| format!("its areas: {why}"))?;
+                Ok(whole(vec![Area::Around(curves)]))
+            }
+        }
+    }
+
+    /// Where the picked edges are, just before the feature that picks
+    /// them.
+    fn edges<O: MemberOrder>(&self, of: &Selection<O>) -> anyhow::Result<Vec<EdgeAt>> {
+        let picks = picked(of).context("the file's picked edges could not be read")?;
+        anyhow::ensure!(!picks.is_empty(), "it names no edges");
+        let mut states = None;
+        let mut out = Vec::new();
+        for p in picks {
+            if matches!(
+                p.resolution,
+                Some(cadmpeg_ir::design::selection::PickResolution::Alias)
+            ) {
+                continue;
+            }
+            for e in p.resolved.iter().flatten() {
+                let EntityRef::Edge(id) = e else {
+                    bail!("a picked face or corner where an edge is meant")
+                };
+                let states = states.get_or_insert_with(|| self.states());
+                let id = id.to_string();
+                let at = states.iter().find_map(|t| edge(t, &id));
+                out.push(at.context("the file does not say where a picked edge is")?);
+            }
+            if p.resolved.is_none() {
+                let w = p.witness.as_ref();
+                let at = w.and_then(|w| {
+                    let [start, end] = w.endpoints?;
+                    Some(EdgeAt {
+                        start: xyz(start.get()),
+                        end: xyz(end.get()),
+                        between: xyz(w.point?.get()),
+                    })
+                });
+                out.push(at.context("the file does not say where a picked edge is")?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The part as the features so far left it, as far as the file has
+    /// kept it: the last first.
+    fn states(&self) -> Vec<Topology> {
+        let mut resolver = self.ir.evaluation_resolver();
+        let limits = ResourceLimits::desktop();
+        let kept = |m: &Member| -> Option<&Evaluation> {
+            let mut all = self.ir.design.evaluations.iter();
+            all.find(|e| matches!(&e.of, Evaluated::State(Position::After(at)) if at == m))
+        };
+        let last = self.before.iter().rev().filter_map(kept).take(1);
+        last.filter_map(|e| Some(resolver.resolve(&e.id, &limits).ok()?.into_records()))
+            .collect()
+    }
+
+    fn sketch(&self, s: &cadmpeg_ir::design::ops::sketch::Sketch) -> Option<Sketch> {
+        let SketchPlane::Placed(plane) = &s.plane else {
+            return None;
+        };
+        let frame = resolved(plane)?;
+        let design = &self.ir.design;
+        let mut entities = Vec::new();
+        let mut constraints = Vec::new();
+        for e in design.sketch_entities.iter().filter(|e| e.sketch == s.id) {
+            entities.push(entity(e));
+            for r in &e.roles {
+                if matches!(r.role, DefiningRole::Center) {
+                    let one = vec![
+                        Locus::Whole(e.id.to_string()),
+                        Locus::Centre(r.of.to_string()),
+                    ];
+                    constraints.push(Constraint {
+                        says: Ok(Says::Coincident(one)),
+                        driving: true,
+                        value: None,
+                    });
+                }
+            }
+        }
+        // The points a curve starts and ends at say so themselves.
+        for e in design.sketch_entities.iter().filter(|e| e.sketch == s.id) {
+            for r in &e.roles {
+                if matches!(r.role, DefiningRole::Start | DefiningRole::End)
+                    && let Some(curve) = entities.iter_mut().find(|c| c.id == r.of.to_string())
+                {
+                    curve.ends.push(e.id.to_string());
+                }
+            }
+        }
+        let own = design
+            .sketch_constraints
+            .iter()
+            .filter(|c| c.sketch == s.id);
+        for c in own {
+            let on = c.active.as_ref();
+            if on.is_none_or(|on| self.ir.dimension_value(on).ok() != Some(Some(false))) {
+                self.constraint(c, &mut constraints);
+            }
+        }
+        Some(Sketch {
+            origin: xyz(frame.origin.get()),
+            x: unit(frame.x_axis),
+            normal: unit(frame.z_axis),
+            entities,
+            constraints,
+        })
+    }
+
+    /// Whether a dimension holds its value, and the value.
+    fn measured<T>(&self, d: &Dimension<T>) -> (bool, Option<f64>)
+    where
+        T: Clone + serde::de::DeserializeOwned + Into<f64>,
+    {
+        let driving = match d {
+            Dimension::Literal(_) => true,
+            Dimension::Parameter(p) | Dimension::Negated(p) => {
+                let mut all = self.ir.design.parameters.iter();
+                all.find(|x| x.id == *p)
+                    .is_none_or(|p| !matches!(p.definition, ParameterDefinition::Driven))
+            }
+        };
+        (driving, self.value(d, "value").ok())
+    }
+
+    fn constraint(&self, c: &SketchConstraint<Planar>, out: &mut Vec<Constraint>) {
+        type R = SketchRelation<Planar>;
+        let name = |o: &Operand<Planar>| match o {
+            Operand::Entity(e) => Ok(e.to_string()),
+            Operand::Frame(_) => Err("of the sketch's own axes".to_owned()),
+            Operand::Model(_) => Err("of something outside the sketch".to_owned()),
+        };
+        let place = |o: &Operand<Planar>| match o {
+            Operand::Frame(PrincipalEntity::Origin) => Ok(Locus::Origin),
+            o => name(o).map(Locus::Whole),
+        };
+        let pair = |make: fn(String, String) -> Says, a, b| Ok(make(name(a)?, name(b)?));
+        let mut says = |says: Result<Says, String>| {
+            out.push(Constraint {
+                says,
+                driving: true,
+                value: None,
+            });
+        };
+        let (what, (driving, value)) = match &c.relation {
+            R::Coincident { a, b } => {
+                let both = (|| Ok(Says::Coincident(vec![place(a)?, place(b)?])))();
+                return says(both);
+            }
+            R::Concentric { a, b } => return says(pair(Says::Concentric, a, b)),
+            R::Collinear { a, b } => return says(pair(Says::Collinear, a, b)),
+            R::Parallel { a, b } => return says(pair(Says::Parallel, a, b)),
+            R::Perpendicular { a, b } => return says(pair(Says::Perpendicular, a, b)),
+            R::Tangent { a, b, .. } => return says(pair(Says::Tangent, a, b)),
+            R::Horizontal { a, b: None } => return says(name(a).map(Says::Horizontal)),
+            R::Vertical { a, b: None } => return says(name(a).map(Says::Vertical)),
+            R::Midpoint { point, of } => {
+                let point = Locus::Whole(point.to_string());
+                return says(name(of).map(|of| Says::Midpoint(point, of)));
+            }
+            R::Equal { members } => {
+                for two in members.windows(2) {
+                    says(pair(Says::Equal, &two[0], &two[1]));
+                }
+                return;
+            }
+            R::Fixed { of } => return says(place(of).map(Says::Fixed)),
+            R::Distance {
+                a,
+                b,
+                along,
+                doubled,
+                value,
+            } => {
+                let make = match along {
+                    _ if *doubled == Some(true) => Err("a distance doubled".to_owned()),
+                    None | Some(DistanceAxis::Aligned) => Ok(Says::Distance as fn(_, _) -> _),
+                    Some(DistanceAxis::Horizontal) => Ok(Says::Across as fn(_, _) -> _),
+                    Some(DistanceAxis::Vertical) => Ok(Says::Up as fn(_, _) -> _),
+                    Some(DistanceAxis::Along(_)) => Err("a distance along a line".to_owned()),
+                };
+                let what = make.and_then(|make| Ok(make(place(a)?, place(b)?)));
+                (what, self.measured(value))
+            }
+            R::Length { of, value } => {
+                let what = match of.as_slice() {
+                    [line] => {
+                        let line = line.to_string();
+                        Ok(Says::Distance(Locus::Start(line.clone()), Locus::End(line)))
+                    }
+                    _ => Err("a length of several curves".to_owned()),
+                };
+                (what, self.measured(value))
+            }
+            R::Radial { of, measure, value } => {
+                let what = match measure {
+                    RadialMeasure::Radius => Ok(Says::Radius(of.to_string())),
+                    RadialMeasure::Diameter => Ok(Says::Diameter(of.to_string())),
+                    _ => Err("a radius of an ellipse".to_owned()),
+                };
+                (what, self.measured(value))
+            }
+            R::Angle { between, value, .. } => {
+                let what = match between {
+                    AngleOperands::Between([a, b]) => pair(Says::Angle, a, b),
+                    _ => Err("an angle that is not between two lines".to_owned()),
+                };
+                let (driving, value) = self.measured(value);
+                (what, (driving, value.map(f64::to_degrees)))
+            }
+            other => {
+                let v = serde_json::to_value(other).unwrap_or_default();
+                let kind = v.get("kind").and_then(|k| k.as_str());
+                return says(Err(said(kind.unwrap_or("constraint"))));
+            }
+        };
+        out.push(Constraint {
+            says: what,
+            driving,
+            value,
+        });
+    }
+}
+
+fn solid(out: &SolidOutput) -> anyhow::Result<()> {
+    match out.body {
+        None | Some(BodyForm::Solid) => Ok(()),
+        Some(BodyForm::Thin(_)) => bail!("a thin wall along a profile"),
+        Some(BodyForm::Sheet) => bail!("surfaces"),
+    }
+}
+
+/// What a length said of a symmetric span is divided by for one side.
+fn per(measure: SymmetricMeasure) -> f64 {
+    match measure {
+        SymmetricMeasure::PerSide => 1.0,
+        SymmetricMeasure::Total => 2.0,
+    }
+}
+
+fn ends<Q>(limit: &Limit<Q>) -> &'static str {
+    match limit {
+        Limit::AtOrigin | Limit::Amount(_) => "at a distance",
+        Limit::ThroughAll => "through all",
+        Limit::Next => "at the next face",
+        Limit::Last => "at the last face",
+        Limit::ToGeometry { .. } | Limit::ToPlane(_) | Limit::ToPoint(_) => "at something picked",
+        Limit::Native(_) | Limit::Unread => "in a way that could not be read",
+    }
+}
+
+fn shape_name(shape: &PrimitiveShape) -> String {
+    let v = serde_json::to_value(shape).unwrap_or_default();
+    said(
+        v.get("kind")
+            .and_then(|k| k.as_str())
+            .unwrap_or("primitive"),
+    )
+}
+
+fn resolved(c: &Construction<kinds::Frame>) -> Option<FrameValue> {
+    c.resolved.clone()
+}
+
+/// What a selection picks, if that was read: of a rule, what the file
+/// says it came to, or else what it names one by one.
+fn picked<O: MemberOrder>(of: &Selection<O>) -> Option<Vec<&Picked>> {
+    match &of.picks {
+        Picks::Unread => None,
+        Picks::Named(all) => Some(all.as_slice().iter().collect()),
+        Picks::Rule {
+            resolved: Some(all),
+            ..
+        } => Some(all.as_slice().iter().collect()),
+        // (Where it runs on along what is smooth with those, the round of
+        // one edge does too; if it does not, the finished shape is not
+        // the file's, and the part is opened as a fixed shape.)
+        Picks::Rule {
+            terms, excluded, ..
+        } => {
+            let named = excluded.is_empty()
+                && terms
+                    .iter()
+                    .all(|t| matches!(t.rule, SelectionRule::Explicit));
+            let seeds = terms.iter().flat_map(|t| t.seeds.as_slice());
+            named.then(|| seeds.collect())
+        }
+    }
+}
+
+/// The area inside a ring of curves, or of pieces of them.
+fn area<'a>(
+    ring: impl Iterator<Item = (String, Option<&'a Fragment>, Option<bool>)> + Clone,
+) -> Area {
+    if ring.clone().all(|(_, piece, _)| piece.is_none()) {
+        return Area::Around(ring.map(|(curve, ..)| curve).collect());
+    }
+    let pieces = ring.map(|(curve, piece, reversed)| Stretch {
+        curve,
+        piece: piece.map_or((0, 1), |p| (p.index as usize, p.count as usize)),
+        left: reversed != Some(true),
+    });
+    Area::Beside(pieces.collect())
+}
+
+fn xyz(p: cadmpeg_ir::math::Point3) -> V3 {
+    [p.x, p.y, p.z]
+}
+
+fn unit(v: cadmpeg_ir::units::UnitVector3) -> V3 {
+    let v = cadmpeg_ir::math::Vector3::from(v);
+    [v.x, v.y, v.z]
+}
+
+fn uv(p: cadmpeg_ir::units::FinitePoint2) -> V2 {
+    let p = p.get();
+    [p.u, p.v]
+}
+
+fn entity(e: &SketchEntity<Planar>) -> Entity {
+    let curve = match &e.definition {
+        EntityDefinition::Free(curve) => Some(curve),
+        EntityDefinition::Defined { solved, .. } => solved.as_ref(),
+    };
+    let shape = match curve {
+        None => Shape::Other("curve that could not be read".to_owned()),
+        Some(PlanarCurve::Point(p)) => Shape::Point(uv(*p)),
+        Some(PlanarCurve::Line { start, end }) => Shape::Line(uv(*start), uv(*end)),
+        Some(PlanarCurve::Circle { center, radius }) => Shape::Circle(uv(*center), radius.get()),
+        Some(PlanarCurve::Arc {
+            center,
+            radius,
+            start,
+            end,
+        }) => Shape::Arc(uv(*center), radius.get(), start.get(), end.get()),
+        Some(PlanarCurve::Nurbs(c)) => match serde_json::to_value(c) {
+            Ok(v) if v.get("periodic").and_then(|p| p.as_bool()) != Some(true) => Shape::Spline {
+                degree: c.degree() as usize,
+                poles: c
+                    .pole_rows()
+                    .raw_points()
+                    .iter()
+                    .map(|p| [p.u, p.v])
+                    .collect(),
+                knots: c.knots().as_slice().to_vec(),
+                weights: c.pole_rows().weights().unwrap_or_default(),
+            },
+            _ => Shape::Other("closed spline".to_owned()),
+        },
+        Some(PlanarCurve::InfiniteLine { .. }) => Shape::Other("line without ends".to_owned()),
+        Some(PlanarCurve::Ellipse { .. }) => Shape::Other("ellipse".to_owned()),
+        Some(PlanarCurve::Parabola { .. }) => Shape::Other("parabola".to_owned()),
+        Some(PlanarCurve::Hyperbola { .. }) => Shape::Other("hyperbola".to_owned()),
+        Some(PlanarCurve::Spatial(_)) => Shape::Other("curve in space".to_owned()),
+    };
+    Entity {
+        id: e.id.to_string(),
+        construction: e.construction == Some(true),
+        shape,
+        ends: Vec::new(),
+    }
+}
+
+/// Where the edge `id` of `state` is.
+fn edge(state: &Topology, id: &str) -> Option<EdgeAt> {
+    let e = state.edges.iter().find(|e| e.id.to_string() == id)?;
+    let curve = e.carrier.curve()?;
+    let curve = state.curves.iter().find(|c| c.id == *curve)?;
+    let geometry = match &curve.geometry {
+        CurveGeometry::Solved(g) => g,
+        CurveGeometry::Procedural { cache, .. } => cache.as_ref()?,
+    };
+    let corner = |v: &cadmpeg_ir::ids::VertexId| {
+        let v = state.vertices.iter().find(|x| x.id == *v)?;
+        let p = state.points.iter().find(|x| x.id == v.point)?;
+        Some(xyz(p.position().get()))
+    };
+    let ends = e.ends.as_ref();
+    let ends = ends.and_then(|ends| Some((corner(&ends.start)?, corner(&ends.end)?)));
+    let range = e.carrier.param_range().map(|r| r.get());
+    let (from, to) = match (range, geometry, ends) {
+        (Some([a, b]), ..) => (a, b),
+        (None, SolvedCurveGeometry::Line(_), Some((a, b))) => {
+            let between = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
+            return Some(EdgeAt {
+                start: a,
+                end: b,
+                between,
+            });
+        }
+        (None, SolvedCurveGeometry::Circle(_) | SolvedCurveGeometry::Ellipse(_), None) => {
+            (0.0, std::f64::consts::TAU)
+        }
+        _ => return None,
+    };
+    let at = |t: f64| {
+        let standard = cadmpeg_ir::eval::admission::EvaluationAdmission::Standard;
+        let p = cadmpeg_ir::eval::decode::curve_point(standard, &curve.geometry, t);
+        Some(xyz(p.ok()?.get()))
+    };
+    let (start, end) = match ends {
+        Some(ends) => ends,
+        None => (at(from)?, at(to)?),
+    };
+    Some(EdgeAt {
+        start,
+        end,
+        between: at((from + to) / 2.0)?,
+    })
+}

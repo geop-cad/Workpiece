@@ -627,8 +627,8 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "open",
-        does: "Opens a .wpc file in the window; one that is open already is read again from its file. Without `path`: a \
-               new, empty part.",
+        does: "Opens a .wpc file in the window; one that is open already is read again from its file. A part of another CAD \
+               program (SolidWorks, Fusion, NX, Creo, ...) opens as a new part. Without `path`: a new, empty part.",
         args: &[arg(
             "path",
             "string",
@@ -1197,6 +1197,16 @@ impl App {
             }
         }
         let path = self.enter_folder_of(&full.to_string_lossy())?;
+        #[cfg(feature = "foreign")]
+        if crate::foreign::is_foreign(&path) {
+            self.reading = Some(crate::foreign::Reading::start(
+                &path,
+                &self.model.workspace,
+            )?);
+            return Ok(format!(
+                "{path} is being read: it shows as a new part once it is (see `part`; `look` shows what is said of it)"
+            ));
+        }
         let mut parts = workpiece_part::file_set::read(&path, &|_| false)?;
         if let Some(script) = script
             && let Some(part) = parts.get_mut(&path)

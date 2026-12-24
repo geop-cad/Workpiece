@@ -366,8 +366,13 @@ impl FileDialog {
     /// Shows the folder `dir`.
     fn enter(&mut self, dir: PathBuf) {
         let dir = dir.canonicalize().unwrap_or(dir);
-        let placing = matches!(self.purpose, Purpose::Field(_));
-        (self.folders, self.files) = files::folder(&dir, placing);
+        // (What can be placed, or opened, besides part files.)
+        let takes: fn(&str) -> bool = match self.purpose {
+            Purpose::Field(_) => workpiece_part::is_step,
+            Purpose::Open => crate::foreign::is_foreign,
+            _ => |_| false,
+        };
+        (self.folders, self.files) = files::folder(&dir, &takes);
         self.dir = Some(dir);
         self.fresh_cards = true;
     }
@@ -375,7 +380,9 @@ impl FileDialog {
     /// The file the name stands for: a part file — or, exporting, a
     /// STEP file unless its name ends as another kind does.
     fn chosen(&self) -> String {
-        let name = if self.purpose != Purpose::Export {
+        let name = if self.purpose == Purpose::Open && crate::foreign::is_foreign(&self.name) {
+            self.name.trim().to_owned()
+        } else if self.purpose != Purpose::Export {
             files::with_extension(&self.name)
         } else {
             let name = self.name.trim();
