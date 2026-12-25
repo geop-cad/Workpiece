@@ -196,6 +196,30 @@ normal "X" / "Y" / "Z" and offset, a sketch on it has (u, v) = `shop.PLANE_UV[no
   plugs=["JST XH 2", "ferrules"], via=[...])`; `workpiece kinds` prints every step's arguments,
   `ops/cable/src/cable.rs` says what a via is; `report.cables` has each cable's cut length).
 
+## Wiring
+
+Motors, servos, batteries, converters, controller boards, radios, sensors, wheels, propellers and
+linkages are standard parts with their ports; `workpiece library arduino` (any words) lists those
+that match, with their ports and pins. A cable or two between parts of one's own: `Port` and `Cable`
+steps, above. More than that is a harness, said once and then carried out:
+
+```python
+from workpiece import Part, on_surface, through, topo
+asm = Part(title="ROVER")
+asm.add_part(chassis, id="chassis")
+asm.harness({"board": ("ControllerBoard", "Arduino Nano"), "sonar": ("SensorBoard", "Ultrasonic HC-SR04")},
+            [("board.analog:3,8,9,1", "sonar.pins", "W1")])    # pins by place, from 0; left out: found
+asm.harness_part("board", at=(0, 0, 8))                        # places a component ...
+asm.standard_part("SensorBoard", "Ultrasonic HC-SR04", id="eyes", at=(60, 0, 8))
+asm.designate("sonar", "eyes")                                 # ... or says which part it is
+asm.harness_wire("W1", via=[on_surface("chassis", top, (30, 10, 2)), through("chassis", rim, (40, 0, 2))])
+```
+
+The build warns of plugs that do not mate, voltages that do harm, a pin used twice, bends tighter than
+the wire takes, and a part that is not the component it is designated as is refused. `on_surface(...,
+off=[(topo(edge), 5)])` places a point by distances, as a hole is. `report.cables` has the lengths; an
+assembly's parts list has the wires after its parts.
+
 `shop` is ordinary Python over `Part`: read `hosts/python/workpiece/shop.py` and write a helper of
 your own beside it when a part needs a shape it has not.
 

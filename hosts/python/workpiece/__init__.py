@@ -333,6 +333,23 @@ def _approach(approach) -> list:
     return out
 
 
+def on_surface(instance, face: str, at, normal=(0.0, 0.0, 1.0), off=()) -> dict:
+    """A point a wire goes by, on the face `face` of the placed part `instance`, the wire's radius
+    off it: near `at` (in that part's frame), or as `off` places it, as a hole is: up to two
+    `(reference, distance)`, each to a flat face, a straight edge or a datum of that part."""
+    return {"instance": [instance] if isinstance(instance, str) else list(instance), "face": face,
+            "at": [float(x) for x in at], "axis": [float(x) for x in normal], "centre": False,
+            "held": True, "off": [{"from": ref, "distance": float(d)} for ref, d in off]}
+
+
+def through(instance, edge: str, at, axis=(0.0, 0.0, 1.0)) -> dict:
+    """A point a wire goes by: the centre `at` of the round edge `edge` of the placed part
+    `instance`, along its `axis` (both in that part's frame)."""
+    return {"instance": [instance] if isinstance(instance, str) else list(instance), "face": edge,
+            "at": [float(x) for x in at], "axis": [float(x) for x in axis], "centre": True,
+            "held": True, "rim": "ArcCentre"}
+
+
 def material(folder: str, name: str, density: float, colour=(180, 180, 186), metallic: float = 0.0,
              roughness: float = 0.5, texture: str = "Plain", like: str | None = None) -> None:
     """Adds the material `name` (density in kg/m³) to the materials of `folder` (its
@@ -806,6 +823,8 @@ class Part:
         self._placed_parts: dict = {}
         self.reports: dict = {}
         self._steps: list = []
+        # The harnesses said: by id, their components' and their wires' ids by name.
+        self._harnesses: dict = {}
         self._ids: dict = {}
         self._dimension_views: dict = {}
         self._dimension_at: dict = {}
@@ -1509,7 +1528,9 @@ class Part:
         grooves), "ORing" (ISO 3601-1), "ShaftSeal" (DIN 3760 AS radial shaft seal); size
         "M2.5".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806", ..., a
         retaining ring its shaft's or bore's diameter "30", "42", ..., an O-ring "66x2", a shaft
-        seal "84x94x5"); a screw's or a pin's `length` (one it comes in). `detail="Full"` draws a
+        seal "84x94x5") — or out of the catalogue of motors, servos, batteries, boards, sensors,
+        wheels, propellers and linkages ("GearMotor", "ControllerBoard", ...: `workpiece kinds`), with
+        their ports; a screw's or a pin's `length` (one it comes in). `detail="Full"` draws a
         bearing whole: raceways, balls ("<id>/ball/<k>") and rubber seals ("<id>/seal/a", "/b"),
         else its two rings; a shaft seal with its garter spring ("<id>/spring"). A shaft seal's
         seat is its back face, its lip opening up z; an O-ring lies on its seat, round. Held as `add_part` holds a part: by `mates` — its seat,
@@ -1524,6 +1545,83 @@ class Part:
         made = self.op("StandardPart", id or self._fresh(kind.lower()), **args)
         self._pose(at, euler)
         return made
+
+    def harness(self, components: dict, wires: list, id: str = "harness", types: list | None = None,
+                paper: str = "A3") -> str:
+        """A wire harness, said in a diagram: which components there are and what is wired to what.
+        `components`: by name, each a part of the library `(kind, size)` (`workpiece library` lists
+        them: `("ControllerBoard", "Arduino Nano")`; a third item `(x, y)` is where its box's upper left
+        corner stands on the sheet, in mm from the sheet's) or a dict as the step has it. `wires`: each
+        `(from, to)` or `(from, to, label)`, an end being "component.port" — or
+        "component.port:0,2", the places of the pins its conductors go to, in order. The pins that
+        go together and a type of wire that fits them are found where they are not said; `types`
+        has types of one's own (dicts), chosen by a fourth item of a wire, its id. What does not
+        go together (plugs, voltages, a pin used twice) the build warns of. Then place the parts
+        with `harness_part` or say with `designate` which placed part is which, and route the
+        wires with `harness_wire`. Returns the step's id."""
+        known, listed = {}, []
+        for k, (name, what) in enumerate(components.items()):
+            if not isinstance(what, dict):
+                kind, size, *at = what
+                what = {"part": {"Library": {"kind": kind, "size": size, "designation": ""}}}
+                if at:
+                    what["at"] = [float(x) for x in at[0]]
+            known[name] = what.get("id") or f"c{k + 1}"
+            listed.append({"name": name, **what})
+
+        def end(said):
+            component, _, port = said.partition(".")
+            if component not in known:
+                raise ValueError(f"no component {component!r} in the harness; there are {list(known)}")
+            port, _, pins = port.partition(":")
+            made = {"component": component, "port": port}
+            if pins:
+                made["pins"] = [int(p) for p in pins.split(",")]
+            return made
+
+        said, labels = [], []
+        for k, wire in enumerate(wires):
+            start, stop, *more = wire
+            label = more[0] if more and more[0] else f"W{k + 1}"
+            labels.append(label)
+            said.append({"label": label, "kind": more[1] if len(more) > 1 else "",
+                         "ends": [end(start), end(stop)]})
+        self._harnesses[id] = (known, {label: f"w{k + 1}" for k, label in enumerate(labels)})
+        return self.op("Harness", id, paper=paper,
+                       harness={"components": listed, "types": types or [], "wires": said})
+
+    def _of_harness(self, harness: str, which: int, name: str) -> str:
+        """The id in the diagram of the component (0) or the wire (1) called `name`."""
+        if harness not in self._harnesses:
+            raise ValueError(f"no harness {harness!r}: say it with `harness` first")
+        of = self._harnesses[harness][which]
+        if name not in of:
+            raise ValueError(f"the harness has no {('component', 'wire')[which]} {name!r}; it has {list(of)}")
+        return of[name]
+
+    def harness_part(self, component: str, mates=None, fixed: bool | None = None, at=None, euler=None,
+                     id: str | None = None, harness: str = "harness") -> str:
+        """Places the component called `component` of the harness, held as `add_part` holds a part.
+        Returns the step's id (as named, else the component's name)."""
+        args = {"harness": harness, "component": self._of_harness(harness, 0, component),
+                "hold": _hold(mates, fixed)}
+        made = self.op("HarnessPart", id or component, **args)
+        self._pose(at, euler)
+        return made
+
+    def designate(self, component: str, instance, id: str | None = None, harness: str = "harness") -> str:
+        """Says that the placed part `instance` (its step's id; a list for one within another) is
+        the component called `component` of the harness. A part that does not match is refused."""
+        return self.op("Designate", id, harness=harness, component=self._of_harness(harness, 0, component),
+                       instance=[instance] if isinstance(instance, str) else list(instance))
+
+    def harness_wire(self, wire: str, via=(), slack: float = 2.0, id: str | None = None,
+                     harness: str = "harness") -> str:
+        """Routes the wire labelled `wire` of the harness between the parts its ends are on. `via`:
+        the points it goes by, in order: `on_surface(...)` or `through(...)`. `slack` in percent.
+        `report.cables` has how long each is cut."""
+        return self.op("HarnessWire", id or wire, harness=harness, wire=self._of_harness(harness, 1, wire),
+                       via=list(via), slack=float(slack))
 
     def approach(self, id: str, *points) -> None:
         """The way the part the step `id` placed goes in, where the assembly instructions' film
