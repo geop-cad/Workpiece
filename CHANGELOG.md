@@ -12,13 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fasteners, on the Assembly tab: point at holes, at a face or at a sketch with points, and the parts that lie there are found. Clearance holes, counterbores, countersinks and tapped holes are made in them, and the screws, washers and nuts placed, as long as the parts are thick. Standard part has socket countersunk head screws (ISO 10642).
 - Wire harnesses (Assembly, Wiring). Harness is a diagram: components on a sheet, wires dragged from port to port, their types (conductors, thickness, bend radius, colours, stripes, plugs), and warnings of plugs, pins and voltages that do not go together. Place component puts a part out of the diagram into the assembly, Designate says that a part that is there is one of its components, and Place wire routes a wire between them. The diagram shows what is still to place and to route, and writes the cut list and an SVG.
 - Wires and cables are routed by dragging them: a stretch dragged onto a surface lies on it, onto a round edge goes through its centre, and gets a point there to drag on, to delete, or to place by distances to edges and faces as a hole is. "Cut it again" cuts one to where the parts are now.
-- A port says its pins, with what each carries, and a lead of its own (Port).
+- A port says its pins, with what each carries, and a lead of its own (Port). The pins are a table: name, what the pin is, voltage and current, each in a row or pointed at on the part.
+- Connectors of one's own, on a port of a part or in a harness: contacts, pitch, plug, what they go together with, current, voltage, wire gauge, shield. Rules of one's own say which connectors and which pins go together and which do not, made by clicking the two in the diagram. A type of wire can have a shield, a greatest current and voltage and a shortest and longest length. The diagram warns by all of these.
+- The ports of a cable are picked in the view: every port is drawn, those the cable cannot end at grey with the reason, and a click on a port or on the part it is on takes it. A wire of a harness can be picked that way too.
+- In a harness's diagram, wires can be drawn by clicking one pin and then the other, and the ends of the selected wire dragged to another pin or port.
 - The standard parts have 231 components for planes, cars, drones, boats, submarines and robots: motors, servos, speed controllers, batteries, converters, Arduino, Raspberry Pi and other boards, radios, sensors, displays, propellers, wheels, linkages, gears and fittings, the electrical ones with their ports and pins. Most sizes are typical of what is sold; each says so.
 - A parts list has the wires of a harness after the parts, each with its length.
 - `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
 
 ### Changed
 
+- No lists drop down in the wiring tools for what can be clicked: harness components, wires, pins and route points are picked in the diagram or the view.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
 
 ### Fixed

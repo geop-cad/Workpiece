@@ -1555,7 +1555,7 @@ class Part:
         return made
 
     def harness(self, components: dict, wires: list, id: str = "harness", types: list | None = None,
-                paper: str = "A3") -> str:
+                paper: str = "A3", connectors: list | None = None, rules: list | None = None) -> str:
         """A wire harness, said in a diagram: which components there are and what is wired to what.
         `components`: by name, each a part of the library `(kind, size)` (`workpiece library` lists
         them: `("ControllerBoard", "Arduino Nano")`; a third item `(x, y)` is where its box's upper left
@@ -1563,7 +1563,12 @@ class Part:
         `(from, to)` or `(from, to, label)`, an end being "component.port" — or
         "component.port:0,2", the places of the pins its conductors go to, in order. The pins that
         go together and a type of wire that fits them are found where they are not said; `types`
-        has types of one's own (dicts), chosen by a fourth item of a wire, its id. What does not
+        has types of one's own (dicts), chosen by a fourth item of a wire, its id. `connectors`
+        has connectors of one's own, each a dict (`name`, `contacts`, `pitch`, `manner`: "Keyed", "Row",
+        "Terminal" or "WireEnd", `plug`: [width, height, length], `goes_into`: other connectors, `current`,
+        `voltage`, `gauge`, `shielded`; one with a known name stands in its place), and `rules` what goes
+        together and what does not, over what is known: each `(of, a, b, goes)` or `(of, a, b, goes, why)`,
+        `of` being "Connectors" or "Pins", a and b two connectors or the names of two pins. What does not
         go together (plugs, voltages, a pin used twice) the build warns of. Then place the parts
         with `harness_part` or say with `designate` which placed part is which, and route the
         wires with `harness_wire`. Returns the step's id."""
@@ -1595,8 +1600,13 @@ class Part:
             said.append({"label": label, "kind": more[1] if len(more) > 1 else "",
                          "ends": [end(start), end(stop)]})
         self._harnesses[id] = (known, {label: f"w{k + 1}" for k, label in enumerate(labels)})
-        return self.op("Harness", id, paper=paper,
-                       harness={"components": listed, "types": types or [], "wires": said})
+        said = {"components": listed, "types": types or [], "wires": said}
+        if connectors or rules:
+            said["rules"] = {
+                "connectors": connectors or [],
+                "pairs": [{"of": of, "names": [a, b], "goes": bool(goes), "why": why[0] if why else ""}
+                          for of, a, b, goes, *why in rules or []]}
+        return self.op("Harness", id, paper=paper, harness=said)
 
     def _of_harness(self, harness: str, which: int, name: str) -> str:
         """The id in the diagram of the component (0) or the wire (1) called `name`."""
