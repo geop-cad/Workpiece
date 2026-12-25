@@ -755,8 +755,47 @@ pub(crate) fn said(
             film(&step.args, &world, &facts, &out, say)?;
         }
     }
+    // The wire harnesses: their diagrams and their cut lists.
+    let mut harnesses = Vec::new();
+    for n in 0..ids.len() {
+        let Some(step) = step_at(&part, n).downcast_ref::<workpiece_ops_cable::HarnessDiagram>()
+        else {
+            continue;
+        };
+        let facts = workspace.facts(path);
+        let harness = &step.args.harness;
+        let done = facts.carried_out.get(&step.id).map_or(0, BTreeMap::len);
+        let mut one = json!({
+            "id": step.id,
+            "components": harness.components.len(),
+            "wires": harness.wires.len(),
+            "problems": harness.problems().into_iter().map(|p| p.text).collect::<Vec<_>>(),
+        });
+        if let Some(dir) = &render {
+            // (How long each wire is cut, as the build has it.)
+            let mut cache = workpiece_core::Cache::default();
+            for (name, cable) in last.iter().flat_map(|w| &w.cables) {
+                let kept = [&[0.0][..], &cable.lengths].concat();
+                cache.set(&format!("{name}/lengths"), Some(kept));
+            }
+            let [svg, list] = step.args.written(&step.id, &facts, &cache);
+            for (kind, text) in [("svg", svg), ("csv", list)] {
+                let file = format!("{dir}/{}.{kind}", step.id);
+                files::write(&file, text)?;
+                one[kind] = json!(file);
+            }
+        }
+        say!(
+            say,
+            "harness {}: {} components, {} wires, {done} of them placed or routed",
+            step.id,
+            harness.components.len(),
+            harness.wires.len()
+        );
+        harnesses.push(one);
+    }
     let mut all = json!({ "part": path, "failed_steps": failed, "steps": steps, "lint": lint, "drawings": drawings,
-                          "instructions": instructions });
+                          "instructions": instructions, "harnesses": harnesses });
     if let Some(world) = &last {
         timed("lint and drawings");
         // (Its bodies are listed with its flat patterns, each said to be
@@ -789,6 +828,8 @@ pub(crate) fn said(
                     "diameter": cable.diameter,
                     "bend_radius": cable.bend_radius,
                     "plugs": [cable.plugs[0].name, cable.plugs[1].name],
+                    // (The wire of a harness it is, if it is one.)
+                    "wire": cable.wired.as_ref().map(|w| [&w.harness, &w.wire]),
                 })
             })
             .collect();

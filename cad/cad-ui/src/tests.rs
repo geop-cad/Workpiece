@@ -2233,6 +2233,10 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
             "Drive",
             "Cut parts",
             "Weld",
+            "Harness",
+            "Place component",
+            "Designate",
+            "Place wire",
             "Port",
             "Cable"
         ]
@@ -6423,3 +6427,5 @@ fn while_a_step_is_edited_those_after_it_wait() -> anyhow::Result<()> {
     assert!(m.viewport.shown.world.datums.contains_key("h"));
     Ok(())
 }
+
+mod wiring;

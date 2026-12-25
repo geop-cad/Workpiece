@@ -1,0 +1,412 @@
+//! The [`HarnessWire`] step: a wire of a harness, routed through the
+//! assembly between the parts its ends are designated as.
+
+use anyhow::Context;
+use workpiece_core::operation::follow_instance;
+use workpiece_core::widgets::{Choice, Label, Mood, NumericInput, ToolButton, VBox, Widget};
+use workpiece_core::world::cable::{Wired, connector_hull};
+use workpiece_core::world::harness::{Harness, HarnessWire as Wire, WireType};
+use workpiece_core::world::wiring::Fitting;
+use workpiece_core::world::{Cable, Plug, World};
+use workpiece_core::{
+    Arguments, Builder, Edit, EditContext, EditVisualization, Hotkey, Made, Operation, Parameters,
+    Source,
+};
+use workpiece_ops_instances::assembly::cut_lengths;
+
+use crate::cable::{PortRef, cut_again};
+use crate::harness::diagram::{Spot, Status, WIRE};
+use crate::harness::pick::{self, PickState, Picking};
+use crate::place::no_references;
+use crate::route::{self, RouteState, Via};
+
+/// The arguments of [`HarnessWire`].
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct HarnessWireArgs {
+    /// The harness, by the name of its step.
+    pub harness: String,
+    /// The wire, by its id there; none while it is to be picked.
+    pub wire: String,
+    /// The points it is routed by, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<Via>,
+    /// How much longer than the shortest smooth way it is cut, in percent.
+    pub slack: f64,
+}
+
+impl Default for HarnessWireArgs {
+    fn default() -> Self {
+        Self {
+            harness: String::new(),
+            wire: String::new(),
+            via: Vec::new(),
+            slack: 2.0,
+        }
+    }
+}
+
+/// A wire of a harness, routed: from port to port on the placed parts
+/// that are its components, as thick, as stiff, in the colours and with
+/// the plugs the diagram says.
+pub type HarnessWire = workpiece_core::Step<HarnessWireArgs>;
+
+no_references!(HarnessWireArgs);
+
+/// What is going on while a wire of a harness is edited.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HarnessWireState {
+    /// The diagram it is picked from.
+    pub(crate) pick: PickState,
+    /// Its route.
+    pub route: RouteState,
+}
+
+/// Whether both ends of `wire` are placed, by `placed`; which is not.
+fn ends_placed(
+    harness: &Harness,
+    wire: &Wire,
+    placed: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    for end in &wire.ends {
+        if !placed(&end.component) {
+            let name = harness
+                .component(&end.component)
+                .map_or(end.component.as_str(), |c| c.name.as_str());
+            return Err(format!(
+                "{} goes to {name}, which is not placed yet: place it from the harness, or designate the part that is it",
+                wire.label
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The plug called `name` on a wire `diameter` thick: as large as that
+/// connector is, where it is known.
+fn plug(name: Option<String>, diameter: f64) -> Plug {
+    let Some(name) = name.filter(|n| !n.trim().is_empty()) else {
+        return Plug {
+            name: String::new(),
+            diameter: 0.0,
+            length: 0.0,
+        };
+    };
+    let hull = Fitting::read(&name)
+        .map(|f| f.hull())
+        .or_else(|| connector_hull(&name));
+    match hull {
+        Some(hull) => Plug {
+            diameter: 2.0 * hull.iter().map(|p| p.reach()).fold(0.0, f64::max),
+            length: hull.iter().map(|p| p.end()).fold(0.0, f64::max),
+            name,
+        },
+        // (One that is not known: a sleeve about the wire.)
+        None => Plug {
+            name,
+            diameter: diameter * 1.8,
+            length: diameter * 4.0,
+        },
+    }
+}
+
+impl HarnessWireArgs {
+    /// The wire it is, and its type.
+    fn said<'a>(&self, harness: &'a Harness) -> anyhow::Result<(&'a Wire, &'a WireType)> {
+        let wire = harness.wire(&self.wire).with_context(|| {
+            format!(
+                "the harness {} has no wire {:?} any more",
+                self.harness, self.wire
+            )
+        })?;
+        let kind = harness
+            .kind(&wire.kind)
+            .with_context(|| format!("the type of the wire {} is gone: choose one", wire.label))?;
+        Ok((wire, kind))
+    }
+
+    /// The cable it makes in `world`, its lengths still to cut.
+    pub fn cable(&self, world: &World, parameters: &Parameters) -> anyhow::Result<Cable> {
+        let harness = pick::harness(world, &self.harness)?;
+        let (wire, kind) = self.said(harness)?;
+        let cores = kind.conductors.len();
+        ends_placed(harness, wire, |c| {
+            pick::instance_of(world, &self.harness, c).is_some()
+        })
+        .map_err(|why| anyhow::anyhow!("{why}"))?;
+        let end = |which: usize| -> anyhow::Result<_> {
+            let end = &wire.ends[which];
+            let instance = pick::instance_of(world, &self.harness, &end.component)
+                .context("its part is not placed")?;
+            let mut point = PortRef {
+                instance: instance.to_vec(),
+                port: end.port.clone(),
+            }
+            .point(world)?;
+            // (Onto the pins it goes to, of those that are wired one by
+            // one; a housing goes into the middle of its port.)
+            if harness.port(end).is_some_and(|p| p.pin_by_pin()) {
+                point.pins = (0..cores).filter_map(|k| end.pin(k)).collect();
+            }
+            Ok(point)
+        };
+        let mut points = vec![end(0)?];
+        for via in &self.via {
+            points.push(via.point(world, &route::resolve(parameters))?);
+        }
+        points.push(end(1)?);
+        let look = kind.jacket.or(kind.conductors.first().copied());
+        Ok(Cable {
+            points,
+            lengths: Vec::new(),
+            diameter: kind.diameter.max(0.1),
+            bend_radius: kind.bend_radius.max(0.0),
+            slack: self.slack.max(0.0) / 100.0,
+            colour: look.unwrap_or_default().colour,
+            kind: kind.name.clone(),
+            label: wire.label.clone(),
+            plugs: [0, 1].map(|which| {
+                let mut plug = plug(harness.plug(wire, which), kind.diameter);
+                // (Plugged onto a lead of the port's, it is not at the port.)
+                if harness
+                    .port(&wire.ends[which])
+                    .is_some_and(|p| p.tail.is_some())
+                {
+                    plug.length = 0.0;
+                }
+                plug
+            }),
+            wired: Some(Wired {
+                harness: self.harness.clone(),
+                wire: self.wire.clone(),
+                conductors: kind.conductors.clone(),
+                jacket: kind.jacket,
+                lead: self.lead(harness),
+            }),
+        })
+    }
+
+    /// The shortest lead of their own the ports it goes to have, which it
+    /// is not to be longer than.
+    fn lead(&self, harness: &Harness) -> Option<(String, f64)> {
+        let wire = harness.wire(&self.wire)?;
+        wire.ends
+            .iter()
+            .enumerate()
+            .filter(|(which, _)| harness.is_own_lead(wire, *which))
+            .filter_map(|(_, end)| Some((harness.end_said(end), harness.port(end)?.tail?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+}
+
+impl Operation for HarnessWireArgs {
+    const KIND: &'static str = "HarnessWire";
+    type EditState = HarnessWireState;
+
+    fn make<'a>(&'a self, id: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
+        let world = builder.world();
+        pick::harness(world, &self.harness)?;
+        anyhow::ensure!(
+            !self.wire.is_empty(),
+            "click the wire to route in the diagram"
+        );
+        let twice = world.cables.iter().find(|(_, c)| {
+            c.wired
+                .as_ref()
+                .is_some_and(|w| w.harness == self.harness && w.wire == self.wire)
+        });
+        if let Some((step, cable)) = twice {
+            anyhow::bail!("{} is routed already, by {step}", cable.label);
+        }
+        let cable = self.cable(world, builder.parameters())?;
+        let mut made = Made::default();
+        made.cables.push((id.to_owned(), cable));
+        Ok(made)
+    }
+
+    /// (It is cut to length once the parts are where they end up.)
+    fn settles(&self) -> bool {
+        true
+    }
+
+    fn carries_out(&self) -> Option<(&str, String)> {
+        (!self.wire.is_empty()).then(|| (self.harness.as_str(), format!("{WIRE}{}", self.wire)))
+    }
+
+    fn follow(&mut self, from: &str, to: &str) {
+        if self.harness == from {
+            to.clone_into(&mut self.harness);
+        }
+        for via in &mut self.via {
+            follow_instance(&mut via.instance, from, to);
+        }
+    }
+
+    fn summary(&self) -> String {
+        match self.wire.is_empty() {
+            true => "its wire to pick".to_owned(),
+            false => format!("{} of {}", self.wire, self.harness),
+        }
+    }
+
+    fn visualize_edit(
+        &self,
+        context: &EditContext<'_>,
+        state: &HarnessWireState,
+    ) -> EditVisualization<Edit<Self, HarnessWireState>> {
+        let world = context.world.clone();
+        let status = Status::of(&context.parts.facts(), context.cache, &self.harness);
+        let args = self.clone();
+        let field = pick::harness_field(&world, &self.harness, move |harness| {
+            Edit::args(Self {
+                harness,
+                wire: String::new(),
+                via: Vec::new(),
+                ..args.clone()
+            })
+        });
+        // The wires there are, and why one cannot be routed (again).
+        let empty = Harness::default();
+        let harness = world.harnesses.get(&self.harness).unwrap_or(&empty);
+        let wires: Vec<(String, String, Result<(), String>)> = harness
+            .wires
+            .iter()
+            .map(|w| {
+                let routed = status.routed.get(&w.id).filter(|(s, _)| s != context.step);
+                let may = match routed {
+                    Some((step, _)) => Err(format!("{} is routed already, by {step}", w.label)),
+                    None => ends_placed(harness, w, |c| {
+                        pick::instance_of(&world, &self.harness, c).is_some()
+                    }),
+                };
+                let said = format!(
+                    "{}: {} to {}",
+                    w.label,
+                    harness.end_said(&w.ends[0]),
+                    harness.end_said(&w.ends[1])
+                );
+                (w.id.clone(), said, may)
+            })
+            .collect();
+        if self.wire.is_empty() {
+            let spots = wires
+                .into_iter()
+                .map(|(id, _, may)| (Spot::Wire(id), may))
+                .collect();
+            let (args, route) = (self.clone(), state.route);
+            return pick::from_diagram(
+                context,
+                Picking {
+                    harness: &self.harness,
+                    hint: "Click the wire to route: those whose ends are placed are marked",
+                    state: &state.pick,
+                    field,
+                    spots,
+                },
+                move |spot| match spot {
+                    Spot::Wire(id) => Self {
+                        wire: id.clone(),
+                        ..args.clone()
+                    },
+                    _ => args.clone(),
+                },
+                move |pick| HarnessWireState { pick, route },
+            );
+        }
+        let mut fields: Vec<Widget<Edit<Self, HarnessWireState>>> = field.into_iter().collect();
+        // Which wire it is. (Another goes its own way.)
+        let at = wires
+            .iter()
+            .position(|(id, _, _)| *id == self.wire)
+            .unwrap_or(usize::MAX);
+        let mut options = Vec::new();
+        let (mut enabled, mut reasons, mut ids) = (Vec::new(), Vec::new(), Vec::new());
+        for (id, said, may) in wires {
+            enabled.push(may.is_ok() || id == self.wire);
+            reasons.push(may.err().unwrap_or_default());
+            options.push(said);
+            ids.push(id);
+        }
+        let args = self.clone();
+        fields.push(
+            Choice::new("Wire", options, at, move |k| {
+                Edit::args(Self {
+                    wire: ids[k].clone(),
+                    via: Vec::new(),
+                    ..args.clone()
+                })
+            })
+            .drop_down()
+            .with_enabled(enabled)
+            .with_reasons(reasons)
+            .into(),
+        );
+        let args = self.clone();
+        fields.push(
+            ToolButton::new(
+                "harness",
+                "Pick in the diagram",
+                Hotkey::shift('H'),
+                move || {
+                    Edit::args(Self {
+                        wire: String::new(),
+                        via: Vec::new(),
+                        ..args.clone()
+                    })
+                },
+            )
+            .with_hint("Another wire of the harness instead of this one")
+            .into(),
+        );
+        let plain = |label: &str, text: String| Label::new(label, text, Mood::Plain).into();
+        if let Ok((wire, kind)) = self.said(harness) {
+            fields.push(plain(
+                "Type",
+                format!(
+                    "{}, Ø{}, bent to {} at most",
+                    kind.name, kind.diameter, kind.bend_radius
+                ),
+            ));
+            let plug = |which| {
+                harness
+                    .plug(wire, which)
+                    .unwrap_or_else(|| "the part's own lead".to_owned())
+            };
+            fields.push(plain("Plugs", format!("{} – {}", plug(0), plug(1))));
+        }
+        if let Some((_, Some(length))) = status.routed.get(&self.wire) {
+            fields.push(plain("Length", format!("{length:.0}")));
+        }
+        let args = self.clone();
+        fields.push(
+            NumericInput::new("Slack, %", self.slack, move |slack| {
+                Edit::args(Self {
+                    slack: slack.max(0.0),
+                    ..args.clone()
+                })
+            })
+            .into(),
+        );
+        let (args, pick) = (self.clone(), state.pick.clone());
+        let changed = route::changing(
+            move |via| Self {
+                via,
+                ..args.clone()
+            },
+            move |route| HarnessWireState {
+                pick: pick.clone(),
+                route,
+            },
+        );
+        fields.extend(route::fields(&self.via, state.route, context, &changed));
+        fields.push(cut_again());
+        let mut shown = EditVisualization::new(VBox::new(fields), Default::default());
+        if let Ok(mut cable) = self.cable(&world, context.parameters) {
+            cable.lengths = cut_lengths(context.step, &cable, context.cache).unwrap_or_default();
+            if let Some(handle) = route::handle(&world, &cable, &self.via, state.route, changed) {
+                shown.handles.insert("wire".into(), handle);
+            }
+        }
+        shown
+    }
+}

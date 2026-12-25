@@ -92,6 +92,17 @@ impl workpiece_core::Arguments for PortArgs {
 }
 
 impl PortArgs {
+    /// The port it is, at `frame`.
+    pub fn said(&self, frame: workpiece_core::Pose) -> workpiece_core::world::Port {
+        workpiece_core::world::Port {
+            frame,
+            connector: self.connector.clone(),
+            lead: self.lead.max(0.0),
+            pins: self.pins_read(),
+            tail: self.tail.filter(|t| *t > 0.0),
+        }
+    }
+
     /// Its pins as they are said, in a row at the pitch of its connector.
     fn pins_read(&self) -> Vec<Pin> {
         let pitch = Fitting::read(&self.connector).map_or(2.54, |f| f.family.pitch);
@@ -110,16 +121,7 @@ impl Operation for PortArgs {
             .context("pick where the port is: a frame, a hole's rim or a face")?;
         let frame = at.frame_in(builder.world())?;
         let mut made = Made::datum(id, Datum::Frame(DatumFrame::from_pose(frame)?));
-        made.ports.push((
-            id.to_owned(),
-            workpiece_core::world::Port {
-                frame,
-                connector: self.connector.clone(),
-                lead: self.lead.max(0.0),
-                pins: self.pins_read(),
-                tail: self.tail.filter(|t| *t > 0.0),
-            },
-        ));
+        made.ports.push((id.to_owned(), self.said(frame)));
         Ok(made)
     }
 

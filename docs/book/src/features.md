@@ -22,6 +22,8 @@ What works today. Grouped as the tabs of the app are (see [`Ribbon.md`](https://
 
 **Assemblies**
 - Insert part files, STEP files and a catalogue of standard parts (ISO 4017 and 4762 screws, nuts, washers, ball bearings).
+- The same catalogue has over two hundred components for planes, cars, drones, boats and robots, with their electrical ports: motors, servos, speed controllers, batteries, converters, Arduino and Raspberry Pi boards, radios, sensors, propellers, wheels, linkages.
+- Wire harnesses: a diagram says the components, the types of wire and what is wired to what, and warns of plugs and voltages that do not go together; the assembly then places its components and routes its wires, over surfaces and through holes, and gives their lengths.
 - Joints (rigid, revolute, slider, cylindrical, planar, ball), limits and drives, gear, rack and screw mechanisms, dragging parts within what the joints allow.
 - Pattern and mirror parts, cut and weld features across parts, interference, bill of materials, exploded view.
 

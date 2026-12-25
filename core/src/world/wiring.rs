@@ -722,6 +722,15 @@ fn volts(word: &str) -> Option<[f64; 2]> {
     }
 }
 
+/// Whether a pin of this name resets, starts or measures for its board,
+/// and carries no signal of what is joined to it.
+fn steers(name: &str) -> bool {
+    matches!(
+        name.to_ascii_uppercase().as_str(),
+        "RESET" | "RST" | "NRST" | "RUN" | "EN" | "BOOT" | "BOOT0" | "AREF" | "VREF" | "IOREF"
+    )
+}
+
 impl Pin {
     /// The pin that `words` say: its name, then a voltage or a range of
     /// them where the name says none, and `in` or `out` for power that is
@@ -898,7 +907,12 @@ impl Pin {
             (Signal, Signal)
                 if bus_line(&self.name).is_none() && bus_line(&other.name).is_none() =>
             {
-                3
+                // (A line that resets a board or says a voltage: last.)
+                if steers(&self.name) || steers(&other.name) {
+                    1
+                } else {
+                    3
+                }
             }
             _ => 0,
         }

@@ -76,6 +76,10 @@ pub enum On {
     Pins(&'static str, [f64; 2], Row, &'static str, usize),
     /// A male pin header on the underside, one row.
     Below(&'static str, [f64; 2], Row, &'static str),
+    /// A male pin header at an edge, its pins bent to stick out over it:
+    /// its port's name, where, the way they stick out, which way its pins
+    /// run, them.
+    Angled(&'static str, [f64; 2], Way, Row, &'static str),
     /// A header of sockets.
     Sockets(&'static str, [f64; 2], Row, &'static str, usize),
     /// Holes or pads to solder to, 2.54 apart unless said: its port's
@@ -99,7 +103,7 @@ pub enum On {
     Screws(&'static str, [f64; 2], Way, f64, &'static str),
 }
 
-use On::{Below, Block, Chip, Pads, Pins, Plug, Round, Screws, Sockets};
+use On::{Angled, Below, Block, Chip, Pads, Pins, Plug, Round, Screws, Sockets};
 
 /// A board.
 #[derive(Debug)]
@@ -176,6 +180,11 @@ pub fn build(kit: &mut Kit, board: &Board) -> anyhow::Result<()> {
             Below(name, p, row, pins) => {
                 let [x, y] = at(p);
                 kit.header(name, [x, y, 0.0], -Point3::Z, row.x(), pins, 1, false)?;
+            }
+            Angled(name, p, way, row, pins) => {
+                let [x, y] = at(p);
+                let z = thick + 1.27;
+                kit.header(name, [x, y, z], way.out(), row.x(), pins, 1, false)?;
             }
             Sockets(name, p, row, pins, rows) => {
                 let [x, y] = at(p);
@@ -1535,14 +1544,7 @@ pub const SENSORS: &[Board] = &[
         on: &[
             Round([9.5, 10.0], 16.0, 12.0, STEEL),
             Round([35.5, 10.0], 16.0, 12.0, STEEL),
-            Pads(
-                "pins",
-                [22.5, 1.5],
-                Right,
-                2.54,
-                S,
-                "VCC 5V in, TRIG, ECHO, GND",
-            ),
+            Angled("pins", [22.5, 1.0], S, Right, "VCC 5V in, TRIG, ECHO, GND"),
             Block([22.5, 16.0], [10.0, 4.0, 3.5], STEEL),
         ],
     },

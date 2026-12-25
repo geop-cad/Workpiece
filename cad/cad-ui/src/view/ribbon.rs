@@ -53,7 +53,7 @@ fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
         "Edit",
         "Sew",
         "",
-        "Cables",
+        "Wiring",
         "Views",
     ];
     // In a group, the tools used most come first, large; the others

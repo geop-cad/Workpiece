@@ -877,8 +877,10 @@ pub fn build_marine(kit: &mut Kit, size: &str) -> anyhow::Result<()> {
 
 /// Standoffs, dampers, shock absorbers, tubes and mounts.
 pub const FITTINGS: &[&str] = &[
+    "Standoff M3 x 5 hexagon",
     "Standoff M3 x 10 hexagon",
     "Standoff M3 x 20 hexagon",
+    "Standoff M3 x 25 hexagon",
     "Standoff M3 x 30 hexagon",
     "Standoff M2.5 x 11 brass",
     "Vibration damper M3",
@@ -907,8 +909,10 @@ pub fn build_fitting(kit: &mut Kit, size: &str) -> anyhow::Result<()> {
     match size {
         s if s.starts_with("Standoff") => {
             let (flats, bore, long, stuff) = match s {
+                "Standoff M3 x 5 hexagon" => (5.5, 3.0, 5.0, ALUMINIUM),
                 "Standoff M3 x 10 hexagon" => (5.5, 3.0, 10.0, ALUMINIUM),
                 "Standoff M3 x 20 hexagon" => (5.5, 3.0, 20.0, ALUMINIUM),
+                "Standoff M3 x 25 hexagon" => (5.5, 3.0, 25.0, ALUMINIUM),
                 "Standoff M3 x 30 hexagon" => (5.5, 3.0, 30.0, ALUMINIUM),
                 "Standoff M2.5 x 11 brass" => (5.0, 2.5, 11.0, BRASS),
                 _ => anyhow::bail!("there is no {size:?}"),

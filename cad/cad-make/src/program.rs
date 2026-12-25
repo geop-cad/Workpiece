@@ -5,7 +5,7 @@
 
 /// The words a command starts with: an argument that is one of them is
 /// a command, any other a file for the application to open.
-const COMMANDS: [&str; 10] = [
+const COMMANDS: [&str; 11] = [
     "make",
     "report",
     "step",
@@ -13,6 +13,7 @@ const COMMANDS: [&str; 10] = [
     "check",
     "overlaps",
     "kinds",
+    "library",
     "materials",
     "serve",
     "mcp",

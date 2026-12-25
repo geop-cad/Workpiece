@@ -117,10 +117,9 @@ pub trait Parts {
         Vec::new()
     }
 
-    /// The ports of `variant` of the part at `path`, by name, as far as
-    /// they are known without building it.
-    fn ports(&self, path: &str, variant: Option<&str>) -> BTreeMap<String, crate::world::Port> {
-        let _ = (path, variant);
+    /// The parts there are that have ports of their own, by path, with
+    /// those by name: as far as their steps say, without building them.
+    fn wired(&self) -> BTreeMap<String, BTreeMap<String, crate::world::Port>> {
         BTreeMap::new()
     }
 

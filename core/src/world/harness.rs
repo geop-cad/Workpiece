@@ -77,23 +77,26 @@ impl ComponentPort {
     /// Whether each of its pins may be wired by itself: a header's, a
     /// terminal's; a housing is plugged in whole.
     pub fn pin_by_pin(&self) -> bool {
-        Fitting::read(&self.connector)
-            .is_none_or(|f| matches!(f.family.manner, Manner::Row | Manner::Terminal))
+        Fitting::read(&self.connector).is_none_or(|f| {
+            matches!(
+                f.family.manner,
+                Manner::Row | Manner::Terminal | Manner::WireEnd
+            )
+        })
     }
 }
 
 /// A component of a harness.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Component {
     /// What it is told by; it stays when the component is renamed.
     pub id: String,
     /// What it is called.
     pub name: String,
     /// What part it is.
-    #[serde(default)]
     pub part: ComponentPart,
     /// Its ports.
-    #[serde(default)]
     pub ports: Vec<ComponentPort>,
     /// Where it stands on the diagram: its upper left corner, in
     /// millimetres.
@@ -214,6 +217,7 @@ impl WireEnd {
 
 /// A wire of a harness.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HarnessWire {
     /// What it is told by; it stays when the wire is relabelled.
     pub id: String,
@@ -382,6 +386,39 @@ impl Harness {
         if pairs.is_empty() { straight } else { pairs }
     }
 
+    /// Whether `wire` is, at its end `which`, the lead that the port there
+    /// comes with: its plug goes into the far port by itself. Where it
+    /// does not, the wire is one more, plugged onto the lead.
+    pub fn is_own_lead(&self, wire: &HarnessWire, which: usize) -> bool {
+        let said = self
+            .kind(&wire.kind)
+            .is_some_and(|kind| !kind.plugs[which].trim().is_empty());
+        let (Some(here), Some(there)) = (
+            self.port(&wire.ends[which]),
+            self.port(&wire.ends[1 - which]),
+        ) else {
+            return false;
+        };
+        let goes_in = match (
+            Fitting::read(&here.connector),
+            Fitting::read(&there.connector),
+        ) {
+            (Some(a), Some(b)) => a.mates(&b).is_ok(),
+            _ => true,
+        };
+        here.tail.is_some() && !said && goes_in
+    }
+
+    /// How much of the way of `wire` is leads that its ports come with and
+    /// that it is plugged onto.
+    pub fn onto_leads(&self, wire: &HarnessWire) -> f64 {
+        [0, 1]
+            .into_iter()
+            .filter(|which| !self.is_own_lead(wire, *which))
+            .filter_map(|which| self.port(&wire.ends[which])?.tail)
+            .sum()
+    }
+
     /// The plug of `wire` at its end `which`, as the wire's type says it
     /// or as the port there takes it; none where the port's own lead is
     /// the wire. In words where the port's connector is none that is
@@ -395,11 +432,11 @@ impl Harness {
         let (here, there) = (self.port(&wire.ends[which])?, {
             self.port(&wire.ends[1 - which])?
         });
-        if here.tail.is_some() {
+        if self.is_own_lead(wire, which) {
             return None;
         }
         // (The far port's own lead ends in its own plug.)
-        if there.tail.is_some() && kind.plugs[1 - which].trim().is_empty() {
+        if self.is_own_lead(wire, 1 - which) {
             return Some(there.connector.clone());
         }
         Some(match Fitting::read(&here.connector) {
@@ -480,13 +517,19 @@ impl Harness {
                 out.push((true, format!("another wire is plugged into {at} already")));
             }
         }
-        if a.tail.is_some() && b.tail.is_some() && kind.plugs.iter().all(|p| p.trim().is_empty()) {
-            // Two leads, plugged into each other.
-            if let (Some(x), Some(y)) = (Fitting::read(&a.connector), Fitting::read(&b.connector))
-                && let Err(why) = x.mates(&y)
-            {
-                out.push((true, format!("its two leads do not join: {why}")));
-            }
+        // A lead whose plug is meant for another: the wire goes between.
+        if (a.tail.is_some() || b.tail.is_some())
+            && kind.plugs.iter().all(|p| p.trim().is_empty())
+            && let (Some(x), Some(y)) = (Fitting::read(&a.connector), Fitting::read(&b.connector))
+            && [x, y]
+                .iter()
+                .all(|f| matches!(f.family.manner, Manner::Keyed | Manner::Row))
+            && let Err(why) = x.mates(&y)
+        {
+            out.push((
+                false,
+                format!("{why}: it is an adapter between the two, to be made"),
+            ));
         }
         for k in 0..cores {
             let pin = |which: usize, port: &'_ ComponentPort| {
@@ -726,7 +769,7 @@ mod tests {
         assert_eq!(h.plug(&lead, 1).as_deref(), Some("Servo 3-pin female"));
         h.wires = vec![lead];
         assert_eq!(h.problems(), []);
-        // Into a socket, it does not go.
+        // Into a socket, it does not go: a wire between them would.
         h.components[0].ports[0].connector = "Dupont 6-pin female".into();
         assert!(h.problems()[0].text.contains("both female"));
     }

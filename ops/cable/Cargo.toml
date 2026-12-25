@@ -1,6 +1,6 @@
 [package]
 name = "workpiece-ops-cable"
-description = "Cables and harnesses: ports where cables plug in, and cables routed between them over the parts of an assembly, that keep their length and bend as the parts move."
+description = "Cables and wire harnesses: ports where cables plug in, harnesses said in a diagram, and their wires routed over the parts of an assembly, that keep their length and bend as the parts move."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -16,9 +16,11 @@ anyhow.workspace = true
 serde.workspace = true
 workpiece-core.workspace = true
 workpiece-ops-instances.workspace = true
+workpiece-ops-standard.workspace = true
 workpiece-rasterize.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 workpiece-ops-testing.workspace = true
 
 [lints]

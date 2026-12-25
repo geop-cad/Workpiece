@@ -491,33 +491,69 @@ fn led(world: &mut World) {
     }
 }
 
+/// What a cable is cut for, as a number: another once its points, its
+/// slack or how tight it may bend change. (With how its lengths are
+/// worked out: cut again when that changes.)
+fn cut_mark(cable: &workpiece_core::world::Cable) -> f64 {
+    use std::hash::{Hash, Hasher};
+    // (Files say the mark: a point is written as it was before it could
+    // say its pins.)
+    #[derive(Debug)]
+    #[allow(dead_code)]
+    struct CablePoint<'a> {
+        instance: &'a [String],
+        at: workpiece_core::math::Point3,
+        through: &'a workpiece_core::world::Through,
+    }
+    let points: Vec<CablePoint<'_>> = cable
+        .points
+        .iter()
+        .map(|p| CablePoint {
+            instance: &p.instance,
+            at: p.at,
+            through: &p.through,
+        })
+        .collect();
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut said = format!("3 {points:?} {} {}", cable.slack, cable.bend_radius);
+    if cable.wired.is_some() {
+        let pins: Vec<&[usize]> = cable.points.iter().map(|p| &p.pins[..]).collect();
+        said.push_str(&format!(" wired {} {pins:?}", cable.diameter));
+    }
+    said.hash(&mut h);
+    // (Kept among numbers: a number that a float holds whole.)
+    f64::from(h.finish() as u32)
+}
+
+/// How long the cable `cable`, called `name`, was cut, span by span, if
+/// the `cache` says so and it is still the cable that was cut.
+pub fn cut_lengths(
+    name: &str,
+    cable: &workpiece_core::world::Cable,
+    cache: &workpiece_core::Cache,
+) -> Option<Vec<f64>> {
+    let kept = cache.get(&entry(name, "lengths"))?;
+    (kept.first() == Some(&cut_mark(cable)) && kept.len() == cable.points.len())
+        .then(|| kept[1..].to_vec())
+}
+
 /// Each cable of `world` cut to length: as long as the part's `cache`
 /// says it was cut, where it was cut for the cable as it is now (its
 /// points, its slack, how tight it may bend); else cut now, as the parts
 /// stand, and kept so. A cable keeps its length as the parts move.
 fn cut_cables(world: &mut World, cache: &mut workpiece_core::Cache) {
-    use std::hash::{Hash, Hasher};
     let mut cut = Vec::new();
     for (name, cable) in &world.cables {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        // (With how its lengths are worked out: cut again when that changes.)
-        format!("3 {:?} {} {}", cable.points, cable.slack, cable.bend_radius).hash(&mut h);
-        // (Kept among numbers: a number that a float holds whole.)
-        let mark = f64::from(h.finish() as u32);
-        let spans = cable.points.len().saturating_sub(1);
-        let key = entry(name, "lengths");
-        let lengths = match cache.get(&key) {
-            Some(kept) if kept.first() == Some(&mark) && kept.len() == spans + 1 => {
-                kept[1..].to_vec()
-            }
-            _ => {
+        let lengths = match cut_lengths(name, cable, cache) {
+            Some(lengths) => lengths,
+            None => {
                 let Some(points) = cable.points_in(world) else {
                     continue;
                 };
                 let lengths = cable.lengths_for(&points, cable.slack);
-                let mut kept = vec![mark];
+                let mut kept = vec![cut_mark(cable)];
                 kept.extend(&lengths);
-                cache.set(&key, Some(kept));
+                cache.set(&entry(name, "lengths"), Some(kept));
                 lengths
             }
         };

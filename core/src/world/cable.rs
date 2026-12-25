@@ -131,6 +131,10 @@ pub struct Wired {
     pub conductors: Vec<Colouring>,
     /// Its jacket's, if it has one.
     pub jacket: Option<Colouring>,
+    /// A lead that comes with a part and is this wire: which port's, and
+    /// how long it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<(String, f64)>,
 }
 
 /// A connector at an end of a cable.
@@ -272,6 +276,8 @@ pub struct Laid {
     /// Its centre line, from the first port to the last, in the cable's
     /// world's coordinates.
     pub line: Vec<Point3>,
+    /// Where in `line` each of the cable's points is.
+    pub points: Vec<usize>,
     /// The parts of `line` that bend tighter than the cable may, as
     /// ranges of its points.
     pub too_tight: Vec<std::ops::Range<usize>>,
@@ -314,9 +320,18 @@ impl Cable {
     /// now, with the way the cable must leave each (a port's z, a hole's
     /// axis) if it must: `None` if a part it is on is gone.
     pub fn points_in(&self, world: &World) -> Option<Vec<Passing>> {
+        let last = self.points.len().saturating_sub(1);
         self.points
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(k, p)| {
+                // (A wire of a harness goes straight through its plug,
+                // however short the port says its way out is.)
+                let plug = match (&self.wired, k) {
+                    (Some(_), 0) => self.plugs[0].length,
+                    (Some(_), k) if k == last => self.plugs[1].length,
+                    _ => 0.0,
+                };
                 let pose = placed_at(world, &p.instance)?;
                 let at = pose.transform_point(p.at);
                 Some(match &p.through {
@@ -335,7 +350,7 @@ impl Cable {
                         Passing {
                             at: at + frame.transform_vector(Point3::new(middle(0), middle(1), 0.0)),
                             along: Some(z),
-                            lead: port.lead,
+                            lead: port.lead.max(plug),
                             normal: None,
                         }
                     }
@@ -361,6 +376,49 @@ impl Cable {
             .collect()
     }
 
+    /// What it does not like about how it lies in `world`, in words: where
+    /// it bends too tight, what is pulled, and whether the lead it is
+    /// reaches.
+    pub fn complaints(&self, world: &World) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(points) = self.points_in(world) else {
+            return out;
+        };
+        let laid = self.laid_through(&points);
+        if !laid.too_tight.is_empty() {
+            out.push(format!(
+                "it bends to a radius of {:.1} where it may bend no tighter than {:.1}: route it wider (too tight at {})",
+                laid.tightest,
+                self.bend_radius,
+                laid.too_tight
+                    .iter()
+                    .filter_map(|range| laid.line.get((range.start + range.end) / 2))
+                    .map(|p| format!("[{:.0}, {:.0}, {:.0}]", p.x, p.y, p.z))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let pulled: f64 = laid.stretched.iter().map(|(_, by)| by).sum();
+        if pulled > 0.05 && !self.lengths.is_empty() {
+            out.push(format!(
+                "it is {pulled:.1} too short for where the parts are now: cut it again, or move them back"
+            ));
+        }
+        if let Some((port, lead)) = self.wired.as_ref().and_then(|w| w.lead.as_ref()) {
+            let length: f64 = if self.lengths.is_empty() {
+                self.lengths_for(&points, self.slack).iter().sum()
+            } else {
+                self.lengths.iter().sum()
+            };
+            if length > lead * 1.001 {
+                out.push(format!(
+                    "it is {length:.0} long, and the lead of {port} is {lead:.0}: route it shorter, or put an extension between"
+                ));
+            }
+        }
+        out
+    }
+
     /// How it lies in `world` as the parts are now (see the module's
     /// documentation): `None` if a part it is on is gone.
     pub fn laid(&self, world: &World) -> Option<Laid> {
@@ -377,10 +435,12 @@ impl Cable {
         };
         if points.len() < 2 {
             laid.line = points.iter().map(|p| p.at).collect();
+            laid.points = (0..points.len()).collect();
             return laid;
         }
         let n = points.len();
         let ways = self.ways_through(points);
+        laid.points.push(0);
         for k in 0..n - 1 {
             // A port's lead: straight out of it first.
             let (mut a, ta, lead_a) = (points[k].at, ways[k], points[k].lead);
@@ -395,7 +455,9 @@ impl Cable {
             }
             let length =
                 self.lengths.get(k).copied().unwrap_or(f64::NAN).max(0.0) - lead_a - lead_b;
-            let (span, stretch) = self.span(a, ta, b, tb, length);
+            let on = [points[k].normal, points[k + 1].normal];
+            let ends = Ends { a, ta, b, tb, on };
+            let (span, stretch) = self.span(ends, length);
             if stretch > 1e-6 {
                 laid.stretched.push((k, stretch));
             }
@@ -407,6 +469,7 @@ impl Cable {
             if let Some(tail) = tail {
                 laid.line.push(tail);
             }
+            laid.points.push(laid.line.len().saturating_sub(1));
         }
         // Where it bends tighter than it may: by the circle through each
         // three points in a row.
@@ -445,7 +508,14 @@ impl Cable {
                 let (lead_a, lead_b) = (points[k].lead, points[k + 1].lead);
                 let a = points[k].at + ways[k] * lead_a;
                 let b = points[k + 1].at - ways[k + 1] * lead_b;
-                let (line, _) = self.span(a, ways[k], b, ways[k + 1], f64::NAN);
+                let ends = Ends {
+                    a,
+                    ta: ways[k],
+                    b,
+                    tb: ways[k + 1],
+                    on: [points[k].normal, points[k + 1].normal],
+                };
+                let (line, _) = self.span(ends, f64::NAN);
                 let moves = match (self.points.get(k), self.points.get(k + 1)) {
                     (Some(p), Some(q)) => p.instance.first() != q.instance.first(),
                     _ => true,
@@ -474,19 +544,15 @@ impl Cable {
         ways
     }
 
-    /// Its span from `a` (leaving along `ta`) to `b` (arriving along
-    /// `tb`), `length` long; see [`span`] and [`fitted`].
-    fn span(
-        &self,
-        a: Point3,
-        ta: Point3,
-        b: Point3,
-        tb: Point3,
-        length: f64,
-    ) -> (Vec<Point3>, f64) {
+    /// Its span between `ends`, `length` long; see [`span`] and
+    /// [`fitted`].
+    fn span(&self, ends: Ends, length: f64) -> (Vec<Point3>, f64) {
         match self.wired {
-            Some(_) => fitted(Ends { a, ta, b, tb }, length, self.bend_radius),
-            None => span(a, ta, b, tb, length, self.bend_radius),
+            Some(_) => fitted(ends, length, self.bend_radius),
+            None => {
+                let Ends { a, ta, b, tb, .. } = ends;
+                span(a, ta, b, tb, length, self.bend_radius)
+            }
         }
     }
 }
@@ -675,6 +741,203 @@ struct Ends {
     ta: Point3,
     b: Point3,
     tb: Point3,
+    /// The normal of the surface it lies on at either end, if it does.
+    on: [Option<Point3>; 2],
+}
+
+/// An arc of a radius from a point along a way, that turns to another.
+struct Arc {
+    from: Point3,
+    way: Point3,
+    /// Square to the way, towards its middle.
+    aside: Point3,
+    angle: f64,
+    radius: f64,
+}
+
+impl Arc {
+    /// That from `from` along `way` round to `to`: the short way round,
+    /// or (`far`) the long one.
+    fn new(from: Point3, way: Point3, to: Point3, radius: f64, far: bool) -> Self {
+        let aside = to.reject_from_normalized(way).normalize_or_zero();
+        let angle = match aside == Point3::ZERO {
+            true => 0.0,
+            false => crate::math::angle_between(way, to),
+        };
+        let (aside, angle) = match far {
+            true => (-aside, std::f64::consts::TAU - angle),
+            false => (aside, angle),
+        };
+        Self {
+            from,
+            way,
+            aside,
+            angle,
+            radius,
+        }
+    }
+
+    /// Where it is once it has turned by `angle`.
+    fn at(&self, angle: f64) -> Point3 {
+        self.from
+            + (self.aside * (1.0 - libm::cos(angle)) + self.way * libm::sin(angle)) * self.radius
+    }
+
+    fn end(&self) -> Point3 {
+        self.at(self.angle)
+    }
+
+    /// It in steps of a few degrees.
+    fn line(&self) -> Vec<Point3> {
+        let n = (self.angle / 0.13).ceil().max(1.0) as usize;
+        (0..=n)
+            .map(|k| self.at(self.angle * k as f64 / n as f64))
+            .collect()
+    }
+}
+
+/// A span of an arc, a straight piece and an arc: the shortest way that
+/// bends no tighter than a radius, where its ends are some way apart.
+#[derive(Clone, Copy)]
+struct Arcs {
+    /// The way its straight piece runs.
+    way: Point3,
+    /// The radius of its arcs.
+    radius: f64,
+    /// Which of its arcs go round the long way: past half a turn.
+    far: [bool; 2],
+}
+
+impl Arcs {
+    /// That of the radius `radius` between `ends`, looked for from the
+    /// straight piece along `way`: by Newton's method, the one that runs
+    /// from where the first arc ends to where the last begins.
+    fn from(ends: &Ends, radius: f64, way: Point3, far: [bool; 2]) -> Option<Self> {
+        // How far aside of `way` the last arc begins, and whether ahead.
+        let aside = |way: Point3| -> (Point3, bool) {
+            let start = Arc::new(ends.a, ends.ta, way, radius, far[0]).end();
+            let end = Arc::new(ends.b, -ends.tb, -way, radius, far[1]).end();
+            let run = end - start;
+            (run.reject_from_normalized(way), run.dot(way) >= 0.0)
+        };
+        let mut way = way.try_normalize()?;
+        let near = 1e-9 * (radius + ends.a.distance(ends.b));
+        for _ in 0..30 {
+            let (off, ahead) = aside(way);
+            if off.length() < near {
+                return ahead.then_some(Self { way, radius, far });
+            }
+            let u = way.any_orthonormal_vector();
+            let v = way.cross(u);
+            let h = 1e-6;
+            let slope = |d: Point3| (aside((way + d * h).normalize()).0 - off) / h;
+            let (du, dv) = (slope(u), slope(v));
+            let (a, b, c, d) = (du.dot(u), dv.dot(u), du.dot(v), dv.dot(v));
+            let det = a * d - b * c;
+            if det.abs() < 1e-12 * radius * radius {
+                return None;
+            }
+            let (x, y) = (off.dot(u), off.dot(v));
+            let step = u * ((b * y - d * x) / det) + v * ((c * x - a * y) / det);
+            // (No further at once than it can be told from here.)
+            way = (way + step.clamp_length_max(0.5)).try_normalize()?;
+        }
+        None
+    }
+
+    /// The best of the radius `radius` between `ends`: the shortest, one
+    /// that dips into the surface it lies on at an end only where there is
+    /// no other near as short.
+    fn best(ends: &Ends, radius: f64) -> Option<Self> {
+        Self::shortest(ends, radius, &[[false, false]])
+            .or_else(|| Self::shortest(ends, radius, &[[true, false], [false, true], [true, true]]))
+    }
+
+    /// [`best`](Self::best) of those whose arcs go round as one of `far`.
+    fn shortest(ends: &Ends, radius: f64, far: &[[bool; 2]]) -> Option<Self> {
+        // (Looked for from all around: there are several.)
+        let to = (ends.b - ends.a).normalize_or(ends.ta);
+        let (u, v) = {
+            let u = ends.side();
+            (u, to.cross(u))
+        };
+        let starts = [-1.0, 0.0, 1.0].into_iter().flat_map(move |i| {
+            [-1.0, 0.0, 1.0].into_iter().flat_map(move |j| {
+                [1.0, 0.1, -1.0]
+                    .into_iter()
+                    .map(move |k| to * k + u * i + v * j)
+            })
+        });
+        starts
+            .flat_map(|way| far.iter().map(move |far| (way, *far)))
+            .filter_map(|(way, far)| Self::from(ends, radius, way, far))
+            .map(|arcs| {
+                let line = arcs.line(ends);
+                let under = |[at, n]: [Point3; 2]| -> f64 {
+                    line.windows(2)
+                        .filter(|w| ((w[0] + w[1]) * 0.5 - at).dot(n) < -0.05 * radius)
+                        .map(|w| w[0].distance(w[1]))
+                        .sum()
+                };
+                let hidden: f64 = [(ends.a, ends.on[0]), (ends.b, ends.on[1])]
+                    .into_iter()
+                    .filter_map(|(at, n)| Some(under([at, n?])))
+                    .sum();
+                (length_of(&line) + 4.0 * hidden, arcs)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, arcs)| arcs)
+    }
+
+    /// Its line between `ends`, its arcs in steps of a few degrees.
+    fn line(&self, ends: &Ends) -> Vec<Point3> {
+        let mut line = Arc::new(ends.a, ends.ta, self.way, self.radius, self.far[0]).line();
+        let last = Arc::new(ends.b, -ends.tb, -self.way, self.radius, self.far[1]).line();
+        // (The straight piece in steps too: it is picked, and bowed out.)
+        if let (Some(&from), Some(&to)) = (line.last(), last.last()) {
+            let n = (from.distance(to) / self.radius).ceil().clamp(1.0, 24.0) as usize;
+            line.extend((1..n).map(|k| from + (to - from) * (k as f64 / n as f64)));
+        }
+        line.extend(last.into_iter().rev());
+        line.dedup_by(|a, b| a.distance(*b) < 1e-9);
+        line
+    }
+}
+
+/// `line` with its middle out by `bow`, still leaving and arriving the
+/// ways it does.
+fn bowed(line: &[Point3], bow: Point3) -> Vec<Point3> {
+    let long = length_of(line).max(1e-12);
+    let mut gone = 0.0;
+    line.iter()
+        .enumerate()
+        .map(|(k, p)| {
+            if k > 0 {
+                gone += p.distance(line[k - 1]);
+            }
+            let s = libm::sin(std::f64::consts::PI * (gone / long).min(1.0));
+            *p + bow * (s * s)
+        })
+        .collect()
+}
+
+/// The line that `grown` makes, from 0 (shorter than `length`) to `most`
+/// (longer), that is as long as `length`.
+fn cut(grown: &dyn Fn(f64) -> Vec<Point3>, most: f64, length: f64) -> Option<Vec<Point3>> {
+    if length_of(&grown(most)) < length {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, most);
+    for _ in 0..40 {
+        let mid = 0.5 * (lo + hi);
+        if length_of(&grown(mid)) < length {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let line = grown(0.5 * (lo + hi));
+    ((length_of(&line) - length).abs() < 1e-3 * length).then_some(line)
 }
 
 impl Ends {
@@ -691,7 +954,7 @@ impl Ends {
 
     /// The span of the shape `form`, bowed out by `bow`.
     fn line(&self, form: &Form, bow: Point3) -> Vec<Point3> {
-        let Ends { a, ta, b, tb } = *self;
+        let Ends { a, ta, b, tb, .. } = *self;
         let Some((off, handle)) = form.over else {
             return bezier(a, ta, b, tb, form.handles, bow);
         };
@@ -707,13 +970,49 @@ impl Ends {
     }
 }
 
+/// The line of `arcs` between `ends`, as long as `length` where one is to
+/// be kept: with wider arcs or bowed out, whichever bends less, where it
+/// is longer than need be; with tighter ones where its ends have gone
+/// apart. None where no arcs are so short.
+fn arcs_as_long(ends: &Ends, arcs: Arcs, length: f64) -> Option<Vec<Point3>> {
+    let line = arcs.line(ends);
+    let least = length_of(&line);
+    if !length.is_finite() || length <= 0.0 || (least - length).abs() <= 1e-6 * length.max(1.0) {
+        return Some(line);
+    }
+    let of = |radius: f64| {
+        Arcs::from(ends, radius, arcs.way, arcs.far)
+            .map_or_else(|| line.clone(), |arcs| arcs.line(ends))
+    };
+    if least > length {
+        let tightest = 0.05 * arcs.radius;
+        let grown = |f: f64| of(tightest + (arcs.radius - tightest) * f);
+        return (length_of(&grown(0.0)) < length)
+            .then(|| cut(&grown, 1.0, length))
+            .flatten();
+    }
+    // (Not far at once: much wider ones may go another way round.)
+    let wider = [0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
+        .iter()
+        .find_map(|most| cut(&|f| of(arcs.radius * (1.0 + f)), *most, length));
+    // (Out of the surface it lies on, not into it.)
+    let side = ends.on.iter().flatten().next().copied();
+    let side = side.unwrap_or_else(|| ends.side());
+    let bow = cut(&|f| bowed(&line, side * f), length, length);
+    match (wider, bow) {
+        (Some(x), Some(y)) => Some(if tightest(&x) >= tightest(&y) { x } else { y }),
+        (x, y) => x.or(y),
+    }
+}
+
 /// A span as [`span`], but fitted to the bend radius: its natural shape
-/// where that bends no tighter; else, of the shapes other handles make,
-/// the shortest that does not — or, where all of them do, the one that
-/// bends the least. With a length to keep that is more than it needs, it
+/// where that bends no tighter; else two arcs with a straight piece
+/// between, the shortest way there is; else, of the shapes other handles
+/// make, the shortest that does not — or, where all of them do, the one
+/// that bends the least. With a length to keep that is more than it needs, it
 /// grows from there: by its handles, or bowed out, whichever bends less.
 fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
-    let Ends { a, ta, b, tb } = ends;
+    let Ends { a, ta, b, tb, .. } = ends;
     let chord = a.distance(b);
     let natural = natural_handle(chord, ta, tb);
     // (A little over what is allowed: the sampled line is told by it.)
@@ -724,6 +1023,14 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
     };
     let mut line = ends.line(&form, Point3::ZERO);
     let mut radius = tightest(&line);
+    if radius < wanted
+        && let Some(line) = [1.15, 1.02]
+            .iter()
+            .find_map(|f| Arcs::best(&ends, f * bend_radius))
+            .and_then(|arcs| arcs_as_long(&ends, arcs, length))
+    {
+        return (line, 0.0);
+    }
     if radius < wanted {
         let mut least = f64::INFINITY;
         let mut consider = |tried: Form| {
@@ -773,23 +1080,6 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
     if !length.is_finite() || length <= 0.0 || (least - length).abs() <= 1e-6 * length.max(1.0) {
         return (line, 0.0);
     }
-    // The shape of `grown`, from 0 (shorter than `length`) to `most`
-    // (longer), that is as long.
-    let cut = |grown: &dyn Fn(f64) -> Vec<Point3>, most: f64| -> Option<Vec<Point3>> {
-        if length_of(&grown(most)) < length {
-            return None;
-        }
-        let (mut lo, mut hi) = (0.0, most);
-        for _ in 0..40 {
-            let mid = 0.5 * (lo + hi);
-            if length_of(&grown(mid)) < length {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        Some(grown(0.5 * (lo + hi)))
-    };
     if least > length {
         // Its ends have gone apart: towards as straight as it goes.
         let short = chord / 6.0;
@@ -805,7 +1095,7 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
         return if over >= 0.0 {
             (straight, over)
         } else {
-            (cut(&towards, 1.0).unwrap_or(line), 0.0)
+            (cut(&towards, 1.0, length).unwrap_or(line), 0.0)
         };
     }
     let by_handles = cut(
@@ -817,9 +1107,10 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
             ends.line(&form, Point3::ZERO)
         },
         3.0,
+        length,
     );
     let side = ends.side();
-    let by_bow = cut(&|f| ends.line(&form, side * f), length.max(chord));
+    let by_bow = cut(&|f| ends.line(&form, side * f), length.max(chord), length);
     match (by_handles, by_bow) {
         (Some(x), Some(y)) => (if tightest(&x) >= tightest(&y) { x } else { y }, 0.0),
         (Some(x), None) | (None, Some(x)) => (x, 0.0),
@@ -878,6 +1169,7 @@ mod tests {
                 wire: "w".into(),
                 conductors: vec![Colouring::default()],
                 jacket: None,
+                lead: None,
             }),
             ..cable(Vec::new(), Vec::new())
         }
@@ -922,6 +1214,35 @@ mod tests {
             let laid = longer.laid_through(&[*from, *to]);
             assert!((laid.length - lengths[0]).abs() < 1e-3 * lengths[0]);
         }
+    }
+
+    #[test]
+    fn a_wire_takes_the_short_way_round_a_bend() {
+        // Up through a hole and back into a terminal that looks at it: not
+        // much longer than two arcs of its bend radius and what is left.
+        let c = wire(10.0);
+        let from = passing([32.0, 40.0, 3.0], Some(Point3::Z), 0.0, None);
+        let to = passing([15.0, 21.0, 12.0], Some(Point3::Y), 0.0, None);
+        let laid = c.laid_through(&[from, to]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
+        assert!(laid.length < 90.0, "{}", laid.length);
+        // Out of a terminal that looks away from where it goes, along a
+        // surface: round, and never into the surface.
+        let n = Some(Point3::Z);
+        let laid = c.laid_through(&[
+            passing([0.0, 11.0, 12.0], Some(-Point3::X), 4.0, None),
+            passing([8.0, 32.0, 5.0], None, 0.0, n),
+            passing([50.0, 30.0, 5.0], None, 0.0, n),
+        ]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
+        assert!(laid.length < 145.0, "{}", laid.length);
+        let low = laid.line.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+        assert!(low > 4.0, "{low}");
+        // Cut with some slack, it bends no tighter for it.
+        let lengths = c.lengths_for(&[from, to], 0.02);
+        let slack = Cable { lengths, ..c };
+        let laid = slack.laid_through(&[from, to]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
     }
 
     #[test]

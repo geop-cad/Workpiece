@@ -555,6 +555,10 @@ fn every_component_is_sound_light_and_has_sensible_ports() -> anyhow::Result<()>
                     wrong.push(format!("{what}: its frame {name} is off it"));
                 }
             }
+            if kind.wired() == world.ports.is_empty() && kind != StandardKind::Marine {
+                wrong.push(format!("{what}: it has {} ports", world.ports.len()));
+            }
+            assert_eq!(StandardKind::named(&kind.name()), Some(kind));
             for (name, port) in &world.ports {
                 if !near(port.frame.translation()) {
                     wrong.push(format!("{what}: its port {name} is off it"));

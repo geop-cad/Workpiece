@@ -654,6 +654,34 @@ impl StandardKind {
         workpiece_core::Pose::IDENTITY
     }
 
+    /// What a file calls it: `Outrunner`.
+    pub fn name(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// The kind a file calls `name`.
+    pub fn named(name: &str) -> Option<StandardKind> {
+        StandardKind::ALL.into_iter().find(|k| k.name() == name)
+    }
+
+    /// Whether it is wired up: it, or some of its sizes, has ports.
+    pub fn wired(self) -> bool {
+        // (Of the boats' parts, a thruster.)
+        self == StandardKind::Marine
+            || matches!(
+                self.family(),
+                Family::Motors
+                    | Family::Servos
+                    | Family::MotorControl
+                    | Family::Batteries
+                    | Family::Power
+                    | Family::Boards
+                    | Family::Radio
+                    | Family::Sensors
+                    | Family::Signals
+            )
+    }
+
     /// How it is held at its seat: concentric with what it goes onto and
     /// against it, free to turn about its axis (as a screw is turned in).
     pub fn seated(self) -> JointKind {

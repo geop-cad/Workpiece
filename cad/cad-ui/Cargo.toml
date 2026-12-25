@@ -44,6 +44,7 @@ web-time = "1.1.0"
 [dev-dependencies]
 workpiece-notation.workspace = true
 workpiece-ops-surface.workspace = true
+workpiece-ops-cable.workspace = true
 workpiece-ops-testing.workspace = true
 
 [lints]
