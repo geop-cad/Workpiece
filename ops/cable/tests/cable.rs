@@ -26,6 +26,7 @@ fn boxed() -> anyhow::Result<World> {
             }),
             connector: "M12 4-pin".into(),
             lead: 15.0,
+            ..PortArgs::default()
         },
     )
     .apply(&mut b)?;

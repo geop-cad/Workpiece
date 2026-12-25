@@ -118,6 +118,17 @@ impl Workspace {
             } else {
                 BTreeMap::new()
             },
+            carried_out: {
+                let mut done: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+                for op in &part.program {
+                    if let Some((step, what)) = op.carries_out() {
+                        done.entry(step.to_owned())
+                            .or_default()
+                            .insert(what, op.id().to_owned());
+                    }
+                }
+                done
+            },
             shared: self.shared.clone(),
         }
     }

@@ -54,6 +54,10 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn erased_edit_plane(&self, context: &EditContext<'_>) -> Option<DatumPlane>;
     /// See [`Operation::placed`].
     fn erased_placed(&self) -> Option<(&str, Option<&str>)>;
+    /// See [`Operation::carries_out`].
+    fn erased_carries_out(&self) -> Option<(&str, String)>;
+    /// See [`Operation::follow`].
+    fn erased_follow(&mut self, from: &str, to: &str);
     /// See [`Operation::files`].
     fn erased_files(&self) -> Vec<&str>;
     /// See [`Operation::settles`].
@@ -133,6 +137,14 @@ where
 
     fn erased_placed(&self) -> Option<(&str, Option<&str>)> {
         self.args.placed()
+    }
+
+    fn erased_carries_out(&self) -> Option<(&str, String)> {
+        self.args.carries_out()
+    }
+
+    fn erased_follow(&mut self, from: &str, to: &str) {
+        self.args.follow(from, to);
     }
 
     fn erased_files(&self) -> Vec<&str> {
@@ -266,6 +278,7 @@ impl AnyOperation {
         for source in self.0.erased_references_mut() {
             source.rename(from, to);
         }
+        self.0.erased_follow(from, to);
     }
 
     /// Points what refers to `from` at `to` instead.
@@ -298,6 +311,12 @@ impl AnyOperation {
     /// The part it places, if it places one: its path and variant.
     pub fn placed(&self) -> Option<(&str, Option<&str>)> {
         self.0.erased_placed()
+    }
+
+    /// What it carries out of what an earlier step asks for (see
+    /// [`Operation::carries_out`]).
+    pub fn carries_out(&self) -> Option<(&str, String)> {
+        self.0.erased_carries_out()
     }
 
     /// The files it reads, besides parts.

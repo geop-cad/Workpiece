@@ -355,7 +355,7 @@ fn near_point(cable: &workpiece_core::world::Cable, world: &World, p: Point3) ->
         let (k, d) = points
             .iter()
             .enumerate()
-            .map(|(k, q)| (k, q.0.distance(p)))
+            .map(|(k, q)| (k, q.at.distance(p)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap_or((0, 0.0));
         let who = cable
@@ -495,7 +495,7 @@ fn main() -> anyhow::Result<()> {
                     let (k, d) = points
                         .iter()
                         .enumerate()
-                        .map(|(k, p)| (k, p.0.distance(at.1)))
+                        .map(|(k, p)| (k, p.at.distance(at.1)))
                         .min_by(|a, b| a.1.total_cmp(&b.1))
                         .unwrap_or((0, 0.0));
                     let who = cable

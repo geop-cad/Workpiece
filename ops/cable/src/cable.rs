@@ -160,6 +160,7 @@ impl CableArgs {
                 instance: p.instance.clone(),
                 at: found.frame.translation(),
                 through: Through::Port(p.port.clone()),
+                pins: Vec::new(),
             })
         };
         let mut points = vec![port(&self.from, "starts at")?];
@@ -179,6 +180,7 @@ impl CableArgs {
                         normal: v3(via.axis),
                     }
                 },
+                pins: Vec::new(),
             });
         }
         points.push(port(&self.to, "ends at")?);
@@ -213,6 +215,7 @@ impl CableArgs {
             kind: self.kind.clone(),
             label: self.label.clone(),
             plugs: [plug(&self.plugs[0]), plug(&self.plugs[1])],
+            wired: None,
         })
     }
 }
@@ -424,10 +427,10 @@ impl Operation for CableArgs {
         let spans: Vec<Vec<Point3>> = (0..points.len().saturating_sub(1))
             .map(|k| cable.laid_through(&points[k..k + 2]).line)
             .collect();
-        let anchor = points[0].0;
+        let anchor = points[0].at;
         let picked = state.segment;
         let drawn = spans.clone();
-        let vias: Vec<Point3> = points.iter().map(|p| p.0).collect();
+        let vias: Vec<Point3> = points.iter().map(|p| p.at).collect();
         let draw = move |_: &workpiece_core::handles::SpaceView| {
             let mut shapes = Vec::new();
             for (k, line) in drawn.iter().enumerate() {
@@ -458,7 +461,7 @@ impl Operation for CableArgs {
         };
         let diameter = self.diameter;
         let dragging = state.dragging;
-        let points_at: Vec<Point3> = points.iter().map(|p| p.0).collect();
+        let points_at: Vec<Point3> = points.iter().map(|p| p.at).collect();
         let on_event = move |event: workpiece_core::handles::SpaceEvent| {
             let ray = event.ray;
             // A point of the route, pressed and dragged onto another place
