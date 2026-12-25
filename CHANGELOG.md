@@ -6,12 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-24
-
 ### Added
 
 - Assembly features: a step of an assembly can change the parts placed in it. An extrusion, a revolution, a hole, a boolean, a fillet or any other step that changes bodies takes those of placed parts, picked in the view (none picked: the assembly's own, as before). Each part it changes gets a step for it in its own program, and goes on from there: opened alone it has the cut too. Edited from the part, the assembly opens and the step is edited in it, and closes again after. Undo, rename, delete and save go through all the files. Where a part is placed depends only on what it is before the first such step; a reference to anything later is refused and says so. Features of which each waits for the other (two assemblies that edit the same parts in different orders, as after a merge) are refused, naming the features and the parts.
 - Fasteners, on the Assembly tab: point at holes, at a face or at a sketch with points, and the parts that lie there are found. Clearance holes, counterbores, countersinks and tapped holes are made in them, and the screws, washers and nuts placed, as long as the parts are thick. Standard part has socket countersunk head screws (ISO 10642).
+- Wire harnesses (Assembly, Wiring). Harness is a diagram: components on a sheet, wires dragged from port to port, their types (conductors, thickness, bend radius, colours, stripes, plugs), and warnings of plugs, pins and voltages that do not go together. Place component puts a part out of the diagram into the assembly, Designate says that a part that is there is one of its components, and Place wire routes a wire between them. The diagram shows what is still to place and to route, and writes the cut list and an SVG.
+- Wires and cables are routed by dragging them: a stretch dragged onto a surface lies on it, onto a round edge goes through its centre, and gets a point there to drag on, to delete, or to place by distances to edges and faces as a hole is. "Cut it again" cuts one to where the parts are now.
+- A port says its pins, with what each carries, and a lead of its own (Port).
+- The standard parts have 231 components for planes, cars, drones, boats, submarines and robots: motors, servos, speed controllers, batteries, converters, Arduino, Raspberry Pi and other boards, radios, sensors, displays, propellers, wheels, linkages, gears and fittings, the electrical ones with their ports and pins. Most sizes are typical of what is sold; each says so.
+- A parts list has the wires of a harness after the parts, each with its length.
+- `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
+
+### Changed
+
+- The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
+
+### Fixed
+
+- A cable's cut length was lost when a step before it was edited, and it was cut anew.
+
+## [0.4.0] - 2026-12-24
+
+### Added
+
 - The desktop application opens parts of other CAD programs (File, Open): SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape. Where its sketches, extrusions, revolutions, fillets and chamfers can all be made again and come to the shape the file has, the part opens with its history, to edit as any other; else as a fixed shape, and it says why. Assemblies are not opened yet, and nothing is written back to these formats. The files are read by [cadmpeg](https://github.com/cadmpeg/cadmpeg); the browser's version leaves this out, and `--no-default-features` builds the application without it.
 
 ## [0.3.2] - 2026-12-24

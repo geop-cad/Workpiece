@@ -26,6 +26,7 @@ fn boxed() -> anyhow::Result<World> {
             }),
             connector: "M12 4-pin".into(),
             lead: 15.0,
+            ..PortArgs::default()
         },
     )
     .apply(&mut b)?;
@@ -62,6 +63,7 @@ fn a_cable_runs_between_two_ports_keeps_its_length_and_bends_as_they_move() -> a
             at: [110.0, 10.0, 80.0],
             centre: false,
             axis: [0.0, 0.0, 1.0],
+            ..Via::default()
         }],
         diameter: 8.0,
         bend_radius: 40.0,

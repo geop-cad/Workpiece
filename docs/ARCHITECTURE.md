@@ -27,7 +27,7 @@ Dependencies point downwards in this list.
 | cad | `cad/cad-ui` | The application as data: `Model` (all state), `View` (derived from the model each frame), `Message` (what the view asks for). No window. |
 | cad | `cad/cad-rasterize` | Turns built worlds and edit handles into triangle, line and point buffers for drawing and picking. |
 | host | `hosts/app` | The desktop application: egui for the interface, OpenGL (`glow`) for the viewport. Reads and writes files; the model does not. The same crate compiled for `wasm32-unknown-unknown` is the application in the browser (`src/web.rs`, built by `hosts/website/frontend/app/build.sh`). |
-| host | `hosts/cli` | The `workpiece` command: `make`, `report`, `kinds`, `materials`. |
+| host | `hosts/cli` | The `workpiece` command: `make`, `report`, `kinds`, `library`, `materials`. |
 | bench | `bench/boolean`, `bench/conformance` | Benchmarks, outside `cargo test`. |
 
 The operation crates (`ops/`): `sketch`, `sweep`, `features` (holes, threads), `blend`, `faces`, `bodies`, `datum`, `surface`, `sheet-metal`, `annotate`, `drawing`, `appearance`, `mesh`, `step` (STEP, IGES, STL and 3MF in, STEP, IGES, STL and 3MF out), `instances` (placing parts, joints), `fasten` (screws through a stack of placed parts, with their holes), `standard` (screws, nuts, washers, bearings). `ops/testing` is only for their tests.
@@ -51,6 +51,8 @@ A step of a part's program is a `Step<Args>` (`core/src/operation.rs`): an id, a
 What a step shows while it is edited is an `EditVisualization`: a dialog of widgets, handles in the 3D view, and where the dialog stands (`Placement`): in a popup, in the ribbon (a sketch), or — a **workbench** — in the ribbon with a `Board` in place of the model: a flat sheet the step draws true to size and takes every pointer event of (`core/src/handles/board.rs`). A drawing is edited on one, and all of its editor is in `ops/drawing/src/bench`: the sheet's tools, what the pointer picks and drags, the panel of what is selected, the sheet templates. The interface and the host know none of it; they show boards and send what the pointer does on them.
 
 A step's edit can also say what the part says of itself (`Edit::properties`: a cell of a title block) and what all steps of its kind share across the workspace (`Edit::shared`, read back as `Facts::shared`: the sheet templates). The workspace keeps the latter by kind, without knowing what it is.
+
+A step can carry out what another step says (`Operation::carries_out`): a wire harness is said once, in the diagram of a Harness step (`core/src/world/harness.rs`, `ops/cable/src/harness`), and the steps after it that place a component, designate a part as one or route a wire name it and what of it they do. The world a step is edited in has nothing of the steps after it; the diagram learns what is placed and routed from `Facts::carried_out`. A step that names others other than by a reference follows their renaming in `Operation::follow`.
 
 The `Builder` trait is what an operation sees: the world, the cache, the part's parameters, the other parts (`build(path)`), and the earlier steps — all to read. Reads go through the builder, which can note them in a `Trace` (what the step read). Its one way of changing the world is `put`, which takes what a step made. Two implementations: the engine's (in `cad-part`), and `Standalone`, which applies operations to a lone world for tests.
 

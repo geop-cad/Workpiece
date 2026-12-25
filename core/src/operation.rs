@@ -73,9 +73,25 @@ pub struct Facts {
     /// places each: how they are put together, for instructions that go
     /// into them.
     pub parts: BTreeMap<String, Facts>,
+    /// What its steps carry out of what an earlier one asks for (see
+    /// [`Operation::carries_out`]): by that step's id and what of it, the
+    /// id of the step that does.
+    pub carried_out: BTreeMap<String, BTreeMap<String, String>>,
     /// What the steps of a kind share across the workspace, by kind (see
     /// [`Edit::shared`]): the templates of drawings.
     pub shared: BTreeMap<String, serde_json::Value>,
+}
+
+/// Follows the step `from` being renamed `to` in `instance`, the names of
+/// placed parts down to one: the first is that of the step that places
+/// it, or begins with it (`row/2`).
+pub fn follow_instance(instance: &mut [String], from: &str, to: &str) {
+    if let Some(first) = instance.first_mut()
+        && let Some(rest) = first.strip_prefix(from)
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        *first = format!("{to}{rest}");
+    }
 }
 
 /// What an operation can know about the other parts while it is edited.
@@ -99,6 +115,12 @@ pub trait Parts {
     fn bodies(&self, path: &str, variant: Option<&str>) -> Vec<String> {
         let _ = (path, variant);
         Vec::new()
+    }
+
+    /// The parts there are that have ports of their own, by path, with
+    /// those by name: as far as their steps say, without building them.
+    fn wired(&self) -> BTreeMap<String, BTreeMap<String, crate::world::Port>> {
+        BTreeMap::new()
     }
 
     /// How the 3D view looks at the part being edited when it is asked
@@ -492,6 +514,11 @@ pub struct Made<'a> {
     pub ports: Vec<(String, crate::world::Port)>,
     /// Cables, by the names they get.
     pub cables: Vec<(String, crate::world::Cable)>,
+    /// Wire harnesses, by the names they get.
+    pub harnesses: Vec<(String, crate::world::Harness)>,
+    /// Placed parts said to be a harness's components (see
+    /// [`World::designated`]).
+    pub designated: Vec<(String, Vec<String>)>,
     /// Named views of the model, by the names they get.
     pub views: Vec<(String, crate::world::Viewpoint)>,
     /// Where the model is cut open, by the names the cuts get.
@@ -523,6 +550,8 @@ impl<'a> Made<'a> {
             threads,
             ports,
             cables,
+            harnesses,
+            designated,
             views,
             sections,
             masses,
@@ -543,6 +572,8 @@ impl<'a> Made<'a> {
             && threads.is_empty()
             && ports.is_empty()
             && cables.is_empty()
+            && harnesses.is_empty()
+            && designated.is_empty()
             && views.is_empty()
             && sections.is_empty()
             && masses.is_empty()
@@ -619,6 +650,8 @@ impl<'a> Made<'a> {
         world.threads.extend(made.threads);
         world.ports.extend(made.ports);
         world.cables.extend(made.cables);
+        world.harnesses.extend(made.harnesses);
+        world.designated.extend(made.designated);
         for (name, look) in made.looks {
             let now = match world.looks.get(&name) {
                 Some(was) => look.over(was),
@@ -778,6 +811,22 @@ pub trait Operation: crate::Arguments {
     /// as it is.
     fn placed(&self) -> Option<(&str, Option<&str>)> {
         None
+    }
+
+    /// What it carries out of what an earlier step asks for: that step's
+    /// id, and what of it. A wire harness asks for its components to be
+    /// placed and its wires laid; its diagram shows, though it comes
+    /// before the steps that do so, what is done (see
+    /// [`Facts::carried_out`]).
+    fn carries_out(&self) -> Option<(&str, String)> {
+        None
+    }
+
+    /// Follows the step `from` being renamed `to`, where the arguments
+    /// name what it makes other than by a [`Source`]: the placed parts
+    /// down to a port. The sources they refer to follow by themselves.
+    fn follow(&mut self, from: &str, to: &str) {
+        let _ = (from, to);
     }
 
     /// The files it reads, besides parts: what is built depends on

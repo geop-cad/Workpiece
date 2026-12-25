@@ -73,6 +73,11 @@
      "description": "A cast body and moving jaw and an M12 screw: the jaw slides on the body, the screw turns in it, and a Drive step opens the vise to a width; built open and nearly shut, its section draws the screw whole.",
      "file": "bench_vise/bench_vise.wpc", "thumbnail": "bench_vise/thumbnail.png", "render": "bench_vise/render.png",
      "drawing": "bench_vise/drawing.pdf", "script": "bench_vise/bench_vise.py",
-     "tags": ["assembly", "slider", "revolute", "drive", "thread", "section", "parts list"]}
+     "tags": ["assembly", "slider", "revolute", "drive", "thread", "section", "parts list"]},
+    {"name": "wired_rover", "title": "Wired rover (assembly, wire harness)",
+     "description": "A two-wheeled robot wired from a harness diagram: seven library components with their ports, eight wires joined pin to pin, each component placed out of the diagram or designated, and the wires routed along the chassis and through its holes, with their cut list.",
+     "file": "wired_rover/wired_rover.wpc", "thumbnail": "wired_rover/thumbnail.png", "render": "wired_rover/render.png",
+     "drawing": "wired_rover/drawing.pdf", "script": "wired_rover/wired_rover.py",
+     "tags": ["assembly", "wire harness", "cables", "standard parts", "part pattern", "parts list"]}
   ]
 }

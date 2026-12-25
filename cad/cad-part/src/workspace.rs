@@ -127,6 +127,17 @@ impl Workspace {
             } else {
                 BTreeMap::new()
             },
+            carried_out: {
+                let mut done: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+                for op in &part.program {
+                    if let Some((step, what)) = op.carries_out() {
+                        done.entry(step.to_owned())
+                            .or_default()
+                            .insert(what, op.id().to_owned());
+                    }
+                }
+                done
+            },
             shared: self.shared.clone(),
         }
     }
@@ -267,6 +278,26 @@ impl Parts for Workspace {
 
     fn materials(&self) -> Vec<String> {
         self.library.names()
+    }
+
+    fn wired(&self) -> BTreeMap<String, BTreeMap<String, workpiece_core::world::Port>> {
+        self.parts
+            .iter()
+            .filter_map(|(path, part)| {
+                let ports: BTreeMap<_, _> = part
+                    .program
+                    .iter()
+                    .filter_map(|op| {
+                        let port = op.downcast_ref::<workpiece_ops_cable::Port>()?;
+                        Some((
+                            port.id.clone(),
+                            port.args.said(workpiece_core::Pose::IDENTITY),
+                        ))
+                    })
+                    .collect();
+                (!ports.is_empty()).then(|| (path.clone(), ports))
+            })
+            .collect()
     }
 }
 

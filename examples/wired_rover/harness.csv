@@ -1,0 +1,9 @@
+label,type,diameter mm,length mm,laid mm,from,plug,to,plug,pins
+BAT,22 AWG silicone,1.7,145,145,Battery › power,own lead,Switch › contacts,Wire end 2-pin,BAT - COM
+GND,22 AWG silicone,1.7,23,23,Battery › power,own lead,Motor driver › power,Wire end 2-pin,GND - GND
+SW,22 AWG silicone,1.7,139,139,Switch › contacts,Wire end,Motor driver › power,Wire end,SW1 - VM
+ML,2 × 22 AWG silicone,3.4,129,129,Left motor › motor,Wire end 2-pin,Motor driver › motor a,Wire end 2-pin,MOTOR + - MOTOR OUT1; MOTOR - - MOTOR OUT2
+MR,2 × 22 AWG silicone,3.4,129,129,Right motor › motor,Wire end 2-pin,Motor driver › motor b,Wire end 2-pin,MOTOR + - MOTOR OUT3; MOTOR - - MOTOR OUT4
+VIN,2 × 22 AWG silicone,3.4,231,231,Motor driver › power,Wire end 2-pin,Brain › analog,Wire end 2-pin,VM - VIN; GND - GND
+CTRL,6 × 26 AWG silicone,4.5,129,129,Motor driver › control,Dupont 6-pin female,Brain › digital,Wire end 6-pin,ENA - D5; IN1 - D6; IN2 - D7; IN3 - D8; IN4 - D9; ENB - D10
+ECHO,4 × 26 AWG silicone,3.62,88,88,Eyes › pins,Dupont 4-pin female,Brain › analog,Wire end 4-pin,VCC - 5V; TRIG - A3; ECHO - A2; GND - GND

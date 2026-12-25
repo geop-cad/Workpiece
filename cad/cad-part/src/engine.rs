@@ -1106,7 +1106,7 @@ impl Run {
         keep: &dyn Fn(usize) -> bool,
     ) -> anyhow::Result<Built> {
         let steps = self.steps(path, variant, keep)?;
-        if steps.world.instances.is_empty() {
+        if steps.world.instances.is_empty() && steps.world.cables.is_empty() {
             return Ok(steps);
         }
         // Kept under the steps and what the part's cache has of where
@@ -1132,6 +1132,17 @@ impl Run {
             }
         }
         workpiece_ops_instances::assembly::settle(&mut world, &mut cache);
+        // (How a cable lies is known only now: what is wrong with it is
+        // said of the step that makes it.)
+        let said: Vec<(String, Vec<String>)> = world
+            .cables
+            .iter()
+            .map(|(name, cable)| (name.clone(), cable.complaints(&world)))
+            .filter(|(_, said)| !said.is_empty())
+            .collect();
+        for (name, said) in said {
+            world.warnings.entry(name).or_default().extend(said);
+        }
         let built = Built {
             world: Arc::new(world),
             cache,

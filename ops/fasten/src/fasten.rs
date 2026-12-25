@@ -18,7 +18,7 @@ use workpiece_core::{
 };
 use workpiece_ops_features::{Clearance, HoleKind, HoleShape, drill, norm};
 use workpiece_ops_standard::{
-    Detail, StandardKind, head_width, lengths, nut_height, part_world, washer_size,
+    Detail, StandardKind, head_width, lengths, nut_height, washer_size, world_of,
 };
 use workpiece_shape::bodies::Out;
 
@@ -639,7 +639,8 @@ impl Operation for FastenArgs {
                     !world.instances.contains_key(&name),
                     "instance {name:?} exists"
                 );
-                let part = part_world(what, kind, &self.size, length, Detail::Simple)?;
+                let part =
+                    std::sync::Arc::new(world_of(what, kind, &self.size, length, Detail::Simple)?);
                 out.made.instances.push((
                     name.clone(),
                     Some(Instance {

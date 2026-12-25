@@ -492,6 +492,15 @@ impl workpiece_core::Parts for Placeable<'_> {
         self.0.workspace.materials()
     }
 
+    fn wired(
+        &self,
+    ) -> std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<String, workpiece_core::world::Port>,
+    > {
+        self.0.workspace.wired()
+    }
+
     fn bodies(&self, path: &str, variant: Option<&str>) -> Vec<String> {
         let key = (path.to_owned(), variant.map(str::to_owned));
         let placed = &self.0.viewport.shown.placed;

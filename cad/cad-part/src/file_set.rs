@@ -12,6 +12,8 @@
 
 use std::collections::BTreeMap;
 
+use workpiece_core::world::harness::ComponentPart;
+use workpiece_ops_cable::{HarnessDiagram, HarnessPart};
 use workpiece_ops_instances::{AddPart, AssemblyFeature};
 use workpiece_ops_step::ImportStep;
 
@@ -129,6 +131,16 @@ impl Part {
                 import.args.path = name(&import.args.path);
             } else if let Some(made) = op.downcast_mut::<AssemblyFeature>() {
                 made.args.assembly = name(&made.args.assembly);
+            } else if let Some(harness) = op.downcast_mut::<HarnessDiagram>() {
+                for component in &mut harness.args.harness.components {
+                    if let ComponentPart::File { path, .. } = &mut component.part {
+                        *path = name(path);
+                    }
+                }
+            } else if let Some(part) = op.downcast_mut::<HarnessPart>()
+                && let Some(file) = &mut part.args.file
+            {
+                file.path = name(&file.path);
             }
         }
         self

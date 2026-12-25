@@ -23,6 +23,8 @@ use workpiece_shape::sweep::{self, Make, Turn};
 use workpiece_shape::swept::{Outline, Sides, Weighted, circle, polygon, steady, swept};
 use workpiece_shape::ui;
 
+use crate::components::{self, group};
+
 /// What kind of part.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
@@ -59,6 +61,60 @@ pub enum StandardKind {
     /// bore, outside diameter and width: its rubber body and lips, and
     /// in [`Detail::Full`] its garter spring as well.
     ShaftSeal,
+    /// An outrunner motor, by its size.
+    Outrunner,
+    /// A motor, by its size.
+    CanMotor,
+    /// A gear motor, by its size.
+    GearMotor,
+    /// A stepper motor, by its size.
+    Stepper,
+    /// A servo, by its size.
+    Servo,
+    /// An actuator, by its size.
+    Actuator,
+    /// A speed controller (ESC), by its size.
+    SpeedController,
+    /// A driver board, by its size.
+    MotorDriver,
+    /// A LiPo battery, by its size.
+    LipoPack,
+    /// A battery cell, by its size.
+    BatteryCell,
+    /// A battery holder, by its size.
+    BatteryHolder,
+    /// A DC-DC converter board, by its size.
+    Converter,
+    /// A power part, by its size.
+    Supply,
+    /// A controller board, by its size.
+    ControllerBoard,
+    /// A flight controller, by its size.
+    FlightController,
+    /// A radio module, by its size.
+    RadioModule,
+    /// A sensor board, by its size.
+    SensorBoard,
+    /// A sensor, by its size.
+    Detector,
+    /// A display, by its size.
+    Display,
+    /// A light or sound, by its size.
+    Signal,
+    /// A propeller, by its size.
+    Propeller,
+    /// A boat propeller, by its size.
+    BoatPropeller,
+    /// A wheel, by its size.
+    Wheel,
+    /// A linkage, by its size.
+    Linkage,
+    /// A drivetrain part, by its size.
+    Drivetrain,
+    /// A boat part, by its size.
+    Marine,
+    /// A fitting, by its size.
+    Fitting,
 }
 
 /// How much of a part is drawn.
@@ -126,11 +182,41 @@ pub enum Family {
     Rings,
     /// O-rings and shaft seals.
     Seals,
+    /// Motors.
+    Motors,
+    /// Servos and actuators.
+    Servos,
+    /// Speed controllers and drivers.
+    MotorControl,
+    /// Batteries.
+    Batteries,
+    /// Power, switches and terminals.
+    Power,
+    /// Computers and flight controllers.
+    Boards,
+    /// Radio and navigation.
+    Radio,
+    /// Sensors and cameras.
+    Sensors,
+    /// Displays, lights and sound.
+    Signals,
+    /// Propellers.
+    Propellers,
+    /// Wheels.
+    Wheels,
+    /// Linkages.
+    Linkages,
+    /// Couplings, pulleys and gears.
+    Drivetrains,
+    /// Boat parts.
+    Boats,
+    /// Standoffs, brackets and tubes.
+    Fittings,
 }
 
 impl Family {
     /// Every family.
-    pub const ALL: [Family; 7] = [
+    pub const ALL: [Family; 22] = [
         Family::Screws,
         Family::Nuts,
         Family::Washers,
@@ -138,7 +224,50 @@ impl Family {
         Family::Bearings,
         Family::Rings,
         Family::Seals,
+        Family::Motors,
+        Family::Servos,
+        Family::MotorControl,
+        Family::Batteries,
+        Family::Power,
+        Family::Boards,
+        Family::Radio,
+        Family::Sensors,
+        Family::Signals,
+        Family::Propellers,
+        Family::Wheels,
+        Family::Linkages,
+        Family::Drivetrains,
+        Family::Boats,
+        Family::Fittings,
     ];
+
+    /// Its icon.
+    fn icon(self) -> &'static str {
+        match self {
+            Family::Screws => "std-screw",
+            Family::Nuts => "std-nut",
+            Family::Washers => "std-washer",
+            Family::Pins => "std-pin",
+            Family::Bearings => "std-bearing",
+            Family::Rings => "std-ring",
+            Family::Seals => "std-seal",
+            Family::Motors => "std-motor",
+            Family::Servos => "std-servo",
+            Family::MotorControl => "std-esc",
+            Family::Batteries => "std-battery",
+            Family::Power => "std-power",
+            Family::Boards => "std-board",
+            Family::Radio => "std-radio",
+            Family::Sensors => "std-sensor",
+            Family::Signals => "std-light",
+            Family::Propellers => "std-propeller",
+            Family::Wheels => "std-wheel",
+            Family::Linkages => "std-linkage",
+            Family::Drivetrains => "std-gear",
+            Family::Boats => "std-boat",
+            Family::Fittings => "std-fitting",
+        }
+    }
 
     /// What it is called.
     pub fn label(self) -> &'static str {
@@ -150,6 +279,21 @@ impl Family {
             Family::Bearings => "Bearings",
             Family::Rings => "Retaining rings",
             Family::Seals => "Seals",
+            Family::Motors => "Motors",
+            Family::Servos => "Servos and actuators",
+            Family::MotorControl => "Speed controllers and drivers",
+            Family::Batteries => "Batteries",
+            Family::Power => "Power, switches and terminals",
+            Family::Boards => "Computers and flight controllers",
+            Family::Radio => "Radio and navigation",
+            Family::Sensors => "Sensors and cameras",
+            Family::Signals => "Displays, lights and sound",
+            Family::Propellers => "Propellers",
+            Family::Wheels => "Wheels",
+            Family::Linkages => "Linkages",
+            Family::Drivetrains => "Couplings, pulleys and gears",
+            Family::Boats => "Boat parts",
+            Family::Fittings => "Standoffs, brackets and tubes",
         }
     }
 }
@@ -357,7 +501,7 @@ fn retaining_ring(kind: StandardKind, size: &str) -> anyhow::Result<RetainingRin
 
 impl StandardKind {
     /// Every kind.
-    pub const ALL: [StandardKind; 11] = [
+    pub const ALL: [StandardKind; 38] = [
         StandardKind::HexScrew,
         StandardKind::SocketScrew,
         StandardKind::CountersunkScrew,
@@ -369,10 +513,40 @@ impl StandardKind {
         StandardKind::HousingRing,
         StandardKind::ORing,
         StandardKind::ShaftSeal,
+        StandardKind::Outrunner,
+        StandardKind::CanMotor,
+        StandardKind::GearMotor,
+        StandardKind::Stepper,
+        StandardKind::Servo,
+        StandardKind::Actuator,
+        StandardKind::SpeedController,
+        StandardKind::MotorDriver,
+        StandardKind::LipoPack,
+        StandardKind::BatteryCell,
+        StandardKind::BatteryHolder,
+        StandardKind::Converter,
+        StandardKind::Supply,
+        StandardKind::ControllerBoard,
+        StandardKind::FlightController,
+        StandardKind::RadioModule,
+        StandardKind::SensorBoard,
+        StandardKind::Detector,
+        StandardKind::Display,
+        StandardKind::Signal,
+        StandardKind::Propeller,
+        StandardKind::BoatPropeller,
+        StandardKind::Wheel,
+        StandardKind::Linkage,
+        StandardKind::Drivetrain,
+        StandardKind::Marine,
+        StandardKind::Fitting,
     ];
 
     /// What it is called.
     pub fn label(self) -> &'static str {
+        if let Some(group) = group(self) {
+            return group.label;
+        }
         match self {
             StandardKind::HexScrew => "Hexagon head screw",
             StandardKind::SocketScrew => "Socket head cap screw",
@@ -384,12 +558,16 @@ impl StandardKind {
             StandardKind::ShaftRing => "Spiral retaining ring for shafts",
             StandardKind::HousingRing => "Spiral retaining ring for bores",
             StandardKind::ORing => "O-ring",
-            StandardKind::ShaftSeal => "Radial shaft seal",
+            // (The others are components.)
+            _ => "Radial shaft seal",
         }
     }
 
     /// The standard that gives its sizes.
     pub fn norm(self) -> &'static str {
+        if let Some(group) = group(self) {
+            return group.norm;
+        }
         match self {
             StandardKind::HexScrew => "ISO 4017",
             StandardKind::SocketScrew => "ISO 4762",
@@ -401,7 +579,7 @@ impl StandardKind {
             StandardKind::ShaftRing => "Smalley DNS",
             StandardKind::HousingRing => "Smalley DNH",
             StandardKind::ORing => "ISO 3601-1",
-            StandardKind::ShaftSeal => "DIN 3760 AS",
+            _ => "DIN 3760 AS",
         }
     }
 
@@ -409,6 +587,9 @@ impl StandardKind {
     /// long): `Socket head cap screw ISO 4762 M5×16`, `Deep groove ball
     /// bearing 6204`.
     pub fn designation(self, size: &str, length: f64) -> String {
+        if let Some(group) = group(self) {
+            return format!("{} {size}", group.label);
+        }
         match self {
             StandardKind::Bearing => format!("{} {size}", self.label()),
             StandardKind::ShaftRing | StandardKind::HousingRing => {
@@ -441,6 +622,9 @@ impl StandardKind {
 
     /// What it is, to look for it by.
     pub fn family(self) -> Family {
+        if let Some(group) = group(self) {
+            return group.family;
+        }
         match self {
             StandardKind::HexScrew | StandardKind::SocketScrew | StandardKind::CountersunkScrew => {
                 Family::Screws
@@ -450,7 +634,7 @@ impl StandardKind {
             StandardKind::DowelPin => Family::Pins,
             StandardKind::Bearing => Family::Bearings,
             StandardKind::ShaftRing | StandardKind::HousingRing => Family::Rings,
-            StandardKind::ORing | StandardKind::ShaftSeal => Family::Seals,
+            _ => Family::Seals,
         }
     }
 
@@ -462,6 +646,9 @@ impl StandardKind {
 
     /// The sizes it comes in, by name.
     pub fn sizes(self) -> Vec<&'static str> {
+        if let Some(group) = group(self) {
+            return (group.sizes)();
+        }
         match self {
             StandardKind::Bearing => BEARINGS.iter().map(|b| b.0).collect(),
             StandardKind::DowelPin => PINS.iter().map(|p| p.0).collect(),
@@ -483,18 +670,38 @@ impl StandardKind {
     /// normal, it stands on the face, concentric with the hole: a screw
     /// with its head on the face and its shank in the hole.
     pub fn seat(self) -> workpiece_core::Pose {
-        match self.family() {
-            // The ring under the head is the screw's xy plane; the head
-            // is above it.
-            Family::Screws => workpiece_core::Pose::IDENTITY,
-            // A face, an end, a side: each stands on its xy plane.
-            Family::Nuts
-            | Family::Washers
-            | Family::Pins
-            | Family::Bearings
-            | Family::Rings
-            | Family::Seals => workpiece_core::Pose::IDENTITY,
-        }
+        // (Each stands on its xy plane; the ring under a screw's head is
+        // in it. What is mounted from below — a motor by its flange, a
+        // servo by its ears — has it there.)
+        workpiece_core::Pose::IDENTITY
+    }
+
+    /// What a file calls it: `Outrunner`.
+    pub fn name(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// The kind a file calls `name`.
+    pub fn named(name: &str) -> Option<StandardKind> {
+        StandardKind::ALL.into_iter().find(|k| k.name() == name)
+    }
+
+    /// Whether it is wired up: it, or some of its sizes, has ports.
+    pub fn wired(self) -> bool {
+        // (Of the boats' parts, a thruster.)
+        self == StandardKind::Marine
+            || matches!(
+                self.family(),
+                Family::Motors
+                    | Family::Servos
+                    | Family::MotorControl
+                    | Family::Batteries
+                    | Family::Power
+                    | Family::Boards
+                    | Family::Radio
+                    | Family::Sensors
+                    | Family::Signals
+            )
     }
 
     /// How it is held at its seat: concentric with what it goes onto and
@@ -611,11 +818,11 @@ pub fn bodies(
 /// One corner of an outline turned about z, in (radius, height), and
 /// how it goes on to the next corner: straight, or on an arc about a
 /// centre (counter-clockwise in (radius, height), or not).
-type Corner = (Point2, Option<(Point2, bool)>);
+pub(crate) type Corner = (Point2, Option<(Point2, bool)>);
 
 /// The arc about `centre` from `start` to `end`, counter-clockwise in
 /// the plane or clockwise, on `[0, 1]`.
-fn arc(centre: Point2, start: Point2, end: Point2, ccw: bool) -> anyhow::Result<Curve2> {
+pub(crate) fn arc(centre: Point2, start: Point2, end: Point2, ccw: bool) -> anyhow::Result<Curve2> {
     let angle = |p: Point2| libm::atan2(p.y - centre.y, p.x - centre.x);
     let (a0, a1) = (angle(start), angle(end));
     let radius = start.distance(centre);
@@ -639,7 +846,7 @@ fn arc(centre: Point2, start: Point2, end: Point2, ccw: bool) -> anyhow::Result<
 }
 
 /// The solid that turning the closed outline `corners` about z makes.
-fn turned(id: &str, corners: &[Corner]) -> anyhow::Result<Solid> {
+pub(crate) fn turned(id: &str, corners: &[Corner]) -> anyhow::Result<Solid> {
     // The plane through z with x across it: (radius, height) is
     // radius × x + height × z.
     let plane = DatumPlane::new(Point3::ZERO, -Point3::Y, Point3::X)?;
@@ -958,6 +1165,10 @@ pub fn standard(id: &str, kind: StandardKind, size: &str, length: f64) -> anyhow
             let (bore, outside, width) = shaft_seal(size)?;
             lip_seal(id, bore, outside, width)
         }
+        _ => anyhow::bail!(
+            "a {} is made of several bodies",
+            kind.label().to_lowercase()
+        ),
     }
 }
 
@@ -987,6 +1198,109 @@ pub fn head_width(kind: StandardKind, size: &str) -> Option<f64> {
 /// How wide a countersunk head of thread `size` is (see [`COUNTERSUNK`]).
 fn countersunk_head(size: &str) -> Option<f64> {
     COUNTERSUNK.iter().find(|c| c.0 == size).map(|c| c.1)
+}
+
+/// The part of `kind` and `size` (`length` long, if it has a length to
+/// choose) as a world of its own, about its own origin: its bodies called
+/// after `id` and how they look, its seat, its ports and its frames.
+pub fn world_of(
+    id: &str,
+    kind: StandardKind,
+    size: &str,
+    length: f64,
+    detail: Detail,
+) -> anyhow::Result<workpiece_core::World> {
+    if kind.long() {
+        anyhow::ensure!(
+            lengths(size).contains(&length),
+            "a {} {size} does not come {length} long",
+            kind.label().to_lowercase(),
+        );
+    }
+    // Of steel, as fasteners and bearings are; called in a parts list by
+    // its designation.
+    // (O-rings and shaft seals are rubber, but for a seal's spring; each
+    // body of a component says what it is of.)
+    let material = match kind.family() {
+        Family::Seals => Some("Rubber"),
+        _ if group(kind).is_some() => None,
+        _ => Some("Steel"),
+    };
+    let mut world = workpiece_core::World {
+        material: material.map(Into::into),
+        designation: Some(kind.designation(size, length)),
+        sectioned: kind.sectioned(),
+        ..workpiece_core::World::new()
+    };
+    let mut frames = vec![(SEAT.to_owned(), kind.seat())];
+    if let Some(group) = group(kind) {
+        let kit = components::component(group, id, size)?;
+        for (solid, name, look) in kit.bodies {
+            workpiece_boolean::write(&mut world.topo, &solid, &name)?;
+            world.looks.insert(name, look);
+        }
+        world.ports.extend(kit.ports);
+        frames.extend(kit.frames);
+    } else {
+        for (solid, name) in bodies(id, kind, size, length, detail)? {
+            workpiece_boolean::write(&mut world.topo, &solid, &name)?;
+            // (A bearing's seals are rubber.)
+            let look = if name.contains("/seal/") {
+                Some("Rubber")
+            } else if name.ends_with("/spring") {
+                Some("Steel")
+            } else {
+                None
+            };
+            if let Some(material) = look {
+                world.looks.insert(
+                    name,
+                    workpiece_core::world::Look {
+                        material: Some(material.into()),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+    }
+    // Where it sits, as a frame of its own: what its first mate starts
+    // at; and the frames of its holes and its shaft.
+    for (name, pose) in frames {
+        world.datums.insert(
+            name,
+            workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
+                pose,
+            )?),
+        );
+    }
+    // Known by what it is (and the names its id gives its bodies), as a
+    // part an engine builds is by its stamp: what is drawn and picked of
+    // it is kept, not made again for every screw of an assembly with
+    // every frame.
+    {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (
+            "standard part",
+            id,
+            kind.designation(size, length),
+            format!("{detail:?}"),
+        )
+            .hash(&mut h);
+        world.stamp = h.finish().max(1);
+    }
+    Ok(world)
+}
+
+/// The ports of the part of `kind` and `size`, by name.
+pub fn ports_of(
+    kind: StandardKind,
+    size: &str,
+) -> std::collections::BTreeMap<String, workpiece_core::world::Port> {
+    group(kind)
+        .and_then(|group| components::component(group, "part", size).ok())
+        .map(|kit| kit.ports.into_iter().collect())
+        .unwrap_or_default()
 }
 
 /// The lengths screws come in (ISO 4017, ISO 4762), in millimetres.
@@ -1047,6 +1361,10 @@ impl Entry {
         let (kind, norm) = (self.kind.label(), self.kind.norm());
         match self.length {
             Some(length) => format!("{kind} {} × {length} · {norm}", self.size),
+            // (With what a component is used in, to be found by.)
+            None if let Some(group) = group(self.kind) => {
+                format!("{kind} {} · {norm} · {}", self.size, group.used)
+            }
             None => format!("{kind} {} · {norm}", self.size),
         }
     }
@@ -1173,84 +1491,6 @@ impl StandardPartArgs {
 /// that is placed. Its numbers are millimetres.
 pub type StandardPart = workpiece_core::Step<StandardPartArgs>;
 
-/// The part of `kind` and `size` (`length` long, if it has one) as the
-/// world of a part of its own, its bodies named after `id`, with a frame
-/// where it sits ([`SEAT`]).
-pub fn part_world(
-    id: &str,
-    kind: StandardKind,
-    size: &str,
-    length: f64,
-    detail: Detail,
-) -> anyhow::Result<std::sync::Arc<workpiece_core::World>> {
-    if kind.long() {
-        anyhow::ensure!(
-            lengths(size).contains(&length),
-            "a {} {} does not come {} long",
-            kind.label().to_lowercase(),
-            size,
-            length
-        );
-    }
-    // A part of its own, about its own origin: a screw's head above
-    // its xy plane and its shank below.
-    // Of steel, as fasteners and bearings are; called in a parts
-    // list by its designation.
-    // (O-rings and shaft seals are rubber, but for a seal's spring.)
-    let rubber = kind.family() == Family::Seals;
-    let mut world = workpiece_core::World {
-        material: Some(if rubber { "Rubber" } else { "Steel" }.into()),
-        designation: Some(kind.designation(size, length)),
-        sectioned: kind.sectioned(),
-        ..workpiece_core::World::new()
-    };
-    for (solid, name) in bodies(id, kind, size, length, detail)? {
-        workpiece_boolean::write(&mut world.topo, &solid, &name)?;
-        // (A bearing's seals are rubber.)
-        let look = if name.contains("/seal/") {
-            Some("Rubber")
-        } else if name.ends_with("/spring") {
-            Some("Steel")
-        } else {
-            None
-        };
-        if let Some(material) = look {
-            world.looks.insert(
-                name,
-                workpiece_core::world::Look {
-                    material: Some(material.into()),
-                    ..Default::default()
-                },
-            );
-        }
-    }
-    // Where it sits, as a frame of its own: what its first mate
-    // starts at.
-    world.datums.insert(
-        SEAT.into(),
-        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
-            kind.seat(),
-        )?),
-    );
-    // Known by what it is (and the names its id gives its bodies),
-    // as a part an engine builds is by its stamp: what is drawn and
-    // picked of it is kept, not made again for every screw of an
-    // assembly with every frame.
-    {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        (
-            "standard part",
-            id,
-            kind.designation(size, length),
-            format!("{:?}", detail),
-        )
-            .hash(&mut h);
-        world.stamp = h.finish().max(1);
-    }
-    Ok(std::sync::Arc::new(world))
-}
-
 impl Operation for StandardPartArgs {
     const KIND: &'static str = "StandardPart";
     type EditState = Filter;
@@ -1264,10 +1504,15 @@ impl Operation for StandardPartArgs {
         id: &'a str,
         builder: &dyn Builder,
     ) -> anyhow::Result<workpiece_core::Made<'a>> {
-        let args = self;
-        let world = part_world(id, args.kind, &args.size, args.length, args.detail)?;
+        let world = world_of(id, self.kind, &self.size, self.length, self.detail)?;
         let mut made = workpiece_core::Made::default();
-        workpiece_ops_instances::placing::place(&mut made, builder, id, world, &args.hold)?;
+        workpiece_ops_instances::placing::place(
+            &mut made,
+            builder,
+            id,
+            std::sync::Arc::new(world),
+            &self.hold,
+        )?;
         Ok(made)
     }
 
@@ -1380,18 +1625,10 @@ fn filter_fields(filter: &Filter) -> Vec<Widget<Filter>> {
         HBox::new(vec![
             Choice::new("Show", families, family, with_family)
                 .with_icons(
-                    [
-                        "std-all",
-                        "std-screw",
-                        "std-nut",
-                        "std-washer",
-                        "std-pin",
-                        "std-bearing",
-                        "std-ring",
-                        "std-seal",
-                    ]
-                    .map(Some)
-                    .to_vec(),
+                    std::iter::once("std-all")
+                        .chain(Family::ALL.map(Family::icon))
+                        .map(Some)
+                        .collect(),
                 )
                 .drop_down()
                 .into(),

@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from workpiece import Part, datum, topo, view  # noqa: E402
+from workpiece import Part, datum, on_surface, through, topo, view  # noqa: E402
 
 
 class Recipes(unittest.TestCase):
@@ -43,6 +43,23 @@ class Recipes(unittest.TestCase):
         self.assertEqual(Part(title="SHAFT", sectioned=False).recipe()["properties"],
                          {"Title": "SHAFT", "Sectioned": "No"})
         self.assertNotIn("properties", Part().recipe())
+
+    def test_a_harness_is_said_and_carried_out(self):
+        p = Part()
+        p.harness({"board": ("ControllerBoard", "Arduino Nano", (20, 30)), "sonar": ("SensorBoard", "Ultrasonic HC-SR04")},
+                  [("board.analog:3,8,9,1", "sonar.pins", "W1")])
+        p.harness_part("board", at=(0, 0, 8))
+        p.standard_part("SensorBoard", "Ultrasonic HC-SR04", id="eyes")
+        p.designate("sonar", "eyes")
+        p.harness_wire("W1", via=[on_surface("plate", topo("b/end"), (30, 10, 2)),
+                                  through("plate", topo("h/rim"), (40, 0, 2))])
+        steps = p.recipe()["steps"]
+        self.assertEqual([s["op"] for s in steps],
+                         ["Harness", "HarnessPart", "StandardPart", "Designate", "HarnessWire"])
+        self.assertEqual(steps[0]["args"]["harness"]["components"][0]["at"], [20.0, 30.0])
+        self.assertEqual(len(steps[4]["args"]["via"]), 2)
+        with self.assertRaisesRegex(ValueError, "lidar"):
+            p.harness_part("lidar")
 
 
 if __name__ == "__main__":

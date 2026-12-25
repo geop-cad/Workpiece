@@ -150,6 +150,23 @@ impl EdgeShape<'_> {
     }
 }
 
+/// The point of the surface of `face` nearest `p`, and the outward normal
+/// of the face there.
+pub fn on_surface(topo: &Topo, face: FaceId, p: Point3) -> Option<(Point3, Point3)> {
+    let surface = topo.surface(topo.face(face)?.surface)?;
+    let at = match workpiece_shape::known::known(surface) {
+        // (A plane goes on past the piece of it the surface is.)
+        Some(workpiece_shape::known::Known::Plane { origin, normal, .. }) => {
+            p - normal * (p - origin).dot(normal)
+        }
+        _ => {
+            let (u, v) = foot(surface, p);
+            surface.point_at(u, v)
+        }
+    };
+    Some((at, normal_at(topo, face, at)?))
+}
+
 /// The (u, v) of the point of `surface` nearest `p`: the nearest of a
 /// grid of its points, then stepped towards the foot.
 fn foot(surface: &NurbsSurface, p: Point3) -> (f64, f64) {
@@ -547,6 +564,28 @@ pub fn rim_face(world: &World, name: &str) -> Option<String> {
         (flat && boundary(topo, face).1.contains(&id))
             .then(|| topo.name_of(face).map(str::to_owned))
             .flatten()
+    })
+}
+
+/// The centre of the round edge of the face `face` of `world` that is
+/// within `near` of `at`, whatever corner of it is there too (a circle
+/// has one where it closes).
+pub fn round_edge(world: &World, face: &str, at: Point3, near: f64) -> Option<Snap> {
+    let topo = &world.topo;
+    let id: FaceId = topo.resolve(face)?;
+    let (_, edges) = boundary(topo, id);
+    let (_, edge) = edges
+        .iter()
+        .filter_map(|&e| {
+            let shape = edge(topo, e)?;
+            shape.arc()?;
+            Some((shape.distance(at), topo.name_of(e)?))
+        })
+        .filter(|(d, _)| *d <= near)
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(Snap::FaceEdge {
+        edge: edge.to_owned(),
+        at: EdgeAt::Centre,
     })
 }
 

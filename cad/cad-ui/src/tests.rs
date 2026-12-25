@@ -2235,6 +2235,10 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
             "Drive",
             "Cut parts",
             "Weld",
+            "Harness",
+            "Place component",
+            "Designate",
+            "Place wire",
             "Port",
             "Cable"
         ]
@@ -6750,3 +6754,4 @@ fn an_assembly_saved_as_another_file_keeps_its_features() -> anyhow::Result<()> 
     assert_eq!(m.active_part.as_deref(), Some("new/asm.wpc"));
     Ok(())
 }
+mod wiring;

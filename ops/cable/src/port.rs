@@ -2,6 +2,7 @@
 
 use anyhow::Context;
 use workpiece_core::widgets::{ConnectorInput, NumericInput, TextInput, Widget};
+use workpiece_core::world::wiring::{Fitting, Pin};
 use workpiece_core::world::{Datum, DatumFrame, World};
 use workpiece_core::{Builder, EditContext, Made, Operation, Source};
 use workpiece_ops_instances::Anchor;
@@ -19,6 +20,15 @@ pub struct PortArgs {
     /// the connector and its boot.
     #[serde(default)]
     pub lead: f64,
+    /// Its pins in order, with commas between: the name of each, with its
+    /// voltage where it has one and `in` or `out` for power it takes or
+    /// gives (`GND, VCC 3.3-5V in, SCL, SDA`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pins: String,
+    /// How long a lead of its own it has, the connector at its end; none
+    /// where the connector is on the part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<f64>,
 }
 
 /// Where a cable plugs in: a frame of its own (called as the step), and
@@ -44,6 +54,7 @@ impl workpiece_core::Arguments for PortArgs {
 
     fn fields(&self, _: &EditContext<'_>) -> Vec<Widget<Self>> {
         let (at, connector, lead) = (self.clone(), self.clone(), self.clone());
+        let (pins, tail) = (self.clone(), self.clone());
         vec![
             ConnectorInput::new(
                 "At",
@@ -64,7 +75,38 @@ impl workpiece_core::Arguments for PortArgs {
                 ..lead.clone()
             })
             .into(),
+            TextInput::new("Pins", self.pins.clone(), move |text| PortArgs {
+                pins: text,
+                ..pins.clone()
+            })
+            .into(),
+            NumericInput::new("Own lead", self.tail.unwrap_or(0.0), move |value| {
+                PortArgs {
+                    tail: (value > 0.0).then_some(value),
+                    ..tail.clone()
+                }
+            })
+            .into(),
         ]
+    }
+}
+
+impl PortArgs {
+    /// The port it is, at `frame`.
+    pub fn said(&self, frame: workpiece_core::Pose) -> workpiece_core::world::Port {
+        workpiece_core::world::Port {
+            frame,
+            connector: self.connector.clone(),
+            lead: self.lead.max(0.0),
+            pins: self.pins_read(),
+            tail: self.tail.filter(|t| *t > 0.0),
+        }
+    }
+
+    /// Its pins as they are said, in a row at the pitch of its connector.
+    fn pins_read(&self) -> Vec<Pin> {
+        let pitch = Fitting::read(&self.connector).map_or(2.54, |f| f.family.pitch);
+        Pin::list(&self.pins, pitch, 1)
     }
 }
 
@@ -79,14 +121,7 @@ impl Operation for PortArgs {
             .context("pick where the port is: a frame, a hole's rim or a face")?;
         let frame = at.frame_in(builder.world())?;
         let mut made = Made::datum(id, Datum::Frame(DatumFrame::from_pose(frame)?));
-        made.ports.push((
-            id.to_owned(),
-            workpiece_core::world::Port {
-                frame,
-                connector: self.connector.clone(),
-                lead: self.lead.max(0.0),
-            },
-        ));
+        made.ports.push((id.to_owned(), self.said(frame)));
         Ok(made)
     }
 

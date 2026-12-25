@@ -1,0 +1,2574 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  20.0,
+                  20.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "Battery holder 2x 18650",
+                    "kind": "BatteryHolder",
+                    "size": "2x 18650"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 2-pin",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            7.2,
+                            8.4
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  20.0,
+                  60.0
+                ],
+                "id": "c2",
+                "name": "Switch",
+                "part": {
+                  "Library": {
+                    "designation": "Power part Toggle switch MTS-102",
+                    "kind": "Supply",
+                    "size": "Toggle switch MTS-102"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "contacts",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "SW1",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "COM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "SW2",
+                        "role": "Signal"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  125.0,
+                  20.0
+                ],
+                "id": "c3",
+                "name": "Motor driver",
+                "part": {
+                  "Library": {
+                    "designation": "Driver board L298N dual H-bridge",
+                    "kind": "MotorDriver",
+                    "size": "L298N dual H-bridge"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 6-pin male",
+                    "name": "control",
+                    "pins": [
+                      {
+                        "at": [
+                          -6.35,
+                          0.0
+                        ],
+                        "name": "ENA",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -3.81,
+                          0.0
+                        ],
+                        "name": "IN1",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "IN2",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "IN3",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          3.81,
+                          0.0
+                        ],
+                        "name": "IN4",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          6.35,
+                          0.0
+                        ],
+                        "name": "ENB",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Screw terminal 2-pin",
+                    "name": "motor a",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "MOTOR OUT1",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "MOTOR OUT2",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Screw terminal 2-pin",
+                    "name": "motor b",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "MOTOR OUT3",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "MOTOR OUT4",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Screw terminal 3-pin",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          -5.08,
+                          0.0
+                        ],
+                        "name": "VM",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            35.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          5.08,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  20.0,
+                  110.0
+                ],
+                "id": "c4",
+                "name": "Left motor",
+                "part": {
+                  "Library": {
+                    "designation": "Gear motor TT yellow",
+                    "kind": "GearMotor",
+                    "size": "TT yellow"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  20.0,
+                  150.0
+                ],
+                "id": "c5",
+                "name": "Right motor",
+                "part": {
+                  "Library": {
+                    "designation": "Gear motor TT yellow",
+                    "kind": "GearMotor",
+                    "size": "TT yellow"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  240.0,
+                  20.0
+                ],
+                "id": "c6",
+                "name": "Brain",
+                "part": {
+                  "Library": {
+                    "designation": "Controller board Arduino Nano",
+                    "kind": "ControllerBoard",
+                    "size": "Arduino Nano"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 15-pin",
+                    "name": "analog",
+                    "pins": [
+                      {
+                        "at": [
+                          -17.78,
+                          0.0
+                        ],
+                        "name": "VIN",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            12.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -15.24,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -12.7,
+                          0.0
+                        ],
+                        "name": "RESET",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -10.16,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -7.62,
+                          0.0
+                        ],
+                        "name": "A7",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -5.08,
+                          0.0
+                        ],
+                        "name": "A6",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "A5 SCL",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "A4 SDA",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "A3",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          5.08,
+                          0.0
+                        ],
+                        "name": "A2",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          7.62,
+                          0.0
+                        ],
+                        "name": "A1",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          10.16,
+                          0.0
+                        ],
+                        "name": "A0",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          12.7,
+                          0.0
+                        ],
+                        "name": "AREF",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          15.24,
+                          0.0
+                        ],
+                        "name": "3V3",
+                        "role": {
+                          "Gives": [
+                            3.3,
+                            3.3
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          17.78,
+                          0.0
+                        ],
+                        "name": "D13",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 15-pin",
+                    "name": "digital",
+                    "pins": [
+                      {
+                        "at": [
+                          -17.78,
+                          0.0
+                        ],
+                        "name": "D1 TX",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -15.24,
+                          0.0
+                        ],
+                        "name": "D0 RX",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -12.7,
+                          0.0
+                        ],
+                        "name": "RESET",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -10.16,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -7.62,
+                          0.0
+                        ],
+                        "name": "D2",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -5.08,
+                          0.0
+                        ],
+                        "name": "D3",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "D4",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "D5",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "D6",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          5.08,
+                          0.0
+                        ],
+                        "name": "D7",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          7.62,
+                          0.0
+                        ],
+                        "name": "D8",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          10.16,
+                          0.0
+                        ],
+                        "name": "D9",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          12.7,
+                          0.0
+                        ],
+                        "name": "D10",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          15.24,
+                          0.0
+                        ],
+                        "name": "D11",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          17.78,
+                          0.0
+                        ],
+                        "name": "D12",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Mini-USB female",
+                    "name": "usb",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.2000000000000002,
+                          0.0
+                        ],
+                        "name": "VBUS",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -0.4,
+                          0.0
+                        ],
+                        "name": "D-",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.4,
+                          0.0
+                        ],
+                        "name": "D+",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          1.2000000000000002,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  335.0,
+                  60.0
+                ],
+                "id": "c7",
+                "name": "Eyes",
+                "part": {
+                  "Library": {
+                    "designation": "Sensor board Ultrasonic HC-SR04",
+                    "kind": "SensorBoard",
+                    "size": "Ultrasonic HC-SR04"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 4-pin male",
+                    "name": "pins",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.81,
+                          0.0
+                        ],
+                        "name": "VCC",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "TRIG",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "ECHO",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          3.81,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "types": [
+              {
+                "bend_radius": 5.1,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 1.7,
+                "id": "t1",
+                "name": "22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 5.1,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 1.7,
+                "id": "t2",
+                "name": "22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 10.2,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.4,
+                "id": "t3",
+                "name": "2 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 10.2,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.4,
+                "id": "t4",
+                "name": "2 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 13.5,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      50,
+                      150,
+                      70
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      235,
+                      235,
+                      235
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      230,
+                      120,
+                      30
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      120,
+                      70,
+                      160
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 4.5,
+                "id": "t5",
+                "name": "6 × 26 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 10.9,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.62,
+                "id": "t6",
+                "name": "4 × 26 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "pins": [
+                      1
+                    ],
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "pins": [
+                      1
+                    ],
+                    "port": "contacts"
+                  }
+                ],
+                "id": "w1",
+                "kind": "t1",
+                "label": "BAT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c3",
+                    "pins": [
+                      1
+                    ],
+                    "port": "power"
+                  }
+                ],
+                "id": "w2",
+                "kind": "t2",
+                "label": "GND"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "contacts"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "power"
+                  }
+                ],
+                "id": "w3",
+                "kind": "t1",
+                "label": "SW"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c4",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor a"
+                  }
+                ],
+                "id": "w4",
+                "kind": "t3",
+                "label": "ML"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor b"
+                  }
+                ],
+                "id": "w5",
+                "kind": "t3",
+                "label": "MR"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c6",
+                    "port": "analog"
+                  }
+                ],
+                "id": "w6",
+                "kind": "t4",
+                "label": "VIN"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "control"
+                  },
+                  {
+                    "component": "c6",
+                    "pins": [
+                      7,
+                      8,
+                      9,
+                      10,
+                      11,
+                      12
+                    ],
+                    "port": "digital"
+                  }
+                ],
+                "id": "w7",
+                "kind": "t5",
+                "label": "CTRL"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c7",
+                    "port": "pins"
+                  },
+                  {
+                    "component": "c6",
+                    "pins": [
+                      3,
+                      8,
+                      9,
+                      1
+                    ],
+                    "port": "analog"
+                  }
+                ],
+                "id": "w8",
+                "kind": "t6",
+                "label": "ECHO"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "chassis.wpc",
+          "variant": null
+        },
+        "id": "chassis"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "left_motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "65 mm robot, TT gear motor"
+        },
+        "id": "left_wheel"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "right_motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "65 mm robot, TT gear motor"
+        },
+        "id": "right_wheel"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Fitting",
+          "length": 20.0,
+          "size": "Standoff M3 x 25 hexagon"
+        },
+        "id": "caster_post1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Fitting",
+          "length": 20.0,
+          "size": "Standoff M3 x 25 hexagon"
+        },
+        "id": "caster_post2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "Ball caster 16 mm"
+        },
+        "id": "caster"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Fitting",
+          "length": 20.0,
+          "size": "Standoff M3 x 5 hexagon"
+        },
+        "id": "driver_post"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "driver_post",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865476,
+              0.7071067811865476
+            ],
+            "translation": [
+              -37.00000000000001,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "driver_posts"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "switch"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "driver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "brain"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SensorBoard",
+          "length": 20.0,
+          "size": "Ultrasonic HC-SR04"
+        },
+        "id": "sonar"
+      }
+    },
+    {
+      "Designate": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "instance": [
+            "sonar"
+          ]
+        },
+        "id": "eyes"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                32.0,
+                40.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "grommet/ring/v1",
+              "held": true,
+              "instance": [
+                "chassis"
+              ],
+              "rim": "ArcCentre"
+            }
+          ],
+          "wire": "w4"
+        },
+        "id": "ML"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                32.0,
+                -40.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "grommet/h1/ring/v1",
+              "held": true,
+              "instance": [
+                "chassis"
+              ],
+              "rim": "ArcCentre"
+            }
+          ],
+          "wire": "w5"
+        },
+        "id": "MR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                0.0,
+                -28.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "chassis"
+              ]
+            },
+            {
+              "at": [
+                30.0,
+                -28.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "chassis"
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                -32.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "grommet/h2/ring/v1",
+              "held": true,
+              "instance": [
+                "chassis"
+              ],
+              "rim": "ArcCentre"
+            }
+          ],
+          "wire": "w1"
+        },
+        "id": "BAT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w2"
+        },
+        "id": "GND"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                48.0,
+                -32.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "grommet/h2/ring/v1",
+              "held": true,
+              "instance": [
+                "chassis"
+              ],
+              "rim": "ArcCentre"
+            },
+            {
+              "at": [
+                20.0,
+                -34.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "chassis"
+              ]
+            }
+          ],
+          "wire": "w3"
+        },
+        "id": "SW"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                4.0,
+                32.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "chassis"
+              ]
+            },
+            {
+              "at": [
+                46.0,
+                30.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "chassis"
+              ]
+            }
+          ],
+          "wire": "w6"
+        },
+        "id": "VIN"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w7"
+        },
+        "id": "CTRL"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w8"
+        },
+        "id": "ECHO"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Drawing": {
+        "args": {
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A3",
+          "general_tolerance": "ISO 2768-mK",
+          "name": "drawing",
+          "notes": [],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "parts_list": true,
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            2
+          ],
+          "scripted": {
+            "asked": {},
+            "left_off": [],
+            "notes": [],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A3",
+              "general_tolerance": "ISO 2768-mK",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "parts_list": true,
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                2
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    110.0,
+                    190.0
+                  ],
+                  "id": "top",
+                  "kind": {
+                    "Base": {
+                      "side": "Top"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    110.0,
+                    85.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Base": {
+                      "side": "Front"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    290.0,
+                    238.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "IsometricFrontLeft"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                110.0,
+                190.0
+              ],
+              "id": "top",
+              "kind": {
+                "Base": {
+                  "side": "Top"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                110.0,
+                85.0
+              ],
+              "id": "front",
+              "kind": {
+                "Base": {
+                  "side": "Front"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                290.0,
+                238.0
+              ],
+              "id": "iso",
+              "kind": {
+                "Base": {
+                  "side": "IsometricFrontLeft"
+                }
+              },
+              "style": "HiddenRemoved"
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "WIRED ROVER"
+  },
+  "cache": {
+    "BAT/lengths": [
+      3226378079.0,
+      54.00036035602178,
+      30.632480785478258,
+      22.893810433362177,
+      37.63085795010497
+    ],
+    "CTRL/lengths": [
+      4092594452.0,
+      128.75565691654427
+    ],
+    "ECHO/lengths": [
+      1638934616.0,
+      88.29016522243373
+    ],
+    "GND/lengths": [
+      610102396.0,
+      23.24432697768367
+    ],
+    "ML/lengths": [
+      1480889331.0,
+      30.74767571848033,
+      98.48148074841171
+    ],
+    "MR/lengths": [
+      2810016557.0,
+      30.747675718480338,
+      98.4814807484117
+    ],
+    "SW/lengths": [
+      2171274078.0,
+      36.81513724699618,
+      32.293632877298926,
+      70.1846126040169
+    ],
+    "VIN/lengths": [
+      1627250240.0,
+      97.33696807575446,
+      44.219796283621314,
+      89.90335794160872
+    ],
+    "battery/pose": [
+      -56.0,
+      0.0,
+      3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brain/pose": [
+      68.0,
+      0.0,
+      6.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "caster/pose": [
+      72.0,
+      0.0,
+      -25.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "caster_post1/pose": [
+      72.0,
+      -19.0,
+      -25.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "caster_post2/pose": [
+      72.0,
+      19.0,
+      -25.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "driver/pose": [
+      23.0,
+      1.7763568394002505e-15,
+      8.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "driver_post/pose": [
+      41.5,
+      18.5,
+      3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "driver_posts/2/made": [
+      1.0
+    ],
+    "driver_posts/2/pose": [
+      4.500000000000001,
+      18.5,
+      3.0000000000000004,
+      0.0,
+      0.0,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "driver_posts/3/made": [
+      1.0
+    ],
+    "driver_posts/3/pose": [
+      4.500000000000001,
+      -18.500000000000007,
+      3.0000000000000018,
+      0.0,
+      0.0,
+      1.0000000000000002,
+      0.0
+    ],
+    "driver_posts/4/made": [
+      1.0
+    ],
+    "driver_posts/4/pose": [
+      41.50000000000003,
+      -18.50000000000001,
+      3.000000000000001,
+      0.0,
+      0.0,
+      0.7071067811865477,
+      -0.7071067811865477
+    ],
+    "left_motor/pose": [
+      -50.0,
+      48.0,
+      -11.250000000000004,
+      -4.329780281177466e-17,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177467e-17
+    ],
+    "left_wheel/pose": [
+      -50.0,
+      49.5,
+      -11.25,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_motor/pose": [
+      -50.0,
+      -48.0,
+      -11.250000000000004,
+      4.329780281177466e-17,
+      0.7071067811865476,
+      -0.7071067811865475,
+      4.329780281177467e-17
+    ],
+    "right_wheel/pose": [
+      -50.0,
+      -49.5,
+      -11.25,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "sonar/pose": [
+      89.0,
+      0.0,
+      15.000000000000004,
+      -0.5,
+      0.4999999999999999,
+      -0.5,
+      0.5000000000000001
+    ],
+    "switch/pose": [
+      66.0,
+      -38.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

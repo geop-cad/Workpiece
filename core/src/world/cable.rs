@@ -20,6 +20,7 @@ use crate::Pose;
 use crate::math::Point3;
 
 use super::World;
+use super::harness::Colouring;
 
 /// Where a cable may be plugged in (see the module's documentation).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -31,6 +32,27 @@ pub struct Port {
     /// How far a cable plugged in goes straight out of it before it may
     /// bend: the length of the connector and its boot.
     pub lead: f64,
+    /// Its pins, where they are said, in the connector's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<super::wiring::Pin>,
+    /// How long a lead of its own it has, the connector at its end (a
+    /// servo's): none where the connector is on the part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<f64>,
+}
+
+impl Port {
+    /// A port at `frame` that takes `connector`, a cable free to bend
+    /// right out of it, its pins not said.
+    pub fn new(frame: Pose, connector: impl Into<String>) -> Self {
+        Self {
+            frame,
+            connector: connector.into(),
+            lead: 0.0,
+            pins: Vec::new(),
+            tail: None,
+        }
+    }
 }
 
 /// What a point a cable is routed by is on.
@@ -61,6 +83,10 @@ pub struct CablePoint {
     pub at: Point3,
     /// What it is on.
     pub through: Through,
+    /// Of a port, the pins its conductors go to, by their places: it ends
+    /// at the middle of them. None said: at the middle of the port.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<usize>,
 }
 
 /// A cable: from a port, by points, to a port (see the module's
@@ -86,6 +112,29 @@ pub struct Cable {
     pub label: String,
     /// The connectors at its ends: how thick and how long each is.
     pub plugs: [Plug; 2],
+    /// The wire of a harness it is, if it is one (see [`Wired`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wired: Option<Wired>,
+}
+
+/// What a cable has that is a wire of a harness: which it is, and how
+/// it is coloured. Such a wire is fitted to its bend radius: of the ways
+/// through its points it takes the shortest that bends no tighter, and
+/// on a surface it runs along it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Wired {
+    /// The harness, by the name of its step.
+    pub harness: String,
+    /// The wire, by its id there.
+    pub wire: String,
+    /// Its conductors' colours.
+    pub conductors: Vec<Colouring>,
+    /// Its jacket's, if it has one.
+    pub jacket: Option<Colouring>,
+    /// A lead that comes with a part and is this wire: which port's, and
+    /// how long it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<(String, f64)>,
 }
 
 /// A connector at an end of a cable.
@@ -206,6 +255,20 @@ pub fn connector_hull(name: &str) -> Option<Vec<HullPiece>> {
     })
 }
 
+/// Where a cable goes through one of its points, as the parts are now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Passing {
+    /// Where, in the cable's world.
+    pub at: Point3,
+    /// The way it must run there, if it must: a port's z, a hole's axis.
+    pub along: Option<Point3>,
+    /// How far it goes straight from there before it may bend: a port's
+    /// lead.
+    pub lead: f64,
+    /// The normal of the surface it lies on there, if it lies on one.
+    pub normal: Option<Point3>,
+}
+
 /// How a cable lies now: its centre line, and where it bends tighter
 /// than it may.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -213,6 +276,8 @@ pub struct Laid {
     /// Its centre line, from the first port to the last, in the cable's
     /// world's coordinates.
     pub line: Vec<Point3>,
+    /// Where in `line` each of the cable's points is.
+    pub points: Vec<usize>,
     /// The parts of `line` that bend tighter than the cable may, as
     /// ranges of its points.
     pub too_tight: Vec<std::ops::Range<usize>>,
@@ -254,30 +319,104 @@ impl Cable {
     /// Where its points are in `world` (the cable's), as the parts are
     /// now, with the way the cable must leave each (a port's z, a hole's
     /// axis) if it must: `None` if a part it is on is gone.
-    pub fn points_in(&self, world: &World) -> Option<Vec<(Point3, Option<Point3>, f64)>> {
+    pub fn points_in(&self, world: &World) -> Option<Vec<Passing>> {
+        let last = self.points.len().saturating_sub(1);
         self.points
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(k, p)| {
+                // (A wire of a harness goes straight through its plug,
+                // however short the port says its way out is.)
+                let plug = match (&self.wired, k) {
+                    (Some(_), 0) => self.plugs[0].length,
+                    (Some(_), k) if k == last => self.plugs[1].length,
+                    _ => 0.0,
+                };
                 let pose = placed_at(world, &p.instance)?;
                 let at = pose.transform_point(p.at);
                 Some(match &p.through {
                     Through::Port(name) => {
                         let port = world_at(world, &p.instance)?.ports.get(name)?;
-                        let z = (pose * port.frame).rotation() * Point3::Z;
-                        (at, Some(z), port.lead)
+                        let frame = pose * port.frame;
+                        let z = frame.rotation() * Point3::Z;
+                        let pins: Vec<[f64; 2]> = p
+                            .pins
+                            .iter()
+                            .filter_map(|k| port.pins.get(*k).map(|pin| pin.at))
+                            .collect();
+                        let middle = |c: usize| {
+                            pins.iter().map(|at| at[c]).sum::<f64>() / pins.len().max(1) as f64
+                        };
+                        Passing {
+                            at: at + frame.transform_vector(Point3::new(middle(0), middle(1), 0.0)),
+                            along: Some(z),
+                            lead: port.lead.max(plug),
+                            normal: None,
+                        }
                     }
-                    Through::Centre { axis } => (at, Some(pose.transform_vector(*axis)), 0.0),
+                    Through::Centre { axis } => Passing {
+                        at,
+                        along: Some(pose.transform_vector(*axis)),
+                        lead: 0.0,
+                        normal: None,
+                    },
                     // On a surface: its axis there, off it by its radius
                     // (it lies on it, clipped there).
-                    Through::Surface { normal } => (
-                        at + pose.transform_vector(*normal).normalize_or_zero()
-                            * (self.diameter / 2.0),
-                        None,
-                        0.0,
-                    ),
+                    Through::Surface { normal } => {
+                        let normal = pose.transform_vector(*normal).normalize_or_zero();
+                        Passing {
+                            at: at + normal * (self.diameter / 2.0),
+                            along: None,
+                            lead: 0.0,
+                            normal: Some(normal),
+                        }
+                    }
                 })
             })
             .collect()
+    }
+
+    /// What it does not like about how it lies in `world`, in words: where
+    /// it bends too tight, what is pulled, and whether the lead it is
+    /// reaches.
+    pub fn complaints(&self, world: &World) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(points) = self.points_in(world) else {
+            return out;
+        };
+        let laid = self.laid_through(&points);
+        if !laid.too_tight.is_empty() {
+            out.push(format!(
+                "it bends to a radius of {:.1} where it may bend no tighter than {:.1}: route it wider (too tight at {})",
+                laid.tightest,
+                self.bend_radius,
+                laid.too_tight
+                    .iter()
+                    .filter_map(|range| laid.line.get((range.start + range.end) / 2))
+                    .map(|p| format!("[{:.0}, {:.0}, {:.0}]", p.x, p.y, p.z))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let pulled: f64 = laid.stretched.iter().map(|(_, by)| by).sum();
+        if pulled > 0.05 && !self.lengths.is_empty() {
+            out.push(format!(
+                "it is {pulled:.1} too short for where the parts are now: cut it again, or move them back"
+            ));
+        }
+        if let Some((port, lead)) = self.wired.as_ref().and_then(|w| w.lead.as_ref()) {
+            let length: f64 = if self.lengths.is_empty() {
+                self.lengths_for(&points, self.slack).iter().sum()
+            } else {
+                self.lengths.iter().sum()
+            };
+            if length > lead * 1.001 {
+                out.push(format!(
+                    "it is {length:.0} long, and the lead of {port} is {lead:.0}: route it shorter, or put an extension between"
+                ));
+            }
+        }
+        out
     }
 
     /// How it lies in `world` as the parts are now (see the module's
@@ -289,21 +428,23 @@ impl Cable {
 
     /// How it lies through `points` (as [`points_in`](Self::points_in)
     /// gives them).
-    pub fn laid_through(&self, points: &[(Point3, Option<Point3>, f64)]) -> Laid {
+    pub fn laid_through(&self, points: &[Passing]) -> Laid {
         let mut laid = Laid {
             tightest: f64::INFINITY,
             ..Laid::default()
         };
         if points.len() < 2 {
-            laid.line = points.iter().map(|p| p.0).collect();
+            laid.line = points.iter().map(|p| p.at).collect();
+            laid.points = (0..points.len()).collect();
             return laid;
         }
         let n = points.len();
-        let ways = ways(points);
+        let ways = self.ways_through(points);
+        laid.points.push(0);
         for k in 0..n - 1 {
             // A port's lead: straight out of it first.
-            let (mut a, ta, lead_a) = (points[k].0, ways[k], points[k].2);
-            let (mut b, tb, lead_b) = (points[k + 1].0, ways[k + 1], points[k + 1].2);
+            let (mut a, ta, lead_a) = (points[k].at, ways[k], points[k].lead);
+            let (mut b, tb, lead_b) = (points[k + 1].at, ways[k + 1], points[k + 1].lead);
             if lead_a > 0.0 {
                 laid.line.push(a);
                 a += ta * lead_a;
@@ -314,7 +455,9 @@ impl Cable {
             }
             let length =
                 self.lengths.get(k).copied().unwrap_or(f64::NAN).max(0.0) - lead_a - lead_b;
-            let (span, stretch) = span(a, ta, b, tb, length, self.bend_radius);
+            let on = [points[k].normal, points[k + 1].normal];
+            let ends = Ends { a, ta, b, tb, on };
+            let (span, stretch) = self.span(ends, length);
             if stretch > 1e-6 {
                 laid.stretched.push((k, stretch));
             }
@@ -326,6 +469,7 @@ impl Cable {
             if let Some(tail) = tail {
                 laid.line.push(tail);
             }
+            laid.points.push(laid.line.len().saturating_sub(1));
         }
         // Where it bends tighter than it may: by the circle through each
         // three points in a row.
@@ -357,14 +501,21 @@ impl Cable {
     /// two placed parts (of the assembly the cable is in: the first of
     /// their instances differ) gets the slack: one that stays on one part
     /// (out of a port to its gland) never moves, and lies as it is.
-    pub fn lengths_for(&self, points: &[(Point3, Option<Point3>, f64)], slack: f64) -> Vec<f64> {
-        let ways = ways(points);
+    pub fn lengths_for(&self, points: &[Passing], slack: f64) -> Vec<f64> {
+        let ways = self.ways_through(points);
         (0..points.len().saturating_sub(1))
             .map(|k| {
-                let (lead_a, lead_b) = (points[k].2, points[k + 1].2);
-                let a = points[k].0 + ways[k] * lead_a;
-                let b = points[k + 1].0 - ways[k + 1] * lead_b;
-                let (line, _) = span(a, ways[k], b, ways[k + 1], f64::NAN, self.bend_radius);
+                let (lead_a, lead_b) = (points[k].lead, points[k + 1].lead);
+                let a = points[k].at + ways[k] * lead_a;
+                let b = points[k + 1].at - ways[k + 1] * lead_b;
+                let ends = Ends {
+                    a,
+                    ta: ways[k],
+                    b,
+                    tb: ways[k + 1],
+                    on: [points[k].normal, points[k + 1].normal],
+                };
+                let (line, _) = self.span(ends, f64::NAN);
                 let moves = match (self.points.get(k), self.points.get(k + 1)) {
                     (Some(p), Some(q)) => p.instance.first() != q.instance.first(),
                     _ => true,
@@ -375,16 +526,47 @@ impl Cable {
     }
 }
 
+impl Cable {
+    /// The way it runs through each of `points`; a wire of a harness runs
+    /// along the surfaces it lies on.
+    fn ways_through(&self, points: &[Passing]) -> Vec<Point3> {
+        let mut ways = ways(points);
+        if self.wired.is_some() {
+            for (way, point) in ways.iter_mut().zip(points) {
+                if let Some(n) = point.normal {
+                    *way = way
+                        .reject_from_normalized(n)
+                        .try_normalize()
+                        .unwrap_or(*way);
+                }
+            }
+        }
+        ways
+    }
+
+    /// Its span between `ends`, `length` long; see [`span`] and
+    /// [`fitted`].
+    fn span(&self, ends: Ends, length: f64) -> (Vec<Point3>, f64) {
+        match self.wired {
+            Some(_) => fitted(ends, length, self.bend_radius),
+            None => {
+                let Ends { a, ta, b, tb, .. } = ends;
+                span(a, ta, b, tb, length, self.bend_radius)
+            }
+        }
+    }
+}
+
 /// The way a cable runs through each of `points`: a port's out of it
 /// (into it, at the last), a hole's along its axis the way the cable
 /// goes, a surface's from the point before to the one after.
-fn ways(points: &[(Point3, Option<Point3>, f64)]) -> Vec<Point3> {
+fn ways(points: &[Passing]) -> Vec<Point3> {
     let n = points.len();
     (0..n)
         .map(|k| {
-            let (at, along, _) = points[k];
-            let from = if k > 0 { points[k - 1].0 } else { at };
-            let to = if k + 1 < n { points[k + 1].0 } else { at };
+            let (at, along) = (points[k].at, points[k].along);
+            let from = if k > 0 { points[k - 1].at } else { at };
+            let to = if k + 1 < n { points[k + 1].at } else { at };
             // The way it runs through a point it turns at: between the way
             // in and the way out (not from the point before straight to
             // the one after, which points back where the cable turns
@@ -419,11 +601,11 @@ fn bend(a: Point3, b: Point3, c: Point3) -> f64 {
 }
 
 /// A cubic Bézier from `a` leaving along `ta` to `b` arriving along `tb`,
-/// its handles `s` long, sampled. Bowed out (`bow`, across): split in two
-/// halves at its middle, the middle and the control points either side
-/// of it pushed out together — so that it still leaves and arrives the
-/// ways it must, and is the same curve with no bow.
-fn bezier(a: Point3, ta: Point3, b: Point3, tb: Point3, s: f64, bow: Point3) -> Vec<Point3> {
+/// its handles `s` long (at `a` and at `b`), sampled. Bowed out (`bow`,
+/// across): split in two halves at its middle, the middle and the control
+/// points either side of it pushed out together — so that it still leaves
+/// and arrives the ways it must, and is the same curve with no bow.
+fn bezier(a: Point3, ta: Point3, b: Point3, tb: Point3, s: [f64; 2], bow: Point3) -> Vec<Point3> {
     let cubic = |a: Point3, p1: Point3, p2: Point3, b: Point3, n: usize| {
         (0..=n).map(move |i| {
             let t = i as f64 / n as f64;
@@ -431,7 +613,7 @@ fn bezier(a: Point3, ta: Point3, b: Point3, tb: Point3, s: f64, bow: Point3) -> 
             a * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + b * (t * t * t)
         })
     };
-    let (p1, p2) = (a + ta * s, b - tb * s);
+    let (p1, p2) = (a + ta * s[0], b - tb * s[1]);
     if bow.length_squared() < 1e-18 {
         return cubic(a, p1, p2, b, ALONG).collect();
     }
@@ -463,19 +645,9 @@ fn span(
     bend_radius: f64,
 ) -> (Vec<Point3>, f64) {
     let chord = a.distance(b);
-    // Handles that make it as near an arc of a circle as a cubic comes:
-    // 2/3 tan(θ/4) / sin(θ/2) of the chord, θ how far its way turns (a
-    // third of the chord when it goes straight, two thirds round a half
-    // turn): its bend spread evenly, not crowded into its ends.
-    let turn = crate::math::angle_between(ta, tb);
-    let turn = if turn.is_finite() {
-        turn.clamp(1e-3, 3.0)
-    } else {
-        1e-3
-    };
-    let natural = chord * (2.0 / 3.0) * libm::tan(turn / 4.0) / libm::sin(turn / 2.0);
+    let natural = natural_handle(chord, ta, tb);
     let _ = bend_radius;
-    let at = |s: f64, bow: Point3| bezier(a, ta, b, tb, s, bow);
+    let at = |s: f64, bow: Point3| bezier(a, ta, b, tb, [s; 2], bow);
     let shortest = at(natural, Point3::ZERO);
     if !length.is_finite() || length <= 0.0 {
         return (shortest, 0.0);
@@ -527,6 +699,425 @@ fn span(
     (at(longest, side * (0.5 * (lo + hi))), 0.0)
 }
 
+/// How long the handles are that make a span as near an arc of a circle
+/// as a cubic comes: 2/3 tan(θ/4) / sin(θ/2) of the chord, θ how far its
+/// way turns (a third of the chord when it goes straight, two thirds
+/// round a half turn): its bend spread evenly, not crowded into its ends.
+fn natural_handle(chord: f64, ta: Point3, tb: Point3) -> f64 {
+    let turn = crate::math::angle_between(ta, tb);
+    let turn = if turn.is_finite() {
+        turn.clamp(1e-3, 3.0)
+    } else {
+        1e-3
+    };
+    chord * (2.0 / 3.0) * libm::tan(turn / 4.0) / libm::sin(turn / 2.0)
+}
+
+/// The radius of the tightest bend of `line`.
+fn tightest(line: &[Point3]) -> f64 {
+    line.windows(3)
+        .map(|w| bend(w[0], w[1], w[2]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The shape of a span that is fitted: a cubic with handles this long,
+/// or two of them that meet beside the chord.
+#[derive(Clone, Copy)]
+struct Form {
+    /// Its handles at its two ends.
+    handles: [f64; 2],
+    /// Where its two halves meet, off the chord's middle, and how long
+    /// their handles are there: a wire that turns back between ports
+    /// nearer to each other than twice its bend radius swings out wider
+    /// than they are, which one cubic cannot.
+    over: Option<(Point3, f64)>,
+}
+
+/// The ends of a span: where it leaves and which way, where it arrives
+/// and which way.
+#[derive(Clone, Copy)]
+struct Ends {
+    a: Point3,
+    ta: Point3,
+    b: Point3,
+    tb: Point3,
+    /// The normal of the surface it lies on at either end, if it does.
+    on: [Option<Point3>; 2],
+}
+
+/// An arc of a radius from a point along a way, that turns to another.
+struct Arc {
+    from: Point3,
+    way: Point3,
+    /// Square to the way, towards its middle.
+    aside: Point3,
+    angle: f64,
+    radius: f64,
+}
+
+impl Arc {
+    /// That from `from` along `way` round to `to`: the short way round,
+    /// or (`far`) the long one.
+    fn new(from: Point3, way: Point3, to: Point3, radius: f64, far: bool) -> Self {
+        let aside = to.reject_from_normalized(way).normalize_or_zero();
+        let angle = match aside == Point3::ZERO {
+            true => 0.0,
+            false => crate::math::angle_between(way, to),
+        };
+        let (aside, angle) = match far {
+            true => (-aside, std::f64::consts::TAU - angle),
+            false => (aside, angle),
+        };
+        Self {
+            from,
+            way,
+            aside,
+            angle,
+            radius,
+        }
+    }
+
+    /// Where it is once it has turned by `angle`.
+    fn at(&self, angle: f64) -> Point3 {
+        self.from
+            + (self.aside * (1.0 - libm::cos(angle)) + self.way * libm::sin(angle)) * self.radius
+    }
+
+    fn end(&self) -> Point3 {
+        self.at(self.angle)
+    }
+
+    /// It in steps of a few degrees.
+    fn line(&self) -> Vec<Point3> {
+        let n = (self.angle / 0.13).ceil().max(1.0) as usize;
+        (0..=n)
+            .map(|k| self.at(self.angle * k as f64 / n as f64))
+            .collect()
+    }
+}
+
+/// A span of an arc, a straight piece and an arc: the shortest way that
+/// bends no tighter than a radius, where its ends are some way apart.
+#[derive(Clone, Copy)]
+struct Arcs {
+    /// The way its straight piece runs.
+    way: Point3,
+    /// The radius of its arcs.
+    radius: f64,
+    /// Which of its arcs go round the long way: past half a turn.
+    far: [bool; 2],
+}
+
+impl Arcs {
+    /// That of the radius `radius` between `ends`, looked for from the
+    /// straight piece along `way`: by Newton's method, the one that runs
+    /// from where the first arc ends to where the last begins.
+    fn from(ends: &Ends, radius: f64, way: Point3, far: [bool; 2]) -> Option<Self> {
+        // How far aside of `way` the last arc begins, and whether ahead.
+        let aside = |way: Point3| -> (Point3, bool) {
+            let start = Arc::new(ends.a, ends.ta, way, radius, far[0]).end();
+            let end = Arc::new(ends.b, -ends.tb, -way, radius, far[1]).end();
+            let run = end - start;
+            (run.reject_from_normalized(way), run.dot(way) >= 0.0)
+        };
+        let mut way = way.try_normalize()?;
+        let near = 1e-9 * (radius + ends.a.distance(ends.b));
+        for _ in 0..30 {
+            let (off, ahead) = aside(way);
+            if off.length() < near {
+                return ahead.then_some(Self { way, radius, far });
+            }
+            let u = way.any_orthonormal_vector();
+            let v = way.cross(u);
+            let h = 1e-6;
+            let slope = |d: Point3| (aside((way + d * h).normalize()).0 - off) / h;
+            let (du, dv) = (slope(u), slope(v));
+            let (a, b, c, d) = (du.dot(u), dv.dot(u), du.dot(v), dv.dot(v));
+            let det = a * d - b * c;
+            if det.abs() < 1e-12 * radius * radius {
+                return None;
+            }
+            let (x, y) = (off.dot(u), off.dot(v));
+            let step = u * ((b * y - d * x) / det) + v * ((c * x - a * y) / det);
+            // (No further at once than it can be told from here.)
+            way = (way + step.clamp_length_max(0.5)).try_normalize()?;
+        }
+        None
+    }
+
+    /// The best of the radius `radius` between `ends`: the shortest, one
+    /// that dips into the surface it lies on at an end only where there is
+    /// no other near as short.
+    fn best(ends: &Ends, radius: f64) -> Option<Self> {
+        Self::shortest(ends, radius, &[[false, false]])
+            .or_else(|| Self::shortest(ends, radius, &[[true, false], [false, true], [true, true]]))
+    }
+
+    /// [`best`](Self::best) of those whose arcs go round as one of `far`.
+    fn shortest(ends: &Ends, radius: f64, far: &[[bool; 2]]) -> Option<Self> {
+        // (Looked for from all around: there are several.)
+        let to = (ends.b - ends.a).normalize_or(ends.ta);
+        let (u, v) = {
+            let u = ends.side();
+            (u, to.cross(u))
+        };
+        let starts = [-1.0, 0.0, 1.0].into_iter().flat_map(move |i| {
+            [-1.0, 0.0, 1.0].into_iter().flat_map(move |j| {
+                [1.0, 0.1, -1.0]
+                    .into_iter()
+                    .map(move |k| to * k + u * i + v * j)
+            })
+        });
+        starts
+            .flat_map(|way| far.iter().map(move |far| (way, *far)))
+            .filter_map(|(way, far)| Self::from(ends, radius, way, far))
+            .map(|arcs| {
+                let line = arcs.line(ends);
+                let under = |[at, n]: [Point3; 2]| -> f64 {
+                    line.windows(2)
+                        .filter(|w| ((w[0] + w[1]) * 0.5 - at).dot(n) < -0.05 * radius)
+                        .map(|w| w[0].distance(w[1]))
+                        .sum()
+                };
+                let hidden: f64 = [(ends.a, ends.on[0]), (ends.b, ends.on[1])]
+                    .into_iter()
+                    .filter_map(|(at, n)| Some(under([at, n?])))
+                    .sum();
+                (length_of(&line) + 4.0 * hidden, arcs)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, arcs)| arcs)
+    }
+
+    /// Its line between `ends`, its arcs in steps of a few degrees.
+    fn line(&self, ends: &Ends) -> Vec<Point3> {
+        let mut line = Arc::new(ends.a, ends.ta, self.way, self.radius, self.far[0]).line();
+        let last = Arc::new(ends.b, -ends.tb, -self.way, self.radius, self.far[1]).line();
+        // (The straight piece in steps too: it is picked, and bowed out.)
+        if let (Some(&from), Some(&to)) = (line.last(), last.last()) {
+            let n = (from.distance(to) / self.radius).ceil().clamp(1.0, 24.0) as usize;
+            line.extend((1..n).map(|k| from + (to - from) * (k as f64 / n as f64)));
+        }
+        line.extend(last.into_iter().rev());
+        line.dedup_by(|a, b| a.distance(*b) < 1e-9);
+        line
+    }
+}
+
+/// `line` with its middle out by `bow`, still leaving and arriving the
+/// ways it does.
+fn bowed(line: &[Point3], bow: Point3) -> Vec<Point3> {
+    let long = length_of(line).max(1e-12);
+    let mut gone = 0.0;
+    line.iter()
+        .enumerate()
+        .map(|(k, p)| {
+            if k > 0 {
+                gone += p.distance(line[k - 1]);
+            }
+            let s = libm::sin(std::f64::consts::PI * (gone / long).min(1.0));
+            *p + bow * (s * s)
+        })
+        .collect()
+}
+
+/// The line that `grown` makes, from 0 (shorter than `length`) to `most`
+/// (longer), that is as long as `length`.
+fn cut(grown: &dyn Fn(f64) -> Vec<Point3>, most: f64, length: f64) -> Option<Vec<Point3>> {
+    if length_of(&grown(most)) < length {
+        return None;
+    }
+    let (mut lo, mut hi) = (0.0, most);
+    for _ in 0..40 {
+        let mid = 0.5 * (lo + hi);
+        if length_of(&grown(mid)) < length {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let line = grown(0.5 * (lo + hi));
+    ((length_of(&line) - length).abs() < 1e-3 * length).then_some(line)
+}
+
+impl Ends {
+    /// The way a span swings out that is longer than it need be: the way
+    /// its ends point, both; else up, across the chord.
+    fn side(&self) -> Point3 {
+        let along = (self.b - self.a).normalize_or(Point3::Z);
+        (self.ta - self.tb)
+            .reject_from_normalized(along)
+            .try_normalize()
+            .or_else(|| Point3::Z.reject_from_normalized(along).try_normalize())
+            .unwrap_or_else(|| along.any_orthonormal_vector())
+    }
+
+    /// The span of the shape `form`, bowed out by `bow`.
+    fn line(&self, form: &Form, bow: Point3) -> Vec<Point3> {
+        let Ends { a, ta, b, tb, .. } = *self;
+        let Some((off, handle)) = form.over else {
+            return bezier(a, ta, b, tb, form.handles, bow);
+        };
+        let way = (b - a).normalize_or(ta);
+        let middle = (a + b) * 0.5 + off + bow;
+        let mut line = bezier(a, ta, middle, way, [form.handles[0], handle], Point3::ZERO);
+        line.extend(
+            bezier(middle, way, b, tb, [handle, form.handles[1]], Point3::ZERO)
+                .into_iter()
+                .skip(1),
+        );
+        line
+    }
+}
+
+/// The line of `arcs` between `ends`, as long as `length` where one is to
+/// be kept: with wider arcs or bowed out, whichever bends less, where it
+/// is longer than need be; with tighter ones where its ends have gone
+/// apart. None where no arcs are so short.
+fn arcs_as_long(ends: &Ends, arcs: Arcs, length: f64) -> Option<Vec<Point3>> {
+    let line = arcs.line(ends);
+    let least = length_of(&line);
+    if !length.is_finite() || length <= 0.0 || (least - length).abs() <= 1e-6 * length.max(1.0) {
+        return Some(line);
+    }
+    let of = |radius: f64| {
+        Arcs::from(ends, radius, arcs.way, arcs.far)
+            .map_or_else(|| line.clone(), |arcs| arcs.line(ends))
+    };
+    if least > length {
+        let tightest = 0.05 * arcs.radius;
+        let grown = |f: f64| of(tightest + (arcs.radius - tightest) * f);
+        return (length_of(&grown(0.0)) < length)
+            .then(|| cut(&grown, 1.0, length))
+            .flatten();
+    }
+    // (Not far at once: much wider ones may go another way round.)
+    let wider = [0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
+        .iter()
+        .find_map(|most| cut(&|f| of(arcs.radius * (1.0 + f)), *most, length));
+    // (Out of the surface it lies on, not into it.)
+    let side = ends.on.iter().flatten().next().copied();
+    let side = side.unwrap_or_else(|| ends.side());
+    let bow = cut(&|f| bowed(&line, side * f), length, length);
+    match (wider, bow) {
+        (Some(x), Some(y)) => Some(if tightest(&x) >= tightest(&y) { x } else { y }),
+        (x, y) => x.or(y),
+    }
+}
+
+/// A span as [`span`], but fitted to the bend radius: its natural shape
+/// where that bends no tighter; else two arcs with a straight piece
+/// between, the shortest way there is; else, of the shapes other handles
+/// make, the shortest that does not — or, where all of them do, the one
+/// that bends the least. With a length to keep that is more than it needs, it
+/// grows from there: by its handles, or bowed out, whichever bends less.
+fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
+    let Ends { a, ta, b, tb, .. } = ends;
+    let chord = a.distance(b);
+    let natural = natural_handle(chord, ta, tb);
+    // (A little over what is allowed: the sampled line is told by it.)
+    let wanted = bend_radius * 1.02;
+    let mut form = Form {
+        handles: [natural; 2],
+        over: None,
+    };
+    let mut line = ends.line(&form, Point3::ZERO);
+    let mut radius = tightest(&line);
+    if radius < wanted
+        && let Some(line) = [1.15, 1.02]
+            .iter()
+            .find_map(|f| Arcs::best(&ends, f * bend_radius))
+            .and_then(|arcs| arcs_as_long(&ends, arcs, length))
+    {
+        return (line, 0.0);
+    }
+    if radius < wanted {
+        let mut least = f64::INFINITY;
+        let mut consider = |tried: Form| {
+            let shape = ends.line(&tried, Point3::ZERO);
+            let (r, long) = (tightest(&shape), length_of(&shape));
+            let better = if r >= wanted {
+                long < least
+            } else {
+                least.is_infinite() && r > radius
+            };
+            if better {
+                if r >= wanted {
+                    least = long;
+                }
+                (form, radius, line) = (tried, r, shape);
+            }
+        };
+        let turns = [0.5, 0.8, 1.2, 1.7, 2.3, 3.0, 4.0, 5.5].map(|f| f * bend_radius);
+        let mut lengths: Vec<f64> = [0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+            .iter()
+            .map(|f| f * natural)
+            .chain(turns)
+            .collect();
+        lengths.sort_by(f64::total_cmp);
+        for &first in &lengths {
+            for &last in &lengths {
+                consider(Form {
+                    handles: [first, last],
+                    over: None,
+                });
+            }
+        }
+        // (Out of the way it turns, by so many bend radii.)
+        let side = ends.side();
+        for far in [1.0, 1.5, 2.0, 2.5, 3.0, 3.6, 4.5, 6.0] {
+            for handle in turns {
+                for middle in turns {
+                    consider(Form {
+                        handles: [handle; 2],
+                        over: Some((side * (far * bend_radius), middle)),
+                    });
+                }
+            }
+        }
+    }
+    let least = length_of(&line);
+    if !length.is_finite() || length <= 0.0 || (least - length).abs() <= 1e-6 * length.max(1.0) {
+        return (line, 0.0);
+    }
+    if least > length {
+        // Its ends have gone apart: towards as straight as it goes.
+        let short = chord / 6.0;
+        let towards = |f: f64| {
+            let form = Form {
+                handles: form.handles.map(|h| short + (h - short) * f),
+                over: form.over.map(|(off, h)| (off * f, short + (h - short) * f)),
+            };
+            ends.line(&form, Point3::ZERO)
+        };
+        let straight = towards(0.0);
+        let over = length_of(&straight) - length;
+        return if over >= 0.0 {
+            (straight, over)
+        } else {
+            (cut(&towards, 1.0, length).unwrap_or(line), 0.0)
+        };
+    }
+    let by_handles = cut(
+        &|f| {
+            let form = Form {
+                handles: form.handles.map(|h| h * (1.0 + f)),
+                ..form
+            };
+            ends.line(&form, Point3::ZERO)
+        },
+        3.0,
+        length,
+    );
+    let side = ends.side();
+    let by_bow = cut(&|f| ends.line(&form, side * f), length.max(chord), length);
+    match (by_handles, by_bow) {
+        (Some(x), Some(y)) => (if tightest(&x) >= tightest(&y) { x } else { y }, 0.0),
+        (Some(x), None) | (None, Some(x)) => (x, 0.0),
+        (None, None) => (line, 0.0),
+    }
+}
+
 /// The cables of a world, by name.
 pub type Cables = BTreeMap<String, Cable>;
 
@@ -556,7 +1147,122 @@ mod tests {
                     length: 20.0,
                 },
             ],
+            wired: None,
         }
+    }
+
+    fn passing(at: [f64; 3], along: Option<Point3>, lead: f64, normal: Option<Point3>) -> Passing {
+        Passing {
+            at: Point3::from_array(at),
+            along,
+            lead,
+            normal,
+        }
+    }
+
+    fn wire(bend_radius: f64) -> Cable {
+        Cable {
+            bend_radius,
+            diameter: 2.0,
+            wired: Some(Wired {
+                harness: "h".into(),
+                wire: "w".into(),
+                conductors: vec![Colouring::default()],
+                jacket: None,
+                lead: None,
+            }),
+            ..cable(Vec::new(), Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_wire_of_a_harness_bends_no_tighter_than_it_may_where_there_is_room() {
+        // Two ports side by side facing the same way, apart and near each
+        // other; one that faces away from the other.
+        let (up, x) = (Some(Point3::Z), Point3::X);
+        let cases = [
+            (
+                passing([0.0; 3], up, 5.0, None),
+                passing([60.0, 0.0, 0.0], up, 5.0, None),
+            ),
+            (
+                passing([0.0; 3], up, 5.0, None),
+                passing([12.0, 0.0, 0.0], up, 5.0, None),
+            ),
+            (
+                passing([0.0; 3], Some(-x), 0.0, None),
+                passing([40.0, 0.0, 0.0], up, 0.0, None),
+            ),
+            (
+                passing([0.0; 3], Some(-x), 3.0, None),
+                passing([50.0, 0.0, 0.0], Some(x), 3.0, None),
+            ),
+        ];
+        for (k, (from, to)) in cases.iter().enumerate() {
+            let c = wire(9.0);
+            let laid = c.laid_through(&[*from, *to]);
+            assert!(laid.too_tight.is_empty(), "case {k}: {}", laid.tightest);
+            // It leaves each port the way that looks.
+            let way = (laid.line[1] - laid.line[0]).normalize();
+            assert!(way.dot(from.along.unwrap()) > 0.98, "case {k}");
+            // Cut longer, it still lies as long as it is, and no worse.
+            let lengths = c.lengths_for(&[*from, *to], 0.1);
+            let longer = Cable {
+                lengths: lengths.clone(),
+                ..c
+            };
+            let laid = longer.laid_through(&[*from, *to]);
+            assert!((laid.length - lengths[0]).abs() < 1e-3 * lengths[0]);
+        }
+    }
+
+    #[test]
+    fn a_wire_takes_the_short_way_round_a_bend() {
+        // Up through a hole and back into a terminal that looks at it: not
+        // much longer than two arcs of its bend radius and what is left.
+        let c = wire(10.0);
+        let from = passing([32.0, 40.0, 3.0], Some(Point3::Z), 0.0, None);
+        let to = passing([15.0, 21.0, 12.0], Some(Point3::Y), 0.0, None);
+        let laid = c.laid_through(&[from, to]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
+        assert!(laid.length < 90.0, "{}", laid.length);
+        // Out of a terminal that looks away from where it goes, along a
+        // surface: round, and never into the surface.
+        let n = Some(Point3::Z);
+        let laid = c.laid_through(&[
+            passing([0.0, 11.0, 12.0], Some(-Point3::X), 4.0, None),
+            passing([8.0, 32.0, 5.0], None, 0.0, n),
+            passing([50.0, 30.0, 5.0], None, 0.0, n),
+        ]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
+        assert!(laid.length < 145.0, "{}", laid.length);
+        let low = laid.line.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+        assert!(low > 4.0, "{low}");
+        // Cut with some slack, it bends no tighter for it.
+        let lengths = c.lengths_for(&[from, to], 0.02);
+        let slack = Cable { lengths, ..c };
+        let laid = slack.laid_through(&[from, to]);
+        assert!(laid.too_tight.is_empty(), "{}", laid.tightest);
+    }
+
+    #[test]
+    fn a_wire_of_a_harness_runs_along_the_surfaces_it_lies_on() {
+        let n = Some(Point3::Z);
+        let c = wire(6.0);
+        let laid = c.laid_through(&[
+            passing([0.0, 0.0, 30.0], Some(-Point3::Z), 2.0, None),
+            passing([30.0, 0.0, 1.0], None, 0.0, n),
+            passing([80.0, 20.0, 1.0], None, 0.0, n),
+            passing([110.0, 20.0, 30.0], Some(-Point3::Z), 2.0, None),
+        ]);
+        // Between its two points on the face it stays on the face.
+        let on = laid
+            .line
+            .iter()
+            .filter(|p| p.x > 30.0 && p.x < 80.0)
+            .map(|p| (p.z - 1.0).abs())
+            .fold(0.0, f64::max);
+        assert!(on < 1e-9, "{on}");
     }
 
     #[test]
@@ -564,8 +1270,18 @@ mod tests {
         let c = cable(Vec::new(), vec![300.0]);
         for d in [100.0, 200.0, 280.0] {
             let points = [
-                (Point3::ZERO, Some(Point3::X), 0.0),
-                (Point3::new(d, 0.0, 0.0), Some(-Point3::X), 0.0),
+                Passing {
+                    at: Point3::ZERO,
+                    along: Some(Point3::X),
+                    lead: 0.0,
+                    normal: None,
+                },
+                Passing {
+                    at: Point3::new(d, 0.0, 0.0),
+                    along: Some(-Point3::X),
+                    lead: 0.0,
+                    normal: None,
+                },
             ];
             let laid = c.laid_through(&points);
             assert!((laid.length - 300.0).abs() < 0.5, "{d}: {}", laid.length);
@@ -573,8 +1289,18 @@ mod tests {
         }
         // Further apart than it is long: straight, and said to be.
         let points = [
-            (Point3::ZERO, Some(Point3::X), 0.0),
-            (Point3::new(400.0, 0.0, 0.0), Some(-Point3::X), 0.0),
+            Passing {
+                at: Point3::ZERO,
+                along: Some(Point3::X),
+                lead: 0.0,
+                normal: None,
+            },
+            Passing {
+                at: Point3::new(400.0, 0.0, 0.0),
+                along: Some(-Point3::X),
+                lead: 0.0,
+                normal: None,
+            },
         ];
         let laid = c.laid_through(&points);
         assert_eq!(laid.stretched.len(), 1);
@@ -584,8 +1310,18 @@ mod tests {
     fn a_cable_leaves_a_port_straight_and_is_told_where_it_bends_too_tight() {
         let c = cable(Vec::new(), vec![400.0]);
         let points = [
-            (Point3::ZERO, Some(Point3::Z), 20.0),
-            (Point3::new(150.0, 0.0, 0.0), Some(Point3::Z), 20.0),
+            Passing {
+                at: Point3::ZERO,
+                along: Some(Point3::Z),
+                lead: 20.0,
+                normal: None,
+            },
+            Passing {
+                at: Point3::new(150.0, 0.0, 0.0),
+                along: Some(Point3::Z),
+                lead: 20.0,
+                normal: None,
+            },
         ];
         let laid = c.laid_through(&points);
         // Straight up out of the first port for its lead.
