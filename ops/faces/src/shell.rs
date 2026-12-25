@@ -13,7 +13,11 @@ use workpiece_core::{Builder, Measure, Operation};
 pub struct ShellArgs {
     /// The faces the body is open at; a body, picked itself, is
     /// hollowed with no opening.
-    #[arg(label = "Open at", required = "pick the faces to open the body at")]
+    #[arg(
+        edits,
+        label = "Open at",
+        required = "pick the faces to open the body at"
+    )]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::FaceOrBody>>,
     /// How thick the wall is.
     pub thickness: Measure,

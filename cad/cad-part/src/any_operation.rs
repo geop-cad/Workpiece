@@ -83,7 +83,10 @@ mod tests {
             .map(|k| k.name)
             .filter(|k| !made.contains(k))
             .collect();
-        assert_eq!(without, ["ImportStep", "Mate", "SweptLoft"]);
+        assert_eq!(
+            without,
+            ["AssemblyFeature", "ImportStep", "Mate", "SweptLoft"]
+        );
         assert!(serde_json::from_str::<AnyOperation>("{\"Nothing\":{}}").is_err());
         Ok(())
     }

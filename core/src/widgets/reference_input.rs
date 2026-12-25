@@ -32,6 +32,9 @@ pub struct ReferenceInput<M> {
     /// pointer was (a hole goes where its face is clicked): the message
     /// for a pick and that point, in place of `on_change`'s.
     pub on_pick_at: Option<WidgetHandler<(Source, Point3), M>>,
+    /// Whether it takes what is of a placed part too, for a step that
+    /// may edit those (see [`ReferenceKind::accepts_placed`]).
+    pub placed: bool,
 }
 
 impl<M: 'static> ReferenceInput<M> {
@@ -52,6 +55,7 @@ impl<M: 'static> ReferenceInput<M> {
             on_change: Box::new(move |source| on_change(Reference::new(source))),
             optional: None,
             on_pick_at: None,
+            placed: false,
         }
     }
 
@@ -73,6 +77,7 @@ impl<M: 'static> ReferenceInput<M> {
             on_change: Box::new(on_change),
             optional: None,
             on_pick_at: None,
+            placed: false,
         }
     }
 
@@ -84,6 +89,14 @@ impl<M: 'static> ReferenceInput<M> {
             self.kind = *first;
             self.also = rest.to_vec();
         }
+        self
+    }
+
+    /// The same field, taking what is of placed parts too if `placed` (see
+    /// [`placed`](Self::placed)).
+    #[must_use]
+    pub fn of_placed(mut self, placed: bool) -> Self {
+        self.placed = placed;
         self
     }
 
@@ -140,7 +153,9 @@ impl<M: 'static> ReferenceInput<M> {
     /// Whether `source` resolves to the field's type in `world`; the
     /// picker filters candidates with it.
     pub fn accepts(&self, world: &World, source: &Source) -> bool {
-        self.kinds().iter().any(|k| k.accepts(world, source))
+        self.kinds()
+            .iter()
+            .any(|k| k.accepts(world, source) || self.placed && k.accepts_placed(world, source))
     }
 
     /// Picks `source`. Callers check [`accepts`](Self::accepts) first; the
@@ -161,6 +176,7 @@ impl<M: 'static> ReferenceInput<M> {
                 .optional
                 .map(|(empty, on_clear)| (empty, map_handler(on_clear, f))),
             on_pick_at: self.on_pick_at.map(|h| map_handler(h, f)),
+            placed: self.placed,
         }
     }
 }

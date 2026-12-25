@@ -552,7 +552,7 @@ async fn fetch_part(url: &str) -> Result<String, String> {
             // (A placed part's path is beside the file that places it: one in
             // another folder places its own parts from there.)
             todo.extend(
-                part.placed_parts()
+                part.needed_parts()
                     .iter()
                     .map(|placed| workpiece_part::file_set::beside(&path, placed)),
             );

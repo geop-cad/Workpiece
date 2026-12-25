@@ -69,7 +69,7 @@ pub struct ThickenArgs {
         empty = "All bodies",
         when = "self.combine != Combine::NewBody"
     )]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
 }
 
 impl Default for ThickenArgs {
@@ -80,7 +80,7 @@ impl Default for ThickenArgs {
             side: ThickenSide::Front,
             sharp: false,
             combine: Combine::NewBody,
-            target: None,
+            target: Default::default(),
         }
     }
 }

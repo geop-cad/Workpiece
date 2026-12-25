@@ -14,7 +14,7 @@ use workpiece_core::{Builder, Measure, Operation, Reference};
 )]
 pub struct DraftArgs {
     /// The faces that are drafted.
-    #[arg(required = "pick the faces to draft")]
+    #[arg(edits, required = "pick the faces to draft")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// The neutral plane: the faces turn about where they meet it, and
     /// the pull is along its normal.

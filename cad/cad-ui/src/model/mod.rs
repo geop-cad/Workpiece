@@ -283,6 +283,10 @@ pub struct Model {
     /// in another part: where it goes back to when the edit is done or
     /// cancelled, the list as it was.
     pub edit_from: Option<Vec<String>>,
+    /// Where the edit of a part's step for an assembly feature was asked
+    /// for, while the feature is edited in its assembly, opened for that:
+    /// what shows again when the edit is done or cancelled.
+    pub(crate) edit_back: Option<EditBack>,
     /// The one kind of thing that can be pointed at in the scene (the
     /// selection filter: whole bodies, faces, edges, ...); none: all.
     pub select_only: Option<ReferenceKind>,
@@ -387,6 +391,18 @@ pub struct Model {
     /// What was last drawn for what the pointer is at (see
     /// [`Self::hovered_scene`]).
     over: OverKept,
+}
+
+/// Where to go back to from an assembly opened to edit a feature of it
+/// (see [`Model::edit_back`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct EditBack {
+    /// The part that was active.
+    pub(crate) active: String,
+    /// The placed part in focus in it.
+    pub(crate) focus: Vec<String>,
+    /// The assembly, if it got its tab for this edit: that goes again.
+    pub(crate) opened: Option<String>,
 }
 
 /// Parts dragged where no step is edited: a move, kept (Apply) or put
@@ -794,7 +810,7 @@ impl Model {
             Message::RemoveOperation(path) => {
                 let (part, id) = self.step_at(&path)?;
                 self.finish_edit();
-                self.change(None, |ws| ws.part_mut(&part)?.remove_operation(&id))?;
+                self.change(None, |ws| ws.remove_step(&part, &id))?;
                 // What was selected may be gone with it.
                 self.step = None;
                 self.selection.clear();
@@ -940,9 +956,19 @@ impl Model {
                     }
                     _ => None,
                 };
+                // A feature of this assembly: the parts it edits have a
+                // step for it from now on, if they had lost theirs.
+                if let (Some(id), Some(within)) =
+                    (self.editing().last().cloned(), self.focused_part())
+                {
+                    self.change(None, |ws| {
+                        ws.put_in_missing(&within, &id);
+                        Ok(())
+                    })?;
+                }
                 // The sketch drawn for a step: on with that step, which
                 // now only goes with the sketch if it is cancelled.
-                self.end_edit(true);
+                self.end_edit(true)?;
                 if let Some((within, id, path)) = made {
                     self.make_new_part(&within, &id, path)?;
                 }
@@ -1087,24 +1113,36 @@ impl Model {
     }
 
     /// The parts the part at `path` needs to be opened again: what it
-    /// places, in turn, and it — each once, a part after those it places.
-    /// (A STEP file placed is no part of the workspace: it is not among
-    /// them.)
+    /// places and the assemblies whose features edit it, in turn, and it —
+    /// each once, a part after those it places. (A STEP file placed is no
+    /// part of the workspace: it is not among them.)
     pub fn needed(&self, path: &str) -> Vec<String> {
-        fn visit(model: &Model, path: &str, seen: &mut BTreeSet<String>, out: &mut Vec<String>) {
+        self.reached(path, &Part::needed_parts)
+    }
+
+    /// The part at `path` and those `next` leads to from it, in turn: each
+    /// once, after those it leads to.
+    fn reached(&self, path: &str, next: &dyn Fn(&Part) -> Vec<String>) -> Vec<String> {
+        fn visit(
+            model: &Model,
+            path: &str,
+            next: &dyn Fn(&Part) -> Vec<String>,
+            seen: &mut BTreeSet<String>,
+            out: &mut Vec<String>,
+        ) {
             let Some(part) = model.workspace.parts.get(path) else {
                 return;
             };
             if !seen.insert(path.to_owned()) {
                 return;
             }
-            for placed in part.placed_parts() {
-                visit(model, &placed, seen, out);
+            for other in next(part) {
+                visit(model, &other, next, seen, out);
             }
             out.push(path.to_owned());
         }
         let mut out = Vec::new();
-        visit(self, path, &mut BTreeSet::new(), &mut out);
+        visit(self, path, next, &mut BTreeSet::new(), &mut out);
         out
     }
 
@@ -1165,12 +1203,15 @@ impl Model {
             return Vec::new();
         };
         let mine = self.needed(active);
-        // What the other parts need, those that are left when these go.
+        // What the other parts need, those that are left when these go:
+        // an assembly that edits this part stays too if it has a tab.
+        let placed = self.reached(active, &Part::placed_parts);
+        let stays = |p: &String| !mine.contains(p) || self.tabs.contains(p) && !placed.contains(p);
         let others: BTreeSet<String> = self
             .workspace
             .parts
             .keys()
-            .filter(|p| !mine.contains(p))
+            .filter(|p| stays(p))
             .flat_map(|p| self.needed(p))
             .collect();
         mine.into_iter().filter(|p| !others.contains(p)).collect()
@@ -1788,7 +1829,7 @@ impl Model {
     /// Ends the open edit and goes back to the one that waits for it, if
     /// one does: as it was, but that — where what was made on the way
     /// stays (`made`) — it now keeps that if it is cancelled.
-    fn end_edit(&mut self, made: bool) {
+    fn end_edit(&mut self, made: bool) -> anyhow::Result<()> {
         let rest = std::mem::take(&mut self.waiting);
         self.finish_edit();
         self.waiting = rest;
@@ -1808,7 +1849,16 @@ impl Model {
             if there {
                 self.set_focus(from);
             }
+        } else if let Some(back) = self.edit_back.take()
+            && self.workspace.parts.contains_key(&back.active)
+        {
+            self.update(Message::Open(back.active.clone()))?;
+            self.tabs.retain(|t| back.opened.as_ref() != Some(t));
+            if locate(&self.workspace, &back.active, &back.focus).is_ok() {
+                self.set_focus(back.focus);
+            }
         }
+        Ok(())
     }
 
     /// Focuses `path`, expanding the tree down to it and showing all of it.
@@ -1823,13 +1873,24 @@ impl Model {
     /// Applies `f` to the workspace and records the change under `key`;
     /// rolls back if `f` fails. A change that changes nothing is not
     /// recorded.
+    ///
+    /// The steps parts have for the features of assemblies follow (see
+    /// [`Workspace::follow`]); a change after which those features would
+    /// wait for each other in a circle is refused.
     fn change(
         &mut self,
         key: Option<EditKey>,
         f: impl FnOnce(&mut Workspace) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
         let before = self.workspace.clone();
-        if let Err(e) = f(&mut self.workspace) {
+        let done = f(&mut self.workspace).and_then(|()| {
+            if self.workspace.parts != before.parts {
+                self.workspace.follow_all(&before);
+                self.workspace.refuse_circle(&before)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = done {
             self.workspace = before;
             return Err(e);
         }
@@ -2344,6 +2405,19 @@ impl Model {
             near: self.pixel(pose.transform_point(at)) * 12.0,
             within,
         })
+    }
+
+    /// Where `picked` was pointed at in the shown world: on a placed part,
+    /// where that has it.
+    fn seen_at(&self, picked: &workpiece_core::widgets::Picked) -> Option<Point3> {
+        let mut world = &*self.viewport.shown.world;
+        let mut pose = Pose::IDENTITY;
+        for name in &picked.instance {
+            let placed = world.instances.get(name)?;
+            pose = pose * placed.pose;
+            world = &placed.world;
+        }
+        Some(pose.transform_point(picked.at))
     }
 
     /// The connector field being picked, if one is: what it takes, and
@@ -3665,13 +3739,14 @@ impl Model {
                     // References resolve in the world before the step.
                     // (Where a sketch is asked for, a plane will do: a
                     // sketch is drawn on it first.)
-                    Some(Widget::ReferenceInput(input)) => picking::references(
+                    Some(Widget::ReferenceInput(input)) => picking::references_for(
                         &shown.before,
                         shown.pose,
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
                         &self.narrowed(with_planes(&input.kinds())),
+                        input.placed,
                     ),
                     // A connector sits on anything, of the placed
                     // parts its field takes: in the world with the
@@ -3696,13 +3771,14 @@ impl Model {
                         found
                     }
                     // Any kind the box takes.
-                    Some(Widget::ReferenceList(list)) => picking::references(
+                    Some(Widget::ReferenceList(list)) => picking::references_for(
                         &shown.before,
                         shown.pose,
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
                         &self.narrowed(with_planes(&list.kinds)),
+                        list.placed,
                     ),
                     _ => Vec::new(),
                 };
@@ -3833,8 +3909,7 @@ impl Model {
             let message = match edit::widget_at(&session.visualization.dialog, &field) {
                 // (Where on it the pointer was, for a field that asks.)
                 Some(Widget::ReferenceInput(input)) => {
-                    let at = picked.as_ref().filter(|p| p.instance.is_empty());
-                    input.set_at(source, at.map(|p| p.at))
+                    input.set_at(source, picked.as_ref().and_then(|p| self.seen_at(p)))
                 }
                 Some(Widget::ConnectorInput(input)) => match picked {
                     Some(picked) => input.set(picked),
@@ -3842,11 +3917,11 @@ impl Model {
                 },
                 // A box adds (or removes) the reference and keeps picking.
                 Some(Widget::ReferenceList(list)) => {
-                    let at = picked.as_ref().filter(|p| p.instance.is_empty());
+                    let at = picked.as_ref().and_then(|p| self.seen_at(p));
                     // (Shift held: into the set picked last, for a box of
                     // sets.)
                     let row = self.picking_row();
-                    let message = list.pick_adding(source, at.map(|p| p.at), add, row);
+                    let message = list.pick_adding(source, at, add, row);
                     let moves_on = list.moves_on;
                     let sets = list.set_captions.len();
                     self.viewport.candidates.clear();

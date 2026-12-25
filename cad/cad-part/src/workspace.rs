@@ -19,6 +19,15 @@ pub enum WorkspaceError {
     /// part back to it.
     #[error("part contains itself: {}", .0.join(" -> "))]
     Cycle(Vec<String>),
+    /// Assembly features wait for each other, so that none can be made
+    /// first: what each waits for, all the way around (see
+    /// [`features`](crate::features)).
+    #[error(
+        "assembly features wait for each other in a circle, so none can be made first: {}. Put \
+         the steps for them in the same order in every part they edit, or take one out",
+        .0.join("; ")
+    )]
+    Deadlock(Vec<String>),
 }
 
 /// The parts of a project, by path.

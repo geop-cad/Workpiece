@@ -91,7 +91,7 @@ pub struct SweepArgs {
         group = "Result",
         when = "!self.surface && self.combine != Combine::NewBody"
     )]
-    pub target: Option<Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
     /// Whether the surface is sewn to the surfaces it runs along, or is
     /// one of its own.
     #[serde(default)]
@@ -112,7 +112,7 @@ impl Default for SweepArgs {
             scale: Measure::new(1.0),
             surface: false,
             combine: Combine::Join,
-            target: None,
+            target: Default::default(),
             joined: Joined::Join,
         }
     }

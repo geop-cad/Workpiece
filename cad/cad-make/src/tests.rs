@@ -217,3 +217,47 @@ fn a_length_is_a_size_and_a_curve_is_drawn_about_points_by_name() {
         "{said}"
     );
 }
+
+#[test]
+fn an_assembly_that_edits_its_parts_writes_their_steps() {
+    let folder = std::env::temp_dir().join(format!("workpiece_cli_edits_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let make = |name: &str, recipe: Value| {
+        let from = file("recipe.json");
+        std::fs::write(&from, recipe.to_string()).unwrap();
+        let args = ["make", &from, "-o", &file(name)].map(str::to_owned);
+        command(&args, &|_| {})
+    };
+    let square = |id: &str, w: f64| {
+        json!({ "sketch": { "id": id, "plane": "XY",
+            "points": { "a": [0.0, 0.0], "b": [w, 0.0], "c": [w, w], "d": [0.0, w] },
+            "lines": { "ab": ["a", "b"], "bc": ["b", "c"], "cd": ["c", "d"], "da": ["d", "a"] } } })
+    };
+    let plate = json!({ "material": null, "steps": [
+        square("s", 20.0),
+        { "op": "Extrude", "id": "plate",
+          "args": { "sketch": { "Profile": "s" }, "distance": 4.0, "combine": "NewBody" } },
+    ] });
+    make("plate.wpc", plate).unwrap();
+    let place = json!({ "op": "AddPart", "id": "p", "args": { "part": "plate.wpc", "hold": { "fixed": true } } });
+    let cut = json!({ "op": "Extrude", "id": "cut", "args": {
+        "sketch": { "Profile": "t" }, "distance": 4.0, "combine": "Cut",
+        "target": { "Placed": { "instance": "p", "source": { "Topology": "plate" } } } } });
+    let plain = json!({ "material": null, "steps": [place, square("t", 5.0)] });
+    let mut steps = plain["steps"].as_array().unwrap().clone();
+    steps.push(cut);
+    let ids = || -> Vec<String> {
+        let part = Part::from_text(&std::fs::read_to_string(file("plate.wpc")).unwrap()).unwrap();
+        part.program.iter().map(|op| op.id().to_owned()).collect()
+    };
+    // Made with the cut, the plate's file has its step; made again it has
+    // one still; without the cut none.
+    for _ in 0..2 {
+        make("asm.wpc", json!({ "material": null, "steps": steps })).unwrap();
+        assert_eq!(ids(), ["s", "plate", "cut"]);
+    }
+    make("asm.wpc", plain).unwrap();
+    assert_eq!(ids(), ["s", "plate"]);
+    let _ = std::fs::remove_dir_all(&folder);
+}

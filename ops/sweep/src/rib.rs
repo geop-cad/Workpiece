@@ -28,7 +28,7 @@ pub struct RibArgs {
     /// The body it stiffens; `None` for every solid body.
     #[serde(default)]
     #[arg(label = "Body", empty = "All bodies")]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
 }
 
 impl Default for RibArgs {
@@ -37,7 +37,7 @@ impl Default for RibArgs {
             sketch: None,
             thickness: Measure::new(1.0),
             flip: false,
-            target: None,
+            target: Default::default(),
         }
     }
 }

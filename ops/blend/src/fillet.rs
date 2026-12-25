@@ -116,7 +116,7 @@ pub struct VertexSize {
 )]
 pub struct FilletArgs {
     /// The edges rounded; a face or a body stands for all its edges.
-    #[arg(required = "pick the edges to round")]
+    #[arg(edits, required = "pick the edges to round")]
     pub edges: Vec<workpiece_core::Reference<workpiece_core::EdgesOf>>,
     /// Whether the edges that run on smoothly from those picked (their
     /// tangent chain, through every corner where the edge goes on
@@ -476,7 +476,7 @@ impl Operation for FilletArgs {
 )]
 pub struct ChamferArgs {
     /// The edges cut off; a face or a body stands for all its edges.
-    #[arg(required = "pick the edges to chamfer")]
+    #[arg(edits, required = "pick the edges to chamfer")]
     pub edges: Vec<workpiece_core::Reference<workpiece_core::EdgesOf>>,
     /// Whether the edges that run on smoothly from those picked (their
     /// tangent chain, through every corner where the edge goes on

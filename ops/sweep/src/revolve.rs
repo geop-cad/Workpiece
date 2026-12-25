@@ -71,7 +71,7 @@ pub struct RevolveArgs {
         empty = "All bodies",
         when = "!self.surface && self.combine != Combine::NewBody"
     )]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
     /// Whether it makes a surface (a sheet) instead of a solid.
     #[serde(default)]
     #[arg(hidden)]
@@ -98,7 +98,7 @@ impl Default for RevolveArgs {
             symmetric: false,
             flip: false,
             combine: Combine::Join,
-            target: None,
+            target: Default::default(),
             surface: false,
             caps: false,
         }

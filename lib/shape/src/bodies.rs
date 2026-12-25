@@ -62,23 +62,30 @@ pub fn solids(topo: &Topo) -> Vec<(BodyId, String)> {
         .collect()
 }
 
-/// The solid bodies an operation works on: the one `target` names, or
-/// every one but its own tool `tool`.
+/// The solid bodies an operation works on: those `target` names, or — if
+/// it names none — every one but its own tool `tool`.
 pub fn targets(
     topo: &Topo,
     tool: &str,
-    target: &Option<crate::ui::BodyRef>,
+    target: &workpiece_core::Targets,
 ) -> anyhow::Result<Vec<(BodyId, String)>> {
     let all = solids(topo);
-    match target {
-        Some(source) => {
-            let found = all.into_iter().find(|(_, name)| name == source.name());
-            Ok(vec![found.with_context(|| {
-                format!("there is no solid body {:?}", source.name())
-            })?])
-        }
-        None => Ok(all.into_iter().filter(|(_, name)| name != tool).collect()),
+    if target.is_empty() {
+        return Ok(all.into_iter().filter(|(_, name)| name != tool).collect());
     }
+    let mut found: Vec<(BodyId, String)> = Vec::new();
+    for source in &target.0 {
+        // (Of a placed part it is a body of this world only while the
+        // step is done to that part.)
+        let body = all
+            .iter()
+            .find(|(_, name)| source.source.instance().is_none() && name == source.name())
+            .with_context(|| format!("there is no solid body {:?}", source.source.described()))?;
+        if !found.contains(body) {
+            found.push(body.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// The solid body face `face` is of.

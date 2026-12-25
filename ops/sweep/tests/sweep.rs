@@ -466,7 +466,7 @@ fn ribs_fill_in_to_the_body() -> anyhow::Result<()> {
                 sketch: Some(Source::Profile("line".into()).into()),
                 thickness: Measure::new(0.2),
                 flip,
-                target: None,
+                target: workpiece_core::Targets::default(),
             },
         }
         .apply(&mut b)?;
@@ -535,7 +535,7 @@ fn a_sketch_of_several_runs_makes_a_rib_to_each() -> anyhow::Result<()> {
                     sketch: Some(Source::Profile(format!("line{k}")).into()),
                     thickness: Measure::new(0.2),
                     flip: false,
-                    target: None,
+                    target: workpiece_core::Targets::default(),
                 },
             }
             .apply(&mut b)?;
@@ -591,7 +591,7 @@ fn a_bent_rib_fills_in_from_all_of_its_curves() -> anyhow::Result<()> {
             sketch: Some(Source::Profile("peak".into()).into()),
             thickness: Measure::new(0.2),
             flip: false,
-            target: None,
+            target: workpiece_core::Targets::default(),
         },
     }
     .apply(&mut b)?;

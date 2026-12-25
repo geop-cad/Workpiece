@@ -144,7 +144,13 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 told,
                 scripts,
             };
+            let was = files::read_to_string(&flag("--over").unwrap_or_else(|| out.clone())).ok();
+            let was = was.and_then(|t| Part::from_text(&t).ok());
             files::write(&out, part.to_text()?)?;
+            // The parts its features edit have their steps for them.
+            for (file, steps) in report::followed(&out, was, part.clone())? {
+                say!(say, "{file}: written with its steps for {out}: {steps}");
+            }
             // The drawings that are to show all that is said of the model.
             let all_notes: BTreeMap<String, Value> = recipe["steps"]
                 .as_array()

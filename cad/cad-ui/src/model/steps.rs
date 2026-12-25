@@ -105,7 +105,7 @@ impl Model {
             let (part, id) = self.step_at(&path)?;
             let name = name.trim().to_owned();
             self.finish_edit();
-            self.change(None, |ws| ws.part_mut(&part)?.rename_operation(&id, &name))?;
+            self.change(None, |ws| ws.rename_step(&part, &id, &name))?;
             // Whatever went by the old name goes by the new one.
             let renamed = |p: &mut Vec<String>| {
                 if p.starts_with(&path) {
@@ -145,10 +145,14 @@ impl Model {
             let (id, focus) = path.split_last().context("no step to edit")?;
             let active = self.active_part.as_deref().context("no active part")?;
             let part = locate(&self.workspace, active, focus)?.part;
-            self.workspace
+            let op = self
+                .workspace
                 .part(&part)?
                 .operation(id)
                 .with_context(|| format!("no step {id:?} in part {part:?}"))?;
+            if let Some(stands) = workpiece_part::features::stands_for(op).cloned() {
+                return self.edit_in_assembly(&part, focus.to_vec(), &stands);
+            }
             self.finish_edit();
             // Within the part in focus, the scrubber stays where it
             // is: where it shows again when the edit is done.
@@ -164,6 +168,42 @@ impl Model {
             self.pick_next();
             true
         };
+        Ok(rebuild)
+    }
+
+    /// Starts editing the feature that a step of `part`, the part in
+    /// `focus`, `stands` for: in its assembly, where all of what it edits
+    /// is. That is the one the part is seen in, if it is among those the
+    /// focus is in; else it is opened for the edit.
+    fn edit_in_assembly(
+        &mut self,
+        part: &str,
+        focus: Vec<String>,
+        stands: &workpiece_ops_instances::AssemblyFeatureArgs,
+    ) -> anyhow::Result<bool> {
+        workpiece_part::features::found(&self.workspace, part, stands)
+            .map_err(anyhow::Error::msg)?;
+        let active = self.active_part.clone().context("no active part")?;
+        let around = (0..focus.len()).rev().map(|n| &focus[..n]);
+        let within = around.into_iter().find(|within| {
+            locate(&self.workspace, &active, within).is_ok_and(|l| l.part == stands.assembly)
+        });
+        if let Some(within) = within {
+            let path = within.iter().cloned().chain([stands.feature.clone()]);
+            let path = path.collect();
+            let from = self.focus.clone();
+            let rebuild = self.on_edit(path)?;
+            self.edit_from = Some(from).filter(|from| *from != self.focus);
+            return Ok(rebuild);
+        }
+        let back = super::EditBack {
+            active,
+            focus: self.focus.clone(),
+            opened: (!self.tabs.contains(&stands.assembly)).then(|| stands.assembly.clone()),
+        };
+        self.update(Message::Open(stands.assembly.clone()))?;
+        let rebuild = self.on_edit(vec![stands.feature.clone()])?;
+        self.edit_back = Some(back);
         Ok(rebuild)
     }
 
@@ -211,7 +251,7 @@ impl Model {
             }
             // No sketch after all: back to the step that asked for
             // one, as it was.
-            self.end_edit(false);
+            self.end_edit(false)?;
             true
         };
         Ok(rebuild)

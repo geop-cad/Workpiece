@@ -3,7 +3,7 @@
 //! for its files.
 
 use anyhow::Context;
-use workpiece_part::Part;
+use workpiece_part::{Part, features};
 
 use super::history::History;
 use super::{Model, Viewport};
@@ -98,12 +98,35 @@ impl Model {
                 }
                 self.rename_tab(from, to);
             }
-            let part = self.workspace.part(&old)?.clone();
             let placed = self
                 .workspace
                 .parts
                 .values()
                 .any(|p| p.placed_parts().contains(&old));
+            // An assembly whose features edit its parts: their steps are
+            // for the file it is from now on. (Nothing edits them from two
+            // files.)
+            let edits = |p: &Part| {
+                let mut stands = p.program.iter().filter_map(features::stands_for);
+                stands.any(|s| s.assembly == old)
+            };
+            if path != old && self.workspace.parts.values().any(edits) {
+                anyhow::ensure!(
+                    !placed,
+                    "{old} edits parts it places, and is itself placed in another part: a copy \
+                     of it cannot edit them as well"
+                );
+                for part in self.workspace.parts.values_mut().filter(|p| edits(p)) {
+                    *part = std::mem::take(part).placing_moved(&old, &path);
+                }
+                if self.saved.contains_key(&old) {
+                    self.tell(format!(
+                        "The parts this assembly edits belong to {path} now: {old} no longer \
+                         edits them, once they are saved."
+                    ));
+                }
+            }
+            let part = self.workspace.part(&old)?.clone();
             if !placed {
                 self.workspace.parts.remove(&old);
             }
