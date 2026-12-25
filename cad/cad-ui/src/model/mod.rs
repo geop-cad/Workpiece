@@ -1507,10 +1507,11 @@ impl Model {
         }
     }
 
-    /// The joints the joint field being picked takes, each with its
-    /// kind and its frame (its first connector's) in the active part's
-    /// coordinates: where it is drawn and pointed at. None while no such
-    /// field is picked.
+    /// The joints the joint field being picked takes, or (nothing being
+    /// edited) those that can be run along their travel while one is
+    /// asked for, each with its kind and its frame (its first
+    /// connector's) in the active part's coordinates: where it is drawn
+    /// and pointed at. None while none is asked for.
     fn joint_glyphs(
         &self,
     ) -> Vec<(
@@ -1518,25 +1519,32 @@ impl Model {
         workpiece_core::world::JointKind,
         workpiece_core::Pose,
     )> {
-        let Some(session) = self.session() else {
-            return Vec::new();
-        };
-        let field = self
-            .picking()
-            .as_ref()
-            .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
-        let Some(Widget::JointInput(input)) = field else {
-            return Vec::new();
-        };
         let shown = &self.viewport.shown;
-        shown
-            .world
-            .joints
-            .iter()
-            .filter(|j| input.takes(j.kind))
+        let (world, taken): (_, Vec<&workpiece_core::world::Joint>) = match self.session() {
+            Some(session) => {
+                let field = self
+                    .picking()
+                    .as_ref()
+                    .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
+                let Some(Widget::JointInput(input)) = field else {
+                    return Vec::new();
+                };
+                let taken = shown.world.joints.iter().filter(|j| input.takes(j.kind));
+                (shown.world.clone(), taken.collect())
+            }
+            // The one to run along its travel (each where it is drawn).
+            None if self.display.pointing => {
+                let can = display::drivable(&shown.world);
+                let taken = shown.world.joints.iter().filter(|j| can.contains(&j.name));
+                (self.display.of(&shown.world), taken.collect())
+            }
+            None => return Vec::new(),
+        };
+        taken
+            .into_iter()
             .filter_map(|j| {
                 let at = match &j.a.instance {
-                    Some(name) => shown.world.instances.get(name)?.pose,
+                    Some(name) => world.instances.get(name)?.pose,
                     None => workpiece_core::Pose::IDENTITY,
                 };
                 Some((j.name.clone(), j.kind, shown.pose * at * j.a.frame))
@@ -2404,6 +2412,7 @@ impl Model {
             at,
             near: self.pixel(pose.transform_point(at)) * 12.0,
             within,
+            root: shown.world.clone(),
         })
     }
 
@@ -2462,6 +2471,10 @@ impl Model {
             .or_else(|| {
                 op.downcast_ref::<workpiece_ops_standard::StandardPart>()
                     .map(|standard| &standard.args.hold)
+            })
+            .or_else(|| {
+                op.downcast_ref::<workpiece_ops_cable::HarnessPart>()
+                    .map(|part| &part.args.hold)
             });
         // (The mate whose reference is picked.)
         let mate = hold.and_then(|hold| hold.mates.get(pair));
@@ -2472,6 +2485,25 @@ impl Model {
         let Some(placed) = shown.world.instances.get(op.id()) else {
             return none;
         };
+        // Beside other mates: where they all bring it.
+        if let Some(hold) =
+            hold.filter(|h| h.mates.iter().filter(|m| m.pair().is_some()).count() > 0)
+        {
+            let pose = self.picked().and_then(|picked| {
+                let onto = !matches!(scope, workpiece_core::widgets::Scope::Inside(_));
+                let tried = hold.with_pick(pair, onto, &picked, op.id(), None);
+                tried.mates.get(pair)?.pair()?;
+                workpiece_ops_instances::placing::tried(op.id(), &tried, &shown.world)
+            });
+            return pose.map_or(none, |pose| {
+                self.scenes.draw(
+                    &placed.world,
+                    shown.pose * pose,
+                    workpiece_rasterize::Style::Ghost,
+                    &Visibility::placed(&placed.world, &self.workspace.library.shades()),
+                )
+            });
+        }
         // The connector on the assembly, and the one on the part (told
         // from inside it): one of them chosen, the other offered.
         let on_part = matches!(scope, workpiece_core::widgets::Scope::Inside(_));
@@ -3672,6 +3704,10 @@ impl Model {
     /// are built beside the interface: says whether it was asked. (The
     /// candidates shown stay until it answers.)
     fn hover_beside(&mut self, at: PointerAt, ray: Ray) -> bool {
+        // (Only the joints are pointed at.)
+        if self.display.pointing {
+            return false;
+        }
         if cfg!(target_arch = "wasm32") || !self.background || self.session().is_some() {
             return false;
         }
@@ -3822,6 +3858,7 @@ impl Model {
                     self.viewport.gizmo,
                 )
             }
+            (None, _) if self.display.pointing => self.joint_candidates(&ray),
             (None, _) => picking::references(
                 &shown.world,
                 shown.pose,
@@ -3840,6 +3877,21 @@ impl Model {
     /// `add`, toggles it in the selection set.
     fn confirm(&mut self, add: bool) -> anyhow::Result<()> {
         let hovered = self.viewport.hovered().cloned();
+        // The joint to run along its travel (a click beside them all
+        // leaves it as it is).
+        if self.display.pointing && self.session().is_none() {
+            let mut display = self.display.clone();
+            display.pointing = false;
+            if let Some(Candidate::Joint { name, .. }) = &hovered {
+                let which = display::drivable(&self.viewport.shown.world)
+                    .iter()
+                    .position(|n| n == name);
+                let along = display.motion.map_or(0.5, |(_, along)| along);
+                display.motion = which.map(|which| (which, along)).or(display.motion);
+            }
+            self.viewport.candidates.clear();
+            return self.update(Message::SetDisplay(display));
+        }
         // A click on nothing, for a step that is placed that way (a
         // dimension's text stands where it is clicked): the step is
         // done, and the next of its kind starts.

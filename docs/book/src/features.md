@@ -27,6 +27,7 @@ What works today. Grouped as the tabs of the app are (see [`Ribbon.md`](https://
 - Joints (rigid, revolute, slider, cylindrical, planar, ball), limits and drives, gear, rack and screw mechanisms, dragging parts within what the joints allow.
 - Assembly features: extrusions, holes, booleans, fillets and other steps of an assembly that change the parts placed in it, each part having its step for them in its own history.
 - Fasteners through a stack of parts: the holes in each, the screws, washers and nuts placed, as long as the stack needs.
+- Parts placed by clicking pairs of faces, edges or points: one pair fastens a part, with a gizmo to move and turn it; more pairs hold it by planes or about an axis, each with a handle for its offset or angle.
 - Pattern and mirror parts, cut and weld features across parts, interference, bill of materials, exploded view.
 
 **Sheet metal**

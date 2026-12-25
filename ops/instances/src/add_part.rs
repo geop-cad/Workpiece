@@ -216,7 +216,6 @@ impl Operation for AddPartArgs {
         use workpiece_core::Edit;
         use workpiece_core::widgets::Group;
         let held = self.held();
-        let (pose, gizmo) = crate::placing::placement(context.step, context, &held);
         let part: Vec<workpiece_core::Widget<Edit<AddPartArgs, u32>>> = part_fields(self, context)
             .into_iter()
             .map(|field| field.map(Edit::args))
@@ -233,6 +232,7 @@ impl Operation for AddPartArgs {
                 })
             }
         };
+        let (pose, gizmo) = crate::placing::placement(context.step, context, &held, with.clone());
         let runs = *runs;
         groups.extend(crate::placing::placing_groups(
             &held,

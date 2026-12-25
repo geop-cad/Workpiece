@@ -6786,4 +6786,5 @@ fn a_part_whose_features_go_round_in_a_circle_says_so_on_its_step() -> anyhow::R
     Ok(())
 }
 
+mod mates;
 mod wiring;

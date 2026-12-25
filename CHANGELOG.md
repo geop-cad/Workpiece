@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A part is placed by clicking, with handles for its offsets. The first two faces fasten it, and a gizmo moves and turns it off them. Clicking on starts the next mate (there is no button for it any more): with a second and a third pair of faces each holds it on its plane, an arrow setting the offset. Two axes turn in each other, with an arrow along them; a face across the axis then sets the offset along it, and one along the axis the angle, by a ring. The preview shows where all mates together bring the part. Python: `mate(..., "Angular", turn=30)`.
+- What can be clicked is not chosen from a list: the joint run along its travel (Motion) is clicked in the view, and the view a section's cutting line shows in on the sheet.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
 
 ### Fixed

@@ -175,6 +175,11 @@ impl MateArgs {
 
     /// The joint it makes in `world`.
     pub fn joint(&self, id: &str, world: &World) -> anyhow::Result<Joint> {
+        anyhow::ensure!(
+            self.kind != JointKind::Angular,
+            "an angular joint is about the axis of another mate of a placed part: \
+             make it a mate of that part's own step"
+        );
         let a = self.a.as_ref().context("pick the first connector")?;
         let b = self.b.as_ref().context("pick the second connector")?;
         let (a, mut b) = (a.connector(world)?, b.connector(world)?);

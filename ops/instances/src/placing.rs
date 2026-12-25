@@ -7,7 +7,7 @@ use std::sync::Arc;
 use workpiece_core::math::rotation_x;
 
 use std::collections::BTreeMap;
-use workpiece_core::handles::{Gizmo, Handle};
+use workpiece_core::handles::{AngularHandle, Gizmo, Handle, LinearHandle};
 use workpiece_core::hotkey::Hotkey;
 use workpiece_core::widgets::{
     Button, Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed,
@@ -16,7 +16,7 @@ use workpiece_core::widgets::{
 use workpiece_core::world::{
     Approach, Assembling, Connector, Instance, Joint, JointKind, Limits, ShownFrom,
 };
-use workpiece_core::{Builder, Edit, EditContext, Made, Pose, Widget, World};
+use workpiece_core::{Axis, Builder, Edit, EditContext, Made, Pose, Widget, World};
 
 use crate::connector::Snap;
 use crate::{Anchor, MateArgs};
@@ -57,12 +57,12 @@ impl Stands {
 
     /// Whether a mate of `kind` can hold on to it.
     fn takes(self, kind: JointKind) -> bool {
-        use JointKind::{Ball, Cylindrical, Fastened, Planar, Revolute, Slider};
+        use JointKind::{Angular, Ball, Cylindrical, Fastened, Planar, Revolute, Slider};
         match self {
             Stands::Frame => true,
             Stands::Point => matches!(kind, Fastened | Ball),
-            Stands::Axis => matches!(kind, Fastened | Revolute | Slider | Cylindrical),
-            Stands::Plane => matches!(kind, Fastened | Revolute | Slider | Planar),
+            Stands::Axis => matches!(kind, Fastened | Revolute | Slider | Cylindrical | Angular),
+            Stands::Plane => matches!(kind, Fastened | Revolute | Slider | Planar | Angular),
             Stands::Round => !matches!(kind, Ball),
         }
     }
@@ -78,6 +78,7 @@ pub fn constraint_label(kind: JointKind) -> &'static str {
         JointKind::Cylindrical => "Cylindrical: concentric",
         JointKind::Planar => "Planar: on the plane",
         JointKind::Ball => "Ball: coincident points",
+        JointKind::Angular => "Angular: at an angle about the other mate's axis",
     }
 }
 
@@ -110,6 +111,11 @@ pub struct Mating {
     /// (its normal), after the mate lines the two up.
     #[serde(skip_serializing_if = "is_zero")]
     pub offset: [f64; 3],
+    /// How it is turned from there, in degrees: fastened, about that
+    /// reference's own x, y and z (as a pose's angles); of an angular
+    /// mate the last, about the axis it turns by.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub turn: [f64; 3],
     /// The least and greatest angle around the mate's axis, in degrees.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub angle: Option<[f64; 2]>,
@@ -140,11 +146,21 @@ impl Mating {
         self.onto.as_ref().zip(self.with.as_ref())
     }
 
+    /// Where it holds what is placed, off the reference on what is there
+    /// (in that one's frame): the offset and, fastened, how it is turned.
+    pub fn off(&self) -> Pose {
+        let moved = Pose::from_translation(glam::DVec3::from_array(self.offset));
+        match self.kind {
+            JointKind::Fastened => moved.with_euler_degrees(self.turn),
+            _ => moved,
+        }
+    }
+
     /// Where it holds the reference of what is placed, given the frame
     /// `frame` of the one on what is there: that frame moved by the
     /// offset, and turned over if that is asked for.
     pub fn onto_frame(&self, frame: Pose) -> Pose {
-        let moved = frame * Pose::from_translation(glam::DVec3::from_array(self.offset));
+        let moved = frame * self.off();
         if self.flip_onto {
             turned_over(moved)
         } else {
@@ -180,13 +196,19 @@ impl Mating {
         }
     }
 
+    /// Its references' kinds, once both are picked.
+    fn stands(&self) -> Option<(Stands, Stands)> {
+        let (onto, with) = self.pair()?;
+        Some((Stands::of(onto), Stands::of(with)))
+    }
+
     /// The constraints that fit its two references, in the order they
-    /// are offered: none until both are picked.
+    /// are offered: none until both are picked. (An angle is about
+    /// another mate's axis: it is offered beside one.)
     pub fn fitting(&self) -> Vec<JointKind> {
-        let Some((onto, with)) = self.pair() else {
+        let Some((onto, with)) = self.stands() else {
             return Vec::new();
         };
-        let (onto, with) = (Stands::of(onto), Stands::of(with));
         // (A point is held as a ball whatever it meets.)
         let point = onto == Stands::Point || with == Stands::Point;
         JointKind::ALL
@@ -219,9 +241,17 @@ impl Mating {
     /// and a constraint that no longer fits the pair becomes one that
     /// does.
     fn settled(mut self, before: bool, seat: Option<&Mating>) -> Mating {
-        let fitting = self.fitting();
+        let mut fitting = self.fitting();
         if fitting.is_empty() {
             return self;
+        }
+        // (An angle set stays one, on whatever has a direction.)
+        if self.kind == JointKind::Angular
+            && self
+                .stands()
+                .is_some_and(|(a, b)| a.takes(self.kind) && b.takes(self.kind))
+        {
+            fitting.push(self.kind);
         }
         let seated = seat.filter(|s| s.with.is_some() && s.with == self.with);
         let mut prefer = None;
@@ -431,33 +461,8 @@ pub fn place(
         "instance {id:?} exists"
     );
     let pose = crate::assembly::placed(builder.cache(), id);
-    // Fixed, it stays where it is put: its mates hold nothing.
-    let mates = if hold.fixed { &[][..] } else { &hold.mates[..] };
-    for (k, mate) in mates.iter().enumerate() {
-        let Some((onto, own)) = mate.pair() else {
-            continue;
-        };
-        anyhow::ensure!(
-            onto.instance.first().map(String::as_str) != Some(id),
-            "mate {} of {id} connects it to itself",
-            k + 1
-        );
-        made.joints.push(Joint {
-            name: joint_name(id, k),
-            kind: mate.kind,
-            a: {
-                let world = builder.with_placed(onto.instance.first().map(String::as_str));
-                let mut a = onto.connector(world)?;
-                a.frame = mate.onto_frame(a.frame);
-                a
-            },
-            b: Connector {
-                instance: Some(id.to_owned()),
-                frame: mate.with_frame(own.frame_in(&world)?),
-            },
-            limits: mate.limits(),
-        });
-    }
+    made.joints
+        .extend(joints(id, &world, hold, &|name| builder.with_placed(name))?);
     let way = goes_in(builder, &world, hold)?;
     // Where the part's cache has it; its joints may still move it,
     // after the last step.
@@ -476,6 +481,433 @@ pub fn place(
         }),
     ));
     Ok(())
+}
+
+/// The joints that hold what the step `id` places (`placed`, the part
+/// itself) as `hold` says: one for each of its mates that has both its
+/// references. `there` is the assembly, to look up the placed part of a
+/// name in. Fixed, it stays where it is put: its mates hold nothing.
+pub fn joints<'w>(
+    id: &str,
+    placed: &World,
+    hold: &Hold,
+    there: &dyn Fn(Option<&str>) -> &'w World,
+) -> anyhow::Result<Vec<Joint>> {
+    let mates = if hold.fixed { &[][..] } else { &hold.mates[..] };
+    let mut out = Vec::new();
+    for (k, mate) in mates.iter().enumerate() {
+        let Some((onto, own)) = mate.pair() else {
+            continue;
+        };
+        anyhow::ensure!(
+            onto.instance.first().map(String::as_str) != Some(id),
+            "mate {} of {id} connects it to itself",
+            k + 1
+        );
+        let mut a = onto.connector(there(onto.instance.first().map(String::as_str)))?;
+        a.frame = mate.onto_frame(a.frame);
+        let kind = match mate.kind {
+            // (Where along the axis it sits is another mate's to say.)
+            JointKind::Revolute if hold.seated_by(k, placed).is_some() => JointKind::Cylindrical,
+            kind => kind,
+        };
+        let frame = match kind {
+            JointKind::Angular => hold.angled(k, placed)?,
+            _ => mate.with_frame(own.frame_in(placed)?),
+        };
+        out.push(Joint {
+            name: joint_name(id, k),
+            kind,
+            a,
+            b: Connector {
+                instance: Some(id.to_owned()),
+                frame,
+            },
+            limits: mate.limits(),
+        });
+    }
+    Ok(out)
+}
+
+/// Where the part of the step `id` would lie in `world`, where it is
+/// placed already, held as `hold` says instead; `None` where that cannot
+/// hold.
+pub fn tried(id: &str, hold: &Hold, world: &World) -> Option<Pose> {
+    let placed = world.instances.get(id)?;
+    let mut try_in = World {
+        instances: world.instances.clone(),
+        couplings: world.couplings.clone(),
+        ..World::new()
+    };
+    let own: Vec<String> = (0..ENOUGH.max(hold.mates.len()))
+        .map(|k| joint_name(id, k))
+        .collect();
+    try_in.joints.extend(
+        world
+            .joints
+            .iter()
+            .filter(|j| !own.contains(&j.name))
+            .cloned(),
+    );
+    try_in
+        .joints
+        .extend(joints(id, &placed.world, hold, &|_| world).ok()?);
+    let solved = crate::assembly::solve(&try_in, None);
+    if !solved.converged {
+        return None;
+    }
+    Some(solved.poses.get(id).copied().unwrap_or(placed.pose))
+}
+
+/// How far off along each other two directions still count as one.
+const ALONG: f64 = 1.0 - 1e-6;
+
+/// How many mates hold a part wholly: more are not asked for.
+const ENOUGH: usize = 3;
+
+impl Hold {
+    /// The other mates than `k` that have both their references.
+    fn others(&self, k: usize) -> impl Iterator<Item = (usize, &Mating)> {
+        self.mates
+            .iter()
+            .enumerate()
+            .filter(move |(i, m)| *i != k && m.pair().is_some())
+    }
+
+    /// The mate whose axis the mate `k` sets an angle about: one that
+    /// lets the part turn, before one that lies on a plane.
+    fn axis_mate(&self, k: usize) -> Option<(usize, &Mating)> {
+        use JointKind::{Angular, Ball, Cylindrical, Revolute};
+        self.others(k)
+            .filter(|(_, m)| !matches!(m.kind, Angular | Ball))
+            .min_by_key(|(i, m)| (!matches!(m.kind, Revolute | Cylindrical), *i))
+    }
+
+    /// The planar mate that says where along the axis of the revolute
+    /// mate `k` the part (`placed`) sits, if one does: the two together
+    /// are one revolute mate, and the offset is the planar one's.
+    fn seated_by(&self, k: usize, placed: &World) -> Option<usize> {
+        let z = |m: &Mating| Some(m.with.as_ref()?.frame_in(placed).ok()?.axis(Axis::Z));
+        let axis = z(self.mates.get(k)?)?;
+        self.others(k)
+            .filter(|(_, m)| m.kind == JointKind::Planar)
+            .find(|(_, m)| z(m).is_some_and(|z| z.dot(axis).abs() >= ALONG))
+            .map(|(i, _)| i)
+    }
+
+    /// Whether a planar mate says how far along its axis the mate `k` is.
+    fn beside_plane(&self, k: usize) -> bool {
+        self.others(k).any(|(_, m)| m.kind == JointKind::Planar)
+    }
+
+    /// The frame on what is placed (`placed`) that the angular mate `k`
+    /// holds: on the axis of the mate it turns about, z along it, x where
+    /// what the mate is on there is to look — its own direction, less the
+    /// angle.
+    fn angled(&self, k: usize, placed: &World) -> anyhow::Result<Pose> {
+        use anyhow::Context;
+        let mate = &self.mates[k];
+        let own = mate.with.as_ref().context("no reference")?;
+        let (_, about) = self.axis_mate(k).with_context(|| {
+            format!(
+                "mate {} sets an angle about the axis of another mate, and there is none: \
+                 add one that lets the part turn",
+                k + 1
+            )
+        })?;
+        let with = about.with.as_ref().context("no reference")?;
+        let axis = about.with_frame(with.frame_in(placed)?);
+        let z = axis.axis(Axis::Z);
+        let looks = mate.with_frame(own.frame_in(placed)?).axis(Axis::Z);
+        let across = looks.reject_from_normalized(z);
+        anyhow::ensure!(
+            across.length() > 1e-3,
+            "mate {} sets an angle, but what it is on looks along the axis it turns about: \
+             pick a face or an edge that looks across it",
+            k + 1
+        );
+        let x = workpiece_core::math::rotation(z, -mate.turn[2].to_radians()) * across.normalize();
+        Ok(Pose::from_axes(axis.translation(), x, z.cross(x)))
+    }
+
+    /// The same after `picked` was picked for the mate `k` (one more, if
+    /// there is none yet) of what the step `step` places: for its
+    /// reference on what is there (`onto`) or on what is placed. The
+    /// mates arrange themselves as the pair is completed: see
+    /// [`arranged`](Self::arranged). `seat` is the mate a standard part
+    /// starts with.
+    #[must_use]
+    pub fn with_pick(
+        &self,
+        k: usize,
+        onto: bool,
+        picked: &Picked,
+        step: &str,
+        seat: Option<&Mating>,
+    ) -> Hold {
+        let mut hold = self.clone();
+        let Some(anchor) = Anchor::picked(picked) else {
+            return hold;
+        };
+        if hold.mates.len() <= k {
+            hold.mates.push(Mating::default());
+        }
+        let k = k.min(hold.mates.len() - 1);
+        let mate = &mut hold.mates[k];
+        let before = mate.pair().is_some();
+        if onto {
+            mate.onto = Some(anchor);
+        } else {
+            mate.with = Some(anchor.inside());
+        }
+        *mate = std::mem::take(mate).settled(before, seat);
+        if !before && mate.pair().is_some() && hold.others(k).next().is_some() {
+            hold.arranged(k, &picked.root, step);
+        }
+        hold
+    }
+
+    /// The mates once the pair of `k` is complete beside others, each
+    /// holding what the ones before leave free, as `step`'s part lies in
+    /// `root`:
+    ///
+    /// - A first mate that fastened the part by two faces lies on their
+    ///   plane from now on (planar), its offset off that plane kept. So
+    ///   does each after it: three of them hold the part.
+    /// - A first mate on an axis stays as it is, turning about it. A face
+    ///   across the axis then says where along it the part sits (planar);
+    ///   one along it how the part is turned (angular).
+    /// - Another axis is concentric (cylindrical), a point a ball.
+    ///
+    /// The part's side is turned over or not as it lies nearest.
+    fn arranged(&mut self, k: usize, root: &World, step: &str) {
+        use JointKind::{Angular, Ball, Cylindrical, Fastened, Planar, Revolute, Slider};
+        let Some(placed) = root.instances.get(step) else {
+            return;
+        };
+        for (i, mate) in self.mates.iter_mut().enumerate() {
+            if i != k && mate.kind == Fastened && mate.pair().is_some() {
+                let fits = mate.fitting();
+                mate.kind = [Planar, Ball, Revolute]
+                    .into_iter()
+                    .find(|kind| fits.contains(kind))
+                    .unwrap_or(Fastened);
+            }
+        }
+        let Some((onto, with)) = self.mates[k].stands() else {
+            return;
+        };
+        let own = |m: &Mating| Some(m.with.as_ref()?.frame_in(&placed.world).ok()?.axis(Axis::Z));
+        let turning = self
+            .others(k)
+            .find(|(_, m)| matches!(m.kind, Revolute | Cylindrical));
+        let along = match (own(&self.mates[k]), turning.and_then(|(_, m)| own(m))) {
+            (Some(a), Some(b)) => a.dot(b).abs() >= ALONG,
+            _ => false,
+        };
+        let round = |s: Stands| matches!(s, Stands::Axis | Stands::Round);
+        let flat = |s: Stands| !matches!(s, Stands::Axis | Stands::Point);
+        let kind = if onto == Stands::Point || with == Stands::Point {
+            Ball
+        } else if round(onto) && round(with) {
+            Cylindrical
+        } else if flat(onto) && flat(with) && (turning.is_none() || along) {
+            Planar
+        } else {
+            Angular
+        };
+        // (Two axes that cross hold it along each other: neither says
+        // more than its axis.)
+        if let (Cylindrical, false, Some((i, _))) = (kind, along, turning)
+            && self.mates[i].kind == Revolute
+        {
+            self.mates[i].kind = Cylindrical;
+        }
+        let mate = &mut self.mates[k];
+        if mate.kind != Slider {
+            mate.kind = kind;
+        }
+        if let (Some(onto), Some(with)) = (&mate.onto, &mate.with)
+            && let (Ok(onto), Ok(with)) = (onto.frame_in(root), with.frame_in(&placed.world))
+        {
+            let to = onto.axis(Axis::Z) * if mate.flip_onto { -1.0 } else { 1.0 };
+            let now = to.dot((placed.pose * with).axis(Axis::Z));
+            mate.flip_with = if now.abs() > 0.05 {
+                now < 0.0
+            } else {
+                kind == Planar
+            };
+        }
+    }
+
+    /// The same with a reference of the mate `k` turned over: the one on
+    /// what is there (`onto`, in `world`) or the one on what is placed.
+    ///
+    /// The part turns over with it, and what else it is held by has to go
+    /// along: a face across an axis with the axis, and of three planes
+    /// that hold it another (turning over just one would mirror it). The
+    /// fewest that will do are turned over too, the last first.
+    #[must_use]
+    pub fn turned_over(&self, k: usize, onto: bool, world: &World) -> Hold {
+        let mut hold = self.clone();
+        let mate = &mut hold.mates[k];
+        if onto {
+            mate.flip_onto = !mate.flip_onto;
+        } else {
+            mate.flip_with = !mate.flip_with;
+        }
+        // The mates that say which way the part faces, each with the way
+        // it does. (They agree now: so what is on the part lies to each
+        // other as these do.)
+        let facing: Vec<(usize, glam::DVec3)> = self
+            .mates
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !matches!(m.kind, JointKind::Ball | JointKind::Angular))
+            .filter(|(_, m)| m.with.is_some())
+            .filter_map(|(i, m)| {
+                let frame = m.onto.as_ref()?.frame_in(world).ok()?;
+                Some((i, frame.axis(Axis::Z)))
+            })
+            .collect();
+        let Some(this) = facing.iter().position(|(i, _)| *i == k) else {
+            return hold;
+        };
+        // (More than hold it by hand are not tried.)
+        if facing.len() > 8 {
+            return hold;
+        }
+        let over = |set: u32, i: usize| set >> i & 1 == 1;
+        let agrees = |set: u32| {
+            let n = facing.len();
+            (0..n).all(|i| {
+                (0..i).all(|j| {
+                    let (a, b) = (facing[i].1, facing[j].1);
+                    (a.dot(b).abs() < 1e-6 || over(set, i) == over(set, j))
+                        && (0..j).all(|l| {
+                            a.cross(b).dot(facing[l].1).abs() < 1e-6
+                                || !(over(set, i) ^ over(set, j) ^ over(set, l))
+                        })
+                })
+            })
+        };
+        let along = (0..1u32 << facing.len())
+            .filter(|&set| over(set, this) && agrees(set))
+            .min_by_key(|&set| (set.count_ones(), std::cmp::Reverse(set)));
+        for (at, (i, _)) in facing.iter().enumerate() {
+            if at != this && along.is_some_and(|set| over(set, at)) {
+                let mate = &mut hold.mates[*i];
+                mate.flip_with = !mate.flip_with;
+            }
+        }
+        hold
+    }
+
+    /// The same without the mate `k`: what it held is free again; and one
+    /// left alone holds as it did before there was another (fastened, of
+    /// one that lies on a plane).
+    #[must_use]
+    pub fn without(&self, k: usize) -> Hold {
+        let mut hold = self.clone();
+        hold.mates.remove(k);
+        let mut left = hold.mates.iter_mut().filter(|m| m.pair().is_some());
+        if let (Some(one), None) = (left.next(), left.next()) {
+            match one.kind {
+                JointKind::Planar => one.kind = JointKind::Fastened,
+                JointKind::Angular => one.kind = one.likely(),
+                _ => {}
+            }
+        }
+        hold
+    }
+
+    /// Whether another mate is asked for: a click in the view starts it.
+    fn wants_more(&self) -> bool {
+        !self.fixed
+            && self.mates.len() < ENOUGH
+            && !self.mates.is_empty()
+            && self.mates.iter().all(|m| m.pair().is_some())
+    }
+}
+
+/// What the mates of `hold` are set by in the view, each where it holds
+/// the part to what is in `world`: fastened by a gizmo, that moves and
+/// turns the part off its reference; on a plane, or turning about an axis,
+/// by an arrow along it; at an angle by a ring about the axis.
+fn mate_handles(hold: &Hold, world: &World) -> BTreeMap<String, Handle<Hold>> {
+    let mut out = BTreeMap::new();
+    if hold.fixed {
+        return out;
+    }
+    for (k, mate) in hold.mates.iter().enumerate() {
+        let Some((onto, _)) = mate.pair() else {
+            continue;
+        };
+        let Ok(frame) = onto.frame_in(world) else {
+            continue;
+        };
+        let set = {
+            let hold = hold.clone();
+            move |change: &dyn Fn(&mut Mating)| {
+                let mut hold = hold.clone();
+                change(&mut hold.mates[k]);
+                hold
+            }
+        };
+        let along = |set: &dyn Fn() -> Box<dyn Fn(f64) -> Hold>| {
+            let [x, y, z] = mate.offset;
+            let from = frame.transform_point(glam::DVec3::new(x, y, 0.0));
+            LinearHandle::new(from, frame.axis(Axis::Z), z, set()).map(Handle::from)
+        };
+        let arrow = || -> Box<dyn Fn(f64) -> Hold> {
+            let set = set.clone();
+            Box::new(move |z| set(&|mate| mate.offset[2] = z))
+        };
+        let handle = match mate.kind {
+            JointKind::Fastened => {
+                let set = set.clone();
+                let back = frame.inverse();
+                Some(Handle::from(Gizmo::new(
+                    frame * mate.off(),
+                    GIZMO_SIZE,
+                    move |to| {
+                        let off = back * to;
+                        set(&|mate| {
+                            mate.offset = off.translation().to_array().map(tidy);
+                            mate.turn = off.euler_degrees().map(tidy);
+                        })
+                    },
+                )))
+            }
+            JointKind::Planar => along(&arrow),
+            JointKind::Revolute if !hold.beside_plane(k) => along(&arrow),
+            JointKind::Angular => hold.axis_mate(k).and_then(|(_, about)| {
+                let axis = about.onto_frame(about.onto.as_ref()?.frame_in(world).ok()?);
+                let looks = frame.axis(Axis::Z) * if mate.flip_onto { -1.0 } else { 1.0 };
+                let set = set.clone();
+                let turn = move |a: f64| set(&|mate| mate.turn = [0.0, 0.0, tidy(a)]);
+                AngularHandle::new(
+                    axis.translation(),
+                    axis.axis(Axis::Z),
+                    looks,
+                    mate.turn[2],
+                    turn,
+                )
+                .map(Handle::from)
+            }),
+            _ => None,
+        };
+        if let Some(handle) = handle {
+            out.insert(format!("mate{}", k + 1), handle);
+        }
+    }
+    out
+}
+
+/// A dragged number without what rounding left on it.
+fn tidy(x: f64) -> f64 {
+    let y = (x * 1e9).round() / 1e9;
+    if y == 0.0 { 0.0 } else { y }
 }
 
 /// The way what is placed (`world`, the part itself) goes in, as `hold`
@@ -584,12 +1016,18 @@ fn path_of(world: &World, along: &Anchor) -> anyhow::Result<Vec<workpiece_core::
 /// placed (each with the button that turns it over), the constraint
 /// between the two (of those that fit the pair) and the button that
 /// takes it away; what it lets go and how far off it is held under the
-/// row, opened. A button adds another. Fixed, where it is is
+/// row, opened. While the mates leave something free, the next is asked
+/// for: a click in the view starts it. Fixed, where it is is
 /// [`placement`]'s (the mates stay, holding nothing, to come back when
 /// it is held by them again). `seat` is the mate a standard part starts
 /// with: its constraint and which way it looks once what it goes onto
 /// is picked.
-pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget<Hold>> {
+pub fn hold_fields(
+    hold: &Hold,
+    step: &str,
+    seat: Option<&Mating>,
+    world: &World,
+) -> Vec<Widget<Hold>> {
     let mut fields: Vec<Widget<Hold>> = vec![
         // (Its group says what it is: the choice says no more.)
         Choice::new(
@@ -621,19 +1059,18 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
                 hold
             }
         };
-        let mut cells: Vec<Widget<Hold>> = mate_fields(mate, k, step, seat.filter(|_| k == 0))
-            .into_iter()
-            .map(|field| field.map(with_mate.clone()))
-            .collect();
+        let mut cells = pair_fields(hold, k, step, seat.filter(|_| k == 0), world);
+        let others = hold.others(k).next().is_some();
+        cells.extend(
+            mate_fields(mate, others, hold.beside_plane(k))
+                .into_iter()
+                .map(|field| field.map(with_mate.clone())),
+        );
         // (The last mate goes too: what is placed is then dragged
         // anywhere.)
         let remove = {
             let hold = hold.clone();
-            move || {
-                let mut hold = hold.clone();
-                hold.mates.remove(k);
-                hold
-            }
+            move || hold.without(k)
         };
         cells.insert(
             3,
@@ -649,19 +1086,28 @@ pub fn hold_fields(hold: &Hold, step: &str, seat: Option<&Mating>) -> Vec<Widget
         table = table.row(cells, None);
     }
     fields.push(table.into());
-    let add = {
-        let hold = hold.clone();
-        move || {
-            let mut hold = hold.clone();
-            hold.mates.push(Mating::default());
-            hold
-        }
-    };
-    fields.push(
-        ToolButton::new("mate-add", "Add a mate", Hotkey::shift('M'), add)
-            .with_hint("Another pair of references and a constraint between them: two mates hold what one leaves free")
+    // The first of the next pair, on either part: which of the two it is
+    // says what was picked.
+    if hold.wants_more() || hold.mates.is_empty() {
+        let k = hold.mates.len();
+        let (now, of, seat) = (
+            hold.clone(),
+            step.to_owned(),
+            seat.filter(|_| k == 0).cloned(),
+        );
+        let label = if k == 0 { "Mate" } else { "Next mate" };
+        fields.push(
+            ConnectorInput::new(label, None, move |picked: Picked| {
+                let onto = picked.instance.first() != Some(&of);
+                now.with_pick(k, onto, &picked, &of, seat.as_ref())
+            })
+            .of_pair(k)
             .into(),
-    );
+        );
+        if k > 0 {
+            fields.push(Label::new("", free_said(hold), Mood::Plain).into());
+        }
+    }
     if !hold.mated() {
         fields.push(
             Label::new(
@@ -696,7 +1142,7 @@ pub fn placing_groups<M: 'static>(
             .map(|field| field.map(with.clone()))
             .collect()
     };
-    let mut held = mapped(hold_fields(hold, context.step, seat));
+    let mut held = mapped(hold_fields(hold, context.step, seat, context.world));
     held.extend(pose);
     let mut shown = mapped(shown_fields(hold, context));
     shown.push(
@@ -1033,40 +1479,48 @@ pub fn bodies_fields<A: 'static>(
     fields
 }
 
-/// The fields of the mate `k`: its two references, each with the button
-/// that turns it over; the constraint between them; then how far off
-/// the first it is, and what the constraint lets go.
-fn mate_fields(mate: &Mating, k: usize, step: &str, seat: Option<&Mating>) -> Vec<Widget<Mating>> {
-    let before = mate.pair().is_some();
-    let pick = |onto: bool| {
-        let (mate, seat) = (mate.clone(), seat.cloned());
-        move |picked: Picked| {
-            let mut mate = mate.clone();
-            let Some(anchor) = Anchor::picked(&picked) else {
-                return mate;
-            };
-            if onto {
-                mate.onto = Some(anchor);
-            } else {
-                mate.with = Some(anchor.inside());
-            }
-            mate.settled(before, seat.as_ref())
+/// What another pair would hold of what the mates of `hold` leave free,
+/// in words.
+fn free_said(hold: &Hold) -> &'static str {
+    use JointKind::{Cylindrical, Planar, Revolute};
+    let has = |kinds: &[JointKind]| hold.mates.iter().any(|m| kinds.contains(&m.kind));
+    if has(&[Revolute, Cylindrical]) {
+        if has(&[Planar]) {
+            "Drag the arrow for the offset. Click a flat side, on either part, to set how it is \
+             turned."
+        } else {
+            "Drag the arrow to move it along its axis. Click a face, on either part: one across \
+             the axis sets the offset, one along it the angle."
         }
+    } else if hold.mates.len() == 1 {
+        "Drag the gizmo for the offset. Click another face, on either part, to line up two sides: \
+         each is then held by its plane."
+    } else {
+        "Drag the arrows for the offsets. Click a third face, on either part, to hold what is \
+         left."
+    }
+}
+
+/// The two references of the mate `k`, each with the button that turns
+/// it over.
+fn pair_fields(
+    hold: &Hold,
+    k: usize,
+    step: &str,
+    seat: Option<&Mating>,
+    world: &World,
+) -> Vec<Widget<Hold>> {
+    let mate = &hold.mates[k];
+    let pick = |onto: bool| {
+        let (hold, seat, step) = (hold.clone(), seat.cloned(), step.to_owned());
+        move |picked: Picked| hold.with_pick(k, onto, &picked, &step, seat.as_ref())
     };
     let flip = |onto: bool| {
-        let mate = mate.clone();
-        move || {
-            let mut mate = mate.clone();
-            if onto {
-                mate.flip_onto = !mate.flip_onto;
-            } else {
-                mate.flip_with = !mate.flip_with;
-            }
-            mate
-        }
+        let turned = hold.turned_over(k, onto, world);
+        move || turned.clone()
     };
     let said = |anchor: &Option<Anchor>| anchor.as_ref().map(Anchor::describe);
-    let mut fields: Vec<Widget<Mating>> = vec![
+    vec![
         HBox::new(vec![
             ConnectorInput::new("Onto", said(&mate.onto), pick(true))
                 .within(Scope::Outside(step.to_owned()))
@@ -1089,12 +1543,27 @@ fn mate_fields(mate: &Mating, k: usize, step: &str, seat: Option<&Mating>) -> Ve
                 .into(),
         ])
         .into(),
-    ];
+    ]
+}
+
+/// The fields of a mate after its references: the constraint between
+/// them; then how far off the first it is, and what the constraint lets
+/// go. With `others` beside it, it can set an angle about their axis;
+/// `seated` on the plane of one, how far along its axis is that one's.
+fn mate_fields(mate: &Mating, others: bool, seated: bool) -> Vec<Widget<Mating>> {
+    let mut fields: Vec<Widget<Mating>> = Vec::new();
     // The constraints that fit the pair (every one, while it is not
     // complete; one that is kept and does not fit still shows).
     let mut kinds = mate.fitting();
     if kinds.is_empty() {
         kinds = JointKind::ALL.to_vec();
+    }
+    if others
+        && mate
+            .stands()
+            .is_some_and(|(a, b)| a.takes(JointKind::Angular) && b.takes(JointKind::Angular))
+    {
+        kinds.push(JointKind::Angular);
     }
     if !kinds.contains(&mate.kind) {
         kinds.push(mate.kind);
@@ -1126,22 +1595,50 @@ fn mate_fields(mate: &Mating, k: usize, step: &str, seat: Option<&Mating>) -> Ve
     // own frame.
     if mate.onto.is_some() {
         let [u, v, w] = mate.offset;
-        let along = |i: usize| {
+        let number = |label: &str, value: f64, set: fn(&mut Mating, f64)| -> Widget<Mating> {
             let mate = mate.clone();
-            move |x: f64| {
+            NumericInput::new(label, value, move |x: f64| {
                 let mut mate = mate.clone();
-                mate.offset[i] = x;
+                set(&mut mate, x);
                 mate
-            }
+            })
+            .into()
         };
-        fields.push(
-            HBox::new(vec![
-                NumericInput::new("Offset x", u, along(0)).into(),
-                NumericInput::new("y", v, along(1)).into(),
-                NumericInput::new("z (normal)", w, along(2)).into(),
-            ])
-            .into(),
-        );
+        match mate.kind {
+            // (Anywhere on the plane is as good.)
+            JointKind::Planar => fields.push(number("Offset", w, |m, x| m.offset[2] = x)),
+            JointKind::Angular => {
+                fields.push(number("Angle (°)", mate.turn[2], |m, x| {
+                    m.turn = [0.0, 0.0, x];
+                }));
+            }
+            JointKind::Revolute if seated => fields.push(
+                HBox::new(vec![
+                    number("Offset x", u, |m, x| m.offset[0] = x),
+                    number("y", v, |m, x| m.offset[1] = x),
+                ])
+                .into(),
+            ),
+            _ => fields.push(
+                HBox::new(vec![
+                    number("Offset x", u, |m, x| m.offset[0] = x),
+                    number("y", v, |m, x| m.offset[1] = x),
+                    number("z (normal)", w, |m, x| m.offset[2] = x),
+                ])
+                .into(),
+            ),
+        }
+        if mate.kind == JointKind::Fastened {
+            let [a, b, c] = mate.turn;
+            fields.push(
+                HBox::new(vec![
+                    number("Turned x (°)", a, |m, x| m.turn[0] = x),
+                    number("y (°)", b, |m, x| m.turn[1] = x),
+                    number("z (°)", c, |m, x| m.turn[2] = x),
+                ])
+                .into(),
+            );
+        }
     }
     // What the constraint lets go (which way the pair faces is the
     // flip buttons').
@@ -1167,15 +1664,23 @@ pub type Placement<M> = (Option<Widget<M>>, BTreeMap<String, Handle<M>>);
 
 /// Where something placed is, while it is fixed: the field of its pose
 /// and a gizmo at it in the view, each setting it. Where it is belongs
-/// to the part's cache, not to the step's arguments. Held by its mates
-/// it has neither: it is dragged in the view as far as they let it.
+/// to the part's cache, not to the step's arguments. Held by its mates,
+/// what sets how far off and how turned they hold it: a handle in the view
+/// for each (`with` makes the step's change of the hold's); as far as they
+/// leave it free it is dragged.
 pub fn placement<A: 'static, S: 'static>(
     id: &str,
     context: &EditContext<'_>,
     hold: &Hold,
+    with: impl Fn(Hold) -> Edit<A, S> + Clone + 'static,
 ) -> Placement<Edit<A, S>> {
     let mut handles = BTreeMap::new();
     if !hold.fixed {
+        handles.extend(
+            mate_handles(hold, context.world)
+                .into_iter()
+                .map(|(name, handle)| (name, handle.map(with.clone()))),
+        );
         return (None, handles);
     }
     let with_pose = |pose: Pose| Edit::kept(crate::assembly::kept(&pose));
@@ -1200,6 +1705,50 @@ mod tests {
             source: Source::Datum("d".into()),
             snap,
         }
+    }
+
+    #[test]
+    fn an_angle_needs_the_axis_of_another_mate() {
+        let datum = |instance: &[&str]| {
+            Some(Anchor {
+                instance: instance.iter().map(|&i| i.to_owned()).collect(),
+                source: workpiece_core::Source::Datum(workpiece_core::world::ORIGIN.into()),
+                snap: crate::connector::Snap::Datum,
+            })
+        };
+        let hold = Hold {
+            mates: vec![Mating {
+                onto: datum(&["base"]),
+                with: datum(&[]),
+                kind: JointKind::Angular,
+                ..Mating::default()
+            }],
+            ..Hold::default()
+        };
+        let part = std::sync::Arc::new(World::new());
+        let mut world = World::new();
+        world.instances.insert(
+            "base".into(),
+            workpiece_core::world::Instance {
+                pose: Pose::IDENTITY,
+                world: part.clone(),
+                fixed: true,
+                assembling: Default::default(),
+            },
+        );
+        let said = joints("lid", &part, &hold, &|_| &world).expect_err("no axis");
+        assert!(said.to_string().contains("there is none"), "{said}");
+        // Beside one it is along: neither says how it is turned.
+        let mut two = hold.clone();
+        two.mates.insert(
+            0,
+            Mating {
+                kind: JointKind::Revolute,
+                ..hold.mates[0].clone()
+            },
+        );
+        let said = joints("lid", &part, &two, &|_| &world).expect_err("along it");
+        assert!(said.to_string().contains("along the axis"), "{said}");
     }
 
     #[test]
@@ -1253,7 +1802,7 @@ mod tests {
             mates: vec![point],
             ..Hold::default()
         };
-        let fields = hold_fields(&hold, "part", None);
+        let fields = hold_fields(&hold, "part", None, &World::new());
         let Some(Widget::Table(table)) = fields.get(1) else {
             panic!("expected the table of the mates");
         };
@@ -1267,11 +1816,11 @@ mod tests {
         assert_eq!(choice.options.len(), 3);
         let chosen = choice.set(1).expect("a ball");
         assert_eq!(chosen.mates[0].kind, Ball);
-        // Mates are added and taken away.
-        let Some(Widget::ToolButton(add)) = fields.get(2) else {
-            panic!("expected the button that adds a mate");
+        // The next is asked for by a click; one is taken away.
+        let Some(Widget::ConnectorInput(next)) = fields.get(2) else {
+            panic!("expected the field that starts the next mate");
         };
-        assert_eq!(add.click().map(|h| h.mates.len()), Some(2));
+        assert!(next.value.is_none() && next.pair == 1);
         let Some(Widget::ToolButton(remove)) = row.children().get(3) else {
             panic!("expected the button that takes it away");
         };
@@ -1281,7 +1830,7 @@ mod tests {
             fixed: true,
             ..hold
         };
-        let fields = hold_fields(&fixed, "part", None);
+        let fields = hold_fields(&fixed, "part", None, &World::new());
         assert!(
             !fields.iter().any(|f| matches!(f, Widget::Table(_))),
             "only how it is held, and how it goes in"

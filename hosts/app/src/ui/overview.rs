@@ -43,19 +43,23 @@ pub fn show(ui: &mut egui::Ui, overview: &Overview, out: &mut Vec<Message>) {
                 // A joint run along its travel, between its limits.
                 ui.horizontal(|ui| {
                     ui.label("Motion");
-                    let (mut which, mut along) = display.motion.unwrap_or((0, 0.5));
-                    which = which.min(overview.joints.len() - 1);
+                    let (which, mut along) = display.motion.unwrap_or((0, 0.5));
+                    let which = which.min(overview.joints.len() - 1);
                     let mut on = display.motion.is_some();
-                    egui::ComboBox::from_id_salt("motion-joint")
-                        .selected_text(&overview.joints[which])
-                        .width(90.0)
-                        .show_ui(ui, |ui| {
-                            for (k, name) in overview.joints.iter().enumerate() {
-                                if ui.selectable_value(&mut which, k, name).clicked() {
-                                    on = true;
-                                }
-                            }
-                        });
+                    // Which: pointed at in the view.
+                    let text = if display.pointing {
+                        egui::RichText::new("Click a joint…").color(color::ACCENT)
+                    } else {
+                        egui::RichText::new(&overview.joints[which])
+                    };
+                    let button = egui::Button::new(text).selected(display.pointing).truncate();
+                    if ui
+                        .add_sized([90.0, 20.0], button)
+                        .on_hover_text("Click, then click one of the joints drawn in the view: the one to run")
+                        .clicked()
+                    {
+                        display.pointing = !display.pointing;
+                    }
                     let slider = super::slider(ui, egui::Slider::new(&mut along, 0.0..=1.0).show_value(false))
                         .on_hover_text("Run the joint from one limit to the other: the parts are drawn where that leaves them (right-click: as they are)");
                     if slider.changed() {

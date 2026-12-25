@@ -120,6 +120,7 @@ const ICONS: &[(&str, &str)] = icons!(
     "f-result",
     "f-turns",
     "gizmo-normal",
+    "joint-angular",
     "joint-ball",
     "joint-cylindrical",
     "joint-fastened",

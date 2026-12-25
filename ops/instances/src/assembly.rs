@@ -298,6 +298,7 @@ impl System for Assembly<'_> {
                         out.push(apart.dot(fa.z));
                     }
                     JointKind::Ball => together(out),
+                    JointKind::Angular => out.push(fa.z.dot(fb.y)),
                 }
                 for held in held {
                     match *held {
@@ -326,6 +327,47 @@ fn pose_of(x: &[f64]) -> Pose {
         DQuat::from_xyzw(x[3], x[4], x[5], x[6]).normalize(),
         Point3::new(x[0], x[1], x[2]),
     )
+}
+
+/// Where `body` is, by the solver's numbers `x`.
+fn pose(x: &[f64], body: Body) -> Pose {
+    match body {
+        Body::Held(pose) => pose,
+        Body::Free(i) => pose_of(&x[i * 7..i * 7 + 7]),
+    }
+}
+
+/// Turns the body `i` (its numbers in `x`) about `axis` through
+/// `through`, so that its direction `from` looks, seen along the axis, as
+/// `to` does (left as it is where they look much the same way already:
+/// the solve finds the rest). Whether that says how it is turned: not
+/// where one of them runs along the axis.
+fn turn_about(
+    x: &mut [f64],
+    i: usize,
+    axis: Point3,
+    from: Point3,
+    to: Point3,
+    through: Point3,
+) -> bool {
+    let (from, to) = (
+        from.reject_from_normalized(axis),
+        to.reject_from_normalized(axis),
+    );
+    if from.length() < 0.1 || to.length() < 0.1 {
+        return false;
+    }
+    let (from, to) = (from.normalize(), to.normalize());
+    if from.dot(to) >= 0.9 {
+        return true;
+    }
+    let by = libm::atan2(axis.dot(from.cross(to)), from.dot(to));
+    let turn = Pose::from_translation(through)
+        * Pose::from_rotation(rotation(axis, by))
+        * Pose::from_translation(-through);
+    let now = turn * pose(x, Body::Free(i));
+    x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
+    true
 }
 
 /// The pose that brings the frame `b` of a part onto the frame `a` of
@@ -903,20 +945,15 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
     // another face — is turned to look that way first. (Once for each
     // part, by the first joint that holds it.)
     let mut turned_over = vec![false; index.len()];
+    // The axis a part may still turn about without leaving what its first
+    // joint lined up: its next one lines it up by turning about that.
+    let mut about_first: Vec<Option<(String, Point3)>> = vec![None; index.len()];
     for joint in &world.joints {
-        if joint.kind == JointKind::Ball {
+        if matches!(joint.kind, JointKind::Ball | JointKind::Angular) {
             continue;
         }
         let (Some(a), Some(b)) = (body(&joint.a.instance), body(&joint.b.instance)) else {
             continue;
-        };
-        let pose = |x: &[f64], body: Body| match body {
-            Body::Held(pose) => pose,
-            Body::Free(i) => {
-                let n = &x[i * 7..i * 7 + 7];
-                let q = glam::DQuat::from_xyzw(n[3], n[4], n[5], n[6]).normalize();
-                Pose::from_rotation_translation(q, Point3::new(n[0], n[1], n[2]))
-            }
         };
         // The part that is turned: the second if it may move, else the first.
         let (moved, i, second) = match (a, b) {
@@ -924,6 +961,21 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
             (Body::Free(i), _) => (a, i, false),
             _ => continue,
         };
+        // (Lined up already by a joint of the same step: about its axis.)
+        let step = |name: &str| name.split('/').next().unwrap_or_default().to_owned();
+        if let Some((of, axis)) = about_first[i].clone()
+            && second
+            && of == step(&joint.name)
+        {
+            let (fa, fb) = (pose(&x, a) * joint.a.frame, pose(&x, b) * joint.b.frame);
+            let (from, to) = (fb.axis(Axis::Z), fa.axis(Axis::Z));
+            // (One along the same axis leaves it turning: the next.)
+            if turn_about(&mut x, i, axis, from, to, fb.translation()) {
+                about_first[i] = None;
+                turned_over[i] = true;
+            }
+            continue;
+        }
         if turned_over[i] {
             continue;
         }
@@ -966,6 +1018,35 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
             let now = turn * pose(&x, moved);
             x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
             turned_over[i] = true;
+        }
+        if second
+            && matches!(
+                joint.kind,
+                JointKind::Planar | JointKind::Revolute | JointKind::Cylindrical
+            )
+        {
+            let axis = (pose(&x, a) * joint.a.frame).axis(Axis::Z);
+            about_first[i] = Some((step(&joint.name), axis));
+        }
+    }
+    // An angle set about another joint's axis holds half a turn on as
+    // well: the part starts near the way it is to look.
+    for joint in &world.joints {
+        let (JointKind::Angular, Some(a), Some(b)) =
+            (joint.kind, body(&joint.a.instance), body(&joint.b.instance))
+        else {
+            continue;
+        };
+        let (fa, fb) = (pose(&x, a) * joint.a.frame, pose(&x, b) * joint.b.frame);
+        let (z, axis) = (fa.axis(Axis::Z), fb.axis(Axis::Z));
+        match (a, b) {
+            (_, Body::Free(i)) => {
+                turn_about(&mut x, i, axis, fb.axis(Axis::X), z, fb.translation());
+            }
+            (Body::Free(i), _) => {
+                turn_about(&mut x, i, axis, z, fb.axis(Axis::X), fb.translation());
+            }
+            _ => {}
         }
     }
     let start = x.clone();

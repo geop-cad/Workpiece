@@ -482,7 +482,6 @@ impl Operation for HarnessPartArgs {
                 _ => None,
             })
             .map(seat_mate);
-        let (pose, gizmo) = placing::placement(context.step, context, &self.hold);
         let args = self.clone();
         let with = move |hold| {
             Edit::args(Self {
@@ -490,6 +489,7 @@ impl Operation for HarnessPartArgs {
                 ..args.clone()
             })
         };
+        let (pose, gizmo) = placing::placement(context.step, context, &self.hold, with.clone());
         let again = HarnessPartState {
             previews: state.previews + 1,
             ..state.clone()

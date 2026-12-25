@@ -20,6 +20,9 @@ pub struct Picked {
     pub near: f64,
     /// The world it is in: that of the last of those instances.
     pub within: std::sync::Arc<crate::world::World>,
+    /// The whole assembly as it shows, which the first of those instances
+    /// is in: how what is picked lies to the rest.
+    pub root: std::sync::Arc<crate::world::World>,
 }
 
 /// Which placed parts a connector may be on.

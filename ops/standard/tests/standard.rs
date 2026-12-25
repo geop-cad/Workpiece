@@ -219,6 +219,7 @@ fn pick(
                 at,
                 near: 0.5,
                 within: b.world.instances["plate"].world.clone(),
+                root: world.clone(),
             }));
         }
     });

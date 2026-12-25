@@ -278,20 +278,22 @@ def seat() -> dict:
     return {"source": {"Datum": "seat"}, "snap": "Datum"}
 
 
-_CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball")
+_CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball", "Angular")
 
 
 def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, flip_with: bool = False,
-         offset=None, angle=None, distance=None) -> dict:
+         offset=None, angle=None, distance=None, turn=None) -> dict:
     """One mate of a placed part, for `add_part(mates=[...])` and `standard_part(mates=[...])`: a
     reference `onto` what is in the assembly already and one `with_` of the placed part (both
     `anchor(...)`; `anchor(topo(face), "FaceCentre", instance="plate")` for a face of a part placed
     before), and the constraint between them — "Fastened" (one frame), "Revolute" (concentric and
-    coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball".
+    coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball",
+    or, beside another mate that leaves the part turning, "Angular" (two faces or edges along that
+    mate's axis look the same way, or turned by turn=degrees).
     flip_onto / flip_with turn that reference over (its z the other way): two faces put against
     each other need one of them flipped (flip_with=True). offset=(x, y, z) holds it that far off
     `onto`, in that reference's own frame (for a face: x and y in its plane, z along its normal),
-    after the mate lines the two up. angle=(lo, hi) degrees and distance=(lo, hi) limit what the
+    after the mate lines the two up; fastened, turn=(x, y, z) degrees turns it there too. angle=(lo, hi) degrees and distance=(lo, hi) limit what the
     constraint lets go. Several mates hold what one leaves free."""
     if constraint not in _CONSTRAINTS:
         raise ValueError(f"constraint {constraint!r}: one of {', '.join(_CONSTRAINTS)}")
@@ -302,6 +304,9 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
         made["flip_with"] = True
     if offset is not None:
         made["offset"] = [float(x) for x in offset]
+    if turn is not None:
+        turned = [0.0, 0.0, turn] if isinstance(turn, (int, float)) else turn
+        made["turn"] = [float(x) for x in turned]
     if angle is not None:
         made["angle"] = [float(x) for x in angle]
     if distance is not None:

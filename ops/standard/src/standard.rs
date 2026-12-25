@@ -1537,7 +1537,6 @@ impl Operation for StandardPartArgs {
         }
         let mut groups = vec![Group::new("Part", part).into()];
         let seat = seat_mate(self.kind);
-        let (pose, gizmo) = placing::placement(context.step, context, &self.hold);
         let with = {
             let args = self.clone();
             move |hold| {
@@ -1547,6 +1546,7 @@ impl Operation for StandardPartArgs {
                 })
             }
         };
+        let (pose, gizmo) = placing::placement(context.step, context, &self.hold, with.clone());
         let again = Filter {
             previews: filter.previews + 1,
             ..filter.clone()

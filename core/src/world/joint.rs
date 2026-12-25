@@ -25,10 +25,15 @@ pub enum JointKind {
     Planar,
     /// It turns any way around the first's origin.
     Ball,
+    /// How it is turned about another joint's axis, and nothing else: the
+    /// first's z, seen along the second's z (that axis), looks along the
+    /// second's x. What a placed part's mate sets beside a mate that
+    /// leaves it turning; no joint of its own (see [`JointKind::ALL`]).
+    Angular,
 }
 
 impl JointKind {
-    /// Every kind, in the order they are offered.
+    /// Every kind a joint can be by itself, in the order they are offered.
     pub const ALL: [JointKind; 6] = [
         JointKind::Fastened,
         JointKind::Revolute,
@@ -47,6 +52,7 @@ impl JointKind {
             JointKind::Cylindrical => "Cylindrical",
             JointKind::Planar => "Planar",
             JointKind::Ball => "Ball",
+            JointKind::Angular => "Angular",
         }
     }
 
@@ -185,6 +191,7 @@ impl crate::Choices for JointKind {
             JointKind::Cylindrical => "joint-cylindrical",
             JointKind::Planar => "joint-planar",
             JointKind::Ball => "joint-ball",
+            JointKind::Angular => "joint-angular",
         })
     }
 }

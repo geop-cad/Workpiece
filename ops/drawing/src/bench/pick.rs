@@ -137,6 +137,9 @@ pub enum PickMode<'a> {
     },
     /// The views (not the details): what a detail is drawn in.
     Views,
+    /// The views the cutting line of the section view of this name can
+    /// show in: those that see its cut edge on.
+    Seeing(&'a str),
     /// What a dimension of the sheet's own is of: points, rounds and
     /// lines of the views (of the view `only`, if it is said).
     Measure {
@@ -233,6 +236,16 @@ pub fn candidates(of: &Sheeted<'_>, mode: PickMode<'_>, p: Point2, reach: f64) -
                 // (The smallest view about it first: one inside another.)
                 let size = v.half.x * v.half.y;
                 found.push((0, size, SheetPick::View { view: v.id.clone() }));
+            }
+        }
+        PickMode::Seeing(section) => {
+            let able = laid.views.iter().find(|v| v.id == section);
+            let able = able.map_or(&[][..], |v| &v.cut_shows_in);
+            for v in laid.views.iter().filter(|v| able.contains(&v.id)) {
+                if in_view(v) {
+                    let size = v.half.x * v.half.y;
+                    found.push((0, size, SheetPick::View { view: v.id.clone() }));
+                }
             }
         }
         PickMode::Measure { only } => {
