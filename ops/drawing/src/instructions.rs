@@ -192,6 +192,14 @@ pub struct InstructionsArgs {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[arg(hidden)]
     pub notes: Vec<StepNote>,
+    /// The order the parts are put together in, by the ids of the steps
+    /// that place them, where it is another than that of the part's steps
+    /// (which may follow the design: what is bought first, what holds it
+    /// after). Those not named come after those named, in the order of the
+    /// part's steps; a name there is no step of is passed over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(hidden)]
+    pub order: Vec<String>,
 }
 
 impl Default for InstructionsArgs {
@@ -207,6 +215,7 @@ impl Default for InstructionsArgs {
             subassemblies: true,
             dpi: dots(),
             notes: Vec::new(),
+            order: Vec::new(),
         }
     }
 }
@@ -275,6 +284,20 @@ pub fn instruction_steps(world: &World, facts: &Facts) -> Vec<InstructionStep> {
         }
     }
     out
+}
+
+/// `facts` with its steps in the order instructions put them in: those
+/// `order` names first, as it has them, then the others as they are.
+pub fn in_order(facts: &Facts, order: &[String]) -> Facts {
+    let mut facts = facts.clone();
+    // (Stable: what is not named stays as it is.)
+    facts.steps.sort_by_key(|(_, id)| {
+        order
+            .iter()
+            .position(|named| named == id)
+            .unwrap_or(order.len())
+    });
+    facts
 }
 
 /// How many solid bodies `world` has, its own and those of what it
@@ -602,7 +625,11 @@ impl InstructionsArgs {
         aim: bool,
         out: &mut Vec<Shown>,
     ) {
-        let steps = instruction_steps(world, facts);
+        // (A subassembly's own steps are in its own order.)
+        let steps = match within {
+            "" => instruction_steps(world, &in_order(facts, &self.order)),
+            _ => instruction_steps(world, facts),
+        };
         // (Cut open once: each step's section the cut parts it shows.)
         let opened = cut.map(|cut| {
             let far = lay::world_reach(world) * 4.0 + cut.origin.length() + 1.0;
@@ -708,6 +735,47 @@ impl InstructionsArgs {
                 section,
             });
         }
+    }
+
+    /// The steps as they are shown, by the ids of the first step of each
+    /// (of a subassembly's, after the id of the step that places it:
+    /// `housing_asm/stator`): what [`film_steps`](Self::film_steps) shows.
+    fn shown_keys(&self, world: &World, facts: &Facts, within: &str, out: &mut Vec<String>) {
+        let steps = match within {
+            "" => instruction_steps(world, &in_order(facts, &self.order)),
+            _ => instruction_steps(world, facts),
+        };
+        for step in steps {
+            let first = &step.steps[0];
+            if self.subassemblies
+                && let Some(sub) = facts.parts.get(first)
+                && let Some(placed) = world.instances.get(&step.placed[0])
+            {
+                let within = format!("{within}{first}/");
+                self.shown_keys(&placed.world, sub, &within, out);
+            }
+            out.push(format!("{within}{first}"));
+        }
+    }
+
+    /// The same with the step `id` (one that places a part) put together
+    /// one earlier, or one `later`, among the steps of `world`; `None`
+    /// where it is the first, or the last.
+    fn moved(&self, world: &World, facts: &Facts, id: &str, later: bool) -> Option<Self> {
+        let mut steps = instruction_steps(world, &in_order(facts, &self.order));
+        let at = steps.iter().position(|s| s.steps[0] == id)?;
+        let to = match later {
+            true => at + 1,
+            false => at.checked_sub(1)?,
+        };
+        if to >= steps.len() {
+            return None;
+        }
+        steps.swap(at, to);
+        Some(Self {
+            order: steps.into_iter().flat_map(|s| s.steps).collect(),
+            ..self.clone()
+        })
     }
 
     /// The steps as a film shows them (see [`crate::video`]): each the
@@ -911,6 +979,26 @@ impl Operation for InstructionsArgs {
         Ok(Made::default())
     }
 
+    /// The steps it names: their order, and those with a note or a camera
+    /// of their own (a subassembly's after the step that places it).
+    fn follow(&mut self, from: &str, to: &str) {
+        let named = self
+            .order
+            .iter_mut()
+            .chain(self.notes.iter_mut().map(|n| &mut n.step))
+            .chain(self.cameras.iter_mut().map(|c| &mut c.step));
+        for step in named {
+            if let Some(rest) = step.strip_prefix(from)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                *step = format!("{to}{rest}");
+            }
+        }
+        if self.section == from {
+            to.clone_into(&mut self.section);
+        }
+    }
+
     fn summary(&self) -> String {
         format!(
             "{}, {}, {}",
@@ -1002,6 +1090,53 @@ impl Operation for InstructionsArgs {
                     ..showing
                 })
             };
+            // The step shown, put together earlier or later than it is: a
+            // step of a subassembly is moved in the subassembly.
+            let mut keys = Vec::new();
+            self.shown_keys(context.world, &facts, "", &mut keys);
+            let key = keys.get(at).cloned().unwrap_or_default();
+            let mover = |later: bool| {
+                let moved = self.moved(context.world, &facts, &key, later);
+                let why = if key.contains('/') {
+                    Some("It is a step of a part placed: open that part to move it".to_owned())
+                } else if !showing.paused {
+                    Some("Pause at the step to move first".to_owned())
+                } else if moved.is_none() {
+                    Some(match later {
+                        true => "It is the last step".to_owned(),
+                        false => "It is the first step".to_owned(),
+                    })
+                } else {
+                    None
+                };
+                // (On to where the step is then: it stays the one shown.)
+                let then = moved.as_ref().map_or(at, |moved| {
+                    let mut keys = Vec::new();
+                    moved.shown_keys(context.world, &facts, "", &mut keys);
+                    keys.iter().position(|k| *k == key).unwrap_or(at)
+                });
+                let (icon, label, hotkey) = match later {
+                    true => ("step-later", "Later", Hotkey::shift('L')),
+                    false => ("step-earlier", "Earlier", Hotkey::shift('E')),
+                };
+                let same = self.clone();
+                ToolButton::new(icon, label, hotkey, move || {
+                    Edit::both(
+                        moved.clone().unwrap_or_else(|| same.clone()),
+                        Showing {
+                            step: then,
+                            ..showing
+                        },
+                    )
+                })
+                .with_hint(match later {
+                    true => "Put the parts of the step shown in one step later. The part's own steps stay as they are",
+                    false => "Put the parts of the step shown in one step earlier. The part's own steps stay as they are",
+                })
+                .disabled(why)
+            };
+            let (earlier, later) = (mover(false), mover(true));
+            groups.push(Group::new("Order", vec![earlier.into(), later.into()]).into());
             groups.push(
                 Group::new(
                     "Show",
@@ -1301,6 +1436,40 @@ mod tests {
         // The pages: four steps on one page of four.
         let pages = InstructionsArgs::default().pages(&world, &facts);
         assert_eq!(pages.len(), 1);
+        // Put together in another order than the part's steps have: the
+        // screws go where their first is, what is not named comes after,
+        // and a name of no step is passed over.
+        let args = InstructionsArgs {
+            order: ["cover", "gone", "housing"].map(str::to_owned).to_vec(),
+            ..InstructionsArgs::default()
+        };
+        let keys = |args: &InstructionsArgs| {
+            let mut keys = Vec::new();
+            args.shown_keys(&world, &facts, "", &mut keys);
+            keys
+        };
+        assert_eq!(keys(&args), ["cover", "housing", "cover_screw", "bolt"]);
+        let shown: Vec<String> = args
+            .film_steps(&world, &facts, false)
+            .into_iter()
+            .map(|s| s.caption)
+            .collect();
+        assert_eq!(shown[0], "1   cover");
+        // One step earlier, and later; not past the ends.
+        let moved = args
+            .moved(&world, &facts, "cover_screw", false)
+            .expect("moved");
+        assert_eq!(keys(&moved), ["cover", "cover_screw", "housing", "bolt"]);
+        let back = moved
+            .moved(&world, &facts, "cover_screw", true)
+            .expect("moved");
+        assert_eq!(keys(&back), keys(&args));
+        assert!(args.moved(&world, &facts, "cover", false).is_none());
+        assert!(args.moved(&world, &facts, "bolt", true).is_none());
+        // A step renamed keeps its place.
+        let mut renamed = args.clone();
+        renamed.follow("cover", "lid");
+        assert_eq!(renamed.order, ["lid", "gone", "housing"]);
     }
 
     #[test]

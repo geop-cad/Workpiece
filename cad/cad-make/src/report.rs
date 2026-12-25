@@ -222,6 +222,11 @@ pub(crate) fn said(
                 .collect(),
             ..Default::default()
         };
+        // (In the order its instructions put them together, if it has any.)
+        let order = workspace.part(path)?.outputs.iter().find_map(|op| {
+            Some(op.downcast_ref::<workpiece_ops_drawing::Instructions>()?.args.order.clone())
+        });
+        let facts = workpiece_ops_drawing::in_order(&facts, &order.unwrap_or_default());
         for (id, said) in workpiece_ops_drawing::collisions(world, &facts) {
             say!(say, "warning {id}: {said}");
             if let Some(step) = steps.iter_mut().find(|s| s["id"] == json!(id)) {

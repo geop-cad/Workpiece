@@ -585,9 +585,80 @@ fn ears(polygon: &[Point2]) -> Vec<[Point2; 3]> {
     out
 }
 
+/// Whether the corner `b` of a counter-clockwise outline, between `a` and
+/// `c`, sees `p` on the side of its material. Where a bridge ends, the
+/// outline has the corner twice, and each copy sees another side.
+fn sees(a: Point2, b: Point2, c: Point2, p: Point2) -> bool {
+    let (before, after) = ((b - a).perp_dot(p - b), (c - b).perp_dot(p - b));
+    let turn = (b - a).perp_dot(c - b);
+    if turn > 0.0 || (turn == 0.0 && (b - a).dot(c - b) > 0.0) {
+        before > 0.0 && after > 0.0
+    } else {
+        before > 0.0 || after > 0.0
+    }
+}
+
+/// Whether `p` lies on the open segment `a`–`b`, or as good as on it.
+fn touches(a: Point2, b: Point2, p: Point2) -> bool {
+    let along = b - a;
+    let length = along.length();
+    let t = (p - a).dot(along);
+    let near = 1e-9 * length;
+    p != a
+        && p != b
+        && t > 0.0
+        && t < length * length
+        && along.perp_dot(p - a).abs() <= near * length
+}
+
 /// Cuts the region the rings bound (by the even-odd rule) into triangles,
-/// counter-clockwise.
+/// counter-clockwise: triangles that cover just that region. (Checked by
+/// their area: where rounding led the cut astray, it is made again with
+/// the rings turned a little, and the best is taken.)
 fn triangulate(rings: &[Vec<Point2>]) -> Vec<[Point2; 3]> {
+    let wanted: f64 = (0..rings.len())
+        .map(|i| {
+            let around = (0..rings.len())
+                .filter(|&j| j != i && inside(std::slice::from_ref(&rings[j]), rings[i][0]))
+                .count();
+            area2(&rings[i]).abs() * if around % 2 == 1 { -1.0 } else { 1.0 }
+        })
+        .sum();
+    let whole: f64 = rings.iter().map(|ring| area2(ring).abs()).sum();
+    let mut best: Option<(f64, Vec<[Point2; 3]>)> = None;
+    for turn in [0.0f64, 0.41, 1.13, 2.3] {
+        let (sin, cos) = libm::sincos(turn);
+        let turned = |p: Point2, sin: f64| Point2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
+        let triangles = if turn == 0.0 {
+            cut_open(rings)
+        } else {
+            let rings: Vec<Vec<Point2>> = rings
+                .iter()
+                .map(|ring| ring.iter().map(|p| turned(*p, sin)).collect())
+                .collect();
+            cut_open(&rings)
+                .into_iter()
+                .map(|t| t.map(|p| turned(p, -sin)))
+                .collect()
+        };
+        let area: f64 = triangles
+            .iter()
+            .map(|[a, b, c]| (*b - *a).perp_dot(*c - *a))
+            .sum();
+        let off = (area - wanted).abs();
+        if best.as_ref().is_none_or(|(least, _)| off < *least) {
+            best = Some((off, triangles));
+        }
+        if off <= 1e-9 * whole {
+            break;
+        }
+    }
+    best.map_or_else(Vec::new, |(_, triangles)| triangles)
+}
+
+/// The rings cut into triangles: each hole joined to the outline round it,
+/// and the outline cut ear by ear.
+fn cut_open(rings: &[Vec<Point2>]) -> Vec<[Point2; 3]> {
     // A ring inside an even number of others bounds material from
     // outside; inside an odd number, it is a hole of the smallest
     // around it.
@@ -629,7 +700,10 @@ fn triangulate(rings: &[Vec<Point2>]) -> Vec<[Point2; 3]> {
             let from = hole[start];
             let blocked = |to: Point2| {
                 let ring_blocks = |ring: &[Point2]| {
-                    (0..ring.len()).any(|k| crosses(from, to, ring[k], ring[(k + 1) % ring.len()]))
+                    (0..ring.len()).any(|k| {
+                        crosses(from, to, ring[k], ring[(k + 1) % ring.len()])
+                            || touches(from, to, ring[k])
+                    })
                 };
                 ring_blocks(&outer) || holes[h..].iter().any(|r| ring_blocks(r))
             };
@@ -642,7 +716,11 @@ fn triangulate(rings: &[Vec<Point2>]) -> Vec<[Point2; 3]> {
             let to = order
                 .iter()
                 .copied()
-                .find(|&k| !blocked(outer[k]))
+                .find(|&k| {
+                    let n = outer.len();
+                    sees(outer[(k + n - 1) % n], outer[k], outer[(k + 1) % n], from)
+                        && !blocked(outer[k])
+                })
                 .unwrap_or(order[0]);
             let mut joined = outer[..=to].to_vec();
             joined.extend((0..=hole.len()).map(|k| hole[(start + k) % hole.len()]));
@@ -1455,6 +1533,47 @@ mod tests {
         let rings = [square(0.0, 1.0), square(0.2, 0.4), second];
         let triangles = triangulate(&rings);
         assert!((area(&triangles) - (1.0 - 0.04 - 0.04)).abs() < 1e-12);
+        // A rounded plate with a window and a small round hole on the
+        // window's middle line: two bridges that end at one corner, each on
+        // its own side (the hole was filled, and a corner of the window).
+        let arc = |x: f64, y: f64, r: f64, from: f64, to: f64, n: usize| {
+            (0..n).map(move |k| {
+                let t = from + (to - from) * k as f64 / n as f64;
+                Point2::new(x + r * libm::cos(t), y + r * libm::sin(t))
+            })
+        };
+        use std::f64::consts::{FRAC_PI_2, PI, TAU};
+        for high in [36.0, 50.0, 60.0, 72.0] {
+            for dot in [-14.75, -20.0, 20.0] {
+                let (w, h) = (25.0, high / 2.0 - 5.0);
+                let mut plate: Vec<Point2> = Vec::new();
+                for (k, (x, y)) in [(w, h), (-w, h), (-w, -h), (w, -h)].into_iter().enumerate() {
+                    let from = FRAC_PI_2 * k as f64;
+                    plate.extend(arc(x - 9.0, y, 5.0, from, from + FRAC_PI_2, 12));
+                    plate.push(Point2::new(
+                        x - 9.0 + 5.0 * libm::cos(from + FRAC_PI_2),
+                        y + 5.0 * libm::sin(from + FRAC_PI_2),
+                    ));
+                }
+                let window = vec![
+                    Point2::new(-12.3, -6.8),
+                    Point2::new(17.3, -6.8),
+                    Point2::new(17.3, 6.8),
+                    Point2::new(-12.3, 6.8),
+                ];
+                let hole: Vec<Point2> = arc(dot, 0.0, 1.0, PI, PI + TAU, 24).collect();
+                let rings = [plate, window, hole];
+                let [a, b, c] = [0, 1, 2].map(|k| area2(&rings[k]).abs() / 2.0);
+                let triangles = cut_open(&rings);
+                assert!(
+                    (area(&triangles) - (a - b - c)).abs() < 1e-9,
+                    "{high} high, the hole at {dot}: {} for {}",
+                    area(&triangles),
+                    a - b - c
+                );
+            }
+        }
+        let triangles = triangulate(&rings);
         // Cutting along a grid keeps the area and the turning sense.
         let cut = slice(triangles, 0, &[0.0, 0.25, 0.5, 0.75, 1.0]);
         assert!((area(&cut) - 0.92).abs() < 1e-12);

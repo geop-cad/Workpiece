@@ -1186,7 +1186,7 @@ class Part:
     def instructions(self, title: str = "", per_page: int = 4, drawn: str = "Shaded",
                      camera: str = "IsometricFrontLeft", cameras=None, format: str = "A4",
                      id: str | None = None, section: str = "", notes=None,
-                     subassemblies: bool = True, dpi: float = 200.0) -> str:
+                     subassemblies: bool = True, dpi: float = 200.0, order=None) -> str:
         """Assembly instructions of this assembly, one of its outputs (made of the assembly as all
         of its steps leave it, wherever it is said): a picture of it after each step that puts parts
         in (a part's pattern and screws of the same name go with it: `hd_screw`, `hd_screws`,
@@ -1200,7 +1200,9 @@ class Part:
         said under a step's caption of how it is done; a subassembly's step by the id of the step
         that places it, then its own ("housing_asm/stator"), as for `cameras`. `dpi`: a PDF of
         it writes each picture as an image of so many dots an inch (0: as its triangles and
-        lines, hundreds of megabytes of a large assembly). Built with render=True it is written
+        lines, hundreds of megabytes of a large assembly). `order`: the ids of the steps that
+        place parts, in the order the parts are put together, where that is another than the
+        order of the steps (those not named come after, in the order of the steps). Built with render=True it is written
         as one PDF (`<part>.views/<id>.pdf`), each page as a PNG beside it."""
         per = {1: "One", 4: "Four", 9: "Nine"}
         if per_page not in per:
@@ -1221,7 +1223,8 @@ class Part:
         return self.op("Instructions", id or self._fresh("instructions"), title=title, per_page=per[per_page],
                        drawn=drawn, camera=camera, format=format, section=section,
                        subassemblies=bool(subassemblies), dpi=float(dpi), notes=said,
-                       cameras=[{"step": k, "side": v} for k, v in (cameras or {}).items()])
+                       cameras=[{"step": k, "side": v} for k, v in (cameras or {}).items()],
+                       **({"order": [str(s) for s in order]} if order else {}))
 
     def drawing(self, views=None, scale=(1, 1), format: str = "A3", upright: bool = False,
                 projection: str = "ThirdAngle", dimensions: bool = True, id: str | None = None,

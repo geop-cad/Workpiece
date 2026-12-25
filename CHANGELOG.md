@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A parts list has the wires of a harness after the parts, each with its length.
 - `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
 - The standard part catalogue, and the components a harness is made of, show a small 3D picture of each part, and a larger one under the pointer.
+- Assembly instructions have an order of their own: Earlier and Later move the step shown, and the part's steps stay as they are. An assembly designed from its components outwards is put together frame first. Ways in are checked in that order. Python: `instructions(order=[...])`.
 - The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
 
 ### Changed
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A flat face with a hole beside a window could be drawn and exported (STL and the other meshes) with the hole filled and a corner of the window covered. The solid was right.
+- A step renamed keeps the notes and cameras its assembly instructions have for it.
 - A cable's cut length was lost when a step before it was edited, and it was cut anew.
 - The application for the browser is as small again as before 0.4.0, which had made it a tenth larger: too large for the website, which kept the version before.
 

@@ -1,3 +1,4 @@
+use workpiece_ops_drawing::in_order;
 use workpiece_core::Source;
 use workpiece_part::{AnyOperation, Part, Workspace};
 
@@ -333,7 +334,7 @@ impl Timeline {
                 .and_then(|path| {
                     crate::collide::found(
                         &model.viewport.shown.world,
-                        &model.workspace.facts(&path),
+                        &in_order(&model.workspace.facts(&path), &assembling_order(model, &path)),
                     )
                 }),
         };
@@ -374,4 +375,18 @@ impl Timeline {
             filter,
         }
     }
+}
+
+/// The order the instructions of the part at `path` put it together in, if
+/// it has instructions that say one: what goes in the way of what is
+/// looked for in that order.
+fn assembling_order(model: &Model, path: &str) -> Vec<String> {
+    let part = model.workspace.part(path).ok();
+    part.and_then(|part| {
+        part.outputs.iter().find_map(|op| {
+            let instructions = op.downcast_ref::<workpiece_ops_drawing::Instructions>()?;
+            Some(instructions.args.order.clone())
+        })
+    })
+    .unwrap_or_default()
 }
