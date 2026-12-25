@@ -5571,5 +5571,353 @@
    ],
    "drawing_problems": 0
   }
+ },
+ "wired_rover": {
+  "chassis.wpc": {
+   "steps": 18,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 56980.5026789402
+   },
+   "bodies": [
+    [
+     "plate",
+     31,
+     84
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wired_rover.wpc": {
+   "steps": 26,
+   "failed": 0,
+   "volumes": {
+    "battery": 45125.890814917744,
+    "brain": 1615.889764631237,
+    "caster": 4561.096727382395,
+    "caster_post1": 478.2171248475556,
+    "caster_post2": 478.2171248475556,
+    "chassis": 56980.5026789402,
+    "driver": 15359.87808235159,
+    "driver_post": 95.64342496951113,
+    "driver_posts/2": 95.64342496951113,
+    "driver_posts/3": 95.64342496951113,
+    "driver_posts/4": 95.64342496951113,
+    "left_motor": 26018.039191141535,
+    "left_wheel": 40577.47729037408,
+    "right_motor": 26018.039191141535,
+    "right_wheel": 40577.47729037408,
+    "sonar": 6466.621389466255,
+    "switch": 1399.723512837144
+   },
+   "bodies": [
+    [
+     "battery/battery",
+     18,
+     48
+    ],
+    [
+     "battery/battery/end#2",
+     6,
+     12
+    ],
+    [
+     "battery/battery/side",
+     6,
+     12
+    ],
+    [
+     "battery/battery/end2",
+     6,
+     12
+    ],
+    [
+     "battery/battery/side2",
+     6,
+     12
+    ],
+    [
+     "battery/battery/cell",
+     6,
+     12
+    ],
+    [
+     "battery/battery/cell2",
+     6,
+     12
+    ],
+    [
+     "brain/brain",
+     26,
+     72
+    ],
+    [
+     "brain/brain/usb",
+     6,
+     12
+    ],
+    [
+     "brain/brain/digital",
+     62,
+     180
+    ],
+    [
+     "brain/brain/analog",
+     62,
+     180
+    ],
+    [
+     "brain/brain/chip",
+     6,
+     12
+    ],
+    [
+     "caster/caster",
+     16,
+     42
+    ],
+    [
+     "caster/caster/cup",
+     10,
+     24
+    ],
+    [
+     "caster/caster/ball",
+     1,
+     1
+    ],
+    [
+     "caster_post1/caster_post1",
+     12,
+     30
+    ],
+    [
+     "caster_post2/caster_post2",
+     12,
+     30
+    ],
+    [
+     "chassis/plate",
+     31,
+     84
+    ],
+    [
+     "driver/driver",
+     26,
+     72
+    ],
+    [
+     "driver/driver/motor a",
+     6,
+     12
+    ],
+    [
+     "driver/driver/motor a/screws",
+     10,
+     24
+    ],
+    [
+     "driver/driver/motor b",
+     6,
+     12
+    ],
+    [
+     "driver/driver/motor b/screws",
+     10,
+     24
+    ],
+    [
+     "driver/driver/power",
+     6,
+     12
+    ],
+    [
+     "driver/driver/power/screws",
+     14,
+     36
+    ],
+    [
+     "driver/driver/control",
+     6,
+     12
+    ],
+    [
+     "driver/driver/control/pins",
+     26,
+     72
+    ],
+    [
+     "driver/driver/block",
+     6,
+     12
+    ],
+    [
+     "driver/driver/round",
+     6,
+     12
+    ],
+    [
+     "driver_post/driver_post",
+     12,
+     30
+    ],
+    [
+     "driver_posts/2/driver_post",
+     12,
+     30
+    ],
+    [
+     "driver_posts/3/driver_post",
+     12,
+     30
+    ],
+    [
+     "driver_posts/4/driver_post",
+     12,
+     30
+    ],
+    [
+     "left_motor/left_motor",
+     18,
+     48
+    ],
+    [
+     "left_motor/left_motor/motor",
+     10,
+     24
+    ],
+    [
+     "left_motor/left_motor/shaft",
+     19,
+     51
+    ],
+    [
+     "left_motor/left_motor/shaft behind",
+     19,
+     51
+    ],
+    [
+     "left_wheel/left_wheel",
+     30,
+     84
+    ],
+    [
+     "left_wheel/left_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "left_wheel/left_wheel/hub",
+     10,
+     24
+    ],
+    [
+     "left_wheel/left_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "right_motor/right_motor",
+     18,
+     48
+    ],
+    [
+     "right_motor/right_motor/motor",
+     10,
+     24
+    ],
+    [
+     "right_motor/right_motor/shaft",
+     19,
+     51
+    ],
+    [
+     "right_motor/right_motor/shaft behind",
+     19,
+     51
+    ],
+    [
+     "right_wheel/right_wheel",
+     30,
+     84
+    ],
+    [
+     "right_wheel/right_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "right_wheel/right_wheel/hub",
+     10,
+     24
+    ],
+    [
+     "right_wheel/right_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "sonar/sonar",
+     26,
+     72
+    ],
+    [
+     "sonar/sonar/round",
+     6,
+     12
+    ],
+    [
+     "sonar/sonar/round2",
+     6,
+     12
+    ],
+    [
+     "sonar/sonar/pins",
+     6,
+     12
+    ],
+    [
+     "sonar/sonar/pins/pins",
+     18,
+     48
+    ],
+    [
+     "sonar/sonar/block",
+     6,
+     12
+    ],
+    [
+     "switch/switch",
+     6,
+     12
+    ],
+    [
+     "switch/switch/bush",
+     6,
+     12
+    ],
+    [
+     "switch/switch/lever",
+     3,
+     5
+    ],
+    [
+     "switch/switch/tab",
+     6,
+     12
+    ],
+    [
+     "switch/switch/tab2",
+     6,
+     12
+    ],
+    [
+     "switch/switch/tab3",
+     6,
+     12
+    ]
+   ],
+   "drawing_problems": 0
+  }
  }
 }
