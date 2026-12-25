@@ -34,6 +34,9 @@ pub enum StandardKind {
     /// A hexagon socket head cap screw (ISO 4762), its thread and its
     /// socket drawn plain.
     SocketScrew,
+    /// A hexagon socket countersunk head screw (ISO 10642), its thread
+    /// and its socket drawn plain: its length is all of it, head and all.
+    CountersunkScrew,
     /// A hexagon nut (ISO 4032), its thread drawn plain.
     HexNut,
     /// A plain washer (ISO 7089).
@@ -92,6 +95,19 @@ fn socket_head(d: f64) -> f64 {
         _ => 24.0,
     }
 }
+
+/// The diameter of a socket countersunk screw's head by its thread: that
+/// of its cone of 90° brought to an edge (ISO 10642).
+const COUNTERSUNK: [(&str, f64); 8] = [
+    ("M3", 6.72),
+    ("M4", 8.96),
+    ("M5", 11.2),
+    ("M6", 13.44),
+    ("M8", 17.92),
+    ("M10", 22.4),
+    ("M12", 26.88),
+    ("M16", 33.6),
+];
 
 /// What a kind of part is, to look for it by: the catalogue's filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,9 +357,10 @@ fn retaining_ring(kind: StandardKind, size: &str) -> anyhow::Result<RetainingRin
 
 impl StandardKind {
     /// Every kind.
-    pub const ALL: [StandardKind; 10] = [
+    pub const ALL: [StandardKind; 11] = [
         StandardKind::HexScrew,
         StandardKind::SocketScrew,
+        StandardKind::CountersunkScrew,
         StandardKind::HexNut,
         StandardKind::Washer,
         StandardKind::DowelPin,
@@ -359,6 +376,7 @@ impl StandardKind {
         match self {
             StandardKind::HexScrew => "Hexagon head screw",
             StandardKind::SocketScrew => "Socket head cap screw",
+            StandardKind::CountersunkScrew => "Socket countersunk head screw",
             StandardKind::HexNut => "Hexagon nut",
             StandardKind::Washer => "Plain washer",
             StandardKind::DowelPin => "Dowel pin",
@@ -375,6 +393,7 @@ impl StandardKind {
         match self {
             StandardKind::HexScrew => "ISO 4017",
             StandardKind::SocketScrew => "ISO 4762",
+            StandardKind::CountersunkScrew => "ISO 10642",
             StandardKind::HexNut => "ISO 4032",
             StandardKind::Washer => "ISO 7089",
             StandardKind::DowelPin => "ISO 8734",
@@ -423,7 +442,9 @@ impl StandardKind {
     /// What it is, to look for it by.
     pub fn family(self) -> Family {
         match self {
-            StandardKind::HexScrew | StandardKind::SocketScrew => Family::Screws,
+            StandardKind::HexScrew | StandardKind::SocketScrew | StandardKind::CountersunkScrew => {
+                Family::Screws
+            }
             StandardKind::HexNut => Family::Nuts,
             StandardKind::Washer => Family::Washers,
             StandardKind::DowelPin => Family::Pins,
@@ -448,6 +469,7 @@ impl StandardKind {
             StandardKind::HousingRing => HOUSING_RINGS.iter().map(|r| r.0).collect(),
             StandardKind::ORing => O_RINGS.iter().map(|r| r.0).collect(),
             StandardKind::ShaftSeal => SHAFT_SEALS.iter().map(|r| r.0).collect(),
+            StandardKind::CountersunkScrew => COUNTERSUNK.iter().map(|r| r.0).collect(),
             _ => THREADS.iter().map(|t| t.0).collect(),
         }
     }
@@ -888,6 +910,22 @@ pub fn standard(id: &str, kind: StandardKind, size: &str, length: f64) -> anyhow
             )?;
             Ok(combine(Op::Union, &head, &shank)?.solid)
         }
+        StandardKind::CountersunkScrew => {
+            let &(_, d, ..) = thread()?;
+            let across = countersunk_head(size)
+                .with_context(|| format!("there is no countersunk screw {size}"))?;
+            let deep = (across - d) / 2.0;
+            anyhow::ensure!(length > deep, "a countersunk screw is longer than its head");
+            let at = |r: f64, z: f64| (Point2::new(r, z), None);
+            let corners = [
+                at(0.0, -length),
+                at(d / 2.0, -length),
+                at(d / 2.0, -deep),
+                at(across / 2.0, 0.0),
+                at(0.0, 0.0),
+            ];
+            turned(id, &corners)
+        }
         StandardKind::HexNut => {
             let &(_, d, flats, _, height, _) = thread()?;
             let body = column(id, &hexagon(flats), 0.0, height)?;
@@ -921,6 +959,34 @@ pub fn standard(id: &str, kind: StandardKind, size: &str, length: f64) -> anyhow
             lip_seal(id, bore, outside, width)
         }
     }
+}
+
+/// How high a hexagon nut of thread `size` is (ISO 4032).
+pub fn nut_height(size: &str) -> Option<f64> {
+    THREADS.iter().find(|t| t.0 == size).map(|t| t.4)
+}
+
+/// How wide and how thick a plain washer for thread `size` is (ISO 7089).
+pub fn washer_size(size: &str) -> Option<(f64, f64)> {
+    let washer = THREADS.iter().find(|t| t.0 == size)?.5;
+    Some((washer[1], washer[2]))
+}
+
+/// How wide the head of a screw of `kind` and thread `size` is where it
+/// bears: a hexagon across its flats, a countersunk head at its rim.
+pub fn head_width(kind: StandardKind, size: &str) -> Option<f64> {
+    let thread = THREADS.iter().find(|t| t.0 == size)?;
+    match kind {
+        StandardKind::HexScrew => Some(thread.2),
+        StandardKind::SocketScrew => Some(socket_head(thread.1)),
+        StandardKind::CountersunkScrew => countersunk_head(size),
+        _ => None,
+    }
+}
+
+/// How wide a countersunk head of thread `size` is (see [`COUNTERSUNK`]).
+fn countersunk_head(size: &str) -> Option<f64> {
+    COUNTERSUNK.iter().find(|c| c.0 == size).map(|c| c.1)
 }
 
 /// The lengths screws come in (ISO 4017, ISO 4762), in millimetres.
@@ -1107,6 +1173,84 @@ impl StandardPartArgs {
 /// that is placed. Its numbers are millimetres.
 pub type StandardPart = workpiece_core::Step<StandardPartArgs>;
 
+/// The part of `kind` and `size` (`length` long, if it has one) as the
+/// world of a part of its own, its bodies named after `id`, with a frame
+/// where it sits ([`SEAT`]).
+pub fn part_world(
+    id: &str,
+    kind: StandardKind,
+    size: &str,
+    length: f64,
+    detail: Detail,
+) -> anyhow::Result<std::sync::Arc<workpiece_core::World>> {
+    if kind.long() {
+        anyhow::ensure!(
+            lengths(size).contains(&length),
+            "a {} {} does not come {} long",
+            kind.label().to_lowercase(),
+            size,
+            length
+        );
+    }
+    // A part of its own, about its own origin: a screw's head above
+    // its xy plane and its shank below.
+    // Of steel, as fasteners and bearings are; called in a parts
+    // list by its designation.
+    // (O-rings and shaft seals are rubber, but for a seal's spring.)
+    let rubber = kind.family() == Family::Seals;
+    let mut world = workpiece_core::World {
+        material: Some(if rubber { "Rubber" } else { "Steel" }.into()),
+        designation: Some(kind.designation(size, length)),
+        sectioned: kind.sectioned(),
+        ..workpiece_core::World::new()
+    };
+    for (solid, name) in bodies(id, kind, size, length, detail)? {
+        workpiece_boolean::write(&mut world.topo, &solid, &name)?;
+        // (A bearing's seals are rubber.)
+        let look = if name.contains("/seal/") {
+            Some("Rubber")
+        } else if name.ends_with("/spring") {
+            Some("Steel")
+        } else {
+            None
+        };
+        if let Some(material) = look {
+            world.looks.insert(
+                name,
+                workpiece_core::world::Look {
+                    material: Some(material.into()),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    // Where it sits, as a frame of its own: what its first mate
+    // starts at.
+    world.datums.insert(
+        SEAT.into(),
+        workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
+            kind.seat(),
+        )?),
+    );
+    // Known by what it is (and the names its id gives its bodies),
+    // as a part an engine builds is by its stamp: what is drawn and
+    // picked of it is kept, not made again for every screw of an
+    // assembly with every frame.
+    {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (
+            "standard part",
+            id,
+            kind.designation(size, length),
+            format!("{:?}", detail),
+        )
+            .hash(&mut h);
+        world.stamp = h.finish().max(1);
+    }
+    Ok(std::sync::Arc::new(world))
+}
+
 impl Operation for StandardPartArgs {
     const KIND: &'static str = "StandardPart";
     type EditState = Filter;
@@ -1121,79 +1265,9 @@ impl Operation for StandardPartArgs {
         builder: &dyn Builder,
     ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let args = self;
-        if args.kind.long() {
-            anyhow::ensure!(
-                lengths(&args.size).contains(&args.length),
-                "a {} {} does not come {} long",
-                args.kind.label().to_lowercase(),
-                args.size,
-                args.length
-            );
-        }
-        // A part of its own, about its own origin: a screw's head above
-        // its xy plane and its shank below.
-        // Of steel, as fasteners and bearings are; called in a parts
-        // list by its designation.
-        // (O-rings and shaft seals are rubber, but for a seal's spring.)
-        let rubber = args.kind.family() == Family::Seals;
-        let mut world = workpiece_core::World {
-            material: Some(if rubber { "Rubber" } else { "Steel" }.into()),
-            designation: Some(args.kind.designation(&args.size, args.length)),
-            sectioned: args.kind.sectioned(),
-            ..workpiece_core::World::new()
-        };
-        for (solid, name) in bodies(id, args.kind, &args.size, args.length, args.detail)? {
-            workpiece_boolean::write(&mut world.topo, &solid, &name)?;
-            // (A bearing's seals are rubber.)
-            let look = if name.contains("/seal/") {
-                Some("Rubber")
-            } else if name.ends_with("/spring") {
-                Some("Steel")
-            } else {
-                None
-            };
-            if let Some(material) = look {
-                world.looks.insert(
-                    name,
-                    workpiece_core::world::Look {
-                        material: Some(material.into()),
-                        ..Default::default()
-                    },
-                );
-            }
-        }
-        // Where it sits, as a frame of its own: what its first mate
-        // starts at.
-        world.datums.insert(
-            SEAT.into(),
-            workpiece_core::world::Datum::Frame(workpiece_core::world::DatumFrame::from_pose(
-                args.kind.seat(),
-            )?),
-        );
-        // Known by what it is (and the names its id gives its bodies),
-        // as a part an engine builds is by its stamp: what is drawn and
-        // picked of it is kept, not made again for every screw of an
-        // assembly with every frame.
-        {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (
-                "standard part",
-                id,
-                args.kind.designation(&args.size, args.length),
-                format!("{:?}", args.detail),
-            )
-                .hash(&mut h);
-            world.stamp = h.finish().max(1);
-        }
+        let world = part_world(id, args.kind, &args.size, args.length, args.detail)?;
         let mut made = workpiece_core::Made::default();
-        workpiece_ops_instances::placing::place(
-            &mut made,
-            builder,
-            id,
-            std::sync::Arc::new(world),
-            &args.hold,
-        )?;
+        workpiece_ops_instances::placing::place(&mut made, builder, id, world, &args.hold)?;
         Ok(made)
     }
 

@@ -2229,6 +2229,7 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
             "New part",
             "Mechanism",
             "Standard part",
+            "Fasteners",
             "Pattern part",
             "Mirror part",
             "Drive",
@@ -6455,6 +6456,59 @@ fn plates() -> anyhow::Result<Model> {
     }
     m.update(Message::Open("asm.wpc".into()))?;
     Ok(m)
+}
+
+#[test]
+fn a_fastener_goes_where_a_face_is_clicked_through_what_is_there() -> anyhow::Result<()> {
+    let plate = |size| Part::new(block("body", "origin", size));
+    let up = Pose::from_translation(Point3::new(0.0, 0.0, 5.0));
+    let mut steps = vec![place("base", "base.wpc"), place("cover", "cover.wpc")];
+    for step in &mut steps {
+        if let Some(add) = step.downcast_mut::<AddPart>() {
+            add.args.hold.fixed = true;
+        }
+    }
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([
+        ("asm.wpc".into(), Part::new(steps).placing("cover", &up)),
+        ("base.wpc".into(), plate([40.0, 40.0, 6.0])),
+        ("cover.wpc".into(), plate([40.0, 40.0, 4.0])),
+    ]))));
+    m.update(Message::Open("asm.wpc".into()))?;
+    let fasten = workpiece_ops_fasten::Fasten {
+        id: "fasten1".into(),
+        args: Default::default(),
+    };
+    m.update(Message::AddOperation {
+        part: "asm.wpc".into(),
+        op: fasten.into(),
+    })?;
+    let session = m.session().expect("its dialog");
+    let face = |w: &Widget<Message>| matches!(w, Widget::ReferenceInput(r) if r.label == "Or on");
+    let field = crate::edit::find(&session.visualization.dialog, &face).expect("the face");
+    m.update(Message::Pick(Some(field)))?;
+    hover(&mut m, Vec3::new(8.0, -4.0, 7.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    // Both plates are found, and have their step at once; the screw and
+    // its nut are where the face was clicked.
+    for path in ["base.wpc", "cover.wpc"] {
+        assert_eq!(ids(&m, path), ["body-sketch", "body", "fasten1"]);
+    }
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let shown = &m.viewport.shown.world;
+    assert!(shown.warnings.is_empty(), "{:?}", shown.warnings);
+    let at = |name: &str| shown.instances[name].pose.transform_point(Point3::ZERO);
+    let screw = at("fasten1/1/screw");
+    assert!(
+        (screw - Point3::new(8.0, -4.0, 7.0)).length() < 0.2,
+        "{screw}"
+    );
+    assert!((at("fasten1/1/nut").z + 3.0).abs() < 1e-6);
+    m.update(Message::FinishEdit)?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let full = 1600.0 * 4.0;
+    let hole = full - plate_volume(&m, "cover.wpc")?;
+    assert!((hole - std::f64::consts::PI * 2.75_f64.powi(2) * 4.0).abs() < 1e-6);
+    Ok(())
 }
 
 /// Adds the cut `drill` through what is above and below the sketch, its

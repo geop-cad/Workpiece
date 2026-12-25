@@ -530,10 +530,14 @@ fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> Str
             .unwrap_or_else(|| name.clone())
     };
     for name in &step.placed {
-        // (A copy, `pattern/2`, is called as what the step put in first: what it copies.)
+        // (A copy, `pattern/2`, is called as what the step put in first: what it copies.
+        // One out of the standards is called what it is: a screw and its nut are put in
+        // by one step.)
+        let copy = |i: &workpiece_core::world::Instance| i.world.designation.is_none();
+        let copy = name.contains('/') && world.instances.get(name).is_none_or(copy);
         let called = match facts.placed.get(name) {
             Some(called) => called.clone(),
-            None if name.contains('/') => call(first),
+            None if copy => call(first),
             None => call(name),
         };
         match kinds.iter_mut().find(|(c, _)| *c == called) {

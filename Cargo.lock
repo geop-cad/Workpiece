@@ -4575,6 +4575,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "workpiece-ops-fasten"
+version = "0.3.2"
+dependencies = [
+ "anyhow",
+ "libm",
+ "serde",
+ "serde_json",
+ "workpiece-boolean",
+ "workpiece-core",
+ "workpiece-notation",
+ "workpiece-ops-features",
+ "workpiece-ops-instances",
+ "workpiece-ops-standard",
+ "workpiece-ops-testing",
+ "workpiece-shape",
+]
+
+[[package]]
 name = "workpiece-ops-features"
 version = "0.3.2"
 dependencies = [
@@ -4759,6 +4777,7 @@ dependencies = [
  "workpiece-ops-datum",
  "workpiece-ops-drawing",
  "workpiece-ops-faces",
+ "workpiece-ops-fasten",
  "workpiece-ops-features",
  "workpiece-ops-instances",
  "workpiece-ops-mesh",
@@ -4830,6 +4849,7 @@ dependencies = [
  "workpiece-ops-datum",
  "workpiece-ops-drawing",
  "workpiece-ops-faces",
+ "workpiece-ops-fasten",
  "workpiece-ops-features",
  "workpiece-ops-instances",
  "workpiece-ops-mesh",
