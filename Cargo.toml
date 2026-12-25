@@ -39,7 +39,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-version = "0.3.2"
+version = "0.4.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/geop-cad/Workpiece"
 homepage = "https://workpiece.dev/"
@@ -94,6 +94,11 @@ eframe = { version = "0.36.2", default-features = false }
 
 # The geometry is slow without the optimizer (a fillet takes seconds):
 # a development build optimizes it, and keeps its checks.
+# (The names of all functions would be half of the application, and its wheel
+# larger than PyPI takes.)
+[profile.release]
+strip = "symbols"
+
 [profile.dev]
 opt-level = 1
 
@@ -217,14 +222,6 @@ codegen-units = 4
 opt-level = 0
 debug = false
 
-[profile.release.package.cadmpeg-measure]
-opt-level = "z"
-codegen-units = 4
-
-[profile.dev.package.cadmpeg-measure]
-opt-level = 0
-debug = false
-
 [profile.release.package.cadmpeg-parasolid]
 opt-level = "z"
 codegen-units = 4
@@ -241,15 +238,7 @@ codegen-units = 4
 opt-level = 0
 debug = false
 
-[profile.release.package.cadmpeg-registry]
-opt-level = "z"
-codegen-units = 4
-
-[profile.dev.package.cadmpeg-registry]
-opt-level = 0
-debug = false
-
 [profile.web]
 inherits = "release"
 lto = true
-codegen-units = 1
+codegen-units = 4

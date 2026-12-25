@@ -3,11 +3,11 @@
 //! this file.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 
 use anyhow::{Context, bail};
-use cadmpeg_core::decode::{DecodeArena, DecodeContext, DecodePolicy, ResourceLimits, View};
+use cadmpeg_core::decode::{DecodePolicy, ResourceLimits};
 use cadmpeg_ir::design::construction::{Construction, FrameValue, kinds};
 use cadmpeg_ir::design::container::{Container, Rollback};
 use cadmpeg_ir::design::dimension::Dimension;
@@ -35,12 +35,12 @@ use cadmpeg_ir::document::CadIr;
 use cadmpeg_ir::document::Topology;
 use cadmpeg_ir::geometry::{CurveGeometry, SolvedCurveGeometry};
 use cadmpeg_ir::{DecodeOptions, SourceFidelity};
-use cadmpeg_registry::{DETECTION_PREFIX_LEN, InputCatalog, ResolvedSource};
 
 use crate::history::{
     Area, Areas, Constraint, EdgeAt, Entity, Feature, History, Locus, Op, Says, Shape, Sketch,
     Stretch, V2, V3, What,
 };
+use crate::reader;
 
 /// A file as it was read.
 pub struct Source {
@@ -52,28 +52,17 @@ pub struct Source {
 pub fn read(path: &Path) -> anyhow::Result<Source> {
     let mut file =
         std::fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
-    let mut prefix = Vec::new();
-    (&mut file)
-        .take(DETECTION_PREFIX_LEN as u64)
-        .read_to_end(&mut prefix)?;
-    file.seek(SeekFrom::Start(0))?;
-    let catalog = InputCatalog::with_builtins();
-    let arena = DecodeArena::new();
     let policy = DecodePolicy {
         limits: ResourceLimits::desktop(),
     };
-    let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy)?;
-    let found =
-        catalog.resolve_seekable_source(&ctx, View::over_retained(&prefix), &mut file, None);
-    let ResolvedSource::Native { codec, .. } = found.map_err(|e| anyhow::anyhow!("{e}"))? else {
-        bail!("{}: not a kind of file that can be read", path.display());
-    };
+    let reader = reader::of(&mut file, &policy)?
+        .with_context(|| format!("{}: not a kind of file that can be read", path.display()))?;
     file.seek(SeekFrom::Start(0))?;
     let options = DecodeOptions {
         policy,
         ..DecodeOptions::default()
     };
-    let read = codec.decode(&mut file, &options);
+    let read = (reader.decode)(&mut file, &options);
     let (ir, _, fidelity) = read.map_err(|e| anyhow::anyhow!("{e}"))?.into_parts();
     Ok(Source { ir, fidelity })
 }
@@ -99,14 +88,14 @@ impl Source {
 
     /// Its final shape, as a STEP file.
     pub fn step(&self) -> anyhow::Result<String> {
-        use cadmpeg_ir::codec::write::{EncodeInput, target::TargetRequest};
+        use cadmpeg_ir::codec::write::{EncodeInput, Encoder as _, target::TargetRequest};
         anyhow::ensure!(
             !self.ir.geometry.faces.is_empty(),
             "the file has no faces that can be read"
         );
         let input = EncodeInput::new(&self.ir, Some(&self.fidelity))
             .with_target(TargetRequest::Explicit("ap214"));
-        let plan = cadmpeg_registry::build_encoder(cadmpeg_registry::Format::Step)
+        let plan = cadmpeg_codec_step::StepCodec::default()
             .plan(input)
             .map_err(|e| anyhow::anyhow!("its shape cannot be written as STEP: {e}"))?;
         let mut out = Vec::new();

@@ -62,6 +62,7 @@ The app is one file that is everything: the window, the command line (`Workpiece
 - **Assembly instructions and their video**, worked out from the assembly's history.
 - **Sheet metal**: flange, bend, unfold, flat pattern.
 - **Exchange**: STEP and IGES in and out; meshes out as STL, 3MF, OBJ, PLY, OFF, glTF/GLB, AMF, VRML, X3D, COLLADA and USD, and in from STL, 3MF, OBJ, PLY, OFF, AMF and glTF/GLB. `workpiece export part.wpc -o part.stl` picks the format by the file's ending.
+- **Parts of other CAD programs** (desktop application only): File, Open reads SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape parts, with their history where all of it can be made again, else as a fixed shape. No assemblies yet, and nothing is written back to these formats.
 - **Made for agents**: every build reports each step's result, what is left free in each sketch, problems on the sheets, and pictures to look at.
 
 The full list is on [the features page](https://workpiece.dev/docs/features.html).

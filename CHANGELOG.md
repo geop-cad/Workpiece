@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - The desktop application opens parts of other CAD programs (File, Open): SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape. Where its sketches, extrusions, revolutions, fillets and chamfers can all be made again and come to the shape the file has, the part opens with its history, to edit as any other; else as a fixed shape, and it says why. Assemblies are not opened yet, and nothing is written back to these formats. The files are read by [cadmpeg](https://github.com/cadmpeg/cadmpeg); the browser's version leaves this out, and `--no-default-features` builds the application without it.

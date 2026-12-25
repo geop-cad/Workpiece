@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     # The tests took 46 s with a warm build cache on a developer machine;
     # a cold build of the dependencies and the workspace takes much longer.
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (a branch: the toolchain is named below)
@@ -86,7 +86,7 @@ jobs:
     name: Builds (${{ matrix.os }})
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:

@@ -19,18 +19,17 @@ tempfile = "3"
 # version of all three, as they ask for.
 cadmpeg-core = "=0.7.13"
 cadmpeg-ir = "=0.7.13"
-cadmpeg-registry = { version = "=0.7.13", default-features = false, features = [
-    "catia",
-    "creo",
-    "f3d",
-    "fcstd",
-    "inventor",
-    "nx",
-    "onshape",
-    "sldprt",
-    "solidedge",
-    "step",
-] }
+cadmpeg-container = "=0.7.13"
+cadmpeg-codec-step = "=0.7.13"
+cadmpeg-codec-sldprt = { version = "=0.7.13", optional = true }
+cadmpeg-codec-nx = { version = "=0.7.13", optional = true }
+cadmpeg-codec-creo = { version = "=0.7.13", optional = true }
+cadmpeg-codec-f3d = { version = "=0.7.13", optional = true }
+cadmpeg-codec-catia = { version = "=0.7.13", optional = true }
+cadmpeg-codec-inventor = { version = "=0.7.13", optional = true }
+cadmpeg-codec-solidedge = { version = "=0.7.13", optional = true }
+cadmpeg-codec-freecad = { version = "=0.7.13", optional = true }
+cadmpeg-codec-onshape = { version = "=0.7.13", optional = true }
 workpiece-core.workspace = true
 workpiece-boolean.workspace = true
 workpiece-shape.workspace = true
@@ -40,6 +39,18 @@ workpiece-ops-datum.workspace = true
 workpiece-ops-sketch.workspace = true
 workpiece-ops-step.workspace = true
 workpiece-ops-sweep.workspace = true
+
+[features]
+default = ["sldprt", "nx", "creo", "f3d", "catia", "inventor", "solidedge", "fcstd", "onshape"]
+sldprt = ["dep:cadmpeg-codec-sldprt"]
+nx = ["dep:cadmpeg-codec-nx"]
+creo = ["dep:cadmpeg-codec-creo"]
+f3d = ["dep:cadmpeg-codec-f3d"]
+catia = ["dep:cadmpeg-codec-catia"]
+inventor = ["dep:cadmpeg-codec-inventor"]
+solidedge = ["dep:cadmpeg-codec-solidedge"]
+fcstd = ["dep:cadmpeg-codec-freecad"]
+onshape = ["dep:cadmpeg-codec-onshape"]
 
 [lints]
 workspace = true

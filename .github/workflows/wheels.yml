@@ -31,7 +31,7 @@ jobs:
     name: Linux x86_64 (manylinux_2_28)
     if: contains(inputs.platforms || 'linux,windows,macos,sdist', 'linux')
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -89,7 +89,7 @@ jobs:
     name: Windows x86_64
     if: contains(inputs.platforms || 'linux,windows,macos,sdist', 'windows')
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (a branch: the toolchain is named below)
@@ -132,7 +132,7 @@ jobs:
     name: macOS ${{ matrix.arch }}
     if: contains(inputs.platforms || 'linux,windows,macos,sdist', 'macos')
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -184,7 +184,7 @@ jobs:
     name: Source distribution
     if: contains(inputs.platforms || 'linux,windows,macos,sdist', 'sdist')
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

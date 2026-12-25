@@ -18,6 +18,7 @@
 pub mod check;
 pub mod history;
 pub mod map;
+mod reader;
 pub mod sketch;
 pub mod source;
 
