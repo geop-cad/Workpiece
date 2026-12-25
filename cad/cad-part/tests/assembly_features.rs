@@ -17,7 +17,9 @@ use workpiece_ops_instances::{
 use workpiece_ops_sweep::{Extent, Extrude, ExtrudeArgs, RevolveArgs};
 use workpiece_ops_testing::{PI, block_face, block_steps, close, cylinder_steps, sketch_step, xy};
 use workpiece_part::features::stands_for;
-use workpiece_part::{AnyOperation, Built, Cancel, Engine, Part, Workspace, WorkspaceError};
+use workpiece_part::{
+    AnyOperation, Built, Cancel, Engine, Part, StepFailed, Workspace, WorkspaceError,
+};
 use workpiece_shape::bodies::Combine;
 
 /// A part of one block `body`, centred on its origin.
@@ -394,7 +396,7 @@ fn features_that_wait_for_each_other_are_refused_by_name() {
         .program
         .swap(2, 3);
     let why = said(build(&Engine::inline(), &ws, "p/asm.wpc"));
-    assert!(why.contains("bore of p/asm.wpc needs p/base.wpc"), "{why}");
+    assert!(why.contains("bore of asm.wpc needs base.wpc"), "{why}");
 }
 
 #[test]
@@ -430,7 +432,7 @@ fn files_that_do_not_belong_together_are_said_on_the_step() {
     ws.parts.remove("p/asm.wpc");
     let why = said(build(&engine, &ws, "p/base.wpc"));
     assert!(
-        why.contains("operation \"bore\"") && why.contains("p/asm.wpc"),
+        why.contains("operation \"bore\"") && why.contains("asm.wpc"),
         "{why}"
     );
     assert!(why.contains("missing"), "{why}");
@@ -443,7 +445,7 @@ fn files_that_do_not_belong_together_are_said_on_the_step() {
     let world = build(&engine, &ws, "p/asm.wpc").expect("the rest").world;
     let why = &world.warnings["base"][0];
     assert!(
-        why.contains("p/base.wpc has a step bore for the feature bore"),
+        why.contains("base.wpc has a step bore for the feature bore"),
         "{why}"
     );
     // The part's step gone: said by the assembly's, and it is put in again.
@@ -451,7 +453,7 @@ fn files_that_do_not_belong_together_are_said_on_the_step() {
     ws.parts.get_mut("p/base.wpc").expect("base").program.pop();
     let why = said(build(&engine, &ws, "p/asm.wpc"));
     assert!(
-        why.contains("operation \"bore\"") && why.contains("p/base.wpc has no step"),
+        why.contains("operation \"bore\"") && why.contains("base.wpc has no step"),
         "{why}"
     );
     ws.put_in_missing("p/asm.wpc", "bore");
@@ -512,10 +514,7 @@ fn where_parts_are_depends_on_what_they_are_before() -> anyhow::Result<()> {
     let wall = wall.expect("the hole's wall").0.to_owned();
     let world = mated(&wall)?.world;
     let why = &world.warnings["pin"][0];
-    assert!(
-        why.contains("made by the step bore of p/cover.wpc"),
-        "{why}"
-    );
+    assert!(why.contains("made by the step bore of cover.wpc"), "{why}");
     assert!(why.contains("where parts are depends only on"), "{why}");
     Ok(())
 }
@@ -996,4 +995,151 @@ fn a_step_for_a_feature_is_written_and_read() -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+/// Which step the build of `path` stops at, and why.
+fn stuck(engine: &Engine, ws: &Workspace, path: &str) -> (String, String) {
+    let e = build(engine, ws, path).expect_err("it is refused");
+    let step = e.downcast_ref::<StepFailed>().expect("a step").0.clone();
+    (step, format!("{e:#}"))
+}
+
+/// The plates in a folder of a whole path, with `bore` and then `second`,
+/// a feature `second` of the assembly that `edit` says.
+fn two_features(second: Vec<AnyOperation>) -> Workspace {
+    let ws = plates();
+    let name = |p: &str| p.replace("p/", "/home/someone/p/");
+    let mut parts = BTreeMap::new();
+    for (path, part) in ws.parts {
+        let mut part = part;
+        for old in ["p/asm.wpc", "p/base.wpc", "p/cover.wpc"] {
+            part = part.placing_moved(old, &name(old));
+        }
+        parts.insert(name(&path), part);
+    }
+    let mut ws = Workspace::new(parts);
+    let before = ws.parts[ASM].clone();
+    let asm = ws.parts.get_mut(ASM).expect("the assembly");
+    asm.program.extend(second);
+    ws.follow(ASM, Some(&before));
+    ws
+}
+
+const ASM: &str = "/home/someone/p/asm.wpc";
+const BASE: &str = "/home/someone/p/base.wpc";
+const COVER: &str = "/home/someone/p/cover.wpc";
+
+#[test]
+fn a_circle_is_said_on_the_steps_of_every_part_in_it() -> anyhow::Result<()> {
+    let both = bodies(&[("base", "body"), ("cover", "body")]);
+    let ws = two_features(bore("second", [-5.0, 0.0], 3.0, both));
+    for path in [ASM, BASE, COVER] {
+        build(&Engine::inline(), &ws, path)?;
+    }
+    // The steps swapped in one of the parts, whichever.
+    for swapped in [BASE, COVER] {
+        let mut ws = ws.clone();
+        let part = ws.parts.get_mut(swapped).expect("the part");
+        part.program.swap(2, 3);
+        for (path, first) in [
+            (ASM, "bore"),
+            (BASE, if swapped == BASE { "second" } else { "bore" }),
+            (COVER, if swapped == COVER { "second" } else { "bore" }),
+        ] {
+            for engine in [Engine::inline(), Engine::threaded(3)] {
+                let (step, why) = stuck(&engine, &ws, path);
+                assert_eq!(step, first, "{path}: {why}");
+                let of = ws.called(swapped);
+                let needs = format!("bore of asm.wpc needs {of} as it is after second of asm.wpc");
+                assert!(why.contains("in a circle") && why.contains(&needs), "{why}");
+                assert!(!why.contains("someone"), "{why}");
+            }
+            // What comes before is built still.
+            let at = ws.parts[path].program.iter().position(|o| o.id() == first);
+            let at = at.expect("the step");
+            let engine = Engine::inline();
+            let ws = Arc::new(ws.clone());
+            engine.build(&ws, path, None, &|i| i < at, &Cancel::new())?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_feature_that_fails_in_one_part_fails_in_all_and_in_the_assembly() -> anyhow::Result<()> {
+    let edge = |id: &str| Reference::new(of(id, &block_face("body", "top")));
+    let fillet = |size: f64| -> Vec<AnyOperation> {
+        vec![
+            workpiece_ops_blend::Fillet {
+                id: "round".into(),
+                args: workpiece_ops_blend::FilletArgs {
+                    edges: vec![edge("base"), edge("cover")],
+                    size: size.into(),
+                    ..Default::default()
+                },
+            }
+            .into(),
+        ]
+    };
+    let fine = two_features(fillet(0.5));
+    for path in [ASM, BASE, COVER] {
+        build(&Engine::inline(), &fine, path)?;
+    }
+    // Too large for the cover, once that is thinner, but not for the base;
+    // and a cut by a sketch that is not there.
+    let mut thin = two_features(fillet(1.2));
+    build(&Engine::inline(), &thin, ASM)?;
+    let cover = thin.parts.get_mut(COVER).expect("the cover");
+    let block = cover.operation_mut("body").expect("body");
+    let block = block.downcast_mut::<Extrude>().expect("an extrusion");
+    block.args.distance = 1.0.into();
+    let mut lost = bore(
+        "round",
+        [-5.0, 0.0],
+        3.0,
+        bodies(&[("base", "body"), ("cover", "body")]),
+    );
+    lost.remove(0);
+    for (ws, reason) in [
+        (thin, "it cannot be made in cover.wpc"),
+        (two_features(lost), "round-sketch"),
+    ] {
+        for engine in [Engine::inline(), Engine::threaded(3)] {
+            // (Whichever is asked for first.)
+            for path in [COVER, BASE, ASM] {
+                let (step, why) = stuck(&engine, &ws, path);
+                assert_eq!(step, "round", "{path}: {why}");
+                assert!(why.contains(reason), "{path}: {why}");
+                assert!(why.contains("round of the assembly asm.wpc"), "{why}");
+                assert!(!why.contains("someone"), "{path}: {why}");
+            }
+        }
+        // As far as before it, all is well.
+        let ws = Arc::new(ws);
+        let upto = |i: usize| i < 3;
+        Engine::inline().build(&ws, BASE, None, &upto, &Cancel::new())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn what_one_part_lacks_for_a_feature_fails_it_in_the_others() {
+    let engine = Engine::inline();
+    let ws = two_features(Vec::new());
+    assert!(build(&engine, &ws, BASE).is_ok());
+    // The cover lost its step, or cannot be placed at all: the base does
+    // not have a hole that ends at the cover.
+    let mut without = ws.clone();
+    let cover = without.parts.get_mut(COVER).expect("the cover");
+    cover.program.pop();
+    let (step, why) = stuck(&engine, &without, BASE);
+    assert_eq!(step, "bore");
+    assert!(why.contains("cover.wpc has no step for it"), "{why}");
+    let mut gone = ws.clone();
+    gone.parts.remove(COVER);
+    let (step, why) = stuck(&engine, &gone, BASE);
+    assert_eq!(step, "bore");
+    assert!(why.contains("cover is not placed"), "{why}");
+    // Put back, it is made again.
+    assert!(build(&engine, &ws, BASE).is_ok());
 }

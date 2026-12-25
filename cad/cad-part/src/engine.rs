@@ -104,6 +104,10 @@ struct Memo {
     /// made of, and the keys, oldest first.
     edits: HashMap<Key, Vec<EditMet>>,
     edit_order: VecDeque<Key>,
+    /// Whether assembly features could be made as a whole, by what each
+    /// is made of (why not, if not), and the keys, oldest first.
+    whole: HashMap<Key, Option<String>>,
+    whole_order: VecDeque<Key>,
     /// How many times an assembly feature was applied to a part: for
     /// tests.
     edited: usize,
@@ -199,6 +203,8 @@ impl Engine {
                     waiting: HashMap::new(),
                     edits: HashMap::new(),
                     edit_order: VecDeque::new(),
+                    whole: HashMap::new(),
+                    whole_order: VecDeque::new(),
                     edited: 0,
                     effects: HashMap::new(),
                     effect_order: VecDeque::new(),
@@ -258,7 +264,14 @@ impl Engine {
         // is, as a build going round in a circle would not end.)
         let steps = workspace.resolve(path).map_or(0, |p| p.program.len());
         let upto = (0..steps).rev().find(|i| keep(*i)).map_or(0, |i| i + 1);
-        features::check(workspace, path, Some(upto))?;
+        features::first_stuck(workspace, path, Some(upto)).map_err(|(e, at)| {
+            let e = anyhow::Error::from(e);
+            match workspace.part(path).ok().and_then(|p| p.program.get(at)) {
+                Some(op) => e.context(StepFailed(op.id().to_owned())),
+                None => e,
+            }
+            .context(format!("building part {:?}", workspace.called(path)))
+        })?;
         Run {
             inner: self.inner.clone(),
             workspace: workspace.clone(),
@@ -313,6 +326,17 @@ impl Engine {
     /// How many worlds are kept: for tests.
     pub fn kept(&self) -> usize {
         lock(&self.inner.memo).kept.len()
+    }
+}
+
+/// Which step of the part that was built failed, as the context of why:
+/// the outermost in an error is of the part asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepFailed(pub String);
+
+impl std::fmt::Display for StepFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "operation {:?}", self.0)
     }
 }
 
@@ -424,7 +448,7 @@ impl Run {
         let part = self.resolve(path)?.into_owned();
         let parameters = part
             .resolve(variant)
-            .map_err(|e| e.context(format!("building part {path:?}")))?;
+            .map_err(|e| e.context(format!("building part {:?}", self.workspace.called(path))))?;
         let keep = |i: usize| upto.is_none_or(|n| i < n);
         let keys = self.step_keys(path, &part, &parameters, &part.cache, &keep, above)?;
         // (By what it makes: a drawing of it edited leaves what places
@@ -584,7 +608,10 @@ impl Run {
             false => assembly.cache.of(op.id()).collect(),
         };
         let text = serde_json::to_string(op).unwrap_or_default();
-        hash((before, text, format!("{solved:?}"), instances))
+        // (What another part it edits lacks for it fails it here too.)
+        let mut plan = Plan::of(&workspace, &feature.assembly, assembly);
+        let unfit = plan.features.remove(&at).and_then(Result::err);
+        hash((before, text, format!("{solved:?}"), instances, unfit))
     }
 
     /// The parts `part` places that go on once its step at `k` is done
@@ -869,22 +896,29 @@ impl Run {
             else {
                 continue;
             };
-            // What a step of the assembly made of the placed part alone (a
-            // cut that is not in the part) would be lost with it.
             let from = match i == k {
                 true => plan.placed(path),
                 false => plan.upto(path, k),
             };
-            let was = self.placed_world(path, add.args.variant.as_deref(), from)?;
-            anyhow::ensure!(
-                add.args.taken(was)?.stamp == instance.world.stamp,
-                "{} is changed by a step before it that changes the part only as it is placed \
-                 here (Cut parts): move that step after the last one that edits the part itself",
-                add.id
-            );
+            self.as_built(add, from, &instance.world)?;
             wanted.push((add, to.2));
         }
         self.stand(steps, &wanted)
+    }
+
+    /// Fails if `world`, what stands where `add` placed its part, is not the
+    /// part built `upto` there: what a step of the assembly made of the
+    /// placed part alone (a cut that is not in the part) would be lost with
+    /// it as the part goes on.
+    fn as_built(&self, add: &AddPart, upto: Upto, world: &World) -> anyhow::Result<()> {
+        let was = self.placed_world(&add.args.part, add.args.variant.as_deref(), upto)?;
+        anyhow::ensure!(
+            add.args.taken(was)?.stamp == world.stamp,
+            "{} is changed by a step before it that changes the part only as it is placed \
+             here (Cut parts): move that step after the last one that edits the part itself",
+            add.id
+        );
+        Ok(())
     }
 
     /// Has the parts placed by the steps `wanted` stand as they are built
@@ -989,6 +1023,106 @@ impl Run {
             .collect();
         self.world.topo.remove_bodies(&gone);
         Ok(())
+    }
+
+    /// Fails if the feature at `at` of `assembly` (at `path`) cannot be
+    /// made as a whole — in every part it edits, and in the assembly itself
+    /// — with the reason the assembly's own step fails with: it is made in
+    /// all of them or in none. `before` is the assembly up to it.
+    fn made_whole(
+        &self,
+        path: &str,
+        assembly: &Part,
+        at: usize,
+        before: &World,
+        parameters: &Parameters,
+    ) -> anyhow::Result<()> {
+        // (Not on top of the parts being built, some of which it builds as
+        // far as before it.)
+        let mut run = self.aside(Vec::new());
+        let op = &assembly.program[at];
+        let text = serde_json::to_string(op).unwrap_or_default();
+        let solved: Vec<(&str, &[f64])> = assembly.cache.of(op.id()).collect();
+        let key = run.key_of(path, None, Some(at), &mut Vec::new())?;
+        let plan = Plan::of(&self.workspace, path, assembly);
+        let edits = match plan.features.get(&at) {
+            Some(Ok(edits)) => edits.clone(),
+            Some(Err(why)) => anyhow::bail!("{why}"),
+            None => return Ok(()),
+        };
+        let key = hash(("whole", key, text, format!("{solved:?}{parameters:?}")));
+        let _once = self.once(key);
+        let known = lock(&self.inner.memo).whole.get(&key).cloned();
+        let failed = match known {
+            Some(failed) => failed,
+            None => {
+                run.world = before.clone();
+                run.parameters = parameters.clone();
+                run.cache = assembly.cache.clone();
+                run.plan = Arc::new(plan);
+                let failed = match run.make_whole(path, assembly, at, &edits) {
+                    Ok(()) => None,
+                    Err(e) if e.chain().any(|c| c.is::<Cancelled>()) => return Err(e),
+                    Err(e) => Some(format!("{e:#}")),
+                };
+                let mut memo = lock(&self.inner.memo);
+                if memo.whole.insert(key, failed.clone()).is_none() {
+                    memo.whole_order.push_back(key);
+                }
+                while memo.whole_order.len() > KEPT {
+                    if let Some(old) = memo.whole_order.pop_front() {
+                        memo.whole.remove(&old);
+                    }
+                }
+                failed
+            }
+        };
+        match failed {
+            Some(why) => Err(anyhow::anyhow!("{why}")),
+            None => Ok(()),
+        }
+    }
+
+    /// Makes the feature at `at` of `assembly` (at `path`), which edits `edits`, in all
+    /// of them and in the assembly, whose world as far as before it this run
+    /// has: only to find out whether that can be done.
+    fn make_whole(
+        &mut self,
+        path: &str,
+        assembly: &Part,
+        at: usize,
+        edits: &[features::Edited],
+    ) -> anyhow::Result<()> {
+        use anyhow::Context;
+        let op = &assembly.program[at];
+        let workspace = self.workspace.clone();
+        let before = self.world.clone();
+        let cache = self.cache.clone();
+        for edited in edits {
+            let called = workspace.called(&edited.path);
+            let id = features::step_of(&workspace, &edited.path, path, op.id());
+            // (Each variant of it that is placed is another world.)
+            let mut done: Vec<u64> = Vec::new();
+            for instance in &edited.instances {
+                if let Some(placed) = before.instances.get(instance) {
+                    if done.contains(&placed.world.stamp) {
+                        continue;
+                    }
+                    done.push(placed.world.stamp);
+                    let add = assembly.program[..at].iter().find(|o| o.id() == instance);
+                    if let Some(add) = add.and_then(|o| o.downcast_ref::<AddPart>()) {
+                        let upto = self.plan.upto(&edited.path, at);
+                        self.as_built(add, upto, &placed.world)?;
+                    }
+                }
+                let none = World::new();
+                let part = before.instances.get(instance).map_or(&none, |i| &i.world);
+                let with = (&self.parameters, &cache);
+                self.edit(&before, with, op, &edited.instances, part, &id)
+                    .with_context(|| format!("it cannot be made in {called}"))?;
+            }
+        }
+        self.apply_feature(op, edits)
     }
 
     /// A run of its own on `world`, for a step to read it by.
@@ -1150,7 +1284,8 @@ impl Run {
         keep: &dyn Fn(usize) -> bool,
     ) -> anyhow::Result<Built> {
         let part = self.resolve(path)?.into_owned();
-        let naming = |e: anyhow::Error| e.context(format!("building part {path:?}"));
+        let called = self.workspace.called(path).to_owned();
+        let naming = |e: anyhow::Error| e.context(format!("building part {called:?}"));
         let parameters = part.resolve(variant).map_err(naming)?;
         let mut above = self.stack.clone();
         let keys = self.step_keys(path, &part, &parameters, &part.cache, keep, &mut above)?;
@@ -1371,7 +1506,7 @@ impl Run {
                             continue;
                         }
                         None => {
-                            result = Err(e.context(format!("operation {:?}", op.id())));
+                            result = Err(e.context(StepFailed(op.id().to_owned())));
                             break;
                         }
                     }
@@ -1429,7 +1564,7 @@ impl Run {
             // The parts that go on from here: what the features so far
             // made of them, and what they do by themselves after it.
             if let Err(e) = self.go_on(&part, &plan, i, keep) {
-                result = Err(e.context(format!("operation {:?}", op.id())));
+                result = Err(e.context(StepFailed(op.id().to_owned())));
                 break;
             }
             // The world after every step is kept, not only after the
@@ -1541,10 +1676,13 @@ impl Builder for Run {
         };
         let (part, at, instances) =
             features::found(&self.workspace, path, &stands).map_err(anyhow::Error::msg)?;
+        let called = self.workspace.called(assembly).to_owned();
         let before = self
             .assembly_before(assembly, at)
-            .with_context(|| format!("building the assembly {assembly} as far as {feature}"))?;
+            .with_context(|| format!("building the assembly {called} as far as {feature}"))?;
         let parameters = part.resolve(None)?;
+        self.made_whole(assembly, part, at, &before, &parameters)
+            .with_context(|| format!("{feature} of the assembly {called}"))?;
         let edit = self
             .edit(
                 &before,
@@ -1554,7 +1692,7 @@ impl Builder for Run {
                 &self.world,
                 id,
             )
-            .with_context(|| format!("{feature} of the assembly {assembly}"))?;
+            .with_context(|| format!("{feature} of the assembly {called}"))?;
         Ok(edit.made(id))
     }
 

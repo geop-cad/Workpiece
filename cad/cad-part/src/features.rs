@@ -125,6 +125,17 @@ fn steps_for(part: &Part, assembly: &str, feature: &str) -> Vec<usize> {
     all.filter(|(_, op)| stands(op)).map(|(i, _)| i).collect()
 }
 
+/// What the step of the part at `path` for the step `feature` of the
+/// assembly at `assembly` is called: as that, if it has none.
+pub(crate) fn step_of(workspace: &Workspace, path: &str, assembly: &str, feature: &str) -> String {
+    let part = workspace.parts.get(path);
+    let step = part.and_then(|part| {
+        let at = steps_for(part, assembly, feature).first().copied()?;
+        Some(part.program[at].id().to_owned())
+    });
+    step.unwrap_or_else(|| feature.to_owned())
+}
+
 /// Which step of which assembly the part at `path` has the step for that
 /// `stands` for it: the assembly, the step's position in it, and what the part is
 /// placed as where it is edited. Fails, saying what does not fit, where
@@ -136,23 +147,24 @@ pub fn found<'w>(
 ) -> Result<(&'w Part, usize, Vec<String>), String> {
     let AssemblyFeatureArgs { assembly, feature } = stands;
     let without = "or delete this step, to do without what it makes";
+    let called = workspace.called(assembly);
     let Some(part) = workspace.parts.get(assembly) else {
         return Err(format!(
-            "the assembly {assembly}, whose step {feature} edits the part here, is missing or \
+            "the assembly {called}, whose step {feature} edits the part here, is missing or \
              could not be read: put its file back, {without}"
         ));
     };
     let Some(at) = part.program.iter().position(|op| op.id() == feature) else {
         return Err(format!(
-            "the assembly {assembly} has no step {feature}, which is to edit the part here (one \
+            "the assembly {called} has no step {feature}, which is to edit the part here (one \
              of the two files was changed without the other): put the step back, {without}"
         ));
     };
     let edited = edited(part, &part.program[at])
-        .map_err(|why| format!("{feature} of the assembly {assembly}: {why}"))?;
+        .map_err(|why| format!("{feature} of the assembly {called}: {why}"))?;
     let Some(edited) = edited.into_iter().find(|e| e.path == path) else {
         return Err(format!(
-            "{feature} of the assembly {assembly} does not edit this part (one of the two files \
+            "{feature} of the assembly {called} does not edit this part (one of the two files \
              was changed without the other): have it edit the part, {without}"
         ));
     };
@@ -216,9 +228,10 @@ impl Plan {
                     staged.own.push((i, at));
                     if at.is_none() {
                         staged.wrong = Some(format!(
-                            "{placed} has a step {} for the feature {} of this assembly, which \
+                            "{} has a step {} for the feature {} of this assembly, which \
                              has no such step (one of the two files was changed without the \
                              other): put it back, or delete the part's step",
+                            workspace.called(placed),
                             op.id(),
                             stands.feature
                         ));
@@ -245,13 +258,13 @@ impl Plan {
                                 "{} has no step for it, so it is not made in that part (one of \
                                  the two files was changed without the other): edit this step \
                                  and confirm it to put the part's step in again",
-                                edit.path
+                                workspace.called(&edit.path)
                             ));
                         }
                         Some(steps) => {
                             return Err(format!(
                                 "{} has {} steps for it: delete all but one of them there",
-                                edit.path,
+                                workspace.called(&edit.path),
                                 steps.len()
                             ));
                         }
@@ -275,15 +288,17 @@ impl Plan {
         self.staged.get(path)?.wrong.as_deref()
     }
 
-    /// Two features of this assembly, of its first `upto` steps, that a
-    /// part it places has the other way round: they cannot both be made.
+    /// Two features of this assembly that a part it places has the other
+    /// way round, the first of them among its first `upto` steps: that one
+    /// cannot be made, as it needs the part with what the other makes.
     /// The part, the feature that is first here, the other, and the steps
     /// it has for them.
     fn turned_round(&self, upto: usize) -> Option<(&str, [usize; 4])> {
         self.staged.iter().find_map(|(path, staged)| {
-            let made = |s: &(usize, Option<usize>)| Some((s.0, s.1.filter(|f| *f < upto)?));
+            let made = |s: &(usize, Option<usize>)| Some((s.0, s.1?));
             let own: Vec<(usize, usize)> = staged.own.iter().filter_map(made).collect();
-            let two = own.windows(2).find(|w| w[0].1 > w[1].1)?;
+            let mut two = own.windows(2);
+            let two = two.find(|w| w[0].1 > w[1].1 && w[1].1 < upto)?;
             let ((later, second), (earlier, first)) = (two[0], two[1]);
             Some((path.as_str(), [first, second, earlier, later]))
         })
@@ -339,6 +354,25 @@ struct Need {
     upto: Upto,
 }
 
+/// What the step at `at` of the assembly at `path` needs of the parts it
+/// edits, if it is a feature: each as it is before its step for it.
+fn edited_by(workspace: &Workspace, path: &str, at: usize) -> Vec<Need> {
+    let Some(assembly) = workspace.parts.get(path) else {
+        return Vec::new();
+    };
+    let op = &assembly.program[at];
+    let edits = edited(assembly, op).unwrap_or_default();
+    let of = |edit: Edited| {
+        let there = workspace.parts.get(&edit.path)?;
+        let step = steps_for(there, path, op.id()).first().copied()?;
+        Some(Need {
+            path: edit.path,
+            upto: Some(step),
+        })
+    };
+    edits.into_iter().filter_map(of).collect()
+}
+
 impl Frame<'_> {
     /// What the step at `at` needs besides those before it.
     fn needs(&self, workspace: &Workspace) -> Vec<Need> {
@@ -351,7 +385,10 @@ impl Frame<'_> {
                 path: stands.assembly.clone(),
                 upto: Some(at),
             });
+            // (Made in all the parts it edits together, or in none.)
+            needs.extend(edited_by(workspace, &stands.assembly, at));
         }
+        needs.extend(edited_by(workspace, &self.path, self.at));
         if let Some((placed, _)) = op.placed() {
             needs.push(Need {
                 path: placed.to_owned(),
@@ -382,6 +419,16 @@ impl Frame<'_> {
 /// features wait for each other in a circle, saying which for what, and
 /// if a part contains itself.
 pub fn check(workspace: &Workspace, path: &str, upto: Option<usize>) -> Result<(), WorkspaceError> {
+    first_stuck(workspace, path, upto).map_err(|(e, _)| e)
+}
+
+/// The same as [`check`], with the position of the part's own step that
+/// cannot be made.
+pub(crate) fn first_stuck(
+    workspace: &Workspace,
+    path: &str,
+    upto: Option<usize>,
+) -> Result<(), (WorkspaceError, usize)> {
     // How many of each part's steps are known to be fine.
     let mut fine: HashMap<String, usize> = HashMap::new();
     let mut stack: Vec<Frame<'_>> = Vec::new();
@@ -398,7 +445,7 @@ pub fn check(workspace: &Workspace, path: &str, upto: Option<usize>) -> Result<(
                 if let Some(first) = stack.iter().position(|f| f.path == path)
                     && upto > stack[first].at
                 {
-                    return Err(circle(&stack[first..]));
+                    return Err((circle(workspace, &stack[first..]), stack[0].at));
                 }
                 if upto > known {
                     let plan = Plan::of(workspace, &path, &part);
@@ -406,7 +453,8 @@ pub fn check(workspace: &Workspace, path: &str, upto: Option<usize>) -> Result<(
                         let id = |i: usize| part.program[i].id();
                         let steps = workspace.parts.get(of).map(|p| &p.program);
                         let step = |i: usize| steps.map_or("", |s| s[i].id());
-                        return Err(WorkspaceError::Deadlock(vec![format!(
+                        let (path, of) = (workspace.called(&path), workspace.called(of));
+                        let e = WorkspaceError::Deadlock(vec![format!(
                             "{} of {path} needs {of} as it is after {} of {path} (its step {}, \
                              which is before its step {}), but {} comes after {} in {path}",
                             id(first),
@@ -415,7 +463,8 @@ pub fn check(workspace: &Workspace, path: &str, upto: Option<usize>) -> Result<(
                             step(earlier),
                             id(second),
                             id(first),
-                        )]));
+                        )]);
+                        return Err((e, stack.first().map_or(first, |root| root.at)));
                     }
                     let mut frame = Frame {
                         path,
@@ -449,12 +498,13 @@ pub fn check(workspace: &Workspace, path: &str, upto: Option<usize>) -> Result<(
 
 /// The error for a circle: each of `frames` needs the next, at the step it
 /// is at, and the last the first.
-fn circle(frames: &[Frame<'_>]) -> WorkspaceError {
+fn circle(workspace: &Workspace, frames: &[Frame<'_>]) -> WorkspaceError {
     let stands = |frame: &Frame<'_>| stands_for(&frame.part.program[frame.at]).cloned();
     let Some(first) = frames.iter().position(|f| stands(f).is_some()) else {
         // Nothing but parts that place each other.
-        let mut paths: Vec<String> = frames.iter().map(|f| f.path.clone()).collect();
-        paths.push(frames[0].path.clone());
+        let around = frames.iter().chain(&frames[..1]);
+        let paths = around.map(|f| workspace.called(&f.path).to_owned());
+        let paths = paths.collect();
         return WorkspaceError::Cycle(paths);
     };
     // From one feature to the next: what it needs, and what that waits for.
@@ -469,7 +519,8 @@ fn circle(frames: &[Frame<'_>]) -> WorkspaceError {
         };
         if let Some(from) = from {
             // (The assembly itself, and what it places on the way.)
-            let on_the_way: Vec<&str> = through.iter().skip(1).copied().collect();
+            let on_the_way = through.iter().filter(|p| **p != from.assembly);
+            let on_the_way: Vec<&str> = on_the_way.map(|p| workspace.called(p)).collect();
             let on_the_way = match on_the_way.is_empty() {
                 true => String::new(),
                 false => format!(" (which it places in {})", on_the_way.join(", in ")),
@@ -477,10 +528,10 @@ fn circle(frames: &[Frame<'_>]) -> WorkspaceError {
             said.push(format!(
                 "{} of {} needs {}{on_the_way} as it is after {} of {} (its step {})",
                 from.feature,
-                from.assembly,
-                frame.path,
+                workspace.called(&from.assembly),
+                workspace.called(&frame.path),
                 next.feature,
-                next.assembly,
+                workspace.called(&next.assembly),
                 frame.part.program[frame.at].id(),
             ));
         }
@@ -714,11 +765,12 @@ pub(crate) fn made_later(
             .iter()
             .find(|step| source.made_by(step.id()))?;
         Some(format!(
-            "{} is made by the step {} of {path}, which is not before {}, the first step of an \
+            "{} is made by the step {} of {}, which is not before {}, the first step of an \
              assembly feature made here: where parts are depends only on what they are before \
              that. Refer to something the part has by then",
             source.described(),
             later.id(),
+            workspace.called(path),
             part.program[from].id(),
         ))
     })
