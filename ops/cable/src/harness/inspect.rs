@@ -10,12 +10,15 @@ use workpiece_core::widgets::{
 use workpiece_core::world::harness::{
     Colouring, Component, ComponentPart, ComponentPort, Gravity, HarnessWire, Pattern, WireType,
 };
-use workpiece_core::world::wiring::{FAMILIES, Fitting, Pin};
-use workpiece_core::{Edit, Hotkey};
+use workpiece_core::world::wiring::{Pair, Pairing, Pin};
+use workpiece_core::{Edit, EditContext, Hotkey};
 use workpiece_ops_standard::{Entry, Family};
 
 use super::diagram::{Paper, part_said};
-use super::{Bench, Change, HarnessState, Selected, library, presets, wired};
+use super::{
+    Bench, Change, HarnessState, Pointing, Selected, connectors, library, ports, presets, wired,
+};
+use crate::connector::{self, limit};
 
 type Fields = Vec<Widget<Change>>;
 
@@ -24,7 +27,7 @@ fn label(label: &str, text: impl Into<String>, mood: Mood) -> Widget<Change> {
 }
 
 /// The panel of `bench`.
-pub(super) fn panel(bench: &Rc<Bench>) -> Widget<Change> {
+pub(super) fn panel(bench: &Rc<Bench>, context: &EditContext<'_>) -> Widget<Change> {
     let harness = &bench.args.harness;
     let fields = match (&bench.state.adding, &bench.state.selected) {
         (Some(family), _) => adding(bench, *family),
@@ -32,7 +35,7 @@ pub(super) fn panel(bench: &Rc<Bench>) -> Widget<Change> {
             .components
             .iter()
             .position(|c| c.id == *id)
-            .map(|k| component(bench, k)),
+            .map(|k| component(bench, k, context)),
         (_, Some(Selected::Wire(id))) => harness
             .wires
             .iter()
@@ -43,6 +46,8 @@ pub(super) fn panel(bench: &Rc<Bench>) -> Widget<Change> {
             .iter()
             .position(|t| t.id == *id)
             .map(|k| kind(bench, k)),
+        (_, Some(Selected::Connector(k))) => own_connector(bench, *k),
+        (_, Some(Selected::Rule(k))) => rule(bench, *k),
         (None, None) => None,
     }
     .unwrap_or_else(|| whole(bench));
@@ -140,19 +145,66 @@ fn whole(bench: &Rc<Bench>) -> Fields {
         .drop_down()
         .into(),
     );
-    if !harness.types.is_empty() {
-        out.push(label("", "Wire types", Mood::Plain));
-        for t in &harness.types {
-            let (on, id) = (bench.clone(), t.id.clone());
+    // The type new wires get.
+    let mut options = vec!["That fits the ports".to_owned()];
+    options.extend(harness.types.iter().map(|t| t.name.clone()));
+    let at = bench
+        .state
+        .kind
+        .as_ref()
+        .and_then(|id| harness.types.iter().position(|t| t.id == *id))
+        .map_or(0, |k| k + 1);
+    let on = bench.clone();
+    out.push(
+        Choice::new("New wires", options, at, move |k| {
+            let kind = k
+                .checked_sub(1)
+                .and_then(|k| on.args.harness.types.get(k))
+                .map(|t| t.id.clone());
+            Edit::state(HarnessState {
+                kind,
+                ..on.state.clone()
+            })
+        })
+        .buttons()
+        .into(),
+    );
+    // What it says of its own, each to be opened by a click.
+    let list = |out: &mut Fields, heading: &str, all: Vec<(String, Selected)>| {
+        if !all.is_empty() {
+            out.push(label("", heading, Mood::Plain));
+        }
+        for (name, what) in all {
+            let on = bench.clone();
             out.push(
-                Button::new(t.name.clone(), move || {
-                    Edit::state(on.selecting(Some(Selected::Kind(id.clone()))))
-                })
-                .into(),
+                Button::new(name, move || Edit::state(on.selecting(Some(what.clone())))).into(),
             );
         }
-    }
-    let problems = harness.problems();
+    };
+    let types = harness.types.iter();
+    list(
+        &mut out,
+        "Wire types",
+        types
+            .map(|t| (t.name.clone(), Selected::Kind(t.id.clone())))
+            .collect(),
+    );
+    let own = harness.rules.connectors.iter().enumerate();
+    list(
+        &mut out,
+        "Connectors of its own",
+        own.map(|(k, f)| (f.name.clone(), Selected::Connector(k)))
+            .collect(),
+    );
+    let pairs = harness.rules.pairs.iter().enumerate();
+    list(
+        &mut out,
+        "Rules",
+        pairs
+            .map(|(k, p)| (rule_said(p), Selected::Rule(k)))
+            .collect(),
+    );
+    let problems = bench.problems.clone();
     if problems.is_empty() && !harness.wires.is_empty() {
         out.push(label(
             "Check",
@@ -178,7 +230,7 @@ fn whole(bench: &Rc<Bench>) -> Fields {
 }
 
 /// The component `k`.
-fn component(bench: &Rc<Bench>, k: usize) -> Fields {
+fn component(bench: &Rc<Bench>, k: usize, context: &EditContext<'_>) -> Fields {
     let harness = &bench.args.harness;
     let c = &harness.components[k];
     let on = bench.clone();
@@ -197,6 +249,9 @@ fn component(bench: &Rc<Bench>, k: usize) -> Fields {
             ),
         },
     ];
+    if let ComponentPart::File { path, variant } = &c.part {
+        of_file(bench, k, (path, variant.as_ref()), context, &mut out);
+    }
     if c.part != ComponentPart::Any {
         for port in &c.ports {
             out.push(label(&port.name, port_said(port), Mood::Plain));
@@ -226,6 +281,64 @@ fn component(bench: &Rc<Bench>, k: usize) -> Fields {
         .into(),
     );
     out
+}
+
+/// The fields of the component `k` that is the part `path` of the
+/// project, or its variant: which variant, and its ports as the part has
+/// them now, where they are others than the diagram says.
+fn of_file(
+    bench: &Rc<Bench>,
+    k: usize,
+    (path, variant): (&str, Option<&String>),
+    context: &EditContext<'_>,
+    out: &mut Fields,
+) {
+    let c = &bench.args.harness.components[k];
+    let variants = context.parts.variants(path);
+    if !variants.is_empty() || variant.is_some() {
+        let mut options = vec![None];
+        options.extend(variants.into_iter().map(Some));
+        let at = options.iter().position(|o| o.as_ref() == variant);
+        let names = options
+            .iter()
+            .map(|o| o.clone().unwrap_or_else(|| "Default".to_owned()))
+            .collect();
+        let on = bench.clone();
+        out.push(
+            Choice::new("Variant", names, at.unwrap_or(usize::MAX), move |j| {
+                on.changed(|h| {
+                    if let ComponentPart::File { variant, .. } = &mut h.components[k].part {
+                        variant.clone_from(&options[j]);
+                    }
+                })
+            })
+            .buttons()
+            .into(),
+        );
+    }
+    let Some(has) = context.parts.wired().get(path).cloned() else {
+        return;
+    };
+    let (now, own) = (ports(&has), connectors(&has));
+    let rules = &bench.args.harness.rules;
+    let known = own.iter().all(|f| rules.connectors.contains(f));
+    if now == c.ports && known {
+        return;
+    }
+    out.push(label(
+        "",
+        "The part has other ports now than the diagram says",
+        Mood::Warning,
+    ));
+    let (on, variant) = (bench.clone(), variant.cloned());
+    out.push(
+        Button::new("Take its ports from the part", move || {
+            let mut args = on.args.clone();
+            args.from_part(k, variant.clone(), now.clone(), &own);
+            Edit::args(args)
+        })
+        .into(),
+    );
 }
 
 /// What a port is, in words.
@@ -264,18 +377,47 @@ fn own_port(bench: &Rc<Bench>, k: usize, j: usize, port: &ComponentPort, out: &m
         })
         .into(),
     );
-    out.extend(connector_fields("Connector", &port.connector, "any", {
-        let on = bench.clone();
-        move |text| on.changed(|h| h.components[k].ports[j].connector = text)
-    }));
-    let pins: Vec<String> = port.pins.iter().map(Pin::words).collect();
+    let rules = &bench.args.harness.rules;
     let on = bench.clone();
-    out.push(
-        TextInput::new("Pins", pins.join(", "), move |text| {
-            on.changed(|h| h.components[k].ports[j].pins = Pin::list(&text, 2.54, 1))
-        })
-        .into(),
+    out.extend(connector::fields(
+        "Connector",
+        &port.connector,
+        "any",
+        rules,
+        Rc::new(move |text| on.changed(|h| h.components[k].ports[j].connector = text)),
+    ));
+    let on = bench.clone();
+    out.push(limit("Own lead", port.tail, move |tail| {
+        on.changed(|h| h.components[k].ports[j].tail = tail)
+    }));
+    let (on, id, name) = (
+        bench.clone(),
+        bench.args.harness.components[k].id.clone(),
+        port.name.clone(),
     );
+    let (pitch, was) = (
+        rules.read(&port.connector).map_or(2.54, |f| f.family.pitch),
+        port.pins.clone(),
+    );
+    out.extend(connector::pins(
+        &port.pins,
+        Rc::new(move |mut pins: Vec<Pin>| {
+            // (One taken out: the wires that go to the others still do.)
+            let gone = (pins.len() + 1 == was.len()).then(|| {
+                pins.iter()
+                    .zip(&was)
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(pins.len())
+            });
+            on.changed(|h| {
+                if let Some(gone) = gone {
+                    h.without_pin(&id, &name, gone);
+                }
+                Pin::in_rows(&mut pins, pitch, 1);
+                h.components[k].ports[j].pins = pins;
+            })
+        }),
+    ));
     let on = bench.clone();
     out.push(
         ToolButton::new(
@@ -295,50 +437,6 @@ fn own_port(bench: &Rc<Bench>, k: usize, j: usize, port: &ComponentPort, out: &m
         .with_hint("With the wires that go to it")
         .into(),
     );
-}
-
-/// The fields a connector is said by: its words, and what they are read
-/// as; `none` is what it is while nothing is said.
-fn connector_fields(
-    caption: &str,
-    words: &str,
-    none: &str,
-    set: impl Fn(String) -> Change + Clone + 'static,
-) -> Fields {
-    let fitting = Fitting::read(words);
-    // A family chosen: with as many contacts as it had, of the same half.
-    let mut options = vec![none.to_owned()];
-    options.extend(FAMILIES.iter().map(|f| f.name.to_owned()));
-    let at = fitting.as_ref().and_then(|f| {
-        FAMILIES
-            .iter()
-            .position(|family| family.name == f.family.name)
-    });
-    let was = fitting;
-    let choose = set.clone();
-    let family = Choice::new(caption, options, at.map_or(0, |k| k + 1), move |k| {
-        let Some(family) = k.checked_sub(1).map(|k| &FAMILIES[k]) else {
-            return choose(String::new());
-        };
-        let half = was.as_ref().and_then(|w| w.gender);
-        let mut words = format!("{} {}-pin", family.name, family.contacts);
-        if let Some(half) = half {
-            words.push_str(&format!(" {half:?}").to_lowercase());
-        } else {
-            words.push_str(" female");
-        }
-        choose(Fitting::read(&words).map_or(words, |f| f.words()))
-    })
-    .drop_down();
-    let mut out: Fields = vec![family.into(), TextInput::new("In words", words, set).into()];
-    if fitting.is_none() && !words.trim().is_empty() {
-        out.push(label(
-            "",
-            "None that is known: it is not checked what goes into it",
-            Mood::Warning,
-        ));
-    }
-    out
 }
 
 /// The wire `k`.
@@ -363,7 +461,7 @@ fn wire(bench: &Rc<Bench>, k: usize) -> Fields {
         Choice::new("Type", names, at, move |j| {
             on.changed(|h| h.wires[k].kind.clone_from(&types[j]))
         })
-        .drop_down()
+        .buttons()
         .into(),
     );
     let (on, id) = (bench.clone(), w.kind.clone());
@@ -398,46 +496,117 @@ fn wire(bench: &Rc<Bench>, k: usize) -> Fields {
         for j in 0..kind.conductors.len() {
             let mut cells: Fields = vec![label("", format!("{}", j + 1), Mood::Plain)];
             for (which, port) in ports.iter().enumerate() {
-                let contacts = port.map_or(0, ComponentPort::contacts);
-                let names = (0..contacts)
-                    .map(|p| {
+                let at = w.ends[which].pin(j);
+                let name = at.map_or_else(
+                    || "none".to_owned(),
+                    |p| {
                         port.and_then(|port| port.pins.get(p))
                             .map_or_else(|| format!("{}", p + 1), |pin| pin.name.clone())
-                    })
-                    .collect();
-                let at = w.ends[which].pin(j).unwrap_or(usize::MAX);
-                let (on, cores) = (bench.clone(), kind.conductors.len());
+                    },
+                );
+                // (Clicked, the next pin clicked in the diagram is it.)
+                let asking = Pointing::Pin(w.id.clone(), j, which);
+                let picking = bench.state.pointing.as_ref() == Some(&asking);
+                let on = bench.clone();
+                let said = if picking {
+                    "click a pin…".to_owned()
+                } else {
+                    name
+                };
                 cells.push(
-                    Choice::new("", names, at, move |p| {
-                        on.changed(|h| {
-                            let end = &mut h.wires[k].ends[which];
-                            let mut pins: Vec<usize> =
-                                (0..cores).map(|c| end.pin(c).unwrap_or(c)).collect();
-                            // (The conductor that was there takes the
-                            // other's place.)
-                            if let Some(other) = pins.iter().position(|q| *q == p) {
-                                pins[other] = pins[j];
-                            }
-                            pins[j] = p;
-                            end.pins = pins;
+                    Button::new(said, move || {
+                        Edit::state(HarnessState {
+                            pointing: (!picking).then(|| asking.clone()),
+                            refused: None,
+                            ..on.state.clone()
                         })
                     })
-                    .drop_down()
                     .into(),
                 );
             }
             table = table.row(cells, None);
         }
         out.push(table.into());
+        out.push(label(
+            "",
+            "Click a pin here, then the one it is to be in the diagram; or drag the wire's end there",
+            Mood::Plain,
+        ));
     }
-    for problem in harness.problems().into_iter().filter(|p| p.wire == w.id) {
+    for problem in bench.problems.iter().filter(|p| p.wire == w.id) {
         let mood = match problem.gravity {
             Gravity::Error => Mood::Error,
             Gravity::Warning => Mood::Warning,
         };
-        out.push(label("", problem.text, mood));
+        out.push(label("", problem.text.clone(), mood));
     }
     out
+}
+
+/// A rule in words: `GND – KEY go together`.
+fn rule_said(pair: &Pair) -> String {
+    let [a, b] = &pair.names;
+    let goes = if pair.goes { "go" } else { "do not go" };
+    format!("{a} – {b} {goes} together")
+}
+
+/// The connector of its own `k`.
+fn own_connector(bench: &Rc<Bench>, k: usize) -> Option<Fields> {
+    let rules = &bench.args.harness.rules;
+    let family = rules.connectors.get(k)?;
+    let on = bench.clone();
+    let set = move |family| {
+        let mut args = on.args.clone();
+        match args.connector(k, family) {
+            Ok(()) => Edit::args(args),
+            Err(why) => on.refused(why),
+        }
+    };
+    Some(connector::own(family, rules, Rc::new(set)))
+}
+
+/// The rule `k`.
+fn rule(bench: &Rc<Bench>, k: usize) -> Option<Fields> {
+    let pair = bench.args.harness.rules.pairs.get(k)?;
+    let with = |f: fn(&mut Pair, String)| {
+        let on = bench.clone();
+        move |text| on.changed(|h| f(&mut h.rules.pairs[k], text))
+    };
+    let on = bench.clone();
+    let of = Choice::new(
+        "About",
+        ["Connectors", "Pins"].map(str::to_owned).to_vec(),
+        usize::from(pair.of == Pairing::Pins),
+        move |of| {
+            on.changed(|h| {
+                h.rules.pairs[k].of = [Pairing::Connectors, Pairing::Pins][of];
+            })
+        },
+    )
+    .buttons();
+    let on = bench.clone();
+    let goes = Choice::new(
+        "They",
+        ["Go together", "Do not"].map(str::to_owned).to_vec(),
+        usize::from(!pair.goes),
+        move |no| on.changed(|h| h.rules.pairs[k].goes = no == 0),
+    )
+    .buttons();
+    let hint = match pair.of {
+        Pairing::Connectors => {
+            "By their families: which half and how many contacts are checked besides, but where a rule has them go together, only the contacts"
+        }
+        Pairing::Pins => "By the names of the pins, on whichever component",
+    };
+    Some(vec![
+        label("Rule", rule_said(pair), Mood::Plain),
+        of.into(),
+        TextInput::new("This", pair.names[0].clone(), with(|p, t| p.names[0] = t)).into(),
+        TextInput::new("And", pair.names[1].clone(), with(|p, t| p.names[1] = t)).into(),
+        goes.into(),
+        TextInput::new("Why", pair.why.clone(), with(|p, t| p.why = t)).into(),
+        label("", hint, Mood::Plain),
+    ])
 }
 
 const PATTERNS: [(Pattern, &str); 4] = [
@@ -603,13 +772,46 @@ fn kind(bench: &Rc<Bench>, k: usize) -> Fields {
             .into(),
         );
     }
+    let on = bench.clone();
+    out.push(
+        Check::new("Shielded", t.shielded, move |yes| {
+            on.changed(|h| h.types[k].shielded = yes)
+        })
+        .with_hint("A shield about its conductors: for connectors that ask for one")
+        .into(),
+    );
+    if t.conductors.len() > 1 && t.jacket.is_none() {
+        let on = bench.clone();
+        out.push(
+            Check::new("Twisted", !t.straight, move |yes| {
+                on.changed(|h| h.types[k].straight = !yes)
+            })
+            .with_hint("Its conductors wound around each other; without, they run side by side")
+            .into(),
+        );
+    }
+    // What it stands, and how long it may be: nothing is not said.
+    type Limit = fn(&mut WireType, Option<f64>);
+    let limits: [(&str, Option<f64>, Limit); 4] = [
+        ("Current, A", t.current, |t, v| t.current = v),
+        ("Voltage, V", t.voltage, |t, v| t.voltage = v),
+        ("Shortest length", t.lengths[0], |t, v| t.lengths[0] = v),
+        ("Longest length", t.lengths[1], |t, v| t.lengths[1] = v),
+    ];
+    for (caption, is, set) in limits {
+        let on = bench.clone();
+        out.push(limit(caption, is, move |v| {
+            on.changed(|h| set(&mut h.types[k], v))
+        }));
+    }
     for (which, caption) in ["Plug at the start", "Plug at the end"].iter().enumerate() {
         let on = bench.clone();
-        out.extend(connector_fields(
+        out.extend(connector::fields(
             caption,
             &t.plugs[which],
             "what the port takes",
-            move |text| on.changed(|h| h.types[k].plugs[which] = text),
+            &harness.rules,
+            Rc::new(move |text| on.changed(|h| h.types[k].plugs[which] = text)),
         ));
     }
     out

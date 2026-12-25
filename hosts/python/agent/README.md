@@ -226,6 +226,12 @@ the wire takes, and a part that is not the component it is designated as is refu
 off=[(topo(edge), 5)])` places a point by distances, as a hole is. `report.cables` has the lengths; an
 assembly's parts list has the wires after its parts.
 
+A pin says what it carries: `VIN 7-12V 2A in`, `5V 3A out`, `DATA as signal` (`as ground, out, in, tx,
+rx, drive, signal` or `nothing` where the name would say another). A connector that is not known is said
+on the part that has it (`own` of its `Port` step) and every harness it is in knows it, or in the
+harness: `asm.harness(..., connectors=[dict(name="Acme", contacts=3, pitch=3.0, goes_into=["JST-XH"],
+current=2.0)], rules=[("Pins", "OUT", "DATA", False, "the levels differ")])`.
+
 `shop` is ordinary Python over `Part`: read `hosts/python/workpiece/shop.py` and write a helper of
 your own beside it when a part needs a shape it has not.
 

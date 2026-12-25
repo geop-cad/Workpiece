@@ -87,7 +87,10 @@ pub(crate) fn may_be(
             .map_or(key.as_str(), |c| c.name.as_str());
         return Err(format!("{said} is {name} already"));
     }
-    Harness::fits(component, within.designation.as_deref(), &within.ports)
+    let Some(of) = world.harnesses.get(harness) else {
+        return Err(format!("there is no wire harness {harness:?}"));
+    };
+    of.fits(component, within.designation.as_deref(), &within.ports)
 }
 
 /// What the pointer does on a diagram that is picked from.
@@ -117,7 +120,7 @@ pub(crate) fn harness_field<M: 'static>(
     let options = names.clone();
     Some(
         Choice::new("Harness", options, at, move |k| set(names[k].clone()))
-            .drop_down()
+            .buttons()
             .into(),
     )
 }
@@ -130,8 +133,8 @@ pub(crate) struct Picking<'a, M> {
     pub hint: &'a str,
     /// How the pointer stands.
     pub state: &'a PickState,
-    /// The field that says which harness it is.
-    pub field: Option<Widget<M>>,
+    /// The fields beside it: which harness it is, other ways to pick.
+    pub fields: Vec<Widget<M>>,
     /// What there is to pick, and why it cannot be, where it cannot.
     pub spots: Vec<(Spot, Result<(), String>)>,
 }
@@ -141,14 +144,14 @@ pub(crate) struct Picking<'a, M> {
 pub(crate) fn from_diagram<A: 'static, S: 'static>(
     context: &EditContext<'_>,
     picking: Picking<'_, Edit<A, S>>,
-    take: impl Fn(&Spot) -> A + 'static,
+    take: impl Fn(&Spot) -> Edit<A, S> + 'static,
     keep: impl Fn(PickState) -> S + 'static,
 ) -> EditVisualization<Edit<A, S>> {
     let Picking {
         harness: id,
         hint,
         state,
-        field,
+        fields,
         spots,
     } = picking;
     let status = Status::of(&context.parts.facts(), context.cache, id);
@@ -193,7 +196,7 @@ pub(crate) fn from_diagram<A: 'static, S: 'static>(
                 })
             }
             CanvasEventKind::Click => match spot? {
-                (spot, Ok(())) => Some(Edit::args(take(&spot))),
+                (spot, Ok(())) => Some(take(&spot)),
                 (_, Err(why)) => Some(Edit::state(keep(PickState {
                     refused: Some(why),
                     ..was.clone()
@@ -213,10 +216,10 @@ pub(crate) fn from_diagram<A: 'static, S: 'static>(
         _ => None,
     };
     board.problem.clone_from(&state.refused);
-    board.named = super::named(harness, &laid);
+    board.named = super::named(harness, &laid, None);
     let (on, harness) = (laid, harness.clone());
     board.draw = Rc::new(move |_| {
-        let mut shapes = super::marks(&harness, &on, None, hover.as_ref());
+        let mut shapes = super::marks(&harness.problems(), &on, None, hover.as_ref());
         // What there is to pick: marked.
         for (spot, may) in spots.iter() {
             if may.is_ok() {
@@ -236,7 +239,7 @@ pub(crate) fn from_diagram<A: 'static, S: 'static>(
         Some(why) => Label::new("", why.clone(), Mood::Error),
         None => Label::new("", hint, Mood::Plain),
     };
-    let fields: Vec<Widget<Edit<A, S>>> = field.into_iter().chain([said.into()]).collect();
+    let fields: Vec<Widget<Edit<A, S>>> = fields.into_iter().chain([said.into()]).collect();
     let dialog = HBox::new(vec![Group::new("Harness", fields).into()]);
     EditVisualization::new(dialog, Default::default()).on_board(board)
 }

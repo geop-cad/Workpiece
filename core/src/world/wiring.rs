@@ -15,6 +15,8 @@
 //! A pin is said in words too ([`Pin::read`]): `GND`, `5V out`, `VIN
 //! 7-12V in`, `TX`, `D9`, `phase A`.
 
+use std::sync::{Arc, LazyLock};
+
 use super::cable::HullPiece;
 
 /// Which half of a connector.
@@ -37,9 +39,10 @@ impl Gender {
 }
 
 /// How the halves of a family go together.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Manner {
     /// A housing of so many contacts, for one of as many.
+    #[default]
     Keyed,
     /// Bare pins in a row: a smaller plug goes on some of them.
     Row,
@@ -49,17 +52,21 @@ pub enum Manner {
     WireEnd,
 }
 
-/// A family of connectors.
-#[derive(Debug, PartialEq)]
+/// A family of connectors: one that is known ([`families`]), or one that
+/// a part or a harness says of its own ([`Rules::connectors`]).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Family {
     /// What it is called.
-    pub name: &'static str,
-    /// Other names it goes by, in small letters; a trailing space or
-    /// dash is part of the name.
-    also: &'static [&'static str],
-    /// Its halves go together with those of every family of this group.
-    group: &'static str,
-    /// How they do.
+    pub name: String,
+    /// Other names it goes by; of those that are known in small letters,
+    /// a trailing space or dash part of the name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
+    /// The families besides itself whose halves go together with its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub goes_into: Vec<String>,
+    /// How its halves go together.
     pub manner: Manner,
     /// How far apart its contacts are.
     pub pitch: f64,
@@ -67,9 +74,280 @@ pub struct Family {
     pub contacts: usize,
     /// The plug on a wire: how wide it is over its first contact's
     /// middle and its last's, how high, and how long.
-    plug: [f64; 3],
+    pub plug: [f64; 3],
     /// Whether the plug is round.
+    pub round: bool,
+    /// How much current a contact of it carries at most, in amperes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<f64>,
+    /// How much voltage it stands at most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voltage: Option<f64>,
+    /// The gauge of wire (AWG) it is wired with where nothing else is
+    /// said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gauge: Option<u32>,
+    /// Whether it asks for a wire with a shield.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shielded: bool,
+}
+
+impl Default for Family {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            also: Vec::new(),
+            goes_into: Vec::new(),
+            manner: Manner::Keyed,
+            pitch: 2.54,
+            contacts: 2,
+            plug: [5.0, 5.0, 10.0],
+            round: false,
+            current: None,
+            voltage: None,
+            gauge: None,
+            shielded: false,
+        }
+    }
+}
+
+impl Family {
+    /// Whether the halves of `self` and `other` go together, as their
+    /// families say it.
+    fn together(&self, other: &Family) -> bool {
+        // (One said anew under a known name is still of its group.)
+        let group = |f: &Family| {
+            FAMILIES
+                .iter()
+                .find(|k| k.name.eq_ignore_ascii_case(&f.name))
+                .map_or("", |k| k.group)
+        };
+        let says = |a: &Family, b: &Family| {
+            a.goes_into
+                .iter()
+                .any(|n| n.trim().eq_ignore_ascii_case(&b.name))
+        };
+        let (a, b) = (group(self), group(other));
+        self.name.eq_ignore_ascii_case(&other.name)
+            || (!a.is_empty() && a == b)
+            || says(self, other)
+            || says(other, self)
+    }
+}
+
+/// A family of [`FAMILIES`].
+struct Known {
+    name: &'static str,
+    also: &'static [&'static str],
+    /// Its halves go together with those of every family of this group.
+    group: &'static str,
+    manner: Manner,
+    pitch: f64,
+    contacts: usize,
+    plug: [f64; 3],
     round: bool,
+}
+
+/// The families that are known.
+pub fn families() -> &'static [Arc<Family>] {
+    static ALL: LazyLock<Vec<Arc<Family>>> = LazyLock::new(|| {
+        FAMILIES
+            .iter()
+            .map(|k| {
+                // What such a connector is wired with, and what the makers
+                // of the small ones say a contact carries.
+                let gauge = match k.name {
+                    "XT90" | "EC5" | "Bullet 5.5 mm" => Some(12),
+                    "XT60" | "EC3" | "T-plug" | "Tamiya" | "Bullet 4 mm" => Some(14),
+                    "XT30" | "Bullet 3.5 mm" => Some(16),
+                    "Bullet 2 mm" | "JST-RCY" => Some(20),
+                    "Servo" => Some(22),
+                    "JST-GH" | "JST-SH" | "JST-ZH" => Some(28),
+                    _ => None,
+                };
+                let current = match k.name {
+                    "JST-XH" => Some(3.0),
+                    "JST-PH" => Some(2.0),
+                    "JST-GH" | "JST-SH" | "JST-ZH" => Some(1.0),
+                    _ => None,
+                };
+                Arc::new(Family {
+                    name: k.name.to_owned(),
+                    also: k.also.iter().map(|n| (*n).to_owned()).collect(),
+                    manner: k.manner,
+                    pitch: k.pitch,
+                    contacts: k.contacts,
+                    plug: k.plug,
+                    round: k.round,
+                    gauge,
+                    current,
+                    ..Family::default()
+                })
+            })
+            .collect()
+    });
+    &ALL
+}
+
+/// What a [`Pair`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Pairing {
+    /// Which plug goes into which port.
+    #[default]
+    Connectors,
+    /// Which pins a wire may join.
+    Pins,
+}
+
+/// A rule about two connectors, or two pins: that they go together, or
+/// that they do not. It goes before what is known of them.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Pair {
+    /// What the two are.
+    pub of: Pairing,
+    /// The two: connectors in words, of which the family counts (`JST-XH
+    /// 4-pin male`), or the names of pins.
+    pub names: [String; 2],
+    /// Whether they go together.
+    pub goes: bool,
+    /// Why, as it is said where the rule is broken.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub why: String,
+}
+
+/// What a harness says itself of what goes together, over what is known:
+/// connectors of its own, and which go into which.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    /// Its own families of connectors; one with a known name stands in
+    /// its place.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub connectors: Vec<Arc<Family>>,
+    /// What goes together and what does not.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pairs: Vec<Pair>,
+}
+
+impl Rules {
+    /// The rules that `own` alone makes: those of a part whose port has a
+    /// connector of its own.
+    pub fn of(own: Option<&Arc<Family>>) -> Rules {
+        Rules {
+            connectors: own.cloned().into_iter().collect(),
+            pairs: Vec::new(),
+        }
+    }
+
+    /// Whether they say nothing.
+    pub fn is_empty(&self) -> bool {
+        self.connectors.is_empty() && self.pairs.is_empty()
+    }
+
+    /// Every family there is by them: its own, then those that are known
+    /// and that none of its own stands in for.
+    pub fn families(&self) -> impl Iterator<Item = &Arc<Family>> {
+        let own = self.connectors.iter().filter(|f| !f.name.trim().is_empty());
+        own.chain(families().iter().filter(|k| {
+            self.connectors
+                .iter()
+                .all(|f| !f.name.eq_ignore_ascii_case(&k.name))
+        }))
+    }
+
+    /// The connector that `words` say; none where they name no family
+    /// that is known or its own.
+    pub fn read(&self, words: &str) -> Option<Fitting> {
+        read(self.families(), words)
+    }
+
+    /// The rule about `a` and `b`, if there is one; the last said, where
+    /// there are more.
+    pub fn pair(&self, of: Pairing, a: &str, b: &str) -> Option<&Pair> {
+        // (Of connectors, the family counts: how many contacts and which
+        // half are checked besides.)
+        let told = |words: &str| {
+            match of {
+                Pairing::Connectors => self
+                    .read(words)
+                    .map_or_else(|| words.trim().to_owned(), |f| f.family.name.clone()),
+                Pairing::Pins => words.trim().to_owned(),
+            }
+            .to_lowercase()
+        };
+        if self.pairs.is_empty() {
+            return None;
+        }
+        let (a, b) = (told(a), told(b));
+        self.pairs.iter().rev().find(|pair| {
+            if pair.of != of || pair.names.iter().any(|n| n.trim().is_empty()) {
+                return false;
+            }
+            let [x, y] = [told(&pair.names[0]), told(&pair.names[1])];
+            (x == a && y == b) || (x == b && y == a)
+        })
+    }
+
+    /// Whether the plug `plug` goes into the port with the connector
+    /// `port`, both in words; where it does not, why. Nothing is said of
+    /// one that is not known and that no rule is about.
+    pub fn goes(&self, plug: &str, port: &str) -> Result<(), String> {
+        let (a, b) = (self.read(plug), self.read(port));
+        match self.pair(Pairing::Connectors, plug, port) {
+            Some(rule) if !rule.goes => Err(match rule.why.trim() {
+                "" => format!("{plug} is not to go into {port}"),
+                why => format!("{plug} is not to go into {port}: {why}"),
+            }),
+            // (Whatever halves they are; their contacts have to meet.)
+            Some(_) => match (a, b) {
+                (Some(a), Some(b)) => a.meets(&b),
+                _ => Ok(()),
+            },
+            None => match (a, b) {
+                (Some(a), Some(b)) => a.mates(&b),
+                _ => Ok(()),
+            },
+        }
+    }
+
+    /// What is wrong with joining the pins `a` and `b` (see
+    /// [`Pin::clash`]).
+    pub fn clash(&self, a: &Pin, b: &Pin) -> Option<(bool, String)> {
+        match self.pair(Pairing::Pins, &a.name, &b.name) {
+            Some(rule) if !rule.goes => Some((
+                true,
+                match rule.why.trim() {
+                    "" => format!("{} is not to be joined to {}", a.name, b.name),
+                    why => format!("{} is not to be joined to {}: {why}", a.name, b.name),
+                },
+            )),
+            Some(_) => None,
+            None => a.clash(b),
+        }
+    }
+
+    /// How well the pins `a` and `b` go together (see [`Pin::likes`]):
+    /// best where a rule says that they do.
+    pub fn likes(&self, a: &Pin, b: &Pin) -> u32 {
+        match self.pair(Pairing::Pins, &a.name, &b.name) {
+            Some(rule) if rule.goes => 10,
+            Some(_) => 0,
+            None => a.likes(b),
+        }
+    }
+
+    /// Takes up `own`, a connector a part says: in place of none that is
+    /// said here already by that name.
+    pub fn take_up(&mut self, own: &Arc<Family>) {
+        if self
+            .connectors
+            .iter()
+            .all(|f| !f.name.eq_ignore_ascii_case(&own.name))
+        {
+            self.connectors.push(own.clone());
+        }
+    }
 }
 
 const fn family(
@@ -80,8 +358,8 @@ const fn family(
     (pitch, contacts): (f64, usize),
     plug: [f64; 3],
     round: bool,
-) -> Family {
-    Family {
+) -> Known {
+    Known {
         name,
         also,
         group,
@@ -96,7 +374,7 @@ const fn family(
 /// The families there are. Pitches are the makers' (JST's XH 2.5, PH 2.0,
 /// ZH 1.5, GH 1.25, SH 1.0; pin headers 2.54). The plugs' outlines are
 /// about theirs, to show and to keep room for, not to make one by.
-pub const FAMILIES: &[Family] = &{
+const FAMILIES: &[Known] = &{
     use Manner::{Keyed, Row, Terminal, WireEnd};
     [
         family(
@@ -474,10 +752,10 @@ pub const FAMILIES: &[Family] = &{
 };
 
 /// A connector, as its words say: `JST-XH 4-pin male`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Fitting {
     /// Its family.
-    pub family: &'static Family,
+    pub family: Arc<Family>,
     /// How many contacts it has.
     pub contacts: usize,
     /// Which half it is; none where that is not said, or its family has
@@ -510,49 +788,61 @@ fn count_in(words: &str) -> Option<usize> {
     })
 }
 
-impl Fitting {
-    /// The connector that `words` say; none where they name no family
-    /// that is known.
-    pub fn read(words: &str) -> Option<Fitting> {
-        let words = words.trim().to_ascii_lowercase();
-        // (A name counts where it stands whole; the longest one found is
-        // the one meant: `micro usb`, not `usb`.)
-        let padded = format!("{words} ");
-        let stands = |name: &str| {
-            padded.match_indices(name).any(|(at, _)| {
+/// The connector that `words` say, of the families `all`.
+fn read<'a>(all: impl Iterator<Item = &'a Arc<Family>>, words: &str) -> Option<Fitting> {
+    let words = words.trim().to_lowercase();
+    // (A name counts where it stands whole; the longest one found is
+    // the one meant: `micro usb`, not `usb`.)
+    let padded = format!("{words} ");
+    let stands = |name: &str| {
+        !name.trim().is_empty()
+            && padded.match_indices(name).any(|(at, _)| {
                 let before = padded[..at].chars().next_back();
                 let after = padded[at + name.len()..].chars().next();
                 before.is_none_or(|c| !c.is_alphanumeric())
                     && (name.ends_with(' ') || after.is_none_or(|c| !c.is_alphanumeric()))
             })
-        };
-        let family = FAMILIES
-            .iter()
-            .filter_map(|family| {
-                let name = family.name.to_ascii_lowercase();
-                let own = stands(&name).then_some(name.len());
-                let also = family.also.iter().filter(|n| stands(n)).map(|n| n.len());
-                Some((own.into_iter().chain(also).max()?, family))
-            })
-            .max_by_key(|(length, _)| *length)?
-            .1;
-        let has = |all: &[&str]| all.iter().any(|w| stands(w));
-        let gender = match family.manner {
-            Manner::Terminal | Manner::WireEnd => None,
-            _ if has(&["female", "socket", "receptacle"]) => Some(Gender::Female),
-            _ if has(&["male", "pins", "header"]) => Some(Gender::Male),
-            _ => None,
-        };
-        Some(Fitting {
-            family,
-            contacts: count_in(&words).unwrap_or(family.contacts).max(1),
-            gender,
-        })
+    };
+    let mut found: Option<(usize, &Arc<Family>)> = None;
+    for family in all {
+        let names = std::iter::once(&family.name).chain(&family.also);
+        let length = names
+            .map(|n| n.to_lowercase())
+            .filter(|n| stands(n))
+            .map(|n| n.len())
+            .max();
+        // (Of names as long, the first: one's own before the known.)
+        if let Some(length) = length
+            && found.is_none_or(|(l, _)| length > l)
+        {
+            found = Some((length, family));
+        }
+    }
+    let family = found?.1.clone();
+    let has = |all: &[&str]| all.iter().any(|w| stands(w));
+    let gender = match family.manner {
+        Manner::Terminal | Manner::WireEnd => None,
+        _ if has(&["female", "socket", "receptacle"]) => Some(Gender::Female),
+        _ if has(&["male", "pins", "header"]) => Some(Gender::Male),
+        _ => None,
+    };
+    Some(Fitting {
+        contacts: count_in(&words).unwrap_or(family.contacts).max(1),
+        family,
+        gender,
+    })
+}
+
+impl Fitting {
+    /// The connector that `words` say; none where they name no family
+    /// that is known (see [`Rules::read`] for those of one's own).
+    pub fn read(words: &str) -> Option<Fitting> {
+        read(families().iter(), words)
     }
 
     /// It in words, as [`read`](Self::read) takes them.
     pub fn words(&self) -> String {
-        let mut out = self.family.name.to_owned();
+        let mut out = self.family.name.clone();
         if self.contacts != self.family.contacts || self.family.manner == Manner::Row {
             out.push_str(&format!(" {}-pin", self.contacts));
         }
@@ -570,15 +860,16 @@ impl Fitting {
     pub fn mate(&self, cores: usize) -> Fitting {
         match self.family.manner {
             Manner::Terminal | Manner::WireEnd => Fitting {
-                family: FAMILIES
+                family: families()
                     .iter()
                     .find(|f| f.manner == Manner::WireEnd)
-                    .unwrap_or(self.family),
+                    .unwrap_or(&self.family)
+                    .clone(),
                 contacts: cores.max(1),
                 gender: None,
             },
             manner => Fitting {
-                family: self.family,
+                family: self.family.clone(),
                 contacts: if manner == Manner::Row {
                     cores.clamp(1, self.contacts)
                 } else {
@@ -592,8 +883,10 @@ impl Fitting {
     /// Whether the plug on a wire that it is goes into `port`; where it
     /// does not, why.
     pub fn mates(&self, port: &Fitting) -> Result<(), String> {
-        let (a, b) = (self.family, port.family);
-        if a.group != b.group {
+        let (a, b) = (&self.family, &port.family);
+        let ends = |f: &Family| matches!(f.manner, Manner::Terminal | Manner::WireEnd);
+        // (Any wire's end goes into any terminal.)
+        if !a.together(b) && !(ends(a) && ends(b)) {
             return Err(format!(
                 "{} does not go into {}",
                 self.words(),
@@ -623,7 +916,17 @@ impl Fitting {
                 port.words()
             ));
         }
-        let fits = match a.manner {
+        self.meets(port)
+    }
+
+    /// Whether its contacts meet those of `port`: as many, or some of a
+    /// row; where they do not, why.
+    fn meets(&self, port: &Fitting) -> Result<(), String> {
+        let single = |f: &Fitting| matches!(f.family.manner, Manner::Terminal | Manner::WireEnd);
+        if single(self) || single(port) {
+            return Ok(());
+        }
+        let fits = match self.family.manner {
             // (A plug on some of a header's pins.)
             Manner::Row => self.contacts <= port.contacts,
             _ => self.contacts == port.contacts,
@@ -702,6 +1005,63 @@ pub struct Pin {
     /// wire leaves.
     #[serde(default)]
     pub at: [f64; 2],
+    /// How much current it gives or takes at most, in amperes, where
+    /// that is said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<f64>,
+}
+
+impl Role {
+    /// The words a role is said by after `as`: without its voltage.
+    pub const WORDS: [(&'static str, Role); 8] = [
+        ("ground", Role::Ground),
+        ("out", Role::Gives([0.0, 0.0])),
+        ("in", Role::Takes(None)),
+        ("tx", Role::Tx),
+        ("rx", Role::Rx),
+        ("drive", Role::Drive),
+        ("signal", Role::Signal),
+        ("nothing", Role::Nothing),
+    ];
+
+    /// The voltages it gives or takes, if it says any.
+    pub fn volts(self) -> Option<[f64; 2]> {
+        match self {
+            Role::Gives(r) if r != [0.0, 0.0] => Some(r),
+            Role::Takes(r) => r,
+            _ => None,
+        }
+    }
+
+    /// The same role at `volts`, where it is one of power.
+    #[must_use]
+    pub fn at_volts(self, volts: Option<[f64; 2]>) -> Role {
+        match self {
+            Role::Gives(_) => Role::Gives(volts.unwrap_or([0.0, 0.0])),
+            Role::Takes(_) => Role::Takes(volts),
+            role => role,
+        }
+    }
+
+    /// The word of [`WORDS`](Self::WORDS) it is said by.
+    pub fn word(self) -> &'static str {
+        Self::WORDS
+            .iter()
+            .find(|(_, r)| std::mem::discriminant(r) == std::mem::discriminant(&self))
+            .map_or("signal", |(w, _)| w)
+    }
+}
+
+/// The current `word` says: `2A`, `1.5A`, `500mA`; none if it says none.
+fn amperes(word: &str) -> Option<f64> {
+    if !word.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let number = word.strip_suffix('A')?;
+    match number.strip_suffix('m') {
+        Some(milli) => milli.parse::<f64>().ok().map(|a| a / 1000.0),
+        None => number.parse().ok(),
+    }
 }
 
 /// The voltage `word` says: `5V`, `3.3V`, `3V3`, `7-12V`; none if it says
@@ -735,9 +1095,22 @@ impl Pin {
     /// The pin that `words` say: its name, then a voltage or a range of
     /// them where the name says none, and `in` or `out` for power that is
     /// taken or given. A bare voltage is power that is given; `VCC`,
-    /// `VIN`, `V+` and `VM` take it unless said otherwise.
+    /// `VIN`, `V+` and `VM` take it unless said otherwise. A current after
+    /// the voltage is the most it gives or takes (`VIN 7-12V 2A in`), and
+    /// `as` with a role after it all says what the pin is where its name
+    /// would say another (`G as signal`; see [`Role::WORDS`]).
     pub fn read(words: &str) -> Pin {
         let mut all: Vec<&str> = words.split_whitespace().collect();
+        let said = match all[..] {
+            [_, .., "as", word] => Role::WORDS
+                .iter()
+                .find(|(w, _)| w.eq_ignore_ascii_case(word))
+                .map(|(_, r)| *r),
+            _ => None,
+        };
+        if said.is_some() {
+            all.truncate(all.len() - 2);
+        }
         let way = match all.last().map(|w| w.to_ascii_lowercase()).as_deref() {
             Some("in") if all.len() > 1 => {
                 all.pop();
@@ -749,6 +1122,13 @@ impl Pin {
             }
             _ => None,
         };
+        let current = all
+            .last()
+            .filter(|_| all.len() > 1)
+            .and_then(|w| amperes(w));
+        if current.is_some() {
+            all.pop();
+        }
         let range = all.last().and_then(|w| volts(w));
         if range.is_some() && all.len() > 1 {
             all.pop();
@@ -779,8 +1159,9 @@ impl Pin {
         };
         Pin {
             name,
-            role,
+            role: said.map_or(role, |r| r.at_volts(range)),
             at: [0.0; 2],
+            current,
         }
     }
 
@@ -789,13 +1170,20 @@ impl Pin {
     /// rows, the first and the second pin stand beside each other, as
     /// headers are numbered.
     pub fn list(words: &str, pitch: f64, rows: usize) -> Vec<Pin> {
-        let rows = rows.max(1);
         let mut pins: Vec<Pin> = words
             .split(',')
             .map(str::trim)
             .filter(|w| !w.is_empty())
             .map(Pin::read)
             .collect();
+        Pin::in_rows(&mut pins, pitch, rows);
+        pins
+    }
+
+    /// Places `pins` in `rows` rows `pitch` apart, as [`list`](Self::list)
+    /// does.
+    pub fn in_rows(pins: &mut [Pin], pitch: f64, rows: usize) {
+        let rows = rows.max(1);
         let columns = pins.len().div_ceil(rows);
         for (k, pin) in pins.iter_mut().enumerate() {
             pin.at = [
@@ -803,7 +1191,6 @@ impl Pin {
                 ((k % rows) as f64 - (rows as f64 - 1.0) / 2.0) * pitch,
             ];
         }
-        pins
     }
 
     /// It in words, as [`read`](Self::read) takes them.
@@ -823,12 +1210,20 @@ impl Pin {
                 format!(" {}", range(r))
             }
         };
-        match self.role {
-            Role::Gives(r) => format!("{}{} out", self.name, said(r)),
-            Role::Takes(Some(r)) => format!("{}{} in", self.name, said(r)),
-            Role::Takes(None) => format!("{} in", self.name),
-            _ => self.name.clone(),
+        let amperes = self.current.map_or_else(String::new, |a| format!(" {a}A"));
+        let name = &self.name;
+        let words = match self.role {
+            Role::Gives(r) => format!("{name}{}{amperes} out", said(r)),
+            Role::Takes(Some(r)) => format!("{name}{}{amperes} in", said(r)),
+            Role::Takes(None) => format!("{name}{amperes} in"),
+            _ => format!("{name}{amperes}"),
+        };
+        // (Where the name says another role than the pin has.)
+        if Pin::read(&words).role == self.role {
+            return words;
         }
+        let range = self.role.volts().map_or_else(String::new, said);
+        format!("{name}{range}{amperes} as {}", self.role.word())
     }
 
     /// What is wrong with joining it to `other`: whether that does harm,
@@ -865,12 +1260,13 @@ impl Pin {
                         format!("{}: {low} V where {least} V are needed", names()),
                     ))
                 } else {
-                    None
+                    a.starves(b)
                 }
             }
             (r, Drive) | (Drive, r) if power(r) => {
                 Some((true, format!("{} joins power to a motor's drive", names())))
             }
+            (Gives(_), Takes(_)) | (Takes(_), Gives(_)) => a.starves(b),
             (Tx, Tx) => Some((false, format!("{}: both send, and none listens", names()))),
             (Rx, Rx) => Some((false, format!("{}: both listen, and none sends", names()))),
             // (The lines of a bus are joined to their own.)
@@ -881,6 +1277,23 @@ impl Pin {
                 _ => None,
             },
         }
+    }
+
+    /// Whether one of it and `other` takes more current than the other
+    /// gives, and how that is said.
+    fn starves(&self, other: &Pin) -> Option<(bool, String)> {
+        let (from, to) = match self.role {
+            Role::Gives(_) => (self, other),
+            _ => (other, self),
+        };
+        let (gives, takes) = (from.current?, to.current?);
+        (takes > gives + 1e-9).then(|| {
+            let said = format!(
+                "{} to {}: {gives} A given where {takes} A are taken",
+                from.name, to.name
+            );
+            (false, said)
+        })
     }
 
     /// How well it goes with `other`, to guess which pins a wire joins:
@@ -948,7 +1361,7 @@ mod tests {
     #[test]
     fn connectors_are_read_from_words_and_written_back() {
         let xh = fitting("JST-XH 4-pin male");
-        assert_eq!((xh.family.name, xh.contacts), ("JST-XH", 4));
+        assert_eq!((xh.family.name.as_str(), xh.contacts), ("JST-XH", 4));
         assert_eq!(xh.gender, Some(Gender::Male));
         // (A female one is no male one, though the word is in it.)
         assert_eq!(fitting("XT60 female").gender, Some(Gender::Female));
@@ -956,15 +1369,20 @@ mod tests {
         assert_eq!(fitting("M12 A-coded 5-pin").contacts, 5);
         assert_eq!(fitting("3.5 mm bullet male").family.name, "Bullet 3.5 mm");
         assert!(Fitting::read("some plug").is_none());
-        for family in FAMILIES {
+        for family in families() {
             for gender in [Gender::Male, Gender::Female] {
                 let one = Fitting {
-                    family,
+                    family: family.clone(),
                     contacts: 3,
                     gender: (!matches!(family.manner, Manner::Terminal | Manner::WireEnd))
                         .then_some(gender),
                 };
-                assert_eq!(Fitting::read(&one.words()), Some(one), "{}", one.words());
+                assert_eq!(
+                    Fitting::read(&one.words()),
+                    Some(one.clone()),
+                    "{}",
+                    one.words()
+                );
             }
         }
     }
@@ -984,9 +1402,9 @@ mod tests {
         assert_eq!(mates("Wire end 2-pin", "Screw terminal"), Ok(()));
         assert!(mates("XT60 male", "Solder pad").is_err());
         // What is made to fit fits.
-        for family in FAMILIES.iter().filter(|f| f.manner != Manner::WireEnd) {
+        for family in families().iter().filter(|f| f.manner != Manner::WireEnd) {
             let port = Fitting {
-                family,
+                family: family.clone(),
                 contacts: 4,
                 gender: Some(Gender::Male),
             };
@@ -1012,6 +1430,12 @@ mod tests {
             "D9",
             "phase A",
             "VCC in",
+            "VIN 7-12V 2A in",
+            "5V 0.5A out",
+            "G as signal",
+            "LINE as ground",
+            "BAT- 12V as out",
+            "TX as nothing",
         ] {
             let pin = Pin::read(words);
             assert_eq!(Pin::read(&pin.words()), pin, "{words}");
@@ -1026,10 +1450,90 @@ mod tests {
         assert_eq!(clash("TX", "RX"), None);
         assert_eq!(clash("A4 SDA", "SCL"), Some(false));
         assert_eq!(clash("A4 SDA", "SDA"), None);
+        // More current than there is.
+        assert_eq!(clash("5V 0.5A out", "VCC 2A in"), Some(false));
+        assert_eq!(clash("5V 3A out", "VCC 500mA in"), None);
+        // (A name that looks like a current is one's name.)
+        assert_eq!(Pin::read("2A").name, "2A");
         // A header of two rows: pins 1 and 2 beside each other.
         let pins = Pin::list("3V3, 5V, SDA, 5V", 2.54, 2);
         assert_eq!(pins[0].at, [-1.27, -1.27]);
         assert_eq!(pins[1].at, [-1.27, 1.27]);
         assert_eq!(pins[2].at, [1.27, -1.27]);
+    }
+
+    #[test]
+    fn rules_of_ones_own_go_before_what_is_known() {
+        let own = Family {
+            name: "Acme".into(),
+            manner: Manner::Keyed,
+            contacts: 6,
+            pitch: 3.0,
+            goes_into: vec!["JST-XH".into()],
+            ..Family::default()
+        };
+        let mut rules = Rules::of(Some(&Arc::new(own)));
+        let read = rules.read("Acme 4-pin male").expect("it is known here");
+        assert_eq!((read.contacts, read.family.pitch), (4, 3.0));
+        assert_eq!(rules.read(&read.words()), Some(read.clone()));
+        assert!(Fitting::read("Acme 4-pin male").is_none());
+        // Its own other half, and what it is said to go into: as many
+        // contacts, the other gender.
+        assert_eq!(rules.goes("Acme female", "Acme male"), Ok(()));
+        assert!(rules.goes("Acme female", "Acme 4-pin male").is_err());
+        assert_eq!(rules.goes("Acme 4-pin female", "JST-XH 4-pin male"), Ok(()));
+        assert!(
+            rules
+                .goes("Acme 4-pin female", "JST-PH 4-pin male")
+                .is_err()
+        );
+        // Said by hand: that they do, and that they do not.
+        let pair = |of, a: &str, b: &str, goes| Pair {
+            of,
+            names: [a.into(), b.into()],
+            goes,
+            why: "it is said so".into(),
+        };
+        rules.pairs = vec![
+            pair(Pairing::Connectors, "Acme", "JST-PH", true),
+            pair(Pairing::Connectors, "Acme", "JST-XH", false),
+            pair(Pairing::Connectors, "Mystery plug", "Acme", false),
+            pair(Pairing::Pins, "LED", "5V", false),
+            pair(Pairing::Pins, "KEY", "GND", true),
+        ];
+        assert_eq!(
+            rules.goes("Acme 4-pin female", "JST-PH 4-pin female"),
+            Ok(())
+        );
+        let why = rules
+            .goes("Acme 4-pin female", "JST-XH 4-pin male")
+            .expect_err("not to");
+        assert!(why.contains("it is said so"), "{why}");
+        assert!(rules.goes("mystery plug", "Acme male").is_err());
+        let clash = |a: &str, b: &str| rules.clash(&Pin::read(a), &Pin::read(b)).map(|c| c.0);
+        assert_eq!(clash("5V out", "led"), Some(true));
+        assert_eq!(clash("KEY", "GND"), None);
+        // One that is known, said anew, still goes with its group.
+        let other = Family {
+            current: Some(10.0),
+            manner: Manner::Row,
+            ..(*families()
+                .iter()
+                .find(|f| f.name == "Servo")
+                .expect("known")
+                .clone())
+            .clone()
+        };
+        let text = serde_json::to_string(&other).expect("written");
+        let other: Family = serde_json::from_str(&text).expect("read");
+        let rules = Rules::of(Some(&Arc::new(other)));
+        assert_eq!(
+            rules.goes("Servo 3-pin female", "Dupont 6-pin male"),
+            Ok(())
+        );
+        assert_eq!(
+            rules.read("Servo 3-pin").and_then(|f| f.family.current),
+            Some(10.0)
+        );
     }
 }

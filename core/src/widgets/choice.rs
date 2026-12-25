@@ -7,6 +7,8 @@ pub enum Shown {
     /// drop-down list.
     #[default]
     Auto,
+    /// As buttons side by side, line after line, however many.
+    Buttons,
     /// As a drop-down list, however few.
     DropDown,
     /// As a list that is searched by typing: for a catalogue.
@@ -95,6 +97,13 @@ impl<M: 'static> Choice<M> {
     /// Whether every option has an icon: then they show as pictures.
     pub fn pictured(&self) -> bool {
         !self.icons.is_empty() && self.icons.iter().all(Option::is_some)
+    }
+
+    /// The same choice, as buttons side by side.
+    #[must_use]
+    pub fn buttons(mut self) -> Self {
+        self.shown = Shown::Buttons;
+        self
     }
 
     /// The same choice, as a drop-down list.

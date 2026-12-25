@@ -360,6 +360,8 @@ pub(crate) fn first_empty_reference<M: 'static>(root: &Widget<M>) -> Option<Vec<
         Widget::ConnectorInput(input) => input.value.is_none(),
         // A mechanism's joints, one after the other.
         Widget::JointInput(input) => input.value.is_none(),
+        // A cable's ports, one after the other.
+        Widget::PortInput(input) => input.value.is_none() && !input.optional,
         _ => false,
     };
     // A construction whose chosen mode does not fit yet.
@@ -405,6 +407,11 @@ pub(crate) fn reference_fields<M: 'static>(root: &Widget<M>) -> Vec<Field> {
                 &input.label,
                 format!("{:?}", input.value),
                 input.value.is_none(),
+            )),
+            Widget::PortInput(input) => Some((
+                &input.label,
+                format!("{:?}", input.value),
+                input.value.is_none() && !input.optional,
             )),
             _ => None,
         };

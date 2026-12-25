@@ -69,6 +69,19 @@ pub enum Candidate {
         /// Its kind.
         kind: workpiece_core::world::JointKind,
     },
+    /// A port of a placed part, at its marker: while a field picks one.
+    Port {
+        /// Which of the field's offers it is.
+        offer: usize,
+        /// The placed parts it is on.
+        instance: Vec<String>,
+        /// The port's name.
+        name: String,
+        /// What is said of it.
+        said: String,
+        /// Why it cannot be picked; `None` where it can.
+        refused: Option<String>,
+    },
     /// A piece of one of the edited step's handles.
     Handle {
         /// The handle's name.
@@ -96,6 +109,10 @@ impl From<&Candidate> for Pick {
                 source: source.clone(),
             },
             Candidate::Joint { name, .. } => Pick::Joint { name: name.clone() },
+            Candidate::Port { instance, name, .. } => Pick::Port {
+                instance: instance.clone(),
+                name: name.clone(),
+            },
             Candidate::Cable { instance, name } => Pick::Cable {
                 instance: instance.clone(),
                 name: name.clone(),
@@ -289,7 +306,7 @@ pub fn references_for(
             accepted.is_empty() || accepted.iter().any(takes)
         }
         Candidate::Cable { .. } => accepted.is_empty(),
-        Candidate::Handle { .. } | Candidate::Joint { .. } => false,
+        Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Port { .. } => false,
     };
     hits.sorted(&local).into_iter().filter(accepts).collect()
 }

@@ -5,12 +5,12 @@
 use anyhow::Context;
 use workpiece_core::operation::follow_instance;
 use workpiece_core::playback::Playback;
-use workpiece_core::widgets::{Choice, ConnectorInput, Group, Label, Mood, VBox, Widget};
+use workpiece_core::widgets::{ConnectorInput, Group, Label, Mood, ToolButton, VBox, Widget};
 use workpiece_core::world::World;
 use workpiece_core::world::cable::world_at;
 use workpiece_core::world::harness::{ComponentPart, component_key};
 use workpiece_core::{
-    Arguments, Builder, Edit, EditContext, EditVisualization, Made, Operation, Source,
+    Arguments, Builder, Edit, EditContext, EditVisualization, Hotkey, Made, Operation, Source,
 };
 use workpiece_ops_instances::{Hold, placing};
 use workpiece_ops_standard::{Detail, StandardKind, seat_mate, world_of};
@@ -83,33 +83,28 @@ fn components(
         .collect()
 }
 
-/// The field that chooses the component `is` among `components`.
+/// The line that says which component is chosen, and the button that has
+/// another picked in the diagram.
 fn component_field<M: 'static>(
-    components: Vec<(String, String, Result<(), String>)>,
-    is: &str,
-    set: impl Fn(String) -> M + 'static,
-) -> Widget<M> {
-    let at = components.iter().position(|(id, _, _)| id == is);
-    // (None yet stands first: choosing it changes nothing.)
-    let shift = usize::from(at.is_none());
-    let mut options = vec!["(choose)".to_owned(); shift];
-    let mut enabled = vec![true; shift];
-    let mut reasons = vec![String::new(); shift];
-    let mut ids = vec![is.to_owned(); shift];
-    for (id, said, may) in components {
-        // (What it is now may always stay.)
-        enabled.push(may.is_ok() || id == is);
-        reasons.push(may.err().unwrap_or_default());
-        options.push(said);
-        ids.push(id);
-    }
-    Choice::new("Component", options, at.unwrap_or(0), move |k| {
-        set(ids[k].clone())
-    })
-    .drop_down()
-    .with_enabled(enabled)
-    .with_reasons(reasons)
-    .into()
+    said: Option<String>,
+    again: impl Fn() -> M + 'static,
+) -> [Widget<M>; 2] {
+    let line = match said {
+        Some(said) => Label::new("Component", said, Mood::Plain),
+        None => Label::new("Component", "none yet", Mood::Warning),
+    };
+    let pick = ToolButton::new("harness", "Pick in the diagram", Hotkey::shift('H'), again)
+        .with_hint("Click the component where it is drawn in the harness's diagram");
+    [line.into(), pick.into()]
+}
+
+/// What is going on while a part is designated.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DesignateState {
+    /// Whether the component is being picked in the diagram.
+    pub picking: bool,
+    /// How the pointer stands there.
+    pub(crate) pick: PickState,
 }
 
 impl DesignateArgs {
@@ -145,7 +140,7 @@ fn with_ports(world: &World, instance: &[String]) -> Vec<String> {
 
 impl Operation for DesignateArgs {
     const KIND: &'static str = "Designate";
-    type EditState = ();
+    type EditState = DesignateState;
 
     fn make<'a>(&'a self, _: &'a str, builder: &dyn Builder) -> anyhow::Result<Made<'a>> {
         let world = builder.world();
@@ -156,7 +151,7 @@ impl Operation for DesignateArgs {
         );
         anyhow::ensure!(
             !self.component.is_empty(),
-            "choose the component of the harness that {} is",
+            "pick in the diagram the component of the harness that {} is",
             self.instance.join(" › ")
         );
         let component = pick::component(world, &self.harness, &self.component)?;
@@ -196,10 +191,53 @@ impl Operation for DesignateArgs {
     fn visualize_edit(
         &self,
         context: &EditContext<'_>,
-        (): &(),
-    ) -> EditVisualization<Edit<Self, ()>> {
+        state: &DesignateState,
+    ) -> EditVisualization<Edit<Self, DesignateState>> {
         let world = context.world.clone();
-        let mut fields: Vec<Widget<Edit<Self, ()>>> = Vec::new();
+        let list = components(context, &self.harness, |c| match self.instance.is_empty() {
+            true => Ok(()),
+            false => pick::may_be(&world, &self.harness, c, &self.instance),
+        });
+        if state.picking {
+            // The diagram, to click the component on.
+            let spots = list
+                .into_iter()
+                .map(|(id, _, may)| (Spot::Component(id), may))
+                .collect();
+            let args = self.clone();
+            let back = ToolButton::new("harness", "Back to the part", Hotkey::shift('H'), || {
+                Edit::state(DesignateState::default())
+            });
+            let args_kept = self.clone();
+            return pick::from_diagram(
+                context,
+                Picking {
+                    harness: &self.harness,
+                    hint: "Click the component that the part is: those it may be are marked",
+                    state: &state.pick,
+                    fields: vec![back.into()],
+                    spots,
+                },
+                move |spot| {
+                    let component = match spot {
+                        Spot::Component(id) => id.clone(),
+                        _ => args.component.clone(),
+                    };
+                    Edit::both(
+                        Self {
+                            component,
+                            ..args_kept.clone()
+                        },
+                        DesignateState::default(),
+                    )
+                },
+                |pick| DesignateState {
+                    picking: true,
+                    pick,
+                },
+            );
+        }
+        let mut fields: Vec<Widget<Edit<Self, DesignateState>>> = Vec::new();
         let args = self.clone();
         fields.extend(pick::harness_field(&world, &self.harness, move |harness| {
             Edit::args(Self {
@@ -237,19 +275,23 @@ impl Operation for DesignateArgs {
             })
             .into(),
         );
-        let args = self.clone();
-        let list = components(context, &self.harness, |c| match self.instance.is_empty() {
-            true => Ok(()),
-            false => pick::may_be(&world, &self.harness, c, &self.instance),
-        });
         let none = !self.instance.is_empty() && list.iter().all(|(_, _, may)| may.is_err());
         let why = list.iter().find_map(|(_, _, may)| may.clone().err());
-        fields.push(component_field(list, &self.component, move |component| {
-            Edit::args(Self {
-                component,
-                ..args.clone()
-            })
-        }));
+        let said = list
+            .iter()
+            .find(|(id, _, _)| *id == self.component)
+            .map(|(_, said, _)| said.clone());
+        // (Several it may be: the first is taken, and the others said.)
+        let may = list.iter().filter(|(_, _, may)| may.is_ok()).count();
+        let picking = DesignateState {
+            picking: true,
+            ..state.clone()
+        };
+        fields.extend(component_field(said, move || Edit::state(picking.clone())));
+        if !self.instance.is_empty() && may > 1 {
+            let text = format!("It may be any of {may} components: pick which, if not this one");
+            fields.push(Label::new("", text, Mood::Plain).into());
+        }
         if none && let Some(why) = why {
             let text = format!("It is none of the harness: {why}");
             fields.push(Label::new("", text, Mood::Warning).into());
@@ -291,6 +333,8 @@ pub type HarnessPart = workpiece_core::Step<HarnessPartArgs>;
 /// What of a harness part's edit is not kept with it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HarnessPartState {
+    /// Whether another component is being picked in the diagram.
+    pub picking: bool,
     /// The diagram it is picked from.
     pub(crate) pick: PickState,
     /// How many times its going in was asked to be shown.
@@ -324,7 +368,7 @@ impl HarnessPartArgs {
             component: id.to_owned(),
             file,
             // (Another component goes where the one before it went.)
-            hold: if self.component.is_empty() || !self.hold.mated() {
+            hold: if !self.hold.mated() {
                 hold
             } else {
                 self.hold.clone()
@@ -392,7 +436,8 @@ impl Operation for HarnessPartArgs {
                 is.join(" › ")
             );
         }
-        workpiece_core::world::Harness::fits(component, part.designation.as_deref(), &part.ports)
+        pick::harness(world, &self.harness)?
+            .fits(component, part.designation.as_deref(), &part.ports)
             .map_err(|why| anyhow::anyhow!("{why}"))?;
         let mut made = Made::default();
         placing::place(&mut made, builder, id, part, &self.hold)?;
@@ -446,34 +491,63 @@ impl Operation for HarnessPartArgs {
             })
         });
         let list = components(context, &self.harness, placeable);
-        if self.component.is_empty() {
+        if self.component.is_empty() || state.picking {
             // The diagram, to click the component on.
             let spots = list
                 .into_iter()
                 .map(|(id, _, may)| (Spot::Component(id), may))
                 .collect();
             let (args, previews) = (self.clone(), state.previews);
+            let done = HarnessPartState {
+                previews,
+                ..HarnessPartState::default()
+            };
+            let picking = state.picking;
+            let mut fields: Vec<Widget<_>> = field.into_iter().collect();
+            if !self.component.is_empty() {
+                let done = done.clone();
+                let back = ToolButton::new(
+                    "harness",
+                    "Back to the part",
+                    Hotkey::shift('H'),
+                    move || Edit::state(done.clone()),
+                );
+                fields.push(back.into());
+            }
             return pick::from_diagram(
                 context,
                 Picking {
                     harness: &self.harness,
                     hint: "Click the component to place: those still to place are marked",
                     state: &state.pick,
-                    field,
+                    fields,
                     spots,
                 },
-                move |spot| match spot {
-                    Spot::Component(id) => args.of(&world, id),
-                    _ => args.clone(),
+                move |spot| {
+                    let picked = match spot {
+                        Spot::Component(id) => args.of(&world, id),
+                        _ => args.clone(),
+                    };
+                    Edit::both(picked, done.clone())
                 },
-                move |pick| HarnessPartState { pick, previews },
+                move |pick| HarnessPartState {
+                    picking,
+                    pick,
+                    previews,
+                },
             );
         }
-        let (args, all) = (self.clone(), world.clone());
         let mut part: Vec<Widget<Edit<Self, HarnessPartState>>> = field.into_iter().collect();
-        part.push(component_field(list, &self.component, move |id| {
-            Edit::args(args.of(&all, &id))
-        }));
+        let said = list
+            .into_iter()
+            .find(|(id, _, _)| *id == self.component)
+            .map(|(_, said, _)| said);
+        // (How it is held stays for the one picked instead.)
+        let picking = HarnessPartState {
+            picking: true,
+            ..state.clone()
+        };
+        part.extend(component_field(said, move || Edit::state(picking.clone())));
         let mut groups = vec![Group::new("Part", part).into()];
         let seat = pick::component(&world, &self.harness, &self.component)
             .ok()

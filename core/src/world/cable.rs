@@ -39,6 +39,9 @@ pub struct Port {
     /// servo's): none where the connector is on the part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail: Option<f64>,
+    /// The family of its connector, where the part says one of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<std::sync::Arc<super::wiring::Family>>,
 }
 
 impl Port {
@@ -51,6 +54,7 @@ impl Port {
             lead: 0.0,
             pins: Vec::new(),
             tail: None,
+            own: None,
         }
     }
 }
@@ -129,6 +133,9 @@ pub struct Wired {
     pub wire: String,
     /// Its conductors' colours.
     pub conductors: Vec<Colouring>,
+    /// Whether they run beside each other, not twisted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub straight: bool,
     /// Its jacket's, if it has one.
     pub jacket: Option<Colouring>,
     /// A lead that comes with a part and is this wire: which port's, and
@@ -146,6 +153,27 @@ pub struct Plug {
     pub diameter: f64,
     /// How long it is, from where it plugs in.
     pub length: f64,
+    /// Its family, where that is one of a part's or a harness's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<std::sync::Arc<super::wiring::Family>>,
+}
+
+impl Plug {
+    /// The hull of the connector it is, where that is known: `wired`, the
+    /// plug of a wire of a harness.
+    pub fn hull(&self, wired: bool) -> Option<Vec<HullPiece>> {
+        let rules = super::wiring::Rules::of(self.own.as_ref());
+        (wired || self.own.is_some())
+            .then(|| rules.read(&self.name).map(|f| f.hull()))
+            .flatten()
+            .or_else(|| connector_hull(&self.name))
+    }
+
+    /// Makes it as thick and as long as `hull`.
+    pub fn sized(&mut self, hull: &[HullPiece]) {
+        self.diameter = 2.0 * hull.iter().map(|p| p.reach()).fold(0.0, f64::max);
+        self.length = hull.iter().map(|p| p.end()).fold(0.0, f64::max);
+    }
 }
 
 /// A piece of a connector's hull, along the cable from where it plugs
@@ -1140,11 +1168,13 @@ mod tests {
                     name: String::new(),
                     diameter: 10.0,
                     length: 20.0,
+                    own: None,
                 },
                 Plug {
                     name: String::new(),
                     diameter: 10.0,
                     length: 20.0,
+                    own: None,
                 },
             ],
             wired: None,
@@ -1168,6 +1198,7 @@ mod tests {
                 harness: "h".into(),
                 wire: "w".into(),
                 conductors: vec![Colouring::default()],
+                straight: false,
                 jacket: None,
                 lead: None,
             }),

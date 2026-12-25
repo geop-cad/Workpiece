@@ -527,8 +527,8 @@ impl Fields<'_> {
                 // (Buttons are for two or three short options that fit
                 // one line; anything more is a list to choose from.)
                 let letters: usize = choice.options.iter().map(|o| o.chars().count() + 3).sum();
-                let listed =
-                    choice.shown == Shown::DropDown || choice.options.len() > 3 || letters > 40;
+                let listed = choice.shown == Shown::DropDown
+                    || choice.shown != Shown::Buttons && (choice.options.len() > 3 || letters > 40);
                 // (Options with pictures show as those, up to six; more
                 // are a list, their pictures in it.)
                 let pictured = choice.pictured()
@@ -871,6 +871,35 @@ impl Fields<'_> {
                     }
                 });
             }
+            Widget::PortInput(input) => {
+                ui.horizontal(|ui| {
+                    caption(ui, &input.label, Some("port"));
+                    let active = self.picking == Some(path.as_slice());
+                    let text = match (&input.value, active) {
+                        (_, true) => egui::RichText::new("Click a port…").color(color::ACCENT),
+                        (Some(on), false) => egui::RichText::new(on),
+                        (None, false) => egui::RichText::new("Pick a port").color(color::TEXT_WEAK),
+                    };
+                    let button = egui::Button::new(text)
+                        .selected(active)
+                        .truncate()
+                        .fill(color::HOVER)
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            if active { color::ACCENT } else { color::BORDER },
+                        ));
+                    let hint = "Click, then click one of the ports drawn in the view, or the \
+                                part it is on; a grey one says at the pointer why it does not go";
+                    let hint = match &input.value {
+                        Some(on) => format!("{on}\n{hint}"),
+                        None => hint.to_owned(),
+                    };
+                    if ui.add(button).on_hover_text(hint).clicked() {
+                        self.out
+                            .push(Message::Pick((!active).then(|| path.clone())));
+                    }
+                });
+            }
             Widget::FileInput(input) => {
                 ui.horizontal(|ui| {
                     caption(ui, &input.label, None);
@@ -936,7 +965,11 @@ impl Fields<'_> {
                             .desired_rows(2)
                             .desired_width(140.0)
                     } else {
-                        egui::TextEdit::singleline(&mut text).desired_width(64.0)
+                        egui::TextEdit::singleline(&mut text).desired_width(if self.cell {
+                            (ui.available_width() - 2.0).max(24.0)
+                        } else {
+                            64.0
+                        })
                     };
                     let response = ui.add(edit);
                     if response.changed() {

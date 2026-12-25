@@ -26,6 +26,7 @@
 //! [`Operation::carries_out`]: workpiece_core::Operation::carries_out
 
 mod cable;
+mod connector;
 mod harness;
 mod hit;
 mod place;
@@ -35,10 +36,11 @@ mod wire;
 
 pub use cable::{Cable, CableArgs, PortRef};
 pub use harness::diagram::{Paper, Spot};
-pub use harness::{Dragged, HarnessArgs, HarnessDiagram, HarnessState, Selected};
+pub use harness::{Dragged, HarnessArgs, HarnessDiagram, HarnessState, Pointing, Selected};
 pub use hit::{Hit, hit};
 pub use place::{
-    Designate, DesignateArgs, HarnessPart, HarnessPartArgs, HarnessPartState, PartFile,
+    Designate, DesignateArgs, DesignateState, HarnessPart, HarnessPartArgs, HarnessPartState,
+    PartFile,
 };
 pub use port::{Port, PortArgs, ports_in};
 pub use route::{Grab, Off, RouteState, Via};
@@ -65,6 +67,11 @@ pub fn register(r: &mut workpiece_core::Registry) {
         "harness-wire-type",
         include_str!("../icons/harness-wire-type.svg"),
     );
+    r.icon(
+        "wiring-connector",
+        include_str!("../icons/wiring-connector.svg"),
+    );
+    r.icon("wiring-rule", include_str!("../icons/wiring-rule.svg"));
     r.icon("cable-cut", include_str!("../icons/cable-cut.svg"));
     r.tool(Tool {
         tab: "Assembly",

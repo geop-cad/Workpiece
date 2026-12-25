@@ -7,7 +7,6 @@ use glam::Vec3;
 use workpiece_core::math::Point3;
 use workpiece_core::world::cable::{HullPiece, Through, placed_at, world_at};
 use workpiece_core::world::harness::{Colouring, Pattern};
-use workpiece_core::world::wiring::Fitting;
 use workpiece_core::world::{Cable, World};
 
 use crate::buffers::{Color, Triangle};
@@ -169,12 +168,12 @@ fn coloured(
     tube(scene, &line, (d / 2.0, SIDES), colour, &tint, pick);
 }
 
-/// The conductors `cores` of a wire `d` thick along `line`, twisted
-/// together as they are without a jacket.
+/// The conductors `cores` of a wire `d` thick along `line`, as they are
+/// without a jacket: twisted together, or not, where it says so.
 fn twisted(
     scene: &mut Scene,
     line: &[Point3],
-    d: f64,
+    (d, twist): (f64, bool),
     cores: &[Colouring],
     shade: &dyn Fn([u8; 3]) -> Color,
     tight: (&dyn Fn(usize) -> bool, Color),
@@ -199,7 +198,8 @@ fn twisted(
                 .zip(&ways)
                 .zip(&points)
                 .map(|((p, [n, b]), (_, along, _))| {
-                    let a = TAU * (k as f64 / around as f64 + along / pitch);
+                    let turned = if twist { along / pitch } else { 0.0 };
+                    let a = TAU * (k as f64 / around as f64 + turned);
                     *p + (*n * libm::cos(a) + *b * libm::sin(a)) * off
                 })
                 .collect()
@@ -296,7 +296,10 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
                 let one = Colouring::plain(cable.colour);
                 coloured(scene, points, cable.diameter, &one, &paint, tight, pick);
             }
-            (None, cores) => twisted(scene, points, cable.diameter, cores, &paint, tight, pick),
+            (None, cores) => {
+                let size = (cable.diameter, !wired.straight);
+                twisted(scene, points, size, cores, &paint, tight, pick);
+            }
         }
     }
     // Each connector: its hull where it is known (housing, nut, body,
@@ -322,12 +325,7 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
             (line[line.len() - 1], line[line.len() - 2])
         };
         let along = (next - at).normalize_or(Point3::Z);
-        let hull = match &cable.wired {
-            Some(_) => Fitting::read(&p.name).map(|f| f.hull()),
-            None => None,
-        };
-        let hull = hull.or_else(|| workpiece_core::world::cable::connector_hull(&p.name));
-        let Some(hull) = hull else {
+        let Some(hull) = p.hull(cable.wired.is_some()) else {
             tube(
                 scene,
                 &[at, at + along * p.length],

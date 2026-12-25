@@ -61,6 +61,17 @@ class Recipes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lidar"):
             p.harness_part("lidar")
 
+    def test_a_harness_says_connectors_and_rules_of_its_own(self):
+        p = Part()
+        p.harness({}, [])
+        self.assertNotIn("rules", p.recipe()["steps"][0]["args"]["harness"])
+        p.harness({}, [], id="own", connectors=[dict(name="Acme", contacts=3)],
+                  rules=[("Pins", "OUT", "DATA", False, "the levels differ"), ("Connectors", "Acme", "JST-XH", True)])
+        rules = p.recipe()["steps"][1]["args"]["harness"]["rules"]
+        self.assertEqual(rules["connectors"][0]["name"], "Acme")
+        self.assertEqual(rules["pairs"][0]["why"], "the levels differ")
+        self.assertTrue(rules["pairs"][1]["goes"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -893,8 +893,20 @@ impl Model {
                 true
             }
             Message::EditState(state) => {
+                let fields = |m: &Self| {
+                    m.session().map_or_else(Vec::new, |s| {
+                        edit::reference_fields(&s.visualization.dialog)
+                    })
+                };
+                let before = fields(self);
                 if let Some(edit) = &mut self.edit {
                     edit.state = Some(state);
+                }
+                // (An empty picker that comes up, as where a sheet goes for
+                // the view, is picked into next.)
+                if let Some(field) = edit::brought_reference(&before, &fields(self)) {
+                    self.set_picking(Some(field));
+                    self.viewport.candidates.clear();
                 }
                 false
             }
@@ -1226,9 +1238,10 @@ impl Model {
                 Candidate::Reference { instance, source } => {
                     Some(Source::placed(instance, source.clone()))
                 }
-                Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Cable { .. } => {
-                    None
-                }
+                Candidate::Handle { .. }
+                | Candidate::Joint { .. }
+                | Candidate::Port { .. }
+                | Candidate::Cable { .. } => None,
             })
             .collect()
     }
@@ -1469,6 +1482,7 @@ impl Model {
             self.draw_connector(&mut scene, &pose);
         }
         self.draw_joints(&mut scene);
+        self.draw_ports(&mut scene);
         scene
     }
 
@@ -1628,6 +1642,129 @@ impl Model {
             scene.front.vertices.push(Vertex {
                 position: o.as_vec3(),
                 size: 8.0,
+                color,
+                pick: None,
+            });
+        }
+    }
+
+    /// The ports of the field `input` under `ray` (in the active part's
+    /// coordinates), nearest first: those whose marker the pointer is on;
+    /// where it is on none, the nearest port of the placed part it is on
+    /// — first of those that may be picked.
+    fn port_candidates(
+        &self,
+        input: &workpiece_core::widgets::PortInput<Message>,
+        ray: &workpiece_core::Ray,
+    ) -> Vec<Candidate> {
+        let shown = &self.viewport.shown;
+        let candidate = |k: usize| {
+            let offer = &input.offers[k];
+            Candidate::Port {
+                offer: k,
+                instance: offer.instance.clone(),
+                name: offer.port.clone(),
+                said: offer.said.clone(),
+                refused: offer.refused.clone(),
+            }
+        };
+        let at = |k: usize| (shown.pose * input.offers[k].at).translation();
+        let bad = |k: usize| input.offers[k].refused.is_some();
+        let mut on: Vec<(bool, i64, usize)> = (0..input.offers.len())
+            .filter_map(|k| {
+                let o = at(k);
+                let along = (o - ray.start()).dot(ray.direction());
+                let off = (o - ray.at(along)).length() / self.pixel(o);
+                (off <= PORT_GLYPH + 4.0).then_some((bad(k), off.round() as i64, k))
+            })
+            .collect();
+        on.sort_unstable();
+        if !on.is_empty() {
+            return on.into_iter().map(|(_, _, k)| candidate(k)).collect();
+        }
+        let hits = picking::references(
+            &shown.world,
+            shown.pose,
+            &shown.visibility,
+            shown.cut.as_ref(),
+            ray,
+            &[],
+        );
+        let Some((instance, hit)) = hits.iter().find_map(|c| match c {
+            Candidate::Reference { instance, source } if !instance.is_empty() => {
+                let local = picking::place(ray, shown.pose.inverse())?;
+                let hit = picking::hit_point(&shown.world, &local, instance, source)?;
+                let placed = workpiece_core::world::cable::placed_at(&shown.world, instance)?;
+                Some((instance, (shown.pose * placed).transform_point(hit)))
+            }
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let mut near: Vec<usize> = (0..input.offers.len())
+            .filter(|k| {
+                let of = &input.offers[*k].instance;
+                !of.is_empty() && instance.starts_with(of)
+            })
+            .collect();
+        near.sort_by(|a, b| {
+            let far = |k: usize| at(k).distance(hit);
+            bad(*a).cmp(&bad(*b)).then(far(*a).total_cmp(&far(*b)))
+        });
+        near.into_iter().map(candidate).collect()
+    }
+
+    /// Draws the ports the port field being picked offers, each where it
+    /// is: a square about its middle and the way a cable leaves it; the
+    /// one under the pointer highlighted, those it does not take greyed.
+    fn draw_ports(&self, scene: &mut Scene) {
+        use workpiece_rasterize::{Line, Vertex, palette};
+        let Some(session) = self.session() else {
+            return;
+        };
+        let field = self
+            .picking()
+            .as_ref()
+            .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
+        let Some(Widget::PortInput(input)) = field else {
+            return;
+        };
+        let hovered = match self.viewport.hovered() {
+            Some(Candidate::Port { offer, .. }) => Some(*offer),
+            _ => None,
+        };
+        for (k, offer) in input.offers.iter().enumerate() {
+            let frame = self.viewport.shown.pose * offer.at;
+            let (color, width) = match (hovered == Some(k), &offer.refused) {
+                (true, _) => (palette::HANDLE_HOVER, 3.5),
+                (false, None) => (palette::REFERENCE, 2.5),
+                (false, Some(_)) => (palette::SKETCH_CONSTRUCTION, 1.5),
+            };
+            let o = frame.translation();
+            let r = PORT_GLYPH * self.pixel(o);
+            let (x, y, z) = (
+                frame.axis(workpiece_core::Axis::X) * r,
+                frame.axis(workpiece_core::Axis::Y) * r,
+                frame.axis(workpiece_core::Axis::Z) * r,
+            );
+            let mut line = |a: Point3, b: Point3, w: [f32; 2]| {
+                scene.front.lines.push(Line {
+                    a: a.as_vec3(),
+                    b: b.as_vec3(),
+                    width: w,
+                    color,
+                    pick: None,
+                });
+            };
+            let corners = [o - x - y, o + x - y, o + x + y, o - x + y];
+            for i in 0..4 {
+                line(corners[i], corners[(i + 1) % 4], [width; 2]);
+            }
+            line(o, o + z * 1.6, [width; 2]);
+            line(o + z * 1.6, o + z * 2.3, [width * 3.0, 0.0]);
+            scene.front.vertices.push(Vertex {
+                position: o.as_vec3(),
+                size: 7.0,
                 color,
                 pick: None,
             });
@@ -3789,6 +3926,8 @@ impl Model {
                     // edited step, where a part just added is.
                     // The joints, at their glyphs.
                     Some(Widget::JointInput(_)) => self.joint_candidates(&ray),
+                    // The ports, at their markers, or by the part.
+                    Some(Widget::PortInput(input)) => self.port_candidates(input, &ray),
                     Some(Widget::ConnectorInput(input)) => {
                         let mut found = picking::references(
                             &shown.world,
@@ -3799,9 +3938,18 @@ impl Model {
                             &[],
                         );
                         found.retain(|c| match c {
+                            // (What the step itself makes is not there for
+                            // it to refer to.)
+                            Candidate::Reference {
+                                instance,
+                                source: Source::Datum(name) | Source::FrameAxis { frame: name, .. },
+                            } if instance.is_empty() && self.editing().last() == Some(name) => {
+                                false
+                            }
                             Candidate::Reference { instance, .. } => input.scope.takes(instance),
                             Candidate::Handle { .. }
                             | Candidate::Joint { .. }
+                            | Candidate::Port { .. }
                             | Candidate::Cable { .. } => false,
                         });
                         found
@@ -3931,6 +4079,28 @@ impl Model {
                     return Ok(());
                 };
                 let message = input.set(name.clone());
+                self.set_picking(None);
+                self.viewport.candidates.clear();
+                self.update(message)?;
+                self.pick_next();
+                return Ok(());
+            }
+            // A port pointed at, for a field that picks one.
+            if let Some(Candidate::Port { offer, .. }) = hovered {
+                let Some(Widget::PortInput(input)) =
+                    edit::widget_at(&session.visualization.dialog, &field)
+                else {
+                    return Ok(());
+                };
+                // (One that it does not take: said why, and it goes on
+                // picking.)
+                let message = match input.set(offer) {
+                    Ok(message) => message,
+                    Err(why) => {
+                        self.tell(why);
+                        return Ok(());
+                    }
+                };
                 self.set_picking(None);
                 self.viewport.candidates.clear();
                 self.update(message)?;
@@ -4266,6 +4436,9 @@ impl Model {
 /// radius of its ring.
 const JOINT_GLYPH: f64 = 14.0;
 
+/// How far a port's marker reaches from its middle, in pixels.
+const PORT_GLYPH: f64 = 9.0;
+
 /// Whether what is called `name` in the world `before` a step is still
 /// there in the world `after` it: a vertex at its place, an edge along
 /// its curve, a face or a body at all.
@@ -4389,7 +4562,7 @@ fn hidden_key(world: &World, candidate: &Candidate) -> Option<String> {
         }
         Candidate::Reference { instance, .. } => (instance.clone(), Hidden::Instance),
         Candidate::Cable { instance, name } => (instance.clone(), Hidden::Cable(name.clone())),
-        Candidate::Handle { .. } | Candidate::Joint { .. } => return None,
+        Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Port { .. } => return None,
     };
     let last = match last {
         Hidden::Instance => "I".to_owned(),

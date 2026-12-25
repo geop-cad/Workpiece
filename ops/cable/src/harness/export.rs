@@ -84,7 +84,7 @@ fn cut_list(harness: &Harness, status: &Status) -> String {
         };
         let cells = [
             wire.label.clone(),
-            kind.map_or(String::new(), |t| t.name.clone()),
+            kind.map_or(String::new(), said_type),
             kind.map_or(String::new(), |t| t.diameter.to_string()),
             said(length),
             said(laid),
@@ -98,6 +98,15 @@ fn cut_list(harness: &Harness, status: &Status) -> String {
         out.push('\n');
     }
     out
+}
+
+/// What a type of wire is called on a cut list: with its shield, where it
+/// has one that its name does not say.
+fn said_type(kind: &workpiece_core::world::harness::WireType) -> String {
+    match kind.shielded && !kind.name.to_lowercase().contains("shield") {
+        true => format!("{}, shielded", kind.name),
+        false => kind.name.clone(),
+    }
 }
 
 /// `ink` on a sheet of `size` as a picture, true to size.

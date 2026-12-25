@@ -59,7 +59,7 @@ glam = { version = "0.34.3", features = ["serde"] }
 # follow the platform's C library, and so would a part's build (see
 # clippy.toml).
 libm = "0.2.16"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
 workpiece-core = { path = "core" }
