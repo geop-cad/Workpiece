@@ -107,8 +107,6 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
-# The application for the browser (`hosts/website/frontend/app/build.sh`): optimized as a
-# release build, and linked as one unit, which makes the download smaller.
 # What reads other programs' files (cad/cad-convert) is a million and a
 # half lines that run once for each file opened: built to be small in a
 # release, and quickly while developing.
@@ -240,7 +238,66 @@ codegen-units = 4
 opt-level = 0
 debug = false
 
+# The application for the browser (`hosts/website/frontend/app/build.sh`): optimized as a
+# release build, and linked as one unit, which makes the download smaller.
 [profile.web]
 inherits = "release"
 lto = true
-codegen-units = 4
+codegen-units = 1
+# (wasm-bindgen reads what the program uses from a section stripping takes;
+# the names go when it is done: build.sh.)
+strip = "debuginfo"
+
+# What shows, reads and writes steps rather than works out shapes is most of
+# the program's code and little of its time: built to be small. (The kernel,
+# the solver, the pictures and the steps that calculate stay quick.)
+[profile.web.package.workpiece-app]
+opt-level = "s"
+
+[profile.web.package.workpiece-ui]
+opt-level = "s"
+
+[profile.web.package.workpiece-part]
+opt-level = "s"
+
+[profile.web.package.workpiece-make]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-annotate]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-appearance]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-bodies]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-cable]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-datum]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-faces]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-fasten]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-features]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-sheet-metal]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-standard]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-step]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-surface]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-sweep]
+opt-level = "s"
