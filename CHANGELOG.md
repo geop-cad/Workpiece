@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The application for the browser is as small again as before 0.4.0, which had made it a tenth larger: too large for the website, which kept the version before.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

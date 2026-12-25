@@ -170,5 +170,13 @@ if command -v brotli >/dev/null 2>&1; then
   line="$line, $br with brotli"
 fi
 echo "$line"
+# (Cloudflare Pages, which serves the site, takes no file larger than this: better said by the
+# build of a pull request than by the deploy.)
+MOST=$((25 * 1024 * 1024))
+large=$(find "$OUT" -type f -size +"$MOST"c)
+if [ -n "$large" ]; then
+  echo "build.sh: over the $MOST bytes a file of the site can have: $large" >&2
+  exit 1
+fi
 echo "the assistant (loaded when it is opened): $(du -sk "$OUT/assistant" | cut -f1) KB"
 echo "written to $OUT"
