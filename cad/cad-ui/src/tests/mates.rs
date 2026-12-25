@@ -1,11 +1,12 @@
-//! A part placed by clicking its mates one after the other: what each
-//! further pair makes of those before it, and the handles that set how
-//! far off and how turned they hold it.
+//! A part placed by clicking: by one pair, a joint with the handles that
+//! set how far off and how turned it holds the part; or the classic way,
+//! by several, each holding one thing between two vertices, edges or
+//! faces.
 
 use super::*;
 use workpiece_core::handles::Handle;
 use workpiece_core::world::JointKind;
-use workpiece_ops_instances::{Hold, Mating};
+use workpiece_ops_instances::{Hold, Mating, Relating};
 
 /// A block 2 by 2 and 0.5 high with a round post 0.6 across and 1 high
 /// standing on its middle, fixed; and beside it, being placed, a lid 1 by
@@ -67,10 +68,6 @@ fn mates(m: &Model) -> Vec<Mating> {
         .hold
         .mates
         .clone()
-}
-
-fn kinds(m: &Model) -> Vec<JointKind> {
-    mates(m).iter().map(|mate| mate.kind).collect()
 }
 
 fn lid(m: &Model) -> Pose {
@@ -137,18 +134,75 @@ fn arrow(m: &Model, name: &str) -> (Point3, Point3) {
     }
 }
 
+/// Chooses the option `option` of the choice `label` in the dialog (the
+/// `nth` of that label).
+fn choose(m: &mut Model, label: &str, nth: usize, option: &str) -> anyhow::Result<()> {
+    let view = View::new(m);
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    let (mut seen, mut message, mut offered) = (0, None, Vec::new());
+    dialog.fields().visit(&mut |w| {
+        if let Widget::Choice(c) = w
+            && c.label == label
+            && c.options.iter().any(|o| o == option)
+        {
+            if seen == nth {
+                let at = c.options.iter().position(|o| o == option);
+                message = at.and_then(|i| c.set(i));
+            }
+            seen += 1;
+        }
+        if let Widget::Choice(c) = w {
+            offered.push(c.options.clone());
+        }
+    });
+    m.update(message.ok_or_else(|| anyhow::anyhow!("no {option}: {offered:?}"))?)
+}
+
+/// Types `value` into the number `label`.
+fn enter(m: &mut Model, label: &str, value: f64) -> anyhow::Result<()> {
+    let view = View::new(m);
+    let mut message = None;
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    dialog.fields().visit(&mut |w| {
+        if let Widget::NumericInput(n) = w
+            && n.label == label
+        {
+            message = n.set(value);
+        }
+    });
+    m.update(message.ok_or_else(|| anyhow::anyhow!("no field {label}"))?)
+}
+
+fn relations(m: &Model) -> Vec<Option<Relating>> {
+    mates(m).iter().map(|mate| mate.relation).collect()
+}
+
+/// What the dialog says is wrong.
+fn conflict(m: &Model) -> bool {
+    let view = View::new(m);
+    let mut said = false;
+    let dialog = view.edit_dialog.as_ref().expect("the dialog");
+    dialog.fields().visit(&mut |w| {
+        said |= matches!(w, Widget::Label(l) if l.text.contains("cannot all hold"));
+    });
+    said
+}
+
 #[test]
-fn faces_fasten_then_lie_on_their_planes_each_with_its_offset() -> anyhow::Result<()> {
+fn by_its_mates_one_pair_is_a_joint_and_no_more_is_asked_for() -> anyhow::Result<()> {
     let mut m = placing()?;
     let face = |which: &str| side("body", which);
-    // The first pair fastens it: a gizmo sets the offset.
+    // The pair fastens it: a gizmo sets the offset.
     click_on(&mut m, "base", &face("top"), [0.7, -0.7, 0.25])?;
     click_on(&mut m, "lid", &face("top"), [0.35, -0.3, 0.2])?;
-    assert_eq!(kinds(&m), [JointKind::Fastened]);
+    let made = mates(&m);
+    assert_eq!((made.len(), made[0].kind), (1, JointKind::Fastened));
+    assert_eq!(made[0].relation, None);
     assert!(
         (lid(&m).axis(Axis::Z) + Point3::Z).length() < 1e-6,
         "against"
     );
+    assert_eq!(m.picking().cloned(), None, "one pair is all");
     let at = match m
         .session()
         .expect("an edit")
@@ -161,174 +215,200 @@ fn faces_fasten_then_lie_on_their_planes_each_with_its_offset() -> anyhow::Resul
     };
     assert!(at.abs_diff_eq(Point3::new(0.0, 0.0, 0.25), 1e-6), "{at}");
     pull(&mut m, "mate1", at, at + Point3::new(0.4, 0.2, 0.0))?;
-    let offset = mates(&m)[0].offset;
-    assert!(offset[0].abs() + offset[1].abs() > 0.1, "{offset:?}");
+    let [u, v, w] = mates(&m)[0].offset;
+    assert!(u.abs() + v.abs() > 0.1);
     let now = lid(&m).translation();
     // (Its origin is half its height over the base's top.)
-    let [u, v, w] = offset;
-    assert!(
-        now.abs_diff_eq(Point3::new(u, v, 0.45 + w), 1e-6),
-        "{now} {offset:?}"
-    );
-    // Turned by its angles too, it is held so.
-    assert!(mates(&m)[0].turn.iter().all(|a| a.abs() < 1e-6));
-
-    // A click on, and another: the first lies on its plane from now on,
-    // its offset kept, and so does the second.
-    click_on(&mut m, "base", &face("front"), [1.0, -0.6, 0.1])?;
-    assert_eq!(mates(&m).len(), 2, "a click started the next");
-    assert_eq!(kinds(&m)[0], JointKind::Fastened, "till the pair is there");
-    assert!(m.joint_preview().is_empty());
-    let own = [0.5, 0.1, 0.0];
-    let there = lid(&m).transform_point(Point3::from_array(own));
-    hover(&mut m, there.as_vec3())?;
-    click_on(&mut m, "lid", &face("front"), own)?;
-    assert_eq!(m.error(), None);
-    assert_eq!(kinds(&m), [JointKind::Planar, JointKind::Planar]);
-    assert!((mates(&m)[0].offset[2] - w).abs() < 1e-9);
-    let right = lid(&m).transform_point(Point3::new(0.5, 0.0, 0.0));
-    assert!((right.x - 1.0).abs() < 1e-6, "on the base's side: {right}");
-    let (tip, way) = arrow(&m, "mate2");
-    assert!(way.abs_diff_eq(Point3::X, 1e-6), "{way}");
-    pull(&mut m, "mate2", tip, tip - way * 0.3)?;
-    let off = mates(&m)[1].offset[2];
-    assert!(off < -0.1, "{off}");
-    let right = lid(&m).transform_point(Point3::new(0.5, 0.0, 0.0));
-    assert!((right.x - 1.0 - off).abs() < 1e-6, "{right} {off}");
-
-    // The third holds what is left; nothing more is asked for.
-    click_on(&mut m, "base", &face("left"), [-0.8, -1.0, 0.0])?;
-    click_on(&mut m, "lid", &face("left"), [0.1, -0.4, 0.0])?;
-    assert_eq!(kinds(&m), [JointKind::Planar; 3]);
-    assert_eq!(m.picking().cloned(), None, "it is held");
-    let front = lid(&m).transform_point(Point3::new(0.0, -0.4, 0.0));
-    assert!((front.y.abs() - 1.0).abs() < 1e-6, "{front}");
-    let (tip, way) = arrow(&m, "mate3");
-    pull(&mut m, "mate3", tip, tip + way * 0.3)?;
-    let off = mates(&m)[2].offset[2];
-    assert!(off > 0.1);
-    let front = lid(&m).transform_point(Point3::new(0.0, -0.4, 0.0));
-    assert!((front.y + 1.0 + off).abs() < 1e-6, "{front} {off}");
-    for name in ["mate1", "mate2", "mate3"] {
-        arrow(&m, name);
-    }
-    // Any of them turned over, the part is held still: another one goes
-    // over with it.
-    for k in 0..3 {
-        for label in ["Onto", "With"] {
-            let before = lid(&m);
-            flip(&mut m, k, label)?;
-            assert_eq!(m.error(), None, "{label} {k}");
-            let flips: Vec<_> = mates(&m)
-                .iter()
-                .map(|m| (m.flip_onto, m.flip_with))
-                .collect();
-            let shown = &m.viewport.shown.error;
-            assert!(
-                lid(&m).rotation().dot(before.rotation()).abs() < 0.1,
-                "{label} {k}: {flips:?} {before:?} {:?} {shown:?}",
-                lid(&m)
-            );
-            flip(&mut m, k, label)?;
-            assert_eq!(m.error(), None, "{label} {k} back");
-        }
-    }
-    m.update(Message::FinishEdit)?;
-    assert_eq!(m.error(), None);
-
-    // Undone one by one, each pair takes the last away again.
-    let held = m.workspace.parts["all.wpc"].operation("lid").cloned();
-    let held = held.expect("the step");
-    let hold = &held.downcast_ref::<AddPart>().expect("a part").args.hold;
-    let one = hold.without(2).without(1);
-    assert_eq!(one.mates[0].kind, JointKind::Fastened);
-    assert_eq!(one.mates[0].offset[..2], offset[..2], "where it was");
+    assert!(now.abs_diff_eq(Point3::new(u, v, 0.45 + w), 1e-6), "{now}");
+    // A click on something else is no mate.
+    hover(&mut m, Vec3::new(1.0, -0.6, 0.1))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(mates(&m).len(), 1);
+    // There is one table for classic mates, none here.
+    let tables = |m: &Model| {
+        let view = View::new(m);
+        let mut tables = Vec::new();
+        let dialog = view.edit_dialog.as_ref().expect("the dialog");
+        dialog.fields().visit(&mut |w| {
+            if let Widget::Table(t) = w {
+                tables.push(t.columns.clone());
+            }
+        });
+        tables.iter().filter(|c| c[0] == "Onto").count()
+    };
+    assert_eq!(tables(&m), 0);
+    // Held the classic way the pair holds only the planes; back again,
+    // it is the joint it was.
+    choose(&mut m, "", 0, "Classic")?;
+    assert_eq!(relations(&m), [Some(Relating::Coincident)]);
+    assert_eq!(tables(&m), 1);
+    assert!(m.picking().is_some(), "the next is asked for");
+    choose(&mut m, "", 0, "By its mates")?;
+    assert_eq!(mates(&m), {
+        let mut was = made.clone();
+        was[0].offset = [u, v, w];
+        was
+    });
     Ok(())
 }
 
 #[test]
-fn an_axis_stays_one_then_takes_an_offset_along_it_and_an_angle() -> anyhow::Result<()> {
+fn classic_mates_hold_faces_together_one_after_the_other() -> anyhow::Result<()> {
+    let mut m = placing()?;
+    let face = |which: &str| side("body", which);
+    choose(&mut m, "", 0, "Classic")?;
+    // Near a corner of the face, it is the face that is picked.
+    click_on(&mut m, "base", &face("top"), [0.97, -0.97, 0.25])?;
+    click_on(&mut m, "lid", &face("bottom"), [0.35, -0.3, -0.2])?;
+    assert_eq!(relations(&m), [Some(Relating::Coincident)]);
+    assert_eq!(
+        mates(&m)[0].onto.as_ref().map(|a| a.snap.clone()),
+        Some(workpiece_ops_instances::connector::Snap::FaceCentre)
+    );
+    // On the plane, and no further than it had to go.
+    let lies = |m: &Model| {
+        let pose = lid(m);
+        assert!((pose.axis(Axis::Z) - Point3::Z).length() < 1e-6, "{pose:?}");
+        assert!((pose.translation().z - 0.45).abs() < 1e-6, "{pose:?}");
+    };
+    lies(&m);
+    assert!(
+        (lid(&m).translation().x - 2.0).abs() < 1e-6,
+        "{:?}",
+        lid(&m)
+    );
+
+    // The second: the nearer way round, so flush here.
+    click_on(&mut m, "base", &face("front"), [1.0, -0.6, 0.1])?;
+    assert_eq!(mates(&m).len(), 2, "a click started the next");
+    let own = [0.5, 0.1, 0.0];
+    let there = lid(&m).transform_point(Point3::from_array(own));
+    hover(&mut m, there.as_vec3())?;
+    assert!(!m.joint_preview().is_empty(), "where it would go");
+    click_on(&mut m, "lid", &face("front"), own)?;
+    assert_eq!(m.error(), None);
+    assert_eq!(relations(&m), [Some(Relating::Coincident); 2]);
+    lies(&m);
+    let right = |m: &Model| lid(m).transform_point(Point3::new(0.5, 0.0, 0.0));
+    assert!((right(&m).x - 1.0).abs() < 1e-6, "flush: {}", right(&m));
+
+    // Made a distance, it is as far as it is, then as far as is typed,
+    // or as the arrow is dragged.
+    choose(&mut m, "Mate", 1, "Distance")?;
+    assert!(mates(&m)[1].value.abs() < 1e-3);
+    enter(&mut m, "Distance of mate 2", 0.3)?;
+    assert!((right(&m).x - 1.3).abs() < 1e-6, "{}", right(&m));
+    let (tip, way) = arrow(&m, "mate2");
+    pull(&mut m, "mate2", tip, tip - way * 0.5)?;
+    let off = mates(&m)[1].value;
+    assert!(off < 0.0, "{off}");
+    assert!((right(&m).x - 1.0 - off).abs() < 1e-6);
+    lies(&m);
+
+    // The third holds what is left; no click starts a fourth.
+    click_on(&mut m, "base", &face("left"), [-0.8, -1.0, 0.0])?;
+    click_on(&mut m, "lid", &face("left"), [0.1, -0.4, 0.0])?;
+    assert_eq!(relations(&m)[2], Some(Relating::Coincident));
+    assert_eq!(m.picking().cloned(), None, "it is held");
+    let side = lid(&m).transform_point(Point3::new(0.0, -0.4, 0.0));
+    assert!((side.y + 1.0).abs() < 1e-6, "{side}");
+    assert!(!conflict(&m));
+    // Turned over, another goes over with it: it is held still.
+    for k in 0..3 {
+        let before = lid(&m);
+        flip(&mut m, k, "With")?;
+        assert!(!conflict(&m), "{k}");
+        assert!(lid(&m).rotation().dot(before.rotation()).abs() < 0.1, "{k}");
+        flip(&mut m, k, "With")?;
+        assert!(!conflict(&m), "{k} back");
+    }
+
+    // A fourth by the button; one that cannot hold beside them says so,
+    // and is deleted by its cross.
+    let press = |m: &mut Model, icon: &str| -> anyhow::Result<()> {
+        let view = View::new(m);
+        let mut message = None;
+        let dialog = view.edit_dialog.as_ref().expect("the dialog");
+        dialog.fields().visit(&mut |w| {
+            if let Widget::ToolButton(b) = w
+                && b.icon == icon
+            {
+                message = b.click();
+            }
+        });
+        m.update(message.ok_or_else(|| anyhow::anyhow!("no {icon}"))?)
+    };
+    press(&mut m, "mate-add")?;
+    click_on(&mut m, "base", &face("back"), [-1.0, -0.6, 0.1])?;
+    let own = lid(&m).transform_point(Point3::new(-0.5, 0.1, 0.0));
+    let _ = own;
+    click_on(&mut m, "lid", &face("back"), [-0.5, 0.1, 0.0])?;
+    assert_eq!(mates(&m).len(), 4);
+    assert!(conflict(&m));
+    press(&mut m, "mate-remove")?;
+    assert_eq!(mates(&m).len(), 3);
+    assert!(!conflict(&m));
+    m.update(Message::FinishEdit)?;
+    assert_eq!(m.error(), None);
+    Ok(())
+}
+
+#[test]
+fn classic_mates_hold_axes_angles_edges_and_corners() -> anyhow::Result<()> {
     let mut m = placing()?;
     let face = |which: &str| side("body", which);
     let wall = workpiece_ops_testing::cylinder_wall("post");
-    // Post to stub: concentric, turning, an arrow along the axis.
+    choose(&mut m, "", 0, "Classic")?;
     let around = |r: f64, z: f64| {
         let a = (-60.0_f64).to_radians();
         [r * libm::cos(a), r * libm::sin(a), z]
     };
+    // Post to stub: concentric, sliding along the axis still.
     click_on(&mut m, "base", &wall, around(0.3, 0.8))?;
     click_on(&mut m, "lid", &wall, around(0.15, 0.45))?;
-    assert_eq!(kinds(&m), [JointKind::Revolute]);
+    assert_eq!(relations(&m), [Some(Relating::Concentric)]);
     let on_axis = |m: &Model| {
         let pose = lid(m);
-        let z = pose.axis(Axis::Z);
-        let t = pose.translation();
+        let (z, t) = (pose.axis(Axis::Z), pose.translation());
         assert!(
             t.truncate().length() < 1e-6 && z.truncate().length() < 1e-6,
             "{pose:?}"
         );
     };
     on_axis(&m);
-    let before = lid(&m).translation().z;
-    let (tip, way) = arrow(&m, "mate1");
-    assert!(way.z.abs() > 1.0 - 1e-9);
-    pull(&mut m, "mate1", tip, tip + way * 0.5)?;
-    let off = mates(&m)[0].offset[2];
-    assert!(off > 0.2, "{off}");
-    assert!((lid(&m).translation().z - before - off * way.z).abs() < 1e-6);
-    on_axis(&m);
-
-    // A face across the axis: still revolute, and where along it is the
-    // second's offset.
+    assert!((lid(&m).translation().z - 0.1).abs() < 1e-6, "as high");
+    // On the base, square to nothing yet.
     click_on(&mut m, "base", &face("top"), [0.8, -0.8, 0.25])?;
     click_on(&mut m, "lid", &face("top"), [0.35, -0.3, 0.2])?;
-    assert_eq!(kinds(&m), [JointKind::Revolute, JointKind::Planar]);
-    assert_eq!(m.error(), None);
     on_axis(&m);
     let top = lid(&m).transform_point(Point3::new(0.0, 0.0, 0.2));
     assert!((top.z - 0.25).abs() < 1e-6, "{top}");
-    assert!(
-        !m.session()
-            .expect("an edit")
-            .visualization
-            .handles
-            .contains_key("mate1"),
-        "one arrow along the axis, not two"
-    );
-    let (tip, way) = arrow(&m, "mate2");
-    pull(&mut m, "mate2", tip, tip + way * 0.4)?;
-    let off = mates(&m)[1].offset[2];
-    assert!(off > 0.1);
-    let top = lid(&m).transform_point(Point3::new(0.0, 0.0, 0.2));
-    assert!((top.z - 0.25 - off).abs() < 1e-6, "{top} {off}");
-
-    // Turned over by its axis, the face goes along, and back.
-    let up = lid(&m).axis(Axis::Z).z;
-    flip(&mut m, 0, "With")?;
-    assert_eq!(m.error(), None);
-    on_axis(&m);
-    assert!((lid(&m).axis(Axis::Z).z + up).abs() < 1e-6, "turned over");
-    flip(&mut m, 1, "With")?;
-    assert_eq!(m.error(), None);
-    assert!((lid(&m).axis(Axis::Z).z - up).abs() < 1e-6, "and back");
-
-    // A face along the axis: how it is turned, by a ring.
+    // Two sides: at an angle, any typed.
     click_on(&mut m, "base", &face("left"), [-0.8, -1.0, 0.0])?;
     click_on(&mut m, "lid", &face("left"), [0.2, -0.4, 0.0])?;
-    assert_eq!(
-        kinds(&m),
-        [JointKind::Revolute, JointKind::Planar, JointKind::Angular]
-    );
-    assert_eq!(m.error(), None);
-    on_axis(&m);
-    // How far the lid's front is turned from the base's, or its back.
-    let looks = |m: &Model| {
-        let y = lid(m).axis(Axis::Y);
-        let y = if mates(m)[2].flip_with { -y } else { y };
-        libm::atan2(y.y, y.x).to_degrees() - 90.0
+    // (Coincident, they would have to be as far off the axis.)
+    assert!(conflict(&m));
+    choose(&mut m, "Mate", 2, "Parallel")?;
+    assert!(!conflict(&m));
+    let between = |m: &Model| {
+        let y = lid(m).axis(Axis::Y) * if mates(m)[2].flip_with { -1.0 } else { 1.0 };
+        libm::acos(y.dot(Point3::Y).clamp(-1.0, 1.0)).to_degrees()
     };
-    let near = |a: f64, b: f64| ((a - b + 540.0).rem_euclid(360.0) - 180.0).abs() < 1e-5;
-    assert!(near(looks(&m), 0.0), "{}", looks(&m));
+    assert!(between(&m).abs() < 1e-4, "{}", between(&m));
+    choose(&mut m, "Mate", 2, "Perpendicular")?;
+    assert!((between(&m) - 90.0).abs() < 1e-4, "{}", between(&m));
+    choose(&mut m, "Mate", 2, "Angle")?;
+    assert!((mates(&m)[2].value - 90.0).abs() < 1e-2);
+    for angle in [30.0, 135.0, 0.0, 60.0, 180.0, 45.0] {
+        enter(&mut m, "Angle of mate 3 (°)", angle)?;
+        assert!(!conflict(&m), "{angle}");
+        assert!(
+            (between(&m) - angle).abs() < 1e-3,
+            "{angle}: {}",
+            between(&m)
+        );
+        on_axis(&m);
+    }
     assert!(matches!(
         m.session()
             .expect("an edit")
@@ -337,39 +417,50 @@ fn an_axis_stays_one_then_takes_an_offset_along_it_and_an_angle() -> anyhow::Res
             .get("mate3"),
         Some(Handle::Angular(_))
     ));
-    // Typed, any angle: also past a quarter and half a turn.
-    for angle in [30.0, 135.0, -100.0, 180.0] {
-        let mut message = None;
-        let view = View::new(&m);
-        let dialog = view.edit_dialog.as_ref().expect("the dialog");
-        dialog.fields().visit(&mut |w| {
-            if let Widget::NumericInput(n) = w
-                && n.label == "Angle (°)"
-            {
-                message = n.set(angle);
-            }
-        });
-        m.update(message.expect("the angle's field"))?;
-        assert_eq!(m.error(), None);
-        on_axis(&m);
-        let axis = arrow(&m, "mate1".replace('1', "2").as_str()).1;
-        assert!(
-            near(looks(&m) * axis.z.signum(), angle),
-            "{angle}: {}",
-            looks(&m)
-        );
-    }
-    m.update(Message::FinishEdit)?;
-    let joints = &m.viewport.shown.world.joints;
-    let made: Vec<_> = joints.iter().map(|j| j.kind).collect();
+    let kinds: Vec<_> = {
+        m.update(Message::FinishEdit)?;
+        let joints = &m.viewport.shown.world.joints;
+        joints.iter().map(|j| j.kind).collect()
+    };
+    use workpiece_core::world::Holds::{Line, Plane};
     assert_eq!(
-        made,
+        kinds,
         [
-            JointKind::Cylindrical,
-            JointKind::Planar,
-            JointKind::Angular
+            JointKind::Apart(Line, Line),
+            JointKind::Apart(Plane, Plane),
+            JointKind::Angled
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_round_face_is_tangent_to_a_flat_and_to_a_round_one() -> anyhow::Result<()> {
+    let wall = workpiece_ops_testing::cylinder_wall("post");
+    let around = |r: f64, z: f64| {
+        let a = (-60.0_f64).to_radians();
+        [r * libm::cos(a), r * libm::sin(a), z]
+    };
+    // How far the stub's axis is from the post's, and from a plane.
+    let mut m = placing()?;
+    choose(&mut m, "", 0, "Classic")?;
+    click_on(&mut m, "base", &wall, around(0.3, 0.8))?;
+    click_on(&mut m, "lid", &wall, around(0.15, 0.45))?;
+    choose(&mut m, "Mate", 0, "Tangent")?;
+    assert_eq!(m.error(), None);
+    let off = |m: &Model| lid(m).translation().truncate().length();
+    assert!((off(&m) - 0.45).abs() < 1e-6, "beside it: {}", off(&m));
+    flip(&mut m, 0, "With")?;
+    assert!((off(&m) - 0.15).abs() < 1e-6, "in it: {}", off(&m));
+
+    let mut m = placing()?;
+    choose(&mut m, "", 0, "Classic")?;
+    click_on(&mut m, "base", &side("body", "front"), [1.0, -0.6, 0.1])?;
+    click_on(&mut m, "lid", &wall, around(0.15, 0.45))?;
+    assert_eq!(relations(&m), [Some(Relating::Tangent)]);
+    let pose = lid(&m);
+    assert!((pose.translation().x - 1.15).abs() < 1e-6, "{pose:?}");
+    assert!(pose.axis(Axis::Z).x.abs() < 1e-6, "{pose:?}");
     Ok(())
 }
 

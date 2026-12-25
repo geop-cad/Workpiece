@@ -35,6 +35,7 @@ struct Inputs {
     state: Option<workpiece_core::AnyEditState>,
     /// (Held, so that it is the same world while it is held.)
     before: std::sync::Arc<workpiece_core::World>,
+    made: std::sync::Arc<workpiece_core::World>,
     placed: std::collections::BTreeMap<(String, Option<String>), Vec<String>>,
     snaps: workpiece_core::handles::SnapKinds,
     /// How many sheets were laid out beside the interface: a session
@@ -51,6 +52,7 @@ impl Inputs {
             variant: model.variant.clone(),
             state: model.edit.as_ref().and_then(|e| e.state.clone()),
             before: model.viewport.shown.before.clone(),
+            made: model.viewport.shown.world.clone(),
             placed: model.viewport.shown.placed.clone(),
             snaps: model.settings.snaps,
             laid: workpiece_ops_drawing::bench::laid_so_far(),
@@ -60,6 +62,7 @@ impl Inputs {
     /// Whether `model` is what these were taken from.
     fn are_of(&self, model: &Model) -> bool {
         std::sync::Arc::ptr_eq(&self.before, &model.viewport.shown.before)
+            && std::sync::Arc::ptr_eq(&self.made, &model.viewport.shown.world)
             && self.editing == model.editing()
             && self.active == model.active_part
             && self.variant == model.variant
@@ -114,6 +117,7 @@ fn make_session(model: &Model) -> Option<Session> {
     let context = EditContext {
         step: "",
         world: &model.viewport.shown.before,
+        made: &model.viewport.shown.world,
         cache: &part.cache,
         parameters: &parameters,
         parts: &Placeable(model),
@@ -242,6 +246,7 @@ pub(crate) fn edit_plane(model: &Model) -> Option<DatumPlane> {
     let context = EditContext {
         step: "",
         world: &model.viewport.shown.before,
+        made: &model.viewport.shown.world,
         cache: &part.cache,
         parameters: &parameters,
         parts: &model.workspace,
@@ -296,6 +301,7 @@ pub(crate) fn with_selection(
     let context = EditContext {
         step: "",
         world,
+        made: world,
         cache: &program.cache,
         parameters: &parameters,
         parts: &model.workspace,
@@ -378,7 +384,7 @@ pub(crate) fn first_empty_reference<M: 'static>(root: &Widget<M>) -> Option<Vec<
 /// A reference field of a dialog: its path, its label, what is in it
 /// (written out, to tell it from others), and whether that is nothing.
 pub(crate) struct Field {
-    path: Vec<usize>,
+    pub(crate) path: Vec<usize>,
     label: String,
     held: String,
     empty: bool,

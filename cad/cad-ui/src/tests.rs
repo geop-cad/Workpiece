@@ -2219,22 +2219,39 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
     press_key(&mut m, workpiece_core::Hotkey::ctrl('2'))?;
     assert_eq!(m.tab, crate::Tab::Surfacing);
     assert!(has(&m, "Extrude") && !has(&m, "Combine"));
-    press_key(&mut m, workpiece_core::Hotkey::ctrl('3'))?;
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('5'))?;
+    assert_eq!(m.tab, crate::Tab::Assembly);
     assert_eq!(
         labels(&m),
         [
             "Undo",
             "Redo",
-            "Add part",
             "New part",
-            "Mechanism",
+            "Add part",
             "Standard part",
-            "Fasteners",
             "Pattern part",
             "Mirror part",
-            "Drive",
-            "Cut parts",
-            "Weld",
+            "Mechanism",
+            "Fasteners",
+            "Instructions"
+        ]
+    );
+    // A line stands between the parts and what joins them.
+    let groups: Vec<&str> = View::new(&m)
+        .ribbon
+        .tools
+        .iter()
+        .skip(2)
+        .map(|t| t.group)
+        .collect();
+    assert_eq!(groups[..5], ["Parts"; 5]);
+    assert_eq!(groups[5..], ["Join", "Join", "Instructions"]);
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('6'))?;
+    assert_eq!(
+        labels(&m),
+        [
+            "Undo",
+            "Redo",
             "Harness",
             "Place component",
             "Designate",
@@ -2244,6 +2261,39 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
         ]
     );
     assert!(!has(&m, "Import STEP"));
+    // What is built on starts the tabs that model alike: the same tools,
+    // as large.
+    let starts = |m: &Model| -> Vec<(String, bool)> {
+        let tools = View::new(m).ribbon.tools;
+        let built_on = tools
+            .iter()
+            .filter(|t| matches!(t.group, "Sketch" | "Construct"));
+        built_on
+            .map(|t| (t.button.label.clone(), t.small))
+            .collect()
+    };
+    let mut alike = Vec::new();
+    for (key, tab) in [
+        ('1', crate::Tab::Modeling),
+        ('2', crate::Tab::Surfacing),
+        ('3', crate::Tab::SheetMetal),
+    ] {
+        press_key(&mut m, workpiece_core::Hotkey::ctrl(key))?;
+        assert_eq!(m.tab, tab);
+        alike.push(starts(&m));
+    }
+    assert_eq!(
+        alike[0],
+        [
+            ("Sketch", false),
+            ("Plane", false),
+            ("Axis", true),
+            ("Frame", true),
+            ("Curve", true)
+        ]
+        .map(|(l, small)| (l.to_owned(), small))
+    );
+    assert!(alike.iter().all(|a| *a == alike[0]), "{alike:?}");
     press_key(&mut m, workpiece_core::Hotkey::ctrl('1'))?;
 
     // Extrude takes the sketch just drawn and still picks: a click on
@@ -3639,7 +3689,7 @@ fn sheet_metal_has_a_tab_of_its_own() -> anyhow::Result<()> {
     assert!(modeling.contains(&"Extrude".to_owned()), "{modeling:?}");
     assert!(!modeling.iter().any(|t| t == "Flange" || t == "Unfold"));
     // The tab, by its key, has both, and what a plate is made with.
-    press_key(&mut m, workpiece_core::Hotkey::ctrl('4'))?;
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('3'))?;
     assert_eq!(m.tab, crate::Tab::SheetMetal);
     let sheet = tools(&m);
     for tool in ["Sketch", "Extrude", "Flange", "Unfold", "Hole"] {

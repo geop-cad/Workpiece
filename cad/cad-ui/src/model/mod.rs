@@ -2550,6 +2550,7 @@ impl Model {
             near: self.pixel(pose.transform_point(at)) * 12.0,
             within,
             root: shown.world.clone(),
+            whole: self.connector_field().is_some_and(|field| field.2),
         })
     }
 
@@ -2567,11 +2568,12 @@ impl Model {
     }
 
     /// The connector field being picked, if one is: what it takes, and
-    /// which pair of the step's connectors it is one of.
-    fn connector_field(&self) -> Option<(workpiece_core::widgets::Scope, usize)> {
+    /// which pair of the step's connectors it is one of, and whether it
+    /// takes things as they are.
+    fn connector_field(&self) -> Option<(workpiece_core::widgets::Scope, usize, bool)> {
         let session = self.session()?;
         match edit::widget_at(&session.visualization.dialog, self.picking().as_ref()?)? {
-            Widget::ConnectorInput(input) => Some((input.scope.clone(), input.pair)),
+            Widget::ConnectorInput(input) => Some((input.scope.clone(), input.pair, input.whole)),
             _ => None,
         }
     }
@@ -2597,7 +2599,8 @@ impl Model {
     /// the joint is chosen already.
     pub fn joint_preview(&self) -> workpiece_rasterize::Drawing {
         let none = workpiece_rasterize::Drawing::default();
-        let (Some((scope, pair)), Some(session)) = (self.connector_field(), self.session()) else {
+        let (Some((scope, pair, _)), Some(session)) = (self.connector_field(), self.session())
+        else {
             return none;
         };
         // (Of a part of the project, or one out of the standards.)
@@ -2618,13 +2621,17 @@ impl Model {
         let (Some(mate), Some(offered)) = (mate, self.offered_anchor()) else {
             return none;
         };
+        if mate.onto.is_none() && mate.with.is_none() {
+            return none;
+        }
         let shown = &self.viewport.shown;
         let Some(placed) = shown.world.instances.get(op.id()) else {
             return none;
         };
-        // Beside other mates: where they all bring it.
+        // Lying some way to another, and beside other mates: where they
+        // all bring it.
         if let Some(hold) =
-            hold.filter(|h| h.mates.iter().filter(|m| m.pair().is_some()).count() > 0)
+            hold.filter(|h| h.classic() || h.mates.iter().any(|m| m.pair().is_some()))
         {
             let pose = self.picked().and_then(|picked| {
                 let onto = !matches!(scope, workpiece_core::widgets::Scope::Inside(_));

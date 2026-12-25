@@ -34,7 +34,7 @@ use std::rc::Rc;
 
 pub use button::Button;
 pub use check::Check;
-pub use choice::{Choice, Shown};
+pub use choice::{Choice, Modelled, Models, Shown};
 pub use colour_input::ColourInput;
 pub use connector_input::{ConnectorInput, Picked, Scope};
 pub use file_input::FileInput;

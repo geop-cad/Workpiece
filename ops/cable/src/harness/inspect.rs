@@ -75,6 +75,7 @@ fn adding(bench: &Rc<Bench>, family: Option<Family>) -> Option<Fields> {
     .drop_down();
     let entries = wired(family);
     let labels = entries.iter().map(Entry::label).collect();
+    let shown = entries.clone();
     let on = bench.clone();
     let list = Choice::new("", labels, usize::MAX, move |k| {
         let entry = &entries[k];
@@ -96,7 +97,8 @@ fn adding(bench: &Rc<Bench>, family: Option<Family>) -> Option<Fields> {
             },
         )
     })
-    .searched();
+    .searched()
+    .with_models(move |i| shown[i].modelled());
     Some(vec![
         label("", "Click each component the harness joins", Mood::Plain),
         choice.into(),

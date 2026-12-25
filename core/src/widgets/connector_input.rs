@@ -23,6 +23,9 @@ pub struct Picked {
     /// The whole assembly as it shows, which the first of those instances
     /// is in: how what is picked lies to the rest.
     pub root: std::sync::Arc<crate::world::World>,
+    /// Whether it is picked as it is — the face, not a frame at the corner
+    /// of it the pointer is near (see [`ConnectorInput::whole`]).
+    pub whole: bool,
 }
 
 /// Which placed parts a connector may be on.
@@ -62,6 +65,9 @@ pub struct ConnectorInput<M> {
     /// Which pair of connectors of the step it is one of (a part that
     /// is placed has a pair for each of its mates): the first is 0.
     pub pair: usize,
+    /// Whether it takes a vertex, an edge or a face as it is, wherever on
+    /// it the pointer is.
+    pub whole: bool,
 }
 
 impl<M: 'static> ConnectorInput<M> {
@@ -77,6 +83,7 @@ impl<M: 'static> ConnectorInput<M> {
             on_change: Box::new(on_change),
             scope: Scope::Any,
             pair: 0,
+            whole: false,
         }
     }
 
@@ -94,6 +101,13 @@ impl<M: 'static> ConnectorInput<M> {
         self
     }
 
+    /// The same field, taking what is picked as it is if `whole` says so.
+    #[must_use]
+    pub fn whole(mut self, whole: bool) -> Self {
+        self.whole = whole;
+        self
+    }
+
     /// The message for picking `picked`.
     pub fn set(&self, picked: Picked) -> M {
         (self.on_change)(picked)
@@ -106,6 +120,7 @@ impl<M: 'static> ConnectorInput<M> {
             on_change: map_handler(self.on_change, f),
             scope: self.scope,
             pair: self.pair,
+            whole: self.whole,
         }
     }
 }

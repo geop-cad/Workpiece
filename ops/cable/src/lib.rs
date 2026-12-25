@@ -74,8 +74,8 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("wiring-rule", include_str!("../icons/wiring-rule.svg"));
     r.icon("cable-cut", include_str!("../icons/cable-cut.svg"));
     r.tool(Tool {
-        tab: "Assembly",
-        group: "Wiring",
+        tab: "Wiring",
+        group: "Harness",
         label: "Harness",
         icon: "harness",
         key: 'H',
@@ -90,8 +90,8 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.tool(Tool {
-        tab: "Assembly",
-        group: "Wiring",
+        tab: "Wiring",
+        group: "Harness",
         label: "Place component",
         icon: "harness-part",
         key: 'h',
@@ -109,8 +109,8 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.tool(Tool {
-        tab: "Assembly",
-        group: "Wiring",
+        tab: "Wiring",
+        group: "Harness",
         label: "Designate",
         icon: "designate",
         key: 'D',
@@ -128,8 +128,8 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.tool(Tool {
-        tab: "Assembly",
-        group: "Wiring",
+        tab: "Wiring",
+        group: "Harness",
         label: "Place wire",
         icon: "harness-wire",
         key: 'L',
@@ -147,7 +147,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.tool(Tool {
-        tab: "Assembly",
+        tab: "Wiring",
         group: "Wiring",
         label: "Port",
         icon: "port",
@@ -163,7 +163,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         },
     });
     r.tool(Tool {
-        tab: "Assembly",
+        tab: "Wiring",
         group: "Wiring",
         label: "Cable",
         icon: "cable",

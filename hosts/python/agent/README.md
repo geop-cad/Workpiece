@@ -684,9 +684,11 @@ print(report.mass_total)                                  # all of it (kg)
   (concentric and coincident), `"Slider"`, `"Cylindrical"`, `"Planar"`, `"Ball"`.
   `flip_with=True` turns the part's reference over, to have two faces face each other (a pin
   standing on a plate); `flip_onto=True` turns the other. `offset=(x, y, z)` holds it off, `turn=(x, y, z)` degrees
-  turns a fastened one. `"Angular"` with `turn=degrees`, beside a mate with an axis, sets how it is turned
-  about that axis (both references look across it). Two mates hold what one leaves free
-  (a revolute mate on an axis and a second one off it). Snaps: "Datum", "FaceCentre",
+  turns a fastened one. One joint holds a part. Or
+  classic mates, several to a part, each holding one thing between two vertices, edges or faces:
+  `"Coincident"`, `"Concentric"`, `"Parallel"`, `"Perpendicular"`, `"Tangent"`,
+  `"Distance"` with `value=` (from a plane, along its normal), `"Angle"` with `value=degrees`;
+  only `flip_onto` / `flip_with` go with them. Snaps: "Datum", "FaceCentre",
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the
   second mate's `id/2`), for `Drive` and `Mechanism`.
 - **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=..., detail=None)` — kinds

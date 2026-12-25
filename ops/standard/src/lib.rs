@@ -19,7 +19,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<StandardPart>("standard");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Parts",
         label: "Standard part",
         icon: "standard",
         key: 'n',

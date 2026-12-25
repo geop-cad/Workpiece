@@ -87,6 +87,14 @@ impl Model {
                 if let Some(field) = edit::brought_reference(&before, &after) {
                     self.set_picking(Some(field));
                     self.viewport.candidates.clear();
+                } else if self
+                    .picking()
+                    .is_some_and(|now| !after.iter().any(|f| f.path == *now))
+                {
+                    // (What was picked into is gone, or is elsewhere in the
+                    // dialog now.)
+                    self.pick_next();
+                    self.viewport.candidates.clear();
                 }
             }
             // Without the preview, the shown world does not change.

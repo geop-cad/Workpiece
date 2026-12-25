@@ -106,7 +106,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<CurveProjection>("curve-projection");
     r.kind::<CurveFromViews>("curve-crossing");
     // The curves: each way its own step, offered in one menu.
-    for tab in ["Modeling", "Surfacing"] {
+    for tab in ["Modeling", "Surfacing", "Sheet metal"] {
         curve_tools(r, tab);
     }
     r.icon("curve-through", include_str!("../icons/curve-through.svg"));

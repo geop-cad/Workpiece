@@ -33,6 +33,10 @@ pub struct EditContext<'a> {
     /// The world the operation will be applied to. Shared, so handlers
     /// that need it later (to project an edge that is picked) can keep it.
     pub world: &'a Arc<World>,
+    /// The world with the operation applied, as it was built last: how
+    /// what the step makes lies to the rest. The world before it where it
+    /// was not built.
+    pub made: &'a Arc<World>,
     /// The part's cache of solved values (see [`Cache`]).
     pub cache: &'a Cache,
     /// The part's parameters, as it is by default: what formulas entered
@@ -150,6 +154,7 @@ impl<'a> EditContext<'a> {
     pub fn standalone(world: &'a Arc<World>, cache: &'a Cache) -> Self {
         Self {
             world,
+            made: world,
             cache,
             parameters: &crate::measure::NO_PARAMETERS,
             parts: &NoParts,

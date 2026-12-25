@@ -17,7 +17,7 @@ use workpiece_core::math::{angle_between, rotation};
 
 use glam::DQuat;
 use workpiece_core::math::Point3;
-use workpiece_core::world::{Joint, JointKind, World};
+use workpiece_core::world::{Holds, Joint, JointKind, World};
 use workpiece_core::{Axis, Pose};
 use workpiece_solver::{Pull, Scalar, System};
 
@@ -181,6 +181,96 @@ fn turned<S: Scalar>(a: &Frame<S>, b: &Frame<S>, from: f64) -> S {
     (s * S::constant(c0) - c * S::constant(s0)).atan2(c * S::constant(c0) + s * S::constant(s0))
 }
 
+/// How far apart a joint that holds only that holds its two sides.
+fn distance_of(joint: &Joint) -> f64 {
+    let d = joint.limits.distance.map_or(0.0, |d| d.0);
+    if d.abs() < 1e-12 { 0.0 } else { d }
+}
+
+/// The cosine of the angle a joint that holds only that holds its two
+/// sides at: exactly one (or minus one) where they are parallel.
+fn cos_of(joint: &Joint) -> f64 {
+    let cos = libm::cos(joint.limits.angle.map_or(0.0, |a| a.0));
+    if 1.0 - cos.abs() < 1e-12 {
+        cos.signum()
+    } else {
+        cos
+    }
+}
+
+/// The equations that hold what `a` and `b` stand for `d` apart (see
+/// [`JointKind::Apart`]).
+fn apart_by<S: Scalar>(out: &mut Vec<S>, a: (Holds, &Frame<S>), b: (Holds, &Frame<S>), d: f64) {
+    use Holds::{Line, Plane, Point};
+    // Across a length that has to be `d`: each of its parts is nothing,
+    // or (written so that it is about a length still) their square is.
+    let long = |out: &mut Vec<S>, parts: &[S]| {
+        if d == 0.0 {
+            out.extend(parts);
+        } else {
+            let square = parts.iter().fold(S::constant(0.0), |sum, p| sum + *p * *p);
+            out.push(square * S::constant(0.5 / d) - S::constant(0.5 * d));
+        }
+    };
+    let ((on_a, fa), (on_b, fb)) = (a, b);
+    match (on_a, on_b) {
+        (Point, Point) => long(out, &fb.o.sub(fa.o).0),
+        (Line, Point | Line) => {
+            let v = fb.o.sub(fa.o);
+            long(out, &[v.dot(fa.x), v.dot(fa.y)]);
+            if on_b == Line {
+                out.extend([fb.z.dot(fa.x), fb.z.dot(fa.y)]);
+            }
+        }
+        (Plane, _) => {
+            out.push(fb.o.sub(fa.o).dot(fa.z) - S::constant(d));
+            match on_b {
+                Point => {}
+                Line => out.push(fb.z.dot(fa.z)),
+                Plane => out.extend([fb.z.dot(fa.x), fb.z.dot(fa.y)]),
+            }
+        }
+        (Point, _) | (Line, Plane) => apart_by(out, b, a, d),
+    }
+}
+
+/// The cosine of the angle the z axes of a joint's two sides are at where
+/// it holds, if it says that: what a part is turned to before it is
+/// solved for.
+fn leaning(joint: &Joint) -> Option<f64> {
+    match joint.kind {
+        JointKind::Angled => Some(cos_of(joint)),
+        JointKind::Apart(Holds::Line, Holds::Line)
+        | JointKind::Apart(Holds::Plane, Holds::Plane) => Some(1.0),
+        JointKind::Apart(Holds::Line, Holds::Plane)
+        | JointKind::Apart(Holds::Plane, Holds::Line) => Some(0.0),
+        _ => None,
+    }
+}
+
+/// How far the direction `from` has to turn about `axis`, the short way,
+/// for the cosine of its angle to `to` to be `cos`; `None` where turning
+/// about it does not get it there.
+fn turn_to(axis: Point3, from: Point3, to: Point3, cos: f64) -> Option<f64> {
+    // (The cosine, over the angle turned: `level + reach·cos(turned − best)`.)
+    let level = from.dot(axis) * to.dot(axis);
+    let (c, s) = (from.dot(to) - level, axis.cross(from).dot(to));
+    let reach = libm::hypot(c, s);
+    if reach < 1e-6 {
+        return None;
+    }
+    let want = (cos - level) / reach;
+    if want.abs() > 1.0 + 1e-6 {
+        return None;
+    }
+    let best = libm::atan2(s, c);
+    let off = libm::acos(want.clamp(-1.0, 1.0));
+    let tau = std::f64::consts::TAU;
+    let short = |a: f64| (a + tau / 2.0).rem_euclid(tau) - tau / 2.0;
+    let (one, other) = (short(best + off), short(best - off));
+    Some(if one.abs() <= other.abs() { one } else { other })
+}
+
 struct Assembly<'a> {
     joints: &'a [Joint],
     bodies: usize,
@@ -298,7 +388,17 @@ impl System for Assembly<'_> {
                         out.push(apart.dot(fa.z));
                     }
                     JointKind::Ball => together(out),
-                    JointKind::Angular => out.push(fa.z.dot(fb.y)),
+                    JointKind::Apart(on_a, on_b) => {
+                        apart_by(out, (on_a, &fa), (on_b, &fb), distance_of(joint));
+                    }
+                    JointKind::Angled => {
+                        let cos = cos_of(joint);
+                        if cos.abs() == 1.0 {
+                            along(out);
+                        } else {
+                            out.push(fb.z.dot(fa.z) - S::constant(cos));
+                        }
+                    }
                 }
                 for held in held {
                     match *held {
@@ -337,37 +437,90 @@ fn pose(x: &[f64], body: Body) -> Pose {
     }
 }
 
-/// Turns the body `i` (its numbers in `x`) about `axis` through
-/// `through`, so that its direction `from` looks, seen along the axis, as
-/// `to` does (left as it is where they look much the same way already:
-/// the solve finds the rest). Whether that says how it is turned: not
-/// where one of them runs along the axis.
-fn turn_about(
-    x: &mut [f64],
-    i: usize,
-    axis: Point3,
-    from: Point3,
-    to: Point3,
-    through: Point3,
-) -> bool {
-    let (from, to) = (
-        from.reject_from_normalized(axis),
-        to.reject_from_normalized(axis),
-    );
-    if from.length() < 0.1 || to.length() < 0.1 {
-        return false;
-    }
-    let (from, to) = (from.normalize(), to.normalize());
-    if from.dot(to) >= 0.9 {
-        return true;
-    }
-    let by = libm::atan2(axis.dot(from.cross(to)), from.dot(to));
+/// Turns the body `i` (its numbers in `x`) by `by` about `axis` through
+/// `through`.
+fn turn_body(x: &mut [f64], i: usize, axis: Point3, by: f64, through: Point3) {
     let turn = Pose::from_translation(through)
         * Pose::from_rotation(rotation(axis, by))
         * Pose::from_translation(-through);
     let now = turn * pose(x, Body::Free(i));
     x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
-    true
+}
+
+/// Turns the body `i`, a side of `joint` between `a` and `b` (the
+/// `second`, or the first), so that its two sides lean to each other as it
+/// holds them, and off what they are apart from where they lie in one
+/// another: the equations say nothing of which way to go from there.
+/// `about` is what it may still turn about, `held` whether nothing.
+fn lean(
+    x: &mut [f64],
+    joint: &Joint,
+    (a, b): (Body, Body),
+    (i, second): (usize, bool),
+    about: &mut Option<(String, Vec<Point3>)>,
+    held: &mut bool,
+) {
+    let step = joint.name.split('/').next().unwrap_or_default();
+    let frames = |x: &[f64]| (pose(x, a) * joint.a.frame, pose(x, b) * joint.b.frame);
+    let (fa, fb) = frames(x);
+    let (own, other) = if second { (fb, fa) } else { (fa, fb) };
+    let (from, to) = (own.axis(Axis::Z), other.axis(Axis::Z));
+    let first = about.is_none();
+    if let Some(cos) = leaning(joint)
+        && about.as_ref().is_none_or(|(of, _)| of == step)
+    {
+        let axes = match about {
+            Some((_, axes)) => axes.clone(),
+            None => {
+                let across = from.cross(to);
+                vec![if across.length() > 1e-9 {
+                    across.normalize()
+                } else {
+                    other.axis(Axis::X)
+                }]
+            }
+        };
+        let way = axes
+            .into_iter()
+            .find_map(|axis| Some((axis, turn_to(axis, from, to, cos)?)));
+        if let Some((axis, by)) = way {
+            turn_body(x, i, axis, by, own.translation());
+        }
+        if first {
+            // (Turned about either direction, they lean as they do.)
+            let now = frames(x);
+            let now = if second { now.1 } else { now.0 }.axis(Axis::Z);
+            let mut axes = vec![to];
+            if cos.abs() < 1.0 {
+                axes.push(now);
+            }
+            *about = Some((step.to_owned(), axes));
+        } else if way.is_some() {
+            *held = true;
+        }
+    }
+    let JointKind::Apart(on_a, on_b) = joint.kind else {
+        return;
+    };
+    let d = distance_of(joint);
+    if d == 0.0 || on_a == Holds::Plane || on_b == Holds::Plane {
+        return;
+    }
+    let (fa, fb) = frames(x);
+    let line = match (on_a, on_b) {
+        (Holds::Line, _) => Some(fa),
+        (_, Holds::Line) => Some(fb),
+        _ => None,
+    };
+    let apart = fb.translation() - fa.translation();
+    let apart = line.map_or(apart, |l| apart.reject_from_normalized(l.axis(Axis::Z)));
+    if apart.length() > 1e-6 * d.abs() {
+        return;
+    }
+    let way = line.unwrap_or(fa).axis(Axis::X) * d.abs();
+    let off = Pose::from_translation(if second { way } else { -way });
+    let now = off * pose(x, Body::Free(i));
+    x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
 }
 
 /// The pose that brings the frame `b` of a part onto the frame `a` of
@@ -423,7 +576,9 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
         .flatten()
         .collect();
     for joint in &world.joints {
-        if cache.get(&entry(&joint.name, "made")).is_some() {
+        // (What only lies some way to another is brought there the
+        // nearest way: by the solve.)
+        if cache.get(&entry(&joint.name, "made")).is_some() || !joint.kind.alone() {
             continue;
         }
         let at = |c: &workpiece_core::world::Connector| match &c.instance {
@@ -945,11 +1100,12 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
     // another face — is turned to look that way first. (Once for each
     // part, by the first joint that holds it.)
     let mut turned_over = vec![false; index.len()];
-    // The axis a part may still turn about without leaving what its first
-    // joint lined up: its next one lines it up by turning about that.
-    let mut about_first: Vec<Option<(String, Point3)>> = vec![None; index.len()];
+    // The axes a part may turn about without leaving what the joints
+    // before lined up, by the step whose they are: the next of that step
+    // lines it up by turning about one of them.
+    let mut about: Vec<Option<(String, Vec<Point3>)>> = vec![None; index.len()];
     for joint in &world.joints {
-        if matches!(joint.kind, JointKind::Ball | JointKind::Angular) {
+        if joint.kind == JointKind::Ball {
             continue;
         }
         let (Some(a), Some(b)) = (body(&joint.a.instance), body(&joint.b.instance)) else {
@@ -961,18 +1117,16 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
             (Body::Free(i), _) => (a, i, false),
             _ => continue,
         };
-        // (Lined up already by a joint of the same step: about its axis.)
-        let step = |name: &str| name.split('/').next().unwrap_or_default().to_owned();
-        if let Some((of, axis)) = about_first[i].clone()
-            && second
-            && of == step(&joint.name)
-        {
-            let (fa, fb) = (pose(&x, a) * joint.a.frame, pose(&x, b) * joint.b.frame);
-            let (from, to) = (fb.axis(Axis::Z), fa.axis(Axis::Z));
-            // (One along the same axis leaves it turning: the next.)
-            if turn_about(&mut x, i, axis, from, to, fb.translation()) {
-                about_first[i] = None;
-                turned_over[i] = true;
+        if !joint.kind.alone() {
+            if !turned_over[i] {
+                lean(
+                    &mut x,
+                    joint,
+                    (a, b),
+                    (i, second),
+                    &mut about[i],
+                    &mut turned_over[i],
+                );
             }
             continue;
         }
@@ -1018,35 +1172,6 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
             let now = turn * pose(&x, moved);
             x[i * 7..i * 7 + 7].copy_from_slice(&numbers(&now));
             turned_over[i] = true;
-        }
-        if second
-            && matches!(
-                joint.kind,
-                JointKind::Planar | JointKind::Revolute | JointKind::Cylindrical
-            )
-        {
-            let axis = (pose(&x, a) * joint.a.frame).axis(Axis::Z);
-            about_first[i] = Some((step(&joint.name), axis));
-        }
-    }
-    // An angle set about another joint's axis holds half a turn on as
-    // well: the part starts near the way it is to look.
-    for joint in &world.joints {
-        let (JointKind::Angular, Some(a), Some(b)) =
-            (joint.kind, body(&joint.a.instance), body(&joint.b.instance))
-        else {
-            continue;
-        };
-        let (fa, fb) = (pose(&x, a) * joint.a.frame, pose(&x, b) * joint.b.frame);
-        let (z, axis) = (fa.axis(Axis::Z), fb.axis(Axis::Z));
-        match (a, b) {
-            (_, Body::Free(i)) => {
-                turn_about(&mut x, i, axis, fb.axis(Axis::X), z, fb.translation());
-            }
-            (Body::Free(i), _) => {
-                turn_about(&mut x, i, axis, z, fb.axis(Axis::X), fb.translation());
-            }
-            _ => {}
         }
     }
     let start = x.clone();

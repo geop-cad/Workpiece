@@ -190,6 +190,14 @@ impl FileDialog {
             act(ui, Act::Delete(path.to_path_buf()));
         }
         ui.separator();
+        // (A folder full of files has nowhere beside them to click.)
+        if ui
+            .button("New folder")
+            .on_hover_text("Make a folder beside this, in the folder shown")
+            .clicked()
+        {
+            act(ui, Act::NewFolder);
+        }
         if ui.button("Copy path").clicked() {
             ui.ctx().copy_text(path.display().to_string());
             ui.close();
@@ -410,7 +418,7 @@ impl FileDialog {
 
     /// The folders, places and path bar: where the folder shown goes to
     /// next, if one of them is clicked.
-    fn browse(&self, ui: &mut egui::Ui) -> Option<PathBuf> {
+    fn browse(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) -> Option<PathBuf> {
         let dir = self.dir.as_ref()?;
         let mut go = None;
         // The path: up, then each folder of it back to the root.
@@ -457,6 +465,14 @@ impl FileDialog {
                 {
                     ui.weak("/");
                 }
+            }
+            ui.add_space(8.0);
+            if ui
+                .add(egui::Button::new("New folder").small())
+                .on_hover_text("Make a folder in the one shown (also on the right mouse button)")
+                .clicked()
+            {
+                acts.push(Act::NewFolder);
             }
         });
         go
@@ -530,7 +546,7 @@ impl FileDialog {
             if self.dir.is_none() {
                 ui.weak("The files in this page's memory: those opened, and examples. Saving downloads the file.");
             }
-            go = go.take().or(self.browse(ui));
+            go = go.take().or(self.browse(ui, &mut acts));
             ui.separator();
             // (The row as high as three rows of cards: a separator in it takes the row's height,
             // and a modal grows to what it holds — sized by what is in it, the two would grow each
@@ -538,6 +554,16 @@ impl FileDialog {
             let high = 3.0 * (CARD.y + 6.0);
             ui.horizontal_top(|ui| {
                 ui.set_height(high);
+                // (Under the places and the cards: a right click anywhere
+                // beside them is on the folder shown.)
+                let background = ui.interact(
+                    egui::Rect::from_min_size(
+                        ui.max_rect().min,
+                        egui::vec2(ui.available_width(), high),
+                    ),
+                    ui.id().with("folder background"),
+                    egui::Sense::click(),
+                );
                 if self.dir.is_some() {
                     go = go.take().or(self.sidebar(ui, &mut acts));
                     ui.add_sized([8.0, high], egui::Separator::default().vertical());
@@ -546,14 +572,6 @@ impl FileDialog {
                     .max_height(high)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                        // (Under the cards: a right click beside them is
-                        // on the folder shown.)
-                        ui.set_min_height(high);
-                        let background = ui.interact(
-                            ui.max_rect(),
-                            ui.id().with("folder background"),
-                            egui::Sense::click(),
-                        );
                         if self.files.is_empty() && self.folders.is_empty() {
                             ui.weak("No folders or part files here.");
                         }
@@ -591,10 +609,10 @@ impl FileDialog {
                                 }
                             }
                         });
-                        if let Some(dir) = &self.dir {
-                            background.context_menu(|ui| self.folder_menu(ui, dir, &mut acts));
-                        }
                     });
+                if let Some(dir) = &self.dir {
+                    background.context_menu(|ui| self.folder_menu(ui, dir, &mut acts));
+                }
             });
             // Backspace (while no field takes the keyboard) goes up.
             let typing = ui.ctx().memory(|m| m.focused().is_some());
@@ -818,4 +836,104 @@ fn card(ui: &mut egui::Ui, previews: &mut Previews, file: &str, selected: bool) 
     );
     ui.painter().galley(at, galley, ink);
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs a frame of the dialog with `events`; what texts it painted.
+    fn frame(
+        ctx: &egui::Context,
+        dialog: &mut FileDialog,
+        previews: &mut Previews,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Pos2)> {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 900.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            dialog.show(ui.ctx(), previews);
+        });
+        out.textures_delta.clear();
+        fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push((
+                        t.galley.text().to_owned(),
+                        t.visual_bounding_rect().center(),
+                    ));
+                }
+                egui::Shape::Vec(all) => all.iter().for_each(|s| texts(s, out)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for clipped in &out.shapes {
+            texts(&clipped.shape, &mut found);
+        }
+        found
+    }
+
+    fn click(at: egui::Pos2, button: egui::PointerButton) -> [Vec<egui::Event>; 2] {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Default::default(),
+        };
+        [
+            vec![egui::Event::PointerMoved(at), press(true)],
+            vec![press(false)],
+        ]
+    }
+
+    #[test]
+    fn a_right_click_beside_the_files_or_on_one_makes_a_folder() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(format!("wpc-file-dialog-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("parts"))?;
+        let mut dialog = FileDialog::new(Purpose::SaveAs, "new.wpc");
+        dialog.enter(dir.clone());
+        let ctx = egui::Context::default();
+        let mut previews = Previews::default();
+        let mut now = Vec::new();
+        for _ in 0..4 {
+            now = frame(&ctx, &mut dialog, &mut previews, Vec::new());
+        }
+        let find = |texts: &[(String, egui::Pos2)], what: &str| {
+            let found = texts.iter().rfind(|(t, _)| t == what);
+            found.map(|(_, at)| *at)
+        };
+        let card = find(&now, "parts").expect("the folder's card");
+        let places = card - egui::vec2(160.0, -200.0);
+        for (k, at) in [card + egui::vec2(300.0, 40.0), places, card]
+            .into_iter()
+            .enumerate()
+        {
+            for events in click(at, egui::PointerButton::Secondary) {
+                frame(&ctx, &mut dialog, &mut previews, events);
+            }
+            frame(&ctx, &mut dialog, &mut previews, Vec::new());
+            now = frame(&ctx, &mut dialog, &mut previews, Vec::new());
+            // (Its menu is over everything: painted last.)
+            let texts: Vec<&str> = now.iter().map(|(t, _)| &**t).collect();
+            assert!(texts.contains(&"Copy path"), "no menu at {at}: {texts:?}");
+            let item = find(&now, "New folder").expect("the menu's item");
+            for events in click(item, egui::PointerButton::Primary) {
+                frame(&ctx, &mut dialog, &mut previews, events);
+            }
+            let folders = std::fs::read_dir(&dir)?.count();
+            assert_eq!(folders, 2 + k, "one more folder");
+            assert!(dialog.renaming.is_some(), "it is named right away");
+            dialog.renaming = None;
+            frame(&ctx, &mut dialog, &mut previews, Vec::new());
+        }
+        std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
 }

@@ -13,6 +13,67 @@ use crate::theme::color;
 /// The width of the popup, in points.
 const DIALOG_WIDTH: f32 = 280.0;
 
+/// How large the picture beside an option of a list is, in points.
+const LIST_PICTURE: egui::Vec2 = egui::vec2(64.0, 48.0);
+
+/// A row of a list of `size` with a picture of what it is: `picture`, once
+/// it is there (`coming`, till then), then its `name`. The pointer on it
+/// shows the picture larger.
+fn modelled_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    on: bool,
+    picture: Option<&egui::TextureHandle>,
+    coming: bool,
+    size: egui::Vec2,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, name)
+    });
+    let fill = match (on, response.hovered()) {
+        (true, _) => color::ACCENT.gamma_multiply(0.14),
+        (_, true) => color::HOVER,
+        _ => egui::Color32::TRANSPARENT,
+    };
+    ui.painter().rect_filled(rect, 5.0, fill);
+    let at = egui::Rect::from_min_size(rect.min + egui::vec2(2.0, 2.0), LIST_PICTURE);
+    match picture {
+        Some(texture) => egui::Image::new(texture).corner_radius(4).paint_at(ui, at),
+        None => {
+            ui.painter().rect_filled(at, 4.0, color::HOVER);
+            if coming {
+                ui.painter().text(
+                    at.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "…",
+                    egui::FontId::proportional(12.0),
+                    color::TEXT_WEAK,
+                );
+            }
+        }
+    }
+    // Its name beside it, on two lines at most.
+    let ink = if on { color::ACCENT } else { color::TEXT };
+    let mut job = egui::text::LayoutJob::simple(
+        name.to_owned(),
+        egui::FontId::proportional(12.0),
+        ink,
+        rect.right() - at.right() - 10.0,
+    );
+    job.wrap.max_rows = 2;
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let text = egui::pos2(at.right() + 8.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(text, galley, ink);
+    match picture {
+        Some(texture) => response.on_hover_ui(|ui| {
+            ui.image(texture);
+            ui.label(name);
+        }),
+        None => response.on_hover_text(name),
+    }
+}
+
 /// Draws `dialog` at the top right of `area`, below the orientation cube.
 /// A click on a file field asks for a file dialog for it: its widget path
 /// lands in `choose_file`.
@@ -1249,6 +1310,17 @@ impl Fields<'_> {
                 let text = ui.text_style_height(&egui::TextStyle::Button);
                 let row =
                     (text + 2.0 * ui.spacing().button_padding.y).max(ui.spacing().interact_size.y);
+                // (Higher, with a picture of what each is.)
+                let row = if choice.models.is_some() {
+                    LIST_PICTURE.y + 4.0
+                } else {
+                    row
+                };
+                let high = if choice.models.is_some() {
+                    260.0
+                } else {
+                    168.0
+                };
                 // A list just shown, or one that is another list now
                 // (searched, filtered), starts where what is chosen is
                 // in it — in sight, not rows away — or at its top.
@@ -1256,8 +1328,8 @@ impl Fields<'_> {
                 let seen = egui::Id::new(("dialog-search-listed", path.to_vec()));
                 let mut area = egui::ScrollArea::vertical()
                     .id_salt(("dialog-search-list", path.to_vec()))
-                    .max_height(168.0)
-                    .min_scrolled_height(168.0)
+                    .max_height(high)
+                    .min_scrolled_height(high)
                     .auto_shrink([false, false]);
                 if ui.data(|d| d.get_temp(seen)) != Some(listed) {
                     ui.data_mut(|d| d.insert_temp(seen, listed));
@@ -1266,6 +1338,26 @@ impl Fields<'_> {
                     area = area.vertical_scroll_offset(offset);
                 }
                 area.show_rows(ui, row, found.len(), |ui, rows| {
+                    if let Some(models) = &choice.models {
+                        let some = &found[rows];
+                        let models: Vec<_> = some.iter().map(|i| models(*i)).collect();
+                        let pictures = super::models::Pictures::of(ui.ctx());
+                        let mut pictures = pictures
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let shown = pictures.show(ui.ctx(), &models);
+                        for ((i, model), picture) in some.iter().zip(&models).zip(&shown) {
+                            let on = *i == choice.selected;
+                            let size = egui::vec2(width - 14.0, row);
+                            let coming = !pictures.none(&model.key);
+                            let name = &choice.options[*i];
+                            if modelled_row(ui, name, on, picture.as_ref(), coming, size).clicked()
+                            {
+                                chosen = Some(*i);
+                            }
+                        }
+                        return;
+                    }
                     for i in &found[rows] {
                         let name = egui::RichText::new(&choice.options[*i]).size(12.0);
                         let item = egui::Button::selectable(*i == choice.selected, name)

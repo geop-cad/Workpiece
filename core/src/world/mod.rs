@@ -27,7 +27,7 @@ pub use cable::{Cable, CablePoint, Plug, Port, Through, Wired};
 pub use datum::{Datum, DatumAxis, DatumFrame, DatumPlane};
 pub use harness::Harness;
 pub use instance::{Approach, Assembling, Instance, ShownFrom};
-pub use joint::{Connector, Coupling, CouplingKind, Joint, JointKind, Limits};
+pub use joint::{Connector, Coupling, CouplingKind, Holds, Joint, JointKind, Limits};
 pub use look::{Look, Shade, Shades};
 pub use mass::{MassProperties, Spread};
 pub use profile::{

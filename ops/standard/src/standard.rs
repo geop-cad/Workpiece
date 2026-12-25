@@ -10,7 +10,7 @@ use workpiece_core::math::from_angle;
 use anyhow::Context;
 use workpiece_boolean::{Op, Solid, combine};
 use workpiece_core::math::{Point2, Point3};
-use workpiece_core::widgets::{Choice, HBox};
+use workpiece_core::widgets::{Choice, HBox, Modelled};
 use workpiece_core::world::JointKind;
 use workpiece_core::world::topo::{Curve2, Curve3, Topo};
 use workpiece_core::world::{DatumPlane, Profile, ProfileEdge, ProfileRegion, ProfileVertex};
@@ -1355,6 +1355,18 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// What it looks like, for a list of them: as it is placed.
+    pub fn modelled(&self) -> Modelled {
+        let entry = self.clone();
+        Modelled {
+            key: self.label(),
+            make: std::sync::Arc::new(move || {
+                let length = entry.length.unwrap_or_default();
+                world_of("part", entry.kind, entry.size, length, Detail::default())
+            }),
+        }
+    }
+
     /// What it is called in the catalogue: `Hexagon head screw M6 × 20
     /// · ISO 4017`.
     pub fn label(&self) -> String {
@@ -1674,11 +1686,15 @@ fn catalogue_field(args: &StandardPartArgs, filter: &Filter) -> Widget<StandardP
     };
     // (None of them, while the filter hides the one that is placed.)
     let chosen = entries.iter().position(now).unwrap_or(usize::MAX);
+    let shown = entries.clone();
     let set = ui::set(args, move |a, i: usize| {
         let entry = &entries[i];
         a.kind = entry.kind;
         a.size = entry.size.to_owned();
         a.length = entry.length.unwrap_or(a.length);
     });
-    Choice::new("", labels, chosen, set).searched().into()
+    Choice::new("", labels, chosen, set)
+        .searched()
+        .with_models(move |i| shown[i].modelled())
+        .into()
 }

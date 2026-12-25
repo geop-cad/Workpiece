@@ -4272,6 +4272,7 @@ dependencies = [
  "workpiece-ops-drawing",
  "workpiece-ops-instances",
  "workpiece-ops-sketch",
+ "workpiece-ops-standard",
  "workpiece-ops-step",
  "workpiece-ops-sweep",
  "workpiece-ops-testing",

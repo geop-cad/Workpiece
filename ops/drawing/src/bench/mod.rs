@@ -586,6 +586,7 @@ fn by_hand(
     let none = workpiece_core::Cache::default();
     let inner = EditContext {
         world: context.world,
+        made: context.world,
         cache: &none,
         parameters: context.parameters,
         parts: context.parts,

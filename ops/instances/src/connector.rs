@@ -21,7 +21,7 @@ use workpiece_core::math::rotation;
 use workpiece_core::world::topo::{
     CoedgeKind, Curve3, EdgeId, EntityId, FaceId, NurbsSurface, Orientation, Topo, VertexId,
 };
-use workpiece_core::world::{Datum, World};
+use workpiece_core::world::{Datum, Holds, World};
 use workpiece_core::{Pose, Source};
 
 /// Where on an edge a frame is.
@@ -482,6 +482,10 @@ pub fn frame(world: &World, source: &Source, snap: &Snap) -> anyhow::Result<Pose
     if *snap == Snap::Datum {
         let name = source.name();
         return Ok(match world.datums.get(name) {
+            Some(Datum::Frame(frame)) if let Source::FrameAxis { axis, .. } = source => {
+                let pose = frame.pose();
+                frame_along(pose.translation(), pose.axis(*axis))
+            }
             Some(Datum::Frame(frame)) => frame.pose(),
             Some(Datum::Plane(plane)) => plane.pose(),
             Some(Datum::Axis(axis)) => frame_along(axis.origin(), axis.direction()),
@@ -587,6 +591,76 @@ pub fn round_edge(world: &World, face: &str, at: Point3, near: f64) -> Option<Sn
         edge: edge.to_owned(),
         at: EdgeAt::Centre,
     })
+}
+
+/// What the thing `source` of `world` that a connector sits on as `snap`
+/// says can stand for in a classic mate, as it is: a vertex for a point, a
+/// straight edge for its line, a flat face for its plane, a round face for
+/// its axis, a round edge or a frame for any of the three. Nothing, for a
+/// face or an edge that is curved some other way.
+pub fn holds(world: &World, source: &Source, snap: &Snap) -> Vec<Holds> {
+    use Holds::{Line, Plane, Point};
+    let topo = &world.topo;
+    let any = || vec![Plane, Line, Point];
+    match snap {
+        Snap::Vertex => vec![Point],
+        Snap::EdgeMiddle | Snap::EdgeEnd { .. } => {
+            let straight = named::<EdgeId>(topo, source.name())
+                .ok()
+                .and_then(|id| edge(topo, id))
+                .is_some_and(|e| {
+                    let (a, b) = (e.ends[0], e.ends[1]);
+                    let Some(along) = (b - a).try_normalize() else {
+                        return false;
+                    };
+                    let long = a.distance(b);
+                    (1..16).all(|k| {
+                        let off = (e.at(f64::from(k) / 16.0) - a).reject_from_normalized(along);
+                        off.length() <= 1e-6 * long
+                    })
+                });
+            if straight { vec![Line] } else { Vec::new() }
+        }
+        Snap::FaceAxis => vec![Line],
+        Snap::ArcCentre
+        | Snap::FaceEdge {
+            at: EdgeAt::Centre, ..
+        } => any(),
+        Snap::FaceCentre | Snap::FaceEdge { .. } | Snap::FaceVertex { .. } => {
+            let flat = named::<FaceId>(topo, source.name())
+                .ok()
+                .and_then(|id| topo.surface(topo.face(id)?.surface))
+                .and_then(workpiece_shape::known::known)
+                .is_some_and(|k| matches!(k, workpiece_shape::known::Known::Plane { .. }));
+            if flat { vec![Plane] } else { Vec::new() }
+        }
+        Snap::Datum => match (source, world.datums.get(source.name())) {
+            (Source::FrameAxis { .. }, _) | (_, Some(Datum::Axis(_))) => vec![Line],
+            (_, Some(Datum::Plane(_))) => vec![Plane],
+            (_, Some(Datum::Frame(_))) => any(),
+            (_, None) => Vec::new(),
+        },
+    }
+}
+
+/// The radius of the cylinder the face `source` of `world` is, if it is
+/// one, and whether it is a bore: the part around it, not in it.
+pub fn cylinder(world: &World, source: &Source) -> Option<(f64, bool)> {
+    let topo = &world.topo;
+    let id = named::<FaceId>(topo, source.name()).ok()?;
+    let surface = topo.surface(topo.face(id)?.surface)?;
+    let workpiece_shape::known::Known::Cylinder {
+        origin,
+        axis,
+        radius,
+    } = workpiece_shape::known::known(surface)?
+    else {
+        return None;
+    };
+    let ((u0, u1), (v0, v1)) = surface.domain();
+    let on = surface.point_at((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    let out = (on - origin).reject_from_normalized(axis);
+    Some((radius, normal_at(topo, id, on)?.dot(out) < 0.0))
 }
 
 /// How a connector on `source` of `world` sits there when the pointer is

@@ -278,26 +278,40 @@ def seat() -> dict:
     return {"source": {"Datum": "seat"}, "snap": "Datum"}
 
 
-_CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball", "Angular")
+_CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball")
+_RELATIONS = ("Coincident", "Concentric", "Parallel", "Perpendicular", "Tangent", "Distance", "Angle")
 
 
 def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, flip_with: bool = False,
-         offset=None, angle=None, distance=None, turn=None) -> dict:
+         offset=None, angle=None, distance=None, turn=None, value=None) -> dict:
     """One mate of a placed part, for `add_part(mates=[...])` and `standard_part(mates=[...])`: a
     reference `onto` what is in the assembly already and one `with_` of the placed part (both
     `anchor(...)`; `anchor(topo(face), "FaceCentre", instance="plate")` for a face of a part placed
     before), and the constraint between them — "Fastened" (one frame), "Revolute" (concentric and
-    coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball",
-    or, beside another mate that leaves the part turning, "Angular" (two faces or edges along that
-    mate's axis look the same way, or turned by turn=degrees).
+    coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball".
+    One such joint holds a part. Or a mate of classic CAD, of which a part takes several, each
+    holding one thing between two vertices, edges or faces as they are: "Coincident", "Concentric",
+    "Parallel", "Perpendicular", "Tangent" (a round face; flip_with=True: from inside, or on the
+    other side), "Distance" (value=how far; from a plane along its normal) or "Angle"
+    (value=degrees). Those know no offset, turn or limits, and only the flips.
     flip_onto / flip_with turn that reference over (its z the other way): two faces put against
     each other need one of them flipped (flip_with=True). offset=(x, y, z) holds it that far off
     `onto`, in that reference's own frame (for a face: x and y in its plane, z along its normal),
     after the mate lines the two up; fastened, turn=(x, y, z) degrees turns it there too. angle=(lo, hi) degrees and distance=(lo, hi) limit what the
     constraint lets go. Several mates hold what one leaves free."""
-    if constraint not in _CONSTRAINTS:
-        raise ValueError(f"constraint {constraint!r}: one of {', '.join(_CONSTRAINTS)}")
+    if constraint not in _CONSTRAINTS + _RELATIONS:
+        raise ValueError(f"constraint {constraint!r}: one of {', '.join(_CONSTRAINTS + _RELATIONS)}")
     made = {"onto": onto, "with": with_, "kind": constraint}
+    if constraint in _RELATIONS:
+        if any(x is not None for x in (offset, angle, distance, turn)):
+            raise ValueError(f"{constraint} takes no offset, turn, angle= or distance= limits")
+        if (value is not None) != (constraint in ("Distance", "Angle")):
+            raise ValueError("Distance and Angle take value=, the others none")
+        made["kind"], made["relation"] = "Fastened", constraint
+        if value is not None:
+            made["value"] = float(value)
+    elif value is not None:
+        raise ValueError("value= is of a Distance or an Angle mate")
     if flip_onto:
         made["flip_onto"] = True
     if flip_with:
@@ -305,8 +319,7 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
     if offset is not None:
         made["offset"] = [float(x) for x in offset]
     if turn is not None:
-        turned = [0.0, 0.0, turn] if isinstance(turn, (int, float)) else turn
-        made["turn"] = [float(x) for x in turned]
+        made["turn"] = [float(x) for x in turn]
     if angle is not None:
         made["angle"] = [float(x) for x in angle]
     if distance is not None:

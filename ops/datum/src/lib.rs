@@ -321,7 +321,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         icon: "plane",
         key: 'P',
         hint: "A datum plane, from what is selected or picked next",
-        small: true,
+        small: false,
         make: |cx| {
             AddPlaneArgs::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into()
         },
@@ -333,7 +333,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         icon: "plane",
         key: 'P',
         hint: "A datum plane, from what is selected or picked next",
-        small: true,
+        small: false,
         make: |cx| {
             AddPlaneArgs::from_selection((cx.fresh_id)("plane"), cx.world, cx.selection).into()
         },

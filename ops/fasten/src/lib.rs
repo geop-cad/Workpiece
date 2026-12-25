@@ -15,7 +15,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<Fasten>("fasten");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Join",
         label: "Fasteners",
         icon: "fasten",
         key: 'f',

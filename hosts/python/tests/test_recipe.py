@@ -44,6 +44,15 @@ class Recipes(unittest.TestCase):
                          {"Title": "SHAFT", "Sectioned": "No"})
         self.assertNotIn("properties", Part().recipe())
 
+    def test_classic_mates_hold_a_part(self):
+        from workpiece import anchor, datum, mate
+        with self.assertRaises(ValueError):
+            mate(anchor(datum("origin")), anchor(datum("origin")), "Distance")
+        with self.assertRaises(ValueError):
+            mate(anchor(datum("origin")), anchor(datum("origin")), "Parallel", offset=(0, 0, 1))
+        made = mate(anchor(datum("origin")), anchor(datum("origin")), "Distance", value=5)
+        self.assertEqual((made["relation"], made["value"]), ("Distance", 5.0))
+
     def test_a_harness_is_said_and_carried_out(self):
         p = Part()
         p.harness({"board": ("ControllerBoard", "Arduino Nano", (20, 30)), "sonar": ("SensorBoard", "Ultrasonic HC-SR04")},

@@ -19,10 +19,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The standard parts have 231 components for planes, cars, drones, boats, submarines and robots: motors, servos, speed controllers, batteries, converters, Arduino, Raspberry Pi and other boards, radios, sensors, displays, propellers, wheels, linkages, gears and fittings, the electrical ones with their ports and pins. Most sizes are typical of what is sold; each says so.
 - A parts list has the wires of a harness after the parts, each with its length.
 - `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
+- The standard part catalogue, and the components a harness is made of, show a small 3D picture of each part, and a larger one under the pointer.
+- The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
 
 ### Changed
 
-- A part is placed by clicking, with handles for its offsets. The first two faces fasten it, and a gizmo moves and turns it off them. Clicking on starts the next mate (there is no button for it any more): with a second and a third pair of faces each holds it on its plane, an arrow setting the offset. Two axes turn in each other, with an arrow along them; a face across the axis then sets the offset along it, and one along the axis the angle, by a ring. The preview shows where all mates together bring the part. Python: `mate(..., "Angular", turn=30)`.
+- A placed part is held in one of three ways. "By its mates" is one pair clicked in the view with a joint between the two, set by a gizmo or an arrow. "Classic" is new: as many mates as it takes, each between two vertices, edges or faces — coincident, concentric, parallel, perpendicular, tangent, at a distance or at an angle —, and it says when they cannot all hold. "Fixed" is as before. Files with several mates open as classic. Python: `mate(..., "Concentric")`, `mate(..., "Distance", value=5)`.
+- A mate is deleted by a cross.
+- The ribbon: Sheet metal and Annotate come before Assembly, and wiring has a tab of its own. Modeling, Surfacing and Sheet metal start alike, with Sketch, a large Plane and small Axis, Frame and Curve. Assembly has the parts (New, Add, Standard, Pattern, Mirror), then Mechanism and Fasteners, then Instructions, which was on Annotate. Drive, Cut parts and Weld have no buttons any more; files that have these steps open and are edited as before.
 - What can be clicked is not chosen from a list: the joint run along its travel (Motion) is clicked in the view, and the view a section's cutting line shows in on the sheet.
 - No lists drop down in the wiring tools for what can be clicked: harness components, wires, pins and route points are picked in the diagram or the view.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
