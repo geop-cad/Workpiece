@@ -231,6 +231,21 @@ pub fn references(
     ray: &Ray,
     accepted: &[ReferenceKind],
 ) -> Vec<Candidate> {
+    references_for(world, pose, visibility, cut, ray, accepted, false)
+}
+
+/// [`references`], for a field that, if `placed`, takes pieces of placed
+/// parts as what they are in those parts too (see
+/// [`ReferenceKind::accepts_placed`]): their bodies, faces and edges.
+pub fn references_for(
+    world: &World,
+    pose: Pose,
+    visibility: &Visibility,
+    cut: Option<&Cutting>,
+    ray: &Ray,
+    accepted: &[ReferenceKind],
+    placed: bool,
+) -> Vec<Candidate> {
     let mut hits = Hits::default();
     // Picking in the world's own coordinates.
     let Some(local) = place(ray, pose.inverse()) else {
@@ -261,14 +276,17 @@ pub fn references(
         profiles(&mut hits, world, &local, visibility, front);
     }
     if accepted.contains(&ReferenceKind::Body) {
-        bodies(&mut hits, world, &local, visibility, cut);
+        bodies(&mut hits, world, &local, visibility, cut, &[], placed);
     }
     let accepts = |c: &Candidate| match c {
         Candidate::Reference { instance, source } => {
             // Something of a placed part is taken as seen where the
             // part is: a face of it as a plane, an edge as an axis.
             let source = Source::placed(instance, source.clone());
-            accepted.is_empty() || accepted.iter().any(|k| k.accepts(world, &source))
+            let takes = |k: &ReferenceKind| {
+                k.accepts(world, &source) || placed && k.accepts_placed(world, &source)
+            };
+            accepted.is_empty() || accepted.iter().any(takes)
         }
         Candidate::Cable { .. } => accepted.is_empty(),
         Candidate::Handle { .. } | Candidate::Joint { .. } => false,
@@ -662,15 +680,30 @@ fn extent(world: &World, known: &mut HashMap<*const World, Option<Bounds>>) -> O
     out
 }
 
-/// The shown, named bodies of `world` that `ray` hits, by their faces
-/// (where `cut` leaves them).
+/// The shown, named bodies of `world` (the instance at `within`) that
+/// `ray` hits, by their faces (where `cut` leaves them); with `placed`,
+/// those of the parts placed in it too.
 fn bodies(
     hits: &mut Hits,
     world: &World,
     ray: &Ray,
     visibility: &Visibility,
     cut: Option<&Cutting>,
+    within: &[String],
+    placed: bool,
 ) {
+    for (name, inst) in world.shown_instances(visibility).filter(|_| placed) {
+        let back = inst.pose.inverse();
+        let Some(ray) = place(ray, back) else {
+            continue;
+        };
+        let cut = cut
+            .map(|cut| cut.moved(back))
+            .filter(|cut| !workpiece_shape::cut::left_whole(&inst.world, cut));
+        let within: Vec<String> = within.iter().chain([name]).cloned().collect();
+        let shown = visibility.inside(name, &inst.world);
+        bodies(hits, &inst.world, &ray, &shown, cut.as_ref(), &within, true);
+    }
     let topo = &world.topo;
     let sampled = sampled(world);
     for body in topo.bodies().ids() {
@@ -687,7 +720,7 @@ fn bodies(
             .filter_map(|face| sampled.hit_face(ray, face, cut))
             .min_by(f64::total_cmp);
         let candidate = || Candidate::Reference {
-            instance: Vec::new(),
+            instance: within.to_vec(),
             source: Source::Topology(name.to_owned()),
         };
         hits.add(candidate, false, BODY, t);

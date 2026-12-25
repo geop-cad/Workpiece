@@ -627,10 +627,11 @@ impl Fields<'_> {
                             ui.set_min_width(240.0);
                             ui.set_max_width(DIALOG_WIDTH - 20.0);
                             if list.values.is_empty() {
-                                ui.weak(if active {
-                                    "Pick in the viewport…"
-                                } else {
-                                    "Click to pick"
+                                let (pick, click) = ("Pick in the viewport…", "Click to pick");
+                                let said = if active { pick } else { click };
+                                ui.weak(match &list.empty {
+                                    Some(empty) => format!("{empty}. {said}"),
+                                    None => said.to_owned(),
                                 });
                             }
                             // A box of sets: one row each, top to bottom,

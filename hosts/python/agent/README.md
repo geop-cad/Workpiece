@@ -87,6 +87,12 @@ Pick faces/edges after a build: `rep.faces(where=lambda f: f["flat"] and f["norm
 | mates=[mate(anchor(topo(face),"FaceCentre",instance="a"), anchor(...), "Fastened", flip_with=True)])`;
 `asm.standard_part("SocketScrew", "M5", 12, mates=[mate(onto, seat(), "Revolute")])`;
 `placed("a", topo(face))`; `rep.faces(placed="a", ...)`; `rep.masses`, `rep.mass_total` (kg).
+A step of the assembly can change placed parts: `asm.cut(sketch, through=True, target=[placed("a", topo("body")),
+placed("b", topo("body"))])`, `asm.fillet([placed("a", topo(edge))], 2)`. Building the assembly writes a step for it
+(`AssemblyFeature`) into each of those parts' files, after their own; a part built again by itself is without it until
+the assembly is. Screws with their holes: `asm.op("Fasten", face=placed("b", topo(face)), at=[x, y],
+through=[placed("b", topo("body")), placed("a", topo("body"))], size="M5", end="Nut")` (or `end="Tapped"`,
+`holes=[...]`, `sketch={"Profile": id}`; `workpiece kinds` has the rest).
 
 **Outputs**: a drawing, a rendering (`p.op("Render", ...)`) or assembly instructions is one of the
 part's *outputs*: made of the part as all of its steps leave it, kept apart from the steps that build

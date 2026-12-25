@@ -284,12 +284,13 @@ fn open(model: &mut Model, request: &Request) -> anyhow::Result<bool> {
     for (path, text) in &request.placed {
         placed.insert(path.clone(), Part::from_text(text)?);
     }
-    // (Only what the part places, and what that places.)
-    let mut wanted = part.placed_parts();
+    // (Only what the part needs — places, or is edited in — and what
+    // that needs.)
+    let mut wanted = part.needed_parts();
     let mut kept = BTreeMap::new();
     while let Some(path) = wanted.pop() {
         if let Some(p) = placed.remove(&path) {
-            wanted.extend(p.placed_parts());
+            wanted.extend(p.needed_parts());
             kept.insert(path, p);
         }
     }

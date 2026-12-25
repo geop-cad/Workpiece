@@ -21,8 +21,10 @@ What works today. Grouped as the tabs of the app are (see [`Ribbon.md`](https://
 - Trim, extend, split, offset, mirror, move, copy, rotate, scale, patterns, fillets and chamfers; projection of edges and faces of the model into the sketch.
 
 **Assemblies**
-- Insert part files, STEP files and a catalogue of standard parts (ISO 4017 and 4762 screws, nuts, washers, ball bearings).
+- Insert part files, STEP files and a catalogue of standard parts (ISO 4017, 4762 and 10642 screws, nuts, washers, ball bearings).
 - Joints (rigid, revolute, slider, cylindrical, planar, ball), limits and drives, gear, rack and screw mechanisms, dragging parts within what the joints allow.
+- Assembly features: extrusions, holes, booleans, fillets and other steps of an assembly that change the parts placed in it, each part having its step for them in its own history.
+- Fasteners through a stack of parts: the holes in each, the screws, washers and nuts placed, as long as the stack needs.
 - Pattern and mirror parts, cut and weld features across parts, interference, bill of materials, exploded view.
 
 **Sheet metal**

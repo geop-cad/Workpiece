@@ -2,6 +2,7 @@
 
 mod add_part;
 pub mod assembly;
+mod assembly_feature;
 pub mod connector;
 mod cut_parts;
 mod drive;
@@ -13,11 +14,12 @@ pub mod placing;
 mod weld;
 
 pub use add_part::{AddPart, AddPartArgs, PART_EXTENSION};
+pub use assembly_feature::{AssemblyFeature, AssemblyFeatureArgs};
 pub use cut_parts::{CutParts, CutPartsArgs};
 pub use drive::{Drive, DriveArgs};
 pub use mate::{Anchor, Mate, MateArgs, joint_fields};
 pub use mechanism::{Mechanism, MechanismArgs};
-pub use mirror_part::{MirrorPart, MirrorPartArgs};
+pub use mirror_part::{MirrorPart, MirrorPartArgs, image};
 pub use pattern_part::{PatternPart, PatternPartArgs};
 pub use placing::{Hold, Mating, constraint_label, joint_name};
 pub use weld::{Weld, WeldArgs};
@@ -28,6 +30,8 @@ pub fn register(r: &mut workpiece_core::Registry) {
     use workpiece_core::Tool;
     r.kind::<AddPart>("part");
     r.kind::<Mate>("joint");
+    // (Put in with the step of the assembly it stands for: no tool.)
+    r.kind::<AssemblyFeature>("assembly-feature");
     r.tool(Tool {
         tab: "Assembly",
         group: "",
@@ -110,6 +114,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
         small: true,
         make: |cx| Weld { id: (cx.fresh_id)("weld"), args: Default::default() }.into(),
     });
+    r.icon(
+        "assembly-feature",
+        include_str!("../icons/assembly-feature.svg"),
+    );
     r.icon("goes-in-auto", include_str!("../icons/goes-in-auto.svg"));
     r.icon(
         "goes-in-direction",

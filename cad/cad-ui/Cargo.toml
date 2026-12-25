@@ -42,6 +42,7 @@ png = "0.18.1"
 web-time = "1.1.0"
 
 [dev-dependencies]
+workpiece-ops-fasten.workspace = true
 workpiece-notation.workspace = true
 workpiece-ops-surface.workspace = true
 workpiece-ops-testing.workspace = true

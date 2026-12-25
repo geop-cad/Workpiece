@@ -29,6 +29,7 @@ pub fn registry() -> &'static workpiece_core::Registry {
         workpiece_ops_step::register(&mut all);
         workpiece_ops_instances::register(&mut all);
         workpiece_ops_standard::register(&mut all);
+        workpiece_ops_fasten::register(&mut all);
         // (The cables' tools after the parts' on the Assembly tab.)
         workpiece_ops_cable::register(&mut all);
         workpiece_core::registry::install(all)
@@ -83,7 +84,10 @@ mod tests {
             .map(|k| k.name)
             .filter(|k| !made.contains(k))
             .collect();
-        assert_eq!(without, ["ImportStep", "Mate", "SweptLoft"]);
+        assert_eq!(
+            without,
+            ["AssemblyFeature", "ImportStep", "Mate", "SweptLoft"]
+        );
         assert!(serde_json::from_str::<AnyOperation>("{\"Nothing\":{}}").is_err());
         Ok(())
     }

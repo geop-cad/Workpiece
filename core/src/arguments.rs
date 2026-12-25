@@ -9,7 +9,7 @@
 
 use crate::measure::Measure;
 use crate::operation::EditContext;
-use crate::reference::{Reference, ReferenceKind, Refers, Source};
+use crate::reference::{Reference, ReferenceKind, Refers, Source, Targets};
 use crate::widgets::{Choice, NumericInput, ReferenceInput, ReferenceList, Widget};
 
 /// What an operation is told to do.
@@ -23,6 +23,30 @@ pub trait Arguments: Clone + 'static {
     /// The fields that edit them, in order: each produces the arguments
     /// with what was entered.
     fn fields(&self, context: &EditContext<'_>) -> Vec<Widget<Self>>;
+
+    /// Of what they refer to, what a step with them changes: the bodies it
+    /// cuts, the edges it rounds (the fields marked `#[arg(edits)]`).
+    ///
+    /// A step of an assembly that changes something of placed parts (a
+    /// [`Source::Placed`]) is an *assembly feature*: it edits those parts,
+    /// each of which has a step in its own program that says where the
+    /// edit comes among its own.
+    fn edits(&self) -> Vec<Source> {
+        Vec::new()
+    }
+
+    /// Of what they refer to, the pieces of bodies that may be of placed
+    /// parts and are only looked at: the body cut out of another, the face
+    /// an extrusion ends at (the fields marked `#[arg(placed)]`). Those
+    /// that are, are there as bodies of the world while the step is made.
+    fn borrows(&self) -> Vec<Source> {
+        Vec::new()
+    }
+
+    /// Leaves only those of [`edits`](Self::edits) that `keep` takes.
+    fn keep_edits(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        let _ = keep;
+    }
 
     /// Whether they are whole enough to make something of: fails, saying
     /// which, where something that has to be picked is not (a list
@@ -66,6 +90,18 @@ impl<T: Arguments> Arguments for Vec<T> {
         Vec::new()
     }
 
+    fn edits(&self) -> Vec<Source> {
+        self.iter().flat_map(Arguments::edits).collect()
+    }
+
+    fn borrows(&self) -> Vec<Source> {
+        self.iter().flat_map(Arguments::borrows).collect()
+    }
+
+    fn keep_edits(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        self.iter_mut().for_each(|each| each.keep_edits(keep));
+    }
+
     fn check(&self) -> Checked {
         self.iter().try_for_each(Arguments::check)
     }
@@ -78,6 +114,9 @@ pub struct FieldOptions {
     pub label: &'static str,
     /// Whether a list has to hold something.
     pub required: bool,
+    /// Whether a piece of a placed part may be picked for it too (see
+    /// [`Arguments::edits`] and [`Arguments::borrows`]).
+    pub placed: bool,
     /// For a reference that may stay empty: what it shows while it is.
     pub empty: Option<&'static str>,
     /// What the two states of a yes-or-no are called: not so, and so.
@@ -184,6 +223,12 @@ pub trait Field: Sized + Clone + 'static {
         let _ = out;
     }
 
+    /// Of what it refers to, leaves only what `keep` takes (a field that
+    /// has to refer to something stays as it is).
+    fn keep(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        let _ = keep;
+    }
+
     /// The widget that edits it: entering `x` produces `put(x)`.
     fn widget<A: 'static>(
         &self,
@@ -216,7 +261,8 @@ impl<V: Refers + 'static> Field for Reference<V> {
         let field = ReferenceInput::of_kind(options.label, kind_of::<V>(), value, move |s| {
             put(Reference::new(s))
         })
-        .taking(V::KINDS);
+        .taking(V::KINDS)
+        .of_placed(options.placed);
         options.iconed(field.into())
     }
 }
@@ -230,6 +276,10 @@ impl<V: Refers + 'static> Field for Option<Reference<V>> {
         out.extend(self.iter_mut().map(|r| &mut r.source));
     }
 
+    fn keep(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        self.take_if(|r| !keep(&r.source));
+    }
+
     fn widget<A: 'static>(
         &self,
         options: &FieldOptions,
@@ -241,7 +291,8 @@ impl<V: Refers + 'static> Field for Option<Reference<V>> {
         let field = ReferenceInput::of_kind(options.label, kind_of::<V>(), value, move |s| {
             pick(Some(Reference::new(s)))
         })
-        .taking(V::KINDS);
+        .taking(V::KINDS)
+        .of_placed(options.placed);
         options.iconed(match options.empty {
             Some(empty) => field.optional(empty, move || put(None)).into(),
             None => field.into(),
@@ -258,6 +309,10 @@ impl<V: Refers + 'static> Field for Vec<Reference<V>> {
         out.extend(self.iter_mut().map(|r| &mut r.source));
     }
 
+    fn keep(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        self.retain(|r| keep(&r.source));
+    }
+
     fn widget<A: 'static>(
         &self,
         options: &FieldOptions,
@@ -267,12 +322,39 @@ impl<V: Refers + 'static> Field for Vec<Reference<V>> {
         let values = self.iter().map(|r| r.source.clone()).collect();
         let list = ReferenceList::new(options.label, V::KINDS.to_vec(), values, move |all| {
             put(all.into_iter().map(Reference::new).collect())
-        });
+        })
+        .of_placed(options.placed)
+        .when_empty(options.empty);
         options.iconed(if options.required {
             list.required().into()
         } else {
             list.into()
         })
+    }
+}
+
+/// The bodies a step works on: a list, that says what none picked means.
+impl Field for Targets {
+    fn sources(&self, out: &mut Vec<Source>) {
+        self.0.sources(out);
+    }
+
+    fn sources_mut<'a>(&'a mut self, out: &mut Vec<&'a mut Source>) {
+        self.0.sources_mut(out);
+    }
+
+    fn keep(&mut self, keep: &dyn Fn(&Source) -> bool) {
+        self.0.keep(keep);
+    }
+
+    fn widget<A: 'static>(
+        &self,
+        options: &FieldOptions,
+        context: &EditContext<'_>,
+        put: impl Fn(Self) -> A + Clone + 'static,
+    ) -> Widget<A> {
+        self.0
+            .widget(options, context, move |all| put(Targets(all)))
     }
 }
 

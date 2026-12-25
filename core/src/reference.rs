@@ -418,6 +418,88 @@ impl ReferenceKind {
             ),
         }
     }
+
+    /// Whether `source` is a piece of topology of a part placed in `world`
+    /// that is of this kind in that part: what a step that edits placed
+    /// parts takes besides what [`accepts`](Self::accepts) does.
+    pub fn accepts_placed(self, world: &World, source: &Source) -> bool {
+        let Source::Placed { instance, source } = source else {
+            return false;
+        };
+        world
+            .instances
+            .get(instance)
+            .is_some_and(|placed| match **source {
+                Source::Topology(_) => self.accepts(&placed.world, source),
+                Source::Placed { .. } => self.accepts_placed(&placed.world, source),
+                _ => false,
+            })
+    }
+}
+
+/// The bodies a step works on: those picked, or — none picked — every one
+/// of the part it is in. In an assembly bodies of placed parts may be
+/// picked: the step then edits those parts (see
+/// [`Arguments::edits`](crate::Arguments::edits)).
+///
+/// A file has one body as the reference itself, none as `null` (as files
+/// had them when a step took one at most), and more as a list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Targets(pub Vec<Reference<BodyId>>);
+
+impl Targets {
+    /// Whether none is picked: every body is meant.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The names of the bodies picked, for a list of steps; `all` for
+    /// none.
+    pub fn described(&self, all: &str) -> String {
+        if self.is_empty() {
+            return all.to_owned();
+        }
+        let names: Vec<String> = self.0.iter().map(|r| r.source.described()).collect();
+        names.join(", ")
+    }
+}
+
+impl From<Source> for Targets {
+    fn from(source: Source) -> Self {
+        Self(vec![Reference::new(source)])
+    }
+}
+
+impl From<Option<Reference<BodyId>>> for Targets {
+    fn from(one: Option<Reference<BodyId>>) -> Self {
+        Self(one.into_iter().collect())
+    }
+}
+
+impl serde::Serialize for Targets {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match &self.0[..] {
+            [] => serializer.serialize_none(),
+            [one] => one.serialize(serializer),
+            all => all.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Targets {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Read {
+            All(Vec<Reference<BodyId>>),
+            One(Reference<BodyId>),
+        }
+        Ok(match Option::<Read>::deserialize(deserializer)? {
+            None => Self::default(),
+            Some(Read::One(one)) => Self(vec![one]),
+            Some(Read::All(all)) => Self(all),
+        })
+    }
 }
 
 /// A type a [`Reference`] can resolve to.

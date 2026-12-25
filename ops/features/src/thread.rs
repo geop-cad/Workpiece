@@ -23,6 +23,7 @@ pub struct ThreadArgs {
     )]
     pub modelled: bool,
     /// The cylindrical face: a rod's side, or a hole's wall.
+    #[arg(edits)]
     pub face: Option<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// Whether its pitch and depth are entered, not taken from the
     /// standard for the face's diameter.

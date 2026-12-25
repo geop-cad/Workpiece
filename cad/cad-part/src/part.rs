@@ -408,6 +408,18 @@ impl Part {
         parts
     }
 
+    /// The paths of the parts it is built from: those it places, and the
+    /// assemblies whose features edit it.
+    pub fn needed_parts(&self) -> Vec<String> {
+        let mut paths = self.placed_parts();
+        for stands in self.program.iter().filter_map(crate::features::stands_for) {
+            if !paths.contains(&stands.assembly) {
+                paths.push(stands.assembly.clone());
+            }
+        }
+        paths
+    }
+
     /// The operation with this id, of the program or an output.
     pub fn operation(&self, id: &str) -> Option<&AnyOperation> {
         self.steps().find(|op| op.id() == id)

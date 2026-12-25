@@ -363,7 +363,7 @@ fn dialogs_are_made_from_the_arguments() {
     args.deburr = workpiece_ops_features::Deburr::None;
     // What the arguments refer to is what their reference fields hold.
     args.face = Some(Source::Topology("b/top".into()).into());
-    args.target = Some(Source::Topology("b".into()).into());
+    args.target = Source::Topology("b".into()).into();
     assert_eq!(args.references().len(), 2);
     // A choice sets its field.
     let fields = args.fields(&context);

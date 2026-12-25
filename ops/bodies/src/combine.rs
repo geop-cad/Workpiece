@@ -14,13 +14,13 @@ use workpiece_shape::ui;
 )]
 pub struct CombineArgs {
     /// The body that is changed.
-    #[arg(label = "Body")]
+    #[arg(edits, label = "Body")]
     pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
     /// How: joined, cut or intersected.
     #[arg(among = "WAYS", label = "Operation")]
     pub how: Combine,
     /// The body it is changed with; it is used up.
-    #[arg(label = "With")]
+    #[arg(placed, label = "With")]
     pub tool: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
 }
 
@@ -55,14 +55,15 @@ impl Operation for CombineArgs {
         let mut out = workpiece_shape::bodies::Out::default();
         let topo = &builder.tracked().topo;
         let body = |source: &Option<ui::BodyRef>, what: &str| {
-            let name = source
+            let source = &source
                 .as_ref()
                 .with_context(|| format!("pick {what}"))?
-                .name();
-            let id = topo
-                .resolve::<BodyId>(name)
-                .with_context(|| format!("there is no body {name:?}"))?;
-            anyhow::Ok((id, name.to_owned()))
+                .source;
+            let own = source.instance().is_none().then_some(source.name());
+            let id = own
+                .and_then(|name| topo.resolve::<BodyId>(name))
+                .with_context(|| format!("there is no body {:?}", source.described()))?;
+            anyhow::Ok((id, source.name().to_owned()))
         };
         let (target, name) = body(&self.target, "the body to change")?;
         let (tool, _) = body(&self.tool, "the body to change it with")?;
@@ -83,14 +84,11 @@ impl Operation for CombineArgs {
 
     fn summary(&self) -> String {
         let op = self;
-        let name = |s: &Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>| {
-            s.as_ref().map_or("(not picked)", |s| s.name()).to_owned()
-        };
         format!(
             "{} {} with {}",
             op.how.label().to_lowercase(),
-            name(&op.target),
-            name(&op.tool)
+            workpiece_core::reference::described(&op.target),
+            workpiece_core::reference::described(&op.tool)
         )
     }
 }

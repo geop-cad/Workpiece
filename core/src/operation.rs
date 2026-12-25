@@ -724,6 +724,26 @@ pub trait Operation: crate::Arguments {
         crate::Arguments::references_mut(self)
     }
 
+    /// As an assembly feature: the operation as it is done to the part
+    /// placed as `instance`, of all it edits only what is of that part.
+    /// What it then makes of that part's bodies is made of the part.
+    #[must_use]
+    fn done_to(&self, instance: &str) -> Self {
+        let mut done = self.clone();
+        done.keep_edits(&|source| source.instance() == Some(instance));
+        done
+    }
+
+    /// As an assembly feature: what of the operation is done in the
+    /// assembly itself — to those of its own bodies it edits, or, for
+    /// one that places parts too, all of it. Nothing, for one that edits
+    /// placed parts only.
+    fn done_here(&self) -> Option<Self> {
+        let mut done = self.clone();
+        done.keep_edits(&|source| source.instance().is_none());
+        (!done.edits().is_empty()).then_some(done)
+    }
+
     /// What the operation does, in a few words, for a list of steps
     /// ("3 along z, 2 apart"). Nothing, unless it says.
     fn summary(&self) -> String {

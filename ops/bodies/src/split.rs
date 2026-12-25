@@ -48,7 +48,7 @@ pub struct SplitArgs {
     /// The body split; `None` for every solid body the plane goes
     /// through.
     #[arg(label = "Body", empty = "All bodies")]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
     /// What it is split by: a datum plane or a flat face (the body is
     /// cut all the way along its plane), or faces of any shape that go
     /// all the way through the body — a surface, or some of its faces
@@ -183,7 +183,7 @@ impl Operation for SplitArgs {
     }
 
     fn summary(&self) -> String {
-        let what = self.target.as_ref().map_or("every body", |r| r.name());
+        let what = self.target.described("every body");
         format!("{what}, keeping {}", self.keep.label().to_lowercase())
     }
 }

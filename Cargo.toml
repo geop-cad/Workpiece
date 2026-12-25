@@ -18,6 +18,7 @@ members = [
     "ops/sheet-metal",
     "ops/surface",
     "ops/features",
+    "ops/fasten",
     "ops/bodies",
     "ops/faces",
     "ops/blend",
@@ -76,6 +77,7 @@ workpiece-ops-standard = { path = "ops/standard" }
 workpiece-ops-sheet-metal = { path = "ops/sheet-metal" }
 workpiece-ops-surface = { path = "ops/surface" }
 workpiece-ops-features = { path = "ops/features" }
+workpiece-ops-fasten = { path = "ops/fasten" }
 workpiece-ops-bodies = { path = "ops/bodies" }
 workpiece-ops-faces = { path = "ops/faces" }
 workpiece-ops-blend = { path = "ops/blend" }

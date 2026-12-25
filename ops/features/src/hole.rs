@@ -298,7 +298,7 @@ pub struct HoleArgs {
     pub sketch: Option<workpiece_core::Reference<workpiece_core::Sketched>>,
     /// The body drilled; `None` for every solid body.
     #[arg(label = "In", empty = "All bodies", group = "Where")]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
     /// What the mouth is like.
     #[arg(with = "kind_field", group = "What")]
     pub kind: HoleKind,
@@ -521,7 +521,7 @@ impl Default for HoleArgs {
             radius: Measure::new(10.0),
             angle: Measure::new(0.0),
             sketch: None,
-            target: None,
+            target: Default::default(),
             kind: HoleKind::Simple,
             size: None,
             clearance: Clearance::Medium,
@@ -562,6 +562,7 @@ fn options(
     workpiece_core::arguments::FieldOptions {
         label,
         required: false,
+        placed: false,
         empty,
         options: None,
         flip: false,

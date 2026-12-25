@@ -396,6 +396,27 @@ pub struct Annotation {
 }
 
 impl Annotation {
+    /// Changes the names of the faces it is said of by `f`.
+    pub fn each_face(&mut self, f: &mut dyn FnMut(&mut String)) {
+        let mut of = |m: &mut Measured| {
+            if let Measured::Diameter { faces, .. } = m {
+                faces.iter_mut().for_each(&mut *f);
+            }
+        };
+        match &mut self.note {
+            Note::Dimension {
+                measured,
+                elsewhere,
+                ..
+            } => {
+                of(measured);
+                elsewhere.iter_mut().for_each(of);
+            }
+            Note::Hole { faces, .. } => faces.iter_mut().for_each(f),
+            Note::Datum { .. } | Note::Geometric { .. } | Note::Texture { .. } => {}
+        }
+    }
+
     /// It as it is said of a part placed by `pose`: its points and ways
     /// where the part is.
     #[must_use]

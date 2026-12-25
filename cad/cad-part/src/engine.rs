@@ -21,9 +21,18 @@
 //! **Parts build side by side.** Before a part's steps are applied, the
 //! parts they place are started on a [`Pool`] of threads; a part is built
 //! by one thread, a build that needs a part another thread is building
-//! helps with other work until it is there. A [`Cancel`] stops a build
-//! at the next [checkpoint](workpiece_core::cancel::checkpoint) the step
+//! helps with other work until it is there (unless that one waits, over
+//! however many others, for what this thread has under way: then it is
+//! built here as well). A [`Cancel`] stops a build at the next [checkpoint](workpiece_core::cancel::checkpoint) the step
 //! being applied passes; a step that panics is a step that failed.
+//!
+//! **An assembly feature is made of prefixes.** A step of an assembly that
+//! edits a part is made of the assembly's steps before it and of the
+//! part's (see [`features`]): both are builds like any other, kept by
+//! their keys, and what is made of the two is kept by both (`Edit`). So
+//! the assembly and each part it edits get it from whoever needs it
+//! first, and a change to a later step of either builds nothing of the
+//! other again.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -31,8 +40,11 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 use workpiece_core::{Builder, Cache, Parameters, World};
+use workpiece_ops_instances::AddPart;
 
+use crate::borrow::Edit;
 use crate::effect::{self, Effect};
+use crate::features::{self, Plan, Upto};
 use crate::naming;
 use crate::pool::Pool;
 use crate::{Part, Workspace, WorkspaceError};
@@ -82,9 +94,19 @@ struct Memo {
     /// steps would otherwise push out the parts it places, and every
     /// change of where they are built them all again.
     wholes: VecDeque<Key>,
-    /// The parts being built by some thread, by the key of their last
-    /// step.
-    running: HashSet<Key>,
+    /// The parts being built (or waiting to be), by the key of what is
+    /// built, with the thread that builds each once one does.
+    running: HashMap<Key, Option<std::thread::ThreadId>>,
+    /// What each thread waits for, by the same keys: the first of them
+    /// under all it does in the meantime.
+    waiting: HashMap<std::thread::ThreadId, Vec<Key>>,
+    /// What assembly features made of the parts they edit, by what it is
+    /// made of, and the keys, oldest first.
+    edits: HashMap<Key, Vec<EditMet>>,
+    edit_order: VecDeque<Key>,
+    /// How many times an assembly feature was applied to a part: for
+    /// tests.
+    edited: usize,
     /// What steps did, by what they were and what they read (see
     /// [`crate::effect`]), and their keys, oldest first.
     effects: HashMap<Key, Vec<Met>>,
@@ -92,6 +114,48 @@ struct Memo {
     /// How many steps were applied (not found kept, nor their effects):
     /// for tests.
     applied: usize,
+}
+
+/// What an assembly feature made of a part where it read `reads` of the
+/// assembly with the part's bodies in it and they were `input` (see
+/// [`effect::input`]).
+#[derive(Clone)]
+struct EditMet {
+    reads: Arc<[workpiece_core::Read]>,
+    input: u64,
+    edit: Arc<Edit>,
+}
+
+impl Memo {
+    /// Whether the thread `me` may wait for what is built under `key`:
+    /// not if the thread that builds it waits, over however many others,
+    /// for something `me` has under way.
+    fn may_wait(&self, me: std::thread::ThreadId, key: Key) -> bool {
+        let mut seen = HashSet::new();
+        let mut todo = vec![key];
+        while let Some(key) = todo.pop() {
+            let Some(Some(by)) = self.running.get(&key) else {
+                continue;
+            };
+            if *by == me {
+                return false;
+            }
+            if seen.insert(*by) {
+                todo.extend(self.waiting.get(by).into_iter().flatten().copied());
+            }
+        }
+        true
+    }
+}
+
+/// Something a thread is making that others wait for (see [`Run::once`]):
+/// until it is dropped, however that comes.
+struct Making<'a>(&'a Inner, Key);
+
+impl Drop for Making<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.memo).running.remove(&self.1);
+    }
 }
 
 struct Inner {
@@ -131,7 +195,11 @@ impl Engine {
                     kept: HashMap::new(),
                     order: VecDeque::new(),
                     wholes: VecDeque::new(),
-                    running: HashSet::new(),
+                    running: HashMap::new(),
+                    waiting: HashMap::new(),
+                    edits: HashMap::new(),
+                    edit_order: VecDeque::new(),
+                    edited: 0,
                     effects: HashMap::new(),
                     effect_order: VecDeque::new(),
                     applied: 0,
@@ -186,6 +254,11 @@ impl Engine {
         keep: &dyn Fn(usize) -> bool,
         cancel: &Cancel,
     ) -> anyhow::Result<Built> {
+        // (That it can be built in some order: found out before anything
+        // is, as a build going round in a circle would not end.)
+        let steps = workspace.resolve(path).map_or(0, |p| p.program.len());
+        let upto = (0..steps).rev().find(|i| keep(*i)).map_or(0, |i| i + 1);
+        features::check(workspace, path, Some(upto))?;
         Run {
             inner: self.inner.clone(),
             workspace: workspace.clone(),
@@ -199,6 +272,7 @@ impl Engine {
             keys: HashMap::new(),
             mine: None,
             own: HashMap::new(),
+            plan: Arc::default(),
             seen: 0,
         }
         .part(path, variant, keep)
@@ -230,6 +304,12 @@ impl Engine {
         lock(&self.inner.memo).applied
     }
 
+    /// How many times an assembly feature was applied to a part so far,
+    /// rather than found kept: for tests.
+    pub fn edited(&self) -> usize {
+        lock(&self.inner.memo).edited
+    }
+
     /// How many worlds are kept: for tests.
     pub fn kept(&self) -> usize {
         lock(&self.inner.memo).kept.len()
@@ -251,8 +331,9 @@ struct Run {
     stack: Vec<String>,
     /// The variant the innermost of them is built as.
     variant: Option<String>,
-    /// The keys of whole parts worked out so far.
-    keys: HashMap<(String, Option<String>), Key>,
+    /// The keys of parts worked out so far, each built as far as is said
+    /// (whole, for none).
+    keys: HashMap<(String, Option<String>, Upto), Key>,
     /// The part this run was started to build, by its key as
     /// [`Run::key_of`] has it (and the parts being built are marked
     /// running by): the one it must not wait for.
@@ -261,6 +342,8 @@ struct Run {
     /// its steps is by itself (its arguments, what it starts solving
     /// from, the part or file it names), whatever came before it.
     own: HashMap<usize, Key>,
+    /// How far the parts are built that the part being built places.
+    plan: Arc<Plan>,
     /// Of that part: the key of what its steps make for a part that
     /// places it — of all of them but those that only document it (a
     /// drawing, instructions), which change nothing a placer sees.
@@ -280,11 +363,12 @@ fn hash(of: impl Hash) -> Key {
 
 /// What `cache` has of the steps of `part` that are settled after its
 /// last step (where what it places is, which joints were made), as
-/// text: what a build of the part keeps them by besides its steps.
-fn settled(part: &Part, cache: &Cache) -> String {
+/// text: what a build of the part keeps them by besides its steps. Of
+/// those steps whose positions `keep` takes.
+fn settled(part: &Part, cache: &Cache, keep: &dyn Fn(usize) -> bool) -> String {
     let mut entries = String::new();
-    for op in &part.program {
-        if op.settles() {
+    for (i, op) in part.program.iter().enumerate() {
+        if op.settles() && keep(i) {
             let of: Vec<(&str, &[f64])> = cache.of(op.id()).collect();
             entries.push_str(&format!("{}{of:?}", op.id()));
         }
@@ -302,16 +386,38 @@ impl Run {
         self.workspace.resolve(path)
     }
 
-    /// The key of the whole part at `path`: of its last step. `above`
-    /// are the parts that (would) place it, for finding a part that
+    /// A run of its own on top of the parts in `stack`: nothing of this
+    /// one changes with it.
+    fn aside(&self, stack: Vec<String>) -> Run {
+        Run {
+            inner: self.inner.clone(),
+            workspace: self.workspace.clone(),
+            cancel: self.cancel.clone(),
+            world: World::new(),
+            cache: Cache::default(),
+            trace: workpiece_core::Trace::default(),
+            parameters: Parameters::new(),
+            stack,
+            variant: None,
+            keys: self.keys.clone(),
+            mine: None,
+            own: HashMap::new(),
+            plan: Arc::default(),
+            seen: 0,
+        }
+    }
+
+    /// The key of the part at `path`, built `upto` a step or whole: of
+    /// its last step. `above` are the parts that (would) place it, for finding a part that
     /// contains itself.
     fn key_of(
         &mut self,
         path: &str,
         variant: Option<&str>,
+        upto: Upto,
         above: &mut Vec<String>,
     ) -> anyhow::Result<Key> {
-        let name = (path.to_owned(), variant.map(str::to_owned));
+        let name = (path.to_owned(), variant.map(str::to_owned), upto);
         if let Some(&key) = self.keys.get(&name) {
             return Ok(key);
         }
@@ -319,7 +425,8 @@ impl Run {
         let parameters = part
             .resolve(variant)
             .map_err(|e| e.context(format!("building part {path:?}")))?;
-        let keys = self.step_keys(path, &part, &parameters, &part.cache, &|_| true, above)?;
+        let keep = |i: usize| upto.is_none_or(|n| i < n);
+        let keys = self.step_keys(path, &part, &parameters, &part.cache, &keep, above)?;
         // (By what it makes: a drawing of it edited leaves what places
         // it as it was.)
         let key = if keys.is_empty() {
@@ -329,7 +436,7 @@ impl Run {
         };
         // With where what it places is: a drag inside it changes only
         // that, and what places it shows it moved.
-        let key = hash((key, settled(&part, &part.cache)));
+        let key = hash((key, settled(&part, &part.cache, &keep)));
         self.keys.insert(name, key);
         Ok(key)
     }
@@ -356,11 +463,14 @@ impl Run {
         let mut own = HashMap::new();
         let mut failed = None;
         let mut placing = String::new();
+        let plan = Plan::of(&self.workspace, path, part);
         for (i, op) in part.program.iter().enumerate().filter(|(i, _)| keep(*i)) {
             let text = serde_json::to_string(op).unwrap_or_default();
             // (Where a placed part is and whether a joint was made are
             // settled after the last step: no step starts from them.)
             let settled = op.settles();
+            // (A feature edits parts where they are.)
+            let feature = plan.features.get(&i);
             let solved: Vec<(&str, &[f64])> = if settled {
                 Vec::new()
             } else {
@@ -371,6 +481,9 @@ impl Run {
             // where its joints leave it, from where the part has it.
             if settled {
                 let of: Vec<(&str, &[f64])> = cache.of(op.id()).collect();
+                if feature.is_some() {
+                    solved.push_str(&placing);
+                }
                 placing.push_str(&format!("{}{of:?}", op.id()));
             } else {
                 solved.push_str(&placing);
@@ -393,28 +506,49 @@ impl Run {
             // What it is built from besides the part: the part it places,
             // as that is; the files it reads, as they are.
             let needs = match op.placed() {
-                Some((placed, variant)) => match self.key_of(placed, variant, above) {
-                    Ok(key) => key,
-                    // A part that places itself is no part.
-                    Err(e)
-                        if e.downcast_ref::<WorkspaceError>()
-                            .is_some_and(|e| matches!(e, WorkspaceError::Cycle(_))) =>
-                    {
-                        failed = Some(e);
-                        break;
+                Some((placed, variant)) => {
+                    match self.key_of(placed, variant, plan.placed(placed), above) {
+                        Ok(key) => key,
+                        // A part that places itself is no part.
+                        Err(e)
+                            if e.downcast_ref::<WorkspaceError>()
+                                .is_some_and(|e| matches!(e, WorkspaceError::Cycle(_))) =>
+                        {
+                            failed = Some(e);
+                            break;
+                        }
+                        // A part that cannot be read or built: the step is
+                        // left out when it is applied (see [`Run::steps`]), the
+                        // rest of the part is built; kept by what went wrong.
+                        Err(e) => hash(("not built", format!("{e:#}"))),
                     }
-                    // A part that cannot be read or built: the step is
-                    // left out when it is applied (see [`Run::steps`]), the
-                    // rest of the part is built; kept by what went wrong.
-                    Err(e) => hash(("not built", format!("{e:#}"))),
+                }
+                None => match features::stands_for(op) {
+                    Some(stands) => self.feature_key(path, stands),
+                    None => op.files().first().map_or(0, |file| file_stamp(file)),
                 },
-                None => op.files().first().map_or(0, |file| file_stamp(file)),
+            };
+            let needs = match feature {
+                Some(Err(why)) => hash((needs, why)),
+                _ => needs,
+            };
+            let needs = match op.placed().and_then(|(placed, _)| plan.wrong(placed)) {
+                Some(wrong) => hash((needs, wrong)),
+                None => needs,
             };
             own.insert(i, hash((&text, &solved, needs)));
             if !op.output() {
                 seen = hash((seen, &text, &solved, needs));
             }
             key = hash((key, text, solved, needs));
+            // The parts that go on after it, as they are from then on.
+            for (path, variant, upto) in self.going_on(part, &plan, i, keep) {
+                let needs = self
+                    .key_of(&path, variant.as_deref(), upto, above)
+                    .unwrap_or_else(|e| hash(("not built", format!("{e:#}"))));
+                key = hash((key, needs));
+                seen = hash((seen, needs));
+            }
             out.push((i, key));
         }
         self.own = own;
@@ -424,6 +558,68 @@ impl Run {
             Some(e) => Err(e),
             None => Ok(out),
         }
+    }
+
+    /// What the step of the part at `path` that stands for `feature` is
+    /// made from besides the part: the assembly's steps before that
+    /// feature, where they leave what they place, and the feature.
+    fn feature_key(
+        &mut self,
+        path: &str,
+        feature: &workpiece_ops_instances::AssemblyFeatureArgs,
+    ) -> Key {
+        let workspace = self.workspace.clone();
+        let (assembly, at, instances) = match features::found(&workspace, path, feature) {
+            Ok(found) => found,
+            Err(why) => return hash(("no feature", why)),
+        };
+        // (Not on top of the parts that place this one: that nothing goes
+        // round in a circle was found out before.)
+        let before = self
+            .key_of(&feature.assembly, None, Some(at), &mut Vec::new())
+            .unwrap_or_else(|e| hash(("not built", format!("{e:#}"))));
+        let op = &assembly.program[at];
+        let solved: Vec<(&str, &[f64])> = match op.settles() {
+            true => Vec::new(),
+            false => assembly.cache.of(op.id()).collect(),
+        };
+        let text = serde_json::to_string(op).unwrap_or_default();
+        hash((before, text, format!("{solved:?}"), instances))
+    }
+
+    /// The parts `part` places that go on once its step at `k` is done
+    /// (see [`Plan::going_on`]), each variant of them placed by one of
+    /// the steps `keep` takes so far.
+    fn going_on(
+        &self,
+        part: &Part,
+        plan: &Plan,
+        k: usize,
+        keep: &dyn Fn(usize) -> bool,
+    ) -> Vec<(String, Option<String>, Upto)> {
+        if plan.is_plain() {
+            return Vec::new();
+        }
+        let mut all: Vec<(String, Option<String>, Upto)> = Vec::new();
+        let going = plan.going_on(k);
+        for (i, op) in part.program[..=k].iter().enumerate() {
+            let Some((path, variant)) = op.placed().filter(|_| keep(i)) else {
+                continue;
+            };
+            // (One placed just now goes on to where the others are.)
+            let upto = match going.iter().find(|g| g.0 == path) {
+                Some((_, upto)) => *upto,
+                None if i == k && plan.upto(path, k + 1) != plan.placed(path) => {
+                    plan.upto(path, k + 1)
+                }
+                None => continue,
+            };
+            let one = (path.to_owned(), variant.map(str::to_owned), upto);
+            if !all.contains(&one) {
+                all.push(one);
+            }
+        }
+        all
     }
 
     fn kept(&self, key: Key) -> Option<Built> {
@@ -474,61 +670,430 @@ impl Run {
         }
     }
 
-    /// Starts the parts the steps `ahead` place on the pool, those that
-    /// are neither kept nor being built.
-    fn start_placed(&mut self, part: &Part, ahead: &[usize]) {
+    /// Starts the parts the steps `ahead` place on the pool.
+    fn start_placed(&mut self, part: &Part, plan: &Plan, ahead: &[usize]) {
+        let placed = ahead.iter().filter_map(|&i| part.program[i].placed());
+        let wanted = placed
+            .map(|(path, variant)| {
+                let upto = plan.placed(path);
+                (path.to_owned(), variant.map(str::to_owned), upto)
+            })
+            .collect();
+        self.start(wanted);
+    }
+
+    /// Starts the parts `wanted` (by path, variant and how far each is
+    /// built) on the pool, those that are neither kept nor being built.
+    fn start(&mut self, parts: Vec<(String, Option<String>, Upto)>) {
         if self.inner.pool.is_none() {
             return;
         }
-        let mut wanted: Vec<(String, Option<String>, Key)> = Vec::new();
-        for &i in ahead {
-            let Some((path, variant)) = part.program[i].placed() else {
-                continue;
-            };
-            let (path, variant) = (path.to_owned(), variant.map(str::to_owned));
+        let mut wanted: Vec<(String, Option<String>, Upto, Key)> = Vec::new();
+        for (path, variant, upto) in parts {
             let mut above = self.stack.clone();
-            let Ok(key) = self.key_of(&path, variant.as_deref(), &mut above) else {
+            let Ok(key) = self.key_of(&path, variant.as_deref(), upto, &mut above) else {
                 continue;
             };
-            if !wanted.iter().any(|w| w.2 == key) {
-                wanted.push((path, variant, key));
+            if !wanted.iter().any(|w| w.3 == key) {
+                wanted.push((path, variant, upto, key));
             }
         }
-        for (path, variant, key) in wanted {
+        for (path, variant, upto, key) in wanted {
             {
                 let mut memo = lock(&self.inner.memo);
-                if memo.kept.contains_key(&key) || !memo.running.insert(key) {
+                if memo.kept.contains_key(&key) || memo.running.contains_key(&key) {
                     continue;
                 }
+                memo.running.insert(key, None);
             }
-            let mut run = Run {
-                inner: self.inner.clone(),
-                workspace: self.workspace.clone(),
-                cancel: self.cancel.clone(),
-                world: World::new(),
-                cache: Cache::default(),
-                trace: workpiece_core::Trace::default(),
-                parameters: Parameters::new(),
-                stack: self.stack.clone(),
-                variant: None,
-                keys: self.keys.clone(),
-                mine: Some(key),
-                own: HashMap::new(),
-                seen: 0,
-            };
+            let mut run = self.aside(self.stack.clone());
+            run.mine = Some(key);
             let inner = self.inner.clone();
             let task = move || {
+                if let Some(by) = lock(&inner.memo).running.get_mut(&key) {
+                    *by = Some(std::thread::current().id());
+                }
                 // What fails here fails again, and is told, where the
                 // part is placed.
                 // (And however it ends, nobody waits for it after.)
                 let cancel = run.cancel.clone();
-                let _ = cancel.run(|| run.part(&path, variant.as_deref(), &|_| true));
+                let keep = |i: usize| upto.is_none_or(|n| i < n);
+                let _ = cancel.run(|| run.part(&path, variant.as_deref(), &keep));
                 lock(&inner.memo).running.remove(&key);
             };
             if let Some(pool) = &self.inner.pool {
                 pool.spawn(task);
             }
         }
+    }
+
+    /// Helps with other work until what another thread builds under `key`
+    /// is there, if one does and it does not wait for this one.
+    fn wait_for(&self, key: Key) {
+        let Some(pool) = &self.inner.pool else {
+            return;
+        };
+        let me = std::thread::current().id();
+        {
+            let mut memo = lock(&self.inner.memo);
+            if !memo.running.contains_key(&key) || !memo.may_wait(me, key) {
+                return;
+            }
+            memo.waiting.entry(me).or_default().push(key);
+        }
+        // (Taken off again however the wait ends: a build told to stop
+        // unwinds from here.)
+        struct Waited<'a>(&'a Inner, std::thread::ThreadId);
+        impl Drop for Waited<'_> {
+            fn drop(&mut self) {
+                let mut memo = lock(&self.0.memo);
+                if let Some(waits) = memo.waiting.get_mut(&self.1) {
+                    waits.pop();
+                    if waits.is_empty() {
+                        memo.waiting.remove(&self.1);
+                    }
+                }
+            }
+        }
+        let _waited = Waited(&self.inner, me);
+        pool.help_until(&|| !lock(&self.inner.memo).running.contains_key(&key));
+    }
+
+    /// The part at `path` built `upto` a step or whole, as it is placed:
+    /// a build of its own, on top of the parts this one is built on.
+    fn placed_world(
+        &self,
+        path: &str,
+        variant: Option<&str>,
+        upto: Upto,
+    ) -> anyhow::Result<Arc<World>> {
+        let mut run = self.aside(self.stack.clone());
+        let keep = |i: usize| upto.is_none_or(|n| i < n);
+        let world = run.part(path, variant, &keep)?.world;
+        // (Placed, it is the part alone, without its flat patterns.)
+        Ok(match world.part() {
+            Cow::Owned(part) => Arc::new(part),
+            Cow::Borrowed(_) => world,
+        })
+    }
+
+    /// The assembly at `path` as its first `at` steps make it, with its
+    /// parts where those leave them. Not on top of the parts being built
+    /// (it is one of them that asks, and an earlier stage of it that the
+    /// assembly places), and built once if several parts ask at a time.
+    fn assembly_before(&self, path: &str, at: usize) -> anyhow::Result<Arc<World>> {
+        let mut run = self.aside(Vec::new());
+        let key = run.key_of(path, None, Some(at), &mut Vec::new())?;
+        let _once = self.once(hash(("stage", key)));
+        Ok(run.part(path, None, &|i| i < at)?.world)
+    }
+
+    /// Waits until no other thread is making what `key` stands for, and
+    /// has the others wait for this one until what is given back is
+    /// dropped: so that it is made once and found kept by the others.
+    /// (Where waiting could go round in a circle it is made twice.)
+    fn once(&self, key: Key) -> Option<Making<'_>> {
+        self.inner.pool.as_ref()?;
+        let me = std::thread::current().id();
+        loop {
+            self.wait_for(key);
+            let mut memo = lock(&self.inner.memo);
+            if let std::collections::hash_map::Entry::Vacant(free) = memo.running.entry(key) {
+                free.insert(Some(me));
+                return Some(Making(&self.inner, key));
+            }
+            // (Another began it since: waited for too, if that may be.)
+            if !memo.may_wait(me, key) {
+                return None;
+            }
+        }
+    }
+
+    /// Has the parts placed so far that the features before the step at
+    /// `k` edited stand as they were placed. What stood there, by name:
+    /// nothing, if that changes nothing.
+    fn stand_as_placed(
+        &mut self,
+        part: &Part,
+        plan: &Plan,
+        k: usize,
+    ) -> anyhow::Result<Vec<(String, Arc<World>)>> {
+        if plan.is_plain() {
+            return Ok(Vec::new());
+        }
+        let on = |path: &str| plan.upto(path, k) != plan.placed(path);
+        let wanted: Vec<(&AddPart, Upto)> = part.program[..k]
+            .iter()
+            .filter_map(|op| op.downcast_ref::<AddPart>())
+            .filter(|add| on(&add.args.part))
+            .map(|add| (add, plan.placed(&add.args.part)))
+            .collect();
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+        let stood = self
+            .world
+            .instances
+            .iter()
+            .map(|(name, i)| (name.clone(), i.world.clone()))
+            .collect();
+        self.stand(&part.program[..k], &wanted)?;
+        Ok(stood)
+    }
+
+    /// Has the parts that go on once the step at `k` is done stand as
+    /// they are from then on: those it edited, with what it made of them.
+    fn go_on(
+        &mut self,
+        part: &Part,
+        plan: &Plan,
+        k: usize,
+        keep: &dyn Fn(usize) -> bool,
+    ) -> anyhow::Result<()> {
+        let going = self.going_on(part, plan, k, keep);
+        if going.is_empty() {
+            return Ok(());
+        }
+        // (All but the first beside this thread, which needs them next.)
+        self.start(going.iter().skip(1).cloned().collect());
+        let steps = &part.program[..=k];
+        let mut wanted = Vec::new();
+        for (i, op) in steps.iter().enumerate().filter(|(i, _)| keep(*i)) {
+            let Some(add) = op.downcast_ref::<AddPart>() else {
+                continue;
+            };
+            let path = &add.args.part;
+            let of = |g: &&(String, Option<String>, Upto)| g.0 == *path && g.1 == add.args.variant;
+            let (Some(to), Some(instance)) =
+                (going.iter().find(of), self.world.instances.get(&add.id))
+            else {
+                continue;
+            };
+            // What a step of the assembly made of the placed part alone (a
+            // cut that is not in the part) would be lost with it.
+            let from = match i == k {
+                true => plan.placed(path),
+                false => plan.upto(path, k),
+            };
+            let was = self.placed_world(path, add.args.variant.as_deref(), from)?;
+            anyhow::ensure!(
+                add.args.taken(was)?.stamp == instance.world.stamp,
+                "{} is changed by a step before it that changes the part only as it is placed \
+                 here (Cut parts): move that step after the last one that edits the part itself",
+                add.id
+            );
+            wanted.push((add, to.2));
+        }
+        self.stand(steps, &wanted)
+    }
+
+    /// Has the parts placed by the steps `wanted` stand as they are built
+    /// so far: what stands where they do is another world, in the same
+    /// place. What `steps` made of them as they are placed — copies, mirror
+    /// images — follows.
+    fn stand(
+        &mut self,
+        steps: &[crate::AnyOperation],
+        wanted: &[(&AddPart, Upto)],
+    ) -> anyhow::Result<()> {
+        use workpiece_ops_instances::{MirrorPart, PatternPart};
+        let mut changed: HashSet<String> = HashSet::new();
+        for op in steps {
+            let id = op.id();
+            if let Some(add) = op.downcast_ref::<AddPart>() {
+                let Some((_, upto)) = wanted.iter().find(|w| w.0.id == id) else {
+                    continue;
+                };
+                // (Left out: said there.)
+                let Some(instance) = self.world.instances.get(id) else {
+                    continue;
+                };
+                let was = instance.world.stamp;
+                let world =
+                    self.placed_world(&add.args.part, add.args.variant.as_deref(), *upto)?;
+                let world = add.args.taken(world)?;
+                if world.stamp != was
+                    && let Some(instance) = self.world.instances.get_mut(id)
+                {
+                    instance.world = world;
+                    changed.insert(id.to_owned());
+                }
+                continue;
+            }
+            let (of, mirrored) = if let Some(copies) = op.downcast_ref::<PatternPart>() {
+                (copies.args.of.as_ref(), false)
+            } else if let Some(image) = op.downcast_ref::<MirrorPart>() {
+                (image.args.of.as_ref(), true)
+            } else {
+                continue;
+            };
+            let Some(first) = of
+                .filter(|of| changed.contains(*of))
+                .and_then(|of| self.world.instances.get(of))
+            else {
+                continue;
+            };
+            let world = match mirrored {
+                true => Arc::new(workpiece_ops_instances::image(&first.world)?),
+                false => first.world.clone(),
+            };
+            for (name, copy) in &mut self.world.instances {
+                let made = name
+                    .strip_prefix(id)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+                if made {
+                    copy.world = world.clone();
+                    changed.insert(name.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies the step at `i` of the assembly being built, an assembly
+    /// feature that edits `edits`, to the assembly itself: what of it is
+    /// done there. The parts it edits have it in their own steps.
+    fn apply_feature(
+        &mut self,
+        op: &crate::AnyOperation,
+        edits: &[features::Edited],
+    ) -> anyhow::Result<()> {
+        // What it uses up of the assembly's own bodies (one cut out of a
+        // part): as it says where it is done to the first part.
+        let uses_own = op
+            .references()
+            .iter()
+            .any(|s| matches!(s, workpiece_core::Source::Topology(_)));
+        let mut used_up = Vec::new();
+        if uses_own
+            && let Some(first) = edits.first()
+            && let Some(instance) = first.instances.first()
+            && let Some(placed) = self.world.instances.get(instance)
+        {
+            let part = placed.world.clone();
+            let one = std::slice::from_ref(instance);
+            let at = self.world.clone();
+            let cache = self.cache.clone();
+            let edit = self.edit(&at, (&self.parameters, &cache), op, one, &part, op.id())?;
+            used_up.clone_from(&edit.used_up);
+        }
+        if let Some(here) = op.done_here() {
+            let (scratch, here) = crate::borrow::borrowed(&self.world, &here, None)?;
+            let run = self.on(scratch, &self.parameters, &self.cache);
+            let made = here.make(&run)?;
+            self.put(made)?;
+        }
+        let gone: Vec<_> = used_up
+            .iter()
+            .filter_map(|name| self.world.topo.resolve(name))
+            .collect();
+        self.world.topo.remove_bodies(&gone);
+        Ok(())
+    }
+
+    /// A run of its own on `world`, for a step to read it by.
+    fn on(&self, world: World, parameters: &Parameters, cache: &Cache) -> Run {
+        let mut run = self.aside(self.stack.clone());
+        run.world = world;
+        run.parameters = parameters.clone();
+        run.cache = cache.clone();
+        run.plan = self.plan.clone();
+        run
+    }
+
+    /// What the assembly feature `op` makes of `part`, placed in the
+    /// assembly `at` (as it is before the feature, with the assembly's
+    /// parameters and cache) as `instances`: what is new named after `id`.
+    fn edit(
+        &self,
+        at: &World,
+        (parameters, cache): (&Parameters, &Cache),
+        op: &crate::AnyOperation,
+        instances: &[String],
+        part: &World,
+        id: &str,
+    ) -> anyhow::Result<Arc<Edit>> {
+        use anyhow::Context;
+        let solved: Vec<(&str, &[f64])> = cache.of(op.id()).collect();
+        let text = serde_json::to_string(op).unwrap_or_default();
+        let what = (text, format!("{solved:?}{parameters:?}"), id);
+        let mut edit = Edit::default();
+        let mut now: Cow<'_, World> = Cow::Borrowed(part);
+        for (n, instance) in instances.iter().enumerate() {
+            if n > 0 {
+                edit.put(&mut now.to_mut().topo)?;
+            }
+            // (Where each placement of the part is edited, what the others
+            // before made of it is there.)
+            let pose = {
+                let placed = at.instances.get(instance).with_context(|| {
+                    let why = at.warnings.get(instance).and_then(|w| w.first());
+                    format!(
+                        "{instance} is not placed{}",
+                        why.map(|w| format!(": {w}")).unwrap_or_default()
+                    )
+                })?;
+                placed.pose
+            };
+            let mut there = at.clone();
+            if let Some(placed) = there.instances.get_mut(instance) {
+                let mut world = now.clone().into_owned();
+                world.stamp = effect::input(&world, &[workpiece_core::Read::Everything]);
+                placed.world = Arc::new(world);
+            }
+            let done = op.done_to(instance);
+            let (scratch, done) = crate::borrow::borrowed(&there, &done, Some(instance))?;
+            // The same step of the same part, where it reads the same of
+            // the assembly, makes the same of it.
+            let key = hash((&what, instance, n));
+            let _once = self.once(hash(("edit", key)));
+            let ways = lock(&self.inner.memo).edits.get(&key).cloned();
+            let mut seen = effect::Now::of(&scratch);
+            let known = ways
+                .unwrap_or_default()
+                .into_iter()
+                .find_map(|way| (seen.input(&way.reads) == way.input).then_some(way.edit));
+            if let Some(known) = known {
+                edit.and(&known);
+                continue;
+            }
+            let mut run = self.on(scratch, parameters, cache);
+            run.world.topo.watch();
+            let made = done.make(&run)?;
+            let looked = run.world.topo.watched();
+            (&run as &dyn Builder).looked(looked);
+            for source in done.references() {
+                run.trace.note(workpiece_core::Read::Owner(source));
+            }
+            let reads = run.trace.take();
+            let name = match n {
+                0 => id.to_owned(),
+                n => format!("{id}/at{}", n + 1),
+            };
+            let one = Arc::new(Edit::of(made, &run.world, pose, instance, op.id(), &name)?);
+            let way = EditMet {
+                input: effect::input(&run.world, &reads),
+                reads: reads.into(),
+                edit: one.clone(),
+            };
+            let mut memo = lock(&self.inner.memo);
+            memo.edited += 1;
+            let fresh = !memo.edits.contains_key(&key);
+            let ways = memo.edits.entry(key).or_default();
+            ways.insert(0, way);
+            ways.truncate(WAYS);
+            if fresh {
+                memo.edit_order.push_back(key);
+            }
+            while memo.edit_order.len() > KEPT {
+                if let Some(old) = memo.edit_order.pop_front() {
+                    memo.edits.remove(&old);
+                }
+            }
+            drop(memo);
+            edit.and(&one);
+        }
+        Ok(Arc::new(edit))
     }
 
     /// Builds the part in a world of its own, on top of the one being
@@ -548,7 +1113,7 @@ impl Run {
         // its instances are: a drag changes only that.
         let part = self.resolve(path)?.into_owned();
         let settled_from =
-            |cache: &Cache| hash(("settled", steps.world.stamp, settled(&part, cache)));
+            |cache: &Cache| hash(("settled", steps.world.stamp, settled(&part, cache, keep)));
         let key = settled_from(&part.cache);
         if let Some(built) = self.kept(key) {
             return Ok(built);
@@ -602,16 +1167,10 @@ impl Run {
         // where what it places is.)
         let whole = hash((
             if keys.is_empty() { last } else { seen },
-            settled(&part, &part.cache),
+            settled(&part, &part.cache, keep),
         ));
-        if let Some(pool) = self
-            .inner
-            .pool
-            .as_ref()
-            .filter(|_| self.mine != Some(whole))
-        {
-            let inner = &self.inner;
-            pool.help_until(&|| !lock(&inner.memo).running.contains(&whole));
+        if self.mine != Some(whole) {
+            self.wait_for(whole);
         }
         if let Some(built) = self.kept(last) {
             return Ok(built);
@@ -635,7 +1194,9 @@ impl Run {
             .collect();
         self.stack.push(path.to_owned());
         let outer_variant = std::mem::replace(&mut self.variant, variant.map(str::to_owned));
-        self.start_placed(&part, &ahead);
+        let plan = Arc::new(Plan::of(&self.workspace, path, &part));
+        let outer_plan = std::mem::replace(&mut self.plan, plan.clone());
+        self.start_placed(&part, &plan, &ahead);
 
         let (world, cache) = match &found {
             Some((_, built)) => ((*built.world).clone(), {
@@ -712,12 +1273,21 @@ impl Run {
             // the steps that place and join sees it there, as the last
             // step leaves it. (Worked out on a copy of the cache: what
             // the part keeps of it is settled after its last step.)
-            if unsettled && !op.settles() {
+            // (A feature edits what is placed, where it is, whatever else
+            // it settles.)
+            let feature = plan.features.get(&i);
+            if unsettled && (!op.settles() || feature.is_some()) {
                 let mut scratch = self.cache.clone();
                 workpiece_ops_instances::assembly::settle(&mut self.world, &mut scratch);
                 unsettled = false;
             }
             let held = (self.world.instances.len(), self.world.joints.len());
+            // What says where parts are sees them as they were placed,
+            // before the first feature of each.
+            let stood = match op.settles() && feature.is_none() {
+                true => self.stand_as_placed(&part, &plan, i),
+                false => Ok(Vec::new()),
+            };
             // The step as it is, with what it reads of the world as it
             // is now: if it met that before, what it did then is done
             // again, and the step is not applied.
@@ -725,6 +1295,7 @@ impl Run {
             // it read the times it was, looked at again.)
             let met = own
                 .get(&i)
+                .filter(|_| feature.is_none() && stood.is_ok() && !op.borrows_placed())
                 .map(|own| hash((*own, format!("{parameters:?}"))));
             let ways = met.and_then(|key| lock(&self.inner.memo).effects.get(&key).cloned());
             let mut now = effect::Now::of(&self.world);
@@ -750,7 +1321,18 @@ impl Run {
                 let may_leave_out = op.placed().is_some() || !left_out.is_empty();
                 let backup = may_leave_out.then(|| (self.world.clone(), self.cache.clone()));
                 let cancel = self.cancel.clone();
-                let applied = match cancel.run(|| op.apply(self)) {
+                let applied = match cancel.run(|| match (&stood, feature) {
+                    (Err(e), _) => Err(anyhow::anyhow!("{e:#}")),
+                    (_, Some(Err(why))) => Err(anyhow::anyhow!("{why}")),
+                    (_, Some(Ok(edits))) => self.apply_feature(op, edits),
+                    _ if op.borrows_placed() => self.apply_feature(op, &[]),
+                    _ => op.apply(self).map_err(|e| {
+                        match features::made_later(&self.workspace, &part, &plan, op) {
+                            Some(why) => e.context(why),
+                            None => e,
+                        }
+                    }),
+                }) {
                     Ok(applied) => applied,
                     Err(workpiece_core::Stopped::Cancelled) => Err(Cancelled.into()),
                     Err(broke) => Err(anyhow::anyhow!("{broke}")),
@@ -761,6 +1343,11 @@ impl Run {
                         Some((world, cache)) => {
                             self.world = world;
                             self.cache = cache;
+                            for (instance, world) in stood.unwrap_or_default() {
+                                if let Some(instance) = self.world.instances.get_mut(&instance) {
+                                    instance.world = world;
+                                }
+                            }
                             self.world
                                 .warnings
                                 .entry(op.id().to_owned())
@@ -832,8 +1419,19 @@ impl Run {
                     }
                 }
             }
+            for (instance, world) in stood.unwrap_or_default() {
+                if let Some(instance) = self.world.instances.get_mut(&instance) {
+                    instance.world = world;
+                }
+            }
             unsettled |=
                 op.settles() || held != (self.world.instances.len(), self.world.joints.len());
+            // The parts that go on from here: what the features so far
+            // made of them, and what they do by themselves after it.
+            if let Err(e) = self.go_on(&part, &plan, i, keep) {
+                result = Err(e.context(format!("operation {:?}", op.id())));
+                break;
+            }
             // The world after every step is kept, not only after the
             // last: going back through a part's steps (the scrubber,
             // an edit of an earlier step) builds nothing again.
@@ -850,6 +1448,7 @@ impl Run {
         }
         self.cancel.finished(path);
         self.stack.pop();
+        self.plan = outer_plan;
         self.variant = outer_variant;
         let mut world = std::mem::replace(&mut self.world, outer.0);
         let cache = std::mem::replace(&mut self.cache, outer.1);
@@ -919,29 +1518,44 @@ impl Builder for Run {
             cycle.push(path.into());
             return Err(WorkspaceError::Cycle(cycle).into());
         }
-        // (A build of its own, on top of the parts this one is built
-        // on: nothing of this one changes.)
-        let mut run = Run {
-            inner: self.inner.clone(),
-            workspace: self.workspace.clone(),
-            cancel: self.cancel.clone(),
-            world: World::new(),
-            cache: Cache::default(),
-            trace: workpiece_core::Trace::default(),
-            parameters: Parameters::new(),
-            stack: self.stack.clone(),
-            variant: None,
-            keys: self.keys.clone(),
-            mine: None,
-            own: HashMap::new(),
-            seen: 0,
+        if let Some(wrong) = self.plan.wrong(path) {
+            anyhow::bail!("{wrong}");
+        }
+        // (As far as before the first step of its own that is made here:
+        // where it is does not depend on what is made of it here.)
+        self.placed_world(path, variant, self.plan.placed(path))
+    }
+
+    fn feature(
+        &self,
+        assembly: &str,
+        feature: &str,
+        id: &str,
+    ) -> anyhow::Result<workpiece_core::Made<'static>> {
+        use anyhow::Context;
+        self.trace.note(workpiece_core::Read::Everything);
+        let path = self.stack.last().context("no part is being built")?;
+        let stands = workpiece_ops_instances::AssemblyFeatureArgs {
+            assembly: assembly.to_owned(),
+            feature: feature.to_owned(),
         };
-        // (Placed, it is the part alone, without its flat patterns.)
-        let world = run.part(path, variant, &|_| true)?.world;
-        Ok(match world.part() {
-            std::borrow::Cow::Owned(part) => Arc::new(part),
-            std::borrow::Cow::Borrowed(_) => world,
-        })
+        let (part, at, instances) =
+            features::found(&self.workspace, path, &stands).map_err(anyhow::Error::msg)?;
+        let before = self
+            .assembly_before(assembly, at)
+            .with_context(|| format!("building the assembly {assembly} as far as {feature}"))?;
+        let parameters = part.resolve(None)?;
+        let edit = self
+            .edit(
+                &before,
+                (&parameters, &part.cache),
+                &part.program[at],
+                &instances,
+                &self.world,
+                id,
+            )
+            .with_context(|| format!("{feature} of the assembly {assembly}"))?;
+        Ok(edit.made(id))
     }
 
     fn spanning(&self, steps: &[String]) -> anyhow::Result<(Arc<World>, Arc<World>)> {
@@ -975,6 +1589,7 @@ impl Builder for Run {
                 keys: self.keys.clone(),
                 mine: None,
                 own: HashMap::new(),
+                plan: Arc::default(),
                 seen: 0,
             };
             Ok(run.steps(path, self.variant.as_deref(), &|i| i < n)?.world)
@@ -1012,6 +1627,7 @@ impl Builder for Run {
             keys: self.keys.clone(),
             mine: None,
             own: HashMap::new(),
+            plan: Arc::default(),
             seen: 0,
         };
         for op in &part.program[first..=last] {

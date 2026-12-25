@@ -50,6 +50,12 @@ pub struct ReferenceList<M> {
     pub on_remove_set: Option<WidgetHandler<usize, M>>,
     /// The message for the set at the first place dragged to the second.
     pub on_move_set: Option<WidgetHandler<(usize, usize), M>>,
+    /// Whether it takes what is of placed parts too, for a step that may
+    /// edit those (see [`ReferenceKind::accepts_placed`]).
+    pub placed: bool,
+    /// What it shows while it is empty, if that means something ("All
+    /// bodies").
+    pub empty: Option<String>,
 }
 
 impl<M: 'static> ReferenceList<M> {
@@ -74,6 +80,8 @@ impl<M: 'static> ReferenceList<M> {
             set_sizes: Vec::new(),
             on_remove_set: None,
             on_move_set: None,
+            placed: false,
+            empty: None,
         }
     }
 
@@ -112,6 +120,21 @@ impl<M: 'static> ReferenceList<M> {
     #[must_use]
     pub fn moving_on(mut self) -> Self {
         self.moves_on = true;
+        self
+    }
+
+    /// The same box, taking what is of placed parts too if `placed` (see
+    /// [`placed`](Self::placed)).
+    #[must_use]
+    pub fn of_placed(mut self, placed: bool) -> Self {
+        self.placed = placed;
+        self
+    }
+
+    /// The same box, showing `empty` (if anything) while it is empty.
+    #[must_use]
+    pub fn when_empty(mut self, empty: Option<&str>) -> Self {
+        self.empty = empty.map(str::to_owned);
         self
     }
 
@@ -221,7 +244,9 @@ impl<M: 'static> ReferenceList<M> {
 
     /// Whether `source` is of a kind the box takes, in `world`.
     pub fn accepts(&self, world: &World, source: &Source) -> bool {
-        self.kinds.iter().any(|k| k.accepts(world, source))
+        self.kinds
+            .iter()
+            .any(|k| k.accepts(world, source) || self.placed && k.accepts_placed(world, source))
     }
 
     /// Adds `source`, or removes it if it is there.
@@ -260,6 +285,8 @@ impl<M: 'static> ReferenceList<M> {
             set_sizes: self.set_sizes,
             on_remove_set: self.on_remove_set.map(|h| map_handler(h, f)),
             on_move_set: self.on_move_set.map(|h| map_handler(h, f)),
+            placed: self.placed,
+            empty: self.empty,
         }
     }
 }

@@ -256,7 +256,7 @@ fn bodies_are_split_by_planes() -> anyhow::Result<()> {
         Split {
             id: "half".into(),
             args: SplitArgs {
-                target: None,
+                target: workpiece_core::Targets::default(),
                 by: vec![Reference::frame_axis(ORIGIN, axis)],
                 keep,
             },
@@ -308,7 +308,7 @@ fn a_body_is_split_by_a_surface_and_a_half_deleted() -> anyhow::Result<()> {
         Split {
             id: "half".into(),
             args: SplitArgs {
-                target: None,
+                target: workpiece_core::Targets::default(),
                 by: vec![Source::Topology(by).into()],
                 keep: Keep::Both,
             },

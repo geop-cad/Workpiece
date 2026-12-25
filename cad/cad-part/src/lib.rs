@@ -2,10 +2,12 @@
 //! and the [`Workspace`] of them, which builds parts by path.
 
 mod any_operation;
+mod borrow;
 mod disk;
 pub use disk::shared_cache;
 mod effect;
 pub mod engine;
+pub mod features;
 pub mod file_set;
 mod material;
 pub use material::{LIBRARY_FILE, Library, Material, Texture};

@@ -5,7 +5,8 @@ mod standard;
 
 pub use standard::{
     Detail, Entry, Family, Filter, SEAT, StandardKind, StandardPart, StandardPartArgs, catalogue,
-    lengths, o_ring_groove, ring_groove, seat_mate, standard,
+    head_width, lengths, nut_height, o_ring_groove, part_world, ring_groove, seat_mate, standard,
+    washer_size,
 };
 
 /// Tells `r` of this crate's operations: their kinds, the tools that

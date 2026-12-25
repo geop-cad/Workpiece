@@ -42,7 +42,7 @@ pub struct EmbossArgs {
     /// The faces of the body they are raised from or sunk into. Where
     /// the sketch's areas are thrown onto them twice (both sides of a
     /// ring), only the first they meet takes them.
-    #[arg(required = "pick the faces to emboss")]
+    #[arg(edits, required = "pick the faces to emboss")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// Whether the sides of what is raised (or sunk) run along the
     /// sketch's normal, or square to the face. (Of curves on the faces,

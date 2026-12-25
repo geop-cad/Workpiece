@@ -464,7 +464,10 @@ pub(crate) fn sketch_field<M: 'static>(root: &Widget<M>) -> Option<Vec<usize>> {
 }
 
 /// The path of the first widget in `root` that `wanted` takes.
-fn find<M: 'static>(root: &Widget<M>, wanted: &dyn Fn(&Widget<M>) -> bool) -> Option<Vec<usize>> {
+pub(crate) fn find<M: 'static>(
+    root: &Widget<M>,
+    wanted: &dyn Fn(&Widget<M>) -> bool,
+) -> Option<Vec<usize>> {
     if wanted(root) {
         return Some(Vec::new());
     }
