@@ -120,6 +120,10 @@ pub fn describe_candidate(candidate: &Candidate) -> String {
         Candidate::Joint { name, kind } => {
             format!("{} joint {name}", kind.label())
         }
+        Candidate::Port { said, refused, .. } => match refused {
+            Some(why) => format!("{said}: {why}"),
+            None => said.clone(),
+        },
         Candidate::Cable { instance, name } => {
             if instance.is_empty() {
                 format!("cable {name}")

@@ -42,6 +42,14 @@ pub enum Pick {
         /// The joint's name.
         name: String,
     },
+    /// A port of a placed part, drawn where it is while a field picks
+    /// one.
+    Port {
+        /// The path of instances it is on.
+        instance: Vec<String>,
+        /// The port's name.
+        name: String,
+    },
     /// One of the edited operation's handles, or one part of it.
     Handle {
         /// The handle's name.
