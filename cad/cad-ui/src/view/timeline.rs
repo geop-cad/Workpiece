@@ -167,7 +167,8 @@ impl Tree<'_> {
         Some(world)
     }
 
-    /// What went wrong without failing `op`, the step after `prefix`.
+    /// What went wrong with `op`, the step after `prefix`: without failing
+    /// it, or why the build stopped at it.
     fn warnings(&self, op: &AnyOperation, prefix: &[String]) -> Vec<String> {
         let Some(world) = self.world_at(prefix) else {
             return Vec::new();
@@ -175,6 +176,13 @@ impl Tree<'_> {
         let mut said = world.warnings.get(op.id()).cloned().unwrap_or_default();
         if let Some(placed) = world.instances.get(op.id()) {
             said.extend(placed.world.warnings.values().flatten().cloned());
+        }
+        if prefix == self.model.focus.as_slice()
+            && self.model.error().is_some()
+            && let Some((step, why)) = &self.model.viewport.shown.failed
+            && step == op.id()
+        {
+            said.push(format!("not made: {why}"));
         }
         // What its parts go through on their way in, of the focused
         // part's steps, once that is found.

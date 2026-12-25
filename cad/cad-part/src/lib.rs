@@ -23,6 +23,6 @@ pub mod pool;
 mod workspace;
 
 pub use any_operation::{AnyEdit, AnyEditState, AnyOperation, registry};
-pub use engine::{Built, Cancel, Cancelled, Engine};
+pub use engine::{Built, Cancel, Cancelled, Engine, StepFailed};
 pub use part::{Parameter, Part, Variant};
 pub use workspace::{Workspace, WorkspaceError, is_step};

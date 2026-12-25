@@ -38,6 +38,8 @@ pub struct Shown {
     pub pose: Pose,
     /// Why something could not be built.
     pub error: Option<String>,
+    /// The focused part's step that failed, by its id, and why.
+    pub failed: Option<(String, String)>,
     /// The focused part's cache as the build left it: what its operations
     /// worked out, to keep with the part.
     pub cache: Option<workpiece_core::Cache>,
@@ -209,6 +211,12 @@ impl Viewport {
     }
 }
 
+/// The step a build failed at, and why.
+fn failing(e: &anyhow::Error) -> Option<(String, String)> {
+    let step = e.downcast_ref::<workpiece_part::StepFailed>()?;
+    Some((step.0.clone(), format!("{e:#}")))
+}
+
 /// Builds what the viewport shows of the part at `active`, focused on the
 /// placed part at `focus`: up to the step `editing` (its last id, in the
 /// focused part) with and without it, or up to `scrub` steps. Without
@@ -307,6 +315,7 @@ pub(crate) fn shown(
             built.world
         }
         Err(e) => {
+            shown.failed = failing(&e);
             errors.push(format!("{e:#}"));
             Arc::new(World::new())
         }
@@ -332,6 +341,7 @@ pub(crate) fn shown(
                     built.world
                 }
                 Err(e) => {
+                    shown.failed = shown.failed.take().or_else(|| failing(&e));
                     errors.push(format!("{e:#}"));
                     attempted = workpiece_core::Attempted::in_error(&e).map(|a| a.world.clone());
                     before.clone()
@@ -488,6 +498,7 @@ pub(crate) fn shown(
     );
 
     Shown {
+        failed: shown.failed,
         scene: Arc::new(scene),
         ghosts: Arc::new(ghosts),
         before,

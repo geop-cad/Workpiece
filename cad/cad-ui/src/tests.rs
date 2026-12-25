@@ -6754,4 +6754,36 @@ fn an_assembly_saved_as_another_file_keeps_its_features() -> anyhow::Result<()> 
     assert_eq!(m.active_part.as_deref(), Some("new/asm.wpc"));
     Ok(())
 }
+
+#[test]
+fn a_part_whose_features_go_round_in_a_circle_says_so_on_its_step() -> anyhow::Result<()> {
+    let m = drilled()?;
+    let mut ws = m.workspace.clone();
+    let before = ws.parts["asm.wpc"].clone();
+    let mut second = before.operation("drill").cloned().expect("the feature");
+    second.set_id("second");
+    ws.parts
+        .get_mut("asm.wpc")
+        .expect("it")
+        .program
+        .push(second);
+    ws.follow("asm.wpc", Some(&before));
+    // Swapped in one of the parts, as a merge leaves them.
+    let cover = ws.parts.get_mut("cover.wpc").expect("the cover");
+    cover.program.swap(2, 3);
+    for (path, step) in [("base.wpc", "drill"), ("cover.wpc", "second")] {
+        let mut m = small(Model::new(ws.clone()));
+        m.update(Message::Open(path.into()))?;
+        let said = m.error().expect("an error");
+        assert!(said.contains("in a circle"), "{said}");
+        let failed = m.viewport.shown.failed.clone();
+        assert_eq!(failed.map(|f| f.0).as_deref(), Some(step), "{path}");
+        let shown = View::new(&m);
+        let rows = &shown.timeline.steps;
+        let row = rows.iter().find(|r| r.title == step).expect("its row");
+        assert!(row.warnings.iter().any(|w| w.contains("in a circle")));
+    }
+    Ok(())
+}
+
 mod wiring;

@@ -345,3 +345,21 @@ fn a_hole_that_is_there_is_used_and_the_other_part_drilled() -> anyhow::Result<(
     );
     Ok(())
 }
+
+#[test]
+fn a_fastener_that_cannot_be_put_in_leaves_no_holes_in_the_parts() {
+    // The screw does not come that long: the assembly's to say, and the
+    // parts opened alone say it too.
+    let args = FastenArgs {
+        through: bodies(&["p1", "p0"]),
+        length: Some(17.3),
+        ..FastenArgs::default()
+    };
+    let ws = stack(&[4.0, 3.0], args);
+    for path in ["asm.wpc", "p0.wpc", "p1.wpc"] {
+        let why = build(&ws, path).map(|_| ()).expect_err("refused");
+        let why = format!("{why:#}");
+        assert!(why.contains("operation \"screws\""), "{path}: {why}");
+        assert!(why.contains("does not come 17.3 long"), "{path}: {why}");
+    }
+}

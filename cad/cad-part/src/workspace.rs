@@ -186,6 +186,23 @@ impl Workspace {
             .ok_or_else(|| WorkspaceError::UnknownPart(path.into()))
     }
 
+    /// What the file at `path` is called in messages: its name, with as
+    /// many of the folders it is in as tell it from the workspace's others.
+    pub fn called<'p>(&self, path: &'p str) -> &'p str {
+        let mut from = path.rfind('/').map_or(0, |at| at + 1);
+        let taken = |called: &str| {
+            let mut others = self.parts.keys().filter(|p| *p != path);
+            others.any(|p| {
+                let rest = p.strip_suffix(called);
+                rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+            })
+        };
+        while from > 0 && taken(&path[from..]) {
+            from = path[..from - 1].rfind('/').map_or(0, |at| at + 1);
+        }
+        &path[from..]
+    }
+
     /// The part at `path`, or the part a file there that is no part
     /// file stands for: a STEP file is a part whose one step imports it,
     /// so that it is placed, built and kept like any other.
