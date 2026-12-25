@@ -225,6 +225,11 @@ def topo(name: str) -> dict:
     return {"Topology": name}
 
 
+def _topo(what) -> dict:
+    """`what` as a reference: a name is that of a face, edge or body of the part."""
+    return topo(what) if isinstance(what, str) else what
+
+
 def datum(name: str) -> dict:
     """A datum (plane, axis, frame) a step made, by the step's id; "XY", "YZ", "ZX" are the
     origin's planes (square to Z, X, Y)."""
@@ -889,6 +894,8 @@ class Part:
         """Extrude a sketch along its plane's normal (flip: the other way). combine: "NewBody",
         "Join", "Cut", "Intersect". symmetric: `distance` in all, half each way. through:
         through everything that way; with symmetric as well, through everything both ways.
+        target: the body, or list of bodies, it is combined with (`topo(name)`); in an assembly also
+        of placed parts (`placed("a", topo("body"))`), whose files get a step for it.
         areas: which closed areas of the sketch, each by a (u, v) point inside it
         (`areas=[(10, 5), (40, 5)]`); left out, the whole sketch (areas inside others are holes).
         The same `areas` goes for revolve and the other steps that take a sketch's areas.
@@ -1113,21 +1120,22 @@ class Part:
 
     def fillet(self, edges, radius: float, id: str | None = None, tangent: bool = True,
                **more) -> str:
-        """Rounds `edges` (edge, face or body names). With `tangent` (the default) each edge
+        """Rounds `edges` (edge, face or body names; in an assembly also of placed parts,
+        `placed("a", topo(edge))`). With `tangent` (the default) each edge
         comes with the edges that run on smoothly from it — its tangent chain, followed through
         every corner where it goes on without a bend — worked out as the part is built;
         tangent=False rounds only the edges named."""
-        return self.op("Fillet", id, edges=[topo(e) for e in edges], tangent=bool(tangent),
+        return self.op("Fillet", id, edges=[_topo(e) for e in edges], tangent=bool(tangent),
                        size=float(radius), **more)
 
     def chamfer(self, edges, distance: float, id: str | None = None, tangent: bool = True,
                 **more) -> str:
         """Cuts `edges` off flat; `tangent` as in `fillet`."""
-        return self.op("Chamfer", id, edges=[topo(e) for e in edges], tangent=bool(tangent),
+        return self.op("Chamfer", id, edges=[_topo(e) for e in edges], tangent=bool(tangent),
                        distance=float(distance), **more)
 
     def shell(self, open_faces, thickness: float, id: str | None = None, **more) -> str:
-        return self.op("Shell", id, faces=[topo(f) for f in open_faces], thickness=float(thickness), **more)
+        return self.op("Shell", id, faces=[_topo(f) for f in open_faces], thickness=float(thickness), **more)
 
     def plane(self, base, distance: float, id: str | None = None) -> str:
         """A datum plane parallel to `base` ("X", "Y", "Z" for the origin's plane square to that
@@ -1504,7 +1512,7 @@ class Part:
                       fixed: bool | None = None, at=None, euler=None, id: str | None = None,
                       detail: str | None = None, approach=None, stretch: bool = False) -> str:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
-        "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
+        "CountersunkScrew" (ISO 10642), "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
         "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
         grooves), "ORing" (ISO 3601-1), "ShaftSeal" (DIN 3760 AS radial shaft seal); size
         "M2.5".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806", ..., a
@@ -1677,6 +1685,9 @@ class Part:
                 os.makedirs(path + ".views", exist_ok=True)
                 with open(os.path.join(path + ".views", "score.txt"), "w") as f:
                     f.write(report.score["line"] + "\n")
+            # (Asked for again: an assembly's build writes its steps into the parts it edits, and
+            # one of those built again without them is to have them again.)
+            key = self._key()
             self._built = {"path": full, "key": key, "render": render, "raw": raw, "views": views,
                            "mtime": os.path.getmtime(full) if os.path.exists(full) else None}
             if not raw.get("failed_steps") and not picture:
