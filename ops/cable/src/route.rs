@@ -10,7 +10,7 @@ use workpiece_core::handles::{CanvasEventKind, Handle, Space, SpaceEvent, SpaceS
 use workpiece_core::math::Point3;
 use workpiece_core::measure::Parameters;
 use workpiece_core::widgets::{
-    Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Scope, ToolButton, Widget,
+    ConnectorInput, HBox, Label, Mood, NumericInput, Scope, ToolButton, Widget,
 };
 use workpiece_core::world::cable::world_at;
 use workpiece_core::world::topo::FaceId;
@@ -588,29 +588,12 @@ pub(crate) fn fields<M: 'static>(
         return out;
     }
     let picked = state.point.filter(|k| *k < via.len());
-    let mut options = vec!["(none)".to_owned()];
-    options.extend(
-        via.iter()
-            .enumerate()
-            .map(|(k, v)| format!("{}: {}", k + 1, v.describe())),
-    );
-    let on = changed.clone();
-    out.push(
-        Choice::new("Point", options, picked.map_or(0, |k| k + 1), move |k| {
-            on(
-                None,
-                RouteState {
-                    point: k.checked_sub(1),
-                    ..RouteState::default()
-                },
-            )
-        })
-        .drop_down()
-        .into(),
-    );
     let Some(k) = picked else {
         return out;
     };
+    // (Another is picked by clicking it.)
+    let said = format!("{} of {}, {}", k + 1, via.len(), via[k].describe());
+    out.push(Label::new("Point", said, Mood::Plain).into());
     let here = RouteState {
         point: Some(k),
         ..RouteState::default()

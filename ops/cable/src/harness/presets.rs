@@ -2,7 +2,7 @@
 //! the colours its pins ask for.
 
 use workpiece_core::world::harness::{Colouring, ComponentPort, Harness, WireType};
-use workpiece_core::world::wiring::{Fitting, Role};
+use workpiece_core::world::wiring::{Role, Rules};
 
 /// Silicone hook-up wire as it is commonly sold: its gauge, and how thick
 /// it is over its insulation, in millimetres. **Typical**: makers differ
@@ -54,6 +54,11 @@ pub(crate) fn bundled(n: usize, diameter: f64) -> f64 {
         n => 1.13 * (n as f64).sqrt(),
     };
     (diameter * times * 100.0).round() / 100.0
+}
+
+/// The gauges there are.
+pub(crate) fn awg() -> impl Iterator<Item = u32> {
+    GAUGES.iter().map(|g| g.0)
 }
 
 /// The gauges there are, in words.
@@ -115,20 +120,17 @@ fn feeds(a: &ComponentPort, b: &ComponentPort, pairs: &[[usize; 2]]) -> bool {
 /// heavy as such a connector is wired with, its conductors in the colours
 /// of what they carry — black the ground, red the power, yellow, blue and
 /// so on the signals.
-pub(crate) fn fitting(a: &ComponentPort, b: &ComponentPort, pairs: &[[usize; 2]]) -> WireType {
-    let family = |port: &ComponentPort| Fitting::read(&port.connector).map(|f| f.family.name);
-    let awg = [family(a), family(b)]
-        .into_iter()
+pub(crate) fn fitting(
+    a: &ComponentPort,
+    b: &ComponentPort,
+    pairs: &[[usize; 2]],
+    rules: &Rules,
+) -> WireType {
+    let fittings = [a, b].map(|port| rules.read(&port.connector));
+    let awg = fittings
+        .iter()
         .flatten()
-        .filter_map(|name| match name {
-            "XT90" | "EC5" | "Bullet 5.5 mm" => Some(12),
-            "XT60" | "EC3" | "T-plug" | "Tamiya" | "Bullet 4 mm" => Some(14),
-            "XT30" | "Bullet 3.5 mm" => Some(16),
-            "Bullet 2 mm" | "JST-RCY" => Some(20),
-            "Servo" => Some(22),
-            "JST-GH" | "JST-SH" | "JST-ZH" => Some(28),
-            _ => None,
-        })
+        .filter_map(|f| f.family.gauge)
         // (The lighter of two that are said: it has to go in both.)
         .max()
         .unwrap_or(if feeds(a, b, pairs) { 22 } else { 26 });
@@ -149,11 +151,16 @@ pub(crate) fn fitting(a: &ComponentPort, b: &ComponentPort, pairs: &[[usize; 2]]
         .collect();
     let mut kind = WireType {
         conductors,
+        // (With a shield, where a connector asks for one.)
+        shielded: fittings.iter().flatten().any(|f| f.family.shielded),
         ..WireType::default()
     };
     kind.name = String::new();
     let k = GAUGES.iter().position(|g| g.0 == awg).unwrap_or(2);
     gauged(&mut kind, k);
+    if kind.shielded {
+        kind.name.push_str(", shielded");
+    }
     kind
 }
 
@@ -165,6 +172,7 @@ pub(crate) fn taken_up(harness: &mut Harness, mut kind: WireType) -> String {
             && t.conductors == kind.conductors
             && t.jacket == kind.jacket
             && t.plugs == kind.plugs
+            && t.shielded == kind.shielded
     });
     if let Some(same) = same {
         return same.id.clone();

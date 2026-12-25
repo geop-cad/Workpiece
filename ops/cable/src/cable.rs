@@ -6,15 +6,16 @@ use std::rc::Rc;
 use anyhow::Context;
 use workpiece_core::operation::follow_instance;
 use workpiece_core::widgets::{
-    Choice, ColourInput, NumericInput, TextInput, ToolButton, VBox, Widget,
+    ColourInput, NumericInput, PortInput, TextInput, ToolButton, VBox, Widget,
 };
 use workpiece_core::world::cable::world_at;
+use workpiece_core::world::wiring::Rules;
 use workpiece_core::world::{CablePoint, Plug, Through, World};
 use workpiece_core::{
     Builder, Edit, EditContext, EditVisualization, Hotkey, Made, Operation, Parameters, Source,
 };
 
-use crate::port::ports_in;
+use crate::port::offers;
 use crate::route::{self, RouteState, Via};
 
 /// A port, by the placed parts it is on and its name.
@@ -150,19 +151,25 @@ impl CableArgs {
         parameters: &Parameters,
     ) -> anyhow::Result<workpiece_core::world::Cable> {
         anyhow::ensure!(self.diameter > 0.0, "a cable is thicker than nothing");
-        // A connector there is a hull of is as large as that; another as
-        // the fields say.
-        let plug = |name: &str| match workpiece_core::world::cable::connector_hull(name) {
-            Some(hull) => Plug {
-                name: name.to_owned(),
-                diameter: 2.0 * hull.iter().map(|p| p.reach()).fold(0.0, f64::max),
-                length: hull.iter().map(|p| p.end()).fold(0.0, f64::max),
-            },
-            None => Plug {
+        // A connector there is a hull of, or that is the port's own, is as
+        // large as that; another as the fields say.
+        let plug = |name: &str, end: &Option<PortRef>| {
+            let own = end.as_ref().and_then(|end| {
+                let port = world_at(world, &end.instance)?.ports.get(&end.port)?;
+                let own = port.own.clone()?;
+                let is = Rules::of(Some(&own)).read(name)?.family.name == own.name;
+                is.then_some(own)
+            });
+            let mut plug = Plug {
                 name: name.to_owned(),
                 diameter: self.plug_diameter.max(self.diameter),
                 length: self.plug_length.max(0.0),
-            },
+                own,
+            };
+            if let Some(hull) = plug.hull(false) {
+                plug.sized(&hull);
+            }
+            plug
         };
         Ok(workpiece_core::world::Cable {
             points: self.points(world, parameters)?,
@@ -173,7 +180,10 @@ impl CableArgs {
             colour: self.colour,
             kind: self.kind.clone(),
             label: self.label.clone(),
-            plugs: [plug(&self.plugs[0]), plug(&self.plugs[1])],
+            plugs: [
+                plug(&self.plugs[0], &self.from),
+                plug(&self.plugs[1], &self.to),
+            ],
             wired: None,
         })
     }
@@ -219,51 +229,40 @@ impl Operation for CableArgs {
     ) -> EditVisualization<Edit<Self, RouteState>> {
         let world = context.world.clone();
         let args = self.clone();
-        let ports = ports_in(&world);
-        let names: Vec<String> = ports
-            .iter()
-            .map(|(path, name, port)| {
-                let mut all = path.clone();
-                all.push(name.clone());
-                if port.connector.is_empty() {
-                    all.join(" › ")
-                } else {
-                    format!("{} ({})", all.join(" › "), port.connector)
-                }
-            })
-            .collect();
-        let refs: Rc<Vec<PortRef>> = Rc::new(
-            ports
-                .iter()
-                .map(|(path, name, _)| PortRef {
-                    instance: path.clone(),
-                    port: name.clone(),
-                })
-                .collect(),
-        );
         let end = |which: usize| {
-            let (args, refs) = (args.clone(), refs.clone());
-            let picked = if which == 0 { &args.from } else { &args.to };
-            let at = picked
-                .as_ref()
-                .and_then(|p| refs.iter().position(|r| r == p))
-                .unwrap_or(usize::MAX);
+            let args = args.clone();
+            let ends = [&self.from, &self.to];
+            // Every port there is; one it cannot end at says why.
+            let offers = Rc::new(offers(&world, |instance, name, port| {
+                let is = |p: &Option<PortRef>| {
+                    p.as_ref()
+                        .is_some_and(|p| p.instance == instance && p.port == name)
+                };
+                if is(ends[1 - which]) {
+                    let other = if which == 0 { "ends" } else { "starts" };
+                    return Some(format!("the cable {other} there"));
+                }
+                let plug = self.plugs[which].trim();
+                if plug.is_empty() || port.connector.is_empty() {
+                    return None;
+                }
+                Rules::of(port.own.as_ref())
+                    .goes(plug, &port.connector)
+                    .err()
+            }));
             let label = if which == 0 { "From" } else { "To" };
-            let mut options = names.clone();
-            let mut selected = at;
-            if at == usize::MAX {
-                options.insert(0, "(pick a port)".to_owned());
-                selected = 0;
-            }
-            let shift = usize::from(at == usize::MAX);
-            Choice::new(label, options, selected, move |k| {
+            let picked = ends[which].as_ref().map(PortRef::describe);
+            let all = offers.clone();
+            PortInput::new(label, picked, offers, move |k| {
+                let port = Some(PortRef {
+                    instance: all[k].instance.clone(),
+                    port: all[k].port.clone(),
+                });
                 let mut new = args.clone();
-                if let Some(port) = k.checked_sub(shift).and_then(|k| refs.get(k)) {
-                    if which == 0 {
-                        new.from = Some(port.clone());
-                    } else {
-                        new.to = Some(port.clone());
-                    }
+                if which == 0 {
+                    new.from = port;
+                } else {
+                    new.to = port;
                 }
                 Edit::args(new)
             })

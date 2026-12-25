@@ -484,6 +484,24 @@ impl Diagram {
             .map(|(id, _)| Spot::Wire(id.clone()))
     }
 
+    /// The handles of the wire `id`: for each of its ends and each
+    /// conductor, a little out of the box, the place it is held by to be
+    /// dragged to another pin.
+    pub fn knobs(&self, id: &str) -> Vec<(usize, usize, Point2)> {
+        let Some(wire) = self.wires.iter().find(|w| w.id == id) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (core, line) in wire.cores.iter().enumerate() {
+            // (On its way from the pin to where the conductors meet.)
+            if let (Some(a), Some(b)) = (line.get(4), line.len().checked_sub(5)) {
+                out.push((0, core, *a));
+                out.push((1, core, line[b]));
+            }
+        }
+        out
+    }
+
     /// Where `spot` is on the sheet: what a line to it is drawn from.
     pub fn at(&self, spot: &Spot) -> Option<Point2> {
         match spot {
@@ -770,6 +788,13 @@ fn draw_wire(
             .and_then(|t| t.conductors.get(k).copied())
             .unwrap_or_default();
         coloured(ink, points, PEN, &colouring, done);
+    }
+    // (A shield: a dashed line about them all.)
+    if kind.is_some_and(|t| t.shielded) {
+        let half = APART * laid.cores.len() as f64 / 2.0 + 0.9;
+        for side in [half, -half] {
+            line(ink, &beside(&laid.bundle, side), 0.3, INK, Some([1.4, 1.0]));
+        }
     }
     if let Some(jacket) = kind.and_then(|t| t.jacket) {
         let width = APART * laid.cores.len() as f64 + 0.8;

@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use super::cable::Port;
-use super::wiring::{Fitting, Manner, Pin, counted};
+use super::wiring::{Manner, Pin, Rules, counted};
 
 /// What part a component is.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
@@ -43,7 +43,7 @@ pub enum ComponentPart {
 pub struct ComponentPort {
     /// Its name, as the part calls it.
     pub name: String,
-    /// The connector it has (see [`Fitting`]).
+    /// The connector it has (see [`Fitting`](super::wiring::Fitting)).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub connector: String,
     /// Its pins, in order.
@@ -66,18 +66,18 @@ impl ComponentPort {
         }
     }
 
-    /// How many contacts it has.
-    pub fn contacts(&self) -> usize {
+    /// How many contacts it has, its connector read by `rules`.
+    pub fn contacts(&self, rules: &Rules) -> usize {
         match self.pins.len() {
-            0 => Fitting::read(&self.connector).map_or(1, |f| f.contacts),
+            0 => rules.read(&self.connector).map_or(1, |f| f.contacts),
             n => n,
         }
     }
 
     /// Whether each of its pins may be wired by itself: a header's, a
     /// terminal's; a housing is plugged in whole.
-    pub fn pin_by_pin(&self) -> bool {
-        Fitting::read(&self.connector).is_none_or(|f| {
+    pub fn pin_by_pin(&self, rules: &Rules) -> bool {
+        rules.read(&self.connector).is_none_or(|f| {
             matches!(
                 f.family.manner,
                 Manner::Row | Manner::Terminal | Manner::WireEnd
@@ -175,6 +175,49 @@ pub struct WireType {
     /// is what goes into the port there.
     #[serde(default)]
     pub plugs: [String; 2],
+    /// Whether its conductors run beside each other, not twisted: a
+    /// ribbon's or a jacketed cable's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub straight: bool,
+    /// Whether it has a shield about its conductors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shielded: bool,
+    /// How much current a conductor of it carries at most, in amperes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<f64>,
+    /// How much voltage its insulation stands at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voltage: Option<f64>,
+    /// How short and how long a wire of it may be cut.
+    #[serde(default, skip_serializing_if = "unsaid")]
+    pub lengths: [Option<f64>; 2],
+}
+
+/// Whether no bound of a length is said.
+fn unsaid(lengths: &[Option<f64>; 2]) -> bool {
+    lengths.iter().all(Option::is_none)
+}
+
+impl WireType {
+    /// What is wrong with a wire of it that is `length` long, if anything
+    /// is; `said` writes a length.
+    pub fn too_long(&self, length: f64, said: impl Fn(f64) -> String) -> Option<String> {
+        let [least, most] = self.lengths;
+        let is = said(length);
+        if let Some(least) = least.filter(|l| length < l - 1e-6) {
+            return Some(format!(
+                "it is {is} long, and {} is no shorter than {}",
+                self.name,
+                said(least)
+            ));
+        }
+        let most = most.filter(|l| length > l + 1e-6)?;
+        Some(format!(
+            "it is {is} long, and {} is no longer than {}",
+            self.name,
+            said(most)
+        ))
+    }
 }
 
 impl Default for WireType {
@@ -187,6 +230,11 @@ impl Default for WireType {
             conductors: vec![Colouring::default()],
             jacket: None,
             plugs: Default::default(),
+            straight: false,
+            shielded: false,
+            current: None,
+            voltage: None,
+            lengths: [None; 2],
         }
     }
 }
@@ -259,6 +307,9 @@ pub struct Harness {
     pub types: Vec<WireType>,
     /// Its wires.
     pub wires: Vec<HarnessWire>,
+    /// Its own connectors, and what goes together besides what is known.
+    #[serde(skip_serializing_if = "Rules::is_empty")]
+    pub rules: Rules,
 }
 
 /// `stem` with the least number after it that none of `taken` has.
@@ -327,6 +378,31 @@ impl Harness {
         format!("{component} › {}", end.port)
     }
 
+    /// Has the wires that go to the port `port` of the component
+    /// `component` go to the pins they do once its pin `gone` is taken
+    /// out: a conductor that went to it goes to the one after it.
+    pub fn without_pin(&mut self, component: &str, port: &str, gone: usize) {
+        let cores: BTreeMap<String, usize> = self
+            .types
+            .iter()
+            .map(|t| (t.id.clone(), t.conductors.len()))
+            .collect();
+        for wire in &mut self.wires {
+            let n = cores.get(&wire.kind).copied().unwrap_or(1);
+            for end in &mut wire.ends {
+                if end.component == component && end.port == port {
+                    let pins: Vec<usize> = (0..n).filter_map(|k| end.pin(k)).collect();
+                    if pins.iter().any(|p| *p >= gone) {
+                        end.pins = pins
+                            .into_iter()
+                            .map(|p| if p > gone { p - 1 } else { p })
+                            .collect();
+                    }
+                }
+            }
+        }
+    }
+
     /// The pins of the port at `end` that wires go to, but for the wire
     /// `but`.
     fn taken(&self, end: &WireEnd, but: &str) -> Vec<usize> {
@@ -350,25 +426,29 @@ impl Harness {
         let (Some(pa), Some(pb)) = (self.port(a), self.port(b)) else {
             return Vec::new();
         };
-        let (na, nb) = (pa.contacts(), pb.contacts());
+        let rules = &self.rules;
+        let (na, nb) = (pa.contacts(rules), pb.contacts(rules));
         let straight: Vec<[usize; 2]> = (0..na.min(nb)).map(|k| [k, k]).collect();
         if pa.pins.is_empty() || pb.pins.is_empty() {
             return straight;
         }
         let clashes = straight
             .iter()
-            .any(|[i, j]| pa.pins[*i].clash(&pb.pins[*j]).is_some());
+            .any(|[i, j]| match (pa.pins.get(*i), pb.pins.get(*j)) {
+                (Some(x), Some(y)) => rules.clash(x, y).is_some(),
+                _ => false,
+            });
         if na == nb && !clashes {
             return straight;
         }
         let (busy_a, busy_b) = (self.taken(a, ""), self.taken(b, ""));
         let free = |port: &ComponentPort, busy: &[usize], k: usize| {
-            !port.pin_by_pin() || !busy.contains(&k)
+            !port.pin_by_pin(rules) || !busy.contains(&k)
         };
         let mut all: Vec<(u32, usize, usize)> = Vec::new();
         for (i, x) in pa.pins.iter().enumerate() {
             for (j, y) in pb.pins.iter().enumerate() {
-                let likes = x.likes(y);
+                let likes = rules.likes(x, y);
                 if likes > 0 && free(pa, &busy_a, i) && free(pb, &busy_b, j) {
                     all.push((likes, i, j));
                 }
@@ -399,13 +479,7 @@ impl Harness {
         ) else {
             return false;
         };
-        let goes_in = match (
-            Fitting::read(&here.connector),
-            Fitting::read(&there.connector),
-        ) {
-            (Some(a), Some(b)) => a.mates(&b).is_ok(),
-            _ => true,
-        };
+        let goes_in = self.rules.goes(&here.connector, &there.connector).is_ok();
         here.tail.is_some() && !said && goes_in
     }
 
@@ -439,7 +513,7 @@ impl Harness {
         if self.is_own_lead(wire, 1 - which) {
             return Some(there.connector.clone());
         }
-        Some(match Fitting::read(&here.connector) {
+        Some(match self.rules.read(&here.connector) {
             Some(port) => port.mate(kind.conductors.len()).words(),
             None => here.connector.clone(),
         })
@@ -483,32 +557,40 @@ impl Harness {
         if wire.ends[0] == wire.ends[1] {
             out.push((true, "it ends where it starts".to_owned()));
         }
+        let rules = &self.rules;
         let cores = kind.conductors.len();
         for (which, port) in [a, b].into_iter().enumerate() {
             let at = self.end_said(&wire.ends[which]);
             // The plug, into the port it goes to.
-            if let (Some(plug), Some(into)) = (
-                self.plug(wire, which).and_then(|p| Fitting::read(&p)),
-                Fitting::read(&port.connector),
-            ) && let Err(why) = plug.mates(&into)
+            if let Some(plug) = self.plug(wire, which)
+                && let Err(why) = rules.goes(&plug, &port.connector)
             {
                 out.push((true, format!("at {at}, {why}")));
             }
-            if (0..cores).any(|k| wire.ends[which].pin(k).is_none_or(|p| p >= port.contacts())) {
+            if (0..cores).any(|k| {
+                wire.ends[which]
+                    .pin(k)
+                    .is_none_or(|p| p >= port.contacts(rules))
+            }) {
                 out.push((
                     true,
                     format!(
                         "{} for the {} of {at}",
                         counted(cores, "conductor"),
-                        counted(port.contacts(), "pin")
+                        counted(port.contacts(rules), "pin")
                     ),
                 ));
             }
+            let fitting = rules.read(&port.connector);
+            if fitting.as_ref().is_some_and(|f| f.family.shielded) && !kind.shielded {
+                out.push((false, format!("{at} asks for a wire with a shield")));
+            }
             let taken = self.taken(&wire.ends[which], &wire.id);
             // (Several wires go under one screw or on one pad.)
-            let shared =
-                Fitting::read(&port.connector).is_some_and(|f| f.family.manner == Manner::Terminal);
-            let twice = if port.pin_by_pin() {
+            let shared = fitting
+                .as_ref()
+                .is_some_and(|f| f.family.manner == Manner::Terminal);
+            let twice = if port.pin_by_pin(rules) {
                 (0..cores).any(|k| wire.ends[which].pin(k).is_some_and(|p| taken.contains(&p)))
             } else {
                 !taken.is_empty()
@@ -520,11 +602,11 @@ impl Harness {
         // A lead whose plug is meant for another: the wire goes between.
         if (a.tail.is_some() || b.tail.is_some())
             && kind.plugs.iter().all(|p| p.trim().is_empty())
-            && let (Some(x), Some(y)) = (Fitting::read(&a.connector), Fitting::read(&b.connector))
+            && let (Some(x), Some(y)) = (rules.read(&a.connector), rules.read(&b.connector))
             && [x, y]
                 .iter()
                 .all(|f| matches!(f.family.manner, Manner::Keyed | Manner::Row))
-            && let Err(why) = x.mates(&y)
+            && let Err(why) = rules.goes(&a.connector, &b.connector)
         {
             out.push((
                 false,
@@ -535,10 +617,62 @@ impl Harness {
             let pin = |which: usize, port: &'_ ComponentPort| {
                 port.pins.get(wire.ends[which].pin(k)?).cloned()
             };
-            if let (Some(x), Some(y)) = (pin(0, a), pin(1, b))
-                && let Some(clash) = x.clash(&y)
+            let pins = [pin(0, a), pin(1, b)];
+            if let [Some(x), Some(y)] = &pins
+                && let Some(clash) = rules.clash(x, y)
             {
                 out.push(clash);
+            }
+            out.extend(self.overloads(kind, [a, b], &pins));
+        }
+        out
+    }
+
+    /// What of a wire of the type `kind` between `ports` cannot carry what
+    /// the pins `pins`, which a conductor of it joins, give and take.
+    fn overloads(
+        &self,
+        kind: &WireType,
+        ports: [&ComponentPort; 2],
+        pins: &[Option<Pin>; 2],
+    ) -> Vec<(bool, String)> {
+        let said = pins.iter().flatten();
+        // (As much as is taken flows; as may be given, where that is not
+        // said.)
+        let amperes = |gives: bool| {
+            said.clone()
+                .filter(|p| matches!(p.role, super::wiring::Role::Gives(_)) == gives)
+                .filter_map(|p| p.current.map(|a| (a, &p.name)))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        let volts = said
+            .clone()
+            .filter_map(|p| p.role.volts().map(|[_, high]| (high, &p.name)))
+            .filter(|_| {
+                said.clone()
+                    .any(|p| matches!(p.role, super::wiring::Role::Gives(_)))
+            });
+        let fittings = ports.map(|p| self.rules.read(&p.connector));
+        let mut limits = vec![(kind.name.clone(), kind.current, kind.voltage)];
+        for f in fittings.iter().flatten() {
+            let family = &f.family;
+            if limits.iter().all(|(name, ..)| *name != family.name) {
+                limits.push((family.name.clone(), family.current, family.voltage));
+            }
+        }
+        let flows = amperes(false).or_else(|| amperes(true));
+        let stands = volts.min_by(|a, b| a.0.total_cmp(&b.0));
+        let mut out = Vec::new();
+        for (name, current, voltage) in limits {
+            if let (Some((a, pin)), Some(most)) = (flows, current)
+                && a > most + 1e-9
+            {
+                out.push((true, format!("{pin}: {a} A, and {name} carries {most} A")));
+            }
+            if let (Some((v, pin)), Some(most)) = (stands, voltage)
+                && v > most + 1e-9
+            {
+                out.push((true, format!("{pin}: {v} V, and {name} stands {most} V")));
             }
         }
         out
@@ -547,6 +681,7 @@ impl Harness {
     /// Whether a part with the ports `ports`, called `designation`, is
     /// one for the component `component`; where it is not, why.
     pub fn fits(
+        &self,
         component: &Component,
         designation: Option<&str>,
         ports: &BTreeMap<String, Port>,
@@ -580,11 +715,16 @@ impl Harness {
                     }
                 ));
             };
-            let same = match (
-                Fitting::read(&port.connector),
-                Fitting::read(&has.connector),
-            ) {
-                (Some(a), Some(b)) => a == b,
+            // (By the family's name: how one of its own is said may have
+            // changed on either side.)
+            let read =
+                |f: super::wiring::Fitting| (f.family.name.to_lowercase(), f.contacts, f.gender);
+            let own = Rules::of(has.own.as_ref());
+            let theirs = own
+                .read(&has.connector)
+                .or_else(|| self.rules.read(&has.connector));
+            let same = match (self.rules.read(&port.connector), theirs) {
+                (Some(a), Some(b)) => read(a) == read(b),
                 _ => port
                     .connector
                     .trim()
@@ -689,6 +829,7 @@ mod tests {
                 },
             ],
             wires: Vec::new(),
+            rules: Rules::default(),
         }
     }
 
@@ -779,19 +920,19 @@ mod tests {
         let h = harness();
         let mut ports = BTreeMap::new();
         let pack = h.component("pack").expect("the pack");
-        let why = Harness::fits(pack, None, &ports).expect_err("no ports");
+        let why = h.fits(pack, None, &ports).expect_err("no ports");
         assert!(why.contains("no ports"), "{why}");
         ports.insert(
             "power".to_owned(),
             Port::new(crate::Pose::IDENTITY, "XT30 female"),
         );
-        let why = Harness::fits(pack, None, &ports).expect_err("another plug");
+        let why = h.fits(pack, None, &ports).expect_err("another plug");
         assert!(why.contains("XT30"), "{why}");
         ports.insert(
             "power".to_owned(),
             Port::new(crate::Pose::IDENTITY, "XT60 female"),
         );
-        assert_eq!(Harness::fits(pack, None, &ports), Ok(()));
+        assert_eq!(h.fits(pack, None, &ports), Ok(()));
         // One of the library, by what it is called there.
         let mut named = pack.clone();
         named.part = ComponentPart::Library {
@@ -799,7 +940,54 @@ mod tests {
             size: "3S".into(),
             designation: "LiPo pack 3S".into(),
         };
-        assert!(Harness::fits(&named, None, &ports).is_err());
-        assert_eq!(Harness::fits(&named, Some("LiPo pack 3S"), &ports), Ok(()));
+        assert!(h.fits(&named, None, &ports).is_err());
+        assert_eq!(h.fits(&named, Some("LiPo pack 3S"), &ports), Ok(()));
+    }
+
+    #[test]
+    fn rules_and_ratings_of_ones_own_are_checked() {
+        let mut h = harness();
+        let good = wire("two", [end("pack", "power"), end("board", "power")]);
+        h.wires = vec![good];
+        let said =
+            |h: &Harness| -> Vec<String> { h.problems().into_iter().map(|p| p.text).collect() };
+        // More current than its wire carries, more voltage than it stands.
+        h.components[0].ports[1].pins = Pin::list("GND, VIN 7-25V 20A in", 2.54, 1);
+        assert_eq!(said(&h), [""; 0]);
+        (h.types[1].current, h.types[1].voltage) = (Some(5.0), Some(10.0));
+        let found = said(&h);
+        assert!(
+            found
+                .iter()
+                .any(|t| t.contains("20 A") && t.contains("5 A")),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|t| t.contains("11.1 V") && t.contains("10 V")),
+            "{found:?}"
+        );
+        (h.types[1].current, h.types[1].voltage) = (None, None);
+        // A connector that asks for a shield.
+        let mut own = (*h.rules.read("XT60").expect("known").family).clone();
+        own.shielded = true;
+        h.rules.take_up(&own.into());
+        assert!(said(&h).iter().any(|t| t.contains("shield")));
+        h.types[1].shielded = true;
+        assert_eq!(said(&h), [""; 0]);
+        // Written and read again, the same; without any, nothing is.
+        let text = serde_json::to_string(&h).expect("written");
+        assert_eq!(serde_json::from_str::<Harness>(&text).expect("read"), h);
+        h.rules = Rules::default();
+        assert!(
+            !serde_json::to_string(&h)
+                .expect("written")
+                .contains("rules")
+        );
+        // Bounds of a length.
+        h.types[0].lengths = [Some(100.0), Some(200.0)];
+        let long = |l| h.types[0].too_long(l, |l| format!("{l}"));
+        assert!(long(50.0).is_some() && long(150.0).is_none() && long(250.0).is_some());
     }
 }

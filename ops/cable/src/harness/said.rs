@@ -67,7 +67,11 @@ impl HarnessArgs {
                     has.join(", ")
                 )
             })?;
-            if let Some(pin) = end.pins.iter().find(|p| **p >= port.contacts()) {
+            if let Some(pin) = end
+                .pins
+                .iter()
+                .find(|p| **p >= port.contacts(&harness.rules))
+            {
                 return Err(format!(
                     "the port {:?} of {} has no pin {}",
                     port.name,
