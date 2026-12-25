@@ -50,6 +50,37 @@ use {
     report::said, report::workspace_of,
 };
 
+/// The parts of the library whose name has all of `words`, a line each:
+/// kind and size as a step says them, what they are, and under each its
+/// ports with their pins. A kind made in many lengths is told once a
+/// size.
+fn library(words: &[String], say: &dyn Fn(&str)) {
+    let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let mut last = None;
+    for entry in workpiece_ops_standard::catalogue() {
+        if last == Some((entry.kind, entry.size)) {
+            continue;
+        }
+        last = Some((entry.kind, entry.size));
+        let name = entry.kind.name();
+        let label = entry.label();
+        let all = format!("{name} {label}").to_lowercase();
+        if !words.iter().all(|w| all.contains(w.as_str())) {
+            continue;
+        }
+        say!(say, "{name} {:?}  {label}", entry.size);
+        for (port, has) in workpiece_ops_standard::ports_of(entry.kind, entry.size) {
+            let pins: Vec<String> = has.pins.iter().map(|p| p.words()).collect();
+            say!(
+                say,
+                "    port {port:?}: {}; pins {}",
+                has.connector,
+                pins.join(", ")
+            );
+        }
+    }
+}
+
 /// Runs the command line `args` (without the program's name): each line
 /// it prints is handed to `say` as it is printed. An error is what the
 /// command line prints as `error: ...` and exits 1 for.
@@ -69,6 +100,10 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
         }
         Some("kinds") => {
             say!(say, "{}", serde_json::to_string_pretty(&defaults())?);
+            Ok(())
+        }
+        Some("library") => {
+            library(&args[1..], say);
             Ok(())
         }
         Some("materials") => {
@@ -144,7 +179,13 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
                 told,
                 scripts,
             };
+            let was = files::read_to_string(&flag("--over").unwrap_or_else(|| out.clone())).ok();
+            let was = was.and_then(|t| Part::from_text(&t).ok());
             files::write(&out, part.to_text()?)?;
+            // The parts its features edit have their steps for them.
+            for (file, steps) in report::followed(&out, was, part.clone())? {
+                say!(say, "{file}: written with its steps for {out}: {steps}");
+            }
             // The drawings that are to show all that is said of the model.
             let all_notes: BTreeMap<String, Value> = recipe["steps"]
                 .as_array()
@@ -471,6 +512,7 @@ pub const USAGE: &str = "usage:
   workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
   workpiece overlaps asm.wpc [--margin 0.05] [--json out.json]  the placed parts that stand in one another
   workpiece kinds                      the kinds of steps, with their arguments as by default
+  workpiece library [words]            the standard parts that have all these words, with their ports
   workpiece materials [--in folder]
   workpiece serve                      commands read from standard input, a line of JSON each, on one engine
   workpiece mcp                        the Model Context Protocol on standard input and output, for an agent:

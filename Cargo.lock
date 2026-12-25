@@ -4272,6 +4272,7 @@ dependencies = [
  "workpiece-ops-drawing",
  "workpiece-ops-instances",
  "workpiece-ops-sketch",
+ "workpiece-ops-standard",
  "workpiece-ops-step",
  "workpiece-ops-sweep",
  "workpiece-ops-testing",
@@ -4408,9 +4409,11 @@ dependencies = [
  "workpiece-boolean",
  "workpiece-core",
  "workpiece-notation",
+ "workpiece-ops-cable",
  "workpiece-ops-drawing",
  "workpiece-ops-instances",
  "workpiece-ops-sketch",
+ "workpiece-ops-standard",
  "workpiece-ops-step",
  "workpiece-part",
  "workpiece-rasterize",
@@ -4488,8 +4491,10 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "serde",
+ "serde_json",
  "workpiece-core",
  "workpiece-ops-instances",
+ "workpiece-ops-standard",
  "workpiece-ops-testing",
  "workpiece-rasterize",
 ]
@@ -4543,6 +4548,24 @@ dependencies = [
  "workpiece-ops-sweep",
  "workpiece-ops-testing",
  "workpiece-rasterize",
+ "workpiece-shape",
+]
+
+[[package]]
+name = "workpiece-ops-fasten"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "libm",
+ "serde",
+ "serde_json",
+ "workpiece-boolean",
+ "workpiece-core",
+ "workpiece-notation",
+ "workpiece-ops-features",
+ "workpiece-ops-instances",
+ "workpiece-ops-standard",
+ "workpiece-ops-testing",
  "workpiece-shape",
 ]
 
@@ -4731,6 +4754,7 @@ dependencies = [
  "workpiece-ops-datum",
  "workpiece-ops-drawing",
  "workpiece-ops-faces",
+ "workpiece-ops-fasten",
  "workpiece-ops-features",
  "workpiece-ops-instances",
  "workpiece-ops-mesh",
@@ -4799,9 +4823,11 @@ dependencies = [
  "workpiece-ops-appearance",
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
+ "workpiece-ops-cable",
  "workpiece-ops-datum",
  "workpiece-ops-drawing",
  "workpiece-ops-faces",
+ "workpiece-ops-fasten",
  "workpiece-ops-features",
  "workpiece-ops-instances",
  "workpiece-ops-mesh",

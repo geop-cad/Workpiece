@@ -29,7 +29,8 @@ pub fn registry() -> &'static workpiece_core::Registry {
         workpiece_ops_step::register(&mut all);
         workpiece_ops_instances::register(&mut all);
         workpiece_ops_standard::register(&mut all);
-        // (The cables' tools after the parts' on the Assembly tab.)
+        workpiece_ops_fasten::register(&mut all);
+        // (The cables' and harnesses' tools, on a tab of their own.)
         workpiece_ops_cable::register(&mut all);
         workpiece_core::registry::install(all)
     })
@@ -71,8 +72,10 @@ mod tests {
             assert_eq!(serde_json::from_str::<AnyOperation>(&text)?, op);
         }
         // Every kind there is has a tool, but the import (a file opened),
-        // a mate (made by dragging parts together) and the sweep and loft
-        // in one step (Sweep and Loft now: kept for the files that have it).
+        // a mate (made by dragging parts together), the sweep and loft in
+        // one step (Sweep and Loft now), and a drive, a cut through parts
+        // and a weld, taken off the ribbon: kept for the files that have
+        // them.
         let made: std::collections::BTreeSet<_> = all
             .tools()
             .iter()
@@ -83,7 +86,18 @@ mod tests {
             .map(|k| k.name)
             .filter(|k| !made.contains(k))
             .collect();
-        assert_eq!(without, ["ImportStep", "Mate", "SweptLoft"]);
+        assert_eq!(
+            without,
+            [
+                "AssemblyFeature",
+                "CutParts",
+                "Drive",
+                "ImportStep",
+                "Mate",
+                "SweptLoft",
+                "Weld"
+            ]
+        );
         assert!(serde_json::from_str::<AnyOperation>("{\"Nothing\":{}}").is_err());
         Ok(())
     }

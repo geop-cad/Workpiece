@@ -755,8 +755,47 @@ pub(crate) fn said(
             film(&step.args, &world, &facts, &out, say)?;
         }
     }
+    // The wire harnesses: their diagrams and their cut lists.
+    let mut harnesses = Vec::new();
+    for n in 0..ids.len() {
+        let Some(step) = step_at(&part, n).downcast_ref::<workpiece_ops_cable::HarnessDiagram>()
+        else {
+            continue;
+        };
+        let facts = workspace.facts(path);
+        let harness = &step.args.harness;
+        let done = facts.carried_out.get(&step.id).map_or(0, BTreeMap::len);
+        let mut one = json!({
+            "id": step.id,
+            "components": harness.components.len(),
+            "wires": harness.wires.len(),
+            "problems": harness.problems().into_iter().map(|p| p.text).collect::<Vec<_>>(),
+        });
+        if let Some(dir) = &render {
+            // (How long each wire is cut, as the build has it.)
+            let mut cache = workpiece_core::Cache::default();
+            for (name, cable) in last.iter().flat_map(|w| &w.cables) {
+                let kept = [&[0.0][..], &cable.lengths].concat();
+                cache.set(&format!("{name}/lengths"), Some(kept));
+            }
+            let [svg, list] = step.args.written(&step.id, &facts, &cache);
+            for (kind, text) in [("svg", svg), ("csv", list)] {
+                let file = format!("{dir}/{}.{kind}", step.id);
+                files::write(&file, text)?;
+                one[kind] = json!(file);
+            }
+        }
+        say!(
+            say,
+            "harness {}: {} components, {} wires, {done} of them placed or routed",
+            step.id,
+            harness.components.len(),
+            harness.wires.len()
+        );
+        harnesses.push(one);
+    }
     let mut all = json!({ "part": path, "failed_steps": failed, "steps": steps, "lint": lint, "drawings": drawings,
-                          "instructions": instructions });
+                          "instructions": instructions, "harnesses": harnesses });
     if let Some(world) = &last {
         timed("lint and drawings");
         // (Its bodies are listed with its flat patterns, each said to be
@@ -789,6 +828,8 @@ pub(crate) fn said(
                     "diameter": cable.diameter,
                     "bend_radius": cable.bend_radius,
                     "plugs": [cable.plugs[0].name, cable.plugs[1].name],
+                    // (The wire of a harness it is, if it is one.)
+                    "wire": cable.wired.as_ref().map(|w| [&w.harness, &w.wire]),
                 })
             })
             .collect();
@@ -1001,6 +1042,53 @@ pub(crate) fn workspace_of(path: &str, part: Part) -> anyhow::Result<Workspace> 
     let mut workspace = Workspace::new(parts);
     workspace.library = library_in(&folder_of(path))?;
     Ok(workspace)
+}
+
+/// Has the parts that features of the assembly `part`, at `path`, edit
+/// follow it (see [`Workspace::follow`]): each gets its step for a feature
+/// that edits it, and loses it where the assembly as it `was` had it edited
+/// and no longer does. Those that change are written; they are given with
+/// what their steps for the assembly are now.
+pub(crate) fn followed(
+    path: &str,
+    was: Option<Part>,
+    part: Part,
+) -> anyhow::Result<Vec<(String, String)>> {
+    let has = |p: &Part| p.program.iter().any(|op| !op.edits().is_empty());
+    if !has(&part) && !was.as_ref().is_some_and(has) {
+        return Ok(Vec::new());
+    }
+    let features: Vec<String> = part.program.iter().map(|op| op.id().to_owned()).collect();
+    let mut now = workspace_of(path, part)?;
+    // (With the parts only the assembly as it was had; if they are gone
+    // since, there is nothing to take out of them.)
+    if let Some(Ok(before)) = was.clone().map(|was| workspace_of(path, was)) {
+        for (file, part) in before.parts {
+            now.parts.entry(file).or_insert(part);
+        }
+    }
+    let before = now.parts.clone();
+    now.follow(path, was.map(|was| was.read_at(path)).as_ref());
+    for feature in &features {
+        now.put_in_missing(path, feature);
+    }
+    let mut written = Vec::new();
+    for (file, part) in &now.parts {
+        if file == path || before.get(file) == Some(part) {
+            continue;
+        }
+        files::write(file, part.to_file(file)?)?;
+        let steps = part.program.iter().filter(|op| {
+            workpiece_part::features::stands_for(op).is_some_and(|f| f.assembly == path)
+        });
+        let steps: Vec<&str> = steps.map(AnyOperation::id).collect();
+        let steps = match steps.is_empty() {
+            true => "none".to_owned(),
+            false => steps.join(", "),
+        };
+        written.push((file.clone(), steps));
+    }
+    Ok(written)
 }
 
 /// A cubic unit of a part in `unit`, in cubic metres.

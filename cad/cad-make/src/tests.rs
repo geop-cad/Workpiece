@@ -217,3 +217,113 @@ fn a_length_is_a_size_and_a_curve_is_drawn_about_points_by_name() {
         "{said}"
     );
 }
+
+#[test]
+fn an_assembly_that_edits_its_parts_writes_their_steps() {
+    let folder = std::env::temp_dir().join(format!("workpiece_cli_edits_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let make = |name: &str, recipe: Value| {
+        let from = file("recipe.json");
+        std::fs::write(&from, recipe.to_string()).unwrap();
+        let args = ["make", &from, "-o", &file(name)].map(str::to_owned);
+        command(&args, &|_| {})
+    };
+    let square = |id: &str, w: f64| {
+        json!({ "sketch": { "id": id, "plane": "XY",
+            "points": { "a": [0.0, 0.0], "b": [w, 0.0], "c": [w, w], "d": [0.0, w] },
+            "lines": { "ab": ["a", "b"], "bc": ["b", "c"], "cd": ["c", "d"], "da": ["d", "a"] } } })
+    };
+    let plate = json!({ "material": null, "steps": [
+        square("s", 20.0),
+        { "op": "Extrude", "id": "plate",
+          "args": { "sketch": { "Profile": "s" }, "distance": 4.0, "combine": "NewBody" } },
+    ] });
+    make("plate.wpc", plate).unwrap();
+    let place = json!({ "op": "AddPart", "id": "p", "args": { "part": "plate.wpc", "hold": { "fixed": true } } });
+    let cut = json!({ "op": "Extrude", "id": "cut", "args": {
+        "sketch": { "Profile": "t" }, "distance": 4.0, "combine": "Cut",
+        "target": { "Placed": { "instance": "p", "source": { "Topology": "plate" } } } } });
+    let plain = json!({ "material": null, "steps": [place, square("t", 5.0)] });
+    let mut steps = plain["steps"].as_array().unwrap().clone();
+    steps.push(cut);
+    let ids = || -> Vec<String> {
+        let part = Part::from_text(&std::fs::read_to_string(file("plate.wpc")).unwrap()).unwrap();
+        part.program.iter().map(|op| op.id().to_owned()).collect()
+    };
+    // Made with the cut, the plate's file has its step; made again it has
+    // one still; without the cut none.
+    for _ in 0..2 {
+        make("asm.wpc", json!({ "material": null, "steps": steps })).unwrap();
+        assert_eq!(ids(), ["s", "plate", "cut"]);
+    }
+    make("asm.wpc", plain).unwrap();
+    assert_eq!(ids(), ["s", "plate"]);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_report_of_a_part_says_what_its_assembly_cannot_make() {
+    let folder = std::env::temp_dir().join(format!("workpiece_cli_circle_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let make = |name: &str, steps: Value| {
+        let recipe = json!({ "material": null, "steps": steps });
+        std::fs::write(file("recipe.json"), recipe.to_string()).unwrap();
+        let args = ["make", &file("recipe.json"), "-o", &file(name)].map(str::to_owned);
+        command(&args, &|_| {}).unwrap();
+    };
+    let square = |id: &str, w: f64| {
+        json!({ "sketch": { "id": id, "plane": "XY",
+            "points": { "a": [0.0, 0.0], "b": [w, 0.0], "c": [w, w], "d": [0.0, w] },
+            "lines": { "ab": ["a", "b"], "bc": ["b", "c"], "cd": ["c", "d"], "da": ["d", "a"] } } })
+    };
+    let place = |id: &str| {
+        json!({ "op": "AddPart", "id": id,
+                "args": { "part": format!("{id}.wpc"), "hold": { "fixed": true } } })
+    };
+    let body =
+        |of: &str| json!({ "Placed": { "instance": of, "source": { "Topology": "plate" } } });
+    let cut = |id: &str, depth: f64| {
+        json!({ "op": "Extrude", "id": id, "args": {
+            "sketch": { "Profile": "t" }, "distance": depth, "combine": "Cut",
+            "target": [body("a"), body("b")] } })
+    };
+    for name in ["a.wpc", "b.wpc"] {
+        let plate = json!({ "op": "Extrude", "id": "plate", "args": {
+            "sketch": { "Profile": "s" }, "distance": 4.0, "combine": "NewBody" } });
+        make(name, json!([square("s", 20.0), plate]));
+    }
+    let steps = json!([
+        place("a"),
+        place("b"),
+        square("t", 5.0),
+        cut("one", 1.0),
+        cut("two", 2.0)
+    ]);
+    make("asm.wpc", steps);
+    let failed = |name: &str| -> Vec<String> {
+        let said = std::cell::RefCell::new(Vec::new());
+        let args = ["report", &file(name)].map(str::to_owned);
+        // (A report of steps that fail may fail itself, once all is said.)
+        let _ = command(&args, &|line| said.borrow_mut().push(line.to_owned()));
+        let lines = said.into_inner().into_iter();
+        lines.filter(|l| l.starts_with("FAILED")).collect()
+    };
+    for name in ["asm.wpc", "a.wpc", "b.wpc"] {
+        assert_eq!(failed(name), Vec::<String>::new(), "{name}");
+    }
+    // The steps swapped in one of the files, as a merge may leave them.
+    let mut part = Part::from_text(&std::fs::read_to_string(file("b.wpc")).unwrap()).unwrap();
+    part.program.swap(2, 3);
+    std::fs::write(file("b.wpc"), part.to_text().unwrap()).unwrap();
+    for name in ["asm.wpc", "a.wpc", "b.wpc"] {
+        let failed = failed(name);
+        assert_eq!(failed.len(), 2, "{name}: {failed:?}");
+        for line in failed {
+            assert!(line.contains("one of asm.wpc needs b.wpc"), "{line}");
+            assert!(!line.contains(&*folder.to_string_lossy()), "{line}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}

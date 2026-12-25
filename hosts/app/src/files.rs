@@ -399,20 +399,23 @@ pub fn save_all(
     (written, Ok(()))
 }
 
-/// Which part, of those the part at `top` needs, places `path`, said as
-/// the end of a sentence (nothing for `top` itself).
+/// Which part, of those the part at `top` needs, places `path` or is
+/// edited in it, said as the end of a sentence (nothing for `top` itself).
 fn placing(model: &workpiece_ui::Model, top: &str, path: &str) -> String {
-    model
-        .needed(top)
-        .into_iter()
-        .find(|p| {
-            model
-                .workspace
-                .parts
-                .get(p)
-                .is_some_and(|part| part.placed_parts().iter().any(|q| q == path))
+    let parts = &model.workspace.parts;
+    let all = model.needed(top);
+    let by = |has: &dyn Fn(&Part) -> Vec<String>| {
+        let mut all = all.iter();
+        all.find(|p| {
+            parts
+                .get(*p)
+                .is_some_and(|part| has(part).iter().any(|q| q == path))
         })
-        .map_or_else(String::new, |by| format!(" ({by} places it)"))
+    };
+    if let Some(by) = by(&Part::placed_parts) {
+        return format!(" ({by} places it)");
+    }
+    by(&Part::needed_parts).map_or_else(String::new, |by| format!(" ({by} is edited in it)"))
 }
 
 /// Writes `bytes` to the file at `path`, for the user: in a browser, it is

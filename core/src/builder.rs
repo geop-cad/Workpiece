@@ -209,6 +209,23 @@ pub trait Builder {
         anyhow::bail!("the steps {steps:?} are not at hand: no part's steps are being built")
     }
 
+    /// What the assembly at `assembly` makes of the part being built with
+    /// its step `feature`, an assembly feature that edits it: in the
+    /// part's own coordinates, what is new named after `id` (see
+    /// [`Arguments::edits`](crate::Arguments::edits)). Fails where the
+    /// assembly is not at hand or has no such step.
+    fn feature(
+        &self,
+        assembly: &str,
+        feature: &str,
+        id: &str,
+    ) -> anyhow::Result<crate::operation::Made<'static>> {
+        let _ = id;
+        anyhow::bail!(
+            "{assembly:?}, which makes {feature:?}, is not at hand: not building in a workspace"
+        )
+    }
+
     /// Builds the part at `path` (its `variant`, or the part as it is by
     /// default) in a world of its own and returns it; nothing of
     /// [`world`](Self::world) changes. Fails if there is no such part or

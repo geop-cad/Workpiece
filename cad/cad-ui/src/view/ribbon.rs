@@ -35,7 +35,7 @@ pub struct Tool {
 /// them, what repeats it (pattern, mirror), and what arranges them; the tools that stand alone stay where
 /// they are, after those.
 fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
-    const ORDER: [&str; 19] = [
+    const ORDER: [&str; 22] = [
         "Part",
         "Look",
         "Picture",
@@ -53,12 +53,30 @@ fn grouped(mut tools: Vec<Tool>) -> Vec<Tool> {
         "Edit",
         "Sew",
         "",
-        "Cables",
-        "Views",
+        "Parts",
+        "Join",
+        "Instructions",
+        "Harness",
+        "Wiring",
+    ];
+    // Of the parts of an assembly, in the order they are put there (each
+    // crate tells of its own).
+    const PARTS: [&str; 5] = [
+        "New part",
+        "Add part",
+        "Standard part",
+        "Pattern part",
+        "Mirror part",
     ];
     // In a group, the tools used most come first, large; the others
     // follow small, stacked.
-    tools.sort_by_key(|tool| (ORDER.iter().position(|g| *g == tool.group), tool.small));
+    tools.sort_by_key(|tool| {
+        (
+            ORDER.iter().position(|g| *g == tool.group),
+            tool.small,
+            PARTS.iter().position(|l| *l == tool.button.label),
+        )
+    });
     tools
 }
 
@@ -264,14 +282,16 @@ fn tab_tools(model: &Model, path: &str, part: &workpiece_part::Part, tab: Tab) -
         of_tab.push(made);
         // A new part is made beside where one is added.
         if told.label == "Add part" {
-            of_tab.push(tool(
+            let mut new = tool(
                 Icon::NewPart,
                 true,
                 "New part",
                 Hotkey::key('N'),
                 "Make a new part, add it here, and work on it in place",
                 Message::NewPartHere(None),
-            ));
+            );
+            new.group = told.group;
+            of_tab.push(new);
         }
     }
     // What the part is made of is no step: the materials and the

@@ -219,6 +219,8 @@ fn pick(
                 at,
                 near: 0.5,
                 within: b.world.instances["plate"].world.clone(),
+                root: world.clone(),
+                whole: false,
             }));
         }
     });
@@ -242,7 +244,7 @@ fn every_kind_has_a_seat_and_a_screw_sits_on_a_hole_by_one_pick() -> anyhow::Res
     for kind in StandardKind::ALL {
         let mut op = StandardPartArgs::new("p");
         op.args.kind = kind;
-        op.args.size = kind.sizes()[3].to_owned();
+        op.args.size = kind.sizes()[1].to_owned();
         op.args.length = lengths(&op.args.size).first().copied().unwrap_or(0.0);
         let mut b = Standalone::new();
         op.apply(&mut b)?;
@@ -492,5 +494,112 @@ fn o_rings_and_shaft_seals_are_rubber_of_their_sizes() -> anyhow::Result<()> {
         PI * (2.25 * 2.25 * 2.5 + 1.25 * 1.25 * 20.0),
         1e-6,
     );
+    Ok(())
+}
+
+#[test]
+fn every_component_is_sound_light_and_has_sensible_ports() -> anyhow::Result<()> {
+    use workpiece_core::math::Point3;
+    use workpiece_core::world::Datum;
+    use workpiece_core::world::wiring::Fitting;
+    use workpiece_ops_standard::{Detail, Family, StandardKind, world_of};
+    let mut slowest = (std::time::Duration::ZERO, String::new());
+    let mut wrong = Vec::new();
+    let mut count = 0;
+    for kind in StandardKind::ALL {
+        let component = !matches!(
+            kind.family(),
+            Family::Screws
+                | Family::Nuts
+                | Family::Washers
+                | Family::Pins
+                | Family::Bearings
+                | Family::Rings
+                | Family::Seals
+        );
+        if !component {
+            continue;
+        }
+        assert!(!kind.sizes().is_empty(), "{kind:?}");
+        for size in kind.sizes() {
+            count += 1;
+            let what = kind.designation(size, 0.0);
+            let start = std::time::Instant::now();
+            let world = match world_of("p", kind, size, 0.0, Detail::Simple) {
+                Ok(world) => world,
+                Err(e) => {
+                    wrong.push(format!("{what}: {e:#}"));
+                    continue;
+                }
+            };
+            slowest = slowest.max((start.elapsed(), what.clone()));
+            if let Err(e) = world.topo.validate() {
+                wrong.push(format!("{what}: {e:?}"));
+            }
+            for (id, _) in world.topo.bodies().iter() {
+                let name = world.topo.name_of(id).unwrap_or("?").to_owned();
+                match workpiece_boolean::read(&world.topo, id) {
+                    Ok(solid) if workpiece_boolean::measure(&solid).volume > 0.0 => {}
+                    Ok(solid) => wrong.push(format!(
+                        "{what}: {name} is {} large",
+                        workpiece_boolean::measure(&solid).volume
+                    )),
+                    Err(e) => wrong.push(format!("{what}: {name}: {e}")),
+                }
+            }
+            let (lo, hi) = world.extent().expect("bodies");
+            let grown = Point3::splat(2.0);
+            let near = |p: Point3| p.cmpge(lo - grown).all() && p.cmple(hi + grown).all();
+            for (name, datum) in &world.datums {
+                if let Datum::Frame(frame) = datum
+                    && !near(frame.pose().translation())
+                {
+                    wrong.push(format!("{what}: its frame {name} is off it"));
+                }
+            }
+            if kind.wired() == world.ports.is_empty() && kind != StandardKind::Marine {
+                wrong.push(format!("{what}: it has {} ports", world.ports.len()));
+            }
+            assert_eq!(StandardKind::named(&kind.name()), Some(kind));
+            for (name, port) in &world.ports {
+                if !near(port.frame.translation()) {
+                    wrong.push(format!("{what}: its port {name} is off it"));
+                }
+                if port.pins.is_empty() {
+                    wrong.push(format!("{what}: its port {name} has no pins"));
+                }
+                match Fitting::read(&port.connector) {
+                    Some(f) => {
+                        // (A cable's many contacts are one line of it.)
+                        let whole = f.contacts != port.pins.len() && port.pins.len() == 1;
+                        if f.contacts != port.pins.len() && !whole {
+                            wrong.push(format!(
+                                "{what}: {name}: {} pins in a {}",
+                                port.pins.len(),
+                                port.connector
+                            ));
+                        }
+                    }
+                    None if kind == StandardKind::BatteryCell => {}
+                    None => wrong.push(format!("{what}: {name}: what is a {}?", port.connector)),
+                }
+                // What a wire is plugged in with leaves the part: it does
+                // not go back into it.
+                let out = port.frame.transform_vector(Point3::Z);
+                let ahead = port.frame.translation() + out * (hi - lo).length();
+                if near(ahead) {
+                    wrong.push(format!("{what}: its port {name} faces into it"));
+                }
+            }
+        }
+    }
+    println!(
+        "{count} components; the slowest, {}: {:?}",
+        slowest.1, slowest.0
+    );
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(count > 180, "{count}");
+    // (Built as tests are, not as the app is: many times slower.)
+    assert!(slowest.0.as_secs_f64() < 5.0, "{slowest:?}");
     Ok(())
 }

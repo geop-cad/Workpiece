@@ -5,6 +5,7 @@
 pub mod annotation;
 pub mod cable;
 pub mod datum;
+pub mod harness;
 pub mod instance;
 pub mod joint;
 pub mod look;
@@ -15,16 +16,18 @@ pub mod thread;
 pub mod topo;
 pub mod view;
 pub mod visibility;
+pub mod wiring;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use annotation::{
     Annotation, Callout, Characteristic, FeatureAxis, Measured, Note, Opaque, Removal, SketchOf,
 };
-pub use cable::{Cable, CablePoint, Plug, Port, Through};
+pub use cable::{Cable, CablePoint, Plug, Port, Through, Wired};
 pub use datum::{Datum, DatumAxis, DatumFrame, DatumPlane};
+pub use harness::Harness;
 pub use instance::{Approach, Assembling, Instance, ShownFrom};
-pub use joint::{Connector, Coupling, CouplingKind, Joint, JointKind, Limits};
+pub use joint::{Connector, Coupling, CouplingKind, Holds, Joint, JointKind, Limits};
 pub use look::{Look, Shade, Shades};
 pub use mass::{MassProperties, Spread};
 pub use profile::{
@@ -87,6 +90,15 @@ pub struct World {
     /// (see [`Cable`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cables: BTreeMap<String, Cable>,
+    /// The wire harnesses said of it, each by the name of its diagram's
+    /// step (see [`Harness`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub harnesses: BTreeMap<String, Harness>,
+    /// Which placed part each component of a harness is: by
+    /// [`harness::component_key`], the names of the placed parts down to
+    /// it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub designated: BTreeMap<String, Vec<String>>,
     /// The bodies that are flat patterns: the part's own sheet laid out
     /// flat, to be drawn and dimensioned, not one more piece of it (see
     /// [`World::part`]), each by name with the annotations that are said
@@ -127,6 +139,8 @@ impl Default for World {
             warnings: BTreeMap::new(),
             ports: BTreeMap::new(),
             cables: BTreeMap::new(),
+            harnesses: BTreeMap::new(),
+            designated: BTreeMap::new(),
             flat_patterns: BTreeMap::new(),
             material: None,
             designation: None,

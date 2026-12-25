@@ -319,8 +319,11 @@ pub enum Tab {
     Modeling,
     /// Surfaces: the same, making sheets, and polygon meshes.
     Surfacing,
-    /// Assemblies: placing parts.
+    /// Assemblies: placing parts, and their instructions.
     Assembly,
+    /// Wiring: harnesses, the components and wires of them, ports and
+    /// cables.
+    Wiring,
     /// Annotations: datum features, dimensions and geometric tolerances
     /// said on the model, and the drawing made of them.
     Annotate,
@@ -334,12 +337,13 @@ pub enum Tab {
 
 impl Tab {
     /// Every tab, in order.
-    pub const ALL: [Tab; 6] = [
+    pub const ALL: [Tab; 7] = [
         Tab::Modeling,
         Tab::Surfacing,
-        Tab::Assembly,
         Tab::SheetMetal,
         Tab::Annotate,
+        Tab::Assembly,
+        Tab::Wiring,
         Tab::Properties,
     ];
 
@@ -349,6 +353,7 @@ impl Tab {
             Tab::Modeling => "Modeling",
             Tab::Surfacing => "Surfacing",
             Tab::Assembly => "Assembly",
+            Tab::Wiring => "Wiring",
             Tab::SheetMetal => "Sheet metal",
             Tab::Annotate => "Annotate",
             Tab::Properties => "Properties",

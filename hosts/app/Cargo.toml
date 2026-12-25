@@ -71,6 +71,7 @@ eframe = { workspace = true, features = ["default_fonts"] }
 
 [dev-dependencies]
 workpiece-ops-testing.workspace = true
+workpiece-ops-standard.workspace = true
 
 # In the browser (see `src/web.rs`): the page, its files and its storage.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

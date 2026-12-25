@@ -27,10 +27,10 @@ Dependencies point downwards in this list.
 | cad | `cad/cad-ui` | The application as data: `Model` (all state), `View` (derived from the model each frame), `Message` (what the view asks for). No window. |
 | cad | `cad/cad-rasterize` | Turns built worlds and edit handles into triangle, line and point buffers for drawing and picking. |
 | host | `hosts/app` | The desktop application: egui for the interface, OpenGL (`glow`) for the viewport. Reads and writes files; the model does not. The same crate compiled for `wasm32-unknown-unknown` is the application in the browser (`src/web.rs`, built by `hosts/website/frontend/app/build.sh`). |
-| host | `hosts/cli` | The `workpiece` command: `make`, `report`, `kinds`, `materials`. |
+| host | `hosts/cli` | The `workpiece` command: `make`, `report`, `kinds`, `library`, `materials`. |
 | bench | `bench/boolean`, `bench/conformance` | Benchmarks, outside `cargo test`. |
 
-The operation crates (`ops/`): `sketch`, `sweep`, `features` (holes, threads), `blend`, `faces`, `bodies`, `datum`, `surface`, `sheet-metal`, `annotate`, `drawing`, `appearance`, `mesh`, `step` (STEP, IGES, STL and 3MF in, STEP, IGES, STL and 3MF out), `instances` (placing parts, joints), `standard` (screws, nuts, washers, bearings). `ops/testing` is only for their tests.
+The operation crates (`ops/`): `sketch`, `sweep`, `features` (holes, threads), `blend`, `faces`, `bodies`, `datum`, `surface`, `sheet-metal`, `annotate`, `drawing`, `appearance`, `mesh`, `step` (STEP, IGES, STL and 3MF in, STEP, IGES, STL and 3MF out), `instances` (placing parts, joints), `fasten` (screws through a stack of placed parts, with their holes), `standard` (screws, nuts, washers, bearings). `ops/testing` is only for their tests.
 
 ## The world
 
@@ -52,6 +52,8 @@ What a step shows while it is edited is an `EditVisualization`: a dialog of widg
 
 A step's edit can also say what the part says of itself (`Edit::properties`: a cell of a title block) and what all steps of its kind share across the workspace (`Edit::shared`, read back as `Facts::shared`: the sheet templates). The workspace keeps the latter by kind, without knowing what it is.
 
+A step can carry out what another step says (`Operation::carries_out`): a wire harness is said once, in the diagram of a Harness step (`core/src/world/harness.rs`, `ops/cable/src/harness`), and the steps after it that place a component, designate a part as one or route a wire name it and what of it they do. The world a step is edited in has nothing of the steps after it; the diagram learns what is placed and routed from `Facts::carried_out`. A step that names others other than by a reference follows their renaming in `Operation::follow`. What goes together is data: the known connectors are a table (`core/src/world/wiring.rs`), and a harness has `Rules` over it — connectors of its own, and pairs that go together or do not — by which every connector in it is read. A part whose port has a connector of its own carries that with the port; the harness takes it up with the component.
+
 The `Builder` trait is what an operation sees: the world, the cache, the part's parameters, the other parts (`build(path)`), and the earlier steps — all to read. Reads go through the builder, which can note them in a `Trace` (what the step read). Its one way of changing the world is `put`, which takes what a step made. Two implementations: the engine's (in `cad-part`), and `Standalone`, which applies operations to a lone world for tests.
 
 **References** (`core/src/reference.rs`) point into the world by name, never by arena id, and are typed by what they must resolve to (`Reference<DatumPlane>` accepts a datum plane, a frame's plane or a planar face). Faces and edges are named after the operation that made them (`extrude2/side/e7`). Renaming a step follows through its references.
@@ -70,6 +72,16 @@ The `Builder` trait is what an operation sees: the world, the cache, the part's 
 - A step is skipped even inside that when what it read (from the `Trace`) is unchanged; `effect.rs` keeps what a step did so it need not be applied again.
 - Parts that a part places are built side by side on a work-stealing `Pool`. A `Cancel` stops a build at the next checkpoint a step passes; a step that panics is a step that failed.
 - Poses of an assembly (worked out from joints) are computed after the last step on a copy, so dragging a part does not invalidate what is drawn.
+
+## Assembly features
+
+A step of an assembly may edit placed parts: a cut whose target is a placed part's body, a fillet of its edge, fasteners through several. Nothing marks it as such: it is an *assembly feature* when one of the things it changes (`Arguments::edits`, the fields marked `#[arg(edits)]`) is a `Source::Placed`. Each part it edits has a step of its own for it, `AssemblyFeature { assembly, feature }`: the assembly's file (relative to the part's, as placed parts are) and the feature's id. That step says *when* in the part's program the edit comes; what the edit is, only the assembly says. The two are kept together by `Workspace::follow` (`cad/cad-part/src/features.rs`) with every change; where they do not match, as after a merge of one file only, the step that lacks its counterpart fails and says which.
+
+- **Stages.** `features::Plan` says which version of each part an assembly needs before each of its steps: a part is placed as it is before its first step for that assembly, stands before the feature in question when that is made, and is whole after the last. So the poses of an assembly depend on nothing its features do, and a reference to something made later is refused with that reason.
+- **The combined step.** The feature is made once for each part, in the assembly's world with the bodies it edits moved in (`borrow.rs`, under names like `cover:body`), and what it did to a part's bodies is moved back into that part, named after the part's step. Its other results (screws, bodies of its own) are the assembly's. It is made in all the parts and the assembly or in none: a part's step also fails, with the same reason, where the feature cannot be made in another part or in the assembly (`Run::made_whole`, worked out once and kept).
+- **Building.** To build a part with such a step, the engine builds the assembly up to the feature, which builds the other parts up to theirs. Each of these is a build of its own with its own key, kept like any other: a change after the feature in a part builds neither the assembly nor the other parts again.
+- **Circles.** The order of features in every part and assembly involved is a graph; `features::check` looks for a circle in it before anything is built, and the error names the features and the parts that order them so (`WorkspaceError::Deadlock`), on the first step that cannot be made of whichever part is built. The model refuses a change that would make one. So no build ever waits for itself.
+- **Refused**, with a message: editing a part of a sub-assembly (open that, and edit it there), a pattern's copy or a mirror image (they follow the part they are of), a standard part, a STEP file.
 
 ## The registry
 

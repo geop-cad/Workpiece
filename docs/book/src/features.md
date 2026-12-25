@@ -21,8 +21,13 @@ What works today. Grouped as the tabs of the app are (see [`Ribbon.md`](https://
 - Trim, extend, split, offset, mirror, move, copy, rotate, scale, patterns, fillets and chamfers; projection of edges and faces of the model into the sketch.
 
 **Assemblies**
-- Insert part files, STEP files and a catalogue of standard parts (ISO 4017 and 4762 screws, nuts, washers, ball bearings).
+- Insert part files, STEP files and a catalogue of standard parts (ISO 4017, 4762 and 10642 screws, nuts, washers, ball bearings).
+- The same catalogue has over two hundred components for planes, cars, drones, boats and robots, with their electrical ports: motors, servos, speed controllers, batteries, converters, Arduino and Raspberry Pi boards, radios, sensors, propellers, wheels, linkages.
+- Wire harnesses: a diagram says the components, the types of wire and what is wired to what, and warns of plugs, voltages and currents that do not go together; connectors, types of wire and rules of one's own can be added; the assembly then places its components and routes its wires, over surfaces and through holes, and gives their lengths.
 - Joints (rigid, revolute, slider, cylindrical, planar, ball), limits and drives, gear, rack and screw mechanisms, dragging parts within what the joints allow.
+- Assembly features: extrusions, holes, booleans, fillets and other steps of an assembly that change the parts placed in it, each part having its step for them in its own history.
+- Fasteners through a stack of parts: the holes in each, the screws, washers and nuts placed, as long as the stack needs.
+- Parts placed by clicking a pair of faces, edges or points and choosing the joint between them, with a gizmo to move and turn the part; or with classic mates, as many as it takes: coincident, concentric, parallel, perpendicular, tangent, distance and angle.
 - Pattern and mirror parts, cut and weld features across parts, interference, bill of materials, exploded view.
 
 **Sheet metal**

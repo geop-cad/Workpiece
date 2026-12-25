@@ -70,11 +70,21 @@ impl Anchor {
         }
     }
 
+    /// What it is on, in words, where it is taken as it is.
+    pub fn describe_whole(&self) -> String {
+        match self.instance.last() {
+            Some(part) => format!("{part}: {}", self.source.name()),
+            None => self.source.name().to_owned(),
+        }
+    }
+
     /// The connector the pointer offers on what was picked. The rim of
     /// a hole, or of a shaft's end, is the centre of its arc on the flat
     /// face it bounds, z that face's normal: it says which way is out.
     pub fn picked(picked: &Picked) -> Option<Anchor> {
-        let snap = connector::infer(&picked.within, &picked.source, picked.at, picked.near)?;
+        // (As it is: nothing on it is near.)
+        let near = if picked.whole { -1.0 } else { picked.near };
+        let snap = connector::infer(&picked.within, &picked.source, picked.at, near)?;
         if let (Snap::ArcCentre, Source::Topology(edge)) = (&snap, &picked.source)
             && let Some(face) = connector::rim_face(&picked.within, edge)
         {
@@ -89,9 +99,10 @@ impl Anchor {
         }
         Some(Anchor {
             instance: picked.instance.clone(),
-            // A frame's axis stands for the frame.
+            // A frame's axis stands for the frame, unless it is picked as
+            // it is.
             source: match &picked.source {
-                Source::FrameAxis { frame, .. } => Source::Datum(frame.clone()),
+                Source::FrameAxis { frame, .. } if !picked.whole => Source::Datum(frame.clone()),
                 source => source.clone(),
             },
             snap,
@@ -175,6 +186,10 @@ impl MateArgs {
 
     /// The joint it makes in `world`.
     pub fn joint(&self, id: &str, world: &World) -> anyhow::Result<Joint> {
+        anyhow::ensure!(
+            self.kind.alone(),
+            "how two things lie to each other is no joint: make it a mate of a placed part"
+        );
         let a = self.a.as_ref().context("pick the first connector")?;
         let b = self.b.as_ref().context("pick the second connector")?;
         let (a, mut b) = (a.connector(world)?, b.connector(world)?);

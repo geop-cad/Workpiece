@@ -4,12 +4,12 @@
 
 use std::rc::Rc;
 
-use workpiece_core::EditContext;
 use workpiece_core::widgets::{
     Button, Check, Choice, Label, Mood, NumericInput, TextInput, VBox, Widget,
 };
+use workpiece_core::{Edit, EditContext};
 
-use super::{Bench, Change, Selected};
+use super::{Bench, Change, DrawingState, Selected, Tool};
 use crate::Sheet;
 use crate::lay::{Placing, scale_text};
 use crate::sheet::{
@@ -204,26 +204,34 @@ fn of_view(bench: &Rc<Bench>, context: &EditContext<'_>, id: &str, out: &mut Vec
                     .find(|l| l.id == *v)
                     .map_or(v.clone(), |l| format!("{} ({v})", l.label))
             };
-            let options: Vec<String> = std::iter::once("No view".to_owned())
-                .chain(able.iter().map(label_of))
-                .collect();
-            let now = shown_in
-                .as_ref()
-                .and_then(|of| able.iter().position(|v| v == of))
-                .map_or(0, |k| k + 1);
-            let of = id.clone();
-            out.push(choice(
-                bench,
+            // (Picked on the sheet.)
+            let picking = matches!(&bench.state.tool, Tool::CutIn(of) if *of == id);
+            out.push(said(
                 "Cutting line in",
-                options,
-                now,
-                move |sheet, k| {
-                    if let Some(ViewKind::Section { of, .. }) = at(sheet, &of).map(|v| &mut v.kind)
-                    {
-                        *of = k.checked_sub(1).and_then(|k| able.get(k).cloned());
-                    }
-                },
+                shown_in.as_ref().map_or("no view".to_owned(), label_of),
             ));
+            if able.is_empty() {
+                out.push(said("", "No view on the sheet sees the cut edge on"));
+            } else {
+                let (now, of) = (bench.clone(), id.clone());
+                let text = if picking {
+                    "Click a view, or beside them for none…"
+                } else {
+                    "Pick the view on the sheet"
+                };
+                let pick = move || {
+                    Edit::state(DrawingState {
+                        tool: if picking {
+                            Tool::Select
+                        } else {
+                            Tool::CutIn(of.clone())
+                        },
+                        pointer: None,
+                        ..now.state.clone()
+                    })
+                };
+                out.push(Button::new(text, pick).into());
+            }
             let sections: Vec<String> = context.world.sections.keys().cloned().collect();
             let now = sections.iter().position(|s| s == section).unwrap_or(0);
             let of = id.clone();

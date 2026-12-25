@@ -280,6 +280,7 @@ fn hover(bench: &Bench, state: &mut DrawingState, at: Point2, pixel: f64) {
             missing: state.show_missing,
         }),
         Tool::Detail => Some(PickMode::Views),
+        Tool::CutIn(section) => Some(PickMode::Seeing(section)),
         Tool::Dimension(picked) => {
             let ready = picked.as_ref().is_some_and(Picked::ready);
             (!ready).then(|| PickMode::Measure {
@@ -405,6 +406,24 @@ fn click_select(bench: &Bench, state: &mut DrawingState) -> Option<Sheet> {
             None
         }
     }
+}
+
+/// A click that says where the cutting line of a section view shows: in
+/// the view clicked, or, beside those that can show it, in none.
+fn click_cut_in(bench: &Bench, state: &mut DrawingState) -> Option<Sheet> {
+    let Tool::CutIn(section) = std::mem::take(&mut state.tool) else {
+        return None;
+    };
+    let within = match state.hovering.current() {
+        Some(SheetPick::View { view }) => Some(view.clone()),
+        _ => None,
+    };
+    let mut new = bench.sheet.clone();
+    let view = new.views.iter_mut().find(|v| v.id == section)?;
+    if let ViewKind::Section { of, .. } = &mut view.kind {
+        *of = within;
+    }
+    Some(new)
 }
 
 /// A click with the detail tool: a detail of the view clicked, about
@@ -801,6 +820,7 @@ pub(crate) fn handle(bench: &Bench, event: CanvasEvent) -> Option<Change> {
                 Tool::Select => click_select(bench, &mut next),
                 Tool::Detail => click_detail(bench, &mut next, p, reach),
                 Tool::Dimension(_) => click_dimension(bench, &mut next, p, event.add),
+                Tool::CutIn(_) => click_cut_in(bench, &mut next),
             };
         }
         CanvasEventKind::DoubleClick => {}

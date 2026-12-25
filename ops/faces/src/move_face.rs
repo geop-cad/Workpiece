@@ -31,7 +31,7 @@ pub enum FaceWay {
 )]
 pub struct MoveFaceArgs {
     /// The faces moved.
-    #[arg(required = "pick the faces to move")]
+    #[arg(edits, required = "pick the faces to move")]
     pub faces: Vec<workpiece_core::Reference<workpiece_core::world::topo::FaceId>>,
     /// Off themselves, or all along an axis.
     #[serde(default)]

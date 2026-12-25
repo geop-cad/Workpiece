@@ -46,6 +46,11 @@ def publish(name: str) -> None:
                 # (Assembly instructions are a PDF of pages: no SVG.)
                 if os.path.exists(os.path.join(views, f"{sheet}.{ext}")):
                     shutil.copyfile(os.path.join(views, f"{sheet}.{ext}"), os.path.join(folder, f"{target}.{ext}"))
+        # A wire harness's diagram and cut list.
+        for harness in sorted(f[:-4] for f in os.listdir(views) if f.endswith(".csv")):
+            for ext in ("svg", "csv"):
+                if os.path.exists(os.path.join(views, f"{harness}.{ext}")):
+                    shutil.copyfile(os.path.join(views, f"{harness}.{ext}"), os.path.join(folder, f"{harness}.{ext}"))
         if stem == name and os.path.exists(os.path.join(views, "iso.png")):
             thumbnail = os.path.join(folder, "thumbnail.png")
             shutil.copyfile(os.path.join(views, "iso.png"), thumbnail)

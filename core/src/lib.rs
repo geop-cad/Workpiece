@@ -53,7 +53,7 @@ pub use pose::Pose;
 pub use ray::{Projection, Ray};
 pub use reference::{
     Anything, EdgesOf, FaceOrBody, PlaneOrAxis, Position, Reference, ReferenceKind, Refers,
-    Resolve, ResolveError, SketchOrBody, Sketched, Source,
+    Resolve, ResolveError, SketchOrBody, Sketched, Source, Targets,
 };
 pub use registry::{
     AnyEdit, AnyEditState, AnyOperation, IconOf, Menu, Registry, Tool, ToolContext,

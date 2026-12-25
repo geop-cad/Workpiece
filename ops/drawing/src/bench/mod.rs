@@ -72,6 +72,9 @@ pub enum Tool {
     /// is clicked — two points, a line, or something round — then,
     /// beside it, where it stands.
     Dimension(Option<Picked>),
+    /// The view the cutting line of the section view of this name shows
+    /// in: the view clicked, or none, clicked beside them.
+    CutIn(String),
 }
 
 /// What is selected on the sheet.
@@ -583,6 +586,7 @@ fn by_hand(
     let none = workpiece_core::Cache::default();
     let inner = EditContext {
         world: context.world,
+        made: context.world,
         cache: &none,
         parameters: context.parameters,
         parts: context.parts,

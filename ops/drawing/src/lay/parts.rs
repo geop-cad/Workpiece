@@ -72,6 +72,33 @@ pub fn items(world: &World, names: &BTreeMap<String, String>) -> Vec<Item> {
     items
 }
 
+/// The wires of a harness routed in `world` as items after the first
+/// `after`: what each is, by its label, and how long it is cut.
+pub fn wires(world: &World, after: usize) -> Vec<Item> {
+    let mut wires: Vec<_> = world
+        .cables
+        .iter()
+        .filter(|(_, cable)| cable.wired.is_some())
+        .collect();
+    // (W2 before W10.)
+    wires.sort_by_key(|(_, cable)| (cable.label.len(), cable.label.clone()));
+    wires
+        .into_iter()
+        .enumerate()
+        .map(|(k, (name, cable))| Item {
+            number: after + k + 1,
+            placed: vec![name.clone()],
+            name: format!(
+                "Wire {}: {}, {:.0} long",
+                cable.label,
+                cable.kind,
+                cable.lengths.iter().sum::<f64>()
+            ),
+            material: None,
+        })
+        .collect()
+}
+
 /// What parts placed under `placed` are called where nothing else says:
 /// the name they are placed under, without the number that tells them
 /// apart (`divider1`, `divider2`: `divider`).
@@ -107,9 +134,11 @@ pub(crate) fn draw(laid: &mut Laid, sheet: &Sheet, subject: &Subject<'_>, frames
         return;
     }
     if sheet.parts_list {
+        let mut all = items.clone();
+        all.extend(wires(subject.world, items.len()));
         list(
             laid,
-            &items,
+            &all,
             sheet.drafting.letter,
             &sheet.parts_columns,
             subject.densities,

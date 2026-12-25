@@ -225,6 +225,11 @@ def topo(name: str) -> dict:
     return {"Topology": name}
 
 
+def _topo(what) -> dict:
+    """`what` as a reference: a name is that of a face, edge or body of the part."""
+    return topo(what) if isinstance(what, str) else what
+
+
 def datum(name: str) -> dict:
     """A datum (plane, axis, frame) a step made, by the step's id; "XY", "YZ", "ZX" are the
     origin's planes (square to Z, X, Y)."""
@@ -274,29 +279,47 @@ def seat() -> dict:
 
 
 _CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball")
+_RELATIONS = ("Coincident", "Concentric", "Parallel", "Perpendicular", "Tangent", "Distance", "Angle")
 
 
 def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, flip_with: bool = False,
-         offset=None, angle=None, distance=None) -> dict:
+         offset=None, angle=None, distance=None, turn=None, value=None) -> dict:
     """One mate of a placed part, for `add_part(mates=[...])` and `standard_part(mates=[...])`: a
     reference `onto` what is in the assembly already and one `with_` of the placed part (both
     `anchor(...)`; `anchor(topo(face), "FaceCentre", instance="plate")` for a face of a part placed
     before), and the constraint between them — "Fastened" (one frame), "Revolute" (concentric and
     coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball".
+    One such joint holds a part. Or a mate of classic CAD, of which a part takes several, each
+    holding one thing between two vertices, edges or faces as they are: "Coincident", "Concentric",
+    "Parallel", "Perpendicular", "Tangent" (a round face; flip_with=True: from inside, or on the
+    other side), "Distance" (value=how far; from a plane along its normal) or "Angle"
+    (value=degrees). Those know no offset, turn or limits, and only the flips.
     flip_onto / flip_with turn that reference over (its z the other way): two faces put against
     each other need one of them flipped (flip_with=True). offset=(x, y, z) holds it that far off
     `onto`, in that reference's own frame (for a face: x and y in its plane, z along its normal),
-    after the mate lines the two up. angle=(lo, hi) degrees and distance=(lo, hi) limit what the
+    after the mate lines the two up; fastened, turn=(x, y, z) degrees turns it there too. angle=(lo, hi) degrees and distance=(lo, hi) limit what the
     constraint lets go. Several mates hold what one leaves free."""
-    if constraint not in _CONSTRAINTS:
-        raise ValueError(f"constraint {constraint!r}: one of {', '.join(_CONSTRAINTS)}")
+    if constraint not in _CONSTRAINTS + _RELATIONS:
+        raise ValueError(f"constraint {constraint!r}: one of {', '.join(_CONSTRAINTS + _RELATIONS)}")
     made = {"onto": onto, "with": with_, "kind": constraint}
+    if constraint in _RELATIONS:
+        if any(x is not None for x in (offset, angle, distance, turn)):
+            raise ValueError(f"{constraint} takes no offset, turn, angle= or distance= limits")
+        if (value is not None) != (constraint in ("Distance", "Angle")):
+            raise ValueError("Distance and Angle take value=, the others none")
+        made["kind"], made["relation"] = "Fastened", constraint
+        if value is not None:
+            made["value"] = float(value)
+    elif value is not None:
+        raise ValueError("value= is of a Distance or an Angle mate")
     if flip_onto:
         made["flip_onto"] = True
     if flip_with:
         made["flip_with"] = True
     if offset is not None:
         made["offset"] = [float(x) for x in offset]
+    if turn is not None:
+        made["turn"] = [float(x) for x in turn]
     if angle is not None:
         made["angle"] = [float(x) for x in angle]
     if distance is not None:
@@ -331,6 +354,23 @@ def _approach(approach) -> list:
     if not out or any(len(p) != 3 for p in out):
         raise ValueError("approach is a direction (x, y, z) or a list of points [(x, y, z), ...]")
     return out
+
+
+def on_surface(instance, face: str, at, normal=(0.0, 0.0, 1.0), off=()) -> dict:
+    """A point a wire goes by, on the face `face` of the placed part `instance`, the wire's radius
+    off it: near `at` (in that part's frame), or as `off` places it, as a hole is: up to two
+    `(reference, distance)`, each to a flat face, a straight edge or a datum of that part."""
+    return {"instance": [instance] if isinstance(instance, str) else list(instance), "face": face,
+            "at": [float(x) for x in at], "axis": [float(x) for x in normal], "centre": False,
+            "held": True, "off": [{"from": ref, "distance": float(d)} for ref, d in off]}
+
+
+def through(instance, edge: str, at, axis=(0.0, 0.0, 1.0)) -> dict:
+    """A point a wire goes by: the centre `at` of the round edge `edge` of the placed part
+    `instance`, along its `axis` (both in that part's frame)."""
+    return {"instance": [instance] if isinstance(instance, str) else list(instance), "face": edge,
+            "at": [float(x) for x in at], "axis": [float(x) for x in axis], "centre": True,
+            "held": True, "rim": "ArcCentre"}
 
 
 def material(folder: str, name: str, density: float, colour=(180, 180, 186), metallic: float = 0.0,
@@ -806,6 +846,8 @@ class Part:
         self._placed_parts: dict = {}
         self.reports: dict = {}
         self._steps: list = []
+        # The harnesses said: by id, their components' and their wires' ids by name.
+        self._harnesses: dict = {}
         self._ids: dict = {}
         self._dimension_views: dict = {}
         self._dimension_at: dict = {}
@@ -889,6 +931,8 @@ class Part:
         """Extrude a sketch along its plane's normal (flip: the other way). combine: "NewBody",
         "Join", "Cut", "Intersect". symmetric: `distance` in all, half each way. through:
         through everything that way; with symmetric as well, through everything both ways.
+        target: the body, or list of bodies, it is combined with (`topo(name)`); in an assembly also
+        of placed parts (`placed("a", topo("body"))`), whose files get a step for it.
         areas: which closed areas of the sketch, each by a (u, v) point inside it
         (`areas=[(10, 5), (40, 5)]`); left out, the whole sketch (areas inside others are holes).
         The same `areas` goes for revolve and the other steps that take a sketch's areas.
@@ -1113,21 +1157,22 @@ class Part:
 
     def fillet(self, edges, radius: float, id: str | None = None, tangent: bool = True,
                **more) -> str:
-        """Rounds `edges` (edge, face or body names). With `tangent` (the default) each edge
+        """Rounds `edges` (edge, face or body names; in an assembly also of placed parts,
+        `placed("a", topo(edge))`). With `tangent` (the default) each edge
         comes with the edges that run on smoothly from it — its tangent chain, followed through
         every corner where it goes on without a bend — worked out as the part is built;
         tangent=False rounds only the edges named."""
-        return self.op("Fillet", id, edges=[topo(e) for e in edges], tangent=bool(tangent),
+        return self.op("Fillet", id, edges=[_topo(e) for e in edges], tangent=bool(tangent),
                        size=float(radius), **more)
 
     def chamfer(self, edges, distance: float, id: str | None = None, tangent: bool = True,
                 **more) -> str:
         """Cuts `edges` off flat; `tangent` as in `fillet`."""
-        return self.op("Chamfer", id, edges=[topo(e) for e in edges], tangent=bool(tangent),
+        return self.op("Chamfer", id, edges=[_topo(e) for e in edges], tangent=bool(tangent),
                        distance=float(distance), **more)
 
     def shell(self, open_faces, thickness: float, id: str | None = None, **more) -> str:
-        return self.op("Shell", id, faces=[topo(f) for f in open_faces], thickness=float(thickness), **more)
+        return self.op("Shell", id, faces=[_topo(f) for f in open_faces], thickness=float(thickness), **more)
 
     def plane(self, base, distance: float, id: str | None = None) -> str:
         """A datum plane parallel to `base` ("X", "Y", "Z" for the origin's plane square to that
@@ -1504,12 +1549,14 @@ class Part:
                       fixed: bool | None = None, at=None, euler=None, id: str | None = None,
                       detail: str | None = None, approach=None, stretch: bool = False) -> str:
         """Places a part out of the standards: kind "HexScrew" (ISO 4017), "SocketScrew" (ISO 4762),
-        "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
+        "CountersunkScrew" (ISO 10642), "HexNut" (ISO 4032), "Washer" (ISO 7089), "DowelPin" (ISO 8734), "Bearing" (ISO 15),
         "ShaftRing" / "HousingRing" (Smalley DNS / DNH spiral retaining rings, in DIN 471 / 472
         grooves), "ORing" (ISO 3601-1), "ShaftSeal" (DIN 3760 AS radial shaft seal); size
         "M2.5".."M16" (a pin's diameter "3".."16", a bearing "608", "6204", "61806", ..., a
         retaining ring its shaft's or bore's diameter "30", "42", ..., an O-ring "66x2", a shaft
-        seal "84x94x5"); a screw's or a pin's `length` (one it comes in). `detail="Full"` draws a
+        seal "84x94x5") — or out of the catalogue of motors, servos, batteries, boards, sensors,
+        wheels, propellers and linkages ("GearMotor", "ControllerBoard", ...: `workpiece kinds`), with
+        their ports; a screw's or a pin's `length` (one it comes in). `detail="Full"` draws a
         bearing whole: raceways, balls ("<id>/ball/<k>") and rubber seals ("<id>/seal/a", "/b"),
         else its two rings; a shaft seal with its garter spring ("<id>/spring"). A shaft seal's
         seat is its back face, its lip opening up z; an O-ring lies on its seat, round. Held as `add_part` holds a part: by `mates` — its seat,
@@ -1524,6 +1571,93 @@ class Part:
         made = self.op("StandardPart", id or self._fresh(kind.lower()), **args)
         self._pose(at, euler)
         return made
+
+    def harness(self, components: dict, wires: list, id: str = "harness", types: list | None = None,
+                paper: str = "A3", connectors: list | None = None, rules: list | None = None) -> str:
+        """A wire harness, said in a diagram: which components there are and what is wired to what.
+        `components`: by name, each a part of the library `(kind, size)` (`workpiece library` lists
+        them: `("ControllerBoard", "Arduino Nano")`; a third item `(x, y)` is where its box's upper left
+        corner stands on the sheet, in mm from the sheet's) or a dict as the step has it. `wires`: each
+        `(from, to)` or `(from, to, label)`, an end being "component.port" — or
+        "component.port:0,2", the places of the pins its conductors go to, in order. The pins that
+        go together and a type of wire that fits them are found where they are not said; `types`
+        has types of one's own (dicts), chosen by a fourth item of a wire, its id. `connectors`
+        has connectors of one's own, each a dict (`name`, `contacts`, `pitch`, `manner`: "Keyed", "Row",
+        "Terminal" or "WireEnd", `plug`: [width, height, length], `goes_into`: other connectors, `current`,
+        `voltage`, `gauge`, `shielded`; one with a known name stands in its place), and `rules` what goes
+        together and what does not, over what is known: each `(of, a, b, goes)` or `(of, a, b, goes, why)`,
+        `of` being "Connectors" or "Pins", a and b two connectors or the names of two pins. What does not
+        go together (plugs, voltages, a pin used twice) the build warns of. Then place the parts
+        with `harness_part` or say with `designate` which placed part is which, and route the
+        wires with `harness_wire`. Returns the step's id."""
+        known, listed = {}, []
+        for k, (name, what) in enumerate(components.items()):
+            if not isinstance(what, dict):
+                kind, size, *at = what
+                what = {"part": {"Library": {"kind": kind, "size": size, "designation": ""}}}
+                if at:
+                    what["at"] = [float(x) for x in at[0]]
+            known[name] = what.get("id") or f"c{k + 1}"
+            listed.append({"name": name, **what})
+
+        def end(said):
+            component, _, port = said.partition(".")
+            if component not in known:
+                raise ValueError(f"no component {component!r} in the harness; there are {list(known)}")
+            port, _, pins = port.partition(":")
+            made = {"component": component, "port": port}
+            if pins:
+                made["pins"] = [int(p) for p in pins.split(",")]
+            return made
+
+        said, labels = [], []
+        for k, wire in enumerate(wires):
+            start, stop, *more = wire
+            label = more[0] if more and more[0] else f"W{k + 1}"
+            labels.append(label)
+            said.append({"label": label, "kind": more[1] if len(more) > 1 else "",
+                         "ends": [end(start), end(stop)]})
+        self._harnesses[id] = (known, {label: f"w{k + 1}" for k, label in enumerate(labels)})
+        said = {"components": listed, "types": types or [], "wires": said}
+        if connectors or rules:
+            said["rules"] = {
+                "connectors": connectors or [],
+                "pairs": [{"of": of, "names": [a, b], "goes": bool(goes), "why": why[0] if why else ""}
+                          for of, a, b, goes, *why in rules or []]}
+        return self.op("Harness", id, paper=paper, harness=said)
+
+    def _of_harness(self, harness: str, which: int, name: str) -> str:
+        """The id in the diagram of the component (0) or the wire (1) called `name`."""
+        if harness not in self._harnesses:
+            raise ValueError(f"no harness {harness!r}: say it with `harness` first")
+        of = self._harnesses[harness][which]
+        if name not in of:
+            raise ValueError(f"the harness has no {('component', 'wire')[which]} {name!r}; it has {list(of)}")
+        return of[name]
+
+    def harness_part(self, component: str, mates=None, fixed: bool | None = None, at=None, euler=None,
+                     id: str | None = None, harness: str = "harness") -> str:
+        """Places the component called `component` of the harness, held as `add_part` holds a part.
+        Returns the step's id (as named, else the component's name)."""
+        args = {"harness": harness, "component": self._of_harness(harness, 0, component),
+                "hold": _hold(mates, fixed)}
+        made = self.op("HarnessPart", id or component, **args)
+        self._pose(at, euler)
+        return made
+
+    def designate(self, component: str, instance, id: str | None = None, harness: str = "harness") -> str:
+        """Says that the placed part `instance` (its step's id; a list for one within another) is
+        the component called `component` of the harness. A part that does not match is refused."""
+        return self.op("Designate", id, harness=harness, component=self._of_harness(harness, 0, component),
+                       instance=[instance] if isinstance(instance, str) else list(instance))
+
+    def harness_wire(self, wire: str, via=(), slack: float = 2.0, id: str | None = None,
+                     harness: str = "harness") -> str:
+        """Routes the wire labelled `wire` of the harness between the parts its ends are on. `via`:
+        the points it goes by, in order: `on_surface(...)` or `through(...)`. `slack` in percent.
+        `report.cables` has how long each is cut."""
+        return self.op("HarnessWire", id or wire, harness=harness, wire=self._of_harness(harness, 1, wire),
+                       via=list(via), slack=float(slack))
 
     def approach(self, id: str, *points) -> None:
         """The way the part the step `id` placed goes in, where the assembly instructions' film
@@ -1677,6 +1811,9 @@ class Part:
                 os.makedirs(path + ".views", exist_ok=True)
                 with open(os.path.join(path + ".views", "score.txt"), "w") as f:
                     f.write(report.score["line"] + "\n")
+            # (Asked for again: an assembly's build writes its steps into the parts it edits, and
+            # one of those built again without them is to have them again.)
+            key = self._key()
             self._built = {"path": full, "key": key, "render": render, "raw": raw, "views": views,
                            "mtime": os.path.getmtime(full) if os.path.exists(full) else None}
             if not raw.get("failed_steps") and not picture:

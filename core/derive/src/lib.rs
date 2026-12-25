@@ -42,6 +42,13 @@
 //! - `#[arg(group = "Where")]`: the field is in the part of the
 //!   dialog of that name (fields one after another of the same group
 //!   are one part, headed by its name).
+//! - `#[arg(edits)]`: a reference (or a list of them) to what the step
+//!   changes: the bodies it cuts, the edges it rounds. In an assembly it
+//!   may be of a placed part, which the step then edits (see
+//!   `Arguments::edits`). A field of the type `Targets` is one anyway.
+//! - `#[arg(placed)]`: a reference to a piece of a body that may be one
+//!   of a placed part's too, which is only looked at (see
+//!   `Arguments::borrows`).
 //! - `#[arg(hidden)]`: no field in the dialog.
 
 use proc_macro::TokenStream;
@@ -58,6 +65,8 @@ struct Said {
     choice: bool,
     nested: bool,
     hidden: bool,
+    edits: bool,
+    placed: bool,
     options: Option<String>,
     flip: bool,
     row: bool,
@@ -96,6 +105,10 @@ fn said(field: &syn::Field) -> syn::Result<Said> {
                 out.nested = true;
             } else if meta.path.is_ident("hidden") {
                 out.hidden = true;
+            } else if meta.path.is_ident("edits") {
+                out.edits = true;
+            } else if meta.path.is_ident("placed") {
+                out.placed = true;
             } else if meta.path.is_ident("options") {
                 out.options = Some(text(&meta)?);
             } else if meta.path.is_ident("when") {
@@ -150,7 +163,7 @@ fn named(ty: &Type) -> Option<(String, Vec<&Type>)> {
 /// Whether a type is a reference, or an `Option` or `Vec` of them.
 fn refers(ty: &Type) -> bool {
     match named(ty) {
-        Some((name, _)) if name == "Reference" => true,
+        Some((name, _)) if name == "Reference" || name == "Targets" => true,
         Some((name, inner)) if name == "Option" || name == "Vec" => {
             inner.first().is_some_and(|t| refers(t))
         }
@@ -161,6 +174,11 @@ fn refers(ty: &Type) -> bool {
 /// Whether a type gets a field in the dialog by itself.
 fn plain(ty: &Type) -> bool {
     matches!(named(ty), Some((name, _)) if ["Measure", "bool", "f64", "usize", "String"].contains(&name.as_str()))
+}
+
+/// Whether a type is what a step changes, whatever is said of the field.
+fn is_targets(ty: &Type) -> bool {
+    matches!(named(ty), Some((name, _)) if name == "Targets")
 }
 
 /// `open_at` as a label: `Open at`.
@@ -190,6 +208,7 @@ pub fn arguments(input: TokenStream) -> TokenStream {
     };
     let (mut sources, mut sources_mut, mut widgets) = (Vec::new(), Vec::new(), Vec::new());
     let mut checks = Vec::new();
+    let (mut edits, mut keeps, mut borrows) = (Vec::new(), Vec::new(), Vec::new());
     for field in &fields.named {
         let said = match said(field) {
             Ok(said) => said,
@@ -208,12 +227,45 @@ pub fn arguments(input: TokenStream) -> TokenStream {
             checks.push(quote! {
                 ::workpiece_core::Arguments::check(&self.#ident)?;
             });
+            edits.push(quote! {
+                out.extend(::workpiece_core::Arguments::edits(&self.#ident));
+            });
+            borrows.push(quote! {
+                out.extend(::workpiece_core::Arguments::borrows(&self.#ident));
+            });
+            keeps.push(quote! {
+                ::workpiece_core::Arguments::keep_edits(&mut self.#ident, keep);
+            });
             // (Its widgets, if a function makes them.)
             if said.with.is_none() {
                 continue;
             }
         }
         let refers = refers(&field.ty);
+        let editing = said.edits || is_targets(&field.ty);
+        // (What a field refers to that does not count as the arguments
+        // are is not worked on.)
+        let counts = match said.when.as_deref().map(syn::parse_str::<syn::Expr>) {
+            Some(Ok(when)) => quote! { #when },
+            _ => quote! { true },
+        };
+        if said.placed {
+            borrows.push(quote! {
+                if #counts {
+                    ::workpiece_core::arguments::Field::sources(&self.#ident, &mut out);
+                }
+            });
+        }
+        if editing {
+            edits.push(quote! {
+                if #counts {
+                    ::workpiece_core::arguments::Field::sources(&self.#ident, &mut out);
+                }
+            });
+            keeps.push(quote! {
+                ::workpiece_core::arguments::Field::keep(&mut self.#ident, keep);
+            });
+        }
         if refers {
             sources.push(quote! {
                 ::workpiece_core::arguments::Field::sources(&self.#ident, &mut out);
@@ -280,6 +332,7 @@ pub fn arguments(input: TokenStream) -> TokenStream {
             None => (call, extra),
         };
         let required = said.required;
+        let of_placed = editing || said.placed;
         if required {
             let failing = match &said.unpicked {
                 Some(saying) => quote! { ::workpiece_core::arguments::unpicked(#saying) },
@@ -317,6 +370,7 @@ pub fn arguments(input: TokenStream) -> TokenStream {
                     &::workpiece_core::arguments::FieldOptions {
                         label: #label,
                         required: #required,
+                        placed: #of_placed,
                         empty: #empty,
                         options: #options,
                         flip: #flip,
@@ -360,6 +414,25 @@ pub fn arguments(input: TokenStream) -> TokenStream {
                 let mut fields = ::std::vec::Vec::new();
                 #(#widgets)*
                 ::workpiece_core::arguments::grouped(fields)
+            }
+
+            fn edits(&self) -> ::std::vec::Vec<::workpiece_core::Source> {
+                #[allow(unused_mut)]
+                let mut out = ::std::vec::Vec::new();
+                #(#edits)*
+                out
+            }
+
+            fn borrows(&self) -> ::std::vec::Vec<::workpiece_core::Source> {
+                #[allow(unused_mut)]
+                let mut out = ::std::vec::Vec::new();
+                #(#borrows)*
+                out
+            }
+
+            fn keep_edits(&mut self, keep: &dyn Fn(&::workpiece_core::Source) -> bool) {
+                let _ = keep;
+                #(#keeps)*
             }
 
             fn check(&self) -> ::workpiece_core::arguments::Checked {

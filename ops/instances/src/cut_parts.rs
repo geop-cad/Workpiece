@@ -32,6 +32,17 @@ pub struct CutPartsArgs {
 /// they are.
 pub type CutParts = workpiece_core::Step<CutPartsArgs>;
 
+/// `world`, placed at `pose`, to be cut by `tools`: known to be another
+/// part than it was.
+fn cut_world(world: &World, pose: Pose, tools: &[Solid]) -> World {
+    use std::hash::{Hash, Hasher};
+    let mut cut = world.clone();
+    let mut h = std::hash::DefaultHasher::new();
+    (cut.stamp, format!("{pose:?}{tools:?}")).hash(&mut h);
+    cut.stamp = h.finish().max(1);
+    cut
+}
+
 /// `world` (placed at `pose`) with `tools` cut out of its solid bodies
 /// and of what is placed in it; `None` if they run into none of it.
 fn cut(world: &World, pose: Pose, tools: &[Solid]) -> anyhow::Result<Option<World>> {
@@ -65,7 +76,7 @@ fn cut(world: &World, pose: Pose, tools: &[Solid]) -> anyhow::Result<Option<Worl
             changed = true;
         }
         if changed {
-            let out = out.get_or_insert_with(|| world.clone());
+            let out = out.get_or_insert_with(|| cut_world(world, pose, tools));
             remove(&mut out.topo, body);
             if !now.is_empty() {
                 write(&mut out.topo, &now, &name)?;
@@ -74,7 +85,7 @@ fn cut(world: &World, pose: Pose, tools: &[Solid]) -> anyhow::Result<Option<Worl
     }
     for (name, instance) in &world.instances {
         if let Some(inner) = cut(&instance.world, pose * instance.pose, tools)? {
-            let out = out.get_or_insert_with(|| world.clone());
+            let out = out.get_or_insert_with(|| cut_world(world, pose, tools));
             if let Some(placed) = out.instances.get_mut(name) {
                 placed.world = Arc::new(inner);
             }

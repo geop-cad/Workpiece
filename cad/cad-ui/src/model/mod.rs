@@ -283,6 +283,10 @@ pub struct Model {
     /// in another part: where it goes back to when the edit is done or
     /// cancelled, the list as it was.
     pub edit_from: Option<Vec<String>>,
+    /// Where the edit of a part's step for an assembly feature was asked
+    /// for, while the feature is edited in its assembly, opened for that:
+    /// what shows again when the edit is done or cancelled.
+    pub(crate) edit_back: Option<EditBack>,
     /// The one kind of thing that can be pointed at in the scene (the
     /// selection filter: whole bodies, faces, edges, ...); none: all.
     pub select_only: Option<ReferenceKind>,
@@ -387,6 +391,18 @@ pub struct Model {
     /// What was last drawn for what the pointer is at (see
     /// [`Self::hovered_scene`]).
     over: OverKept,
+}
+
+/// Where to go back to from an assembly opened to edit a feature of it
+/// (see [`Model::edit_back`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct EditBack {
+    /// The part that was active.
+    pub(crate) active: String,
+    /// The placed part in focus in it.
+    pub(crate) focus: Vec<String>,
+    /// The assembly, if it got its tab for this edit: that goes again.
+    pub(crate) opened: Option<String>,
 }
 
 /// Parts dragged where no step is edited: a move, kept (Apply) or put
@@ -794,7 +810,7 @@ impl Model {
             Message::RemoveOperation(path) => {
                 let (part, id) = self.step_at(&path)?;
                 self.finish_edit();
-                self.change(None, |ws| ws.part_mut(&part)?.remove_operation(&id))?;
+                self.change(None, |ws| ws.remove_step(&part, &id))?;
                 // What was selected may be gone with it.
                 self.step = None;
                 self.selection.clear();
@@ -877,8 +893,20 @@ impl Model {
                 true
             }
             Message::EditState(state) => {
+                let fields = |m: &Self| {
+                    m.session().map_or_else(Vec::new, |s| {
+                        edit::reference_fields(&s.visualization.dialog)
+                    })
+                };
+                let before = fields(self);
                 if let Some(edit) = &mut self.edit {
                     edit.state = Some(state);
+                }
+                // (An empty picker that comes up, as where a sheet goes for
+                // the view, is picked into next.)
+                if let Some(field) = edit::brought_reference(&before, &fields(self)) {
+                    self.set_picking(Some(field));
+                    self.viewport.candidates.clear();
                 }
                 false
             }
@@ -940,9 +968,19 @@ impl Model {
                     }
                     _ => None,
                 };
+                // A feature of this assembly: the parts it edits have a
+                // step for it from now on, if they had lost theirs.
+                if let (Some(id), Some(within)) =
+                    (self.editing().last().cloned(), self.focused_part())
+                {
+                    self.change(None, |ws| {
+                        ws.put_in_missing(&within, &id);
+                        Ok(())
+                    })?;
+                }
                 // The sketch drawn for a step: on with that step, which
                 // now only goes with the sketch if it is cancelled.
-                self.end_edit(true);
+                self.end_edit(true)?;
                 if let Some((within, id, path)) = made {
                     self.make_new_part(&within, &id, path)?;
                 }
@@ -1087,24 +1125,36 @@ impl Model {
     }
 
     /// The parts the part at `path` needs to be opened again: what it
-    /// places, in turn, and it — each once, a part after those it places.
-    /// (A STEP file placed is no part of the workspace: it is not among
-    /// them.)
+    /// places and the assemblies whose features edit it, in turn, and it —
+    /// each once, a part after those it places. (A STEP file placed is no
+    /// part of the workspace: it is not among them.)
     pub fn needed(&self, path: &str) -> Vec<String> {
-        fn visit(model: &Model, path: &str, seen: &mut BTreeSet<String>, out: &mut Vec<String>) {
+        self.reached(path, &Part::needed_parts)
+    }
+
+    /// The part at `path` and those `next` leads to from it, in turn: each
+    /// once, after those it leads to.
+    fn reached(&self, path: &str, next: &dyn Fn(&Part) -> Vec<String>) -> Vec<String> {
+        fn visit(
+            model: &Model,
+            path: &str,
+            next: &dyn Fn(&Part) -> Vec<String>,
+            seen: &mut BTreeSet<String>,
+            out: &mut Vec<String>,
+        ) {
             let Some(part) = model.workspace.parts.get(path) else {
                 return;
             };
             if !seen.insert(path.to_owned()) {
                 return;
             }
-            for placed in part.placed_parts() {
-                visit(model, &placed, seen, out);
+            for other in next(part) {
+                visit(model, &other, next, seen, out);
             }
             out.push(path.to_owned());
         }
         let mut out = Vec::new();
-        visit(self, path, &mut BTreeSet::new(), &mut out);
+        visit(self, path, next, &mut BTreeSet::new(), &mut out);
         out
     }
 
@@ -1165,12 +1215,15 @@ impl Model {
             return Vec::new();
         };
         let mine = self.needed(active);
-        // What the other parts need, those that are left when these go.
+        // What the other parts need, those that are left when these go:
+        // an assembly that edits this part stays too if it has a tab.
+        let placed = self.reached(active, &Part::placed_parts);
+        let stays = |p: &String| !mine.contains(p) || self.tabs.contains(p) && !placed.contains(p);
         let others: BTreeSet<String> = self
             .workspace
             .parts
             .keys()
-            .filter(|p| !mine.contains(p))
+            .filter(|p| stays(p))
             .flat_map(|p| self.needed(p))
             .collect();
         mine.into_iter().filter(|p| !others.contains(p)).collect()
@@ -1185,9 +1238,10 @@ impl Model {
                 Candidate::Reference { instance, source } => {
                     Some(Source::placed(instance, source.clone()))
                 }
-                Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Cable { .. } => {
-                    None
-                }
+                Candidate::Handle { .. }
+                | Candidate::Joint { .. }
+                | Candidate::Port { .. }
+                | Candidate::Cable { .. } => None,
             })
             .collect()
     }
@@ -1428,6 +1482,7 @@ impl Model {
             self.draw_connector(&mut scene, &pose);
         }
         self.draw_joints(&mut scene);
+        self.draw_ports(&mut scene);
         scene
     }
 
@@ -1466,10 +1521,11 @@ impl Model {
         }
     }
 
-    /// The joints the joint field being picked takes, each with its
-    /// kind and its frame (its first connector's) in the active part's
-    /// coordinates: where it is drawn and pointed at. None while no such
-    /// field is picked.
+    /// The joints the joint field being picked takes, or (nothing being
+    /// edited) those that can be run along their travel while one is
+    /// asked for, each with its kind and its frame (its first
+    /// connector's) in the active part's coordinates: where it is drawn
+    /// and pointed at. None while none is asked for.
     fn joint_glyphs(
         &self,
     ) -> Vec<(
@@ -1477,25 +1533,32 @@ impl Model {
         workpiece_core::world::JointKind,
         workpiece_core::Pose,
     )> {
-        let Some(session) = self.session() else {
-            return Vec::new();
-        };
-        let field = self
-            .picking()
-            .as_ref()
-            .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
-        let Some(Widget::JointInput(input)) = field else {
-            return Vec::new();
-        };
         let shown = &self.viewport.shown;
-        shown
-            .world
-            .joints
-            .iter()
-            .filter(|j| input.takes(j.kind))
+        let (world, taken): (_, Vec<&workpiece_core::world::Joint>) = match self.session() {
+            Some(session) => {
+                let field = self
+                    .picking()
+                    .as_ref()
+                    .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
+                let Some(Widget::JointInput(input)) = field else {
+                    return Vec::new();
+                };
+                let taken = shown.world.joints.iter().filter(|j| input.takes(j.kind));
+                (shown.world.clone(), taken.collect())
+            }
+            // The one to run along its travel (each where it is drawn).
+            None if self.display.pointing => {
+                let can = display::drivable(&shown.world);
+                let taken = shown.world.joints.iter().filter(|j| can.contains(&j.name));
+                (self.display.of(&shown.world), taken.collect())
+            }
+            None => return Vec::new(),
+        };
+        taken
+            .into_iter()
             .filter_map(|j| {
                 let at = match &j.a.instance {
-                    Some(name) => shown.world.instances.get(name)?.pose,
+                    Some(name) => world.instances.get(name)?.pose,
                     None => workpiece_core::Pose::IDENTITY,
                 };
                 Some((j.name.clone(), j.kind, shown.pose * at * j.a.frame))
@@ -1579,6 +1642,129 @@ impl Model {
             scene.front.vertices.push(Vertex {
                 position: o.as_vec3(),
                 size: 8.0,
+                color,
+                pick: None,
+            });
+        }
+    }
+
+    /// The ports of the field `input` under `ray` (in the active part's
+    /// coordinates), nearest first: those whose marker the pointer is on;
+    /// where it is on none, the nearest port of the placed part it is on
+    /// — first of those that may be picked.
+    fn port_candidates(
+        &self,
+        input: &workpiece_core::widgets::PortInput<Message>,
+        ray: &workpiece_core::Ray,
+    ) -> Vec<Candidate> {
+        let shown = &self.viewport.shown;
+        let candidate = |k: usize| {
+            let offer = &input.offers[k];
+            Candidate::Port {
+                offer: k,
+                instance: offer.instance.clone(),
+                name: offer.port.clone(),
+                said: offer.said.clone(),
+                refused: offer.refused.clone(),
+            }
+        };
+        let at = |k: usize| (shown.pose * input.offers[k].at).translation();
+        let bad = |k: usize| input.offers[k].refused.is_some();
+        let mut on: Vec<(bool, i64, usize)> = (0..input.offers.len())
+            .filter_map(|k| {
+                let o = at(k);
+                let along = (o - ray.start()).dot(ray.direction());
+                let off = (o - ray.at(along)).length() / self.pixel(o);
+                (off <= PORT_GLYPH + 4.0).then_some((bad(k), off.round() as i64, k))
+            })
+            .collect();
+        on.sort_unstable();
+        if !on.is_empty() {
+            return on.into_iter().map(|(_, _, k)| candidate(k)).collect();
+        }
+        let hits = picking::references(
+            &shown.world,
+            shown.pose,
+            &shown.visibility,
+            shown.cut.as_ref(),
+            ray,
+            &[],
+        );
+        let Some((instance, hit)) = hits.iter().find_map(|c| match c {
+            Candidate::Reference { instance, source } if !instance.is_empty() => {
+                let local = picking::place(ray, shown.pose.inverse())?;
+                let hit = picking::hit_point(&shown.world, &local, instance, source)?;
+                let placed = workpiece_core::world::cable::placed_at(&shown.world, instance)?;
+                Some((instance, (shown.pose * placed).transform_point(hit)))
+            }
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let mut near: Vec<usize> = (0..input.offers.len())
+            .filter(|k| {
+                let of = &input.offers[*k].instance;
+                !of.is_empty() && instance.starts_with(of)
+            })
+            .collect();
+        near.sort_by(|a, b| {
+            let far = |k: usize| at(k).distance(hit);
+            bad(*a).cmp(&bad(*b)).then(far(*a).total_cmp(&far(*b)))
+        });
+        near.into_iter().map(candidate).collect()
+    }
+
+    /// Draws the ports the port field being picked offers, each where it
+    /// is: a square about its middle and the way a cable leaves it; the
+    /// one under the pointer highlighted, those it does not take greyed.
+    fn draw_ports(&self, scene: &mut Scene) {
+        use workpiece_rasterize::{Line, Vertex, palette};
+        let Some(session) = self.session() else {
+            return;
+        };
+        let field = self
+            .picking()
+            .as_ref()
+            .and_then(|f| edit::widget_at(&session.visualization.dialog, f));
+        let Some(Widget::PortInput(input)) = field else {
+            return;
+        };
+        let hovered = match self.viewport.hovered() {
+            Some(Candidate::Port { offer, .. }) => Some(*offer),
+            _ => None,
+        };
+        for (k, offer) in input.offers.iter().enumerate() {
+            let frame = self.viewport.shown.pose * offer.at;
+            let (color, width) = match (hovered == Some(k), &offer.refused) {
+                (true, _) => (palette::HANDLE_HOVER, 3.5),
+                (false, None) => (palette::REFERENCE, 2.5),
+                (false, Some(_)) => (palette::SKETCH_CONSTRUCTION, 1.5),
+            };
+            let o = frame.translation();
+            let r = PORT_GLYPH * self.pixel(o);
+            let (x, y, z) = (
+                frame.axis(workpiece_core::Axis::X) * r,
+                frame.axis(workpiece_core::Axis::Y) * r,
+                frame.axis(workpiece_core::Axis::Z) * r,
+            );
+            let mut line = |a: Point3, b: Point3, w: [f32; 2]| {
+                scene.front.lines.push(Line {
+                    a: a.as_vec3(),
+                    b: b.as_vec3(),
+                    width: w,
+                    color,
+                    pick: None,
+                });
+            };
+            let corners = [o - x - y, o + x - y, o + x + y, o - x + y];
+            for i in 0..4 {
+                line(corners[i], corners[(i + 1) % 4], [width; 2]);
+            }
+            line(o, o + z * 1.6, [width; 2]);
+            line(o + z * 1.6, o + z * 2.3, [width * 3.0, 0.0]);
+            scene.front.vertices.push(Vertex {
+                position: o.as_vec3(),
+                size: 7.0,
                 color,
                 pick: None,
             });
@@ -1788,7 +1974,7 @@ impl Model {
     /// Ends the open edit and goes back to the one that waits for it, if
     /// one does: as it was, but that — where what was made on the way
     /// stays (`made`) — it now keeps that if it is cancelled.
-    fn end_edit(&mut self, made: bool) {
+    fn end_edit(&mut self, made: bool) -> anyhow::Result<()> {
         let rest = std::mem::take(&mut self.waiting);
         self.finish_edit();
         self.waiting = rest;
@@ -1808,7 +1994,16 @@ impl Model {
             if there {
                 self.set_focus(from);
             }
+        } else if let Some(back) = self.edit_back.take()
+            && self.workspace.parts.contains_key(&back.active)
+        {
+            self.update(Message::Open(back.active.clone()))?;
+            self.tabs.retain(|t| back.opened.as_ref() != Some(t));
+            if locate(&self.workspace, &back.active, &back.focus).is_ok() {
+                self.set_focus(back.focus);
+            }
         }
+        Ok(())
     }
 
     /// Focuses `path`, expanding the tree down to it and showing all of it.
@@ -1823,13 +2018,24 @@ impl Model {
     /// Applies `f` to the workspace and records the change under `key`;
     /// rolls back if `f` fails. A change that changes nothing is not
     /// recorded.
+    ///
+    /// The steps parts have for the features of assemblies follow (see
+    /// [`Workspace::follow`]); a change after which those features would
+    /// wait for each other in a circle is refused.
     fn change(
         &mut self,
         key: Option<EditKey>,
         f: impl FnOnce(&mut Workspace) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
         let before = self.workspace.clone();
-        if let Err(e) = f(&mut self.workspace) {
+        let done = f(&mut self.workspace).and_then(|()| {
+            if self.workspace.parts != before.parts {
+                self.workspace.follow_all(&before);
+                self.workspace.refuse_circle(&before)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = done {
             self.workspace = before;
             return Err(e);
         }
@@ -2343,15 +2549,31 @@ impl Model {
             at,
             near: self.pixel(pose.transform_point(at)) * 12.0,
             within,
+            root: shown.world.clone(),
+            whole: self.connector_field().is_some_and(|field| field.2),
         })
     }
 
+    /// Where `picked` was pointed at in the shown world: on a placed part,
+    /// where that has it.
+    fn seen_at(&self, picked: &workpiece_core::widgets::Picked) -> Option<Point3> {
+        let mut world = &*self.viewport.shown.world;
+        let mut pose = Pose::IDENTITY;
+        for name in &picked.instance {
+            let placed = world.instances.get(name)?;
+            pose = pose * placed.pose;
+            world = &placed.world;
+        }
+        Some(pose.transform_point(picked.at))
+    }
+
     /// The connector field being picked, if one is: what it takes, and
-    /// which pair of the step's connectors it is one of.
-    fn connector_field(&self) -> Option<(workpiece_core::widgets::Scope, usize)> {
+    /// which pair of the step's connectors it is one of, and whether it
+    /// takes things as they are.
+    fn connector_field(&self) -> Option<(workpiece_core::widgets::Scope, usize, bool)> {
         let session = self.session()?;
         match edit::widget_at(&session.visualization.dialog, self.picking().as_ref()?)? {
-            Widget::ConnectorInput(input) => Some((input.scope.clone(), input.pair)),
+            Widget::ConnectorInput(input) => Some((input.scope.clone(), input.pair, input.whole)),
             _ => None,
         }
     }
@@ -2377,7 +2599,8 @@ impl Model {
     /// the joint is chosen already.
     pub fn joint_preview(&self) -> workpiece_rasterize::Drawing {
         let none = workpiece_rasterize::Drawing::default();
-        let (Some((scope, pair)), Some(session)) = (self.connector_field(), self.session()) else {
+        let (Some((scope, pair, _)), Some(session)) = (self.connector_field(), self.session())
+        else {
             return none;
         };
         // (Of a part of the project, or one out of the standards.)
@@ -2388,16 +2611,43 @@ impl Model {
             .or_else(|| {
                 op.downcast_ref::<workpiece_ops_standard::StandardPart>()
                     .map(|standard| &standard.args.hold)
+            })
+            .or_else(|| {
+                op.downcast_ref::<workpiece_ops_cable::HarnessPart>()
+                    .map(|part| &part.args.hold)
             });
         // (The mate whose reference is picked.)
         let mate = hold.and_then(|hold| hold.mates.get(pair));
         let (Some(mate), Some(offered)) = (mate, self.offered_anchor()) else {
             return none;
         };
+        if mate.onto.is_none() && mate.with.is_none() {
+            return none;
+        }
         let shown = &self.viewport.shown;
         let Some(placed) = shown.world.instances.get(op.id()) else {
             return none;
         };
+        // Lying some way to another, and beside other mates: where they
+        // all bring it.
+        if let Some(hold) =
+            hold.filter(|h| h.classic() || h.mates.iter().any(|m| m.pair().is_some()))
+        {
+            let pose = self.picked().and_then(|picked| {
+                let onto = !matches!(scope, workpiece_core::widgets::Scope::Inside(_));
+                let tried = hold.with_pick(pair, onto, &picked, op.id(), None);
+                tried.mates.get(pair)?.pair()?;
+                workpiece_ops_instances::placing::tried(op.id(), &tried, &shown.world)
+            });
+            return pose.map_or(none, |pose| {
+                self.scenes.draw(
+                    &placed.world,
+                    shown.pose * pose,
+                    workpiece_rasterize::Style::Ghost,
+                    &Visibility::placed(&placed.world, &self.workspace.library.shades()),
+                )
+            });
+        }
         // The connector on the assembly, and the one on the part (told
         // from inside it): one of them chosen, the other offered.
         let on_part = matches!(scope, workpiece_core::widgets::Scope::Inside(_));
@@ -3598,6 +3848,10 @@ impl Model {
     /// are built beside the interface: says whether it was asked. (The
     /// candidates shown stay until it answers.)
     fn hover_beside(&mut self, at: PointerAt, ray: Ray) -> bool {
+        // (Only the joints are pointed at.)
+        if self.display.pointing {
+            return false;
+        }
         if cfg!(target_arch = "wasm32") || !self.background || self.session().is_some() {
             return false;
         }
@@ -3665,19 +3919,22 @@ impl Model {
                     // References resolve in the world before the step.
                     // (Where a sketch is asked for, a plane will do: a
                     // sketch is drawn on it first.)
-                    Some(Widget::ReferenceInput(input)) => picking::references(
+                    Some(Widget::ReferenceInput(input)) => picking::references_for(
                         &shown.before,
                         shown.pose,
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
                         &self.narrowed(with_planes(&input.kinds())),
+                        input.placed,
                     ),
                     // A connector sits on anything, of the placed
                     // parts its field takes: in the world with the
                     // edited step, where a part just added is.
                     // The joints, at their glyphs.
                     Some(Widget::JointInput(_)) => self.joint_candidates(&ray),
+                    // The ports, at their markers, or by the part.
+                    Some(Widget::PortInput(input)) => self.port_candidates(input, &ray),
                     Some(Widget::ConnectorInput(input)) => {
                         let mut found = picking::references(
                             &shown.world,
@@ -3688,21 +3945,31 @@ impl Model {
                             &[],
                         );
                         found.retain(|c| match c {
+                            // (What the step itself makes is not there for
+                            // it to refer to.)
+                            Candidate::Reference {
+                                instance,
+                                source: Source::Datum(name) | Source::FrameAxis { frame: name, .. },
+                            } if instance.is_empty() && self.editing().last() == Some(name) => {
+                                false
+                            }
                             Candidate::Reference { instance, .. } => input.scope.takes(instance),
                             Candidate::Handle { .. }
                             | Candidate::Joint { .. }
+                            | Candidate::Port { .. }
                             | Candidate::Cable { .. } => false,
                         });
                         found
                     }
                     // Any kind the box takes.
-                    Some(Widget::ReferenceList(list)) => picking::references(
+                    Some(Widget::ReferenceList(list)) => picking::references_for(
                         &shown.before,
                         shown.pose,
                         &shown.visibility,
                         shown.cut.as_ref(),
                         &ray,
                         &self.narrowed(with_planes(&list.kinds)),
+                        list.placed,
                     ),
                     _ => Vec::new(),
                 };
@@ -3746,6 +4013,7 @@ impl Model {
                     self.viewport.gizmo,
                 )
             }
+            (None, _) if self.display.pointing => self.joint_candidates(&ray),
             (None, _) => picking::references(
                 &shown.world,
                 shown.pose,
@@ -3764,6 +4032,21 @@ impl Model {
     /// `add`, toggles it in the selection set.
     fn confirm(&mut self, add: bool) -> anyhow::Result<()> {
         let hovered = self.viewport.hovered().cloned();
+        // The joint to run along its travel (a click beside them all
+        // leaves it as it is).
+        if self.display.pointing && self.session().is_none() {
+            let mut display = self.display.clone();
+            display.pointing = false;
+            if let Some(Candidate::Joint { name, .. }) = &hovered {
+                let which = display::drivable(&self.viewport.shown.world)
+                    .iter()
+                    .position(|n| n == name);
+                let along = display.motion.map_or(0.5, |(_, along)| along);
+                display.motion = which.map(|which| (which, along)).or(display.motion);
+            }
+            self.viewport.candidates.clear();
+            return self.update(Message::SetDisplay(display));
+        }
         // A click on nothing, for a step that is placed that way (a
         // dimension's text stands where it is clicked): the step is
         // done, and the next of its kind starts.
@@ -3809,6 +4092,28 @@ impl Model {
                 self.pick_next();
                 return Ok(());
             }
+            // A port pointed at, for a field that picks one.
+            if let Some(Candidate::Port { offer, .. }) = hovered {
+                let Some(Widget::PortInput(input)) =
+                    edit::widget_at(&session.visualization.dialog, &field)
+                else {
+                    return Ok(());
+                };
+                // (One that it does not take: said why, and it goes on
+                // picking.)
+                let message = match input.set(offer) {
+                    Ok(message) => message,
+                    Err(why) => {
+                        self.tell(why);
+                        return Ok(());
+                    }
+                };
+                self.set_picking(None);
+                self.viewport.candidates.clear();
+                self.update(message)?;
+                self.pick_next();
+                return Ok(());
+            }
             let Some(Candidate::Reference { instance, source }) = hovered else {
                 return Ok(());
             };
@@ -3833,8 +4138,7 @@ impl Model {
             let message = match edit::widget_at(&session.visualization.dialog, &field) {
                 // (Where on it the pointer was, for a field that asks.)
                 Some(Widget::ReferenceInput(input)) => {
-                    let at = picked.as_ref().filter(|p| p.instance.is_empty());
-                    input.set_at(source, at.map(|p| p.at))
+                    input.set_at(source, picked.as_ref().and_then(|p| self.seen_at(p)))
                 }
                 Some(Widget::ConnectorInput(input)) => match picked {
                     Some(picked) => input.set(picked),
@@ -3842,11 +4146,11 @@ impl Model {
                 },
                 // A box adds (or removes) the reference and keeps picking.
                 Some(Widget::ReferenceList(list)) => {
-                    let at = picked.as_ref().filter(|p| p.instance.is_empty());
+                    let at = picked.as_ref().and_then(|p| self.seen_at(p));
                     // (Shift held: into the set picked last, for a box of
                     // sets.)
                     let row = self.picking_row();
-                    let message = list.pick_adding(source, at.map(|p| p.at), add, row);
+                    let message = list.pick_adding(source, at, add, row);
                     let moves_on = list.moves_on;
                     let sets = list.set_captions.len();
                     self.viewport.candidates.clear();
@@ -4139,6 +4443,9 @@ impl Model {
 /// radius of its ring.
 const JOINT_GLYPH: f64 = 14.0;
 
+/// How far a port's marker reaches from its middle, in pixels.
+const PORT_GLYPH: f64 = 9.0;
+
 /// Whether what is called `name` in the world `before` a step is still
 /// there in the world `after` it: a vertex at its place, an edge along
 /// its curve, a face or a body at all.
@@ -4262,7 +4569,7 @@ fn hidden_key(world: &World, candidate: &Candidate) -> Option<String> {
         }
         Candidate::Reference { instance, .. } => (instance.clone(), Hidden::Instance),
         Candidate::Cable { instance, name } => (instance.clone(), Hidden::Cable(name.clone())),
-        Candidate::Handle { .. } | Candidate::Joint { .. } => return None,
+        Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Port { .. } => return None,
     };
     let last = match last {
         Hidden::Instance => "I".to_owned(),

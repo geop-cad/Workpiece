@@ -74,6 +74,9 @@ pub struct Display {
     /// limit to its high one (0 to 1). The parts are drawn where that
     /// leaves them.
     pub motion: Option<(usize, f64)>,
+    /// Whether that joint is being pointed at: the joints show in the
+    /// view, and a click takes one (nothing of how the model is drawn).
+    pub pointing: bool,
 }
 
 /// A box around the solid bodies of `world` (and of what is placed in

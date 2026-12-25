@@ -5,13 +5,16 @@
 //! In a part file, a part it places is named relative to the folder
 //! that file is in. So a folder of parts opens the same wherever it is
 //! and whatever the working directory: in the app and on the command
-//! line. A file a part imports (a STEP file) is named so too.
+//! line. A file a part imports (a STEP file) is named so too, and the
+//! assembly whose features edit it.
 //! [`Part::from_file`] and [`Part::to_file`] turn the one into the
 //! other; [`read`] reads a part file and, in turn, what it places.
 
 use std::collections::BTreeMap;
 
-use workpiece_ops_instances::AddPart;
+use workpiece_core::world::harness::ComponentPart;
+use workpiece_ops_cable::{HarnessDiagram, HarnessPart};
+use workpiece_ops_instances::{AddPart, AssemblyFeature};
 use workpiece_ops_step::ImportStep;
 
 use crate::Part;
@@ -115,8 +118,9 @@ pub fn relative_to(placing: &str, path: &str) -> String {
 }
 
 impl Part {
-    /// The part with what it places, and the files it imports, named by
-    /// `name` from what they were.
+    /// The part with what it places, the files it imports and the
+    /// assemblies whose features edit it named by `name` from what they
+    /// were.
     fn renamed_placed(mut self, name: impl Fn(&str) -> String) -> Self {
         for op in &mut self.program {
             if let Some(add) = op.downcast_mut::<AddPart>() {
@@ -125,6 +129,18 @@ impl Part {
                 && !import.args.path.trim().is_empty()
             {
                 import.args.path = name(&import.args.path);
+            } else if let Some(made) = op.downcast_mut::<AssemblyFeature>() {
+                made.args.assembly = name(&made.args.assembly);
+            } else if let Some(harness) = op.downcast_mut::<HarnessDiagram>() {
+                for component in &mut harness.args.harness.components {
+                    if let ComponentPart::File { path, .. } = &mut component.part {
+                        *path = name(path);
+                    }
+                }
+            } else if let Some(part) = op.downcast_mut::<HarnessPart>()
+                && let Some(file) = &mut part.args.file
+            {
+                file.path = name(&file.path);
             }
         }
         self
@@ -162,7 +178,7 @@ impl Part {
 }
 
 /// Reads the part file at `path` and, in turn, the part files it places
-/// (each beside the file that places it), except those `have` has
+/// and those of assemblies whose features edit it (each beside the file that places it), except those `have` has
 /// already: the parts by their paths. A placed file that cannot be read
 /// is left out, not the whole: the part that places it still builds,
 /// with the step that places it left out and saying why (see
@@ -183,7 +199,7 @@ pub fn read_placed(
     match part {
         Some(part) => {
             todo.extend(
-                part.placed_parts()
+                part.needed_parts()
                     .into_iter()
                     .map(|p| (path.to_owned(), p)),
             );
@@ -197,7 +213,7 @@ pub fn read_placed(
         }
         let placing = |what: &str| match by.is_empty() {
             true => what.to_owned(),
-            false => format!("{by} places {what}, which"),
+            false => format!("{by} needs {what}, which"),
         };
         // A STEP file is no part file: the workspace makes a part of
         // it, whose one step imports it.
@@ -220,7 +236,7 @@ pub fn read_placed(
             Err(_) if !by.is_empty() => continue,
             Err(e) => return Err(e),
         };
-        todo.extend(part.placed_parts().into_iter().map(|p| (path.clone(), p)));
+        todo.extend(part.needed_parts().into_iter().map(|p| (path.clone(), p)));
         parts.insert(path, part);
     }
     Ok(parts)

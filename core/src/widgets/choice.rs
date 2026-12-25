@@ -7,11 +7,25 @@ pub enum Shown {
     /// drop-down list.
     #[default]
     Auto,
+    /// As buttons side by side, line after line, however many.
+    Buttons,
     /// As a drop-down list, however few.
     DropDown,
     /// As a list that is searched by typing: for a catalogue.
     Searched,
 }
+
+/// What an option looks like: a model a list shows a small picture of.
+#[derive(Clone)]
+pub struct Modelled {
+    /// What tells it from every other: the same key, the same picture.
+    pub key: String,
+    /// Makes the model, beside the interface where that has threads.
+    pub make: std::sync::Arc<dyn Fn() -> anyhow::Result<crate::World> + Send + Sync>,
+}
+
+/// What each option of a choice looks like, asked for only where it shows.
+pub type Models = std::rc::Rc<dyn Fn(usize) -> Modelled>;
 
 /// A choice of one of several options, some possibly unavailable.
 pub struct Choice<M> {
@@ -36,6 +50,9 @@ pub struct Choice<M> {
     /// Why each option that cannot be chosen cannot (empty for the ones
     /// that can, or when there is nothing to say).
     pub reasons: Vec<String>,
+    /// What each option looks like, in a list that shows pictures of them
+    /// (one that is searched).
+    pub models: Option<Models>,
     /// The chosen option.
     pub selected: usize,
     /// The message for choosing option `i`.
@@ -61,6 +78,7 @@ impl<M: 'static> Choice<M> {
             enabled: vec![true; options.len()],
             reasons: vec![String::new(); options.len()],
             options,
+            models: None,
             selected,
             on_change: Box::new(on_change),
         }
@@ -97,6 +115,13 @@ impl<M: 'static> Choice<M> {
         !self.icons.is_empty() && self.icons.iter().all(Option::is_some)
     }
 
+    /// The same choice, as buttons side by side.
+    #[must_use]
+    pub fn buttons(mut self) -> Self {
+        self.shown = Shown::Buttons;
+        self
+    }
+
     /// The same choice, as a drop-down list.
     #[must_use]
     pub fn drop_down(mut self) -> Self {
@@ -108,6 +133,14 @@ impl<M: 'static> Choice<M> {
     #[must_use]
     pub fn searched(mut self) -> Self {
         self.shown = Shown::Searched;
+        self
+    }
+
+    /// The same choice, option `i` with a picture of the model
+    /// `models(i)`.
+    #[must_use]
+    pub fn with_models(mut self, models: impl Fn(usize) -> Modelled + 'static) -> Self {
+        self.models = Some(std::rc::Rc::new(models));
         self
     }
 
@@ -154,6 +187,7 @@ impl<M: 'static> Choice<M> {
             hotkeys: self.hotkeys,
             enabled: self.enabled,
             reasons: self.reasons,
+            models: self.models,
             selected: self.selected,
             on_change: map_handler(self.on_change, f),
         }

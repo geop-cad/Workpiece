@@ -25,10 +25,34 @@ pub enum JointKind {
     Planar,
     /// It turns any way around the first's origin.
     Ball,
+    /// What the two connectors stand for is a distance apart (that of the
+    /// joint's limits; none: they meet), and nothing else is held: what a
+    /// coincident, concentric, tangent or distance mate of a placed part
+    /// makes. Two planes, two lines, or a line and a plane are parallel
+    /// too. From a plane the distance is to the side its z looks to; two
+    /// planes look the same way, and so do two lines. No joint of its own
+    /// (see [`JointKind::ALL`]).
+    Apart(Holds, Holds),
+    /// The connectors' z axes are at an angle (that of the joint's
+    /// limits; none: they look the same way), and nothing else is held:
+    /// what a parallel, perpendicular or angle mate makes. No joint of
+    /// its own either.
+    Angled,
+}
+
+/// What a connector stands for, where only that is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Holds {
+    /// Its origin.
+    Point,
+    /// The line through its origin along its z.
+    Line,
+    /// The plane through its origin across its z.
+    Plane,
 }
 
 impl JointKind {
-    /// Every kind, in the order they are offered.
+    /// Every kind a joint can be by itself, in the order they are offered.
     pub const ALL: [JointKind; 6] = [
         JointKind::Fastened,
         JointKind::Revolute,
@@ -47,6 +71,8 @@ impl JointKind {
             JointKind::Cylindrical => "Cylindrical",
             JointKind::Planar => "Planar",
             JointKind::Ball => "Ball",
+            JointKind::Apart(..) => "Apart",
+            JointKind::Angled => "Angled",
         }
     }
 
@@ -58,6 +84,12 @@ impl JointKind {
     /// Whether it slides along its axis: whether a distance limits it.
     pub fn slides(self) -> bool {
         matches!(self, JointKind::Slider | JointKind::Cylindrical)
+    }
+
+    /// Whether it is a joint that may be made by itself: not one that
+    /// holds only how two things lie to each other.
+    pub fn alone(self) -> bool {
+        !matches!(self, JointKind::Apart(..) | JointKind::Angled)
     }
 }
 
@@ -185,6 +217,8 @@ impl crate::Choices for JointKind {
             JointKind::Cylindrical => "joint-cylindrical",
             JointKind::Planar => "joint-planar",
             JointKind::Ball => "joint-ball",
+            JointKind::Apart(..) => "rel-distance",
+            JointKind::Angled => "rel-angle",
         })
     }
 }

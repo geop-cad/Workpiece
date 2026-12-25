@@ -48,12 +48,24 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn erased_references(&self) -> Vec<Source>;
     /// See [`Operation::refers_mut`].
     fn erased_references_mut(&mut self) -> Vec<&mut Source>;
+    /// See [`Arguments::edits`](crate::Arguments::edits).
+    fn erased_edits(&self) -> Vec<Source>;
+    /// See [`Arguments::borrows`](crate::Arguments::borrows).
+    fn erased_borrows(&self) -> Vec<Source>;
+    /// See [`Operation::done_to`].
+    fn erased_done_to(&self, instance: &str) -> Box<dyn ErasedOperation>;
+    /// See [`Operation::done_here`].
+    fn erased_done_here(&self) -> Option<Box<dyn ErasedOperation>>;
     /// See [`Operation::summary`].
     fn erased_summary(&self) -> String;
     /// See [`Operation::edit_plane`].
     fn erased_edit_plane(&self, context: &EditContext<'_>) -> Option<DatumPlane>;
     /// See [`Operation::placed`].
     fn erased_placed(&self) -> Option<(&str, Option<&str>)>;
+    /// See [`Operation::carries_out`].
+    fn erased_carries_out(&self) -> Option<(&str, String)>;
+    /// See [`Operation::follow`].
+    fn erased_follow(&mut self, from: &str, to: &str);
     /// See [`Operation::files`].
     fn erased_files(&self) -> Vec<&str>;
     /// See [`Operation::settles`].
@@ -123,6 +135,23 @@ where
         self.args.refers_mut()
     }
 
+    fn erased_edits(&self) -> Vec<Source> {
+        self.args.edits()
+    }
+
+    fn erased_borrows(&self) -> Vec<Source> {
+        self.args.borrows()
+    }
+
+    fn erased_done_to(&self, instance: &str) -> Box<dyn ErasedOperation> {
+        Box::new(Step::with(self.id.clone(), self.args.done_to(instance)))
+    }
+
+    fn erased_done_here(&self) -> Option<Box<dyn ErasedOperation>> {
+        let args = self.args.done_here()?;
+        Some(Box::new(Step::with(self.id.clone(), args)))
+    }
+
     fn erased_summary(&self) -> String {
         self.args.summary()
     }
@@ -133,6 +162,14 @@ where
 
     fn erased_placed(&self) -> Option<(&str, Option<&str>)> {
         self.args.placed()
+    }
+
+    fn erased_carries_out(&self) -> Option<(&str, String)> {
+        self.args.carries_out()
+    }
+
+    fn erased_follow(&mut self, from: &str, to: &str) {
+        self.args.follow(from, to);
     }
 
     fn erased_files(&self) -> Vec<&str> {
@@ -250,6 +287,47 @@ impl AnyOperation {
         self.0.erased_references()
     }
 
+    /// Of what it refers to, what it changes (see [`Arguments::edits`](crate::Arguments::edits)).
+    pub fn edits(&self) -> Vec<Source> {
+        self.0.erased_edits()
+    }
+
+    /// Whether it edits parts placed in the one it is a step of (see
+    /// [`Arguments::edits`](crate::Arguments::edits)).
+    pub fn edits_placed(&self) -> bool {
+        self.edits().iter().any(|s| s.instance().is_some())
+    }
+
+    /// Of what it refers to, the pieces of bodies that may be of placed
+    /// parts and are only looked at (see
+    /// [`Arguments::borrows`](crate::Arguments::borrows)).
+    pub fn borrows(&self) -> Vec<Source> {
+        self.0.erased_borrows()
+    }
+
+    /// Whether it looks at pieces of bodies of placed parts.
+    pub fn borrows_placed(&self) -> bool {
+        self.borrows().iter().any(|s| s.instance().is_some())
+    }
+
+    /// It as it is done to the part placed as `instance` (see
+    /// [`Operation::done_to`]).
+    #[must_use]
+    pub fn done_to(&self, instance: &str) -> Self {
+        Self(self.0.erased_done_to(instance))
+    }
+
+    /// What of it is done in the assembly itself (see
+    /// [`Operation::done_here`]).
+    pub fn done_here(&self) -> Option<Self> {
+        self.0.erased_done_here().map(Self)
+    }
+
+    /// Changes what it refers to by `f`, one source after the other.
+    pub fn point(&mut self, f: &mut dyn FnMut(&mut Source)) {
+        self.0.erased_references_mut().into_iter().for_each(f);
+    }
+
     /// What the operation does, in a few words.
     pub fn summary(&self) -> String {
         self.0.erased_summary()
@@ -266,6 +344,7 @@ impl AnyOperation {
         for source in self.0.erased_references_mut() {
             source.rename(from, to);
         }
+        self.0.erased_follow(from, to);
     }
 
     /// Points what refers to `from` at `to` instead.
@@ -298,6 +377,12 @@ impl AnyOperation {
     /// The part it places, if it places one: its path and variant.
     pub fn placed(&self) -> Option<(&str, Option<&str>)> {
         self.0.erased_placed()
+    }
+
+    /// What it carries out of what an earlier step asks for (see
+    /// [`Operation::carries_out`]).
+    pub fn carries_out(&self) -> Option<(&str, String)> {
+        self.0.erased_carries_out()
     }
 
     /// The files it reads, besides parts.

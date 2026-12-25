@@ -1306,6 +1306,7 @@ fn a_hole_goes_where_its_face_is_clicked_and_is_then_placed() -> anyhow::Result<
         .iter()
         .filter_map(|w| match w {
             Widget::ReferenceInput(r) => Some(r.label.clone()),
+            Widget::ReferenceList(r) => Some(r.label.clone()),
             Widget::HBox(row) => match row.children.first() {
                 Some(Widget::ReferenceInput(r)) => Some(r.label.clone()),
                 _ => None,
@@ -2218,26 +2219,81 @@ fn tabs_hold_the_tools_and_sketches_extrude_into_bodies() -> anyhow::Result<()> 
     press_key(&mut m, workpiece_core::Hotkey::ctrl('2'))?;
     assert_eq!(m.tab, crate::Tab::Surfacing);
     assert!(has(&m, "Extrude") && !has(&m, "Combine"));
-    press_key(&mut m, workpiece_core::Hotkey::ctrl('3'))?;
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('5'))?;
+    assert_eq!(m.tab, crate::Tab::Assembly);
     assert_eq!(
         labels(&m),
         [
             "Undo",
             "Redo",
-            "Add part",
             "New part",
-            "Mechanism",
+            "Add part",
             "Standard part",
             "Pattern part",
             "Mirror part",
-            "Drive",
-            "Cut parts",
-            "Weld",
+            "Mechanism",
+            "Fasteners",
+            "Instructions"
+        ]
+    );
+    // A line stands between the parts and what joins them.
+    let groups: Vec<&str> = View::new(&m)
+        .ribbon
+        .tools
+        .iter()
+        .skip(2)
+        .map(|t| t.group)
+        .collect();
+    assert_eq!(groups[..5], ["Parts"; 5]);
+    assert_eq!(groups[5..], ["Join", "Join", "Instructions"]);
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('6'))?;
+    assert_eq!(
+        labels(&m),
+        [
+            "Undo",
+            "Redo",
+            "Harness",
+            "Place component",
+            "Designate",
+            "Place wire",
             "Port",
             "Cable"
         ]
     );
     assert!(!has(&m, "Import STEP"));
+    // What is built on starts the tabs that model alike: the same tools,
+    // as large.
+    let starts = |m: &Model| -> Vec<(String, bool)> {
+        let tools = View::new(m).ribbon.tools;
+        let built_on = tools
+            .iter()
+            .filter(|t| matches!(t.group, "Sketch" | "Construct"));
+        built_on
+            .map(|t| (t.button.label.clone(), t.small))
+            .collect()
+    };
+    let mut alike = Vec::new();
+    for (key, tab) in [
+        ('1', crate::Tab::Modeling),
+        ('2', crate::Tab::Surfacing),
+        ('3', crate::Tab::SheetMetal),
+    ] {
+        press_key(&mut m, workpiece_core::Hotkey::ctrl(key))?;
+        assert_eq!(m.tab, tab);
+        alike.push(starts(&m));
+    }
+    assert_eq!(
+        alike[0],
+        [
+            ("Sketch", false),
+            ("Plane", false),
+            ("Axis", true),
+            ("Frame", true),
+            ("Curve", true)
+        ]
+        .map(|(l, small)| (l.to_owned(), small))
+    );
+    assert!(alike.iter().all(|a| *a == alike[0]), "{alike:?}");
     press_key(&mut m, workpiece_core::Hotkey::ctrl('1'))?;
 
     // Extrude takes the sketch just drawn and still picks: a click on
@@ -3633,7 +3689,7 @@ fn sheet_metal_has_a_tab_of_its_own() -> anyhow::Result<()> {
     assert!(modeling.contains(&"Extrude".to_owned()), "{modeling:?}");
     assert!(!modeling.iter().any(|t| t == "Flange" || t == "Unfold"));
     // The tab, by its key, has both, and what a plate is made with.
-    press_key(&mut m, workpiece_core::Hotkey::ctrl('4'))?;
+    press_key(&mut m, workpiece_core::Hotkey::ctrl('3'))?;
     assert_eq!(m.tab, crate::Tab::SheetMetal);
     let sheet = tools(&m);
     for tool in ["Sketch", "Extrude", "Flange", "Unfold", "Hole"] {
@@ -6423,3 +6479,362 @@ fn while_a_step_is_edited_those_after_it_wait() -> anyhow::Result<()> {
     assert!(m.viewport.shown.world.datums.contains_key("h"));
     Ok(())
 }
+
+/// Two plates placed one on the other in `asm.wpc`, which is open, with a
+/// sketch `drill-sketch` of a round hole beside their middle.
+fn plates() -> anyhow::Result<Model> {
+    let plate = |size| Part::new(block("body", "origin", size));
+    let fixed = |id: &str, part: &str| -> AnyOperation {
+        let mut op = place(id, part);
+        if let Some(add) = op.downcast_mut::<AddPart>() {
+            add.args.hold.fixed = true;
+        }
+        op
+    };
+    let origin = workpiece_core::Reference::frame_axis("origin", Axis::Z);
+    let sketch =
+        workpiece_ops_testing::sketch_step("drill-sketch", origin, None, &[([0.5, 0.0], 0.25)]);
+    let steps = vec![
+        fixed("base", "base.wpc"),
+        fixed("cover", "cover.wpc"),
+        sketch.into(),
+    ];
+    let up = Pose::from_translation(Point3::new(0.0, 0.0, 0.75));
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([
+        ("asm.wpc".into(), Part::new(steps).placing("cover", &up)),
+        ("base.wpc".into(), plate([3.0, 3.0, 1.0])),
+        ("cover.wpc".into(), plate([3.0, 3.0, 0.5])),
+    ]))));
+    for (path, part) in m.workspace.parts.clone() {
+        m.saved.insert(path, part);
+    }
+    m.update(Message::Open("asm.wpc".into()))?;
+    Ok(m)
+}
+
+#[test]
+fn a_fastener_goes_where_a_face_is_clicked_through_what_is_there() -> anyhow::Result<()> {
+    let plate = |size| Part::new(block("body", "origin", size));
+    let up = Pose::from_translation(Point3::new(0.0, 0.0, 5.0));
+    let mut steps = vec![place("base", "base.wpc"), place("cover", "cover.wpc")];
+    for step in &mut steps {
+        if let Some(add) = step.downcast_mut::<AddPart>() {
+            add.args.hold.fixed = true;
+        }
+    }
+    let mut m = small(Model::new(Workspace::new(BTreeMap::from([
+        ("asm.wpc".into(), Part::new(steps).placing("cover", &up)),
+        ("base.wpc".into(), plate([40.0, 40.0, 6.0])),
+        ("cover.wpc".into(), plate([40.0, 40.0, 4.0])),
+    ]))));
+    m.update(Message::Open("asm.wpc".into()))?;
+    let fasten = workpiece_ops_fasten::Fasten {
+        id: "fasten1".into(),
+        args: Default::default(),
+    };
+    m.update(Message::AddOperation {
+        part: "asm.wpc".into(),
+        op: fasten.into(),
+    })?;
+    let session = m.session().expect("its dialog");
+    let face = |w: &Widget<Message>| matches!(w, Widget::ReferenceInput(r) if r.label == "Or on");
+    let field = crate::edit::find(&session.visualization.dialog, &face).expect("the face");
+    m.update(Message::Pick(Some(field)))?;
+    hover(&mut m, Vec3::new(8.0, -4.0, 7.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    // Both plates are found, and have their step at once; the screw and
+    // its nut are where the face was clicked.
+    for path in ["base.wpc", "cover.wpc"] {
+        assert_eq!(ids(&m, path), ["body-sketch", "body", "fasten1"]);
+    }
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let shown = &m.viewport.shown.world;
+    assert!(shown.warnings.is_empty(), "{:?}", shown.warnings);
+    let at = |name: &str| shown.instances[name].pose.transform_point(Point3::ZERO);
+    let screw = at("fasten1/1/screw");
+    assert!(
+        (screw - Point3::new(8.0, -4.0, 7.0)).length() < 0.2,
+        "{screw}"
+    );
+    assert!((at("fasten1/1/nut").z + 3.0).abs() < 1e-6);
+    m.update(Message::FinishEdit)?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let full = 1600.0 * 4.0;
+    let hole = full - plate_volume(&m, "cover.wpc")?;
+    assert!((hole - std::f64::consts::PI * 2.75_f64.powi(2) * 4.0).abs() < 1e-6);
+    Ok(())
+}
+
+/// Adds the cut `drill` through what is above and below the sketch, its
+/// dialog open and its target picked in.
+fn drill(m: &mut Model) -> anyhow::Result<()> {
+    let mut cut =
+        workpiece_ops_sweep::ExtrudeArgs::of("drill", Some("drill-sketch".to_owned()), false);
+    cut.args.extent = workpiece_ops_sweep::Extent::ThroughBoth;
+    cut.args.combine = workpiece_shape::bodies::Combine::Cut;
+    m.update(Message::AddOperation {
+        part: "asm.wpc".into(),
+        op: cut.into(),
+    })?;
+    let session = m.session().expect("its dialog");
+    let targets = |w: &Widget<Message>| matches!(w, Widget::ReferenceList(l) if l.placed);
+    let field = crate::edit::find(&session.visualization.dialog, &targets).expect("the target");
+    m.update(Message::Pick(Some(field)))
+}
+
+fn ids(m: &Model, path: &str) -> Vec<String> {
+    let program = &m.workspace.parts[path].program;
+    program.iter().map(|op| op.id().to_owned()).collect()
+}
+
+/// The volume of the body of the plate at `path`, built by itself.
+fn plate_volume(m: &Model, path: &str) -> anyhow::Result<f64> {
+    let ws = std::sync::Arc::new(m.workspace.clone());
+    let cancel = workpiece_part::Cancel::new();
+    let world = m.engine.build(&ws, path, None, &|_| true, &cancel)?.world;
+    let body = world.topo.resolve("body").expect("the plate");
+    Ok(workpiece_boolean::measure(&workpiece_boolean::read(&world.topo, body)?).volume)
+}
+
+const DRILLED: f64 = std::f64::consts::PI / 16.0;
+
+#[test]
+fn a_cut_in_an_assembly_edits_the_parts_picked_for_it() -> anyhow::Result<()> {
+    let mut m = plates()?;
+    drill(&mut m)?;
+    // Nothing picked: the bodies of the assembly itself, of which it has
+    // none.
+    assert_eq!(ids(&m, "base.wpc"), ["body-sketch", "body"]);
+    // The body of a placed part under the pointer is offered.
+    hover(&mut m, Vec3::new(-1.0, 0.3, 1.0))?;
+    let cover = Candidate::Reference {
+        instance: vec!["cover".into()],
+        source: Source::Topology("body".into()),
+    };
+    assert_eq!(m.viewport.hovered(), Some(&cover));
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    // Picked, the part has the step, and shows with the hole at once.
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body", "drill"]);
+    assert_eq!(ids(&m, "base.wpc"), ["body-sketch", "body"]);
+    assert!(m.error().is_none(), "{:?}", m.error());
+    let shown = &m.viewport.shown.world.instances["cover"].world.topo;
+    assert!(shown.names().with_prefix("drill/side/").next().is_some());
+    assert_eq!(m.picking_holds(), vec![cover]);
+    // Picked again it is taken out, and the step goes from the part.
+    hover(&mut m, Vec3::new(-1.0, 0.3, 1.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body"]);
+    hover(&mut m, Vec3::new(-1.0, 0.3, 1.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body", "drill"]);
+    m.update(Message::FinishEdit)?;
+    assert!((plate_volume(&m, "cover.wpc")? - 0.5 * (9.0 - DRILLED)).abs() < 1e-6);
+    // Both files are to be saved, whichever of them is.
+    for path in ["asm.wpc", "cover.wpc"] {
+        let mut unsaved = m.unsaved(path);
+        unsaved.sort();
+        assert_eq!(unsaved, ["asm.wpc", "cover.wpc"], "{path}");
+    }
+    // Deleted, its step in the part goes too; one undo brings both back.
+    m.update(Message::RemoveOperation(vec!["drill".into()]))?;
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body"]);
+    m.update(Message::Undo)?;
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body", "drill"]);
+    assert!(m.error().is_none(), "{:?}", m.error());
+    // Renamed, they stay together.
+    m.update(Message::RenameOperation {
+        path: vec!["drill".into()],
+        name: "bore".into(),
+    })?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    Ok(())
+}
+
+#[test]
+fn cancelling_an_assembly_feature_leaves_the_parts_as_they_were() -> anyhow::Result<()> {
+    let mut m = plates()?;
+    let before = m.workspace.clone();
+    drill(&mut m)?;
+    hover(&mut m, Vec3::new(-1.0, 0.3, 1.0))?;
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    m.update(Message::CancelEdit)?;
+    assert_eq!(ids(&m, "cover.wpc"), ["body-sketch", "body"]);
+    assert_eq!(ids(&m, "asm.wpc"), step_names(&before, "asm.wpc"));
+    Ok(())
+}
+
+fn step_names(ws: &Workspace, path: &str) -> Vec<String> {
+    let program = &ws.parts[path].program;
+    program.iter().map(|op| op.id().to_owned()).collect()
+}
+
+/// [`plates`], drilled through both by `drill`.
+fn drilled() -> anyhow::Result<Model> {
+    let mut m = plates()?;
+    drill(&mut m)?;
+    for instance in ["base", "cover"] {
+        let body = Source::placed(&[instance.to_owned()], Source::Topology("body".into()));
+        m.update(Message::PickNamed(body))?;
+    }
+    m.update(Message::FinishEdit)?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    Ok(m)
+}
+
+#[test]
+fn an_assembly_feature_opened_from_a_part_is_edited_in_its_assembly() -> anyhow::Result<()> {
+    let mut m = drilled()?;
+    // The part alone, open by itself: editing its step opens the assembly.
+    m.update(Message::Close)?;
+    assert!(m.active_part.is_none());
+    let mut m = small(Model::new(drilled()?.workspace));
+    m.update(Message::Open("base.wpc".into()))?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    m.update(Message::Edit(vec!["drill".into()]))?;
+    assert_eq!(m.active_part.as_deref(), Some("asm.wpc"));
+    assert_eq!(m.editing(), ["drill"]);
+    assert!(m.viewport.shown.world.instances.contains_key("cover"));
+    let kind = m.session().map(|s| s.op.kind().to_owned());
+    assert_eq!(kind.as_deref(), Some("Extrude"));
+    // Done, the part shows again as it was open, with what changed.
+    let op = m.workspace.parts["asm.wpc"].operation("drill");
+    let mut op = op.cloned().expect("the feature");
+    let args = &mut op
+        .downcast_mut::<workpiece_ops_sweep::Extrude>()
+        .expect("an extrusion")
+        .args;
+    args.extent = workpiece_ops_sweep::Extent::Symmetric;
+    args.distance = 0.5.into();
+    m.update(Message::ReplaceOperation {
+        part: "asm.wpc".into(),
+        op,
+    })?;
+    m.update(Message::FinishEdit)?;
+    assert_eq!(m.active_part.as_deref(), Some("base.wpc"));
+    assert_eq!(m.tabs, ["base.wpc"]);
+    assert!(m.editing().is_empty());
+    assert!((plate_volume(&m, "base.wpc")? - (9.0 - DRILLED * 0.5)).abs() < 1e-6);
+    // Within the assembly, in the part's own timeline: edited around it,
+    // and back to the part.
+    m.update(Message::Open("asm.wpc".into()))?;
+    m.update(Message::Focus(vec!["base".into()]))?;
+    m.update(Message::Edit(vec!["base".into(), "drill".into()]))?;
+    assert_eq!((m.focus.len(), m.editing()), (0, &["drill".to_owned()][..]));
+    m.update(Message::CancelEdit)?;
+    assert_eq!(m.focus, ["base"]);
+    // The part's step is not deleted by itself.
+    let refused = m.update(Message::RemoveOperation(vec![
+        "base".into(),
+        "drill".into(),
+    ]));
+    let why = refused.expect_err("refused").to_string();
+    assert!(why.contains("drill of the assembly asm.wpc"), "{why}");
+    Ok(())
+}
+
+#[test]
+fn a_change_that_makes_features_wait_for_each_other_is_refused() -> anyhow::Result<()> {
+    let m = drilled()?;
+    // Another assembly of the same parts, with a feature of its own.
+    let asm = m.workspace.parts["asm.wpc"].clone();
+    let mut parts = m.workspace.parts.clone();
+    parts.insert("other.wpc".into(), asm);
+    let mut ws = Workspace::new(parts);
+    ws.rename_step("other.wpc", "drill", "second")?;
+    ws.follow("other.wpc", None);
+    let mut m = small(Model::new(ws));
+    m.update(Message::Open("base.wpc".into()))?;
+    let steps = ["body-sketch", "body", "drill", "second"];
+    assert_eq!(ids(&m, "base.wpc"), steps);
+    assert!(m.error().is_none(), "{:?}", m.error());
+    // The other way round in one of the parts: refused, by name.
+    let refused = m.update(Message::MoveOperation {
+        path: vec!["second".into()],
+        to: 2,
+    });
+    let why = format!("{:#}", refused.expect_err("a circle"));
+    for name in [
+        "drill of asm.wpc",
+        "second of other.wpc",
+        "base.wpc",
+        "cover.wpc",
+    ] {
+        assert!(why.contains(name), "{why}");
+    }
+    assert_eq!(ids(&m, "base.wpc"), steps);
+    // Two features of one assembly put the other way round there are so in
+    // the parts too.
+    let mut m = drilled()?;
+    let mut again = m.workspace.parts["asm.wpc"]
+        .operation("drill")
+        .cloned()
+        .expect("it");
+    again.set_id("again");
+    m.update(Message::AddOperation {
+        part: "asm.wpc".into(),
+        op: again,
+    })?;
+    m.update(Message::FinishEdit)?;
+    assert_eq!(ids(&m, "base.wpc")[2..], ["drill", "again"]);
+    m.update(Message::MoveOperation {
+        path: vec!["again".into()],
+        to: 3,
+    })?;
+    assert_eq!(ids(&m, "base.wpc")[2..], ["again", "drill"]);
+    assert!(m.error().is_none(), "{:?}", m.error());
+    Ok(())
+}
+
+#[test]
+fn an_assembly_saved_as_another_file_keeps_its_features() -> anyhow::Result<()> {
+    let mut m = drilled()?;
+    m.update(Message::SaveAs("new/asm.wpc".into()))?;
+    let stands = |m: &Model, path: &str| {
+        let step = m.workspace.parts[path].operation("drill")?;
+        workpiece_part::features::stands_for(step).map(|s| s.assembly.clone())
+    };
+    assert_eq!(stands(&m, "base.wpc").as_deref(), Some("new/asm.wpc"));
+    m.update(Message::Focus(Vec::new()))?;
+    assert!(m.error().is_none(), "{:?}", m.error());
+    assert!((plate_volume(&m, "base.wpc")? - (9.0 - DRILLED)).abs() < 1e-6);
+    // A part of it with a tab of its own closes alone.
+    m.update(Message::Open("base.wpc".into()))?;
+    m.update(Message::Close)?;
+    assert_eq!(m.workspace.parts.len(), 3);
+    assert_eq!(m.active_part.as_deref(), Some("new/asm.wpc"));
+    Ok(())
+}
+
+#[test]
+fn a_part_whose_features_go_round_in_a_circle_says_so_on_its_step() -> anyhow::Result<()> {
+    let m = drilled()?;
+    let mut ws = m.workspace.clone();
+    let before = ws.parts["asm.wpc"].clone();
+    let mut second = before.operation("drill").cloned().expect("the feature");
+    second.set_id("second");
+    ws.parts
+        .get_mut("asm.wpc")
+        .expect("it")
+        .program
+        .push(second);
+    ws.follow("asm.wpc", Some(&before));
+    // Swapped in one of the parts, as a merge leaves them.
+    let cover = ws.parts.get_mut("cover.wpc").expect("the cover");
+    cover.program.swap(2, 3);
+    for (path, step) in [("base.wpc", "drill"), ("cover.wpc", "second")] {
+        let mut m = small(Model::new(ws.clone()));
+        m.update(Message::Open(path.into()))?;
+        let said = m.error().expect("an error");
+        assert!(said.contains("in a circle"), "{said}");
+        let failed = m.viewport.shown.failed.clone();
+        assert_eq!(failed.map(|f| f.0).as_deref(), Some(step), "{path}");
+        let shown = View::new(&m);
+        let rows = &shown.timeline.steps;
+        let row = rows.iter().find(|r| r.title == step).expect("its row");
+        assert!(row.warnings.iter().any(|w| w.contains("in a circle")));
+    }
+    Ok(())
+}
+
+mod mates;
+mod wiring;

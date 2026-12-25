@@ -18,6 +18,7 @@ members = [
     "ops/sheet-metal",
     "ops/surface",
     "ops/features",
+    "ops/fasten",
     "ops/bodies",
     "ops/faces",
     "ops/blend",
@@ -58,7 +59,7 @@ glam = { version = "0.34.3", features = ["serde"] }
 # follow the platform's C library, and so would a part's build (see
 # clippy.toml).
 libm = "0.2.16"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
 workpiece-core = { path = "core" }
@@ -76,6 +77,7 @@ workpiece-ops-standard = { path = "ops/standard" }
 workpiece-ops-sheet-metal = { path = "ops/sheet-metal" }
 workpiece-ops-surface = { path = "ops/surface" }
 workpiece-ops-features = { path = "ops/features" }
+workpiece-ops-fasten = { path = "ops/fasten" }
 workpiece-ops-bodies = { path = "ops/bodies" }
 workpiece-ops-faces = { path = "ops/faces" }
 workpiece-ops-blend = { path = "ops/blend" }
@@ -245,3 +247,57 @@ codegen-units = 1
 # (wasm-bindgen reads what the program uses from a section stripping takes;
 # the names go when it is done: build.sh.)
 strip = "debuginfo"
+
+# What shows, reads and writes steps rather than works out shapes is most of
+# the program's code and little of its time: built to be small. (The kernel,
+# the solver, the pictures and the steps that calculate stay quick.)
+[profile.web.package.workpiece-app]
+opt-level = "s"
+
+[profile.web.package.workpiece-ui]
+opt-level = "s"
+
+[profile.web.package.workpiece-part]
+opt-level = "s"
+
+[profile.web.package.workpiece-make]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-annotate]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-appearance]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-bodies]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-cable]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-datum]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-faces]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-fasten]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-features]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-sheet-metal]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-standard]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-step]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-surface]
+opt-level = "s"
+
+[profile.web.package.workpiece-ops-sweep]
+opt-level = "s"

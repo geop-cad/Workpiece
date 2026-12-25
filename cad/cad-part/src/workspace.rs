@@ -19,6 +19,15 @@ pub enum WorkspaceError {
     /// part back to it.
     #[error("part contains itself: {}", .0.join(" -> "))]
     Cycle(Vec<String>),
+    /// Assembly features wait for each other, so that none can be made
+    /// first: what each waits for, all the way around (see
+    /// [`features`](crate::features)).
+    #[error(
+        "assembly features wait for each other in a circle, so none can be made first: {}. Put \
+         the steps for them in the same order in every part they edit, or take one out",
+        .0.join("; ")
+    )]
+    Deadlock(Vec<String>),
 }
 
 /// The parts of a project, by path.
@@ -118,6 +127,17 @@ impl Workspace {
             } else {
                 BTreeMap::new()
             },
+            carried_out: {
+                let mut done: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+                for op in &part.program {
+                    if let Some((step, what)) = op.carries_out() {
+                        done.entry(step.to_owned())
+                            .or_default()
+                            .insert(what, op.id().to_owned());
+                    }
+                }
+                done
+            },
             shared: self.shared.clone(),
         }
     }
@@ -164,6 +184,23 @@ impl Workspace {
         self.parts
             .get_mut(path)
             .ok_or_else(|| WorkspaceError::UnknownPart(path.into()))
+    }
+
+    /// What the file at `path` is called in messages: its name, with as
+    /// many of the folders it is in as tell it from the workspace's others.
+    pub fn called<'p>(&self, path: &'p str) -> &'p str {
+        let mut from = path.rfind('/').map_or(0, |at| at + 1);
+        let taken = |called: &str| {
+            let mut others = self.parts.keys().filter(|p| *p != path);
+            others.any(|p| {
+                let rest = p.strip_suffix(called);
+                rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/'))
+            })
+        };
+        while from > 0 && taken(&path[from..]) {
+            from = path[..from - 1].rfind('/').map_or(0, |at| at + 1);
+        }
+        &path[from..]
     }
 
     /// The part at `path`, or the part a file there that is no part
@@ -258,6 +295,26 @@ impl Parts for Workspace {
 
     fn materials(&self) -> Vec<String> {
         self.library.names()
+    }
+
+    fn wired(&self) -> BTreeMap<String, BTreeMap<String, workpiece_core::world::Port>> {
+        self.parts
+            .iter()
+            .filter_map(|(path, part)| {
+                let ports: BTreeMap<_, _> = part
+                    .program
+                    .iter()
+                    .filter_map(|op| {
+                        let port = op.downcast_ref::<workpiece_ops_cable::Port>()?;
+                        Some((
+                            port.id.clone(),
+                            port.args.said(workpiece_core::Pose::IDENTITY),
+                        ))
+                    })
+                    .collect();
+                (!ports.is_empty()).then(|| (path.clone(), ports))
+            })
+            .collect()
     }
 }
 

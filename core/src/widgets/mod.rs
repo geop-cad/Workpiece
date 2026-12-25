@@ -22,6 +22,7 @@ mod hbox;
 mod joint_input;
 mod label_icon;
 mod numeric_input;
+mod port_input;
 mod pose_input;
 mod reference_input;
 mod reference_list;
@@ -33,7 +34,7 @@ use std::rc::Rc;
 
 pub use button::Button;
 pub use check::Check;
-pub use choice::{Choice, Shown};
+pub use choice::{Choice, Modelled, Models, Shown};
 pub use colour_input::ColourInput;
 pub use connector_input::{ConnectorInput, Picked, Scope};
 pub use file_input::FileInput;
@@ -41,6 +42,7 @@ pub use hbox::HBox;
 pub use joint_input::JointInput;
 pub use label_icon::{kind_icon, label_icon, register_icons};
 pub use numeric_input::NumericInput;
+pub use port_input::{PortInput, PortOffer};
 pub use pose_input::PoseInput;
 pub use reference_input::ReferenceInput;
 pub use reference_list::ReferenceList;
@@ -79,6 +81,8 @@ pub enum Widget<M> {
     ConnectorInput(ConnectorInput<M>),
     /// A field that picks a joint of the assembly.
     JointInput(JointInput<M>),
+    /// A field that picks a port of a placed part.
+    PortInput(PortInput<M>),
     /// A box of references of several kinds.
     ReferenceList(ReferenceList<M>),
     /// A field that chooses a file.
@@ -119,6 +123,7 @@ impl<M: 'static> Widget<M> {
             Widget::ReferenceInput(w) => Widget::ReferenceInput(w.map_rc(f)),
             Widget::ConnectorInput(w) => Widget::ConnectorInput(w.map_rc(f)),
             Widget::JointInput(w) => Widget::JointInput(w.map_rc(f)),
+            Widget::PortInput(w) => Widget::PortInput(w.map_rc(f)),
             Widget::ReferenceList(w) => Widget::ReferenceList(w.map_rc(f)),
             Widget::FileInput(w) => Widget::FileInput(w.map_rc(f)),
             Widget::VBox(w) => Widget::VBox(w.map_rc(f)),
@@ -180,6 +185,7 @@ into_widget!(
     ReferenceInput,
     ConnectorInput,
     JointInput,
+    PortInput,
     ReferenceList,
     FileInput,
     VBox,

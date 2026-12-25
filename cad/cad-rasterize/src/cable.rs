@@ -1,9 +1,12 @@
 //! Cables drawn: each a tube along where it lies now, its connectors at
-//! its ends, and where it bends tighter than it may, tinted.
+//! its ends, and where it bends tighter than it may, tinted. A wire of a
+//! harness is drawn as its type says: in its jacket, or as its conductors
+//! twisted together, each in its colours, with its stripe or its rings.
 
 use glam::Vec3;
 use workpiece_core::math::Point3;
-use workpiece_core::world::cable::HullPiece;
+use workpiece_core::world::cable::{HullPiece, Through, placed_at, world_at};
+use workpiece_core::world::harness::{Colouring, Pattern};
 use workpiece_core::world::{Cable, World};
 
 use crate::buffers::{Color, Triangle};
@@ -13,43 +16,55 @@ use crate::{Scene, palette};
 /// How many sides a cable's tube has.
 const SIDES: usize = 12;
 
-/// A tube of radius `r` along `line`, its ends closed, `color` (each
-/// segment's, by the first point it starts at: `tint` says which).
+/// Two ways across `line` at each of its points, square to it and to
+/// each other, carried along it without twisting.
+fn across(line: &[Point3]) -> Vec<[Point3; 2]> {
+    let mut normal = tangent(line, 0).any_orthonormal_vector();
+    (0..line.len())
+        .map(|k| {
+            let t = tangent(line, k);
+            normal = normal
+                .reject_from_normalized(t)
+                .normalize_or(t.any_orthonormal_vector());
+            [normal, t.cross(normal)]
+        })
+        .collect()
+}
+
+/// The way `line` goes at its point `k`.
+fn tangent(line: &[Point3], k: usize) -> Point3 {
+    let (a, b) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
+    (b - a).normalize_or(Point3::Z)
+}
+
+/// A tube of radius `r` along `line` with `sides` sides, its ends closed
+/// in `color`; `tint` says each piece's colour, by the point it starts at
+/// and its side.
 fn tube(
     scene: &mut Scene,
     line: &[Point3],
-    r: f64,
+    (r, sides): (f64, usize),
     color: Color,
-    tint: &dyn Fn(usize) -> Color,
+    tint: &dyn Fn(usize, usize) -> Color,
     pick: Option<crate::PickId>,
 ) {
     if line.len() < 2 {
         return;
     }
     let f = |p: Point3| Vec3::new(p.x as f32, p.y as f32, p.z as f32);
-    // Frames carried along the line without twisting.
-    let tangent = |k: usize| {
-        let (a, b) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
-        (b - a).normalize_or(Point3::Z)
-    };
-    let mut normal = tangent(0).any_orthonormal_vector();
-    let mut rings: Vec<Vec<(Point3, Point3)>> = Vec::with_capacity(line.len());
-    for (k, &p) in line.iter().enumerate() {
-        let t = tangent(k);
-        normal = normal
-            .reject_from_normalized(t)
-            .normalize_or(t.any_orthonormal_vector());
-        let binormal = t.cross(normal);
-        rings.push(
-            (0..SIDES)
+    let rings: Vec<Vec<(Point3, Point3)>> = across(line)
+        .iter()
+        .zip(line)
+        .map(|([normal, binormal], &p)| {
+            (0..sides)
                 .map(|i| {
-                    let a = std::f64::consts::TAU * i as f64 / SIDES as f64;
-                    let n = normal * libm::cos(a) + binormal * libm::sin(a);
+                    let a = std::f64::consts::TAU * i as f64 / sides as f64;
+                    let n = *normal * libm::cos(a) + *binormal * libm::sin(a);
                     (p + n * r, n)
                 })
-                .collect(),
-        );
-    }
+                .collect()
+        })
+        .collect();
     let mut push = |c: [(Point3, Point3); 3], color: Color| {
         scene.triangles.triangles.push(Triangle {
             positions: c.map(|(p, _)| f(p)),
@@ -60,9 +75,9 @@ fn tube(
         });
     };
     for k in 0..rings.len() - 1 {
-        let color = tint(k);
-        for i in 0..SIDES {
-            let j = (i + 1) % SIDES;
+        for i in 0..sides {
+            let color = tint(k, i);
+            let j = (i + 1) % sides;
             let (a, b, c, d) = (rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]);
             push([a, b, c], color);
             push([a, c, d], color);
@@ -70,10 +85,10 @@ fn tube(
     }
     // The ends, closed.
     for (k, way) in [(0, -1.0), (rings.len() - 1, 1.0)] {
-        let n = tangent(k) * way;
+        let n = tangent(line, k) * way;
         let centre = (line[k], n);
-        for i in 0..SIDES {
-            let j = (i + 1) % SIDES;
+        for i in 0..sides {
+            let j = (i + 1) % sides;
             let (a, b) = ((rings[k][i].0, n), (rings[k][j].0, n));
             push(
                 if way > 0.0 {
@@ -84,6 +99,115 @@ fn tube(
                 color,
             );
         }
+    }
+}
+
+/// `line` with points no further apart than `step`, each with how far
+/// along the line it is and which piece of `line` it is on.
+fn finer(line: &[Point3], step: f64) -> Vec<(Point3, f64, usize)> {
+    let mut out = Vec::new();
+    let mut gone = 0.0;
+    for (k, w) in line.windows(2).enumerate() {
+        let length = w[0].distance(w[1]);
+        let n = (length / step).ceil().max(1.0) as usize;
+        for i in 0..n {
+            let t = i as f64 / n as f64;
+            out.push((w[0] + (w[1] - w[0]) * t, gone + length * t, k));
+        }
+        gone += length;
+    }
+    if let Some(last) = line.last() {
+        out.push((*last, gone, line.len().saturating_sub(2)));
+    }
+    out
+}
+
+/// Whether a wire marked as `pattern`, `d` thick, shows its mark `along`
+/// it, on the side that is `turn` of the way around.
+fn marked(pattern: Pattern, d: f64, along: f64, turn: f64) -> bool {
+    match pattern {
+        Pattern::Plain => false,
+        Pattern::Stripe => turn < 0.17,
+        Pattern::Spiral => (turn - along / (5.0 * d)).rem_euclid(1.0) < 0.2,
+        Pattern::Rings => along.rem_euclid(5.0 * d) < 1.2 * d,
+    }
+}
+
+/// A wire `d` thick along `line`, coloured as `colouring` says, but
+/// `tight` on the pieces of the line that `is_tight` names; `shade` turns
+/// a colour into what shows.
+fn coloured(
+    scene: &mut Scene,
+    line: &[Point3],
+    d: f64,
+    colouring: &Colouring,
+    shade: &dyn Fn([u8; 3]) -> Color,
+    tight: (&dyn Fn(usize) -> bool, Color),
+    pick: Option<crate::PickId>,
+) {
+    // (As fine as its pattern needs, and no finer than a few hundred
+    // pieces.)
+    let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let step = match colouring.pattern {
+        Pattern::Plain | Pattern::Stripe => f64::INFINITY,
+        Pattern::Spiral | Pattern::Rings => (0.6 * d).max(length / 600.0),
+    };
+    let points = finer(line, step);
+    let (colour, mark) = (shade(colouring.colour), shade(colouring.mark));
+    let line: Vec<Point3> = points.iter().map(|(p, _, _)| *p).collect();
+    let tint = |k: usize, i: usize| {
+        let (_, along, piece) = points[k];
+        if tight.0(piece) {
+            tight.1
+        } else if marked(colouring.pattern, d, along, i as f64 / SIDES as f64) {
+            mark
+        } else {
+            colour
+        }
+    };
+    tube(scene, &line, (d / 2.0, SIDES), colour, &tint, pick);
+}
+
+/// The conductors `cores` of a wire `d` thick along `line`, as they are
+/// without a jacket: twisted together, or not, where it says so.
+fn twisted(
+    scene: &mut Scene,
+    line: &[Point3],
+    (d, twist): (f64, bool),
+    cores: &[Colouring],
+    shade: &dyn Fn([u8; 3]) -> Color,
+    tight: (&dyn Fn(usize) -> bool, Color),
+    pick: Option<crate::PickId>,
+) {
+    use std::f64::consts::{PI, TAU};
+    // Beside each other around the middle, one in it where they are
+    // more than five; as thick as they then are.
+    let middle = usize::from(cores.len() > 5);
+    let around = cores.len() - middle;
+    let r = d / 2.0 / (1.0 + 1.0 / libm::sin(PI / around as f64));
+    let off = d / 2.0 - r;
+    let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let pitch = 9.0 * d;
+    let points = finer(line, (pitch / 10.0).max(length / 300.0));
+    let spine: Vec<Point3> = points.iter().map(|(p, _, _)| *p).collect();
+    let ways = across(&spine);
+    for (k, core) in cores.iter().enumerate() {
+        let own: Vec<Point3> = if k < around {
+            spine
+                .iter()
+                .zip(&ways)
+                .zip(&points)
+                .map(|((p, [n, b]), (_, along, _))| {
+                    let turned = if twist { along / pitch } else { 0.0 };
+                    let a = TAU * (k as f64 / around as f64 + turned);
+                    *p + (*n * libm::cos(a) + *b * libm::sin(a)) * off
+                })
+                .collect()
+        } else {
+            spine.clone()
+        };
+        let on = |piece: usize| (tight.0)(points[piece].2);
+        coloured(scene, &own, 2.0 * r, core, shade, (&on, tight.1), pick);
     }
 }
 
@@ -154,14 +278,29 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
     }
     runs.extend(run);
     for (start, points) in &runs {
-        tube(
-            scene,
-            points,
-            cable.diameter / 2.0,
-            color,
-            &|k| tinted(k + start),
-            pick,
-        );
+        let Some(wired) = &cable.wired else {
+            let tint = |k: usize, _: usize| tinted(k + start);
+            let size = (cable.diameter / 2.0, SIDES);
+            tube(scene, points, size, color, &tint, pick);
+            continue;
+        };
+        // A wire of a harness: in the colours the diagram says.
+        let paint = |c: [u8; 3]| shade(linear(c));
+        let is_tight = |k: usize| laid.too_tight.iter().any(|r| r.contains(&(k + start)));
+        let tight = (&is_tight as &dyn Fn(usize) -> bool, tight);
+        match (&wired.jacket, &wired.conductors[..]) {
+            (Some(one), _) | (None, [one]) => {
+                coloured(scene, points, cable.diameter, one, &paint, tight, pick);
+            }
+            (None, []) => {
+                let one = Colouring::plain(cable.colour);
+                coloured(scene, points, cable.diameter, &one, &paint, tight, pick);
+            }
+            (None, cores) => {
+                let size = (cable.diameter, !wired.straight);
+                twisted(scene, points, size, cores, &paint, tight, pick);
+            }
+        }
     }
     // Each connector: its hull where it is known (housing, nut, body,
     // boot), else a short, thicker tube at the port.
@@ -186,27 +325,42 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
             (line[line.len() - 1], line[line.len() - 2])
         };
         let along = (next - at).normalize_or(Point3::Z);
-        let Some(hull) = workpiece_core::world::cable::connector_hull(&p.name) else {
+        let Some(hull) = p.hull(cable.wired.is_some()) else {
             tube(
                 scene,
                 &[at, at + along * p.length],
-                p.diameter / 2.0,
+                (p.diameter / 2.0, SIDES),
                 plug,
-                &|_| plug,
+                &|_, _| plug,
                 pick,
             );
             continue;
         };
-        // (Across it: square to the cable, the same way at both ends.)
-        let across = along.any_orthonormal_vector();
+        // (Across it: square to the cable, the same way at both ends;
+        // for a wire of a harness, along the pins of its port.)
+        let row = cable.wired.as_ref().and_then(|_| {
+            let point = match end {
+                0 => cable.points.first()?,
+                _ => cable.points.last()?,
+            };
+            let Through::Port(name) = &point.through else {
+                return None;
+            };
+            let port = world_at(world, &point.instance)?.ports.get(name)?;
+            let frame = placed_at(world, &point.instance)? * port.frame;
+            (frame.rotation() * Point3::X)
+                .reject_from_normalized(along)
+                .try_normalize()
+        });
+        let across = row.unwrap_or_else(|| along.any_orthonormal_vector());
         for piece in hull {
             match piece {
                 HullPiece::Round { radius, from, to } => tube(
                     scene,
                     &[at + along * from, at + along * to],
-                    radius,
+                    (radius, SIDES),
                     plug,
-                    &|_| plug,
+                    &|_, _| plug,
                     pick,
                 ),
                 HullPiece::Block {

@@ -113,7 +113,7 @@ pub struct ExtrudeArgs {
     pub flip: bool,
     /// The face it ends at, for [`Extent::ToFace`].
     #[serde(default)]
-    #[arg(hidden)]
+    #[arg(hidden, placed, when = "self.extent == Extent::ToFace")]
     pub up_to: Option<Reference<FaceId>>,
     /// What the solid does to the bodies there are.
     #[serde(default)]
@@ -126,7 +126,7 @@ pub struct ExtrudeArgs {
         empty = "All bodies",
         when = "!self.surface && self.combine != Combine::NewBody"
     )]
-    pub target: Option<workpiece_core::Reference<workpiece_core::world::topo::BodyId>>,
+    pub target: workpiece_core::Targets,
     /// Whether it makes a surface (a sheet) instead of a solid: the
     /// sketch's curves swept, closed areas or not.
     #[serde(default)]
@@ -155,7 +155,7 @@ impl Default for ExtrudeArgs {
             flip: false,
             up_to: None,
             combine: Combine::Join,
-            target: None,
+            target: Default::default(),
             surface: false,
             caps: false,
         }
@@ -713,6 +713,7 @@ fn how_far(args: &ExtrudeArgs, context: &EditContext<'_>) -> Vec<Widget<ExtrudeA
                 args.up_to.clone(),
                 ui::set(args, |a, face| a.up_to = Some(face)),
             )
+            .of_placed(true)
             .into(),
             flip(),
         ])

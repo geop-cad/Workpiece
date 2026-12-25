@@ -2,6 +2,7 @@
 
 mod add_part;
 pub mod assembly;
+mod assembly_feature;
 pub mod connector;
 mod cut_parts;
 mod drive;
@@ -10,16 +11,19 @@ mod mechanism;
 mod mirror_part;
 mod pattern_part;
 pub mod placing;
+mod relating;
 mod weld;
 
 pub use add_part::{AddPart, AddPartArgs, PART_EXTENSION};
+pub use assembly_feature::{AssemblyFeature, AssemblyFeatureArgs};
 pub use cut_parts::{CutParts, CutPartsArgs};
 pub use drive::{Drive, DriveArgs};
 pub use mate::{Anchor, Mate, MateArgs, joint_fields};
 pub use mechanism::{Mechanism, MechanismArgs};
-pub use mirror_part::{MirrorPart, MirrorPartArgs};
+pub use mirror_part::{MirrorPart, MirrorPartArgs, image};
 pub use pattern_part::{PatternPart, PatternPartArgs};
 pub use placing::{Hold, Mating, constraint_label, joint_name};
+pub use relating::Relating;
 pub use weld::{Weld, WeldArgs};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
@@ -28,9 +32,11 @@ pub fn register(r: &mut workpiece_core::Registry) {
     use workpiece_core::Tool;
     r.kind::<AddPart>("part");
     r.kind::<Mate>("joint");
+    // (Put in with the step of the assembly it stands for: no tool.)
+    r.kind::<AssemblyFeature>("assembly-feature");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Parts",
         label: "Add part",
         icon: "part",
         key: 'I',
@@ -41,7 +47,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<Mechanism>("mechanism");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Join",
         label: "Mechanism",
         icon: "mechanism",
         key: 'M',
@@ -52,23 +58,23 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.kind::<PatternPart>("pattern");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Parts",
         label: "Pattern part",
         icon: "pattern",
         key: 'R',
         hint: "Repeat a placed part, each a step (a move, a turn) from the one before; the copies go where the first goes",
-        small: true,
+        small: false,
         make: |cx| PatternPart { id: (cx.fresh_id)("row"), args: Default::default() }.into(),
     });
     r.kind::<MirrorPart>("mirror");
     r.tool(Tool {
         tab: "Assembly",
-        group: "",
+        group: "Parts",
         label: "Mirror part",
         icon: "mirror",
         key: 'm',
         hint: "Place the mirror image of a placed part in a plane; it goes where the part goes",
-        small: true,
+        small: false,
         make: |cx| {
             MirrorPart {
                 id: (cx.fresh_id)("mirror"),
@@ -77,39 +83,14 @@ pub fn register(r: &mut workpiece_core::Registry) {
             .into()
         },
     });
+    // (No tools for these three: files that have them open and are edited.)
     r.kind::<Drive>("drive");
-    r.tool(Tool {
-        tab: "Assembly",
-        group: "",
-        label: "Drive",
-        icon: "drive",
-        key: 'd',
-        hint: "Hold a joint at an angle or a distance along its travel; with a parameter, the part's variants run it through its range",
-        small: true,
-        make: |cx| DriveArgs::new((cx.fresh_id)("drive")).into(),
-    });
     r.kind::<CutParts>("cutparts");
-    r.tool(Tool {
-        tab: "Assembly",
-        group: "",
-        label: "Cut parts",
-        icon: "cutparts",
-        key: 'u',
-        hint: "Cut bodies of the assembly out of every placed part they run into: a hole through several parts at once",
-        small: true,
-        make: |cx| CutParts { id: (cx.fresh_id)("cut"), args: Default::default() }.into(),
-    });
     r.kind::<Weld>("weld");
-    r.tool(Tool {
-        tab: "Assembly",
-        group: "",
-        label: "Weld",
-        icon: "weld",
-        key: 'w',
-        hint: "Lay a weld bead along edges where placed parts meet: a round about the edge, less what the parts take up",
-        small: true,
-        make: |cx| Weld { id: (cx.fresh_id)("weld"), args: Default::default() }.into(),
-    });
+    r.icon(
+        "assembly-feature",
+        include_str!("../icons/assembly-feature.svg"),
+    );
     r.icon("goes-in-auto", include_str!("../icons/goes-in-auto.svg"));
     r.icon(
         "goes-in-direction",
@@ -148,6 +129,7 @@ macro_rules! icons {
 const OPTION_ICONS: &[(&str, &str)] = icons!(
     "body-all",
     "body-solo",
+    "constraint-classic",
     "constraint-fixed",
     "constraint-free",
     "mate-add",
@@ -157,6 +139,13 @@ const OPTION_ICONS: &[(&str, &str)] = icons!(
     "mech-linear",
     "mech-rack",
     "mech-screw",
+    "rel-angle",
+    "rel-coincident",
+    "rel-concentric",
+    "rel-distance",
+    "rel-parallel",
+    "rel-perpendicular",
+    "rel-tangent",
     "std-all",
     "std-bearing",
     "std-nut",

@@ -35,6 +35,26 @@ pub struct MirrorPartArgs {
 /// other side of the plane. It is fastened to the part it mirrors.
 pub type MirrorPart = workpiece_core::Step<MirrorPartArgs>;
 
+/// The part `world` with its bodies mirrored in its own xy plane.
+pub fn image(world: &workpiece_core::World) -> anyhow::Result<workpiece_core::World> {
+    let mut image = world.clone();
+    let bodies: Vec<_> = image
+        .topo
+        .bodies()
+        .iter()
+        .filter(|(_, b)| b.kind == BodyKind::Solid)
+        .map(|(id, _)| id)
+        .collect();
+    for body in bodies {
+        let name = image.topo.name_of(body).unwrap_or("body").to_owned();
+        let solid = workpiece_boolean::read(&image.topo, body)?;
+        let flipped = solid.mapped(&|p| Point3::new(p.x, p.y, -p.z), true, 1.0)?;
+        workpiece_boolean::remove(&mut image.topo, body);
+        workpiece_boolean::write(&mut image.topo, &flipped, &name)?;
+    }
+    Ok(image)
+}
+
 impl Operation for MirrorPartArgs {
     const KIND: &'static str = "MirrorPart";
     type EditState = ();
@@ -66,21 +86,7 @@ impl Operation for MirrorPartArgs {
         );
         // The part's own bodies, mirrored in its xy plane; then placed
         // so that all of it is the part's image in the plane.
-        let mut image = (*first.world).clone();
-        let bodies: Vec<_> = image
-            .topo
-            .bodies()
-            .iter()
-            .filter(|(_, b)| b.kind == BodyKind::Solid)
-            .map(|(id, _)| id)
-            .collect();
-        for body in bodies {
-            let name = image.topo.name_of(body).unwrap_or("body").to_owned();
-            let solid = workpiece_boolean::read(&image.topo, body)?;
-            let flipped = solid.mapped(&|p| Point3::new(p.x, p.y, -p.z), true, 1.0)?;
-            workpiece_boolean::remove(&mut image.topo, body);
-            workpiece_boolean::write(&mut image.topo, &flipped, &name)?;
-        }
+        let image = image(&first.world)?;
         let (origin, normal) = (plane.origin(), plane.normal());
         let point = |p: Point3| p - normal * (2.0 * (p - origin).dot(normal));
         let way = |v: Point3| v - normal * (2.0 * v.dot(normal));

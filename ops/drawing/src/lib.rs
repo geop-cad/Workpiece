@@ -60,13 +60,13 @@ pub fn register(r: &mut workpiece_core::Registry) {
     });
     r.kind::<Instructions>("instructions");
     r.tool(Tool {
-        tab: "Annotate",
-        group: "Drawing",
+        tab: "Assembly",
+        group: "Instructions",
         label: "Instructions",
         icon: "instructions",
-        key: 'I',
+        key: 'J',
         hint: "Assembly instructions: a picture of the assembly after each step that puts parts in, one, four or nine to a page, each saying what goes in — shaded or as lines, each step from where it is best seen; written as one PDF",
-        small: true,
+        small: false,
         make: |cx| {
             Instructions {
                 id: (cx.fresh_id)("instructions"),

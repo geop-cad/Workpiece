@@ -87,6 +87,12 @@ Pick faces/edges after a build: `rep.faces(where=lambda f: f["flat"] and f["norm
 | mates=[mate(anchor(topo(face),"FaceCentre",instance="a"), anchor(...), "Fastened", flip_with=True)])`;
 `asm.standard_part("SocketScrew", "M5", 12, mates=[mate(onto, seat(), "Revolute")])`;
 `placed("a", topo(face))`; `rep.faces(placed="a", ...)`; `rep.masses`, `rep.mass_total` (kg).
+A step of the assembly can change placed parts: `asm.cut(sketch, through=True, target=[placed("a", topo("body")),
+placed("b", topo("body"))])`, `asm.fillet([placed("a", topo(edge))], 2)`. Building the assembly writes a step for it
+(`AssemblyFeature`) into each of those parts' files, after their own; a part built again by itself is without it until
+the assembly is. Screws with their holes: `asm.op("Fasten", face=placed("b", topo(face)), at=[x, y],
+through=[placed("b", topo("body")), placed("a", topo("body"))], size="M5", end="Nut")` (or `end="Tapped"`,
+`holes=[...]`, `sketch={"Profile": id}`; `workpiece kinds` has the rest).
 
 **Outputs**: a drawing, a rendering (`p.op("Render", ...)`) or assembly instructions is one of the
 part's *outputs*: made of the part as all of its steps leave it, kept apart from the steps that build
@@ -195,6 +201,36 @@ normal "X" / "Y" / "Z" and offset, a sketch on it has (u, v) = `shop.PLANE_UV[no
   port="in")}, kind="2x0.5 mm²", diameter=5, bend_radius=25, slack=10, label="W1",
   plugs=["JST XH 2", "ferrules"], via=[...])`; `workpiece kinds` prints every step's arguments,
   `ops/cable/src/cable.rs` says what a via is; `report.cables` has each cable's cut length).
+
+## Wiring
+
+Motors, servos, batteries, converters, controller boards, radios, sensors, wheels, propellers and
+linkages are standard parts with their ports; `workpiece library arduino` (any words) lists those
+that match, with their ports and pins. A cable or two between parts of one's own: `Port` and `Cable`
+steps, above. More than that is a harness, said once and then carried out:
+
+```python
+from workpiece import Part, on_surface, through, topo
+asm = Part(title="ROVER")
+asm.add_part(chassis, id="chassis")
+asm.harness({"board": ("ControllerBoard", "Arduino Nano"), "sonar": ("SensorBoard", "Ultrasonic HC-SR04")},
+            [("board.analog:3,8,9,1", "sonar.pins", "W1")])    # pins by place, from 0; left out: found
+asm.harness_part("board", at=(0, 0, 8))                        # places a component ...
+asm.standard_part("SensorBoard", "Ultrasonic HC-SR04", id="eyes", at=(60, 0, 8))
+asm.designate("sonar", "eyes")                                 # ... or says which part it is
+asm.harness_wire("W1", via=[on_surface("chassis", top, (30, 10, 2)), through("chassis", rim, (40, 0, 2))])
+```
+
+The build warns of plugs that do not mate, voltages that do harm, a pin used twice, bends tighter than
+the wire takes, and a part that is not the component it is designated as is refused. `on_surface(...,
+off=[(topo(edge), 5)])` places a point by distances, as a hole is. `report.cables` has the lengths; an
+assembly's parts list has the wires after its parts.
+
+A pin says what it carries: `VIN 7-12V 2A in`, `5V 3A out`, `DATA as signal` (`as ground, out, in, tx,
+rx, drive, signal` or `nothing` where the name would say another). A connector that is not known is said
+on the part that has it (`own` of its `Port` step) and every harness it is in knows it, or in the
+harness: `asm.harness(..., connectors=[dict(name="Acme", contacts=3, pitch=3.0, goes_into=["JST-XH"],
+current=2.0)], rules=[("Pins", "OUT", "DATA", False, "the levels differ")])`.
 
 `shop` is ordinary Python over `Part`: read `hosts/python/workpiece/shop.py` and write a helper of
 your own beside it when a part needs a shape it has not.
@@ -647,8 +683,12 @@ print(report.mass_total)                                  # all of it (kg)
   part's own), and the constraint between them — `"Fastened"` (default), `"Revolute"`
   (concentric and coincident), `"Slider"`, `"Cylindrical"`, `"Planar"`, `"Ball"`.
   `flip_with=True` turns the part's reference over, to have two faces face each other (a pin
-  standing on a plate); `flip_onto=True` turns the other. Two mates hold what one leaves free
-  (a revolute mate on an axis and a second one off it). Snaps: "Datum", "FaceCentre",
+  standing on a plate); `flip_onto=True` turns the other. `offset=(x, y, z)` holds it off, `turn=(x, y, z)` degrees
+  turns a fastened one. One joint holds a part. Or
+  classic mates, several to a part, each holding one thing between two vertices, edges or faces:
+  `"Coincident"`, `"Concentric"`, `"Parallel"`, `"Perpendicular"`, `"Tangent"`,
+  `"Distance"` with `value=` (from a plane, along its normal), `"Angle"` with `value=degrees`;
+  only `flip_onto` / `flip_with` go with them. Snaps: "Datum", "FaceCentre",
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the
   second mate's `id/2`), for `Drive` and `Mechanism`.
 - **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=..., detail=None)` — kinds
