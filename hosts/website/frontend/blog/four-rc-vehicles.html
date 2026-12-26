@@ -1,0 +1,140 @@
+<figure class="wide"><img src="../assets/blog/four-rc-vehicles/four.jpg" alt="An orange hot rod, a quadcopter with blue propellers, a blue harbour tug and a white aeroplane, rendered" width="1600" height="1200" decoding="async"></figure>
+
+<p class="lead">Four radio-controlled vehicles, designed from the wiring diagram outwards: a car, a drone, a ship and an
+aeroplane. Each has an assembly film, as the last three machines did. New this time is the other film: how to model it,
+click by click. Nobody recorded that one. Workpiece reads the finished file, works out what a person would have to
+click to end up there, and does it on camera.</p>
+
+<figure class="wide">
+  <video controls preload="metadata" playsinline muted poster="../assets/blog/four-rc-vehicles/car-tutorial.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/car-tutorial.mp4" type="video/mp4">
+  </video>
+  <figcaption>The car, from an empty wiring diagram to the finished assembly. The pointer, the clicks and the typing are the program working itself.</figcaption>
+</figure>
+
+<h2>Wiring first</h2>
+
+<p>An RC vehicle is a few bought components with plastic around them. So each design starts in the wiring editor: battery,
+speed controller, receiver, servos and motors, taken from the standard library with their connectors, and joined pin to
+pin. Then the components are placed where they balance. Only then come the printed parts that hold them, the screws, and
+last the wires, laid from connector to connector along the structure. AI agents wrote the designs as Python scripts.
+All four open in the app as ordinary files with their history.</p>
+
+<h2>The car</h2>
+<figure class="shot"><img src="../assets/blog/four-rc-vehicles/car.webp" alt="The car: an orange hot rod with a rear wing" width="1200" height="900" loading="lazy" decoding="async"></figure>
+<p>A 1/12 hot rod with its motor in the open: 1140 g, 210 mm between the axles. By the sums it does 39 km/h and turns in a
+radius of 444 mm. <a href="https://github.com/geop-cad/Workpiece/tree/main/examples/rc_car">Scripts and files</a>.</p>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/car-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/car-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Building the car.</figcaption>
+</figure>
+
+<h2>The drone</h2>
+<figure class="shot"><img src="../assets/blog/four-rc-vehicles/drone.webp" alt="The drone: a black frame with an orange canopy and blue propellers" width="1200" height="900" loading="lazy" decoding="async"></figure>
+<p>A 5 inch quadcopter on a printed frame: 688 g with its battery, thrust for 7.6 times that, about seven and a half minutes
+of hovering. One thing I would look at before printing it: the arms bend first at 254 Hz, and the propellers pass
+through that speed on the way to full throttle. <a href="https://github.com/geop-cad/Workpiece/tree/main/examples/rc_drone">Scripts and files</a>.</p>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/drone-tutorial.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/drone-tutorial.mp4" type="video/mp4">
+  </video>
+  <figcaption>Modelling the drone.</figcaption>
+</figure>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/drone-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/drone-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Building the drone.</figcaption>
+</figure>
+
+<h2>The ship</h2>
+<figure class="shot"><img src="../assets/blog/four-rc-vehicles/ship.webp" alt="The ship: a blue harbour tug with a white wheelhouse" width="1200" height="900" loading="lazy" decoding="async"></figure>
+<p>A 413 mm harbour tug. The hull is lofted, shelled and printed in two halves. Worked out from its solids, it floats 58 mm
+deep and upright, but with only 13 mm of metacentric height, so nothing heavy belongs on its roof. <a href="https://github.com/geop-cad/Workpiece/tree/main/examples/rc_ship">Scripts and files</a>.</p>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/ship-tutorial.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/ship-tutorial.mp4" type="video/mp4">
+  </video>
+  <figcaption>Modelling the ship.</figcaption>
+</figure>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/ship-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/ship-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Building the ship.</figcaption>
+</figure>
+
+<h2>The aeroplane</h2>
+<figure class="shot"><img src="../assets/blog/four-rc-vehicles/sport-plane.webp" alt="The aeroplane: white wings, an orange pod and a carbon tail boom" width="1200" height="900" loading="lazy" decoding="async"></figure>
+<p>A printed aeroplane of 0.96 m span on two carbon tubes, about 0.9 kg ready to fly. It stalls at 8.5 m/s, which is a brisk
+throw. The wires to the ailerons are longer than the servos' own leads, so it needs two extensions, and one for the
+battery. <a href="https://github.com/geop-cad/Workpiece/tree/main/examples/rc_sport_plane">Scripts and files</a>.</p>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/sport-plane-tutorial.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/sport-plane-tutorial.mp4" type="video/mp4">
+  </video>
+  <figcaption>Modelling the aeroplane.</figcaption>
+</figure>
+<figure class="wide">
+  <video controls preload="none" playsinline muted poster="../assets/blog/four-rc-vehicles/sport-plane-assembly.jpg" width="1280" height="720">
+    <source src="../assets/blog/four-rc-vehicles/sport-plane-assembly.mp4" type="video/mp4">
+  </video>
+  <figcaption>Building the aeroplane.</figcaption>
+</figure>
+
+<h2>A tutorial nobody recorded</h2>
+
+<p>A part file says what each step is, not how anyone got there. To film it, the program goes through the file step by step.
+It opens the tool, tries the controls of the dialog, the canvas and the view on a copy of the model, and keeps whatever
+brings the step closer to the one in the file. That click is then made for real, with a pointer you can see. If the
+thing to click is hidden, it turns the view first, as you would.</p>
+
+<p>This also answers a question I care about: <strong>could you have made this by hand?</strong> Everything an agent writes
+in Python should be reachable with a mouse. Where the search finds no way, it says so, takes that value from the file, and
+goes on:</p>
+
+<table>
+  <thead><tr><th>Assembly</th><th>Steps</th><th>Made entirely by hand</th></tr></thead>
+  <tbody>
+  <tr><td>Car</td><td>61</td><td>60</td></tr>
+  <tr><td>Drone</td><td>69</td><td>64</td></tr>
+  <tr><td>Ship</td><td>54</td><td>51</td></tr>
+  <tr><td>Aeroplane</td><td>47</td><td>47</td></tr>
+  </tbody>
+</table>
+
+<p>A miss means that the search found no way, not that there is none. Two things are left out on purpose and are not
+counted as misses: putting the pages of the assembly instructions in order (hundreds of clicks on Earlier and Later),
+and directions in which parts go in that the scripts give as numbers, for which the app has no field.</p>
+
+<h2>What it found</h2>
+
+<p>Making the app click through a hundred parts turned out to be a good test of the app. Some of what it found, all fixed
+since:</p>
+<ul>
+  <li>A number typed into a field was rounded to what the field shows. It is now taken as typed.</li>
+  <li>A position typed while the assembly was still being worked out lost its first digits: −81.317 could arrive as a
+  seven-digit number.</li>
+  <li>Every letter typed into the assembly instructions started a new layout of all their pages. In a large assembly that
+  took more than 16 GB of memory.</li>
+  <li>Screws put into several holes at once and flipped: only the first one turned round.</li>
+  <li>A part to be repeated or mirrored could not be picked by clicking it.</li>
+</ul>
+<p>And one it did not find: in an early version of the car a servo wire ran out through the side of the body. The check for
+parts that stand in one another does not look at wires yet. It showed in the rendered picture, and the wire now runs along the battery.</p>
+
+<h2>What this is not</h2>
+
+<p>None of the four has been printed, driven, flown or sailed. The masses, speeds and flying times are worked out from the
+models and from data sheet values. If you build one, tell me what was wrong.</p>
+
+<h2>Film your own part</h2>
+
+<pre><code>workpiece-app tutorial part.wpc -o film.mp4 --length 90
+workpiece-app tutorial part.wpc --check</code></pre>
+
+<p>It runs on Linux and needs ffmpeg. The second line makes no film and only says what could not be done by hand.</p>
+
+<!--actions-->

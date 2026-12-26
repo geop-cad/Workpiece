@@ -1,6 +1,17 @@
 {
  "posts": [
   {
+   "slug": "four-rc-vehicles",
+   "title": "Four RC vehicles, and tutorials that film themselves",
+   "date": "2026-12-26",
+   "author": "Tobias Jacob",
+   "description": "An RC car, drone, ship and aeroplane designed from their wiring diagrams outwards, each with its assembly film. And a new kind of tutorial: Workpiece reads a finished part, works out what you would have to click to make it, and films itself doing it.",
+   "image": "assets/blog/four-rc-vehicles/four.jpg",
+   "image_w": 1600,
+   "image_h": 1200,
+   "image_alt": "An RC car, a drone, a tug and an aeroplane designed in Workpiece"
+  },
+  {
    "slug": "filling-holes-without-bumps",
    "title": "Filling holes without bumps",
    "date": "2026-12-17",
