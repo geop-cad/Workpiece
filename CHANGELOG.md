@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A connector typed "In words" lost what was typed after its family was made out ("Servo" of "Servo male"), and Enter then ended the step: the field moved down as others came up over it. It stands over them now.
 - "Route it" finds the same way each time: parts a millionth of a millimetre off, as mates leave them, could give another. A wire that came back into the part it is plugged into, or grazed one, was taken for clear; and a way that just fits is found more often.
 - The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.
 - A wire between two components whose own leads plug into each other was said to be too long for one lead: it may be as long as both together.

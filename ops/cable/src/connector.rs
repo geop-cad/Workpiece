@@ -60,6 +60,10 @@ pub(crate) fn fields<M: 'static>(
     })
     .drop_down();
     let mut out: Vec<Widget<M>> = vec![family.into()];
+    // (Before the fields that come and go with what is typed in it: were it
+    // to move, the rest of the word would be typed into nothing.)
+    let on = set.clone();
+    out.push(TextInput::new("In words", words, move |text| on(text)).into());
     if let Some(f) = &fitting {
         let (is, on) = (f.clone(), set.clone());
         out.push(
@@ -86,7 +90,6 @@ pub(crate) fn fields<M: 'static>(
             );
         }
     }
-    out.push(TextInput::new("In words", words, move |text| set(text)).into());
     if fitting.is_none() && !words.trim().is_empty() {
         out.push(
             Label::new(
@@ -448,4 +451,28 @@ pub(crate) fn pins<M: 'static>(pins: &[Pin], set: Set<Vec<Pin>, M>) -> Vec<Widge
         table.into(),
         add.into(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_typed_letter_by_letter_stay_in_the_field_they_are_typed_in() {
+        let at = |words: &str| {
+            let set: Set<String, String> = Rc::new(|text| text);
+            let all = fields("Plug", words, "None", &Rules::default(), set);
+            let named =
+                |w: &Widget<String>| matches!(w, Widget::TextInput(t) if t.label == "In words");
+            (all.iter().position(named), all.len())
+        };
+        let typed = "Servo male";
+        let all: Vec<_> = (0..=typed.len()).map(|n| at(&typed[..n])).collect();
+        assert!(
+            all.iter().all(|a| a.0.is_some() && a.0 == all[0].0),
+            "{all:?}"
+        );
+        // (Fields do come up on the way.)
+        assert!(all.iter().any(|a| a.1 > all[0].1), "{all:?}");
+    }
 }
