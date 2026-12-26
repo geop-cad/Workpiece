@@ -92,24 +92,22 @@ thing to click is hidden, it turns the view first, as you would.</p>
 
 <p>This also answers a question I care about: <strong>could you have made this by hand?</strong> Everything an agent writes
 in Python should be reachable with a mouse. Where the search finds no way, it says so, takes that value from the file, and
-goes on:</p>
+goes on. The first time through, 31 of the parts could be made entirely by hand. Now all of them can, and so can the
+four assemblies:</p>
 
 <table>
-  <thead><tr><th>Assembly</th><th>Steps</th><th>Made entirely by hand</th></tr></thead>
+  <thead><tr><th></th><th>Steps</th><th>Made by hand</th></tr></thead>
   <tbody>
-  <tr><td>Car</td><td>61</td><td>60</td></tr>
-  <tr><td>Drone</td><td>69</td><td>64</td></tr>
-  <tr><td>Ship</td><td>54</td><td>51</td></tr>
+  <tr><td>Car</td><td>61</td><td>61</td></tr>
+  <tr><td>Drone</td><td>69</td><td>69</td></tr>
+  <tr><td>Ship</td><td>54</td><td>54</td></tr>
   <tr><td>Aeroplane</td><td>47</td><td>47</td></tr>
+  <tr><td>Their 57 parts</td><td>691</td><td>691</td></tr>
   </tbody>
 </table>
 
-<p>The single parts are harder, mostly for their sketches. Of 55 parts, 31 were made entirely by hand; counted by steps,
-574 of 628. The rest needed at least one value from the file.</p>
-
-<p>A miss means that the search found no way, not that there is none. Two things are left out on purpose and are not
-counted as misses: putting the pages of the assembly instructions in order (hundreds of clicks on Earlier and Later),
-and directions in which parts go in that the scripts give as numbers, for which the app has no field.</p>
+<p>One thing is counted apart: the script of the wing gives three directions in which parts go in as numbers, and the app
+has no field for that. There you point at an edge or a face instead.</p>
 
 <h2>What it found</h2>
 
@@ -123,6 +121,7 @@ since:</p>
   took more than 16 GB of memory.</li>
   <li>Screws put into several holes at once and flipped: only the first one turned round.</li>
   <li>A part to be repeated or mirrored could not be picked by clicking it.</li>
+  <li>A view dragged on a drawing sheet stood wherever the pointer let go of it, never quite in line with the next one.</li>
 </ul>
 <p>And one it did not find: in an early version of the car a servo wire ran out through the side of the body. It showed in
 the rendered picture. The check for parts that stand in one another now looks at wires too, and there is a command, Route

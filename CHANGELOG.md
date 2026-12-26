@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A view dragged on a drawing sheet comes to stand in line with another view, or at whole millimetres; with Shift held, where the pointer is.
 - "Construction" in a sketch takes a point clicked by itself, not curves alone.
 - A mirrored part is called after the part it mirrors ("SKID, mirrored") on parts lists and in assembly instructions, and a pattern that is a step of its own after what it copies.
 - A placed part is held in one of three ways. "By its mates" is one pair clicked in the view with a joint between the two, set by a gizmo or an arrow. "Classic" is new: as many mates as it takes, each between two vertices, edges or faces — coincident, concentric, parallel, perpendicular, tangent, at a distance or at an angle —, and it says when they cannot all hold. "Fixed" is as before. Files with several mates open as classic. Python: `mate(..., "Concentric")`, `mate(..., "Distance", value=5)`.
@@ -44,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- "Route it" finds the same way each time: parts a millionth of a millimetre off, as mates leave them, could give another. A wire that came back into the part it is plugged into, or grazed one, was taken for clear; and a way that just fits is found more often.
 - The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.
 - A wire between two components whose own leads plug into each other was said to be too long for one lead: it may be as long as both together.
 - An assembly built anew from its script put its fasteners' holes into its parts too late for a wire routed after them, and could not be built.

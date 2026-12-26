@@ -561,7 +561,16 @@ fn click_dimension(
 }
 
 /// The sheet as the drag `drag` leaves it with the pointer at `p`.
-fn dragged(bench: &Bench, state: &mut DrawingState, drag: &Drag, p: Point2, reach: f64) -> Sheet {
+///
+/// A view comes to stand in line with another, or at whole millimetres,
+/// unless `free`.
+fn dragged(
+    bench: &Bench,
+    state: &mut DrawingState,
+    drag: &Drag,
+    (p, free): (Point2, bool),
+    reach: f64,
+) -> Sheet {
     let laid = &bench.laid;
     let by = (p - drag.from).to_array();
     let mut new = drag.sheet.clone();
@@ -588,8 +597,17 @@ fn dragged(bench: &Bench, state: &mut DrawingState, drag: &Drag, p: Point2, reac
     };
     match &drag.what {
         Grip::Whole(Selected::View(id)) => {
+            let others: Vec<[f64; 2]> = new
+                .views
+                .iter()
+                .filter(|v| v.id != *id)
+                .map(|v| v.at)
+                .collect();
             if let Some(view) = new.views.iter_mut().find(|v| v.id == *id) {
                 moved(&mut view.at);
+                if !free {
+                    view.at = in_line(view.at, &others, reach);
+                }
             }
         }
         Grip::Whole(Selected::Note { index, kind }) => match kind {
@@ -765,6 +783,21 @@ fn dragged(bench: &Bench, state: &mut DrawingState, drag: &Drag, p: Point2, reac
     new
 }
 
+/// Where a view dragged to `at` comes to stand: across and up in line with
+/// the nearest of the `others` within `reach` (three millimetres at most),
+/// else at whole millimetres.
+fn in_line(at: [f64; 2], others: &[[f64; 2]], reach: f64) -> [f64; 2] {
+    [0, 1].map(|i| {
+        let off = |v: &f64| (v - at[i]).abs();
+        others
+            .iter()
+            .map(|o| o[i])
+            .filter(|v| off(v) <= reach.min(3.0))
+            .min_by(|a, b| off(a).total_cmp(&off(b)))
+            .unwrap_or_else(|| at[i].round())
+    })
+}
+
 /// The sheet without what is selected, and the state with nothing
 /// selected: what Delete does.
 pub(crate) fn deleted(bench: &Bench) -> Option<Change> {
@@ -844,7 +877,7 @@ pub(crate) fn handle(bench: &Bench, event: CanvasEvent) -> Option<Change> {
         }
         CanvasEventKind::Drag | CanvasEventKind::Release => {
             if let Some(drag) = next.drag.clone() {
-                new = Some(dragged(bench, &mut next, &drag, p, reach));
+                new = Some(dragged(bench, &mut next, &drag, (p, event.free), reach));
             }
             if event.kind == CanvasEventKind::Release {
                 next.drag = None;
@@ -854,4 +887,19 @@ pub(crate) fn handle(bench: &Bench, event: CanvasEvent) -> Option<Change> {
         }
     }
     bench.change(next, new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_line;
+
+    #[test]
+    fn a_dragged_view_stands_in_line_with_another_or_at_whole_millimetres() {
+        let others = [[135.0, 285.5], [305.0, 300.0]];
+        assert_eq!(in_line([134.2, 110.3], &others, 2.0), [135.0, 110.0]);
+        assert_eq!(in_line([210.4, 284.9], &others, 2.0), [210.0, 285.5]);
+        // (Seen from close by, less far; and never from farther than three.)
+        assert_eq!(in_line([134.2, 110.3], &others, 0.1), [134.0, 110.0]);
+        assert_eq!(in_line([131.4, 110.3], &others, 50.0), [131.0, 110.0]);
+    }
 }

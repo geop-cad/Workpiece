@@ -255,22 +255,28 @@ impl Solid<'_> {
 
     /// Whether the small cube `p` is in is solid.
     fn at(&self, p: Point3) -> bool {
-        self.body_at(p, &|k| self.counts(k, p)).is_some()
+        let off = self.own.each_ref().map(|(_, at, _)| p.distance(*at));
+        self.at_off(p, off)
     }
 
-    /// Whether the body `k` is in the way at `p`: not where the cable is
-    /// plugged into it.
-    fn counts(&self, k: u16, p: Point3) -> bool {
+    /// The same, of a cable that is `off` from its two ends there, along
+    /// it: one that comes back into the part it is plugged into is in it.
+    fn at_off(&self, p: Point3, off: [f64; 2]) -> bool {
+        self.body_at(p, &|k| self.counts(k, off)).is_some()
+    }
+
+    /// Whether the body `k` is in the way `off` from the two ends: not
+    /// where the cable is plugged into it.
+    fn counts(&self, k: u16, off: [f64; 2]) -> bool {
         let part = &self.there[usize::from(k)].part;
-        !self
-            .own
-            .iter()
-            .any(|(own, at, reach)| own.as_ref() == Some(part) && p.distance(*at) <= *reach)
+        let mut ends = self.own.iter().zip(off);
+        !ends.any(|((own, _, reach), off)| own.as_ref() == Some(part) && off <= *reach)
     }
 
-    /// The part whose material the small cube `p` is in is, if there is one.
-    fn part_at(&self, p: Point3) -> Option<&str> {
-        let k = self.body_at(p, &|k| self.counts(k, p))?;
+    /// The part whose material the small cube `p` is in is, if there is
+    /// one, of a cable that is `off` from its two ends there.
+    fn part_at(&self, p: Point3, off: [f64; 2]) -> Option<&str> {
+        let k = self.body_at(p, &|k| self.counts(k, off))?;
         Some(&self.there[usize::from(k)].part)
     }
 
@@ -492,7 +498,7 @@ pub(crate) fn find_while(
     name: &str,
     wanted: &dyn Fn() -> bool,
 ) -> anyhow::Result<Vec<Point3>> {
-    let mut cable = cable.clone();
+    let (world, mut cable) = (&settled(world), cable.clone());
     let (Some(from), Some(to)) = (cable.points.first().cloned(), cable.points.last().cloned())
     else {
         anyhow::bail!("it goes from nowhere to nowhere");
@@ -552,6 +558,8 @@ pub(crate) fn find_while(
     // quicker; as long as it will be cut once there is one.)
     let slack = std::cell::Cell::new(0.0);
     let kept = RefCell::new(Spans::default());
+    // How far from what is solid it is kept, over what it may be pressed in.
+    let margin = std::cell::Cell::new(0.2);
     // How it lies by `via`.
     let lay = |via: &[Point3]| {
         let mut passing = vec![start];
@@ -609,22 +617,26 @@ pub(crate) fn find_while(
             + via.len() as f64 * 6.0;
         let (mut through, mut close) = (0.0, 0.0);
         let bad = |through: f64, close: f64| through * 40.0 + close * 0.7 + bends;
-        let points: Vec<Point3> = fine(&laid.line, 1.5).into_iter().map(|p| p.0).collect();
-        for (p, [u, v]) in points.iter().zip(across(&points)) {
+        let (points, along): (Vec<Point3>, Vec<f64>) = fine(&laid.line, 1.5).into_iter().unzip();
+        let length = along.last().copied().unwrap_or(0.0);
+        for ((p, along), [u, v]) in points.iter().zip(&along).zip(across(&points)) {
             if bad(through, close) >= most {
                 break;
             }
+            let off = [*along, length - along];
             let meets = |[wide, thick]: [f64; 2]| {
-                solid.at(*p)
+                solid.at_off(*p, off)
                     || AROUND
                         .iter()
-                        .any(|(a, b)| solid.at(*p + u * (*a * wide) + v * (*b * thick)))
+                        .any(|(a, b)| solid.at_off(*p + u * (*a * wide) + v * (*b * thick), off))
             };
-            if meets(reach.map(|r| r * (1.0 - GIVES) + 0.2))
+            if meets(reach.map(|r| r * (1.0 - GIVES) + margin.get()))
                 || solid.in_cable(*p, cable.diameter, 0.6)
             {
                 through += 1.5;
-            } else if meets(reach.map(|r| r + 0.7)) || solid.in_cable(*p, cable.diameter, 0.95) {
+            } else if meets(reach.map(|r| r + 0.5 + margin.get()))
+                || solid.in_cable(*p, cable.diameter, 0.95)
+            {
                 close += 1.5;
             }
         }
@@ -634,19 +646,42 @@ pub(crate) fn find_while(
         }
     };
     let lies = |via: &[(f64, Point3)]| lies_within(via, f64::INFINITY);
+    // Whether it is in nothing by `via` as [`crate::through`] tells it: by the
+    // bodies themselves, not the small cubes a way is looked for by.
+    let truly = |via: &[(f64, Point3)]| {
+        let laid = lay(&via.iter().map(|v| v.1).collect::<Vec<_>>());
+        let (points, along): (Vec<Point3>, Vec<f64>) = fine(&laid.line, 1.0).into_iter().unzip();
+        let length = along.last().copied().unwrap_or(0.0);
+        let [wide, thick] = reach.map(|r| r * (1.0 - GIVES));
+        let mut all = points.iter().zip(&along).zip(across(&points));
+        !all.any(|((p, along), [u, v])| {
+            let off = [*along, length - along];
+            (0..there.len() as u16).any(|k| {
+                let has = |p: Point3| solid.has(k, p);
+                solid.counts(k, off)
+                    && (has(*p)
+                        || AROUND
+                            .iter()
+                            .any(|(a, b)| has(*p + u * (*a * wide) + v * (*b * thick))))
+            })
+        })
+    };
     // What it runs through first by `via`, and where.
     let blocked = |via: &[Point3]| {
         let laid = lay(via);
-        let points: Vec<Point3> = fine(&laid.line, 1.5).into_iter().map(|p| p.0).collect();
-        let [wide, thick] = reach.map(|r| r * (1.0 - GIVES) + 0.2);
-        points.iter().zip(across(&points)).find_map(|(p, [u, v])| {
+        let (points, along): (Vec<Point3>, Vec<f64>) = fine(&laid.line, 1.5).into_iter().unzip();
+        let length = along.last().copied().unwrap_or(0.0);
+        let [wide, thick] = reach.map(|r| r * (1.0 - GIVES) + margin.get());
+        let mut all = points.iter().zip(&along).zip(across(&points));
+        all.find_map(|((p, along), [u, v])| {
+            let to_ends = [*along, length - along];
             let round = AROUND
                 .iter()
                 .map(|(a, b)| u * (*a * wide) + v * (*b * thick));
             let mut round = std::iter::once(Point3::ZERO).chain(round);
-            let hit = round.find(|off| solid.at(*p + *off));
+            let hit = round.find(|off| solid.at_off(*p + *off, to_ends));
             let what = match hit {
-                Some(off) => solid.part_at(*p + off)?.to_owned(),
+                Some(off) => solid.part_at(*p + off, to_ends)?.to_owned(),
                 None if solid.in_cable(*p, cable.diameter, 0.6) => "another wire".to_owned(),
                 None => return None,
             };
@@ -657,10 +692,11 @@ pub(crate) fn find_while(
     let mut now = lies(&via);
     if now.clear {
         slack.set(cable.slack);
-        if lies(&via).clear {
+        if lies(&via).clear && truly(&via) {
             return Ok(Vec::new());
         }
         slack.set(0.0);
+        now.clear = false;
     }
     let start_as = now;
     // (Not right where it is plugged in: it could not bend to there.)
@@ -672,6 +708,8 @@ pub(crate) fn find_while(
     let measures = (reach[0] + reach[1], cable.bend_radius);
     let mut best = (Vec::new(), now);
     let mut any = false;
+    // What each try came to: gone over once more if none is clear.
+    let mut tries: Vec<(Vec<(f64, Point3)>, Lies)> = Vec::new();
     // (A finer grid finds other ways, and narrower ones.)
     for size in [size, (size * 0.7).max(1.6)] {
         if best.1.clear {
@@ -700,6 +738,7 @@ pub(crate) fn find_while(
                     via.retain(|v| roomy(v.1));
                     let mut now = lies(&via);
                     settle(&mut via, &mut now, &[12.0, 6.0, 2.5, 1.0], &lies_within);
+                    tries.push((via.clone(), now));
                     if now.bad < best.1.bad {
                         best = (via, now);
                     }
@@ -734,6 +773,21 @@ pub(crate) fn find_while(
                     (best, in_vain) = ((via.clone(), now), 0);
                 }
             }
+            tries.push((via, now));
+        }
+    }
+    // As near as that a hair makes the difference: the likeliest first.
+    if !best.1.clear {
+        tries.push(best.clone());
+        tries.sort_by(|a, b| a.1.bad.total_cmp(&b.1.bad));
+        for (mut via, mut now) in tries {
+            settle(&mut via, &mut now, &[3.0, 1.0, 0.3, 0.1], &lies_within);
+            if now.bad < best.1.bad {
+                best = (via, now);
+            }
+            if best.1.clear {
+                break;
+            }
         }
     }
     anyhow::ensure!(wanted(), "it is not looked for any more");
@@ -766,6 +820,16 @@ pub(crate) fn find_while(
             settle(&mut via, &mut now, &[4.0, 1.5, 0.5], &lies_within);
         }
     }
+    // (Farther off, where the cubes were too coarse to tell.)
+    for more in [0.5, 0.9] {
+        if !now.clear || truly(&via) {
+            break;
+        }
+        margin.set(more);
+        now = lies(&via);
+        settle(&mut via, &mut now, &[4.0, 1.5, 0.5, 0.2], &lies_within);
+    }
+    now.clear &= truly(&via);
     if !now.clear {
         let points: Vec<Point3> = via.iter().map(|v| v.1).collect();
         let sharp = || {
@@ -800,9 +864,33 @@ pub(crate) fn find_while(
     let via = [10.0, 100.0, 1000.0]
         .into_iter()
         .map(&rounded)
-        .find(|via| lies(via).clear)
+        .find(|via| lies(via).clear && truly(via))
         .unwrap_or(via);
     Ok(via.into_iter().map(|(_, p)| p).collect())
+}
+
+/// `world` with its parts where they stand to a millionth of a millimetre,
+/// and its cables as long. Mates leave a part a hair off, another each time
+/// it is put in; a wall that is just as far as the wire needs would be in
+/// the way one time and not the next, and the way found another.
+fn settled(world: &World) -> World {
+    let mut world = world.clone();
+    let to = |v: f64, by: f64| (v * by).round() / by;
+    for instance in world.instances.values_mut() {
+        let (at, mut turned) = (instance.pose.translation(), instance.pose.rotation());
+        for part in [&mut turned.x, &mut turned.y, &mut turned.z, &mut turned.w] {
+            *part = to(*part, 1e8);
+        }
+        let turned = turned.normalize();
+        let at = Point3::new(to(at.x, 1e6), to(at.y, 1e6), to(at.z, 1e6));
+        instance.pose = Pose::from_rotation_translation(turned, at);
+    }
+    for cable in world.cables.values_mut() {
+        for length in &mut cable.lengths {
+            *length = to(*length, 1e6);
+        }
+    }
+    world
 }
 
 /// The corners of `line` (each point with how far along it is), but its
@@ -864,5 +952,37 @@ fn settle(
                 break;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use workpiece_core::world::Instance;
+
+    #[test]
+    fn parts_a_hair_off_stand_where_they_stood_for_a_way_that_is_looked_for() {
+        let placed = |hair: f64| {
+            let turned = workpiece_core::math::rotation(Point3::Z, 0.7 + hair);
+            let at = Point3::new(25.5 - hair, hair, 51.8 + hair);
+            let mut world = World::new();
+            world.instances.insert(
+                "servo".into(),
+                Instance {
+                    pose: Pose::from_rotation_translation(turned, at),
+                    world: Default::default(),
+                    fixed: true,
+                    assembling: Default::default(),
+                },
+            );
+            settled(&world).instances["servo"].pose
+        };
+        let is = placed(0.0);
+        assert!(is.translation().distance(Point3::new(25.5, 0.0, 51.8)) < 1e-9);
+        for hair in [1e-12, -1e-10, 5e-10, -1e-9] {
+            assert_eq!(placed(hair), is, "{hair}");
+        }
+        // (More than that is another place.)
+        assert_ne!(placed(1e-4), is);
     }
 }

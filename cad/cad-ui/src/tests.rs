@@ -4152,12 +4152,13 @@ fn what_the_pointer_does_on_a_sheet_is_its_step_s_and_a_drag_is_one_change() -> 
         .find(|v| v.id == "front")
         .expect("it");
     let (from, was) = (front.centre, shown.sheet.view("front").expect("it").at);
+    let held = std::cell::Cell::new(false);
     let event = |kind, at| {
         Message::Board(CanvasEvent {
             kind,
             at,
             add: false,
-            free: false,
+            free: held.get(),
             view: CanvasView {
                 pixel: 0.5,
                 ..CanvasView::default()
@@ -4176,7 +4177,8 @@ fn what_the_pointer_does_on_a_sheet_is_its_step_s_and_a_drag_is_one_change() -> 
     assert!(!tip.is_empty(), "what is under the pointer is said");
     assert_eq!(m.can_undo(), depth);
     // Pressed and dragged, the view is selected and goes along, step
-    // by step; let go, it stays.
+    // by step; let go, it stays. (With Shift held: as far as the pointer.)
+    held.set(true);
     let by = workpiece_core::math::Point2::new(20.0, 10.0);
     m.update(event(CanvasEventKind::Press, from))?;
     for k in 1..=4 {
@@ -4191,6 +4193,22 @@ fn what_the_pointer_does_on_a_sheet_is_its_step_s_and_a_drag_is_one_change() -> 
     let now = shown.sheet.view("front").expect("it").at;
     assert!((now[0] - was[0] - 20.0).abs() < 1e-9 && (now[1] - was[1] - 10.0).abs() < 1e-9);
     // All of the drag is one change to undo.
+    m.update(Message::Undo)?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    assert_eq!(shown.sheet.view("front").expect("it").at, was);
+    // Without, it comes to stand in line with another, or at whole
+    // millimetres.
+    held.set(false);
+    m.update(event(CanvasEventKind::Press, from))?;
+    m.update(event(CanvasEventKind::Drag, from + by))?;
+    m.update(event(CanvasEventKind::Release, from + by))?;
+    let shown = sheet_shown(&m).expect("the sheet");
+    let now = shown.sheet.view("front").expect("it").at;
+    for i in 0..2 {
+        let mut others = shown.sheet.views.iter().filter(|v| v.id != "front");
+        assert!(now[i] == now[i].round() || others.any(|v| v.at[i] == now[i]));
+        assert!((now[i] - was[i] - by[i]).abs() <= 3.0, "{now:?}");
+    }
     m.update(Message::Undo)?;
     let shown = sheet_shown(&m).expect("the sheet");
     assert_eq!(shown.sheet.view("front").expect("it").at, was);

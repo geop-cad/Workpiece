@@ -38,7 +38,7 @@ def draw(part, plane, id, outlines, dots=()):
                 level.append((names[i], names[j]))
     points += [(s.dot(u, v, f"dot{k}"), u, v) for k, (u, v) in enumerate(dots)]
     for axis, joined in ((1, upright), (2, level)):
-        done, together = {}, {n: {n} for n, *_ in points}
+        done, together = {}, {n: {n: None} for n, *_ in points}   # (in order: the same file each time)
         for a, b in joined:
             both = together[a] | together[b]
             for n in both:

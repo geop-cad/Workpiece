@@ -26,6 +26,9 @@ The film takes much longer to make than to watch, longer still without a graphic
 An assembly's parts are made first, each in its own file, and then placed. `--steps 5` stops after five steps.
 It runs on Linux; the film needs `ffmpeg`. No window opens.
 
+A drawing's sheet is said first (size, scale, projection), then its views are added and dragged to their places, then
+its title block is filled in. Notes and dimensions put on a sheet one by one are not made yet, and count as misses.
+
 Wires of a harness are laid by clicking *Route it*, which finds a way round the parts. A wire whose way in the file
 was dragged otherwise is a miss: route it again in the file to have it filmed.
 

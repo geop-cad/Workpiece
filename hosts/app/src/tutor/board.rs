@@ -68,7 +68,7 @@ impl Player {
     }
 
     /// Drags on the sheet from `from` to `to`.
-    fn drag_on_sheet(&mut self, from: Point2, to: Point2) -> bool {
+    pub fn drag_on_sheet(&mut self, from: Point2, to: Point2) -> bool {
         self.stage.look();
         let (Some(a), Some(b)) = (self.sheet_on_window(from), self.sheet_on_window(to)) else {
             return false;
@@ -96,7 +96,7 @@ impl Player {
 
     /// Does what of the dialog makes the step so that `right`, at once or
     /// after one other thing (a list opened): whether there is such.
-    fn have(&mut self, goal: &Made, right: &dyn Fn(&Value) -> bool) -> bool {
+    pub fn have(&mut self, goal: &Made, right: &dyn Fn(&Value) -> bool) -> bool {
         let good = |a: &Act| a.made.as_ref().is_some_and(|m| right(&m.args));
         for _ in 0..3 {
             let all = acts(self.model(), goal);
@@ -172,13 +172,13 @@ impl Player {
         self.tell(Message::ReplaceOperation { part, op: new })
     }
 
-    fn args(&self) -> Value {
+    pub fn args(&self) -> Value {
         self.now().map(|n| n.args).unwrap_or_default()
     }
 
     /// Fills in the panel at the side until the step is `goal`, and says
     /// what of `what` a user could not.
-    fn fill_or_miss(&mut self, goal: &Made, what: &str) {
+    pub fn fill_or_miss(&mut self, goal: &Made, what: &str) {
         if self.args() != goal.args && !self.fill(&mut goal.clone()) {
             let mut said = Vec::new();
             super::differences("", &self.args(), &goal.args, &mut said);
@@ -225,7 +225,7 @@ impl Player {
             });
         }
         // Dragged to its place.
-        for _ in 0..2 {
+        for _ in 0..3 {
             let args = self.args();
             let now = &list(&args, "components")[k];
             let off = |i: usize| {
@@ -240,7 +240,14 @@ impl Player {
             let Some(from) = self.on_sheet(&called) else {
                 break;
             };
-            if !self.drag_on_sheet(from, from + by) {
+            // (By a hair is no drag but a click: away first, then there.)
+            let to = from + by;
+            let near = match (self.sheet_on_window(from), self.sheet_on_window(to)) {
+                (Some(a), Some(b)) => a.distance(b) < 12.0,
+                _ => false,
+            };
+            let to = if near { to + Point2::X * 20.0 } else { to };
+            if !self.drag_on_sheet(from, to) {
                 break;
             }
         }
@@ -480,11 +487,26 @@ impl Player {
             },
         );
         let tool = all.into_iter().find(|a| a.said == "Rule");
-        if let (Some(tool), Some(a), Some(b)) = (
-            tool,
-            first.first(),
-            second.iter().find(|b| first.first() != Some(b)),
-        ) {
+        // (Where there is but one of these names: any other beside it, whose
+        // name is typed over then.)
+        let mut any = Vec::new();
+        if is["of"] != json!("Pins") {
+            for c in list(&args, "components") {
+                for p in c["ports"].as_array().into_iter().flatten() {
+                    let has = |key: &str| p[key].as_str().is_some_and(|s| !s.trim().is_empty());
+                    if has("connector") && has("name") {
+                        any.push(format!(
+                            "{} › {}",
+                            c["name"].as_str().unwrap_or_default(),
+                            p["name"].as_str().unwrap_or_default()
+                        ));
+                    }
+                }
+            }
+        }
+        let one = first.first().or(any.first());
+        let other = second.iter().chain(&any).find(|b| one != Some(b));
+        if let (Some(tool), Some(a), Some(b)) = (tool, one, other) {
             self.say(format!("Rule: {a} goes with {b}"));
             self.work(&tool)?;
             for end in [a, b] {

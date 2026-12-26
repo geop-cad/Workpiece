@@ -47,7 +47,7 @@ RED, BLACK, YELLOW, BLUE, GREEN = (200, 30, 35), (30, 30, 32), (240, 200, 40), (
 def heavy(id, awg, across, bend, colours, flat=False):
     """A type of wire of the drone's own: the harness takes 22 AWG where a port says no gauge, and
     these carry up to 90 A. `flat`: side by side, so that it bends as one of its conductors does."""
-    return {"id": id, "name": f"{len(colours)} x {awg} AWG silicone", "diameter": across, "bend_radius": bend, "straight": flat,
+    return {"id": id, "name": f"{len(colours)} x {awg} AWG silicone", "diameter": across, "bend_radius": bend, "straight": flat and len(colours) > 1,
             "conductors": [{"colour": list(c)} for c in colours]}
 
 
@@ -176,7 +176,6 @@ def main(argv):
     a.op("PatternPart", "arms", of="arm", count=4, step=about((0, 0), 90, (0, 0), (0, 0, 45)))
     a.add_part(P["skid"], id="skid")
     a.op("MirrorPart", "skids", of="skid", plane=made.axis("Y"))
-    a.add_part(P["canopy"], id="canopy", at=(0, 0, DECK), approach=[(4.5, 0, 60), (4.5, 0, 4.5)])
     a.add_part(P["strap"], id="strap", stretch=True, approach=(0, 0, -1))
 
     # 4. The fasteners. Each stands on the rim of its hole.
@@ -229,10 +228,12 @@ def main(argv):
     inner, outer = (BOLTS[0] * r2, BOLTS[0] * r2), (BOLTS[1] * r2, BOLTS[1] * r2)
     wall = lambda part, at: placed(part, topo(P[part].faces(surface="cylinder", where=lambda f: abs(math.hypot(f["middle"][0] - at[0], f["middle"][1] - at[1])) < 1.8)[0]))
     stack = [placed(n, topo(b)) for n, b in (("skid", "frame"), ("bottom_plate", "plate"), ("arm", "arm"), ("top_plate", "plate"))]
-    a.op("Fasten", "arm_bolts", holes=[wall("bottom_plate", inner), wall("skid", outer)], size="M3", length=25, through=stack)
+    a.op("Fasten", "arm_bolts", holes=[wall("top_plate", inner), wall("top_plate", outer)], size="M3", length=25, through=stack)
     for k, at in enumerate((inner, outer)):
         four(f"arm_bolts_{2 * k + 1}", f"arm_bolts/{k + 1}/screw", (0, 0), at, (0, 0, 90))
         four(f"arm_bolts_{2 * k + 2}", f"arm_bolts/{k + 1}/nut", (0, 0), at, (180, 0, -90))
+    # (The canopy only now: under it the arms' bolts could not be clicked.)
+    a.add_part(P["canopy"], id="canopy", at=(0, 0, DECK), approach=[(4.5, 0, 60), (4.5, 0, 4.5)])
     a.op("Fasten", "canopy_screws", holes=[wall("canopy", (0, EAR_Y)), wall("canopy", (0, -EAR_Y))], size="M3", length=10,
          through=[placed("canopy", topo("body")), placed("top_plate", topo("plate"))])
     first = ((REACH + 8) * r2, (REACH + 8) * r2)

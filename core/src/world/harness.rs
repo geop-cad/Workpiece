@@ -130,11 +130,16 @@ pub struct Colouring {
     /// The colour, as a screen has it.
     pub colour: [u8; 3],
     /// The colour it is marked with.
-    #[serde(default)]
+    #[serde(default = "white")]
     pub mark: [u8; 3],
     /// How it is marked.
     #[serde(default)]
     pub pattern: Pattern,
+}
+
+/// What a conductor is marked with where nothing is said.
+const fn white() -> [u8; 3] {
+    [255, 255, 255]
 }
 
 impl Default for Colouring {
@@ -148,7 +153,7 @@ impl Colouring {
     pub const fn plain(colour: [u8; 3]) -> Self {
         Self {
             colour,
-            mark: [255, 255, 255],
+            mark: white(),
             pattern: Pattern::Plain,
         }
     }

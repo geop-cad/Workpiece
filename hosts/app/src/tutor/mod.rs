@@ -19,6 +19,7 @@
 mod board;
 mod fields;
 pub mod making;
+mod paper;
 mod player;
 mod sketch;
 mod stage;
@@ -543,6 +544,8 @@ impl Player {
             self.draw(op)?;
         } else if op.kind() == "Harness" {
             self.wire_up(op)?;
+        } else if op.kind() == "Drawing" {
+            self.draw_up(op)?;
         } else if !self.fill(&mut goal) {
             // (The areas of a sketch are clicked once the sketch is.)
             let mut goal = self.areas(&goal);
@@ -569,7 +572,7 @@ impl Player {
         // (The same said another way is said as in the file, which the steps
         // after it go by.)
         let as_said = self.now().is_some_and(|n| gap(&n.args, &args_of(op)) == 0);
-        if !as_said && !matches!(op.kind(), "Sketch" | "Harness") {
+        if !as_said && !matches!(op.kind(), "Sketch" | "Harness" | "Drawing") {
             self.put_right(op)?;
         }
         self.say("Done");
@@ -677,9 +680,15 @@ fn differences(at: &str, a: &serde_json::Value, b: &serde_json::Value, out: &mut
         return;
     }
     match (a, b) {
-        (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => {
-            for (k, v) in x {
-                differences(&format!("{at}/{k}"), v, &y[k], out);
+        // (The kinds of a thing that has several are its one key: those are
+        // said whole.)
+        (Value::Object(x), Value::Object(y))
+            if x.keys().eq(y.keys()) || x.len().min(y.len()) > 1 =>
+        {
+            for k in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                let of = |all: &serde_json::Map<String, Value>| all.get(k).cloned();
+                let (v, w) = (of(x).unwrap_or_default(), of(y).unwrap_or_default());
+                differences(&format!("{at}/{k}"), &v, &w, out);
             }
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
