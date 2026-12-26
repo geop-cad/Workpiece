@@ -241,11 +241,33 @@ impl Player {
             ));
             return false;
         };
+        // (It may have moved while the pointer was on its way there.)
+        let mut at = at;
+        for _ in 0..6 {
+            self.stage.move_to(at);
+            self.still(mark);
+            match self.reveal(mark) {
+                Some(now) if now.distance(at) > 1.0 => at = now,
+                _ => break,
+            }
+        }
         self.acts += 1;
         self.log(&format!("click {mark:?}"));
         self.stage.click(at);
         self.stage.rest(0.12);
         true
+    }
+
+    /// Waits until `mark` stands where it does: a list that is scrolled
+    /// glides on for a while, however fast the film goes.
+    fn still(&mut self, mark: &Mark) {
+        for _ in 0..60 {
+            let was = self.stage.place(mark);
+            self.stage.frame();
+            if self.stage.place(mark) == was {
+                return;
+            }
+        }
     }
 
     /// Where `mark` can be clicked, once it is scrolled to.
@@ -283,6 +305,7 @@ impl Player {
             let x = at.x.clamp(clip.left(), clip.right().max(clip.left()));
             self.stage.move_to(egui::pos2(x, y));
             self.stage.wheel(by.clamp(-400.0, 400.0));
+            self.still(mark);
             if self.stage.place(mark) == Some(place) {
                 stuck += 1;
             }

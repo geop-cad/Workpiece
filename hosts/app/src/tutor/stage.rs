@@ -459,6 +459,11 @@ impl Stage {
         }
     }
 
+    /// One frame of the film in which nothing is done.
+    pub fn frame(&mut self) {
+        self.step(Vec::new(), true);
+    }
+
     /// `seconds` of a person's time in which nothing is done.
     pub fn rest(&mut self, seconds: f64) {
         let frames = (seconds * FPS / self.pace).round() as usize;
