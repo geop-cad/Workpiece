@@ -60,7 +60,8 @@ helm, rudder, aft, fore = D.steered(float(sys.argv[sys.argv.index("--helm") + 1]
 tug.add_part(made["rudder"], id="rudder", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder))
 tug.add_part(made["tiller"], id="tiller", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder), approach=(0, 0, 1))
 Z_ROD = D.RUDDER_Z + 29.5
-tug.standard_part("Linkage", "Servo horn micro one arm", id="servo_horn", at=(*D.SERVO, Z_ROD - 3.2), euler=(0, 0, helm - 90))
+# (Its arm in the middle of the clevis, but for the tenth that has it stand on the servo's shaft.)
+tug.add_part(made["servo_horn"], id="servo_horn", at=(*D.SERVO, Z_ROD - 3.1), euler=(0, 0, helm - 90), approach=(0, 0, 1))
 apart, turned = math.dist(aft, fore), math.atan2(fore[1] - aft[1], fore[0] - aft[0])
 along = lambda t: (aft[0] + t * math.cos(turned), aft[1] + t * math.sin(turned), Z_ROD)
 tug.standard_part("Linkage", "Pushrod 2 mm x 200", id="pushrod", at=along((apart - 200) / 2), euler=(0, 0, math.degrees(turned)))
@@ -181,12 +182,12 @@ for id in ("battery", "servo", "servo_horn", "pushrod"):
     tug.approach(id, (0, 0, 1))
 tug.approach("rudder", (0, 0, -1))
 BUILD_ORDER = [
-    "bed", "motor", "motor_screw", "motor_screws", "coupling", "speed_controller", "hull_bow",
-    "bed_screw1", "bed_screw1s", "bed_screw2", "bed_screw2s", "receiver", "hull_stern",
+    "bed", "motor", "motor_screw", "motor_screws", "coupling", "speed_controller", "MOTOR", "hull_bow",
+    "bed_screw1", "bed_screw1s", "bed_screw2", "bed_screw2s", "receiver", "THROTTLE", "hull_stern",
     "joint_screw_low", "joint_screw_lows", "joint_screw_stbd", "joint_screw_stbds",
     "joint_screw_port", "joint_screw_ports", "joint_screw_top", "joint_screw_tops",
-    "stern_tube", "propeller", "rudder", "tiller", "servo", "servo_screw", "servo_screws", "servo_horn", "pushrod",
-    "clevis_aft", "clevis_fore", "battery", "strap", "straps",
+    "stern_tube", "propeller", "rudder", "tiller", "servo", "servo_screw", "servo_screws", "RUDDER", "servo_horn", "pushrod",
+    "clevis_aft", "clevis_fore", "battery", "strap", "straps", "MAIN",
     "tyre_port", "tyres_port", "tyre_screw_port", "tyre_screw_ports", "tyre_nut_port", "tyre_nut_ports",
     "tyre_starboard", "tyres_starboard", "tyre_screw_starboard", "tyre_screw_starboards", "tyre_nut_starboard", "tyre_nut_starboards",
     "superstructure"]
@@ -212,7 +213,7 @@ tug.instructions(title="HARBOUR TUG: ASSEMBLY", per_page=4, order=BUILD_ORDER, n
     "propeller": "Screwed onto the shaft against a drop of thread lock.",
     "rudder": "Its tube glued into counter and deck; the stock runs in it, greased.",
     "tiller": "On from above, its screw tightened with the blade straight.",
-    "servo_horn": "Drill its fourth hole out to 1.6; servo at its middle first.",
+    "servo_horn": "Its fourth hole drilled out to 1.6. Servo at its middle first.",
     "battery": "The rudder's rod passes beside it: it lifts straight out.",
     "superstructure": "Set over the coaming: it lifts off to change the battery."})
 

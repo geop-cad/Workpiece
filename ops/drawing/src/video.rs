@@ -2,7 +2,8 @@
 //! outside along the way they go in (a screw along its axis), settle in
 //! their place and stay a moment; then the next step. The camera stands
 //! where the step's page looks from, and moves there from the last
-//! step's place in the first frames of a step.
+//! step's place in the first frames of a step. Before the first, the
+//! finished assembly turns round once: what it is all for.
 //!
 //! What it draws is the instruction pages' picture, as pixels: the
 //! parts shaded light grey, the step's new ones blue, their outlines and
@@ -30,6 +31,8 @@ pub struct FilmStep {
     pub notes: Vec<String>,
     /// The bodies the step puts in.
     pub new: Vec<Range<usize>>,
+    /// The cables it lays, by name: each drawn from its first end on.
+    pub laying: Vec<String>,
     /// From where it is looked at: a side (unless its parts would come
     /// straight at the camera from there) …
     pub side: Side,
@@ -63,6 +66,9 @@ pub struct Film {
     pub staying: f64,
     /// How long the camera takes to move to a step's place, in seconds.
     pub turning: f64,
+    /// How long the finished assembly turns before the first step, in
+    /// seconds (none at 0).
+    pub teaser: f64,
     /// The band at the top kept free for the captions, in pixels.
     pub band: usize,
 }
@@ -76,6 +82,7 @@ impl Default for Film {
             coming: 0.8,
             staying: 0.5,
             turning: 0.5,
+            teaser: 4.0,
             band: 64,
         }
     }
@@ -124,6 +131,41 @@ struct Scene {
     /// Of each body that gives way as it goes in (an O-ring), how it is
     /// stretched on the way: see [`crate::way::Way::stretch`].
     stretch: Vec<Option<(Point3, Point3, f64)>>,
+    /// The cables, all of them laid but those the step lays: with the
+    /// numbers they have after the bodies.
+    cables: Vec<(usize, crate::quick::Triangles)>,
+    /// Those the step lays, by number, and the assembly they are laid in.
+    laying: Vec<(usize, String)>,
+    world: World,
+}
+
+impl Scene {
+    /// The cables with those the step lays laid as far as they are `out`:
+    /// 1, not begun; 0, plugged in at both ends.
+    fn cables(&self, out: f64) -> Vec<(usize, crate::quick::Triangles)> {
+        let style = workpiece_rasterize::Style::Normal;
+        let new = self.laying.iter().filter_map(|(owner, name)| {
+            let others = self.world.cables.keys().filter(|n| *n != name);
+            let others = others.cloned().collect();
+            let scene =
+                workpiece_rasterize::cable::growing(&self.world, style, &others, &|_| 1.0 - out)?;
+            let triangles = scene.triangles.triangles.iter();
+            let triangles = triangles.map(|t| {
+                (
+                    t.positions.map(|p| p.as_dvec3()),
+                    t.normals.map(|n| n.as_dvec3()),
+                )
+            });
+            Some((*owner, triangles.collect()))
+        });
+        new.collect()
+    }
+
+    /// Whether the body or cable `owner` is one the step puts in.
+    fn is_new(&self, owner: usize) -> bool {
+        self.coming.get(owner).is_some_and(|c| !c.is_empty())
+            || self.laying.iter().any(|(k, _)| *k == owner)
+    }
 }
 
 /// The film of `steps`: each frame given to `frame` as its pixels (red,
@@ -138,6 +180,20 @@ pub fn film(
     let mut all = Vec::new();
     let mut count = 0;
     let mut last: Option<Eye> = None;
+    if let Some(finished) = finished(steps, how) {
+        let scene = scene_of(&finished).0;
+        let n = teaser_of(how);
+        for k in 0..n {
+            let eye = round(&scene, std::f64::consts::TAU * k as f64 / n as f64, how);
+            frame(&draw(&scene, &eye, 0.0, how));
+        }
+        count = n;
+        said.push(Said {
+            text: said_of(&finished),
+            from: 0,
+            to: n,
+        });
+    }
     let (n_turn, n_come, n_stay) = frames_of(how);
     for step in steps {
         let (scene, ways) = scene_of(step);
@@ -188,25 +244,82 @@ fn frames_of(how: &Film) -> (usize, usize, usize) {
     )
 }
 
+/// How many frames the finished assembly turns.
+fn teaser_of(how: &Film) -> usize {
+    (how.teaser * f64::from(how.fps)).round() as usize
+}
+
+/// The assembly as the last of `steps` leaves it, with nothing new to it:
+/// what the film opens with, if it does.
+fn finished(steps: &[FilmStep], how: &Film) -> Option<FilmStep> {
+    let last = steps.last().filter(|_| teaser_of(how) > 0)?;
+    Some(FilmStep {
+        caption: "The finished assembly".into(),
+        world: last.world.clone(),
+        notes: Vec::new(),
+        new: Vec::new(),
+        laying: Vec::new(),
+        side: Side::Isometric,
+        view: None,
+    })
+}
+
+/// The camera gone `turn` (in radians) round the assembly, from the front
+/// right and above: as near as leaves all of it in the frame whichever way
+/// it is turned.
+fn round(scene: &Scene, turn: f64, how: &Film) -> Eye {
+    let basis = Side::Isometric.basis();
+    let points = || scene.triangles.iter().flat_map(|(t, _)| t);
+    let (lo, hi) = points().fold((Point3::INFINITY, Point3::NEG_INFINITY), |(lo, hi), p| {
+        (lo.min(*p), hi.max(*p))
+    });
+    let at = if lo.x <= hi.x {
+        (lo + hi) / 2.0
+    } else {
+        Point3::ZERO
+    };
+    // (Turned about the middle, a point is seen as far to the side as it is
+    // from the axis, and as far up as that and its height come to.)
+    let (tilt, level) = (basis[1].truncate().length(), basis[1].z.abs());
+    let (mut wide, mut high) = (1e-6_f64, 1e-6_f64);
+    for p in points() {
+        let d = *p - at;
+        let out = d.truncate().length();
+        wide = wide.max(out);
+        high = high.max(out * tilt + d.z.abs() * level);
+    }
+    let per_mm = (how.width as f64 * 0.44 / wide)
+        .min(how.height.saturating_sub(how.band) as f64 * 0.44 / high);
+    let (sin, cos) = libm::sincos(turn);
+    let turned = |v: Point3| Point3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z);
+    Eye {
+        basis: basis.map(turned),
+        at,
+        per_mm,
+    }
+}
+
 /// What each of `steps` says in their film, and when: what [`film`]
 /// returns, known before it is drawn.
 #[cfg(not(target_arch = "wasm32"))]
 fn timing(steps: &[FilmStep], how: &Film) -> Vec<Said> {
     let (n_turn, n_come, n_stay) = frames_of(how);
-    let mut at = 0;
-    steps
-        .iter()
-        .enumerate()
-        .map(|(k, step)| {
-            let from = at;
-            at += if k > 0 { n_turn } else { 0 } + n_come + n_stay;
-            Said {
-                text: said_of(step),
-                from,
-                to: at,
-            }
-        })
-        .collect()
+    let opening = finished(steps, how).map(|finished| Said {
+        text: said_of(&finished),
+        from: 0,
+        to: teaser_of(how),
+    });
+    let mut at = opening.as_ref().map_or(0, |said| said.to);
+    let steps = steps.iter().enumerate().map(|(k, step)| {
+        let from = at;
+        at += if k > 0 { n_turn } else { 0 } + n_come + n_stay;
+        Said {
+            text: said_of(step),
+            from,
+            to: at,
+        }
+    });
+    opening.into_iter().chain(steps).collect()
 }
 
 /// What a step says in a film: its caption, then (a line each) what is
@@ -314,12 +427,43 @@ fn scene_of(step: &FilmStep) -> (Scene, Vec<crate::way::Way>) {
             }
         }
     }
+    // (The cables: one a part that comes in brings with it comes with it,
+    // as the bodies of the part do.)
+    let mut laid = Vec::new();
+    crate::quick::laid(&step.world, Pose::IDENTITY, &|_| 1.0, &mut laid);
+    let own: Vec<&String> = step.world.cables.keys().collect();
+    let bodies = shape.solids;
+    let laying = own
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| step.laying.contains(name))
+        .map(|(k, name)| (bodies + k, (*name).clone()))
+        .collect();
+    coming.resize(bodies + laid.len(), Vec::new());
+    stretch.resize(bodies + laid.len(), None);
+    let mut at = bodies + own.len();
+    for (name, instance) in &step.world.instances {
+        let n = crate::instructions::cables_in(&instance.world);
+        if let Some(way) = ways.iter().find(|w| w.part == *name) {
+            coming[at..at + n].fill(way.path.clone());
+        }
+        at += n;
+    }
+    let cables = laid
+        .into_iter()
+        .enumerate()
+        .filter(|(k, _)| own.get(*k).is_none_or(|name| !step.laying.contains(name)))
+        .map(|(k, (_, _, triangles))| (bodies + k, triangles))
+        .collect();
     (
         Scene {
             triangles: shape.triangles,
             owners: shape.owners,
             coming,
             stretch,
+            cables,
+            laying,
+            world: step.world.clone(),
         },
         ways,
     )
@@ -363,6 +507,7 @@ pub fn shots(steps: Vec<FilmStep>) -> Vec<workpiece_core::playback::Shot> {
                         through: way.clashes.into_iter().map(|c| c.with).collect(),
                     })
                     .collect(),
+                laying: step.laying,
                 world: std::sync::Arc::new(step.world),
                 caption: step.caption,
                 notes: step.notes,
@@ -393,6 +538,7 @@ pub fn inserting(world: &World, instance: &str) -> Option<workpiece_core::playba
             .collect(),
         world,
         new,
+        laying: Vec::new(),
         side: Side::IsometricFrontLeft,
         view,
     };
@@ -600,9 +746,13 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
             d.dot(z),
         )
     };
-    for ((t, ns), o) in scene.triangles.iter().zip(&scene.owners) {
+    let laying = scene.cables(out);
+    let cables = scene.cables.iter().chain(&laying);
+    let cables = cables.flat_map(|(o, triangles)| triangles.iter().map(move |t| (t, o)));
+    let all = scene.triangles.iter().zip(&scene.owners).chain(cables);
+    for ((t, ns), o) in all {
         let coming = scene.coming.get(*o).map_or(&[][..], Vec::as_slice);
-        let moving = !coming.is_empty();
+        let moving = scene.is_new(*o);
         let shift = crate::way::along(coming, out);
         // (Stretched over what it goes past, and back to its own size
         // as it gets to its place.)
@@ -677,7 +827,7 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
     // Shaded, then the outlines: where a pixel's body differs from its
     // neighbour's, where the depth jumps, where the faces kink.
     let light = (x * -0.35 + y * 0.6 + z * 0.72).normalize();
-    let new = |o: usize| scene.coming.get(o).is_some_and(|c| !c.is_empty());
+    let new = |o: usize| scene.is_new(o);
     let mut rgb = vec![0u8; w * h * 3];
     let jump = 2.0 / eye.per_mm.max(1e-9);
     for py in 0..h {
@@ -789,6 +939,7 @@ mod tests {
             notes,
             world: World::new(),
             new: Vec::new(),
+            laying: Vec::new(),
             side: Side::Isometric,
             view: None,
         };
@@ -811,7 +962,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(at(&said), at(&known));
-        assert_eq!(known[1].text, "2   Cover\nFinger tight");
+        assert_eq!(known[0].text, "The finished assembly");
+        assert_eq!((known[0].from, known[0].to), (0, 120));
+        assert_eq!(known[2].text, "2   Cover\nFinger tight");
         assert_eq!(known.last().map(|s| s.to), Some(frames));
     }
 }

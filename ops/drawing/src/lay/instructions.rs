@@ -291,6 +291,7 @@ fn all_seen(
                 world_middle(shot.world),
                 None,
                 shaded,
+                true,
             )
         };
         match (key, shot.world.stamp) {

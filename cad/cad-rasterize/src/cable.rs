@@ -214,11 +214,35 @@ fn linear([r, g, b]: [u8; 3]) -> Color {
     [l(r), l(g), l(b), 1.0]
 }
 
-/// Draws `cable` of `world` as it lies now into `scene`.
-fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Style) {
-    let Some(laid) = cable.laid(world) else {
+/// The first `share` of the way along `line`.
+fn first_of(line: &[Point3], share: f64) -> Vec<Point3> {
+    let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = length * share.clamp(0.0, 1.0);
+    let mut out: Vec<Point3> = line.first().copied().into_iter().collect();
+    for w in line.windows(2) {
+        let long = w[0].distance(w[1]);
+        if long >= left {
+            if left > 1e-9 {
+                out.push(w[0].lerp(w[1], left / long));
+            }
+            break;
+        }
+        out.push(w[1]);
+        left -= long;
+    }
+    out
+}
+
+/// Draws `cable` of `world` as it lies now into `scene`: the first
+/// `share` of it, all of it at 1.
+fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Style, share: f64) {
+    let Some(mut laid) = cable.laid(world) else {
         return;
     };
+    let whole = share >= 1.0;
+    if !whole {
+        laid.line = first_of(&laid.line, share);
+    }
     // (Pointed at and picked as itself, in colour.)
     let pick = scene.pick_id((style == Style::Normal).then(|| crate::Pick::Cable {
         instance: Vec::new(),
@@ -304,7 +328,8 @@ fn draw(scene: &mut Scene, world: &World, name: &str, cable: &Cable, style: Styl
     let plug = shade(linear([40, 40, 44]));
     let line = &laid.line;
     for (end, p) in [(0usize, &cable.plugs[0]), (1, &cable.plugs[1])] {
-        if line.len() < 2 || p.length <= 0.0 {
+        // (The far one is plugged in last.)
+        if line.len() < 2 || p.length <= 0.0 || (end == 1 && !whole) {
             continue;
         }
         // (A connector where the section took the parts away is gone
@@ -443,13 +468,27 @@ pub fn cables(
     style: Style,
     hidden: &std::collections::BTreeSet<String>,
 ) -> Option<Scene> {
+    growing(world, style, hidden, &|_| 1.0)
+}
+
+/// The same with each cable laid as far as `share` says of it by name,
+/// from its first end: 0, not at all; 1, all of it and plugged in.
+pub fn growing(
+    world: &World,
+    style: Style,
+    hidden: &std::collections::BTreeSet<String>,
+    share: &dyn Fn(&str) -> f64,
+) -> Option<Scene> {
     if world.cables.keys().all(|name| hidden.contains(name)) {
         return None;
     }
     let mut scene = Scene::default();
     scene.live = true;
     for (name, cable) in world.cables.iter().filter(|(n, _)| !hidden.contains(*n)) {
-        draw(&mut scene, world, name, cable, style);
+        let share = share(name);
+        if share > 0.0 {
+            draw(&mut scene, world, name, cable, style, share);
+        }
     }
     Some(scene)
 }

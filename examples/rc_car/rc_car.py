@@ -65,8 +65,8 @@ car.harness({
 
 # --- 2. The components, where they work: the pack low in the middle, the electronics beside it, the motor over the axle.
 car.harness_part("Battery", id="battery", at=(0.5, 0, DECK), euler=(0, 0, 180))
-car.harness_part("Speed controller", id="esc", at=(-21.5, 42, DECK))
-car.harness_part("Receiver", id="receiver", at=(35.5, 41.5, DECK))
+car.harness_part("Speed controller", id="esc", at=(-25.5, 42, DECK))
+car.harness_part("Receiver", id="receiver", at=(29.5, 41.5, DECK))
 car.harness_part("Steering servo", id="servo", at=(FRONT - 5, 0, BRACE), euler=(0, 180, 0))
 car.harness_part("Motor", id="motor", at=(REAR, 1.5, MOTOR_Z), euler=LEFT)
 
@@ -151,7 +151,7 @@ BUILD_ORDER = [
     "frame_screw", "frame_screws", "post_screw", "post_screws",
     "hex", "hexs", "left_wheel", "left_nut", "right_wheel", "right_nut",
     # The electrics, and the body.
-    "esc", "receiver", "battery", "strap", "body", "hood_screw", "hood_screws", "deck_screw", "deck_screws",
+    "esc", "MOT", "receiver", "THR", "STR", "battery", "strap", "BAT", "body", "hood_screw", "hood_screws", "deck_screw", "deck_screws",
 ]
 car.instructions("RC CAR 1/12", per_page=4, order=BUILD_ORDER)
 

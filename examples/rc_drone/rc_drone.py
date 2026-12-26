@@ -33,9 +33,10 @@ BUILD_ORDER = [
     "arm", "arms", "top_plate", "skid", "skids", "arm_bolts", "arm_bolts_1", "arm_bolts_2", "arm_bolts_3", "arm_bolts_4",
     "motor1", "motor2", "motor3", "motor4",
     "motor_screw", "motor_screws", "motor_screw_1", "motor_screw_2", "motor_screw_3", "motor_screw_4",
-    "stack_screw", "stack_screws", "damper", "dampers", "esc", "upper_damper", "upper_dampers", "fc", "stack_nut", "stack_nuts",
-    "receiver", "camera", "camera_screw", "camera_screws",
-    "canopy", "canopy_screws", "battery", "strap",
+    "stack_screw", "stack_screws", "damper", "dampers", "esc", "PWR", "M1", "M2", "M3", "M4",
+    "upper_damper", "upper_dampers", "fc", "ESC", "stack_nut", "stack_nuts",
+    "receiver", "RX", "camera", "camera_screw", "camera_screws", "CAM", "VID", "VTX",
+    "canopy", "canopy_screws", "battery", "strap", "BAT",
     "propeller_spacer", "propeller_spacers", "propeller", "propellers", "propeller_1", "propeller_2", "propeller_nut", "propeller_nuts",
 ]
 
@@ -232,7 +233,7 @@ def main(argv):
     a.op("Fasten", "canopy_screws", holes=[wall("canopy", (0, EAR_Y)), wall("canopy", (0, -EAR_Y))], size="M3", length=10,
          through=[placed("canopy", topo("body")), placed("top_plate", topo("plate"))])
     first = ((REACH + 8) * r2, (REACH + 8) * r2)
-    hardware("motor_screw", "SocketScrew", "M3", 8, rim("arm", (REACH + 8, 0), PAD + SUNK), flip_onto=True)
+    hardware("motor_screw", "SocketScrew", "M3", 8, rim("arm", (REACH + 8, 0), PAD + SUNK))
     four("motor_screws", "motor_screw", (AT, AT), first, (180, 0, 45))
     for k in range(4):                           # each of the four, at the other three motors
         turn = math.radians(45 + 90 * k)

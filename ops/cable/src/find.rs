@@ -14,7 +14,7 @@ use std::collections::{BinaryHeap, HashMap};
 
 use workpiece_core::math::Point3;
 use workpiece_core::world::Cable;
-use workpiece_core::world::cable::{CablePoint, Passing, Through, across};
+use workpiece_core::world::cable::{CablePoint, Passing, Spans, Through, across};
 use workpiece_core::{Pose, World};
 
 use crate::through::{AROUND, Body, GIVES, bodies, fine};
@@ -38,6 +38,28 @@ fn around() -> Vec<([i32; 3], Point3)> {
     out
 }
 
+/// Of the cells `COARSE` wide, the bodies whose surface goes through each,
+/// with the triangles there.
+type Skins = HashMap<[i32; 3], Vec<(u16, Vec<[Point3; 3]>)>>;
+
+/// What is known of a cell: the bodies that are all of it, and of those
+/// whose surface goes through it, which of its small cubes are solid.
+struct Block {
+    all_of: Vec<u16>,
+    part_of: Vec<(u16, Vec<Cube>)>,
+}
+
+/// What a small cube is of a body.
+#[derive(Clone, Copy, PartialEq)]
+enum Cube {
+    Open,
+    Solid,
+    /// The body's surface goes through it: to be asked for by itself.
+    Surface,
+    /// Not looked at yet.
+    Unknown,
+}
+
 /// What is solid where, asked of each small cube once.
 struct Solid<'a> {
     there: &'a [Body],
@@ -45,7 +67,10 @@ struct Solid<'a> {
     /// The parts the cable is plugged into, and from where to where its
     /// connector is in them.
     own: [(Option<String>, Point3, f64); 2],
-    known: RefCell<HashMap<[i32; 3], Vec<u16>>>,
+    known: RefCell<HashMap<[i32; 3], Block>>,
+    /// The bodies whose surface goes through a cell `COARSE` wide, each with
+    /// what of it does: in any other, a body is all of the cell or none.
+    skins: Skins,
     /// The other cables, by cells `CELL` wide: points of each, and how
     /// thick it is.
     cables: HashMap<[i32; 3], Vec<(Point3, f64)>>,
@@ -60,37 +85,194 @@ pub(crate) const PINS: f64 = 6.0;
 /// How fine what is solid is told, in millimetres.
 const FINE: f64 = 0.6;
 
+/// How many small cubes a cell of [`Skins`] is wide, and how wide that is.
+const CUBES: i32 = 8;
+const COARSE: f64 = FINE * CUBES as f64;
+
+/// How far a surface may be from the triangles it is drawn of.
+const SAG: f64 = 0.2;
+
+/// Goes through `triangles` in pieces no larger than `size`: the box about
+/// a large one is mostly not it.
+fn in_pieces(triangles: &[[Point3; 3]], size: f64, piece: &mut dyn FnMut([Point3; 3])) {
+    let mut open = triangles.to_vec();
+    while let Some([a, b, c]) = open.pop() {
+        let sides = [a.distance(b), b.distance(c), c.distance(a)];
+        let longest = sides.iter().copied().fold(0.0, f64::max);
+        if longest <= size {
+            piece([a, b, c]);
+        } else if longest == sides[0] {
+            let m = (a + b) / 2.0;
+            open.extend([[a, m, c], [m, b, c]]);
+        } else if longest == sides[1] {
+            let m = (b + c) / 2.0;
+            open.extend([[a, b, m], [a, m, c]]);
+        } else {
+            let m = (c + a) / 2.0;
+            open.extend([[a, b, m], [m, b, c]]);
+        }
+    }
+}
+
+/// The cells `size` wide that the box about `piece`, `more` larger all
+/// round, is in.
+fn cells([a, b, c]: [Point3; 3], more: f64, size: f64) -> impl Iterator<Item = [i32; 3]> {
+    let lo = cell(a.min(b).min(c) - more, size);
+    let hi = cell(a.max(b).max(c) + more, size);
+    (lo[0]..=hi[0]).flat_map(move |x| {
+        (lo[1]..=hi[1]).flat_map(move |y| (lo[2]..=hi[2]).map(move |z| [x, y, z]))
+    })
+}
+
+/// The cells that the surfaces of `there` go through, each with whose. (Of
+/// a body whose surface is not known: anywhere about it, by no triangles.)
+fn skins(there: &[Body]) -> Skins {
+    let mut out = Skins::new();
+    for (k, body) in there.iter().enumerate() {
+        let Ok(k) = u16::try_from(k) else { break };
+        let Some(skin) = &body.skin else {
+            let (lo, hi) = body.placed_box();
+            for key in cells([lo, hi, hi], 0.0, COARSE) {
+                out.entry(key).or_default().push((k, Vec::new()));
+            }
+            continue;
+        };
+        in_pieces(skin, COARSE, &mut |piece| {
+            for key in cells(piece, SAG, COARSE) {
+                let of = out.entry(key).or_default();
+                match of.last_mut() {
+                    Some((last, pieces)) if *last == k => pieces.push(piece),
+                    _ => of.push((k, vec![piece])),
+                }
+            }
+        });
+    }
+    out
+}
+
+/// The middle of the cell `key` of those `size` wide.
+fn middle(key: [i32; 3], size: f64) -> Point3 {
+    let [x, y, z] = key.map(|c| (f64::from(c) + 0.5) * size);
+    Point3::new(x, y, z)
+}
+
+/// Where the small cube `at` of a cell (from 0 each way) is among all of
+/// it; `None` past it.
+fn index(at: [i32; 3]) -> Option<usize> {
+    let within = at.iter().all(|c| (0..CUBES).contains(c));
+    within.then(|| ((at[0] * CUBES + at[1]) * CUBES + at[2]) as usize)
+}
+
 fn cell(p: Point3, size: f64) -> [i32; 3] {
     [p.x, p.y, p.z].map(|c| (c / size).floor() as i32)
 }
 
 impl Solid<'_> {
+    /// Whether the body `k` is at `p`.
+    fn has(&self, k: u16, p: Point3) -> bool {
+        let k = usize::from(k);
+        self.there[k].has(&self.holders[k], p)
+    }
+
+    /// What there is in the cell `key`.
+    fn block(&self, key: [i32; 3]) -> Block {
+        let none = Vec::new();
+        let near = self.skins.get(&key).unwrap_or(&none);
+        let p = middle(key, COARSE);
+        let all = 0..u16::try_from(self.there.len()).unwrap_or(u16::MAX);
+        let far = all.filter(|k| near.iter().all(|(n, _)| n != k));
+        let first = key.map(|c| c * CUBES);
+        let part_of = near.iter().map(|(k, pieces)| {
+            let mut cubes = vec![Cube::Unknown; (CUBES * CUBES * CUBES) as usize];
+            in_pieces(pieces, FINE, &mut |piece| {
+                for at in cells(piece, 0.0, FINE) {
+                    if let Some(i) = index([0, 1, 2].map(|d| at[d] - first[d])) {
+                        cubes[i] = Cube::Surface;
+                    }
+                }
+            });
+            if pieces.is_empty() {
+                cubes.fill(Cube::Surface);
+            }
+            // (Those the surface is not between are the same: one of them
+            // is asked for all.)
+            for (i, at) in cells([Point3::ZERO; 3], COARSE / 2.0, FINE)
+                .map(|at| at.map(|c| c + CUBES / 2))
+                .filter_map(|at| Some((index(at)?, at)))
+            {
+                if cubes[i] != Cube::Unknown {
+                    continue;
+                }
+                let here = middle([0, 1, 2].map(|d| first[d] + at[d]), FINE);
+                let is = match self.has(*k, here) {
+                    true => Cube::Solid,
+                    false => Cube::Open,
+                };
+                let mut open = vec![at];
+                cubes[i] = is;
+                while let Some(at) = open.pop() {
+                    for d in 0..3 {
+                        for by in [-1, 1] {
+                            let mut next = at;
+                            next[d] += by;
+                            if let Some(j) = index(next).filter(|j| cubes[*j] == Cube::Unknown) {
+                                cubes[j] = is;
+                                open.push(next);
+                            }
+                        }
+                    }
+                }
+            }
+            (*k, cubes)
+        });
+        Block {
+            all_of: far.filter(|k| self.has(*k, p)).collect(),
+            part_of: part_of.collect(),
+        }
+    }
+
+    /// The body that the small cube `p` is in is of, of those that `counts`.
+    fn body_at(&self, p: Point3, counts: &dyn Fn(u16) -> bool) -> Option<u16> {
+        let (coarse, fine) = (cell(p, COARSE), cell(p, FINE));
+        let mut known = self.known.borrow_mut();
+        let block = known.entry(coarse).or_insert_with(|| self.block(coarse));
+        let whole = block.all_of.iter().copied().find(|k| counts(*k));
+        if whole.is_some() || block.part_of.is_empty() {
+            return whole;
+        }
+        let i = index([0, 1, 2].map(|d| fine[d] - coarse[d] * CUBES))?;
+        let mut parts = block.part_of.iter_mut();
+        let of = parts.find_map(|(k, cubes)| {
+            if cubes[i] == Cube::Surface {
+                cubes[i] = match self.has(*k, middle(fine, FINE)) {
+                    true => Cube::Solid,
+                    false => Cube::Open,
+                };
+            }
+            (cubes[i] == Cube::Solid && counts(*k)).then_some(*k)
+        });
+        of
+    }
+
     /// Whether the small cube `p` is in is solid.
     fn at(&self, p: Point3) -> bool {
-        let key = cell(p, FINE);
-        let mut known = self.known.borrow_mut();
-        let of = known.entry(key).or_insert_with(|| {
-            let [x, y, z] = key.map(|c| (f64::from(c) + 0.5) * FINE);
-            let middle = Point3::new(x, y, z);
-            (0..self.there.len())
-                .filter(|k| self.there[*k].has(&self.holders[*k], middle))
-                .filter_map(|k| u16::try_from(k).ok())
-                .collect()
-        });
-        of.iter().any(|k| {
-            let part = &self.there[usize::from(*k)].part;
-            !self
-                .own
-                .iter()
-                .any(|(own, at, reach)| own.as_ref() == Some(part) && p.distance(*at) <= *reach)
-        })
+        self.body_at(p, &|k| self.counts(k, p)).is_some()
+    }
+
+    /// Whether the body `k` is in the way at `p`: not where the cable is
+    /// plugged into it.
+    fn counts(&self, k: u16, p: Point3) -> bool {
+        let part = &self.there[usize::from(k)].part;
+        !self
+            .own
+            .iter()
+            .any(|(own, at, reach)| own.as_ref() == Some(part) && p.distance(*at) <= *reach)
     }
 
     /// The part whose material the small cube `p` is in is, if there is one.
     fn part_at(&self, p: Point3) -> Option<&str> {
-        let known = self.known.borrow();
-        let k = known.get(&cell(p, FINE))?.first()?;
-        Some(&self.there[usize::from(*k)].part)
+        let k = self.body_at(p, &|k| self.counts(k, p))?;
+        Some(&self.there[usize::from(k)].part)
     }
 
     /// Whether a ball of `radius` about `p` meets what is solid.
@@ -179,6 +361,7 @@ fn on_grid(
     (diameter, bend): (f64, f64),
     size: f64,
     (lo, hi): (Point3, Point3),
+    wanted: &dyn Fn() -> bool,
 ) -> Option<Vec<Point3>> {
     let ways = around();
     let place = |c: [i32; 3]| {
@@ -235,7 +418,7 @@ fn on_grid(
             continue;
         }
         looked += 1;
-        if looked > 1_500_000 {
+        if looked > 1_500_000 || looked % 4096 == 0 && !wanted() {
             return None;
         }
         let (c, came) = at;
@@ -298,6 +481,16 @@ struct Lies {
 /// port of `world`, by none — round the parts and the other cables: none
 /// where it lies clear by itself. Fails where no way is found.
 pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Point3>> {
+    find_while(world, cable, name, &|| true)
+}
+
+/// The same, given up once it is no longer `wanted`.
+pub(crate) fn find_while(
+    world: &World,
+    cable: &Cable,
+    name: &str,
+    wanted: &dyn Fn() -> bool,
+) -> anyhow::Result<Vec<Point3>> {
     let mut cable = cable.clone();
     let (Some(from), Some(to)) = (cable.points.first().cloned(), cable.points.last().cloned())
     else {
@@ -340,6 +533,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
         there: &there,
         own,
         known: RefCell::default(),
+        skins: skins(&there),
         cables,
     };
     let (ta, tb) = (
@@ -353,7 +547,10 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
         tb,
     };
     let reach = cable.reach();
-    let slack = cable.slack;
+    // (As short as it goes while a way is looked for, which is told much
+    // quicker; as long as it will be cut once there is one.)
+    let slack = std::cell::Cell::new(0.0);
+    let kept = RefCell::new(Spans::default());
     // How it lies by `via`.
     let lay = |via: &[Point3]| {
         let mut passing = vec![start.clone()];
@@ -377,14 +574,45 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
             .chain(via.iter().map(|at| open(*at)))
             .chain([to.clone()])
             .collect();
-        tried.lengths = tried.lengths_for(&passing, slack);
-        tried.laid_through(&passing)
+        let mut kept = kept.borrow_mut();
+        if slack.get() > 0.0 {
+            tried.lengths = tried.lengths_keeping(&passing, slack.get(), &mut kept);
+        }
+        tried.laid_keeping(&passing, &mut kept)
     };
-    let lies = |via: &[(f64, Point3)]| -> Lies {
+    // (Left where it is as bad as `most`: how much worse is not asked.)
+    let lies_within = |via: &[(f64, Point3)], most: f64| -> Lies {
+        if !wanted() {
+            // (Whatever is still tried is over at once.)
+            return Lies {
+                bad: f64::INFINITY,
+                clear: false,
+            };
+        }
         let laid = lay(&via.iter().map(|v| v.1).collect::<Vec<_>>());
+        let tight: f64 = laid
+            .too_tight
+            .iter()
+            .map(|range| {
+                let part = &laid.line[range.start..range.end.min(laid.line.len())];
+                part.windows(2)
+                    .map(|w| w[0].distance(w[1]))
+                    .sum::<f64>()
+                    .max(1.0)
+            })
+            .sum();
+        let sharper = (cable.bend_radius / laid.tightest.max(0.1) - 1.0).max(0.0);
+        let bends = tight * 8.0
+            + if tight > 0.0 { sharper * 60.0 } else { 0.0 }
+            + laid.length
+            + via.len() as f64 * 6.0;
         let (mut through, mut close) = (0.0, 0.0);
+        let bad = |through: f64, close: f64| through * 40.0 + close * 0.7 + bends;
         let points: Vec<Point3> = fine(&laid.line, 1.5).into_iter().map(|p| p.0).collect();
         for (p, [u, v]) in points.iter().zip(across(&points)) {
+            if bad(through, close) >= most {
+                break;
+            }
             let meets = |[wide, thick]: [f64; 2]| {
                 solid.at(*p)
                     || AROUND
@@ -399,29 +627,12 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
                 close += 1.5;
             }
         }
-        let tight: f64 = laid
-            .too_tight
-            .iter()
-            .map(|range| {
-                let part = &laid.line[range.start..range.end.min(laid.line.len())];
-                part.windows(2)
-                    .map(|w| w[0].distance(w[1]))
-                    .sum::<f64>()
-                    .max(1.0)
-            })
-            .sum();
-        let sharper = (cable.bend_radius / laid.tightest.max(0.1) - 1.0).max(0.0);
-        let bad = through * 40.0
-            + tight * 8.0
-            + if tight > 0.0 { sharper * 60.0 } else { 0.0 }
-            + close * 0.7
-            + laid.length
-            + via.len() as f64 * 6.0;
         Lies {
-            bad,
+            bad: bad(through, close),
             clear: through == 0.0 && tight == 0.0,
         }
     };
+    let lies = |via: &[(f64, Point3)]| lies_within(via, f64::INFINITY);
     // What it runs through first by `via`, and where.
     let blocked = |via: &[Point3]| {
         let laid = lay(via);
@@ -444,7 +655,11 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
     let mut via: Vec<(f64, Point3)> = Vec::new();
     let mut now = lies(&via);
     if now.clear {
-        return Ok(Vec::new());
+        slack.set(cable.slack);
+        if lies(&via).clear {
+            return Ok(Vec::new());
+        }
+        slack.set(0.0);
     }
     let start_as = now;
     // (Not right where it is plugged in: it could not bend to there.)
@@ -461,7 +676,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
         if best.1.clear {
             break;
         }
-        let Some(way) = on_grid(&solid, &ends, measures, size, (lo, hi)) else {
+        let Some(way) = on_grid(&solid, &ends, measures, size, (lo, hi), wanted) else {
             continue;
         };
         any = true;
@@ -483,7 +698,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
                     let mut via = simplified(&line, size * off);
                     via.retain(|v| roomy(v.1));
                     let mut now = lies(&via);
-                    settle(&mut via, &mut now, &[12.0, 6.0, 2.5, 1.0], &lies);
+                    settle(&mut via, &mut now, &[12.0, 6.0, 2.5, 1.0], &lies_within);
                     if now.bad < best.1.bad {
                         best = (via, now);
                     }
@@ -512,7 +727,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
                     break;
                 };
                 (via, now) = (with, then);
-                settle(&mut via, &mut now, &[6.0, 2.5, 1.0], &lies);
+                settle(&mut via, &mut now, &[6.0, 2.5, 1.0], &lies_within);
                 in_vain += 1;
                 if now.bad < best.1.bad {
                     (best, in_vain) = ((via.clone(), now), 0);
@@ -520,6 +735,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
             }
         }
     }
+    anyhow::ensure!(wanted(), "it is not looked for any more");
     anyhow::ensure!(
         any,
         "there is no way {:.1} wide from one end to the other: make an opening for it",
@@ -533,7 +749,7 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
         without.remove(k);
         let mut then = lies(&without);
         if !then.clear {
-            settle(&mut without, &mut then, &[5.0, 2.0], &lies);
+            settle(&mut without, &mut then, &[5.0, 2.0], &lies_within);
         }
         if then.clear && (then.bad < now.bad || !now.clear) {
             (via, now, k) = (without, then, 0);
@@ -541,7 +757,14 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
             k += 1;
         }
     }
-    settle(&mut via, &mut now, &[4.0, 1.5, 0.5], &lies);
+    settle(&mut via, &mut now, &[4.0, 1.5, 0.5], &lies_within);
+    if cable.slack > 0.0 {
+        slack.set(cable.slack);
+        now = lies(&via);
+        if !now.clear {
+            settle(&mut via, &mut now, &[4.0, 1.5, 0.5], &lies_within);
+        }
+    }
     if !now.clear {
         let points: Vec<Point3> = via.iter().map(|v| v.1).collect();
         let sharp = || {
@@ -568,12 +791,16 @@ pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Poin
             cable.bend_radius
         );
     }
-    // (To a tenth, where it lies as well so.)
-    let rounded: Vec<(f64, Point3)> = via
-        .iter()
-        .map(|(s, p)| (*s, (*p * 10.0).round() / 10.0))
-        .collect();
-    let via = if lies(&rounded).clear { rounded } else { via };
+    // (To a tenth, or finer, where it lies as well so.)
+    let rounded = |to: f64| -> Vec<(f64, Point3)> {
+        let all = via.iter();
+        all.map(|(s, p)| (*s, (*p * to).round() / to)).collect()
+    };
+    let via = [10.0, 100.0, 1000.0]
+        .into_iter()
+        .map(&rounded)
+        .find(|via| lies(via).clear)
+        .unwrap_or(via);
     Ok(via.into_iter().map(|(_, p)| p).collect())
 }
 
@@ -609,7 +836,7 @@ fn settle(
     via: &mut [(f64, Point3)],
     now: &mut Lies,
     steps: &[f64],
-    lies: &dyn Fn(&[(f64, Point3)]) -> Lies,
+    lies: &dyn Fn(&[(f64, Point3)], f64) -> Lies,
 ) {
     let ways: Vec<Point3> = around()
         .into_iter()
@@ -622,7 +849,7 @@ fn settle(
                 for way in &ways {
                     let was = via[k].1;
                     via[k].1 = was + *way * *step;
-                    let then = lies(via);
+                    let then = lies(via, now.bad);
                     if then.bad < now.bad - 1e-6 {
                         *now = then;
                         moved = true;

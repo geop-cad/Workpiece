@@ -1031,9 +1031,9 @@
       }
     },
     {
-      "StandardPart": {
+      "AddPart": {
         "args": {
-          "detail": "Simple",
+          "bodies": [],
           "hold": {
             "approach": [
               [
@@ -1044,11 +1044,10 @@
             ],
             "fixed": true,
             "mates": [],
-            "text": "Drill its fourth hole out to 1.6; servo at its middle first."
+            "text": "Its fourth hole drilled out to 1.6. Servo at its middle first."
           },
-          "kind": "Linkage",
-          "length": 20.0,
-          "size": "Servo horn micro one arm"
+          "part": "servo_horn.wpc",
+          "variant": null
         },
         "id": "servo_horn"
       }
@@ -2226,12 +2225,14 @@
             "motor_screws",
             "coupling",
             "speed_controller",
+            "MOTOR",
             "hull_bow",
             "bed_screw1",
             "bed_screw1s",
             "bed_screw2",
             "bed_screw2s",
             "receiver",
+            "THROTTLE",
             "hull_stern",
             "joint_screw_low",
             "joint_screw_lows",
@@ -2248,6 +2249,7 @@
             "servo",
             "servo_screw",
             "servo_screws",
+            "RUDDER",
             "servo_horn",
             "pushrod",
             "clevis_aft",
@@ -2255,6 +2257,7 @@
             "battery",
             "strap",
             "straps",
+            "MAIN",
             "tyre_port",
             "tyres_port",
             "tyre_screw_port",
@@ -2558,7 +2561,7 @@
     "servo_horn/pose": [
       262.0,
       36.0,
-      88.3,
+      88.4,
       0.0,
       0.0,
       -0.7071067811865475,

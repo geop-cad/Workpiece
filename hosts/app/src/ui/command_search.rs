@@ -17,6 +17,11 @@ pub const WIDTH: f32 = 220.0;
 /// How many commands a search shows at most.
 const SHOWN: usize = 12;
 
+/// What the film of how a part is made is called, and what it is.
+pub const FILM: &str = "Tutorial film…";
+pub const FILM_HINT: &str = "A film of how this part is made by hand, click by click: worked out \
+                             from the part, and opening with what comes of it";
+
 /// What the search does that is the window's own, not the model's: the
 /// File menu's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,13 +31,14 @@ pub enum FileCommand {
     Save,
     SaveAs,
     Export,
+    Film,
     Close,
 }
 
 impl FileCommand {
     /// The File menu's commands: what each is called, what it does, its
     /// keys, and whether it needs a part open.
-    const ALL: [(Self, &'static str, &'static str, &'static str, bool); 6] = [
+    const ALL: [(Self, &'static str, &'static str, &'static str, bool); 7] = [
         (
             Self::New,
             "New part",
@@ -68,6 +74,7 @@ impl FileCommand {
             "",
             true,
         ),
+        (Self::Film, FILM, FILM_HINT, "", true),
         (Self::Close, "Close", "Close the part", "Ctrl+W", true),
     ];
 }

@@ -270,13 +270,21 @@ fn frame(
             );
         }
     }
-    scenes.draw_warped(
-        &world,
-        pose,
-        workpiece_rasterize::Style::Normal,
-        visibility,
-        &warps,
-    )
+    let style = workpiece_rasterize::Style::Normal;
+    if shot.laying.is_empty() || out <= 0.0 {
+        return scenes.draw_warped(&world, pose, style, visibility, &warps);
+    }
+    // (Those it lays, as far as they are laid, apart from the others.)
+    let mut others = visibility.clone();
+    others.cables.extend(shot.laying.iter().cloned());
+    let mut drawing = scenes.draw_warped(&world, pose, style, &others, &warps);
+    let rest = world.cables.keys().filter(|n| !shot.laying.contains(n));
+    let rest = visibility.cables.iter().chain(rest).cloned().collect();
+    if let Some(laying) = workpiece_rasterize::cable::growing(&world, style, &rest, &|_| 1.0 - out)
+    {
+        drawing.push(laying, pose);
+    }
+    drawing
 }
 
 /// The transform of the drawing's coordinates that stretches what is

@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The standard part catalogue, and the components a harness is made of, show a small 3D picture of each part, and a larger one under the pointer.
 - Assembly instructions have an order of their own: Earlier and Later move the step shown, and the part's steps stay as they are. An assembly designed from its components outwards is put together frame first. Ways in are checked in that order. Python: `instructions(order=[...])`.
 - `workpiece-app tutorial part.wpc -o film.mp4` films how the part is made by hand (Linux; needs ffmpeg): what a person would click, drag and type to come to the same steps is worked out from the file, done in the application with a pointer that shows, and recorded. `--check` does it without the film and says of every step what could not be done by hand (`--report` writes it as JSON).
+- File, Tutorial film… makes that film of the part that is open, beside the window, and says how far it is and what could not be done by hand (Linux; needs ffmpeg).
+- Tutorial films and the films of assembly instructions open with the finished thing, turning.
+- "Route it" (Shift+R) finds a way for a wire round the parts, no tighter than it may bend, beside the window; where there is none it says what is in the way. Python: `harness_wire(..., route=True)`. The timeline and `workpiece overlaps` say which parts a cable goes through.
+- Flat wires: a type of wire can be wider than it is thick, and lies flat on what it is laid on.
+- Wires are steps of assembly instructions, in their pages, when played and in the film: each is laid where the order puts it, before the covers go on. Python: name wires in `instructions(order=[...])`.
+- "Dimension all" (Shift+B) in a sketch dimensions what is not yet, and "Arrange" (J) puts the dimensions where they are read well, none over another; the same on drawing sheets. Python: `Sketch.auto_dimension`, `Part(auto_dimension=True)`.
 - Examples: an RC car, a quadcopter, a ship and a sport plane, each designed from its wiring outwards, with printed parts, fasteners and assembly instructions.
 - The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
 
@@ -36,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A wire between two components whose own leads plug into each other was said to be too long for one lead: it may be as long as both together.
+- An assembly built anew from its script put its fasteners' holes into its parts too late for a wire routed after them, and could not be built.
 - A flat face with a hole beside a window could be drawn and exported (STL and the other meshes) with the hole filled and a corner of the window covered. The solid was right.
 - Screws go into the threaded holes of the standard brushed and inrunner motors, and into the sides of the micro FPV camera: the holes were a millimetre deep, or not there.
 - A number typed for a part's position while the assembly was still being worked out lost what had been typed so far, and the rest was taken for the whole number.

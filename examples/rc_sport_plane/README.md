@@ -4,10 +4,10 @@ A printed aeroplane of 0.96 m span on two carbon tubes: one through the wing, on
 
 ![Picture](render.png)
 
-- About 0.9 kg to fly; it stalls at 8.5 m/s, so it wants a fast throw. The centre of gravity is 8 % of the
+- About 0.9 kg to fly; it stalls at 8.5 m/s, so it wants a fast throw. The centre of gravity is 13 % of the
   chord in front of the neutral point.
 - The spar carries 83 MPa at 5 g.
-- The wires of the battery and of both aileron servos are longer than their leads: they need extensions.
+- Both aileron servos sit further out than their leads reach: each has an extension in the harness.
 
 Everything here is worked out and drawn, not built: nobody has printed it yet.
 

@@ -12,7 +12,7 @@ use workpiece_core::handles::{Board, Export};
 use workpiece_core::math::Point3;
 use workpiece_core::operation::Facts;
 use workpiece_core::widgets::{Label, Mood, VBox, Widget};
-use workpiece_core::world::{Cutting, World};
+use workpiece_core::world::{Cable, Cutting, World};
 use workpiece_core::{
     Builder, Choices, Edit, EditContext, EditVisualization, Made, Operation, Placement,
 };
@@ -232,6 +232,17 @@ pub struct InstructionStep {
     pub steps: Vec<String>,
     /// The placed parts it puts in, by name.
     pub placed: Vec<String>,
+    /// The cables it lays, by name: a step puts parts in, or lays a cable.
+    pub cables: Vec<String>,
+}
+
+/// Whether the parts `cable` goes to and by are all among `placed`.
+fn reaches(cable: &Cable, placed: &[String]) -> bool {
+    cable.points.iter().all(|p| {
+        p.instance
+            .first()
+            .is_none_or(|part| placed.iter().any(|name| name == part))
+    })
 }
 
 /// Whether `instance` is put in by the step `id`: its own instance, or
@@ -260,9 +271,28 @@ fn copies(first: &str, id: &str) -> bool {
 /// steps (`facts.steps`): each step that puts parts in, with the steps
 /// that put in more of the same (`hd_screw` then its pattern `hd_screws`,
 /// `bulk_screw` then `bulk_screw_1`): a part, then its screws, each a step.
+/// A cable is a step of its own, once the parts it goes to are there: one
+/// that is named before them comes right after the last of them.
 pub fn instruction_steps(world: &World, facts: &Facts) -> Vec<InstructionStep> {
     let mut out: Vec<InstructionStep> = Vec::new();
+    // (The cables whose parts are not all there yet, and the parts that are.)
+    let mut waiting: Vec<(&String, &Cable)> = Vec::new();
+    let mut there: Vec<String> = Vec::new();
+    let all: Vec<String> = world.instances.keys().cloned().collect();
+    let lays = |id: &String| InstructionStep {
+        steps: vec![id.clone()],
+        placed: Vec::new(),
+        cables: vec![id.clone()],
+    };
     for (_, id) in &facts.steps {
+        // (One to a part that is not there at all lies nowhere.)
+        if let Some(cable) = world.cables.get(id).filter(|c| reaches(c, &all)) {
+            match reaches(cable, &there) {
+                true => out.push(lays(id)),
+                false => waiting.push((id, cable)),
+            }
+            continue;
+        }
         let placed: Vec<String> = world
             .instances
             .keys()
@@ -272,16 +302,25 @@ pub fn instruction_steps(world: &World, facts: &Facts) -> Vec<InstructionStep> {
         if placed.is_empty() {
             continue;
         }
+        there.extend(placed.iter().cloned());
         match out.last_mut() {
-            Some(last) if copies(&last.steps[0], id) => {
+            Some(last) if !last.placed.is_empty() && copies(&last.steps[0], id) => {
                 last.steps.push(id.clone());
                 last.placed.extend(placed);
             }
             _ => out.push(InstructionStep {
                 steps: vec![id.clone()],
                 placed,
+                cables: Vec::new(),
             }),
         }
+        waiting.retain(|(id, cable)| {
+            let reached = reaches(cable, &there);
+            if reached {
+                out.push(lays(id));
+            }
+            !reached
+        });
     }
     out
 }
@@ -456,8 +495,18 @@ fn shown_from(
 
 /// The side a step's picture is best taken from: where what it puts in
 /// shows most (the share of it in front, then how much of it), the
-/// instructions' own camera where that shows nearly as much.
-fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key: &str) -> Side {
+/// instructions' own camera where that shows nearly as much. What shows
+/// from nowhere (a screw sunk in its hole) is seen going in: from the side
+/// it `comes` from, where that is said.
+fn best_side(
+    world: &World,
+    new: &[std::ops::Range<usize>],
+    preferred: Side,
+    comes: Option<Point3>,
+    key: &str,
+) -> Side {
+    /// The share of a thing in front, at which it does show.
+    const SHOWS: f64 = 0.05;
     // (As many as the steps of a few machines' instructions.)
     static KEPT: workpiece_core::Memo<(u64, String, Side), Side> = workpiece_core::Memo::new(256);
     if new.is_empty() {
@@ -471,6 +520,7 @@ fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key
     }
     let mut shape = crate::quick::Shape::default();
     crate::quick::shape(world, workpiece_core::Pose::IDENTITY, &mut shape);
+    crate::quick::cables(world, &mut shape);
     let scored: Vec<(Side, (f64, usize))> = SIDES
         .iter()
         .chain(std::iter::once(&preferred))
@@ -508,11 +558,73 @@ fn best_side(world: &World, new: &[std::ops::Range<usize>], preferred: Side, key
         .find(|s| s.0 == preferred)
         .map_or(0.0, |s| s.1.0);
     let top = scored.iter().find(|s| s.0 == best).map_or(0.0, |s| s.1.0);
-    let side = if own >= 0.9 * top { preferred } else { best };
+    let side = match comes {
+        Some(way) if top < SHOWS => {
+            let near = |s: &Side| s.basis()[2].dot(way);
+            match near(&preferred) > 0.0 {
+                true => preferred,
+                // (The first eight: the corners.)
+                false => (SIDES.into_iter().take(8))
+                    .max_by(|a, b| near(a).total_cmp(&near(b)))
+                    .unwrap_or(preferred),
+            }
+        }
+        None if top < SHOWS => preferred,
+        _ if own >= 0.9 * top => preferred,
+        _ => best,
+    };
     if world.stamp != 0 {
         KEPT.put(name, side);
     }
     side
+}
+
+/// The side a placed part is said to come from as it goes in, last before
+/// its place; none if its step does not say.
+fn comes_from(instance: &workpiece_core::world::Instance) -> Option<Point3> {
+    use workpiece_core::world::Approach;
+    let way = match &instance.assembling.way {
+        Approach::Toward(way) => *way,
+        Approach::Own {
+            points,
+            either: false,
+        } => instance.pose.transform_vector(*points.last()?),
+        // (Found, or its axis alone: from either side. A path bends.)
+        Approach::Found | Approach::Own { .. } | Approach::Path(_) => return None,
+    };
+    way.try_normalize()
+}
+
+/// How many cables `world` has, with those of what it places.
+pub(crate) fn cables_in(world: &World) -> usize {
+    let placed = world.instances.values().map(|i| cables_in(&i.world));
+    world.cables.len() + placed.sum::<usize>()
+}
+
+/// The numbers a picture of `world` gives its cables `new`: they come
+/// after all its bodies (see [`crate::quick::cables`]).
+fn cables_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
+    let bodies = solids(world);
+    let own = world.cables.keys().enumerate();
+    own.filter(|(_, name)| new.contains(name))
+        .map(|(k, _)| bodies + k..bodies + k + 1)
+        .collect()
+}
+
+/// What a picture of `world` numbers what `step` puts in by: its parts'
+/// bodies, those of the cables the parts bring with them, and its cables.
+fn new_of(world: &World, step: &InstructionStep) -> Vec<std::ops::Range<usize>> {
+    let mut out = bodies_of(world, &step.placed);
+    let mut at = solids(world) + world.cables.len();
+    for (name, instance) in &world.instances {
+        let n = cables_in(&instance.world);
+        if n > 0 && step.placed.contains(name) {
+            out.push(at..at + n);
+        }
+        at += n;
+    }
+    out.extend(cables_of(world, &step.cables));
+    out
 }
 
 pub(crate) fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<usize>> {
@@ -538,7 +650,6 @@ pub(crate) fn bodies_of(world: &World, new: &[String]) -> Vec<std::ops::Range<us
 /// designation), with how many.
 fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> String {
     let mut kinds: Vec<(String, usize)> = Vec::new();
-    let first = &step.placed[0];
     let call = |name: &String| {
         facts
             .placed
@@ -560,7 +671,7 @@ fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> Str
         let copy = name.contains('/') && world.instances.get(name).is_none_or(copy);
         let called = match facts.placed.get(name) {
             Some(called) => called.clone(),
-            None if copy => call(first),
+            None if copy => call(&step.placed[0]),
             None => call(name),
         };
         match kinds.iter_mut().find(|(c, _)| *c == called) {
@@ -575,7 +686,38 @@ fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> Str
             n => format!("{n} × {called}"),
         })
         .collect();
+    // (A cable by its label, and from what to what it goes.)
+    let laid = step.cables.iter().filter_map(|name| {
+        let cable = world.cables.get(name)?;
+        let end = |p: Option<&workpiece_core::world::CablePoint>| {
+            Some(match p?.instance.first() {
+                Some(part) => call(part),
+                None => facts.name.clone(),
+            })
+        };
+        let label = match cable.label.as_str() {
+            "" => name,
+            label => label,
+        };
+        let (from, to) = (end(cable.points.first())?, end(cable.points.last())?);
+        Some(format!("{label}: {from} to {to}"))
+    });
+    let said: Vec<String> = said.into_iter().chain(laid).collect();
     format!("{k}   {}", said.join(", "))
+}
+
+/// What is said of the cable `name` of `world` under its step's caption:
+/// what it is, and how long.
+fn cable_note(world: &World, name: &str) -> Option<String> {
+    let cable = world.cables.get(name)?;
+    let length = match cable.lengths.is_empty() {
+        true => cable.laid(world)?.length,
+        false => cable.lengths.iter().sum(),
+    };
+    Some(match cable.kind.as_str() {
+        "" => format!("{length:.0} mm long"),
+        kind => format!("{kind}, {length:.0} mm long"),
+    })
 }
 
 /// A step as the instructions show it: its number, what it says, the
@@ -590,6 +732,8 @@ struct Shown {
     /// From where its step says it is seen, if it says.
     view: Option<workpiece_core::world::Viewpoint>,
     key: String,
+    /// The cables the step lays, by name.
+    laying: Vec<String>,
     section: Option<(World, [Point3; 3], Vec<std::ops::Range<usize>>)>,
 }
 
@@ -636,12 +780,13 @@ impl InstructionsArgs {
             crate::section::opened(world, cut, far)
         });
         let mut shown: Vec<&str> = Vec::new();
+        let mut laid: Vec<&str> = Vec::new();
         for (k, step) in steps.iter().enumerate() {
             let at = format!("{number}{}", k + 1);
             let first = &step.steps[0];
             if self.subassemblies {
                 let sub = facts.parts.get(first);
-                let placed = world.instances.get(&step.placed[0]);
+                let placed = step.placed.first().and_then(|n| world.instances.get(n));
                 if let (Some(sub), Some(placed)) = (sub, placed)
                     && !placed.world.instances.is_empty()
                 {
@@ -658,21 +803,23 @@ impl InstructionsArgs {
                 }
             }
             shown.extend(step.placed.iter().map(String::as_str));
+            laid.extend(step.cables.iter().map(String::as_str));
             let after = |world: &World| {
                 let mut after = world.clone();
                 after
                     .instances
                     .retain(|name, _| shown.contains(&name.as_str()));
+                after.cables.retain(|name, _| laid.contains(&name.as_str()));
                 after.joints.clear();
                 after.couplings.clear();
                 after
             };
             let said = |id: &String| step.steps.iter().any(|s| *id == format!("{within}{s}"));
             let world_after = after(world);
-            let new = bodies_of(&world_after, &step.placed);
+            let new = new_of(&world_after, step);
             let section = opened.as_ref().zip(cut).map(|(opened, cut)| {
                 let cut_after = after(opened);
-                let new = bodies_of(&cut_after, &step.placed);
+                let new = new_of(&cut_after, step);
                 (cut_after, section_basis(cut), new)
             });
             // How its step says it is shown: from where, and what is
@@ -706,6 +853,7 @@ impl InstructionsArgs {
                     }
                 }
             }
+            notes.extend(step.cables.iter().filter_map(|c| cable_note(world, c)));
             notes.extend(
                 self.notes
                     .iter()
@@ -721,7 +869,12 @@ impl InstructionsArgs {
                 // (Else from where what the step puts in shows best.)
                 // (Not looked for where no one looks: a check of the ways in.)
                 None if !aim => self.camera,
-                None => best_side(&world_after, &new, self.camera, &format!("{within}{first}")),
+                None => {
+                    let comes =
+                        (step.placed.iter()).find_map(|n| comes_from(world.instances.get(n)?));
+                    let key = format!("{within}{first}");
+                    best_side(&world_after, &new, self.camera, comes, &key)
+                }
             };
             out.push(Shown {
                 caption: caption(&at, step, facts, world),
@@ -733,6 +886,7 @@ impl InstructionsArgs {
                 view,
                 key: format!("{within}{first}"),
                 section,
+                laying: step.cables.clone(),
             });
         }
     }
@@ -749,7 +903,7 @@ impl InstructionsArgs {
             let first = &step.steps[0];
             if self.subassemblies
                 && let Some(sub) = facts.parts.get(first)
-                && let Some(placed) = world.instances.get(&step.placed[0])
+                && let Some(placed) = step.placed.first().and_then(|n| world.instances.get(n))
             {
                 let within = format!("{within}{first}/");
                 self.shown_keys(&placed.world, sub, &within, out);
@@ -760,7 +914,8 @@ impl InstructionsArgs {
 
     /// The same with the step `id` (one that places a part) put together
     /// one earlier, or one `later`, among the steps of `world`; `None`
-    /// where it is the first, or the last.
+    /// where it is the first, or the last, or a cable and a part it goes
+    /// to would change places.
     fn moved(&self, world: &World, facts: &Facts, id: &str, later: bool) -> Option<Self> {
         let mut steps = instruction_steps(world, &in_order(facts, &self.order));
         let at = steps.iter().position(|s| s.steps[0] == id)?;
@@ -771,27 +926,59 @@ impl InstructionsArgs {
         if to >= steps.len() {
             return None;
         }
+        let was = steps.clone();
         steps.swap(at, to);
-        Some(Self {
+        let moved = Self {
             order: steps.into_iter().flat_map(|s| s.steps).collect(),
             ..self.clone()
-        })
+        };
+        // (A cable stays after the parts it goes to.)
+        let then = instruction_steps(world, &in_order(facts, &moved.order));
+        (then != was).then_some(moved)
     }
 
     /// The same with the placed part `instance` taken off `world` next,
     /// `off` steps being off already: its step is the last of those left.
-    /// `None` where it is off, or no step's.
-    fn taken_off(&self, world: &World, facts: &Facts, instance: &str, off: usize) -> Option<Self> {
+    /// The cables that go to it come off with it, before it. With how many
+    /// steps are off then; `None` where it is off, or no step's.
+    fn taken_off(
+        &self,
+        world: &World,
+        facts: &Facts,
+        instance: &str,
+        off: usize,
+    ) -> Option<(Self, usize)> {
         let mut steps = instruction_steps(world, &in_order(facts, &self.order));
         let left = steps.len().checked_sub(off)?;
         let at = steps[..left]
             .iter()
             .position(|s| s.placed.iter().any(|p| p == instance))?;
-        steps[at..left].rotate_left(1);
-        Some(Self {
-            order: steps.into_iter().flat_map(|s| s.steps).collect(),
-            ..self.clone()
-        })
+        let goes_to = |step: &InstructionStep| {
+            step.cables.iter().any(|name| {
+                let points = world.cables.get(name).map_or(&[][..], |c| &c.points);
+                let mut parts = points.iter().filter_map(|p| p.instance.first());
+                parts.any(|part| steps[at].placed.contains(part))
+            })
+        };
+        // (Off it come its cables, then it: put on, it comes first.)
+        let (mut last, mut rest) = (vec![steps[at].clone()], Vec::new());
+        for (k, step) in steps[..left].iter().enumerate() {
+            match k {
+                _ if k == at => {}
+                _ if goes_to(step) => last.push(step.clone()),
+                _ => rest.push(step.clone()),
+            }
+        }
+        let off = off + last.len();
+        rest.extend(last);
+        rest.extend(steps.split_off(left));
+        Some((
+            Self {
+                order: rest.into_iter().flat_map(|s| s.steps).collect(),
+                ..self.clone()
+            },
+            off,
+        ))
     }
 
     /// The fields while the assembly is taken apart, `off` steps being
@@ -812,7 +999,7 @@ impl InstructionsArgs {
         let left = steps.len() - off;
         let gone = steps[left..]
             .iter()
-            .flat_map(|s| s.placed.clone())
+            .flat_map(|s| s.placed.iter().chain(&s.cables).cloned())
             .collect();
         let to = move |apart: Option<usize>| Showing { apart, ..showing };
         let field = {
@@ -822,7 +1009,7 @@ impl InstructionsArgs {
                     .instance()
                     .and_then(|name| same.taken_off(&world, &facts, name, off));
                 match taken {
-                    Some(args) => Edit::both(args, to(Some(off + 1))),
+                    Some((args, off)) => Edit::both(args, to(Some(off))),
                     None => Edit::state(to(Some(off))),
                 }
             })
@@ -874,6 +1061,7 @@ impl InstructionsArgs {
                 notes: s.notes,
                 world: s.world,
                 new: s.new,
+                laying: s.laying,
                 side: s.side,
                 view: s.view,
             })
@@ -1186,7 +1374,13 @@ impl Operation for InstructionsArgs {
                 } else if !showing.paused {
                     Some("Pause at the step to move first".to_owned())
                 } else if moved.is_none() {
+                    let last = keys.iter().rposition(|k| !k.contains('/'));
+                    let first = keys.iter().position(|k| !k.contains('/'));
+                    let end = if later { last } else { first };
                     Some(match later {
+                        _ if end != Some(at) => {
+                            "A wire is laid once the parts it goes to are in".to_owned()
+                        }
                         true => "It is the last step".to_owned(),
                         false => "It is the first step".to_owned(),
                     })

@@ -2,7 +2,17 @@
 
 `workpiece-app tutorial` films how a part is made. It opens the application on an empty part, works out from the
 part file what a person would click, drag and type to come to the same, does it with a pointer and a keyboard, and
-writes a film of the window. Nothing is recorded beforehand and nobody has to sit there.
+writes a film of the window. Nothing is recorded beforehand and nobody has to sit there. The film opens with the
+finished part, turning round once for five seconds.
+
+## From the application
+
+*File → Tutorial film…* makes one of the part that is open (the command search, Ctrl+K, finds it too). Say how long
+it is to be, or have it at a person's pace; of an assembly, whether the parts it places are made first. The part has
+to be saved: the film is made from its file. It is made beside the window, which shows how far it is, and you can go
+on working. At the end the window says where the film is, and what in it could not be done by hand.
+
+## From the command line
 
 ```sh
 workpiece-app tutorial part.wpc -o film.mp4                 # every step, at a person's pace
@@ -11,8 +21,13 @@ workpiece-app tutorial assembly.wpc -o film.mp4 --only assembly.wpc   # the asse
 workpiece-app tutorial part.wpc --check --report report.json          # no film: can it be made by hand?
 ```
 
+The film takes much longer to make than to watch, longer still without a graphics card.
+
 An assembly's parts are made first, each in its own file, and then placed. `--steps 5` stops after five steps.
 It runs on Linux; the film needs `ffmpeg`. No window opens.
+
+Wires of a harness are laid by clicking *Route it*, which finds a way round the parts. A wire whose way in the file
+was dragged otherwise is a miss: route it again in the file to have it filmed.
 
 ## The check
 

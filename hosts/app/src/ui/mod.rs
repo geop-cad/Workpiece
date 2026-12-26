@@ -5,6 +5,8 @@ pub mod board;
 pub mod command_search;
 pub mod edit_dialog;
 pub mod file_dialog;
+#[cfg(target_os = "linux")]
+pub mod film;
 pub mod marks;
 pub mod materials;
 pub mod models;

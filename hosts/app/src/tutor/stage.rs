@@ -187,8 +187,6 @@ pub struct Stage {
     points: f32,
     time: f64,
     film: Option<Film>,
-    /// What is done now is only tried: it is not filmed.
-    pub off_camera: bool,
     /// Where the pointer is, and until when the click made last shows.
     pointer: egui::Pos2,
     clicked: f64,
@@ -203,6 +201,8 @@ pub struct Stage {
     pub pace: f64,
     /// Until when what is said stays, to be read.
     said_until: f64,
+    /// Only the view shows, without the panels round it.
+    bare: bool,
 }
 
 impl Stage {
@@ -257,7 +257,6 @@ impl Stage {
             points: size[0] as f32 / 1600.0,
             time: 0.0,
             film,
-            off_camera: false,
             pointer: egui::pos2(800.0, 450.0),
             clicked: -1.0,
             held: false,
@@ -267,11 +266,65 @@ impl Stage {
             marks: BTreeMap::new(),
             pace: 1.0,
             said_until: 0.0,
+            bare: false,
         };
         for _ in 0..3 {
             stage.step(Vec::new(), false);
         }
         Ok(stage)
+    }
+
+    /// Has the application be another, and all else stay.
+    pub fn enter(
+        &mut self,
+        app: impl FnOnce(Option<&glow::Context>) -> anyhow::Result<App>,
+    ) -> anyhow::Result<()> {
+        self.app = app(self.film.as_ref().map(|f| &*f.canvas.gl))?;
+        self.said = Said::default();
+        self.said_until = 0.0;
+        for _ in 0..3 {
+            self.step(Vec::new(), false);
+        }
+        Ok(())
+    }
+
+    /// Shows the part that is open, called `title`, by itself: turned round
+    /// once, in so many `seconds`.
+    pub fn show_off(&mut self, seconds: f64, title: String) {
+        self.said = Said {
+            title,
+            doing: "What is made here".to_owned(),
+            along: 0.0,
+        };
+        let pointer = std::mem::replace(&mut self.pointer, egui::pos2(-100.0, -100.0));
+        self.bare = true;
+        self.settle();
+        // (The part alone: no planes, no axes, no sketches.)
+        let world = self.app.model.viewport.shown.world.part();
+        let aids: Vec<String> = (world.datums.keys().chain(world.profiles.keys()))
+            .cloned()
+            .collect();
+        for name in aids {
+            let hide = workpiece_ui::Message::SetVisible {
+                name,
+                visible: false,
+            };
+            let _ = self.app.model.update(hide);
+        }
+        let home = workpiece_ui::Message::Camera(workpiece_ui::CameraMove::Home);
+        // (It cannot fail: there is always a view.)
+        let _ = self.app.model.update(home);
+        self.settle();
+        // (Nearer than a view that is worked in, which has room round it.)
+        self.app.model.viewport.camera.distance *= 0.7;
+        let frames = (seconds * FPS).round().max(1.0) as usize;
+        for _ in 0..frames {
+            let camera = &mut self.app.model.viewport.camera;
+            camera.swivel(-std::f32::consts::TAU / frames as f32);
+            self.step(Vec::new(), true);
+        }
+        self.bare = false;
+        self.pointer = pointer;
     }
 
     /// Says what is done now; what was said before stays as long as it takes
@@ -289,7 +342,7 @@ impl Stage {
     }
 
     fn filming(&self) -> bool {
-        self.film.is_some() && !self.off_camera
+        self.film.is_some()
     }
 
     /// One frame of the application, with `events` of the pointer and the
@@ -297,7 +350,6 @@ impl Stage {
     fn step(&mut self, events: Vec<egui::Event>, shown: bool) {
         // (What is not shown takes no time.)
         self.time += if shown { 1.0 / FPS } else { 1e-5 };
-        let shown = shown && !self.off_camera;
         let [w, h] = self.size.map(|s| s as f32 / self.points);
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -321,7 +373,7 @@ impl Stage {
             .collect(),
             ..Default::default()
         };
-        let filming = self.filming();
+        let (filming, bare) = (self.filming(), self.bare);
         let (app, frame) = (&mut self.app, &mut self.frame);
         let hand = Hand {
             at: self.pointer,
@@ -331,7 +383,10 @@ impl Stage {
             said: self.said.clone(),
         };
         let mut output = self.ctx.run_ui(input, |ui| {
-            app.ui(ui, frame);
+            match bare {
+                true => app.view_alone(ui),
+                false => app.ui(ui, frame),
+            }
             if filming {
                 hand.show(ui.ctx());
             }
@@ -756,13 +811,14 @@ impl Hand {
     }
 }
 
-/// Whether what is under the pointer is still being found, or a sheet laid
-/// out. (What else is worked out beside the interface, a mass or what
-/// touches what, is nothing to wait for before a click; nor are the pages of
-/// instructions, laid out anew at every letter.)
+/// Whether what is under the pointer is still being found, what the step was
+/// asked for worked out, or a sheet laid out. (What else is worked out beside
+/// the interface, a mass or what touches what, is nothing to wait for before
+/// a click; nor are the pages of instructions, laid out anew at every
+/// letter.)
 fn finding(model: &workpiece_ui::Model) -> bool {
     let sheet = model
         .edited_step()
         .is_some_and(|step| step.kind() != "Instructions");
-    model.pointing() || sheet && workpiece_ops_drawing::bench::laying_out()
+    model.pointing() || model.working_out() || sheet && workpiece_ops_drawing::bench::laying_out()
 }

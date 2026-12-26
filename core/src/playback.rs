@@ -51,6 +51,9 @@ pub struct Shot {
     pub world: Arc<World>,
     /// Its parts that come in.
     pub movers: Vec<Mover>,
+    /// The cables it lays, by name: each from its first end on, as far as
+    /// parts would have come in.
+    pub laying: Vec<String>,
     /// What it says: its number and the parts it puts in.
     pub caption: String,
     /// What is said of how it is done.

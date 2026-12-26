@@ -336,6 +336,58 @@ pub fn shape(world: &World, pose: workpiece_core::Pose, out: &mut Shape) {
     }
 }
 
+/// The cables of `world` and of what is placed in it, as they lie, after
+/// its bodies: each a body more, those of `world` first (in the order of
+/// their names), then each placed part's.
+pub fn cables(world: &World, out: &mut Shape) {
+    let mut at = Vec::new();
+    laid(world, workpiece_core::Pose::IDENTITY, &|_| 1.0, &mut at);
+    for (pose, sectioned, triangles) in at {
+        let owner = out.solids;
+        out.solids += 1;
+        out.sectioned.push((sectioned, pose));
+        out.triangles.extend(triangles);
+        out.owners.resize(out.triangles.len(), owner);
+    }
+}
+
+/// The triangles of a cable, with the normals at their corners.
+pub(crate) type Triangles = Vec<([Point3; 3], [Point3; 3])>;
+
+/// The triangles of each cable of `world` (placed by `pose`) and of what
+/// is placed in it, `world`'s own laid as far as `share` says of each.
+pub(crate) fn laid(
+    world: &World,
+    pose: workpiece_core::Pose,
+    share: &dyn Fn(&str) -> f64,
+    out: &mut Vec<(
+        workpiece_core::Pose,
+        workpiece_core::world::Sectioned,
+        Triangles,
+    )>,
+) {
+    let others = |name: &String| {
+        let mut others: std::collections::BTreeSet<String> = world.cables.keys().cloned().collect();
+        others.remove(name);
+        others
+    };
+    for name in world.cables.keys() {
+        let style = workpiece_rasterize::Style::Normal;
+        let scene = workpiece_rasterize::cable::growing(world, style, &others(name), share);
+        let triangles = scene.into_iter().flat_map(|s| s.triangles.triangles);
+        let triangles = triangles.map(|t| {
+            (
+                t.positions.map(|p| pose.transform_point(p.as_dvec3())),
+                t.normals.map(|n| pose.transform_vector(n.as_dvec3())),
+            )
+        });
+        out.push((pose, world.sectioned, triangles.collect()));
+    }
+    for instance in world.instances.values() {
+        laid(&instance.world, pose * instance.pose, &|_| 1.0, out);
+    }
+}
+
 /// A number as a drawing writes it.
 fn number(x: f64) -> String {
     let text = format!("{x:.3}");

@@ -585,62 +585,6 @@ impl Player {
         false
     }
 
-    /// The view, and the point along wire `id`, from which a drag to `to`
-    /// comes to where it should (`off`); nothing is left changed.
-    fn way(
-        &mut self,
-        id: &str,
-        to: DVec3,
-        before: usize,
-        off: &dyn Fn(&Self) -> Option<f64>,
-        count: &dyn Fn(&Self) -> Option<usize>,
-    ) -> Option<(Turn, usize)> {
-        let from = web_time::Instant::now();
-        for turn in turns() {
-            if from.elapsed().as_secs() > 150 {
-                break;
-            }
-            let line = self.model().line_of(id);
-            // The middle of the wire first, then to its ends.
-            let mut order: Vec<usize> = (0..line.len()).collect();
-            order.sort_by_key(|&i| i.abs_diff(line.len() / 2));
-            for i in order.into_iter().step_by((line.len() / 6).max(1)).take(6) {
-                if self.pull(id, to, turn, i).is_none() {
-                    continue;
-                }
-                let good = off(self).is_some_and(|n| n < NEAR);
-                if count(self)? > before {
-                    self.stage.key(egui::Key::Delete, egui::Modifiers::NONE);
-                    self.stage.settle();
-                }
-                if count(self)? != before {
-                    return None;
-                }
-                if good {
-                    return Some((turn, i));
-                }
-            }
-        }
-        None
-    }
-
-    /// Drags wire `id` by its point `i` to `to`, seen as `turn` says.
-    fn pull(&mut self, id: &str, to: DVec3, turn: Turn, i: usize) -> Option<()> {
-        let mut about = self.model().line_of(id);
-        let from = *about.get(i)?;
-        about.push(to);
-        self.home();
-        let mut trial = self.model().rehearsal();
-        turned(&mut trial, turn, &about).ok()?;
-        self.turn(turn, &about);
-        self.frame(&about);
-        let end = self.model().on_view(to).and_then(|p| self.on_window(p))?;
-        let from = self.model().on_view(from).and_then(|p| self.on_window(p))?;
-        self.stage.drag(from, end, egui::PointerButton::Primary);
-        self.stage.settle();
-        Some(())
-    }
-
     /// Turns the view with the right button, and goes nearer with the
     /// wheel.
     fn turn(&mut self, turn: Turn, places: &[DVec3]) {
@@ -858,71 +802,10 @@ impl Player {
             .collect();
         !places.is_empty() && self.pick_so(&places, right).is_ok()
     }
-
-    /// Drags the wire that is edited onto what `goal` has it go by, point
-    /// after point. How far off the farthest is then, in mm; none if it
-    /// does not go so.
-    pub fn route(&mut self, goal: &Made) -> Option<f64> {
-        let id = self.model().editing().last()?.clone();
-        let wanted = goal.args.get("via")?.as_array()?.clone();
-        let point = |via: &serde_json::Value| -> Option<(Vec<String>, [f64; 3])> {
-            Some((
-                serde_json::from_value(via["instance"].clone()).unwrap_or_default(),
-                serde_json::from_value(via["at"].clone()).ok()?,
-            ))
-        };
-        let mut worst = 0.0_f64;
-        for (k, via) in wanted.iter().enumerate() {
-            let (instance, at) = point(via)?;
-            let to = self.model().point_of(&instance, at)?;
-            // How far point `k` is from where it should be, once it is on
-            // the same part.
-            let off = |player: &Self| -> Option<f64> {
-                let now = player.now()?;
-                let via_now = now.args.get("via")?.as_array()?.get(k)?.clone();
-                let (on, there) = point(&via_now)?;
-                (on == instance && via_now["centre"] == via["centre"])
-                    .then(|| DVec3::from(there).distance(DVec3::from(at)))
-            };
-            self.say("Drag the wire to where it goes".to_owned());
-            // (Seen from where the place shows and the wire can be taken.)
-            // What works is found off camera, and then done once more in the
-            // film.
-            let before = self.now()?.args["via"].as_array().map_or(0, Vec::len);
-            let count = |player: &Self| -> Option<usize> {
-                Some(player.now()?.args["via"].as_array().map_or(0, Vec::len))
-            };
-            self.stage.off_camera = true;
-            let way = self.way(&id, to, before, &off, &count);
-            self.stage.off_camera = false;
-            let (turn, i) = way?;
-            let mut near = self.pull(&id, to, turn, i).and_then(|()| off(self));
-            // (The hand on camera goes there slowly and may end in another
-            // view, where something else is in front: then as it was tried.)
-            if near.is_none_or(|n| n >= NEAR) {
-                self.stage.off_camera = true;
-                if count(self)? > before {
-                    self.stage.key(egui::Key::Delete, egui::Modifiers::NONE);
-                    self.stage.settle();
-                }
-                near = match count(self)? == before {
-                    true => self.pull(&id, to, turn, i).and_then(|()| off(self)),
-                    false => None,
-                };
-                self.stage.off_camera = false;
-            }
-            worst = worst.max(near.filter(|n| *n < NEAR)?);
-        }
-        Some(worst)
-    }
 }
 
 /// Which candidates under the pointer are looked at.
 type Asked<'a> = &'a dyn Fn(&workpiece_ui::Candidate) -> bool;
-
-/// How near a wire is dragged to where it goes, in mm: as near as a hand
-/// does it.
-const NEAR: f64 = 3.0;
 
 /// The path of the placed part `source` is on, and what of that it is.
 pub fn apart(source: &Source) -> (Vec<String>, Source) {

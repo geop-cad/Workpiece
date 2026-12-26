@@ -33,6 +33,8 @@ def flat(id, awg, across, bend, colours):
 BLACK, RED, YELLOW, BLUE, GREEN = [30, 30, 32], [200, 30, 35], [240, 200, 40], [40, 110, 200], [50, 150, 70]
 TYPES = [flat("battery_wire", 16, 3.0, 10.5, (BLACK, RED)), flat("motor_wire", 18, 2.3, 6.9, (YELLOW, BLUE, GREEN)),
          flat("servo_wire", 26, 1.2, 4.5, (BLACK, RED, YELLOW))]          # (as servos come with it)
+# (The ailerons' servos are further out than their leads reach: an extension goes onto each.)
+TYPES.append({**TYPES[-1], "id": "servo_extension", "name": "Servo extension, 3 x 26 AWG", "plugs": ["Servo male", "Servo female"]})
 BATTERY_X = 150.0                         # the battery's middle: where the aeroplane balances (calc.py)
 CARBON, STEEL = "Carbon tube", "Steel"
 
@@ -196,9 +198,10 @@ def wing():
 # --- The aeroplane -------------------------------------------------------------------------------------
 BUILD_ORDER = [
     "pod", "motor", "motor_screw_side", "motor_screws_side", "motor_screw_upright", "motor_screws_upright",
-    "elevator_servo", "servo_screw", "servo_screws", "elevator_arm", "esc", "receiver", "boom", "pod_bolt", "tail_mount", "tail_bolt",
+    "elevator_servo", "servo_screw", "servo_screws", "elevator_arm", "esc", "MOT", "receiver", "THR", "ELE", "boom", "pod_bolt", "tail_mount", "tail_bolt",
     "pivot_rod", "joiner_rod", "port_stabiliser", "starboard_stabiliser", "fin_rod", "fin_rods", "fin", "elevator_horn", "elevator_link",
-    "wing", "wing_bolt_front", "wing_bolts_front", "wing_bolt_rear", "wing_bolts_rear", "battery", "strap", "canopy", "canopy_screw",
+    "wing", "wing_bolt_front", "wing_bolts_front", "wing_bolt_rear", "wing_bolts_rear", "AIL-P", "AIL-S",
+    "battery", "strap", "BAT", "canopy", "canopy_screw",
     "prop_adapter", "propeller", "prop_nut"]
 
 
@@ -218,8 +221,8 @@ def plane():
         ("Motor.phases", "Speed controller.motor", "MOT", "motor_wire"),
         ("Speed controller.receiver", "Receiver.channel 3", "THR", "servo_wire"),
         ("Elevator servo.servo", "Receiver.channel 2", "ELE", "servo_wire"),
-        ("Port aileron servo.servo", "Receiver.channel 1", "AIL-P", "servo_wire"),
-        ("Starboard aileron servo.servo", "Receiver.channel 5", "AIL-S", "servo_wire"),
+        ("Port aileron servo.servo", "Receiver.channel 1", "AIL-P", "servo_extension"),
+        ("Starboard aileron servo.servo", "Receiver.channel 5", "AIL-S", "servo_extension"),
     ], types=TYPES, rules=[("Connectors", "Wire end", "Wire end 3-pin", True, "the motor's leads soldered to the controller's and sleeved")])
     # 2. The components where they work.
     a.harness_part("Motor", id="motor", at=(P.NOSE, 0, P.AXIS_Z), euler=(0, 90, 0))
@@ -263,7 +266,7 @@ def plane():
     for name, x, half, length in (("pod_bolt", P.BOOM_BOLT, 15, 30), ("tail_bolt", T.MOUNT_BOLT, 10, 20)):
         a.standard_part("SocketScrew", "M3", length, id=name, at=(x, half, P.AXIS_Z), euler=(-90, 0, 0), approach=(0, 0, 1))
     for name, x in (("front", W.BOLTS[0][0]), ("rear", W.BOLTS[1][0])):
-        a.standard_part("SocketScrew", "M3", 16, id=f"wing_bolt_{name}", at=(x, -10, 6), approach=(0, 0, 1))
+        a.standard_part("SocketScrew", "M3", 12, id=f"wing_bolt_{name}", at=(x, -10, 6), approach=(0, 0, 1))
         pair(a, f"wing_bolts_{name}", f"wing_bolt_{name}", (0, 20, 0))
     a.standard_part("SocketScrew", "M3", 12, id="canopy_screw", at=(P.FIREWALL, 0, 3), approach=(0, 0, 1))
     a.add_part(stock.adapter(), id="prop_adapter", at=(P.NOSE + 24, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1))

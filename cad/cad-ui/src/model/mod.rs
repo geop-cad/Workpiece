@@ -2196,6 +2196,13 @@ impl Model {
         }
         self.take_hovered();
         self.take_previewed();
+        // (What the edited step was asked for and has come of it.)
+        let session = self.session();
+        if let Some(arrived) = session.and_then(|s| s.visualization.arrived.clone())
+            && let Err(e) = self.update(arrived)
+        {
+            self.tell(format!("{e:#}"));
+        }
         // (What the edited step plays may have been worked out beside.)
         if self.played.waiting() {
             self.sync_playback();
@@ -3793,6 +3800,13 @@ impl Model {
             || crate::view::inspect::measuring()
             || workpiece_ops_drawing::bench::laying_out()
             || crate::collide::looking()
+            || self.working_out()
+    }
+
+    /// Whether the edited step is working out what it was asked for (a
+    /// cable its way).
+    pub fn working_out(&self) -> bool {
+        self.session().is_some_and(|s| s.visualization.working)
     }
 
     /// Whether the model shown is as it is built: nothing dragged, no
@@ -4579,7 +4593,8 @@ fn take_off(visibility: &mut Visibility, world: &World, off: &[String]) {
             .iter()
             .any(|p| p.instance.first().is_some_and(|i| off.contains(i)))
     };
-    let cables = world.cables.iter().filter(|(_, c)| to_it(c));
+    let cables = world.cables.iter();
+    let cables = cables.filter(|(name, c)| off.contains(name) || to_it(c));
     visibility
         .cables
         .extend(cables.map(|(name, _)| name.clone()));

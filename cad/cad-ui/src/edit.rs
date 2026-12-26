@@ -41,6 +41,9 @@ struct Inputs {
     /// How many sheets were laid out beside the interface: a session
     /// made while its sheet was being laid out is made again once it is.
     laid: u64,
+    /// And how much else was worked out beside it (see
+    /// [`workpiece_core::beside`]).
+    beside: u64,
 }
 
 impl Inputs {
@@ -56,6 +59,7 @@ impl Inputs {
             placed: model.viewport.shown.placed.clone(),
             snaps: model.settings.snaps,
             laid: workpiece_ops_drawing::bench::laid_so_far(),
+            beside: workpiece_core::beside::finished(),
         }
     }
 
@@ -70,6 +74,7 @@ impl Inputs {
             && self.placed == model.viewport.shown.placed
             && self.snaps == model.settings.snaps
             && self.laid == workpiece_ops_drawing::bench::laid_so_far()
+            && self.beside == workpiece_core::beside::finished()
             && self.workspace == model.workspace
     }
 }

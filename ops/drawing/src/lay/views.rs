@@ -1073,6 +1073,7 @@ pub(super) fn see(
     middle: Point3,
     cut: Option<&Cutting>,
     shaded: bool,
+    cables: bool,
 ) -> Seen {
     let [right, up, towards] = basis;
     let mut shape_of = Shape::default();
@@ -1091,6 +1092,9 @@ pub(super) fn see(
         None => world,
     };
     shape(world, workpiece_core::Pose::IDENTITY, &mut shape_of);
+    if cables {
+        crate::quick::cables(world, &mut shape_of);
+    }
     let flat = |p: Point3| {
         let d = p - middle;
         Point2::new(d.dot(right), d.dot(up))
@@ -2094,10 +2098,24 @@ pub(crate) fn see_all(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept) {
                         break;
                     };
                     let seen = if job.bodies.is_empty() {
-                        see(&part, job.basis, job.middle, job.cut.as_ref(), job.shaded)
+                        see(
+                            &part,
+                            job.basis,
+                            job.middle,
+                            job.cut.as_ref(),
+                            job.shaded,
+                            false,
+                        )
                     } else {
                         let only = named(world, &job.bodies);
-                        see(&only, job.basis, job.middle, job.cut.as_ref(), job.shaded)
+                        see(
+                            &only,
+                            job.basis,
+                            job.middle,
+                            job.cut.as_ref(),
+                            job.shaded,
+                            false,
+                        )
                     };
                     kept.put(job.key.clone(), seen);
                 }
@@ -2207,9 +2225,9 @@ fn frames_as<'a>(
                 }
                 kept.seen(key, || {
                     if view.bodies.is_empty() {
-                        return see(&part, basis, middle, cut.as_ref(), shaded);
+                        return see(&part, basis, middle, cut.as_ref(), shaded, false);
                     }
-                    see(&only(), basis, middle, cut.as_ref(), shaded)
+                    see(&only(), basis, middle, cut.as_ref(), shaded, false)
                 })
             };
             // What the part has not (a view or a section that was

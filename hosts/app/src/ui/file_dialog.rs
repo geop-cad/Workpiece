@@ -32,6 +32,9 @@ pub enum Purpose {
     /// Name the file the part's bodies are written to for other
     /// programs: STEP, or what the name's ending says (`.stl`, `.obj`, ...).
     Export,
+    /// Name the file the film of how the part is made is written to.
+    #[cfg(target_os = "linux")]
+    Film,
     /// Choose the folder to work in: the folder shown is chosen.
     WorkingFolder,
 }
@@ -385,11 +388,26 @@ impl FileDialog {
         self.fresh_cards = true;
     }
 
+    /// Whether a film is to be named.
+    fn is_film(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.purpose == Purpose::Film;
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
     /// The file the name stands for: a part file — or, exporting, a
     /// STEP file unless its name ends as another kind does.
     fn chosen(&self) -> String {
+        let film = self.is_film();
         let name = if self.purpose == Purpose::Open && crate::foreign::is_foreign(&self.name) {
             self.name.trim().to_owned()
+        } else if film {
+            let name = self.name.trim();
+            match name.to_lowercase().ends_with(".mp4") {
+                true => name.to_owned(),
+                false => format!("{name}.mp4"),
+            }
         } else if self.purpose != Purpose::Export {
             files::with_extension(&self.name)
         } else {
@@ -526,12 +544,15 @@ impl FileDialog {
             previews.look_again(&self.files);
         }
         previews.work();
-        let saving = matches!(self.purpose, Purpose::SaveAs | Purpose::Export);
+        let film = self.is_film();
+        let saving = film || matches!(self.purpose, Purpose::SaveAs | Purpose::Export);
         let title = match self.purpose {
             Purpose::Open => "Open part",
             Purpose::SaveAs => "Save part as",
             Purpose::Field(_) => "Choose a part or a STEP file",
             Purpose::WorkingFolder => "Choose the folder to work in",
+            #[cfg(target_os = "linux")]
+            Purpose::Film => "Write the tutorial film as (.mp4)",
             Purpose::Export => {
                 "Export by the name's ending: STEP (.step) or IGES (.igs); a mesh (.stl, .3mf, .obj, .ply, .off, .glb, .gltf, .amf, .wrl, .x3d, .dae, .usda); a drawing (.dxf, .pdf); a cut path (.nc), a milling path (.tap); of a Render step, a picture (.png); or, of assembly instructions, their pages (.pdf) or film (.mp4)"
             }
@@ -675,6 +696,8 @@ impl FileDialog {
                     }
                     Purpose::SaveAs | Purpose::Export => true,
                     Purpose::WorkingFolder => false,
+                    #[cfg(target_os = "linux")]
+                    Purpose::Film => true,
                 };
                 if field.lost_focus()
                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
@@ -687,7 +710,7 @@ impl FileDialog {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let chosen = self.chosen();
-                let exists = if self.purpose == Purpose::Export {
+                let exists = if film || self.purpose == Purpose::Export {
                     workpiece_core::files::exists(&chosen)
                 } else {
                     self.files.contains(&chosen)

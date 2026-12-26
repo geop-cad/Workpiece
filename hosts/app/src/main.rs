@@ -192,6 +192,11 @@ enum FileAction {
     /// Write the bodies shown to this path, for other programs: as STEP,
     /// or (named `.stl`) as STL.
     Export(String),
+    /// Open the window for a film of how the active part is made.
+    Film,
+    /// Have that film made, and written to this path.
+    #[cfg(target_os = "linux")]
+    WriteFilm(String),
     /// Read the part at this path (and what it places) and put it in the
     /// edit dialog's file field at this widget path.
     Choose(Vec<usize>, String),
@@ -244,6 +249,9 @@ enum Sheet {
     Edit,
 }
 
+/// Why there are no films of how a part is made where there are none.
+const NO_FILMS: &str = "Films of how a part is made are made by the desktop application on Linux";
+
 /// Below this width (in points) the window is laid out for a phone held
 /// upright: the view above, the [`Sheet`] below.
 const COMPACT_WIDTH: f32 = 700.0;
@@ -286,6 +294,9 @@ struct App {
     /// whether a step was being edited when it was last drawn.
     sheet: (Sheet, bool),
     file_dialog: Option<FileDialog>,
+    /// The window that has a film made of how the part is made.
+    #[cfg(target_os = "linux")]
+    film: ui::film::FilmPanel,
     /// The previews of part files, as the file dialog shows them.
     previews: ui::previews::Previews,
     /// The last file error, shown until dismissed.
@@ -351,6 +362,9 @@ impl App {
                     // (Worked on in its folder, as if started there.)
                     let path = files::enter_folder_of(path)?;
                     let mut model = Model::default();
+                    // (Before the part is built: what it looks like is
+                    // worked out with it.)
+                    model.workspace.library = files::library()?;
                     #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
                     if foreign::is_foreign(&path) {
                         reading = Some(foreign::Reading::start(&path, &model.workspace)?);
@@ -457,6 +471,8 @@ impl App {
             from,
             perspective,
             file_dialog: None,
+            #[cfg(target_os = "linux")]
+            film: Default::default(),
             previews: Default::default(),
             error: None,
             said: None,
@@ -621,6 +637,16 @@ impl App {
                     files::export(&path, workpiece_ops_step::export(&name, &bodies, unit)?)?;
                 }
             }
+            #[cfg(target_os = "linux")]
+            FileAction::Film => self.film.open = true,
+            #[cfg(not(target_os = "linux"))]
+            FileAction::Film => anyhow::bail!(NO_FILMS),
+            #[cfg(target_os = "linux")]
+            FileAction::WriteFilm(path) => {
+                if let Some(part) = &self.model.active_part {
+                    self.film.begin(std::path::Path::new(part), &path);
+                }
+            }
             FileAction::Choose(field, path) => {
                 let parts = files::load(&path, &self.model.workspace)?;
                 self.model.update(Message::Load { parts, open: None })?;
@@ -635,6 +661,24 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    /// The view of the part that is open, with nothing round it: what a
+    /// film opens with.
+    #[cfg(target_os = "linux")]
+    fn view_alone(&mut self, ui: &mut egui::Ui) {
+        self.model.poll();
+        let view = View::new(&self.model);
+        let mut out = Vec::new();
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::color::CANVAS))
+            .show(ui, |ui| self.viewport.alone(ui, &view.viewport, &mut out));
+        if view.viewport.animating {
+            out.push(Message::Tick(ui.input(|i| i.stable_dt).min(0.1)));
+        }
+        for message in out {
+            self.apply(message);
+        }
     }
 
     /// Saves the part at `path` with what it needs (see
@@ -1053,6 +1097,18 @@ impl eframe::App for App {
                             self.file_dialog = Some(dialog);
                             ui.close();
                         }
+                        {
+                            use ui::command_search::{FILM, FILM_HINT};
+                            let films = cfg!(target_os = "linux");
+                            let button = ui
+                                .add_enabled(open && films, item(FILM, ""))
+                                .on_hover_text(FILM_HINT)
+                                .on_disabled_hover_text(if films { FILM_HINT } else { NO_FILMS });
+                            if button.clicked() {
+                                actions.push(FileAction::Film);
+                                ui.close();
+                            }
+                        }
                         #[cfg(not(target_arch = "wasm32"))]
                         {
                             ui.separator();
@@ -1127,6 +1183,7 @@ impl eframe::App for App {
                             let dialog = FileDialog::new(Purpose::Export, &format!("{stem}.step"));
                             self.file_dialog = Some(dialog);
                         }
+                        Some(FileCommand::Film) => actions.push(FileAction::Film),
                         Some(FileCommand::Close) => actions.push(FileAction::Close),
                         None => {}
                     }
@@ -1357,6 +1414,27 @@ impl eframe::App for App {
         if let Some(field) = choose {
             self.file_dialog = Some(FileDialog::new(Purpose::Field(field), ""));
         }
+        #[cfg(target_os = "linux")]
+        if let Some(path) = self.model.active_part.clone() {
+            let saved =
+                self.model.saved.contains_key(&path) && self.model.unsaved(&path).is_empty();
+            let part = self.model.workspace.parts.get(&path);
+            let places = part.is_some_and(|part| {
+                let mut placed = part.program.iter().filter_map(|op| op.placed());
+                placed.any(|(file, _)| file.ends_with(".wpc"))
+            });
+            // (By its file's name alone: the folder it is in says nothing.)
+            let name = path.rsplit('/').next().unwrap_or(&path);
+            match self.film.show(ui.ctx(), name, saved, places) {
+                Some(ui::film::Ask::Save) => actions.push(FileAction::Save),
+                Some(ui::film::Ask::File) => {
+                    let stem = name.rsplit_once('.').map_or(name, |n| n.0);
+                    let name = format!("{stem}-tutorial.mp4");
+                    self.file_dialog = Some(FileDialog::new(Purpose::Film, &name));
+                }
+                None => {}
+            }
+        }
         if let Some(dialog) = &mut self.file_dialog {
             // (The files of the parts open are not renamed or deleted
             // from under them.)
@@ -1377,6 +1455,8 @@ impl eframe::App for App {
                     (Some(path), Purpose::Open) => actions.push(FileAction::Open(path)),
                     (Some(path), Purpose::SaveAs) => actions.push(FileAction::SaveAs(path)),
                     (Some(path), Purpose::Export) => actions.push(FileAction::Export(path)),
+                    #[cfg(target_os = "linux")]
+                    (Some(path), Purpose::Film) => actions.push(FileAction::WriteFilm(path)),
                     (Some(path), Purpose::Field(field)) => {
                         actions.push(FileAction::Choose(field, path));
                     }

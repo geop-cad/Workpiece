@@ -844,6 +844,58 @@
                 "straight": true
               },
               {
+                "bend_radius": 4.5,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.5999999999999996,
+                "id": "servo_extension",
+                "name": "Servo extension, 3 x 26 AWG",
+                "plugs": [
+                  "Servo male",
+                  "Servo female"
+                ],
+                "straight": true
+              },
+              {
                 "bend_radius": 10.2,
                 "conductors": [
                   {
@@ -973,7 +1025,7 @@
                   }
                 ],
                 "id": "w5",
-                "kind": "servo_wire",
+                "kind": "servo_extension",
                 "label": "AIL-P"
               },
               {
@@ -993,7 +1045,7 @@
                   }
                 ],
                 "id": "w6",
-                "kind": "servo_wire",
+                "kind": "servo_extension",
                 "label": "AIL-S"
               }
             ]
@@ -1580,7 +1632,7 @@
             "mates": []
           },
           "kind": "SocketScrew",
-          "length": 16.0,
+          "length": 12.0,
           "size": "M3"
         },
         "id": "wing_bolt_front"
@@ -1624,7 +1676,7 @@
             "mates": []
           },
           "kind": "SocketScrew",
-          "length": 16.0,
+          "length": 12.0,
           "size": "M3"
         },
         "id": "wing_bolt_rear"
@@ -1819,6 +1871,22 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                183.5,
+                -0.2,
+                -41.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
           "wire": "w2"
         },
         "id": "MOT"
@@ -1829,6 +1897,22 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                68.6,
+                -13.8,
+                -29.8
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
           "wire": "w3"
         },
         "id": "THR"
@@ -1839,6 +1923,22 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                31.79,
+                -4.35,
+                -27.16
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
           "wire": "w4"
         },
         "id": "ELE"
@@ -1849,6 +1949,78 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -27.7,
+                300.1,
+                16.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -29.0,
+                213.9,
+                8.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -13.6,
+                23.4,
+                3.9
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -7.2,
+                10.6,
+                -3.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                19.0,
+                -8.2,
+                -14.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
           "wire": "w5"
         },
         "id": "AIL-P"
@@ -1859,6 +2031,50 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -37.9,
+                -324.4,
+                10.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -26.8,
+                -207.4,
+                8.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -9.8,
+                -15.9,
+                0.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
           "wire": "w6"
         },
         "id": "AIL-S"
@@ -1885,7 +2101,10 @@
             "servo_screws",
             "elevator_arm",
             "esc",
+            "MOT",
             "receiver",
+            "THR",
+            "ELE",
             "boom",
             "pod_bolt",
             "tail_mount",
@@ -1904,8 +2123,11 @@
             "wing_bolts_front",
             "wing_bolt_rear",
             "wing_bolts_rear",
+            "AIL-P",
+            "AIL-S",
             "battery",
             "strap",
+            "BAT",
             "canopy",
             "canopy_screw",
             "prop_adapter",
@@ -1925,28 +2147,39 @@
   },
   "cache": {
     "AIL-P/lengths": [
-      3841645578.0,
-      398.776746892742
+      2645939634.0,
+      51.17351043592925,
+      86.70005803831134,
+      192.30616330476883,
+      16.327677688489924,
+      34.98142508243491,
+      39.82045362720117
     ],
     "AIL-S/lengths": [
-      3039189270.0,
-      418.18161516847744
+      1517361622.0,
+      24.33869668230296,
+      117.74494466671437,
+      196.46548256404174,
+      83.52522237719973
     ],
     "BAT/lengths": [
       266553295.0,
       56.2733397284229
     ],
     "ELE/lengths": [
-      3818523789.0,
-      40.20744999285209
+      2424940211.0,
+      15.857558254826234,
+      40.72929781590689
     ],
     "MOT/lengths": [
-      1713615580.0,
-      62.108897851507464
+      2588152020.0,
+      35.74958490044094,
+      24.49190002920532
     ],
     "THR/lengths": [
-      3290356257.0,
-      104.1507450886171
+      4005057743.0,
+      53.38660737591227,
+      50.89999460929374
     ],
     "battery/pose": [
       150.0,

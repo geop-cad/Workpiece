@@ -79,28 +79,6 @@ impl Model {
             .collect()
     }
 
-    /// Where `at` of the placed part at `instance` is.
-    pub fn point_of(&self, instance: &[String], at: [f64; 3]) -> Option<DVec3> {
-        let mut world = &*self.viewport.shown.world;
-        let mut pose = self.viewport.shown.pose;
-        for name in instance {
-            let placed = world.instances.get(name)?;
-            pose = pose * placed.pose;
-            world = &placed.world;
-        }
-        Some(pose.transform_point(at.into()))
-    }
-
-    /// The line the wire of step `id` lies along.
-    pub fn line_of(&self, id: &str) -> Vec<DVec3> {
-        let world = &self.viewport.shown.world;
-        let line = world.cables.get(id).and_then(|cable| {
-            let points = cable.points_in(world)?;
-            Some(cable.laid_through(&points).line)
-        });
-        line.unwrap_or_default()
-    }
-
     /// Where on the view (in points from its upper left corner) the point
     /// `at` of the scene shows; none behind the eye or beside the view.
     pub fn on_view(&self, at: DVec3) -> Option<[f32; 2]> {

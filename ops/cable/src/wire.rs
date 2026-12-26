@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use anyhow::Context;
+use workpiece_core::beside::Beside;
 use workpiece_core::operation::follow_instance;
 use workpiece_core::widgets::{
     Label, Mood, NumericInput, PortInput, PortOffer, ToolButton, VBox, Widget,
@@ -68,9 +69,15 @@ pub struct HarnessWireState {
     pub in_view: bool,
     /// Its route.
     pub route: RouteState,
+    /// The way it is to find by itself, if it was asked to: for what the
+    /// step was then, and what comes of it.
+    pub(crate) finding: Option<(HarnessWireArgs, Finding)>,
     /// Why it could not be routed by itself, if it was asked to be.
     pub refused: Option<String>,
 }
+
+/// A wire's way being found: the wire by it, or why there is none.
+type Finding = Beside<Result<HarnessWireArgs, String>>;
 
 /// Whether both ends of `wire` are placed, by `placed`; which is not.
 fn ends_placed(
@@ -202,10 +209,21 @@ impl HarnessWireArgs {
     /// the step `id`, which it is made by): the points it is routed by
     /// are those [`crate::find`] finds.
     pub fn routed(&self, world: &World, parameters: &Parameters, id: &str) -> anyhow::Result<Self> {
+        self.routed_while(world, parameters, id, &|| true)
+    }
+
+    /// The same, given up once it is no longer `wanted`.
+    fn routed_while(
+        &self,
+        world: &World,
+        parameters: &Parameters,
+        id: &str,
+        wanted: &dyn Fn() -> bool,
+    ) -> anyhow::Result<Self> {
         let mut new = self.clone();
         new.via = Vec::new();
         let cable = new.cable(world, parameters)?;
-        new.via = crate::find(world, &cable, id)?
+        new.via = crate::find::find_while(world, &cable, id, wanted)?
             .into_iter()
             .map(Via::open)
             .collect();
@@ -255,16 +273,24 @@ impl HarnessWireArgs {
         out
     }
 
-    /// The shortest lead of their own the ports it goes to have, which it
-    /// is not to be longer than.
+    /// The lead of its own the port it goes to has, which it is not to be
+    /// longer than — or those of both, where the one plugs into the other.
     fn lead(&self, harness: &Harness) -> Option<(String, f64)> {
         let wire = harness.wire(&self.wire)?;
-        wire.ends
+        let mut leads = wire
+            .ends
             .iter()
             .enumerate()
             .filter(|(which, _)| harness.is_own_lead(wire, *which))
-            .filter_map(|(_, end)| Some((harness.end_said(end), harness.port(end)?.tail?)))
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .filter_map(|(_, end)| Some((harness.end_said(end), harness.port(end)?.tail?)));
+        let first = leads.next()?;
+        Some(match leads.next() {
+            Some(other) => (
+                format!("{} and of {} together", first.0, other.0),
+                first.1 + other.1,
+            ),
+            None => first,
+        })
     }
 }
 
@@ -449,7 +475,7 @@ impl Operation for HarnessWireArgs {
                     pick,
                     in_view: false,
                     route,
-                    refused: None,
+                    ..HarnessWireState::default()
                 },
             );
         }
@@ -515,31 +541,51 @@ impl Operation for HarnessWireArgs {
                 picking: false,
                 in_view: false,
                 route,
-                refused: None,
+                ..HarnessWireState::default()
             },
         );
         // By itself: round what is in its way.
-        let (args, now) = (self.clone(), world.clone());
-        let (parameters, step) = (context.parameters.clone(), context.step.to_owned());
+        // (Not what was asked for before the step was changed.)
+        let finding = state.finding.as_ref().filter(|(of, _)| of == self);
+        let found = finding.map(|(_, finding)| {
+            let (args, now) = (self.clone(), world.clone());
+            let (parameters, step) = (context.parameters.clone(), context.step.to_owned());
+            finding.look(move |wanted| {
+                args.routed_while(&now, &parameters, &step, &|| wanted.still())
+                    .map_err(|why| format!("{why:#}"))
+            })
+        });
+        let (working, found) = (found == Some(None), found.flatten());
+        let args = self.clone();
         fields.push(
             ToolButton::new("cable-route", "Route it", Hotkey::shift('R'), move || {
-                match args.routed(&now, &parameters, &step) {
-                    Ok(routed) => Edit::both(routed, HarnessWireState::default()),
-                    Err(why) => Edit::state(HarnessWireState {
-                        refused: Some(format!("{why:#}")),
-                        ..HarnessWireState::default()
-                    }),
-                }
+                Edit::state(HarnessWireState {
+                    finding: Some((args.clone(), Finding::default())),
+                    ..HarnessWireState::default()
+                })
             })
+            .disabled(working.then(|| "It is finding its way".to_owned()))
             .with_hint("Finds its way by itself: round the parts and the other wires that are there, bent no tighter than it may be. Place the parts first")
             .into(),
         );
+        if working {
+            let text = "Finding its way round the parts…";
+            fields.push(Label::new("", text, Mood::Plain).into());
+        }
         if let Some(why) = &state.refused {
             fields.push(Label::new("", why.clone(), Mood::Warning).into());
         }
         fields.extend(route::fields(&self.via, state.route, context, &changed));
         fields.push(cut_again());
         let mut shown = EditVisualization::new(VBox::new(fields), Default::default());
+        shown.working = working;
+        shown.arrived = found.map(|found| match found {
+            Ok(routed) => Edit::both(routed, HarnessWireState::default()),
+            Err(why) => Edit::state(HarnessWireState {
+                refused: Some(why),
+                ..HarnessWireState::default()
+            }),
+        });
         if let Ok(mut cable) = self.cable(&world, context.parameters) {
             cable.lengths = cut_lengths(context.step, &cable, context.cache).unwrap_or_default();
             if let Some(handle) = route::handle(&world, &cable, &self.via, state.route, changed) {

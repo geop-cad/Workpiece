@@ -643,11 +643,11 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -3.0,
+                  -2.0,
                   -71.775
                 ],
                 "tolerance": "General",
-                "value": 126.0
+                "value": 128.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -663,11 +663,11 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -9.0,
+                  -6.0,
                   65.25
                 ],
                 "tolerance": "General",
-                "value": 114.0
+                "value": 120.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -683,11 +683,11 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  30.0,
+                  31.0,
                   -65.25
                 ],
                 "tolerance": "General",
-                "value": 60.0
+                "value": 62.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -723,7 +723,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  67.25,
+                  69.25,
                   0.0
                 ],
                 "tolerance": "General",
@@ -743,7 +743,7 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  67.25,
+                  69.25,
                   -45.0
                 ],
                 "tolerance": "General",
@@ -911,7 +911,7 @@
             },
             "10": {
               "at": [
-                60.0,
+                62.0,
                 32.0
               ],
               "fixed": false,
@@ -919,7 +919,7 @@
             },
             "11": {
               "at": [
-                48.0,
+                54.0,
                 58.0
               ],
               "fixed": false,
@@ -959,7 +959,7 @@
             },
             "8": {
               "at": [
-                48.0,
+                54.0,
                 -58.0
               ],
               "fixed": false,
@@ -967,7 +967,7 @@
             },
             "9": {
               "at": [
-                60.0,
+                62.0,
                 -32.0
               ],
               "fixed": false,
@@ -1015,7 +1015,7 @@
           "rho": 0.5,
           "second": 1.0,
           "section": "Circular",
-          "size": 12.0,
+          "size": 6.0,
           "tangent": true,
           "two": false
         },
@@ -4463,19 +4463,19 @@
       54.63903678796434
     ],
     "pod_sketch/args": [
-      4138682236.0,
-      1011491680.0
+      2499479366.0,
+      327248854.0
     ],
     "pod_sketch/p1": [
       0.0,
       0.0
     ],
     "pod_sketch/p10": [
-      60.0,
+      62.0,
       32.0
     ],
     "pod_sketch/p11": [
-      48.0,
+      54.0,
       58.0
     ],
     "pod_sketch/p12": [
@@ -4495,11 +4495,11 @@
       -58.0
     ],
     "pod_sketch/p8": [
-      48.0,
+      54.0,
       -58.0
     ],
     "pod_sketch/p9": [
-      60.0,
+      62.0,
       -32.0
     ],
     "rear_screw_sketch/args": [

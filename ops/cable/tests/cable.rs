@@ -168,3 +168,95 @@ fn a_cable_through_a_part_or_another_cable_is_said_and_one_against_them_is_not()
     );
     Ok(())
 }
+
+/// Two boxes with ports on top, 200 apart, and blocks — each from a corner,
+/// so large — about them; and a cable from the one to the other, by nothing.
+fn among(blocks: &[([f64; 3], [f64; 3])]) -> anyhow::Result<World> {
+    let part = Arc::new(boxed()?);
+    let mut placed = vec![
+        ("a".to_owned(), [0.0; 3], part.clone()),
+        ("b".to_owned(), [200.0, 0.0, 0.0], part),
+    ];
+    for (k, (at, size)) in blocks.iter().enumerate() {
+        let mut b = Standalone::new();
+        let middle = workpiece_ops_testing::frame_at(&mut b, "middle", size.map(|s| s / 2.0));
+        workpiece_ops_testing::block(&mut b, "wall", &middle, *size)?;
+        placed.push((format!("wall{k}"), *at, Arc::new(b.world)));
+    }
+    let mut b = Standalone::new();
+    for (name, at, world) in placed {
+        let placed = Instance {
+            pose: Pose::from_translation(Point3::from_array(at)),
+            world,
+            fixed: true,
+            assembling: Default::default(),
+        };
+        b.world.instances.insert(name, placed);
+    }
+    let port = |of: &str| PortRef {
+        instance: vec![of.into()],
+        port: "power".into(),
+    };
+    let args = CableArgs {
+        from: Some(port("a")),
+        to: Some(port("b")),
+        diameter: 6.0,
+        bend_radius: 15.0,
+        ..CableArgs::default()
+    };
+    Step::with("supply", args).apply(&mut b)?;
+    Ok(b.world)
+}
+
+#[test]
+fn a_cable_finds_its_way_round_a_wall_and_goes_by_nothing_where_none_is() -> anyhow::Result<()> {
+    use workpiece_core::world::{CablePoint, Through};
+    use workpiece_ops_cable::{find, through};
+    let clear = among(&[])?;
+    assert_eq!(
+        find(&clear, &clear.cables["supply"], "supply")?,
+        Vec::<Point3>::new()
+    );
+    // (Wider to one side of the two than to the other.)
+    let mut world = among(&[([100.0, -60.0, -50.0], [10.0, 200.0, 300.0])])?;
+    assert_eq!(through(&world).len(), 1);
+    let via = find(&world, &world.cables["supply"], "supply")?;
+    assert!(!via.is_empty());
+    let by = via.iter().map(|p| CablePoint {
+        instance: Vec::new(),
+        at: *p,
+        through: Through::Surface {
+            normal: Point3::ZERO,
+        },
+        pins: Vec::new(),
+    });
+    let cable = world.cables.get_mut("supply").expect("the cable");
+    cable.points.splice(1..1, by);
+    cable.lengths = Vec::new();
+    assert_eq!(through(&world), []);
+    let laid = world.cables["supply"].laid(&world).expect("laid");
+    assert!(laid.tightest >= 15.0 * 0.99, "{}", laid.tightest);
+    // Round the side it is nearer to.
+    assert!(laid.line.iter().any(|p| p.y < -60.0));
+    assert!(laid.length < 400.0, "{}", laid.length);
+    Ok(())
+}
+
+#[test]
+fn a_cable_that_has_no_way_is_refused_with_why() -> anyhow::Result<()> {
+    // The one box shut in, all round, with a slit too narrow for it.
+    let shut = [
+        ([-60.0, -60.0, -50.0], [140.0, 140.0, 10.0]),
+        ([-60.0, -60.0, 100.0], [140.0, 140.0, 10.0]),
+        ([-60.0, -60.0, -40.0], [10.0, 140.0, 140.0]),
+        ([70.0, -60.0, -40.0], [10.0, 140.0, 140.0]),
+        ([-50.0, -60.0, -40.0], [120.0, 10.0, 140.0]),
+        ([-50.0, 70.0, -40.0], [120.0, 10.0, 138.0]),
+    ];
+    let world = among(&shut)?;
+    let why = workpiece_ops_cable::find(&world, &world.cables["supply"], "supply")
+        .expect_err("there is no way")
+        .to_string();
+    assert!(why.contains("there is no way 6.0 wide"), "{why}");
+    Ok(())
+}

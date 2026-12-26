@@ -343,7 +343,8 @@ pub fn world_at<'a>(world: &'a World, instance: &[String]) -> Option<&'a World> 
 
 /// Two ways across `line` at each of its points, square to it and to
 /// each other, carried along it without twisting: the first level where
-/// it starts (a flat cable lies flat), if it does not start upright.
+/// it starts, or where it first turns from upright (a flat cable lies
+/// flat).
 pub fn across(line: &[Point3]) -> Vec<[Point3; 2]> {
     let tangent = |k: usize| {
         let (a, b) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
@@ -353,12 +354,13 @@ pub fn across(line: &[Point3]) -> Vec<[Point3; 2]> {
         return Vec::new();
     }
     let first = tangent(0);
-    let level = first.cross(Point3::Z);
-    let mut normal = if level.length() > 0.05 {
-        level
-    } else {
-        first.any_orthonormal_vector()
-    };
+    // (Out of a port that looks up, it is level by the way it turns first.)
+    let level = (0..line.len())
+        .map(|k| tangent(k).cross(Point3::Z))
+        .find(|level| level.length() > 0.05);
+    let mut normal = level
+        .and_then(|level| level.reject_from_normalized(first).try_normalize())
+        .unwrap_or_else(|| first.any_orthonormal_vector());
     (0..line.len())
         .map(|k| {
             let t = tangent(k);
@@ -500,6 +502,12 @@ impl Cable {
     /// How it lies through `points` (as [`points_in`](Self::points_in)
     /// gives them).
     pub fn laid_through(&self, points: &[Passing]) -> Laid {
+        self.laid_keeping(points, &mut Spans::default())
+    }
+
+    /// The same, with the spans in `kept` not worked out again: of a cable
+    /// laid through many points that differ by one, most are.
+    pub fn laid_keeping(&self, points: &[Passing], kept: &mut Spans) -> Laid {
         let mut laid = Laid {
             tightest: f64::INFINITY,
             ..Laid::default()
@@ -528,7 +536,7 @@ impl Cable {
                 self.lengths.get(k).copied().unwrap_or(f64::NAN).max(0.0) - lead_a - lead_b;
             let on = [points[k].normal, points[k + 1].normal];
             let ends = Ends { a, ta, b, tb, on };
-            let (span, stretch) = self.span(ends, length);
+            let (span, stretch) = kept.span(self, ends, length);
             if stretch > 1e-6 {
                 laid.stretched.push((k, stretch));
             }
@@ -573,6 +581,11 @@ impl Cable {
     /// their instances differ) gets the slack: one that stays on one part
     /// (out of a port to its gland) never moves, and lies as it is.
     pub fn lengths_for(&self, points: &[Passing], slack: f64) -> Vec<f64> {
+        self.lengths_keeping(points, slack, &mut Spans::default())
+    }
+
+    /// The same, with the spans in `kept` not worked out again.
+    pub fn lengths_keeping(&self, points: &[Passing], slack: f64, kept: &mut Spans) -> Vec<f64> {
         let ways = self.ways_through(points);
         (0..points.len().saturating_sub(1))
             .map(|k| {
@@ -586,7 +599,7 @@ impl Cable {
                     tb: ways[k + 1],
                     on: [points[k].normal, points[k + 1].normal],
                 };
-                let (line, _) = self.span(ends, f64::NAN);
+                let (line, _) = kept.span(self, ends, f64::NAN);
                 let moves = match (self.points.get(k), self.points.get(k + 1)) {
                     (Some(p), Some(q)) => p.instance.first() != q.instance.first(),
                     _ => true,
@@ -594,6 +607,30 @@ impl Cable {
                 length_of(&line) * (1.0 + if moves { slack } else { 0.0 }) + lead_a + lead_b
             })
             .collect()
+    }
+}
+
+/// Spans of one cable worked out already, by their ends and length (see
+/// [`Cable::laid_keeping`]): of a cable as thick and as stiff throughout.
+#[derive(Debug, Default)]
+pub struct Spans(std::collections::HashMap<Vec<u64>, (Vec<Point3>, f64)>);
+
+impl Spans {
+    /// The span of `cable` between `ends`, `length` long.
+    fn span(&mut self, cable: &Cable, ends: Ends, length: f64) -> (Vec<Point3>, f64) {
+        let Ends { a, ta, b, tb, on } = ends;
+        let on = on.map(|n| n.unwrap_or(Point3::NAN));
+        let key = [a, ta, b, tb, on[0], on[1]]
+            .iter()
+            .flat_map(|p| p.to_array())
+            .chain([length])
+            .map(f64::to_bits)
+            .collect();
+        let made = self
+            .0
+            .entry(key)
+            .or_insert_with(|| cable.span(ends, length));
+        made.clone()
     }
 }
 
@@ -1117,6 +1154,12 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
         let mut least = f64::INFINITY;
         let mut consider = |tried: Form| {
             let shape = ends.line(&tried, Point3::ZERO);
+            // (Left at its first bend too tight to be of use: most are.)
+            let enough = if least.is_infinite() { radius } else { wanted };
+            let bends = || shape.windows(3).map(|w| bend(w[0], w[1], w[2]));
+            if bends().any(|r| r < wanted && r <= enough) {
+                return;
+            }
             let (r, long) = (tightest(&shape), length_of(&shape));
             let better = if r >= wanted {
                 long < least

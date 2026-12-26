@@ -17,6 +17,7 @@
 extern crate self as workpiece_core;
 
 pub mod arguments;
+pub mod beside;
 pub mod builder;
 pub mod cancel;
 pub mod files;

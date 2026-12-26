@@ -12,11 +12,13 @@
 //! and the keys. What cannot be come to so is a finding, not a trick: it
 //! is written down as something a user cannot do, and the step then taken
 //! from the file so that the rest can go on. With `--check` there is no
-//! film, only the findings. With `--length 90` the hand is as fast as it
+//! film, only the findings. A film opens with the finished part, turning
+//! round once. With `--length 90` the hand is as fast as it
 //! has to be for the film to be about that many seconds long.
 
 mod board;
 mod fields;
+pub mod making;
 mod player;
 mod sketch;
 mod stage;
@@ -82,6 +84,9 @@ fn asked(args: &[String]) -> anyhow::Result<Asked> {
     })
 }
 
+/// How long the finished part turns before a film's first step, in seconds.
+const TEASER: f64 = 5.0;
+
 /// Where a run works: a folder of its own, with settings of its own. (The
 /// user's recent files and settings are not touched.)
 const ROOM: &str = "WORKPIECE_TUTORIAL_ROOM";
@@ -92,35 +97,36 @@ fn start(args: &[String]) -> anyhow::Result<()> {
         return make(&asked, Path::new(&room));
     }
     let room = std::env::temp_dir().join(format!("workpiece-tutorial-{}", std::process::id()));
-    std::fs::create_dir_all(room.join("config"))?;
-    std::fs::create_dir_all(room.join("parts"))?;
-    let done = std::process::Command::new(std::env::current_exe()?)
-        .arg("tutorial")
-        .arg(&asked.part)
-        .args(match &asked.film {
-            Some(film) => vec!["-o".into(), film.clone().into_os_string()],
-            None => vec!["--check".into()],
-        })
-        .args(
-            asked
-                .report
-                .iter()
-                .flat_map(|r| ["--report".as_ref(), r.as_os_str()]),
-        )
-        .args(asked.only.iter().flat_map(|o| ["--only", o.as_str()]))
-        .args(["--steps", &asked.steps.to_string()])
-        .args(
-            asked
-                .length
-                .iter()
-                .flat_map(|l| ["--length".to_owned(), l.to_string()]),
-        )
-        .env(ROOM, &room)
-        .env("WORKPIECE_CONFIG_DIR", room.join("config"))
-        .status();
+    let done = command(&asked, &room).and_then(|mut c| Ok(c.status()?));
     std::fs::remove_dir_all(&room)?;
     anyhow::ensure!(done?.success(), "the tutorial was not made");
     Ok(())
+}
+
+/// This program again, to make what is `asked` for in `room`.
+fn command(asked: &Asked, room: &Path) -> anyhow::Result<std::process::Command> {
+    std::fs::create_dir_all(room.join("config"))?;
+    std::fs::create_dir_all(room.join("parts"))?;
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    command.arg("tutorial").arg(&asked.part);
+    match &asked.film {
+        Some(film) => command.arg("-o").arg(film),
+        None => command.arg("--check"),
+    };
+    if let Some(report) = &asked.report {
+        command.arg("--report").arg(report);
+    }
+    if let Some(only) = &asked.only {
+        command.args(["--only", only]);
+    }
+    command.args(["--steps", &asked.steps.to_string()]);
+    if let Some(length) = asked.length {
+        command.args(["--length", &length.to_string()]);
+    }
+    command
+        .env(ROOM, room)
+        .env("WORKPIECE_CONFIG_DIR", room.join("config"));
+    Ok(command)
 }
 
 /// The part file `name` and all that it places, in the order they are
@@ -166,19 +172,32 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
         .context("the part has no name")?;
     let mut parts = Vec::new();
     gather(folder, name, &mut parts)?;
+    let parts_room = room.join("parts");
+    // (What the steps read besides parts is there: materials, shared
+    // rules, pictures.)
+    let beside = |to: &Path| -> anyhow::Result<()> {
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            if entry.path().extension().is_some_and(|e| e == "json") {
+                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    };
+    beside(&parts_room)?;
+    // (As it is once it is made: what a film opens with.)
+    let finished = room.join("finished");
+    if asked.film.is_some() {
+        std::fs::create_dir_all(&finished)?;
+        beside(&finished)?;
+        for (path, part) in &parts {
+            std::fs::write(finished.join(path), serde_json::to_string(part)?)?;
+        }
+    }
     // (What an assembly drills into its parts it puts into them itself, once
     // its step is made.)
     for (_, part) in &mut parts {
         part.program.retain(|op| op.kind() != "AssemblyFeature");
-    }
-    let parts_room = room.join("parts");
-    // (What the steps read besides parts is there: materials, shared
-    // rules, pictures.)
-    for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        if entry.path().extension().is_some_and(|e| e == "json") {
-            std::fs::copy(entry.path(), parts_room.join(entry.file_name()))?;
-        }
     }
     let mut made: Vec<(String, Part)> = Vec::new();
     let mut steps = 0;
@@ -197,13 +216,25 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             made.push((path.clone(), part.clone()));
         }
     }
-    std::env::set_current_dir(&parts_room)?;
     let first = made.first().context("there is no such part")?.0.clone();
-    let stage = stage::Stage::new(
-        |gl| crate::App::new(gl, std::slice::from_ref(&first)),
-        [1920, 1080],
-        asked.film.as_deref(),
-    )?;
+    let begin = |gl: Option<&eframe::glow::Context>| {
+        std::env::set_current_dir(&parts_room)?;
+        crate::App::new(gl, std::slice::from_ref(&first))
+    };
+    let size = [1920, 1080];
+    let stage = match (&asked.film, made.last()) {
+        (Some(film), Some((last, _))) => {
+            std::env::set_current_dir(&finished)?;
+            let whole = |gl: Option<&eframe::glow::Context>| {
+                crate::App::new(gl, std::slice::from_ref(last))
+            };
+            let mut stage = stage::Stage::new(whole, size, Some(film))?;
+            stage.show_off(TEASER, spoken(last));
+            stage.enter(begin)?;
+            stage
+        }
+        _ => stage::Stage::new(begin, size, None)?,
+    };
     let mut player = Player {
         stage,
         part: first,
@@ -250,6 +281,10 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             player.stage.said.title = format!("{} · {}", spoken(path), spoken(op.id()));
             player.stage.said.along = done as f32 / steps.max(1) as f32;
             player.step = op.id().to_owned();
+            if std::env::var_os(making::PROGRESS).is_some() {
+                let step = format!("{}: {}", spoken(path), spoken(op.id()));
+                println!("{}", making::said(done, steps, &step));
+            }
             let kept = kept_of(part, op.id());
             let before = player.misses.len();
             let (acts, clock) = (player.acts, web_time::Instant::now());
@@ -607,16 +642,17 @@ impl Player {
         Ok(())
     }
 
-    /// Routes the wire that is edited as `goal` has it, by hand; the last
-    /// millimetres are then as in the file.
-    fn routed(&mut self, goal: &mut player::Made) -> bool {
-        let Some(off) = self.route(goal) else {
+    /// Has the wire that is edited find its way by itself: the button for it
+    /// is pressed, and what it comes to is waited for.
+    fn routed(&mut self, goal: &mut Made) -> bool {
+        let all = fields::acts(self.model(), goal);
+        let Some(act) = all.into_iter().find(|a| a.said == "Route it") else {
             return false;
         };
-        self.log(&format!("the wire is dragged to within {off:.2} mm"));
-        self.otherwise += 1;
-        if let Some(now) = self.now() {
-            goal.args["via"] = now.args["via"].clone();
+        self.say(act.said.clone());
+        if let Err(why) = self.work(&act) {
+            self.log(&format!("{}: {why:#}", act.said));
+            return false;
         }
         self.fill(goal)
     }

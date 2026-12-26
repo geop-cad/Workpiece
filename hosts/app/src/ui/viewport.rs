@@ -295,6 +295,19 @@ impl ViewportPanel {
         overlay(ui, rect, view, out);
     }
 
+    /// Draws `view` filling `ui` and nothing over it: no buttons, no cube.
+    #[cfg(target_os = "linux")]
+    pub fn alone(&mut self, ui: &mut egui::Ui, view: &Viewport, out: &mut Vec<Message>) {
+        let rect = ui.available_rect_before_wrap();
+        let size = [rect.width(), rect.height()];
+        if self.size != size {
+            self.size = size;
+            out.push(Message::ViewportSize(size));
+        }
+        ui.allocate_rect(rect, egui::Sense::hover());
+        self.paint(ui, rect, view);
+    }
+
     /// Takes the pointer's input over what is left of `ui` as the view
     /// takes it — turning, moving and zooming — and draws nothing: for
     /// what shows in place of the model, seen from the same camera.

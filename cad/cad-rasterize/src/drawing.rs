@@ -113,6 +113,18 @@ impl Drawing {
             .map_or(0, |i| i.base + i.scene.picks().len() as PickId)
     }
 
+    /// Adds `scene`, placed by `pose`, of the drawn world itself.
+    pub fn push(&mut self, scene: Scene, pose: Pose) {
+        let base = self.next_base();
+        self.items.push(Placed {
+            scene: Arc::new(scene),
+            pose,
+            instance: Vec::new(),
+            base,
+            warp: None,
+        });
+    }
+
     /// Whether `source` of the instance at `instance` is drawn.
     pub fn shows(&self, instance: &[String], source: &Source) -> bool {
         self.index_of(&Pick::Entity {

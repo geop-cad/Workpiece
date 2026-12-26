@@ -56,9 +56,10 @@ def pod():
     middle(b, "rod_slot", -48, ROD_Y, 22, 5)
     for k, (x, y) in enumerate(BOLTS):
         dot(b, f"bolt{k}", x, y)
-    p.extrude(b, 10, flip=True, combine="Join", areas=[(NOSE - 8, 5), (32, 5), (-22, 5)], id="bars")
+    # (9 deep: the receiver, on its side, goes in under the wing's first one.)
+    p.extrude(b, 9, flip=True, combine="Join", areas=[(NOSE - 8, 5), (32, 5), (-22, 5)], id="bars")
     p.cut(b, 18, flip=True, areas=[(-48, ROD_Y)], id="rod_slot")
-    p.hole(b, 3, depth=12, point=180, flip=True, kind="Tapped", size="M3", thread_depth=10, id="bolt_threads")
+    p.hole(b, 3, depth=12, point=180, flip=True, kind="Tapped", size="M3", thread_depth=9, id="bolt_threads")
     # The shelf: the speed controller lies in its window, the strap goes through its two slots.
     h = p.sketch(datum(p.plane("Z", SHELF_TOP, id="shelf_top")), id="shelf_outline")
     half(h, "shelf", [(28, 23.4), (70, 24.4), (165, 20.9)])

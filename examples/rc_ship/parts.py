@@ -468,6 +468,22 @@ def servo_screw():
     return p
 
 
+def servo_horn():
+    """The micro servo's arm (as it comes in the servo's bag), its hole at the pushrod drilled out to the
+    clevis pin's 1.6."""
+    p = Part(auto_dimension=True, material="Nylon, black", title="SERVO HORN MICRO, DRILLED 1.6", file="servo_horn.wpc")
+    foot = datum(p.plane("Z", 2.4, id="under_arm"))
+    s = draw(p, foot, "arm_plan", [rect(0, D.HORN + 2.5, -2.5, 2.5)])
+    p.extrude(s, 1.6, combine="NewBody", id="arm")
+    s = draw(p, "XY", "hub_plan", [("circle", 0, 0, 3.5)])
+    p.extrude(s, 4, id="hub")
+    p.fillet(upright(p, (D.HORN + 2.5, D.HORN + 2.5), (-2.5, 2.5)), 2.3, id="arm_end")
+    p.hole(None, 4.8, on=p.face(normal="-Z", at=0), at=(0, 0), depth=2.4, id="spline", point=180)
+    p.hole(None, 2, on=p.face(normal="+Z", at=4), at=(0, 0), depth=3, id="screw_hole", point=180)
+    p.hole(None, 1.6, on=p.face(normal="+Z", at=4), at=(D.HORN, 0), depth=3, id="rod_hole", point=180)
+    return p
+
+
 def rudder():
     """A bought brass rudder on a 4 mm stock, with its tube. (The library's is in one piece with its
     tiller, and so goes into no boat: here they are two.)"""
@@ -498,7 +514,7 @@ def tiller():
 
 PARTS = dict(stern=stern, bow=bow, bed=bed, deckhouse=deckhouse, wheelhouse=wheelhouse, funnel=funnel, mast=mast,
              tyre=tyre, strap=strap, coupling=coupling, servo_screw=servo_screw,
-             rudder=rudder, tiller=tiller)
+             rudder=rudder, tiller=tiller, servo_horn=servo_horn)
 
 MATERIALS = {   # density in kg/m3, colour
     "PETG, hull blue": (1270, (24, 82, 112)), "PETG, grey": (1270, (120, 126, 132)),

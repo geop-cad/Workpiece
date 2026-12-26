@@ -66,19 +66,35 @@ fn a_sketch_of_an_assembly_projects_an_edge_of_a_placed_part() {
         .push(json!(["point_on", "a", "rim"]));
     square["project"] = json!({ "rim": { "Placed": { "instance": "p1",
         "source": { "Topology": "plate/end/e11" } } } });
-    let assembly = json!({ "steps": [
+    let said = json!({ "steps": [
         { "op": "AddPart", "id": "p1",
           "args": { "part": "plate.wpc", "hold": { "fixed": true, "mates": [] }, "bodies": [] },
           "pose": { "at": [0.0, 0.0, 5.0], "euler": [0.0, 0.0, 0.0] } },
-        { "sketch": square },
+        { "sketch": square.clone() },
         { "op": "Extrude", "id": "x",
           "args": { "sketch": { "Profile": "q" }, "distance": 3.0, "combine": "NewBody" } },
     ] });
-    let made_in_folder = made(&assembly, &in_folder("asm.wpc"));
+    let made_in_folder = made(&said, &in_folder("asm.wpc"));
     let (assembly, _) = match made_in_folder {
         Ok(made) => made,
         Err(e) => panic!("{e:#}"),
     };
+    // And so it does after a cut into the plate, which the plate's own file
+    // has no step for before the assembly is written.
+    let mut cut = said.clone();
+    let mut again = square.clone();
+    again["id"] = json!("again");
+    let plate_of = json!({ "Placed": { "instance": "p1", "source": { "Topology": "plate" } } });
+    cut["steps"].as_array_mut().unwrap().extend([
+        json!({ "sketch": rect("c", 4.0, 4.0) }),
+        json!({ "op": "Extrude", "id": "pocket",
+          "args": { "sketch": { "Profile": "c" }, "distance": 8.0, "combine": "Cut",
+                    "target": [plate_of] } }),
+        json!({ "sketch": again }),
+    ]);
+    if let Err(e) = made(&cut, &in_folder("asm.wpc")) {
+        panic!("{e:#}");
+    }
     let workspace = workspace_of(&in_folder("asm.wpc"), assembly).unwrap();
     let built = workpiece_part::Engine::inline()
         .build(

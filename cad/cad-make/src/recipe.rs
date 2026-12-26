@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use workpiece_core::math::{Axis, Point2, Point3};
 use workpiece_core::{Reference, World};
 use workpiece_ops_sketch::{Kind, Shape, Sketch, SketchAxis};
+use workpiece_part::features::stands_for;
 use workpiece_part::{AnyOperation, Part, registry};
 
 /// Every kind of step a tool makes, as the tool makes it: what its
@@ -164,8 +165,26 @@ fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result
             part.cache
                 .replace(id, workpiece_ops_instances::assembly::kept(pose));
         }
-        let workspace = std::sync::Arc::new(workspace_of(path, part)?);
-        let built = engine.build(&workspace, path, None, &|_| true, &cancel)?;
+        // (The parts it places have their steps for its features once it is
+        // written: here for those said so far.)
+        let mut workspace = workspace_of(path, part)?;
+        for placed in workspace.parts.values_mut() {
+            placed.program.retain(|op| {
+                stands_for(op).is_none_or(|f| {
+                    f.assembly != path || program.iter().any(|op| op.id() == f.feature)
+                })
+            });
+        }
+        for op in program {
+            workspace.put_in_missing(path, op.id());
+        }
+        let built = engine.build(
+            &std::sync::Arc::new(workspace),
+            path,
+            None,
+            &|_| true,
+            &cancel,
+        )?;
         Ok(built.world)
     };
     for (n, step) in steps.iter().enumerate() {

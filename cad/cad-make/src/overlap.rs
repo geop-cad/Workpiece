@@ -25,7 +25,8 @@ struct Placed {
     hi: Point3,
     points: Vec<Point3>,
     /// Gives way (an O-ring, a retaining ring), or is threaded (a
-    /// screw, a nut): what it stands in by design is no overlap.
+    /// screw, a nut, a pushrod's end): what it stands in by design is no
+    /// overlap.
     soft: bool,
     threaded: bool,
     /// How deep the threads of its part are cut, the deepest.
@@ -46,7 +47,7 @@ fn walk(world: &World, path: &str, pose: Pose, soft: bool, threaded: bool, out: 
     let designation = world.designation.as_deref().unwrap_or_default();
     let soft = soft || designation.starts_with("O-ring") || designation.contains("retaining ring");
     let threaded = threaded
-        || ["screw", "nut", "bolt", "stud"]
+        || ["screw", "nut", "bolt", "stud", "pushrod"]
             .iter()
             .any(|w| designation.to_lowercase().contains(w));
     let topo = &world.topo;

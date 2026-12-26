@@ -1840,7 +1840,7 @@ class Part:
             key = self._key()
             self._built = {"path": full, "key": key, "render": render, "raw": raw, "views": views,
                            "mtime": os.path.getmtime(full) if os.path.exists(full) else None}
-            if not raw.get("failed_steps") and not picture:
+            if not raw.get("failed_steps"):
                 _keep_build(full, self._built)
             return report
 

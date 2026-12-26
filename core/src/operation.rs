@@ -303,6 +303,11 @@ pub struct EditVisualization<M> {
     /// The files the step can be written as, offered beside its dialog
     /// (a step edited on a sheet offers the sheet's own).
     pub exports: Vec<crate::handles::Export>,
+    /// Whether something the step was asked for is being worked out beside
+    /// the interface (see [`crate::beside`]).
+    pub working: bool,
+    /// What has come of that: taken once, as if the user had done it.
+    pub arrived: Option<M>,
 }
 
 /// A field of a step shown in the scene, at a place in the part's own
@@ -335,6 +340,8 @@ impl<M: 'static> EditVisualization<M> {
             playback: None,
             off: Vec::new(),
             exports: Vec::new(),
+            working: false,
+            arrived: None,
         }
     }
 
@@ -426,6 +433,8 @@ impl<M: 'static> EditVisualization<M> {
                 .collect(),
             playback: self.playback,
             exports: self.exports,
+            working: self.working,
+            arrived: self.arrived.map(|m| f(m)),
         }
     }
 }

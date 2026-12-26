@@ -6,6 +6,7 @@ use workpiece_core::math::Point3;
 use workpiece_core::world::cable::{HullPiece, Laid, Through, across, placed_at, world_at};
 use workpiece_core::world::topo::BodyKind;
 use workpiece_core::{Pose, World};
+use workpiece_rasterize::tessellate;
 
 /// How much of its radius a cable may be pressed in by what it lies
 /// against, and is not through it.
@@ -81,6 +82,9 @@ pub(crate) struct Body {
     pub(crate) name: String,
     back: Pose,
     solid: workpiece_boolean::Solid,
+    /// The triangles its faces are drawn of, in the assembly; none where one
+    /// of them cannot be.
+    pub(crate) skin: Option<Vec<[Point3; 3]>>,
     pub(crate) lo: Point3,
     pub(crate) hi: Point3,
 }
@@ -113,12 +117,25 @@ pub(crate) fn bodies(world: &World, path: &str, pose: Pose, out: &mut Vec<Body>)
         if lo.x > hi.x {
             continue;
         }
+        let mut skin = Some(Vec::new());
+        let faces = tessellate::Faces::of(topo);
+        let uses = body.lumps.iter().filter_map(|&l| topo.lump(l));
+        let uses = uses.flat_map(|l| &l.shells).filter_map(|&s| topo.shell(s));
+        for used in uses.flat_map(|s| &s.faces) {
+            let mesh = faces.face(used.face);
+            skin = skin.zip(mesh).map(|(mut skin, mesh)| {
+                let placed = |t: &[Point3; 3]| t.map(|p| pose.transform_point(p));
+                skin.extend(mesh.triangles.iter().map(|(t, _)| placed(t)));
+                skin
+            });
+        }
         let more = Point3::splat(1.0 + 0.1 * (hi - lo).max_element());
         out.push(Body {
             part: path.to_owned(),
             name: name.to_owned(),
             back: pose.inverse(),
             solid,
+            skin,
             lo: lo - more,
             hi: hi + more,
         });
