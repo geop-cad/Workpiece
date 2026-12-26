@@ -60,6 +60,7 @@ The app is one file that is everything: the window, the command line (`Workpiece
 - **Assemblies** with mates, joints that move, standard parts, cables, and a check for parts that stand in one another.
 - **ISO drawings from the same script**: projected, section and detail views, dimensions with tolerances, datums, balloons and parts lists, exported as PDF and DXF.
 - **Assembly instructions and their video**, worked out from the assembly's history.
+- **Tutorial films**, worked out from a part file: the app made to click through how it is modelled, and a check that it can be ([how](docs/book/src/tutorial-films.md)).
 - **Sheet metal**: flange, bend, unfold, flat pattern.
 - **Exchange**: STEP and IGES in and out; meshes out as STL, 3MF, OBJ, PLY, OFF, glTF/GLB, AMF, VRML, X3D, COLLADA and USD, and in from STL, 3MF, OBJ, PLY, OFF, AMF and glTF/GLB. `workpiece export part.wpc -o part.stl` picks the format by the file's ending.
 - **Parts of other CAD programs** (desktop application only): File, Open reads SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape parts, with their history where all of it can be made again, else as a fixed shape. No assemblies yet, and nothing is written back to these formats.

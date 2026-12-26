@@ -135,7 +135,7 @@ ESC_TOP = "esc/fins/end"
 car.harness_wire("BAT")
 car.harness_wire("MOT", via=[on("esc", ESC_TOP, -12.25, -9, 17)])
 car.harness_wire("THR", via=[on("esc", ESC_TOP, 2.45, 6, 17)])
-car.harness_wire("STR", via=[on("brace", "plate/end", -20, 24, 5)])
+car.harness_wire("STR", via=[on("brace", "plate/end", -20, 24, 5), on("battery", "battery/side/e3", -45, -20, 25.1)])   # (low along the pack: inside the body)
 
 # The order in which it is built.
 BUILD_ORDER = [
@@ -157,7 +157,12 @@ car.instructions("RC CAR 1/12", per_page=4, order=BUILD_ORDER)
 
 if __name__ == "__main__":
     out = os.path.join(HERE, "rc_car.wpc")
-    r = car.build(out, render=True, pictures=True)
+    r = car.build(out, render=True, pictures=True, picture=os.path.join(HERE, "render.png"), size=(1600, 1100), seconds=20.0)
     r.show()
     for q in car.overlaps(out):
         print("overlap", q)
+    # (Wires are not among what `overlaps` compares: whether they stay inside the body's sides, from its outlines.)
+    side = lambda x, z: 56.4 if -66 < x < 48 and z < 50.5 else 42.4 if -12 < x < 22 and z < 57.5 else 34.4
+    for wire in r.cables:
+        over = max((abs(y) + wire["diameter"] / 2 - side(x, z) for x, y, z in wire["line"] if x > -66), default=0.0)
+        print(f"wire {wire['label']}: {wire['length']:.0f} long,", f"{over:.1f} into the body" if over > 0 else "inside the body")

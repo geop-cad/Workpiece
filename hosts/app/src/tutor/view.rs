@@ -255,7 +255,13 @@ impl Player {
             self.home();
         }
         let mut behind = None;
+        let from = web_time::Instant::now();
         for turn in turns() {
+            // (Behind something, with the click repeated, is good enough
+            // once every side was looked from; and nobody looks for ever.)
+            if turn.nearer > 0.0 && behind.is_some() || from.elapsed().as_secs() > 40 {
+                break;
+            }
             let mut trial = self.model().rehearsal();
             turned(&mut trial, turn, places)?;
             let Some(shot) = self.shot(&mut trial, places, right, asked) else {
@@ -417,6 +423,62 @@ impl Player {
         }
         self.log("a click does not add the area");
         false
+    }
+
+    /// The view, and the point along wire `id`, from which a drag to `to`
+    /// comes to where it should (`off`); nothing is left changed.
+    fn way(
+        &mut self,
+        id: &str,
+        to: DVec3,
+        before: usize,
+        off: &dyn Fn(&Self) -> Option<f64>,
+        count: &dyn Fn(&Self) -> Option<usize>,
+    ) -> Option<(Turn, usize)> {
+        let from = web_time::Instant::now();
+        for turn in turns() {
+            if from.elapsed().as_secs() > 150 {
+                break;
+            }
+            let line = self.model().line_of(id);
+            // The middle of the wire first, then to its ends.
+            let mut order: Vec<usize> = (0..line.len()).collect();
+            order.sort_by_key(|&i| i.abs_diff(line.len() / 2));
+            for i in order.into_iter().step_by((line.len() / 6).max(1)).take(6) {
+                if self.pull(id, to, turn, i).is_none() {
+                    continue;
+                }
+                let good = off(self).is_some_and(|n| n < NEAR);
+                if count(self)? > before {
+                    self.stage.key(egui::Key::Delete, egui::Modifiers::NONE);
+                    self.stage.settle();
+                }
+                if count(self)? != before {
+                    return None;
+                }
+                if good {
+                    return Some((turn, i));
+                }
+            }
+        }
+        None
+    }
+
+    /// Drags wire `id` by its point `i` to `to`, seen as `turn` says.
+    fn pull(&mut self, id: &str, to: DVec3, turn: Turn, i: usize) -> Option<()> {
+        let mut about = self.model().line_of(id);
+        let from = *about.get(i)?;
+        about.push(to);
+        self.home();
+        let mut trial = self.model().rehearsal();
+        turned(&mut trial, turn, &about).ok()?;
+        self.turn(turn, &about);
+        self.frame(&about);
+        let end = self.model().on_view(to).and_then(|p| self.on_window(p))?;
+        let from = self.model().on_view(from).and_then(|p| self.on_window(p))?;
+        self.stage.drag(from, end, egui::PointerButton::Primary);
+        self.stage.settle();
+        Some(())
     }
 
     /// Turns the view with the right button, and goes nearer with the
@@ -664,52 +726,30 @@ impl Player {
             };
             self.say("Drag the wire to where it goes".to_owned());
             // (Seen from where the place shows and the wire can be taken.)
-            let mut near: Option<f64> = None;
-            for turn in turns() {
-                let before = self.now()?.args["via"].as_array().map_or(0, Vec::len);
-                let line = self.model().line_of(&id);
-                let mut about = line.clone();
-                about.push(to);
-                self.home();
-                let mut trial = self.model().rehearsal();
-                if turned(&mut trial, turn, &about).is_err() {
-                    continue;
-                }
-                self.turn(turn, &about);
-                self.frame(&about);
-                let Some(end) = self.model().on_view(to).and_then(|p| self.on_window(p)) else {
-                    continue;
-                };
-                // The middle of the wire first, then to its ends.
-                let mut order: Vec<usize> = (0..line.len()).collect();
-                order.sort_by_key(|&i| i.abs_diff(line.len() / 2));
-                for i in order.into_iter().step_by((line.len() / 6).max(1)).take(6) {
-                    let Some(from) = self
-                        .model()
-                        .on_view(line[i])
-                        .and_then(|p| self.on_window(p))
-                    else {
-                        continue;
-                    };
-                    self.stage.drag(from, end, egui::PointerButton::Primary);
+            // What works is found off camera, and then done once more in the
+            // film.
+            let before = self.now()?.args["via"].as_array().map_or(0, Vec::len);
+            let count = |player: &Self| -> Option<usize> {
+                Some(player.now()?.args["via"].as_array().map_or(0, Vec::len))
+            };
+            self.stage.off_camera = true;
+            let way = self.way(&id, to, before, &off, &count);
+            self.stage.off_camera = false;
+            let (turn, i) = way?;
+            let mut near = self.pull(&id, to, turn, i).and_then(|()| off(self));
+            // (The hand on camera goes there slowly and may end in another
+            // view, where something else is in front: then as it was tried.)
+            if near.is_none_or(|n| n >= NEAR) {
+                self.stage.off_camera = true;
+                if count(self)? > before {
+                    self.stage.key(egui::Key::Delete, egui::Modifiers::NONE);
                     self.stage.settle();
-                    near = off(self);
-                    let now = self.now()?.args["via"].as_array().map_or(0, Vec::len);
-                    if near.is_some_and(|n| n < NEAR) {
-                        break;
-                    }
-                    // (It went somewhere else: undone.)
-                    if now > before {
-                        self.stage.key(egui::Key::Delete, egui::Modifiers::NONE);
-                        self.stage.settle();
-                    }
-                    if self.now()?.args["via"].as_array().map_or(0, Vec::len) != before {
-                        return None;
-                    }
                 }
-                if near.is_some_and(|n| n < NEAR) {
-                    break;
-                }
+                near = match count(self)? == before {
+                    true => self.pull(&id, to, turn, i).and_then(|()| off(self)),
+                    false => None,
+                };
+                self.stage.off_camera = false;
             }
             worst = worst.max(near.filter(|n| *n < NEAR)?);
         }

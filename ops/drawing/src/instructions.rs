@@ -1222,6 +1222,7 @@ impl Operation for InstructionsArgs {
 /// as one PDF, and (where films are made: not in a browser) their film.
 fn exports(args: &InstructionsArgs, world: &Arc<World>, facts: &Facts) -> Vec<Export> {
     let (a, w, f) = (args.clone(), world.clone(), facts.clone());
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut all = vec![Export {
         label: "PDF",
         extension: "pdf",

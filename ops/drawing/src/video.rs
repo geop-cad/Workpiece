@@ -190,6 +190,7 @@ fn frames_of(how: &Film) -> (usize, usize, usize) {
 
 /// What each of `steps` says in their film, and when: what [`film`]
 /// returns, known before it is drawn.
+#[cfg(not(target_arch = "wasm32"))]
 fn timing(steps: &[FilmStep], how: &Film) -> Vec<Said> {
     let (n_turn, n_come, n_stay) = frames_of(how);
     let mut at = 0;

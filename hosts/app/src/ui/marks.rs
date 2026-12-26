@@ -76,6 +76,7 @@ pub struct Place {
     pub clip: egui::Rect,
 }
 
+#[cfg(target_os = "linux")]
 impl Place {
     /// What of it shows.
     pub fn shows(&self) -> egui::Rect {

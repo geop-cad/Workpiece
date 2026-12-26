@@ -187,6 +187,8 @@ pub struct Stage {
     points: f32,
     time: f64,
     film: Option<Film>,
+    /// What is done now is only tried: it is not filmed.
+    pub off_camera: bool,
     /// Where the pointer is, and until when the click made last shows.
     pointer: egui::Pos2,
     clicked: f64,
@@ -255,6 +257,7 @@ impl Stage {
             points: size[0] as f32 / 1600.0,
             time: 0.0,
             film,
+            off_camera: false,
             pointer: egui::pos2(800.0, 450.0),
             clicked: -1.0,
             held: false,
@@ -285,11 +288,16 @@ impl Stage {
         self.film.as_ref().map_or(0.0, |f| f.frames as f64 / FPS)
     }
 
+    fn filming(&self) -> bool {
+        self.film.is_some() && !self.off_camera
+    }
+
     /// One frame of the application, with `events` of the pointer and the
     /// keys; `shown` in the film.
     fn step(&mut self, events: Vec<egui::Event>, shown: bool) {
         // (What is not shown takes no time.)
         self.time += if shown { 1.0 / FPS } else { 1e-5 };
+        let shown = shown && !self.off_camera;
         let [w, h] = self.size.map(|s| s as f32 / self.points);
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -313,6 +321,7 @@ impl Stage {
             .collect(),
             ..Default::default()
         };
+        let filming = self.filming();
         let (app, frame) = (&mut self.app, &mut self.frame);
         let hand = Hand {
             at: self.pointer,
@@ -321,7 +330,6 @@ impl Stage {
             key: (self.time < self.key.1).then(|| self.key.0.clone()),
             said: self.said.clone(),
         };
-        let filming = self.film.is_some();
         let mut output = self.ctx.run_ui(input, |ui| {
             app.ui(ui, frame);
             if filming {
@@ -399,7 +407,7 @@ impl Stage {
     /// `seconds` of a person's time in which nothing is done.
     pub fn rest(&mut self, seconds: f64) {
         let frames = (seconds * FPS / self.pace).round() as usize;
-        if self.film.is_none() {
+        if !self.filming() {
             // (Time goes by for what waits for it: a double click is over.)
             self.time += seconds;
             self.step(Vec::new(), false);
@@ -425,10 +433,12 @@ impl Stage {
     pub fn move_to(&mut self, to: egui::Pos2) {
         let from = self.pointer;
         let far = f64::from(from.distance(to));
-        if self.film.is_some() && far > 0.5 {
+        if self.filming() && far > 0.5 {
             // (Farther is faster: a person takes about as long.)
             let seconds = (0.14 + 0.055 * libm::log2(1.0 + far / 12.0)) / self.pace;
-            let frames = (seconds * FPS).round().max(1.0) as usize;
+            // (A drag has to go somewhere on the way, however fast.)
+            let least = if self.held { 6.0 } else { 1.0 };
+            let frames = (seconds * FPS).round().max(least) as usize;
             for k in 1..frames {
                 let t = k as f32 / frames as f32;
                 let t = t * t * (3.0 - 2.0 * t);
@@ -483,6 +493,8 @@ impl Stage {
 
     /// Clicks where the pointer is.
     pub fn press(&mut self, button: egui::PointerButton) {
+        // (However fast the film: two clicks are not one double click.)
+        self.time = self.time.max(self.clicked + 0.5);
         // (Not so soon after the click before that the two are one.)
         self.time += 0.4;
         self.button(button, true);
@@ -554,7 +566,7 @@ impl Stage {
         self.modifiers = all;
         self.step(vec![select], false);
         self.modifiers = egui::Modifiers::NONE;
-        let shown = self.film.is_some();
+        let shown = self.filming();
         if !shown {
             self.step(vec![egui::Event::Text(text.to_owned())], false);
             return;

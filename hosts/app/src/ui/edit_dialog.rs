@@ -825,7 +825,12 @@ impl Fields<'_> {
                             caption(ui, label, Some(icon));
                             for (k, (axis, value)) in Axis::ALL.into_iter().zip(values).enumerate()
                             {
-                                let mut v = value;
+                                // (What is typed is dropped once the value under it
+                                // changes, as it does in the last digit when the
+                                // part is placed anew: it is held meanwhile.)
+                                let held = egui::Id::new(("held", &*path, row, k));
+                                let mut v = ui.data(|d| d.get_temp(held)).unwrap_or(value);
+                                let before = v;
                                 // (Taken once it is entered: the pose gives back what is
                                 // typed only nearly, and the field would show that,
                                 // rounded, while it is typed.)
@@ -834,6 +839,14 @@ impl Fields<'_> {
                                     .speed(speed)
                                     .suffix(suffix);
                                 let response = ui.add_sized([56.0, 20.0], field);
+                                let typing = response.has_focus();
+                                ui.data_mut(|d| {
+                                    if typing {
+                                        d.insert_temp(held, before);
+                                    } else {
+                                        d.remove::<f64>(held);
+                                    }
+                                });
                                 self.mark(ui, response.rect, path, Bit::Number(3 * row + k));
                                 if response.changed() {
                                     let message = if row == 0 {

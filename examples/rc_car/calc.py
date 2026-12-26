@@ -79,7 +79,7 @@ def driving(mass, volt=VOLT, share_rear=0.5):
                 grip=GRIP * mass * G * share_rear, cruise=bisect(lambda i: pull(i) - need(speed(i)), FREE_A, STALL_A))
 
 
-def show(mass=0.95, rear=0.5):
+def show(mass=1.14, rear=0.5):
     print("steering to the right, to the lock (inner wheel %.0f):" % LOCK)
     full = lock()
     for k in range(5):

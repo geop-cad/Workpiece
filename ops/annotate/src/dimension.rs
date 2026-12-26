@@ -179,11 +179,19 @@ enum Thing {
     Point(Point3),
 }
 
+/// The line `source` is: a straight edge or an axis. (A round edge names
+/// the axis it goes round, but is measured to as what it is.)
+fn line(world: &World, source: &Source) -> Option<DatumAxis> {
+    let axis = DatumAxis::resolve(world, source).ok()?;
+    let round = is_edge(world, source) && rounded(world, source).is_some();
+    (!round).then_some(axis)
+}
+
 fn thing(world: &World, source: &Source) -> anyhow::Result<Thing> {
     if let Ok(plane) = DatumPlane::resolve(world, source) {
         return Ok(Thing::Plane(plane));
     }
-    if let Ok(axis) = DatumAxis::resolve(world, source) {
+    if let Some(axis) = line(world, source) {
         return Ok(Thing::Line(axis));
     }
     if let Ok(point) = Position::resolve(world, source) {
@@ -468,7 +476,7 @@ fn between_rounds(
     // though it also names its axis.)
     let flat = |r: &Reference<workpiece_core::Anything>| {
         DatumPlane::resolve(world, &r.source).is_ok()
-            || (DatumAxis::resolve(world, &r.source).is_ok() && is_edge(world, &r.source))
+            || (line(world, &r.source).is_some() && is_edge(world, &r.source))
             || matches!(r.source, Source::Datum(_) | Source::FrameAxis { .. })
     };
     let (ra, rb) = (
@@ -539,7 +547,7 @@ fn between_rounds(
                 let off = (centre - plane.origin()).dot(plane.normal());
                 centre - plane.normal() * off
             } else {
-                let line = DatumAxis::resolve(world, &other.source).ok()?;
+                let line = line(world, &other.source)?;
                 if !r.ball && r.axis.cross(line.direction()).length() > 1e-9 {
                     by_middle = true;
                 }

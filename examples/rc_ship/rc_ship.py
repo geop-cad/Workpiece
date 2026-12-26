@@ -8,7 +8,7 @@ puts it together in; the instructions and their film follow that.
 
     python3 examples/rc_ship/rc_ship.py              parts, assembly, instructions, picture
     python3 examples/rc_ship/rc_ship.py --quick      no pictures
-    python3 examples/rc_ship/calc.py                 what it weighs, how it floats, what it draws
+    hydro.py: how the hull floats, worked out from its built halves
 """
 import math, os, sys
 
@@ -55,7 +55,7 @@ tug.standard_part("Marine", "Stern tube 4 mm x 150", id="stern_tube", at=(D.TUBE
 tug.standard_part("BoatPropeller", "40 mm x3", id="propeller", at=(D.TUBE_X - 20, 0, D.SHAFT_Z), euler=FORE)
 tug.add_part(made["coupling"], id="coupling", at=(D.COUPLING_X, 0, D.SHAFT_Z), euler=FORE)
 # ... and the steering: rudder, the servo's arm, and a pushrod between two clevises. (`--helm 40`
-# builds it with the servo turned so, to look where it goes: calc.py sweeps it.)
+# builds it with the servo turned so, to look where it goes.)
 helm, rudder, aft, fore = D.steered(float(sys.argv[sys.argv.index("--helm") + 1]) if "--helm" in sys.argv else 0.0)
 tug.add_part(made["rudder"], id="rudder", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder))
 tug.add_part(made["tiller"], id="tiller", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder), approach=(0, 0, 1))
@@ -246,7 +246,8 @@ def wires_clear(rep):
 
 
 if __name__ == "__main__":
-    rep = tug.build(OUT, render=not QUICK, pictures=not QUICK)
+    rep = tug.build(OUT, render=not QUICK, pictures=not QUICK,
+                    **({} if QUICK else dict(picture=os.path.join(HERE, "render.png"), size=(1600, 1100), seconds=20.0)))
     rep.show()
     wires_clear(rep)
     for id, of, step, count in ROWS:                # each row where it was meant

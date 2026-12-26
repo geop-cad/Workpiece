@@ -284,5 +284,6 @@ if __name__ == "__main__":
         import shutil; shutil.copy(os.path.join(HERE, "materials.json"), out)
         r = p.build(os.path.join(out, "rc_sport_plane.wpc"))
     else:
-        r = p.build(os.path.join(HERE, "rc_sport_plane.wpc"), render=True, pictures=True)
+        r = p.build(os.path.join(HERE, "rc_sport_plane.wpc"), render=True, pictures=True,
+                    picture=os.path.join(HERE, "render.png"), size=(1600, 1100), seconds=20.0)
     r.show()
