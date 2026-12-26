@@ -3834,3 +3834,37 @@ fn with_shift_held_a_drawing_tool_snaps_to_nothing() {
         .any(|c| c.kind.operands().0.contains(&start));
     assert!(!tied, "{:?}", b.args.constraints);
 }
+
+#[test]
+fn a_second_click_takes_what_lies_under_what_is_selected() {
+    // Two lines over one another: a click takes one, the next the other.
+    let mut b = Bench::new();
+    b.free = true;
+    for _ in 0..2 {
+        b.tool(Tool::Line);
+        b.click(1.0, 1.0);
+        b.click(3.0, 1.0);
+        b.tool(Tool::Select);
+    }
+    b.select(&[]);
+    b.click(2.0, 1.0);
+    let first = b.state.selection.clone();
+    assert_eq!(first.len(), 1);
+    b.click(2.0, 1.0);
+    assert_eq!(b.state.selection.len(), 1);
+    assert_ne!(first, b.state.selection);
+}
+
+#[test]
+fn tangent_with_a_constraint_selected_is_refused() {
+    let mut b = Bench::new();
+    b.tool(Tool::Line);
+    b.click(1.0, 1.0);
+    b.click(3.0, 1.0);
+    b.tool(Tool::Select);
+    let line = b.lines()[0];
+    // (Drawn level, it is held level.)
+    let constraint = *b.args.constraints.keys().next_back().expect("one");
+    b.select(&[Item::Entity(line), Item::Constraint(constraint)]);
+    assert!(b.try_act(Action::Tangent).is_err());
+}

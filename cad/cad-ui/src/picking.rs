@@ -402,6 +402,11 @@ fn profiles(hits: &mut Hits, world: &World, ray: &Ray, visibility: &Visibility, 
         for vertex in &profile.vertices {
             let t = ray.hit_point(place(vertex.point));
             hits.add(part(&vertex.name), front, SKETCH, t);
+            // (A sketch of points alone, for holes, has nothing else to
+            // be picked by.)
+            if let Some(t) = t {
+                on_curve = Some(on_curve.map_or(t, |u| u.min(t)));
+            }
         }
         // (The sketch whole after the curve and the vertex there: a box
         // that takes both gets what is under the pointer first.)

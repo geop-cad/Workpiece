@@ -1,5 +1,5 @@
-use workpiece_ops_drawing::in_order;
 use workpiece_core::Source;
+use workpiece_ops_drawing::in_order;
 use workpiece_part::{AnyOperation, Part, Workspace};
 
 use workpiece_core::{Hotkey, Key};
@@ -334,7 +334,10 @@ impl Timeline {
                 .and_then(|path| {
                     crate::collide::found(
                         &model.viewport.shown.world,
-                        &in_order(&model.workspace.facts(&path), &assembling_order(model, &path)),
+                        &in_order(
+                            &model.workspace.facts(&path),
+                            &assembling_order(model, &path),
+                        ),
                     )
                 }),
         };

@@ -145,7 +145,11 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                 point: p.points[0],
                 entity: p.rounds[0],
             }],
-            (1, 0, 0, 1) if crate::tools::holds_points(args, p.splines[0]) => {
+            (1, 0, 0, 1)
+                if p.splines
+                    .first()
+                    .is_some_and(|s| crate::tools::holds_points(args, *s)) =>
+            {
                 vec![Kind::PointOn {
                     point: p.points[0],
                     entity: p.splines[0],
@@ -215,16 +219,18 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                 }]
             }
             // A spline and what it runs on from: tangent where they meet.
-            (0, 1, 0, 1) | (0, 0, 1, 1) | (0, 0, 0, 2) => vec![Kind::Tangent {
-                a: p.splines[0],
-                b: p.lines
-                    .first()
-                    .or(p.rounds.first())
-                    .or(p.splines.get(1))
-                    .copied()
-                    .unwrap_or_default(),
-                internal: false,
-            }],
+            (0, 1, 0, 1) | (0, 0, 1, 1) | (0, 0, 0, 2) if p.splines.len() == p.others => {
+                vec![Kind::Tangent {
+                    a: p.splines[0],
+                    b: p.lines
+                        .first()
+                        .or(p.rounds.first())
+                        .or(p.splines.get(1))
+                        .copied()
+                        .unwrap_or_default(),
+                    internal: false,
+                }]
+            }
             _ => {
                 return need(
                     "a line and a circle or arc, two circles or arcs, or a spline and the line, arc or spline it runs on from",
@@ -348,7 +354,7 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                 {
                     Some(p.rounds[0])
                 }
-                (1, 0, 0, 1) => Some(p.splines[0]),
+                (1, 0, 0, 1) => p.splines.first().copied(),
                 _ => None,
             };
             match curve {

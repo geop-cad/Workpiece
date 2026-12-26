@@ -1,0 +1,2257 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  20.0,
+                  20.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "LiPo battery 3S 2200 mAh",
+                    "kind": "LipoPack",
+                    "size": "3S 2200 mAh"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "JST-XH 4-pin female",
+                    "name": "balance",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL1",
+                        "role": {
+                          "Gives": [
+                            3.7,
+                            4.2
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL2",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL3",
+                        "role": {
+                          "Gives": [
+                            11.1,
+                            12.6
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "XT60 female",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            11.1,
+                            12.6
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  115.0,
+                  20.0
+                ],
+                "id": "c2",
+                "name": "Speed controller",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) 30 A plane with BEC",
+                    "kind": "SpeedController",
+                    "size": "30 A plane with BEC"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "XT60 male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 3.5 mm 3-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  225.0,
+                  20.0
+                ],
+                "id": "c3",
+                "name": "Motor",
+                "part": {
+                  "Library": {
+                    "designation": "Outrunner motor 2212",
+                    "kind": "Outrunner",
+                    "size": "2212"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "phases",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  115.0,
+                  90.0
+                ],
+                "id": "c4",
+                "name": "Receiver",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Receiver 6-channel PWM",
+                    "kind": "RadioModule",
+                    "size": "Receiver 6-channel PWM"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "NC",
+                        "role": "Nothing"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 5",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 6",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  250.0,
+                  80.0
+                ],
+                "id": "c5",
+                "name": "Elevator servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 9 g micro SG90",
+                    "kind": "Servo",
+                    "size": "9 g micro SG90"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 250.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  250.0,
+                  130.0
+                ],
+                "id": "c6",
+                "name": "Port aileron servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 9 g micro SG90",
+                    "kind": "Servo",
+                    "size": "9 g micro SG90"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 250.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  250.0,
+                  180.0
+                ],
+                "id": "c7",
+                "name": "Starboard aileron servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 9 g micro SG90",
+                    "kind": "Servo",
+                    "size": "9 g micro SG90"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 250.0
+                  }
+                ]
+              }
+            ],
+            "types": [
+              {
+                "bend_radius": 21.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 7.0,
+                "id": "t1",
+                "name": "2 × 14 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 19.4,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      50,
+                      150,
+                      70
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 6.47,
+                "id": "t2",
+                "name": "3 × 16 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 10.2,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.4,
+                "id": "t3",
+                "name": "2 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 11.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.66,
+                "id": "t4",
+                "name": "3 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "port": "battery"
+                  }
+                ],
+                "id": "w1",
+                "kind": "t1",
+                "label": "BAT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "phases"
+                  },
+                  {
+                    "component": "c2",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w2",
+                "kind": "t2",
+                "label": "MOT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "pins": [
+                      0,
+                      2
+                    ],
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      0
+                    ],
+                    "port": "channel 3"
+                  }
+                ],
+                "id": "w3",
+                "kind": "t3",
+                "label": "THR"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 2"
+                  }
+                ],
+                "id": "w4",
+                "kind": "t4",
+                "label": "ELE"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c6",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 1"
+                  }
+                ],
+                "id": "w5",
+                "kind": "t4",
+                "label": "AIL-P"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c7",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 5"
+                  }
+                ],
+                "id": "w6",
+                "kind": "t4",
+                "label": "AIL-S"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                50.0,
+                0.0,
+                60.0
+              ],
+              [
+                50.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "elevator_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "pod.wpc",
+          "variant": null
+        },
+        "id": "pod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wing.wpc",
+          "variant": null
+        },
+        "id": "wing"
+      }
+    },
+    {
+      "Designate": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "instance": [
+            "wing",
+            "port_servo",
+            "servo"
+          ]
+        },
+        "id": "port_servo_is"
+      }
+    },
+    {
+      "Designate": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "instance": [
+            "wing",
+            "starboard_servo",
+            "servo"
+          ]
+        },
+        "id": "starboard_servo_is"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "boom.wpc",
+          "variant": null
+        },
+        "id": "boom"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tail_mount.wpc",
+          "variant": null
+        },
+        "id": "tail_mount"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tail_panel.wpc",
+          "variant": null
+        },
+        "id": "port_stabiliser"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "port_stabiliser",
+          "step": {
+            "rotation": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "translation": [
+              0.0,
+              -7.0,
+              0.0
+            ]
+          }
+        },
+        "id": "starboard_stabiliser"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Glue the fin; the tailplane's halves are glued to the rear rod only."
+          },
+          "part": "tail_panel.wpc",
+          "variant": null
+        },
+        "id": "fin"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                30.0,
+                0.0,
+                40.0
+              ],
+              [
+                30.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Its tongue goes under the wing's leading edge."
+          },
+          "part": "canopy.wpc",
+          "variant": null
+        },
+        "id": "canopy"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "carbon_rod.wpc",
+          "variant": null
+        },
+        "id": "pivot_rod"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "pivot_rod",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              40.0,
+              0.0
+            ]
+          }
+        },
+        "id": "joiner_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "carbon_rod.wpc",
+          "variant": null
+        },
+        "id": "fin_rod"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "fin_rod",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              40.0
+            ]
+          }
+        },
+        "id": "fin_rods"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true,
+            "text": "Through the shelf's slots, under the controller, over the battery."
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                60.0,
+                0.0,
+                30.0
+              ],
+              [
+                0.0,
+                0.0,
+                30.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "motor_screw_side"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw_side",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              19.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws_side"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                60.0,
+                0.0,
+                30.0
+              ],
+              [
+                0.0,
+                0.0,
+                30.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "motor_screw_upright"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw_upright",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              16.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws_upright"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "screw_2x6.wpc",
+          "variant": null
+        },
+        "id": "servo_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "servo_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              27.7,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "servo_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 30.0,
+          "size": "M3"
+        },
+        "id": "pod_bolt"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "tail_bolt"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M3"
+        },
+        "id": "wing_bolt_front"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wing_bolt_front",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              20.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wing_bolts_front"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M3"
+        },
+        "id": "wing_bolt_rear"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wing_bolt_rear",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              20.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wing_bolts_rear"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "canopy_screw"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "prop_adapter.wpc",
+          "variant": null
+        },
+        "id": "prop_adapter"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "9x6x2"
+        },
+        "id": "propeller"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M6"
+        },
+        "id": "prop_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "control_horn.wpc",
+          "variant": null
+        },
+        "id": "elevator_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "elevator_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "elevator_link.wpc",
+          "variant": null
+        },
+        "id": "elevator_link"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "BAT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w2"
+        },
+        "id": "MOT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w3"
+        },
+        "id": "THR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w4"
+        },
+        "id": "ELE"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w5"
+        },
+        "id": "AIL-P"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w6"
+        },
+        "id": "AIL-S"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "order": [
+            "pod",
+            "motor",
+            "motor_screw_side",
+            "motor_screws_side",
+            "motor_screw_upright",
+            "motor_screws_upright",
+            "elevator_servo",
+            "servo_screw",
+            "servo_screws",
+            "elevator_arm",
+            "esc",
+            "receiver",
+            "boom",
+            "pod_bolt",
+            "tail_mount",
+            "tail_bolt",
+            "pivot_rod",
+            "joiner_rod",
+            "port_stabiliser",
+            "starboard_stabiliser",
+            "fin_rod",
+            "fin_rods",
+            "fin",
+            "elevator_horn",
+            "elevator_link",
+            "wing",
+            "wing_bolt_front",
+            "wing_bolts_front",
+            "wing_bolt_rear",
+            "wing_bolts_rear",
+            "battery",
+            "strap",
+            "canopy",
+            "canopy_screw",
+            "prop_adapter",
+            "propeller",
+            "prop_nut"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "RC SPORT PLANE"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RC SPORT PLANE"
+  },
+  "cache": {
+    "AIL-P/lengths": [
+      1155625036.0,
+      455.5154065219358
+    ],
+    "AIL-S/lengths": [
+      4088005006.0,
+      454.692718915529
+    ],
+    "BAT/lengths": [
+      1619244358.0,
+      264.56080745771067
+    ],
+    "ELE/lengths": [
+      3549805760.0,
+      101.67901992346209
+    ],
+    "MOT/lengths": [
+      3588819762.0,
+      189.21140359919013
+    ],
+    "THR/lengths": [
+      3290356257.0,
+      99.88561338629296
+    ],
+    "battery/pose": [
+      128.0,
+      0.0,
+      -36.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "boom/pose": [
+      -25.0,
+      0.0,
+      -26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "canopy_screw/pose": [
+      184.5,
+      0.0,
+      3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "elevator_arm/pose": [
+      17.0,
+      -3.000000000000001,
+      -17.2,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "elevator_horn/pose": [
+      -570.75,
+      13.0,
+      -22.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "elevator_link/pose": [
+      17.0,
+      5.000000000000001,
+      -13.6,
+      -0.0007665220109680235,
+      5.223075639259334e-6,
+      0.9999764917730315,
+      0.006813832844037684
+    ],
+    "elevator_servo/pose": [
+      17.0,
+      -3.0,
+      -26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "esc/pose": [
+      115.0,
+      0.0,
+      -45.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "fin/pose": [
+      -552.0,
+      0.0,
+      -10.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "fin_rod/pose": [
+      -552.0,
+      0.0,
+      28.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "fin_rods/2/made": [
+      1.0
+    ],
+    "fin_rods/2/pose": [
+      -592.0,
+      0.0,
+      28.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "joiner_rod/2/made": [
+      1.0
+    ],
+    "joiner_rod/2/pose": [
+      -610.0,
+      0.0,
+      -26.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "motor/pose": [
+      190.0,
+      0.0,
+      -26.000000000000014,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screw_side/pose": [
+      184.5,
+      -9.5,
+      -26.00000000000003,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screw_upright/pose": [
+      184.5,
+      0.0,
+      -34.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screws_side/2/made": [
+      1.0
+    ],
+    "motor_screws_side/2/pose": [
+      184.5,
+      9.5,
+      -26.00000000000003,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screws_upright/2/made": [
+      1.0
+    ],
+    "motor_screws_upright/2/pose": [
+      184.5,
+      0.0,
+      -18.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "pivot_rod/pose": [
+      -570.0,
+      0.0,
+      -26.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "pod_bolt/pose": [
+      -38.0,
+      14.999999999999996,
+      -26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "port_stabiliser/pose": [
+      -570.0,
+      3.5,
+      -26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "prop_adapter/pose": [
+      214.0,
+      0.0,
+      -26.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "prop_nut/pose": [
+      229.0,
+      0.0,
+      -26.000000000000014,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "propeller/pose": [
+      220.0,
+      0.0,
+      -26.000000000000014,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "receiver/pose": [
+      51.8,
+      0.0,
+      -36.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_screw/pose": [
+      -2.25,
+      -3.0,
+      -23.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_screws/2/made": [
+      1.0
+    ],
+    "servo_screws/2/pose": [
+      25.45,
+      -3.0,
+      -23.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "starboard_stabiliser/2/made": [
+      1.0
+    ],
+    "starboard_stabiliser/2/pose": [
+      -570.0,
+      -3.5,
+      -26.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "strap/pose": [
+      115.0,
+      0.0,
+      -28.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tail_bolt/pose": [
+      -500.0,
+      9.999999999999998,
+      -26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wing_bolt_front/pose": [
+      35.0,
+      -10.0,
+      6.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_bolt_rear/pose": [
+      -20.0,
+      -10.0,
+      6.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_bolts_front/2/made": [
+      1.0
+    ],
+    "wing_bolts_front/2/pose": [
+      35.0,
+      10.0,
+      6.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_bolts_rear/2/made": [
+      1.0
+    ],
+    "wing_bolts_rear/2/pose": [
+      -20.0,
+      10.0,
+      6.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

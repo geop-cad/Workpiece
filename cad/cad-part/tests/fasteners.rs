@@ -363,3 +363,72 @@ fn a_fastener_that_cannot_be_put_in_leaves_no_holes_in_the_parts() {
         assert!(why.contains("does not come 17.3 long"), "{path}: {why}");
     }
 }
+
+#[test]
+fn screws_in_several_holes_all_go_one_way_and_turn_round_together() -> anyhow::Result<()> {
+    // Two fasteners' holes, both picked for one step: flipped, both screws
+    // go in from the other side.
+    let through = FastenArgs {
+        through: bodies(&["p0", "p1"]),
+        ..FastenArgs::default()
+    };
+    let mut ws = stack(&[4.0, 3.0], through.clone());
+    let asm = ws.parts.get_mut("asm.wpc").expect("it");
+    let second = FastenArgs {
+        face: Some(Reference::new(of("p1", "body/end"))),
+        at: [Measure::new(-9.0), Measure::new(-6.0)],
+        ..through
+    };
+    asm.program.push(
+        Fasten {
+            id: "second".into(),
+            args: second,
+        }
+        .into(),
+    );
+    ws.follow("asm.wpc", None);
+    let before = world(&ws, "asm.wpc")?;
+    let names = before.instances["p1"].world.topo.names();
+    let holes: Vec<_> = ["screws/h1/side/", "second/h1/side/"]
+        .iter()
+        .map(|p| names.with_prefix(p).next().expect("a wall").0)
+        .map(|wall| Reference::new(of("p1", wall)))
+        .collect();
+    let mut both = Vec::new();
+    for flip in [false, true] {
+        let args = FastenArgs {
+            holes: holes.clone(),
+            flip,
+            ..FastenArgs::default()
+        };
+        let args = FastenArgs {
+            through: args.found(&before),
+            ..args
+        };
+        let mut ws = ws.clone();
+        ws.parts.get_mut("asm.wpc").expect("it").program.push(
+            Fasten {
+                id: "more".into(),
+                args,
+            }
+            .into(),
+        );
+        ws.follow("asm.wpc", None);
+        let after = world(&ws, "asm.wpc")?;
+        let ways_of = |step: &str| -> Vec<f64> {
+            let screws = after.instances.iter().filter(|(name, placed)| {
+                name.starts_with(step) && placed.world.topo.body_called("screw").is_some()
+                    || name.starts_with(step) && name.ends_with("screw")
+            });
+            screws
+                .map(|(_, placed)| placed.pose.transform_vector(Point3::Z).z)
+                .collect()
+        };
+        let ways = ways_of("more");
+        assert_eq!(ways.len(), 2, "{:?}", after.instances.keys());
+        assert!(ways[0] * ways[1] > 0.99, "{ways:?}");
+        both.push(ways[0]);
+    }
+    assert!(both[0] * both[1] < -0.99, "{both:?}");
+    Ok(())
+}

@@ -628,7 +628,8 @@ fn triangulate(rings: &[Vec<Point2>]) -> Vec<[Point2; 3]> {
     let mut best: Option<(f64, Vec<[Point2; 3]>)> = None;
     for turn in [0.0f64, 0.41, 1.13, 2.3] {
         let (sin, cos) = libm::sincos(turn);
-        let turned = |p: Point2, sin: f64| Point2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
+        let turned =
+            |p: Point2, sin: f64| Point2::new(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
         let triangles = if turn == 0.0 {
             cut_open(rings)
         } else {

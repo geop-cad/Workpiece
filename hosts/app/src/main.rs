@@ -39,6 +39,8 @@ mod icons;
 mod kernel;
 mod render;
 mod theme;
+#[cfg(target_os = "linux")]
+mod tutor;
 mod ui;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -90,6 +92,10 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if workpiece_make::program::is_command(&args) {
         std::process::exit(workpiece_make::program::run(&args, true));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(done) = tutor::run(&args) {
+        return done;
     }
     if about() {
         return Ok(());
@@ -158,7 +164,10 @@ fn create(
     }
     egui_extras::install_image_loaders(&cc.egui_ctx);
     #[cfg_attr(target_arch = "wasm32", expect(unused_mut))]
-    let mut app = App::new(cc.gl.as_deref())?;
+    let mut app = App::new(
+        cc.gl.as_deref(),
+        &std::env::args().skip(1).collect::<Vec<_>>(),
+    )?;
     #[cfg(not(target_arch = "wasm32"))]
     {
         app.door = agent::Door::open(&cc.egui_ctx);
@@ -325,7 +334,7 @@ fn threaded(model: &mut Model) {
 
 impl App {
     /// A new part (or the demo).
-    fn new(gl: Option<&eframe::glow::Context>) -> anyhow::Result<Self> {
+    fn new(gl: Option<&eframe::glow::Context>, args: &[String]) -> anyhow::Result<Self> {
         #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
         let mut reading = None;
         let model = match std::env::var("WORKPIECE_DEMO").ok().as_deref() {
@@ -337,10 +346,10 @@ impl App {
             Some("blends") => demo::blends()?,
             Some(_) => demo::model(None)?,
             // A file named on the command line is opened.
-            None => match std::env::args().nth(1) {
+            None => match args.first() {
                 Some(path) => {
                     // (Worked on in its folder, as if started there.)
-                    let path = files::enter_folder_of(&path)?;
+                    let path = files::enter_folder_of(path)?;
                     let mut model = Model::default();
                     #[cfg(all(feature = "foreign", not(target_arch = "wasm32")))]
                     if foreign::is_foreign(&path) {
@@ -379,15 +388,17 @@ impl App {
         // `--look x,y,z,distance` after the file: what the camera looks
         // at to begin with, and from how far.
         let mut model = model;
-        let look: Vec<f32> = std::env::args()
-            .skip_while(|a| a != "--look")
+        let look: Vec<f32> = args
+            .iter()
+            .skip_while(|a| *a != "--look")
             .nth(1)
             .map(|l| l.split(',').filter_map(|v| v.trim().parse().ok()).collect())
             .unwrap_or_default();
         // A part named is looked at whole, unless told where to look.
-        let flag = |name: &str| std::env::args().any(|a| a == name);
-        let from = std::env::args()
-            .skip_while(|a| a != "--from")
+        let flag = |name: &str| args.iter().any(|a| a == name);
+        let from = args
+            .iter()
+            .skip_while(|a| *a != "--from")
             .nth(1)
             .map(|l| {
                 l.split(',')
@@ -396,7 +407,7 @@ impl App {
             })
             .and_then(|v| <[f32; 3]>::try_from(v).ok());
         let perspective = flag("--perspective");
-        let fit = look.len() != 4 && std::env::args().nth(1).is_some();
+        let fit = look.len() != 4 && !args.is_empty();
         if let &[x, y, z, distance] = &look[..] {
             model.viewport.camera.target = [x, y, z].into();
             model.viewport.camera.distance = distance;
@@ -407,7 +418,7 @@ impl App {
         }
         // `--edit step` after the file: the step that is edited to begin
         // with (a drawing opens on its sheet).
-        if let Some(step) = std::env::args().skip_while(|a| a != "--edit").nth(1) {
+        if let Some(step) = args.iter().skip_while(|a| *a != "--edit").nth(1).cloned() {
             // (What it is applied to is built first.)
             while model.poll() {
                 std::thread::yield_now();
@@ -1736,6 +1747,9 @@ fn document_tabs(
             };
             let label =
                 ui.add(egui::Button::new(egui::RichText::new(name).color(text)).frame(false));
+            ui::marks::note(ui, label.rect, || {
+                ui::marks::Mark::Document(tab.path.clone())
+            });
             let close = ui
                 .add(
                     egui::Button::new(egui::RichText::new("×").color(color::TEXT_WEAK))

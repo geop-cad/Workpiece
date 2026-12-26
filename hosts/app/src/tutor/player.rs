@@ -1,0 +1,329 @@
+//! The hand that makes a part again: it looks at what the application
+//! shows, works out which control brings the edited step nearer to what it
+//! is to be, and works that control.
+
+use eframe::egui;
+use serde_json::Value;
+use workpiece_part::AnyOperation;
+use workpiece_ui::view::EditDialog;
+use workpiece_ui::{Message, Model};
+
+use super::stage::Stage;
+use crate::ui::marks::Mark;
+
+/// What a step is, for comparing: its arguments, and what it keeps beside
+/// them (where a part was dragged).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Made {
+    pub args: Value,
+    pub kept: Value,
+}
+
+impl Made {
+    /// How much of it is not as in `goal`.
+    pub fn off(&self, goal: &Self) -> usize {
+        // (Not placed yet it is where it comes in; and where nothing is
+        // said of its place, it is where it comes to be.)
+        const FIRST: [f64; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let kept = match (pose_of(&self.kept), pose_of(&goal.kept)) {
+            (Some(a), Some(b)) if a.len() == 7 && b.len() == 7 => places_off(&a, &b),
+            (None, Some(b)) if b.len() == 7 && self.kept == serde_json::json!({}) => {
+                places_off(&FIRST, &b)
+            }
+            (Some(_), None) if goal.kept == serde_json::json!({}) => 0,
+            _ => gap(&self.kept, &goal.kept),
+        };
+        gap(&self.args, &goal.args) + kept
+    }
+}
+
+fn pose_of(kept: &Value) -> Option<Vec<f64>> {
+    kept.get("pose")?
+        .as_array()?
+        .iter()
+        .map(Value::as_f64)
+        .collect()
+}
+
+/// How many of the numbers of two poses differ, as far as fields show it:
+/// a place and a quaternion, which turns the same as its negative.
+fn places_off(a: &[f64], b: &[f64]) -> usize {
+    let turned = |sign: f64| {
+        (3..7)
+            .filter(|&k| (a[k] - sign * b[k]).abs() >= 1e-5)
+            .count()
+    };
+    let moved = (0..3).filter(|&k| (a[k] - b[k]).abs() >= 1e-4).count();
+    moved + turned(1.0).min(turned(-1.0))
+}
+
+/// The arguments of `op`.
+pub fn args_of(op: &AnyOperation) -> Value {
+    match serde_json::to_value(op) {
+        Ok(Value::Object(kinds)) => kinds
+            .into_iter()
+            .next()
+            .map(|(_, mut v)| v["args"].take())
+            .unwrap_or_default(),
+        _ => Value::Null,
+    }
+}
+
+/// How many of the numbers, words and choices of `a` and `b` differ.
+pub fn gap(a: &Value, b: &Value) -> usize {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap_or(0.0), y.as_f64().unwrap_or(0.0));
+            usize::from((x - y).abs() > 1e-6 * (1.0 + x.abs().max(y.abs())))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            let both = x.iter().zip(y).map(|(a, b)| gap(a, b)).sum::<usize>();
+            let n = x.len().min(y.len());
+            both + x[n..].iter().chain(&y[n..]).map(leaves).sum::<usize>()
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            let mut off = 0;
+            for (k, v) in x {
+                // (Which of them was picked first is all the same.)
+                if let (
+                    "edges" | "faces" | "bodies" | "through",
+                    Value::Array(a),
+                    Some(Value::Array(b)),
+                ) = (k.as_str(), v, y.get(k))
+                    && a.len() == b.len()
+                    && a.iter().all(|e| b.contains(e))
+                    && b.iter().all(|e| a.contains(e))
+                {
+                    continue;
+                }
+                off += y.get(k).map_or_else(|| leaves(v), |w| gap(v, w));
+            }
+            off + y
+                .iter()
+                .filter(|(k, _)| !x.contains_key(*k))
+                .map(|(_, v)| leaves(v))
+                .sum::<usize>()
+        }
+        (a, b) if a == b => 0,
+        (a, b) => leaves(a).max(leaves(b)),
+    }
+}
+
+fn leaves(v: &Value) -> usize {
+    match v {
+        Value::Array(x) => 1 + x.iter().map(leaves).sum::<usize>(),
+        Value::Object(x) => 1 + x.values().map(leaves).sum::<usize>(),
+        _ => 1,
+    }
+}
+
+/// The parts of `goal` that `now` has otherwise, largest first.
+pub fn wanted(now: &Value, goal: &Value) -> Vec<Value> {
+    fn walk(now: Option<&Value>, goal: &Value, out: &mut Vec<Value>) {
+        if now.is_some_and(|n| gap(n, goal) == 0) {
+            return;
+        }
+        out.push(goal.clone());
+        match goal {
+            Value::Array(items) => {
+                for (k, v) in items.iter().enumerate() {
+                    walk(now.and_then(|n| n.get(k)), v, out);
+                }
+            }
+            Value::Object(fields) => {
+                for (k, v) in fields {
+                    walk(now.and_then(|n| n.get(k)), v, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(Some(now), goal, &mut out);
+    out
+}
+
+/// A thing a user could not do.
+#[derive(Debug, Clone)]
+pub struct Miss {
+    pub step: String,
+    pub what: String,
+}
+
+/// The hand.
+pub struct Player {
+    pub stage: Stage,
+    /// The part being made (its path).
+    pub part: String,
+    /// The step being made.
+    pub step: String,
+    pub misses: Vec<Miss>,
+    /// Clicks, keys and typed fields so far.
+    pub acts: usize,
+    /// What a user says otherwise than the program does, by pointing: the
+    /// ways that parts go in by, typed as numbers.
+    pub otherwise: usize,
+    /// The steps whose order is as in the file without the clicks that
+    /// would put it so.
+    pub passed_over: Vec<String>,
+    pub began: web_time::Instant,
+}
+
+impl Player {
+    pub fn model(&self) -> &Model {
+        &self.stage.app.model
+    }
+
+    /// Notes that a user could not do `what`.
+    pub fn miss(&mut self, what: impl Into<String>) {
+        let what = what.into();
+        self.misses.push(Miss {
+            step: format!("{}: {}", self.part, self.step),
+            what,
+        });
+    }
+
+    /// Tells who runs it what the hand does, where that is asked for.
+    pub fn log(&self, what: &str) {
+        if std::env::var_os("WORKPIECE_TUTORIAL_LOG").is_some() {
+            eprintln!("  [{:.2}] {what}", self.began.elapsed().as_secs_f64());
+        }
+    }
+
+    /// What is done now, said under the picture.
+    pub fn say(&mut self, doing: impl Into<String>) {
+        let doing = doing.into();
+        self.log(&doing);
+        self.stage.tell(doing);
+    }
+
+    /// Does `message` without the hand: what the film passes over.
+    pub fn tell(&mut self, message: Message) -> anyhow::Result<()> {
+        self.stage.app.model.update(message)?;
+        self.stage.settle();
+        Ok(())
+    }
+
+    /// Clicks the control `mark`, if it shows; scrolls to it first where
+    /// the list it is in cuts it off.
+    pub fn click(&mut self, mark: &Mark) -> bool {
+        // (What just came up is laid out first, then drawn.)
+        for _ in 0..6 {
+            let was = self.stage.place(mark);
+            self.stage.look();
+            if was.is_some() && self.stage.place(mark) == was {
+                break;
+            }
+        }
+        let Some(at) = self.reveal(mark) else {
+            self.log(&format!(
+                "{mark:?} does not show: {:?}",
+                self.stage.place(mark)
+            ));
+            return false;
+        };
+        self.acts += 1;
+        self.log(&format!("click {mark:?}"));
+        self.stage.click(at);
+        self.stage.rest(0.12);
+        true
+    }
+
+    /// Where `mark` can be clicked, once it is scrolled to.
+    fn reveal(&mut self, mark: &Mark) -> Option<egui::Pos2> {
+        for _ in 0..200 {
+            let place = self.stage.place(mark)?;
+            let shows = place.shows();
+            if shows.is_positive() && shows.height() >= place.rect.height().min(8.0) * 0.8 {
+                return Some(shows.center());
+            }
+            // (Over the list, not over what is beside it.)
+            let over = egui::pos2(
+                place
+                    .rect
+                    .center()
+                    .x
+                    .clamp(place.clip.left(), place.clip.right()),
+                place.clip.center().y,
+            );
+            let by = (place.clip.center().y - place.rect.center().y).clamp(-400.0, 400.0);
+            if place.clip.height() < 4.0 || by.abs() < 1.0 {
+                return None;
+            }
+            self.stage.move_to(over);
+            self.stage.wheel(by);
+        }
+        None
+    }
+
+    /// The dialog of the edited step.
+    pub fn dialog(&self) -> Option<EditDialog> {
+        EditDialog::new(self.model())
+    }
+
+    /// The edited step as it is now.
+    pub fn now(&self) -> Option<Made> {
+        now_of(self.model())
+    }
+}
+
+/// The step `model` edits, as it is.
+pub fn now_of(model: &Model) -> Option<Made> {
+    let op = model.edited_step()?;
+    let part = model.workspace.parts.get(&model.focused_part()?)?;
+    Some(Made {
+        args: args_of(&op),
+        kept: kept_of(part, op.id()),
+    })
+}
+
+/// What the step `id` of `part` keeps.
+pub fn kept_of(part: &workpiece_part::Part, id: &str) -> Value {
+    // (What is measured of it as it is built is not kept, but found.)
+    part.cache
+        .of(id)
+        .filter(|(name, _)| *name == "pose")
+        .map(|(name, v)| (name.to_owned(), serde_json::json!(v)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+/// The step as `message` leaves it, if it changes the step at all.
+pub fn after(message: &Message, now: &Made) -> Option<Made> {
+    match message {
+        Message::ReplaceOperation { op, .. } => Some(Made {
+            args: args_of(op),
+            kept: now.kept.clone(),
+        }),
+        Message::Keep { kept, .. } => Some(Made {
+            args: now.args.clone(),
+            kept: kept
+                .iter()
+                .filter(|(name, _)| name == "pose")
+                .map(|(name, v)| (name.clone(), serde_json::json!(v)))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
+        }),
+        Message::Batch(all) => {
+            let mut made = None;
+            for m in all {
+                if let Some(next) = after(m, made.as_ref().unwrap_or(now)) {
+                    made = Some(next);
+                }
+            }
+            made
+        }
+        Message::Continuing(m) => after(m, now),
+        _ => None,
+    }
+}
+
+/// The step itself as `message` leaves it.
+pub fn op_after(message: &Message) -> Option<AnyOperation> {
+    match message {
+        Message::ReplaceOperation { op, .. } => Some(op.clone()),
+        Message::Batch(all) => all.iter().filter_map(op_after).next_back(),
+        Message::Continuing(m) => op_after(m),
+        _ => None,
+    }
+}

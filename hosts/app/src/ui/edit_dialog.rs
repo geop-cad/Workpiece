@@ -6,6 +6,7 @@ use workpiece_core::{Axis, Widget};
 use workpiece_ui::Message;
 use workpiece_ui::view::{EditDialog, describe_source};
 
+use super::marks::{Bit, Mark, Pane, note};
 use super::tip;
 use crate::icons;
 use crate::theme::color;
@@ -15,6 +16,26 @@ const DIALOG_WIDTH: f32 = 280.0;
 
 /// How large the picture beside an option of a list is, in points.
 const LIST_PICTURE: egui::Vec2 = egui::vec2(64.0, 48.0);
+
+/// A number to drag or type, shown with at most `decimals` decimals and
+/// taken as it is typed.
+fn exact(value: &mut f64, decimals: usize) -> egui::DragValue<'_> {
+    egui::DragValue::new(value)
+        .max_decimals(12)
+        .custom_formatter(move |v, drawn| {
+            // (While it is dragged, no finer than the drag.)
+            let most = decimals.min((*drawn.end()).max(*drawn.start()));
+            let text = format!("{v:.most$}");
+            let text = match text.contains('.') {
+                true => text.trim_end_matches('0').trim_end_matches('.'),
+                false => &text,
+            };
+            match text {
+                "-0" => "0".to_owned(),
+                text => text.to_owned(),
+            }
+        })
+}
 
 /// A row of a list of `size` with a picture of what it is: `picture`, once
 /// it is there (`coming`, till then), then its `name`. The pointer on it
@@ -138,6 +159,7 @@ pub fn body(
         choose_file: &mut *choose_file,
         pointed: None,
         cell: false,
+        pane: Pane::Dialog,
     };
     // A dialog longer than the window has room for (a part placed
     // by several mates) scrolls, its buttons below staying in view.
@@ -164,7 +186,9 @@ pub fn body(
             dialog.finish.hotkey,
             "Keep the changes",
         );
-        if ui.add(finish).on_hover_text(hint).clicked() {
+        let finish = ui.add(finish).on_hover_text(hint);
+        note(ui, finish.rect, || Mark::Finish);
+        if finish.clicked() {
             out.push(dialog.finish.click());
         }
         let hint = tip(
@@ -219,6 +243,7 @@ pub fn inspector_body(
         choose_file: &mut *choose_file,
         pointed: None,
         cell: false,
+        pane: Pane::Inspector,
     };
     // (Its own widget paths, apart from the ribbon's.)
     let mut path = vec![usize::MAX];
@@ -260,6 +285,31 @@ pub fn window(ctx: &egui::Context, area: egui::Rect, contents: impl FnOnce(&mut 
         });
 }
 
+/// The colours there are to click: those wires come in, and what parts
+/// are printed in.
+const COLOURS: [(&str, [u8; 3]); 12] = [
+    ("Black", [30, 30, 32]),
+    ("Brown", [120, 72, 40]),
+    ("Red", [200, 30, 35]),
+    ("Orange", [240, 130, 30]),
+    ("Yellow", [240, 200, 40]),
+    ("Green", [40, 150, 70]),
+    ("Blue", [40, 110, 200]),
+    ("Violet", [130, 70, 170]),
+    ("Grey", [140, 144, 150]),
+    ("White", [240, 240, 240]),
+    ("Pink", [235, 140, 170]),
+    ("Turquoise", [50, 180, 180]),
+];
+
+/// The colour `text` says: `#C81E23`, with the `#` or without.
+fn hex_colour(text: &str) -> Option<[u8; 3]> {
+    let digits = text.trim().trim_start_matches('#');
+    let all = (digits.len() == 6).then(|| u32::from_str_radix(digits, 16).ok())??;
+    let [_, r, g, b] = all.to_be_bytes();
+    Some([r, g, b])
+}
+
 /// Draws fields, collecting what the user does.
 struct Fields<'a> {
     picking: Option<&'a [usize]>,
@@ -273,9 +323,16 @@ struct Fields<'a> {
     /// Whether what is drawn is a cell of a table: no caption (the
     /// column's heading says it), as narrow as the column.
     cell: bool,
+    /// Which dialog of the step the fields are of.
+    pane: Pane,
 }
 
 impl Fields<'_> {
+    /// Notes where a field's `bit` is.
+    fn mark(&self, ui: &egui::Ui, rect: egui::Rect, path: &[usize], bit: Bit) {
+        note(ui, rect, || Mark::Field(self.pane, path.to_vec(), bit));
+    }
+
     /// The rows of a box of sets, top to bottom: each its handle (dragged
     /// to another row, the set goes there), its caption, and its ✕. A
     /// row clicked is selected: what is picked next goes after it (with
@@ -460,7 +517,9 @@ impl Fields<'_> {
     fn widget(&mut self, ui: &mut egui::Ui, w: &Widget<Message>, path: &mut Vec<usize>) {
         match w {
             Widget::Button(b) => {
-                if ui.button(&b.label).clicked() {
+                let button = ui.button(&b.label);
+                self.mark(ui, button.rect, path, Bit::Whole);
+                if button.clicked() {
                     self.out.push(b.click());
                 }
             }
@@ -508,6 +567,7 @@ impl Fields<'_> {
                             output.state.cursor.set_char_range(Some(all));
                             output.state.store(ui.ctx(), output.response.id);
                         }
+                        self.mark(ui, output.response.rect, path, Bit::Whole);
                         let response = output.response.response.clone().on_hover_text(format!(
                             "= {}. A number or =formula, and its tolerance after it: 10 ±0.1, 10 +0.2/-0.1, 10 H7",
                             input.value
@@ -516,7 +576,13 @@ impl Fields<'_> {
                             ui.data_mut(|d| d.insert_temp(id, text));
                         } else {
                             ui.data_mut(|d| d.remove::<String>(id));
-                            if response.lost_focus() && text != shown {
+                            // (Entered, what it shows is meant: 4 for a
+                            // length measured as 4.00001 too.)
+                            let meant = || {
+                                ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                    && text.trim().parse::<f64>().is_ok_and(|v| v != input.value)
+                            };
+                            if response.lost_focus() && (text != shown || meant()) {
                                 self.out.extend(input.enter(&text));
                             }
                         }
@@ -544,7 +610,7 @@ impl Fields<'_> {
                     let mut field = if input.integer {
                         egui::DragValue::new(&mut value).speed(0.05).fixed_decimals(0)
                     } else {
-                        egui::DragValue::new(&mut value).speed(0.01).max_decimals(4)
+                        exact(&mut value, 4).speed(0.01)
                     };
                     if input.on_text.is_some() {
                         field = field.custom_parser(|text| {
@@ -557,6 +623,7 @@ impl Fields<'_> {
                         });
                     }
                     let mut response = ui.add(field);
+                    self.mark(ui, response.rect, path, Bit::Whole);
                     if input.on_text.is_some() {
                         response = response.on_hover_text(
                             "A number, or a formula over the part's parameters: =width / 2. With its tolerance after it: 10 ±0.1, 10 +0.2/-0.1, 10 H7",
@@ -576,7 +643,7 @@ impl Fields<'_> {
                     self.tolerance(ui, input);
                 });
             }
-            Widget::Choice(choice) if self.cell => self.cell_choice(ui, choice),
+            Widget::Choice(choice) if self.cell => self.cell_choice(ui, choice, path),
             Widget::Choice(choice) => {
                 // The options as buttons in one rounded track, the
                 // chosen one raised; options that cannot be chosen are
@@ -602,7 +669,7 @@ impl Fields<'_> {
                 if choice.shown == Shown::Searched {
                     self.searched(ui, choice, path);
                 } else if pictured {
-                    self.pictured(ui, choice);
+                    self.pictured(ui, choice, path);
                 } else if listed {
                     let selected = choice
                         .options
@@ -625,11 +692,12 @@ impl Fields<'_> {
                             }
                             None => width,
                         };
-                        egui::ComboBox::from_id_salt(("dialog-choice", path.clone()))
+                        let list = egui::ComboBox::from_id_salt(("dialog-choice", path.clone()))
                             .selected_text(selected)
                             .width(width)
                             .height(320.0)
-                            .show_ui(ui, |ui| self.listed(ui, choice));
+                            .show_ui(ui, |ui| self.listed(ui, choice, path));
+                        self.mark(ui, list.response.rect, path, Bit::Whole);
                     });
                 } else {
                     egui::Frame::new()
@@ -658,6 +726,7 @@ impl Fields<'_> {
                                     let response = ui
                                         .add_enabled(enabled, button.corner_radius(6))
                                         .on_disabled_hover_text(why);
+                                    self.mark(ui, response.rect, path, Bit::Option(i));
                                     if response.clicked() && !chosen {
                                         self.out.extend(choice.set(i));
                                     }
@@ -726,6 +795,7 @@ impl Fields<'_> {
                     .response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text(hint);
+                self.mark(ui, response.rect, path, Bit::Whole);
                 if response.clicked() {
                     self.out
                         .push(Message::Pick((!active).then(|| path.clone())));
@@ -753,13 +823,18 @@ impl Fields<'_> {
                         for (row, (label, values, speed, suffix)) in rows.into_iter().enumerate() {
                             let icon = if row == 0 { "f-position" } else { "f-angle" };
                             caption(ui, label, Some(icon));
-                            for (axis, value) in Axis::ALL.into_iter().zip(values) {
+                            for (k, (axis, value)) in Axis::ALL.into_iter().zip(values).enumerate()
+                            {
                                 let mut v = value;
-                                let field = egui::DragValue::new(&mut v)
+                                // (Taken once it is entered: the pose gives back what is
+                                // typed only nearly, and the field would show that,
+                                // rounded, while it is typed.)
+                                let field = exact(&mut v, if row == 0 { 4 } else { 2 })
+                                    .update_while_editing(false)
                                     .speed(speed)
-                                    .max_decimals(if row == 0 { 4 } else { 2 })
                                     .suffix(suffix);
                                 let response = ui.add_sized([56.0, 20.0], field);
+                                self.mark(ui, response.rect, path, Bit::Number(3 * row + k));
                                 if response.changed() {
                                     let message = if row == 0 {
                                         input.set_position(axis, v)
@@ -830,6 +905,7 @@ impl Fields<'_> {
                             ui.add(button)
                         })
                         .inner;
+                    self.mark(ui, response.rect, path, Bit::Whole);
                     if response
                         .on_hover_text(format!("{whole}\nClick, then pick in the viewport"))
                         .clicked()
@@ -842,7 +918,9 @@ impl Fields<'_> {
                         let cross =
                             egui::Button::new(egui::RichText::new("×").color(color::TEXT_WEAK))
                                 .frame(false);
-                        if ui.add(cross).on_hover_text("Clear").clicked() {
+                        let cross = ui.add(cross).on_hover_text("Clear");
+                        self.mark(ui, cross.rect, path, Bit::Clear);
+                        if cross.clicked() {
                             self.out.push(clear);
                         }
                     }
@@ -901,6 +979,7 @@ impl Fields<'_> {
                             }
                         })
                         .inner;
+                    self.mark(ui, response.rect, path, Bit::Whole);
                     if response.on_hover_text(hint).clicked() {
                         self.out
                             .push(Message::Pick((!active).then(|| path.clone())));
@@ -926,7 +1005,9 @@ impl Fields<'_> {
                             if active { color::ACCENT } else { color::BORDER },
                         ));
                     let hint = "Click, then point at one of the joints drawn in the view";
-                    if ui.add(button).on_hover_text(hint).clicked() {
+                    let button = ui.add(button).on_hover_text(hint);
+                    self.mark(ui, button.rect, path, Bit::Whole);
+                    if button.clicked() {
                         self.out
                             .push(Message::Pick((!active).then(|| path.clone())));
                     }
@@ -955,7 +1036,9 @@ impl Fields<'_> {
                         Some(on) => format!("{on}\n{hint}"),
                         None => hint.to_owned(),
                     };
-                    if ui.add(button).on_hover_text(hint).clicked() {
+                    let button = ui.add(button).on_hover_text(hint);
+                    self.mark(ui, button.rect, path, Bit::Whole);
+                    if button.clicked() {
                         self.out
                             .push(Message::Pick((!active).then(|| path.clone())));
                     }
@@ -971,7 +1054,9 @@ impl Fields<'_> {
                     };
                     let image = icons::widget(icons::FOLDER, 14.0, color::TEXT);
                     let button = egui::Button::image_and_text(image, text).truncate();
-                    if ui.add(button).on_hover_text(text).clicked() {
+                    let button = ui.add(button).on_hover_text(text);
+                    self.mark(ui, button.rect, path, Bit::Whole);
+                    if button.clicked() {
                         *self.choose_file = Some(path.clone());
                     }
                 });
@@ -983,6 +1068,7 @@ impl Fields<'_> {
                     .add_enabled(tool.enabled(), button)
                     .on_hover_text(tip(&tool.label, Some(tool.hotkey), &tool.hint))
                     .on_disabled_hover_text(tool.disabled.as_deref().unwrap_or_default());
+                self.mark(ui, response.rect, path, Bit::Whole);
                 if response.clicked() {
                     self.out.extend(tool.click());
                 }
@@ -1033,6 +1119,7 @@ impl Fields<'_> {
                         })
                     };
                     let response = ui.add(edit);
+                    self.mark(ui, response.rect, path, Bit::Whole);
                     if response.changed() {
                         self.out
                             .push(Message::Continuing(Box::new(input.set(text))));
@@ -1066,6 +1153,7 @@ impl Fields<'_> {
                     });
                     ui.add(egui::Label::new(text).truncate())
                         .on_hover_text(&check.label);
+                    self.mark(ui, response.rect, path, Bit::Whole);
                     if response.changed() {
                         self.out.extend(check.toggle());
                     }
@@ -1093,6 +1181,7 @@ impl Fields<'_> {
                     .inner
                     .on_hover_text(hint)
                     .on_disabled_hover_text(check.disabled.clone().unwrap_or_default());
+                self.mark(ui, response.rect, path, Bit::Whole);
                 if response.changed() {
                     self.out.extend(check.toggle());
                 }
@@ -1101,9 +1190,7 @@ impl Fields<'_> {
                 ui.horizontal(|ui| {
                     caption(ui, &input.label, Some("f-colour"));
                     let was = input.value.unwrap_or([207, 210, 216]);
-                    let mut colour = was;
-                    ui.color_edit_button_srgb(&mut colour);
-                    if colour != was {
+                    if let Some(colour) = self.colour(ui, was, path).filter(|c| *c != was) {
                         self.out.push(input.set(Some(colour)));
                     }
                     if input.value.is_none() {
@@ -1124,7 +1211,7 @@ impl Fields<'_> {
                     for (i, child) in b.children.iter().enumerate() {
                         path.push(i);
                         match child {
-                            Widget::ToolButton(tool) => self.small_tool(ui, tool),
+                            Widget::ToolButton(tool) => self.small_tool(ui, tool, path),
                             other => self.widget(ui, other, path),
                         }
                         path.pop();
@@ -1134,9 +1221,81 @@ impl Fields<'_> {
         }
     }
 
+    /// A swatch of the colour `is`, which opens the colours there are to
+    /// click, a field to type one into and one to pick any in. The colour
+    /// chosen, if one is.
+    fn colour(&mut self, ui: &mut egui::Ui, is: [u8; 3], path: &[usize]) -> Option<[u8; 3]> {
+        let of = |[r, g, b]: [u8; 3]| egui::Color32::from_rgb(r, g, b);
+        let swatch = |ui: &mut egui::Ui, colour: [u8; 3], size: egui::Vec2| {
+            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+            let edge = if response.hovered() {
+                egui::Stroke::new(1.5, color::ACCENT)
+            } else {
+                egui::Stroke::new(1.0, color::BORDER)
+            };
+            ui.painter()
+                .rect(rect, 3.0, of(colour), edge, egui::StrokeKind::Inside);
+            response
+        };
+        let size = egui::vec2(ui.spacing().interact_size.x, ui.spacing().interact_size.y);
+        let button = swatch(ui, is, size);
+        self.mark(ui, button.rect, path, Bit::Whole);
+        let mut chosen = None;
+        egui::Popup::from_toggle_button_response(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                for row in COLOURS.chunks(6) {
+                    ui.horizontal(|ui| {
+                        for (name, colour) in row {
+                            let response = swatch(ui, *colour, egui::vec2(24.0, 20.0));
+                            if response.on_hover_text(*name).clicked() {
+                                chosen = Some(*colour);
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                let [r, g, b] = is;
+                let id = egui::Id::new(("dialog-colour", path.to_vec()));
+                let mut text: String = ui
+                    .data(|d| d.get_temp(id))
+                    .unwrap_or_else(|| format!("#{r:02X}{g:02X}{b:02X}"));
+                let field = egui::TextEdit::singleline(&mut text).desired_width(80.0);
+                let field = ui
+                    .add(field)
+                    .on_hover_text("Red, green and blue, as #RRGGBB");
+                self.mark(ui, field.rect, path, Bit::Search);
+                if field.has_focus() {
+                    ui.data_mut(|d| d.insert_temp(id, text));
+                } else {
+                    if field.lost_focus()
+                        && let Some(typed) = hex_colour(&text)
+                    {
+                        chosen = Some(typed);
+                        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            ui.close();
+                        }
+                    }
+                    ui.data_mut(|d| d.remove::<String>(id));
+                }
+                let mut any = of(is);
+                let alpha = egui::color_picker::Alpha::Opaque;
+                if egui::color_picker::color_picker_color32(ui, &mut any, alpha) {
+                    chosen = Some([any.r(), any.g(), any.b()]);
+                }
+            });
+        chosen
+    }
+
     /// The options of `choice` in a drop-down list, each with its icon
     /// where it has one.
-    fn listed(&mut self, ui: &mut egui::Ui, choice: &workpiece_core::widgets::Choice<Message>) {
+    fn listed(
+        &mut self,
+        ui: &mut egui::Ui,
+        choice: &workpiece_core::widgets::Choice<Message>,
+        path: &[usize],
+    ) {
         for (i, option) in choice.options.iter().enumerate() {
             let enabled = choice.enabled.get(i).copied().unwrap_or(false);
             let chosen = i == choice.selected;
@@ -1152,6 +1311,7 @@ impl Fields<'_> {
             let response = ui
                 .add_enabled(enabled, item)
                 .on_disabled_hover_text(choice.reason(i).unwrap_or_default());
+            self.mark(ui, response.rect, path, Bit::Option(i));
             if response.clicked() && !chosen {
                 self.out.extend(choice.set(i));
             }
@@ -1162,7 +1322,12 @@ impl Fields<'_> {
     /// pictures side by side in one rounded track, the chosen one
     /// raised; each with its name below where the names are short
     /// enough to fit, else the name shows when the pointer rests on it.
-    fn pictured(&mut self, ui: &mut egui::Ui, choice: &workpiece_core::widgets::Choice<Message>) {
+    fn pictured(
+        &mut self,
+        ui: &mut egui::Ui,
+        choice: &workpiece_core::widgets::Choice<Message>,
+        path: &[usize],
+    ) {
         let n = choice.options.len().max(1);
         let widest = |font: &egui::FontId| {
             choice
@@ -1209,6 +1374,7 @@ impl Fields<'_> {
                             egui::Sense::hover()
                         };
                         let (rect, response) = ui.allocate_exact_size(size, sense);
+                        self.mark(ui, rect, path, Bit::Option(i));
                         if ui.is_rect_visible(rect) {
                             let painter = ui.painter();
                             if chosen {
@@ -1285,14 +1451,21 @@ impl Fields<'_> {
                 .hint_text("Search…")
                 .desired_width(DIALOG_WIDTH - 16.0),
         );
+        self.mark(ui, field.rect, path, Bit::Search);
         let wanted = search.to_lowercase();
         let wanted: Vec<&str> = wanted.split_whitespace().collect();
-        let found: Vec<usize> = (0..choice.options.len())
-            .filter(|i| {
-                let option = choice.options[*i].to_lowercase();
-                wanted.iter().all(|word| option.contains(word))
+        let mut found: Vec<(usize, usize)> = (0..choice.options.len())
+            .filter_map(|i| {
+                let option = choice.options[i].to_lowercase();
+                let within = wanted.iter().all(|word| option.contains(word));
+                // (Those that have the words whole come first: a screw 40
+                // long before all of ISO 4017.)
+                let whole = |word: &&&str| option.split_whitespace().any(|w| w == **word);
+                within.then(|| (wanted.len() - wanted.iter().filter(whole).count(), i))
             })
             .collect();
+        found.sort_unstable();
+        let found: Vec<usize> = found.into_iter().map(|(_, i)| i).collect();
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let mut chosen = (entered && !wanted.is_empty())
             .then(|| found.first().copied())
@@ -1351,8 +1524,9 @@ impl Fields<'_> {
                             let size = egui::vec2(width - 14.0, row);
                             let coming = !pictures.none(&model.key);
                             let name = &choice.options[*i];
-                            if modelled_row(ui, name, on, picture.as_ref(), coming, size).clicked()
-                            {
+                            let row = modelled_row(ui, name, on, picture.as_ref(), coming, size);
+                            self.mark(ui, row.rect, path, Bit::Option(*i));
+                            if row.clicked() {
                                 chosen = Some(*i);
                             }
                         }
@@ -1363,7 +1537,9 @@ impl Fields<'_> {
                         let item = egui::Button::selectable(*i == choice.selected, name)
                             .truncate()
                             .min_size(egui::vec2(width - 14.0, row));
-                        if ui.add(item).clicked() {
+                        let item = ui.add(item);
+                        self.mark(ui, item.rect, path, Bit::Option(*i));
+                        if item.clicked() {
                             chosen = Some(*i);
                         }
                     }
@@ -1500,7 +1676,7 @@ impl Fields<'_> {
             child.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
             path.push(k);
             match cell {
-                Widget::ToolButton(tool) => self.small_tool(&mut child, tool),
+                Widget::ToolButton(tool) => self.small_tool(&mut child, tool, path),
                 other => self.widget(&mut child, other, path),
             }
             path.pop();
@@ -1518,6 +1694,7 @@ impl Fields<'_> {
                 "More: how far off it is held, and what it lets go"
             };
             let button = egui::Button::new(text).frame(false);
+            self.mark(ui, rect, path, Bit::Open);
             if ui.put(rect, button).on_hover_text(hint).clicked() {
                 ui.data_mut(|d| d.insert_temp(open_id, !open));
             }
@@ -1560,6 +1737,7 @@ impl Fields<'_> {
         &mut self,
         ui: &mut egui::Ui,
         choice: &workpiece_core::widgets::Choice<Message>,
+        path: &[usize],
     ) {
         let selected = choice
             .options
@@ -1579,7 +1757,8 @@ impl Fields<'_> {
         .stroke(egui::Stroke::new(1.0, color::BORDER))
         .min_size(egui::vec2(CELL_CHOICE, CELL_HEIGHT - 2.0));
         let shown = egui::containers::menu::MenuButton::from_button(button)
-            .ui(ui, |ui| self.listed(ui, choice));
+            .ui(ui, |ui| self.listed(ui, choice, path));
+        self.mark(ui, shown.0.rect, path, Bit::Whole);
         shown
             .0
             .on_hover_text(format!("{}: {selected}", choice.label));
@@ -1587,7 +1766,7 @@ impl Fields<'_> {
 
     /// A tool as a small icon button; its name, hotkey and what it does
     /// show when the pointer rests on it.
-    fn small_tool(&mut self, ui: &mut egui::Ui, tool: &ToolButton<Message>) {
+    fn small_tool(&mut self, ui: &mut egui::Ui, tool: &ToolButton<Message>, path: &[usize]) {
         let tint = if tool.active {
             color::ACCENT
         } else {
@@ -1610,6 +1789,7 @@ impl Fields<'_> {
             .add_enabled(tool.enabled(), button)
             .on_hover_text(tip(&tool.label, Some(tool.hotkey), &tool.hint))
             .on_disabled_hover_text(tool.disabled.as_deref().unwrap_or_default());
+        self.mark(ui, response.rect, path, Bit::Whole);
         if response.clicked() {
             self.out.extend(tool.click());
         }
@@ -1726,7 +1906,9 @@ pub fn show_ribbon(
                     dialog.finish.hotkey,
                     "Keep the changes",
                 );
-                if ui.add_sized(size, finish).on_hover_text(hint).clicked() {
+                let finish = ui.add_sized(size, finish).on_hover_text(hint);
+                note(ui, finish.rect, || Mark::Finish);
+                if finish.clicked() {
                     out.push(dialog.finish.click());
                 }
                 let cancel = egui::Button::new(&dialog.cancel.label);
@@ -1769,6 +1951,7 @@ pub fn show_groups(
                 choose_file: &mut *choose_file,
                 pointed: None,
                 cell: false,
+                pane: Pane::Dialog,
             };
             ui.horizontal_top(|ui| {
                 ui.set_min_height(RIBBON_HEIGHT);
@@ -1807,9 +1990,11 @@ impl Fields<'_> {
                 ui.set_min_height(TOOL_ROWS as f32 * (RIBBON_TOOL + 3.0));
                 for column in tools.chunks(TOOL_ROWS) {
                     ui.vertical(|ui| {
-                        for (_, tool) in column {
+                        for (i, tool) in column {
                             if let Widget::ToolButton(tool) = tool {
-                                self.ribbon_tool(ui, tool);
+                                path.push(*i);
+                                self.ribbon_tool(ui, tool, path);
+                                path.pop();
                             }
                         }
                     });
@@ -1841,7 +2026,7 @@ impl Fields<'_> {
 
     /// A ribbon tool: its icon; its name, hotkey and what it does show
     /// when the pointer rests on it (or why it cannot be used now).
-    fn ribbon_tool(&mut self, ui: &mut egui::Ui, tool: &ToolButton<Message>) {
+    fn ribbon_tool(&mut self, ui: &mut egui::Ui, tool: &ToolButton<Message>, path: &[usize]) {
         let enabled = tool.enabled();
         let sense = if enabled {
             egui::Sense::click()
@@ -1849,6 +2034,7 @@ impl Fields<'_> {
             egui::Sense::hover()
         };
         let (rect, response) = ui.allocate_exact_size(egui::vec2(RIBBON_TOOL, RIBBON_TOOL), sense);
+        self.mark(ui, rect, path, Bit::Whole);
         if ui.is_rect_visible(rect) {
             let fill = if tool.active {
                 color::ACCENT.gamma_multiply(0.18)
@@ -1931,6 +2117,7 @@ impl Fields<'_> {
             TOOL_ROWS as f32 * (RIBBON_TOOL + 3.0) - 3.0,
         );
         let (rect, response) = ui.allocate_exact_size(size, sense);
+        self.mark(ui, rect, path, Bit::Whole);
         if ui.is_rect_visible(rect) {
             let fill = if active {
                 color::ACCENT.gamma_multiply(0.18)
@@ -1997,6 +2184,7 @@ impl Fields<'_> {
                         };
                         let (rect, response) =
                             ui.allocate_exact_size(egui::vec2(RIBBON_TOOL, RIBBON_TOOL), sense);
+                        self.mark(ui, rect, path, Bit::Option(i));
                         let fill = if chosen {
                             color::ACCENT.gamma_multiply(0.18)
                         } else if response.hovered() && enabled {
@@ -2042,10 +2230,11 @@ impl Fields<'_> {
                         .get(choice.selected)
                         .cloned()
                         .unwrap_or_default();
-                    egui::ComboBox::from_id_salt(("ribbon-choice", path.clone()))
+                    let list = egui::ComboBox::from_id_salt(("ribbon-choice", path.clone()))
                         .selected_text(selected)
                         .width(96.0)
-                        .show_ui(ui, |ui| self.listed(ui, choice));
+                        .show_ui(ui, |ui| self.listed(ui, choice, path));
+                    self.mark(ui, list.response.rect, path, Bit::Whole);
                 });
             }
             Widget::Label(label) if label.label.is_empty() => {
@@ -2108,6 +2297,7 @@ pub fn pinned(
                             choose_file: &mut choose,
                             pointed: None,
                             cell: false,
+                            pane: Pane::Pinned,
                         };
                         // (A path of its own, apart from the dialog's.)
                         fields.widget(ui, widget, &mut vec![usize::MAX - k]);

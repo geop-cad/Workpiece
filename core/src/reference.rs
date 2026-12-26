@@ -437,6 +437,26 @@ impl ReferenceKind {
     }
 }
 
+/// The centre of the circle the curve `at` (from 0 to 1) runs along, and
+/// the direction it turns about; none where it is no circle.
+fn round_about(at: &dyn Fn(f64) -> Point3, tolerance: f64) -> Option<(Point3, Point3)> {
+    let (a, b, c) = (at(0.0), at(0.31), at(0.67));
+    let (u, v) = (b - a, c - a);
+    let n = u.cross(v);
+    // (Nearly straight is no circle to speak of.)
+    if n.length() <= 1e-6 * u.length() * v.length() {
+        return None;
+    }
+    let to = (n.cross(u) * v.length_squared() + v.cross(n) * u.length_squared())
+        / (2.0 * n.length_squared());
+    let (centre, radius, along) = (a + to, to.length(), n.normalize());
+    let within = tolerance.max(1e-6 * radius);
+    (1..16)
+        .map(|k| at(f64::from(k) / 16.0) - centre)
+        .all(|p| p.dot(along).abs() <= within && (p.length() - radius).abs() <= within)
+        .then_some((centre, along))
+}
+
 /// The bodies a step works on: those picked, or — none picked — every one
 /// of the part it is in. In an assembly bodies of placed parts may be
 /// picked: the step then edits those parts (see
@@ -566,6 +586,11 @@ impl World {
         let edge = self.topo.edge(id).ok_or_else(not_linear)?;
         let curve = self.topo.curve(edge.curve).ok_or_else(not_linear)?;
         let origin = curve.point_at(edge.t0);
+        // (A round edge, a hole's rim: the axis it goes round.)
+        let at = |k: f64| curve.point_at(edge.t0 + (edge.t1 - edge.t0) * k);
+        if let Some((centre, along)) = round_about(&at, edge.tolerance) {
+            return DatumAxis::new(centre, along).map_err(|_| not_linear());
+        }
         let axis =
             DatumAxis::new(origin, curve.point_at(edge.t1) - origin).map_err(|_| not_linear())?;
         let straight = curve.control_points().iter().all(|&p| {
@@ -896,5 +921,18 @@ mod tests {
         let edge = w.resolve(&Reference::<EdgeId>::topology("square/edge/0"))?;
         assert_eq!(w.topo.name_of(edge), Some("square/edge/0"));
         Ok(())
+    }
+
+    #[test]
+    fn a_round_edge_is_about_its_axis() {
+        let c = Point3::new(3.0, -2.0, 7.0);
+        let arc = |k: f64| c + 5.0 * Point3::new(libm::cos(2.0 * k), libm::sin(2.0 * k), 0.0);
+        let (centre, along) = round_about(&arc, 1e-6).expect("a circle");
+        assert!(centre.abs_diff_eq(c, 1e-9));
+        assert!(along.abs_diff_eq(Point3::Z, 1e-9));
+        let line = |k: f64| c + Point3::X * k;
+        assert!(round_about(&line, 1e-6).is_none());
+        let oval = |k: f64| Point3::new(5.0 * libm::cos(6.0 * k), 4.0 * libm::sin(6.0 * k), 0.0);
+        assert!(round_about(&oval, 1e-6).is_none());
     }
 }

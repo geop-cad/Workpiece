@@ -25,6 +25,8 @@ pub struct BoardPanel {
     /// The step whose sheet was shown last: another is fitted to the
     /// panel anew.
     of: String,
+    /// How large that sheet was: of another size it is fitted anew.
+    sheet: [f64; 2],
     /// Pixels to a unit of the sheet; nothing until the sheet was
     /// fitted to the panel once.
     zoom: Option<f32>,
@@ -354,6 +356,14 @@ fn paint(
 }
 
 impl BoardPanel {
+    /// Where the point `at` of the sheet is on the window, of a panel
+    /// that shows it in `rect`; nothing before it was drawn.
+    #[cfg(target_os = "linux")]
+    pub fn on_window(&self, rect: egui::Rect, at: Point2) -> Option<egui::Pos2> {
+        let zoom = self.zoom?;
+        Some(rect.min + self.pan + egui::vec2(at.x as f32 * zoom, -(at.y as f32) * zoom))
+    }
+
     /// Shows the sheet `board` of the step `of`, and sends what the
     /// pointer does on it.
     pub fn show(
@@ -365,11 +375,17 @@ impl BoardPanel {
     ) {
         let rect = ui.max_rect();
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        super::marks::note(ui, rect, || super::marks::Mark::Board);
         let [w, h] = board.size.map(|s| s as f32);
         if self.of != of {
             self.of = of.to_owned();
             self.zoom = None;
             self.entry = None;
+        }
+        // (Another sheet size: what was seen of the last says nothing.)
+        if self.sheet != board.size {
+            self.sheet = board.size;
+            self.zoom = None;
         }
         // Fitted to the panel the first time.
         let zoom = *self.zoom.get_or_insert_with(|| {

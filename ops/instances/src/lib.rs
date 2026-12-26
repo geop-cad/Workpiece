@@ -10,6 +10,7 @@ mod mate;
 mod mechanism;
 mod mirror_part;
 mod pattern_part;
+mod placed_part;
 pub mod placing;
 mod relating;
 mod weld;

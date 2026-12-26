@@ -1,6 +1,8 @@
 //! The [`Drive`] operation: a joint held at a place along its travel.
 
 use anyhow::Context;
+use workpiece_core::widgets::JointInput;
+use workpiece_core::world::JointKind;
 use workpiece_core::{Builder, EditContext, Measure, Operation};
 
 /// The joint, and where it is held.
@@ -9,10 +11,7 @@ use workpiece_core::{Builder, EditContext, Measure, Operation};
 )]
 pub struct DriveArgs {
     /// The joint: the name of the step that made it.
-    #[arg(
-        one_of = "driven(context).into_iter().map(|j| j.0).collect()",
-        empty = "Choose a joint that turns or slides…"
-    )]
+    #[arg(with = "joint_field")]
     pub joint: Option<String>,
     /// Where it is held: an angle in degrees for a joint that turns, a
     /// distance for one that slides. (A parameter here, and the part's
@@ -99,6 +98,20 @@ impl Operation for DriveArgs {
             None => "no joint yet".to_owned(),
         }
     }
+}
+
+/// The joint, pointed at in the view: of those that turn or slide.
+fn joint_field(args: &DriveArgs, _: &EditContext<'_>) -> Vec<workpiece_core::Widget<DriveArgs>> {
+    let with = args.clone();
+    let kinds = JointKind::ALL
+        .into_iter()
+        .filter(|k| k.turns() || k.slides())
+        .collect();
+    let put = move |joint: String| DriveArgs {
+        joint: Some(joint),
+        ..with.clone()
+    };
+    vec![JointInput::new("Joint", args.joint.clone(), kinds, put).into()]
 }
 
 /// The joints there are to drive: those that turn or slide, each with

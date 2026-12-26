@@ -1,0 +1,104 @@
+{
+  "program": [
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Control horn nylon"
+        },
+        "id": "horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "screw_2x6.wpc",
+          "variant": null
+        },
+        "id": "screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              12.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "screw_2x6.wpc",
+          "variant": null
+        },
+        "id": "screw_front"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "CONTROL HORN"
+  },
+  "cache": {
+    "screw/pose": [
+      -6.0,
+      -4.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "screw_front/pose": [
+      0.0,
+      5.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "screws/2/made": [
+      1.0
+    ],
+    "screws/2/pose": [
+      6.0,
+      -4.0,
+      1.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

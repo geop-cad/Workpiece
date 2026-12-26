@@ -316,12 +316,18 @@ pub fn build_can(kit: &mut Kit, size: &str) -> anyhow::Result<()> {
         Ring::Circle([0.0; 2], d / 2.0)
     };
     let holes = around(m.holes.0, m.holes.1, 0.0);
-    kit.plate("can", outline.clone(), &[], (-long, -1.0), stuff)?;
+    // (Its screws go in a few millimetres: past the front there is room.)
+    let deep = if holes.is_empty() {
+        1.0
+    } else {
+        (long / 5.0).min(6.0)
+    };
+    kit.plate("can", outline.clone(), &[], (-long, -deep), stuff)?;
     kit.plate(
         "front",
         outline,
         &circles(&holes, m.holes.2),
-        (-1.0, 0.0),
+        (-deep, 0.0),
         stuff,
     )?;
     kit.holes(&holes, 0.0);

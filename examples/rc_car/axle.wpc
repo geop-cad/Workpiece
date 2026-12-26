@@ -1,0 +1,198 @@
+{
+  "program": [
+    {
+      "Sketch": {
+        "args": {
+          "constraints": {
+            "8": {
+              "dimension": {
+                "diameter": true,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  2.0,
+                  2.0
+                ],
+                "tolerance": "General",
+                "value": 5.0
+              },
+              "kind": {
+                "Size": 7
+              }
+            }
+          },
+          "entities": {
+            "2": {
+              "auto": false,
+              "axis": null,
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Point": 1
+              },
+              "tolerance": 1e-7
+            },
+            "4": {
+              "auto": false,
+              "axis": "U",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  3
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "6": {
+              "auto": false,
+              "axis": "V",
+              "construction": true,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Line": [
+                  1,
+                  5
+                ]
+              },
+              "tolerance": 1e-7
+            },
+            "7": {
+              "auto": false,
+              "axis": null,
+              "construction": false,
+              "projected": null,
+              "section": false,
+              "shape": {
+                "Circle": {
+                  "center": 1,
+                  "radius": 2.5
+                }
+              },
+              "tolerance": 1e-7
+            }
+          },
+          "next": 8,
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          },
+          "points": {
+            "1": {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "3": {
+              "at": [
+                1.0,
+                0.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            },
+            "5": {
+              "at": [
+                0.0,
+                1.0
+              ],
+              "fixed": true,
+              "tolerance": 1e-7
+            }
+          }
+        },
+        "id": "round"
+      }
+    },
+    {
+      "Extrude": {
+        "args": {
+          "areas": [],
+          "caps": false,
+          "combine": "NewBody",
+          "curves": [],
+          "direction": null,
+          "distance": 150.0,
+          "extent": "Symmetric",
+          "flip": false,
+          "sketch": {
+            "Profile": "round"
+          },
+          "surface": false,
+          "target": null,
+          "up_to": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "Chamfer": {
+        "args": {
+          "angle": 45.0,
+          "by_angle": false,
+          "distance": 0.5,
+          "edges": [
+            {
+              "Topology": "rod/start/e7"
+            },
+            {
+              "Topology": "rod/end/e7"
+            }
+          ],
+          "flip": false,
+          "mitered": false,
+          "second": 1.0,
+          "tangent": true,
+          "two": false
+        },
+        "id": "ends"
+      }
+    }
+  ],
+  "material": "Steel",
+  "properties": {
+    "Title": "THREADED ROD M5 x 150"
+  },
+  "cache": {
+    "ends@refs/rod/end/e7": [
+      1.0,
+      3.061616997868383e-16,
+      75.0,
+      -2.5
+    ],
+    "ends@refs/rod/start/e7": [
+      1.0,
+      3.061616997868383e-16,
+      -75.0,
+      -2.5
+    ],
+    "round/args": [
+      1530805265.0,
+      1018366295.0
+    ],
+    "round/p1": [
+      0.0,
+      0.0
+    ],
+    "round/p3": [
+      1.0,
+      0.0
+    ],
+    "round/p5": [
+      0.0,
+      1.0
+    ],
+    "round/r7": [
+      2.5
+    ]
+  }
+}

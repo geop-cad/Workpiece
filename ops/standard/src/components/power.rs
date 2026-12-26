@@ -732,7 +732,22 @@ pub fn build_detector(kit: &mut Kit, size: &str) -> anyhow::Result<()> {
         }
         "FPV camera micro 19 mm" => {
             // (Looking up z, its side screws 19 apart along x.)
-            kit.block("body", [0.0; 3], [19.0, 19.0, 11.0], BLACK)?;
+            kit.block("body", [0.0; 3], [11.0, 19.0, 11.0], BLACK)?;
+            for (name, side) in [("left side", -1.0), ("right side", 1.0)] {
+                // (An M2 screw goes 4 deep into each side.)
+                kit.plate_on(
+                    name,
+                    frame(
+                        Point3::new(side * 5.5, 0.0, 5.5),
+                        Point3::X * side,
+                        Point3::Y,
+                    ),
+                    &[Ring::Rect([0.0; 2], [19.0, 11.0], 0.0)],
+                    &[Ring::Circle([0.0; 2], 1.0)],
+                    (0.0, 4.0),
+                    BLACK,
+                )?;
+            }
             kit.round("lens holder", (12.0, 0.0), (11.0, 17.0), BLACK)?;
             kit.round("lens", (10.0, 0.0), (17.0, 20.0), GREY)?;
             for (name, side) in [("left screw", -1.0), ("right screw", 1.0)] {

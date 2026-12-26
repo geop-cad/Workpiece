@@ -1,0 +1,673 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Lead the servo's cable to the middle of the wing first."
+          },
+          "part": "aileron_servo.wpc",
+          "variant": null
+        },
+        "id": "port_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Lead the servo's cable to the middle of the wing first."
+          },
+          "part": "aileron_servo.wpc",
+          "variant": null
+        },
+        "id": "starboard_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "view": {
+              "Taken": {
+                "at": null,
+                "orthographic": true,
+                "right": [
+                  0.7071067811865475,
+                  0.7071067811865475,
+                  0.0
+                ],
+                "towards": [
+                  0.5773502691896258,
+                  -0.5773502691896258,
+                  0.5773502691896258
+                ],
+                "up": [
+                  -0.4082482904638631,
+                  0.4082482904638631,
+                  0.8164965809277258
+                ]
+              }
+            }
+          },
+          "part": "spar.wpc",
+          "variant": null
+        },
+        "id": "spar"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Glue the two root ribs together.",
+            "view": {
+              "Taken": {
+                "at": null,
+                "orthographic": true,
+                "right": [
+                  0.7071067811865475,
+                  0.7071067811865475,
+                  0.0
+                ],
+                "towards": [
+                  0.5773502691896258,
+                  -0.5773502691896258,
+                  0.5773502691896258
+                ],
+                "up": [
+                  -0.4082482904638631,
+                  0.4082482904638631,
+                  0.8164965809277258
+                ]
+              }
+            }
+          },
+          "part": "wing_inner.wpc",
+          "variant": null
+        },
+        "id": "port_inner"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "port_inner",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "starboard_inner"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Glue rib to rib, the spar's end in its sleeve.",
+            "view": {
+              "Taken": {
+                "at": null,
+                "orthographic": true,
+                "right": [
+                  0.7071067811865475,
+                  0.7071067811865475,
+                  0.0
+                ],
+                "towards": [
+                  0.5773502691896258,
+                  -0.5773502691896258,
+                  0.5773502691896258
+                ],
+                "up": [
+                  -0.4082482904638631,
+                  0.4082482904638631,
+                  0.8164965809277258
+                ]
+              }
+            }
+          },
+          "part": "wing_outer.wpc",
+          "variant": null
+        },
+        "id": "port_outer"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "port_outer",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "starboard_outer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M2.5"
+        },
+        "id": "port_hatch_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "port_hatch_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              53.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "port_hatch_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M2.5"
+        },
+        "id": "starboard_hatch_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "starboard_hatch_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              53.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "starboard_hatch_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "aileron.wpc",
+          "variant": null
+        },
+        "id": "port_aileron"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Pushrod 2 mm x 200"
+        },
+        "id": "port_hinge_wire"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "control_horn.wpc",
+          "variant": null
+        },
+        "id": "port_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "aileron_link.wpc",
+          "variant": null
+        },
+        "id": "port_link"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "aileron.wpc",
+          "variant": null
+        },
+        "id": "starboard_aileron"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Pushrod 2 mm x 200"
+        },
+        "id": "starboard_hinge_wire"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "control_horn.wpc",
+          "variant": null
+        },
+        "id": "starboard_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "aileron_link.wpc",
+          "variant": null
+        },
+        "id": "starboard_link"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricBelowFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "order": [
+            "spar",
+            "port_inner",
+            "starboard_inner",
+            "port_outer",
+            "starboard_outer",
+            "port_servo",
+            "starboard_servo",
+            "port_hatch_screw",
+            "port_hatch_screws",
+            "starboard_hatch_screw",
+            "starboard_hatch_screws",
+            "port_aileron",
+            "starboard_aileron",
+            "port_hinge_wire",
+            "starboard_hinge_wire",
+            "port_horn",
+            "starboard_horn",
+            "port_link",
+            "starboard_link"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "WING"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "WING"
+  },
+  "cache": {
+    "port_aileron/pose": [
+      0.0,
+      369.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "port_hatch_screw/pose": [
+      -54.5,
+      357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "port_hatch_screws/2/made": [
+      1.0
+    ],
+    "port_hatch_screws/2/pose": [
+      -1.5,
+      357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "port_hinge_wire/pose": [
+      -95.0,
+      268.0,
+      4.73,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "port_horn/pose": [
+      -102.99999999999994,
+      369.0,
+      0.0,
+      0.7071067811865476,
+      0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "port_link/pose": [
+      -28.000000000000004,
+      369.00000000000006,
+      -4.100000000000045,
+      -0.030390137408990575,
+      0.7064534234811681,
+      0.7064534234811682,
+      0.030390137408990655
+    ],
+    "port_outer/pose": [
+      0.0,
+      240.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "port_servo/pose": [
+      -28.0,
+      357.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "spar/pose": [
+      0.0,
+      325.0,
+      11.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "starboard_aileron/pose": [
+      0.0,
+      -369.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "starboard_hatch_screw/pose": [
+      -54.5,
+      -357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "starboard_hatch_screws/2/made": [
+      1.0
+    ],
+    "starboard_hatch_screws/2/pose": [
+      -1.5,
+      -357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "starboard_hinge_wire/pose": [
+      -95.0,
+      -268.0,
+      4.73,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "starboard_horn/pose": [
+      -103.00000000000003,
+      -369.0,
+      1.5777218104420236e-30,
+      -0.7071067811865476,
+      -0.7071067811865475,
+      4.329780281177466e-17,
+      4.329780281177467e-17
+    ],
+    "starboard_inner/made": [
+      1.0
+    ],
+    "starboard_inner/pose": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "starboard_link/pose": [
+      -28.000000000000004,
+      -369.0,
+      -4.1000000000000165,
+      -0.030390137408990575,
+      0.7064534234811681,
+      0.7064534234811682,
+      0.030390137408990655
+    ],
+    "starboard_outer/made": [
+      1.0
+    ],
+    "starboard_outer/pose": [
+      0.0,
+      -240.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "starboard_servo/pose": [
+      -28.0,
+      -357.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ]
+  }
+}

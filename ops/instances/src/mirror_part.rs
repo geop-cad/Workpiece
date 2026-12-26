@@ -20,11 +20,7 @@ use workpiece_core::{Builder, Operation, Pose, Reference};
 )]
 pub struct MirrorPartArgs {
     /// The instance that is mirrored: a part placed in this one.
-    #[arg(
-        one_of = "context.world.instances.keys().cloned().collect()",
-        label = "Part",
-        when = "!context.world.instances.is_empty()"
-    )]
+    #[arg(with = "part_field")]
     pub of: Option<String>,
     /// The plane.
     pub plane: Option<Reference<DatumPlane>>,
@@ -122,6 +118,22 @@ impl Operation for MirrorPartArgs {
     fn summary(&self) -> String {
         format!("of {}", self.of.as_deref().unwrap_or("nothing yet"))
     }
+}
+
+/// The part, clicked in the view.
+fn part_field(
+    args: &MirrorPartArgs,
+    context: &workpiece_core::EditContext<'_>,
+) -> Vec<workpiece_core::Widget<MirrorPartArgs>> {
+    let with = args.clone();
+    vec![crate::placed_part::field(
+        args.of.as_deref(),
+        context,
+        move |of| MirrorPartArgs {
+            of: Some(of),
+            ..with.clone()
+        },
+    )]
 }
 
 #[cfg(test)]

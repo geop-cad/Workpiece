@@ -121,7 +121,16 @@ impl Workspace {
                             .program
                             .iter()
                             .any(|o| o.placed().is_some())
-                            .then(|| (op.id().to_owned(), self.facts_within(file, depth + 1)))
+                            .then(|| {
+                                // (Put together in the order its own
+                                // instructions have, if it has any.)
+                                let facts = self.facts_within(file, depth + 1);
+                                let facts = match placed.build_order() {
+                                    [] => facts,
+                                    order => workpiece_ops_drawing::in_order(&facts, order),
+                                };
+                                (op.id().to_owned(), facts)
+                            })
                     })
                     .collect()
             } else {

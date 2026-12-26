@@ -17,6 +17,7 @@ mod message;
 pub mod model;
 pub mod picking;
 pub mod preview;
+pub mod rehearse;
 pub mod snap;
 pub mod view;
 

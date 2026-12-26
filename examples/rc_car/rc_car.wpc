@@ -1,0 +1,2466 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  20.0,
+                  30.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "LiPo battery 2S 5000 mAh hard case",
+                    "kind": "LipoPack",
+                    "size": "2S 5000 mAh hard case"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "JST-XH 3-pin female",
+                    "name": "balance",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL1",
+                        "role": {
+                          "Gives": [
+                            3.7,
+                            4.2
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL2",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "T-plug female",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  130.0,
+                  30.0
+                ],
+                "id": "c2",
+                "name": "Speed controller",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) Brushed 20 A car",
+                    "kind": "SpeedController",
+                    "size": "Brushed 20 A car"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "T-plug male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 4 mm 2-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  270.0,
+                  30.0
+                ],
+                "id": "c3",
+                "name": "Motor",
+                "part": {
+                  "Library": {
+                    "designation": "Motor 370 brushed",
+                    "kind": "CanMotor",
+                    "size": "370 brushed"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  130.0,
+                  120.0
+                ],
+                "id": "c4",
+                "name": "Receiver",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Receiver 6-channel PWM",
+                    "kind": "RadioModule",
+                    "size": "Receiver 6-channel PWM"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "NC",
+                        "role": "Nothing"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 5",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 6",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  270.0,
+                  130.0
+                ],
+                "id": "c5",
+                "name": "Steering servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 17 g mini",
+                    "kind": "Servo",
+                    "size": "17 g mini"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 300.0
+                  }
+                ]
+              }
+            ],
+            "rules": {
+              "pairs": [
+                {
+                  "goes": true,
+                  "names": [
+                    "5V",
+                    "V+"
+                  ],
+                  "of": "Pins",
+                  "why": "the BEC feeds the receiver's rail"
+                }
+              ]
+            },
+            "types": [
+              {
+                "bend_radius": 12.25,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 7.0,
+                "id": "battery_wire",
+                "name": "2 × 14 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 8.049999999999999,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 4.6,
+                "id": "motor_wire",
+                "name": "2 × 18 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 5.95,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.66,
+                "id": "servo_wire",
+                "name": "3 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "port": "battery"
+                  }
+                ],
+                "id": "w1",
+                "kind": "battery_wire",
+                "label": "BAT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w2",
+                "kind": "motor_wire",
+                "label": "MOT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 2"
+                  }
+                ],
+                "id": "w3",
+                "kind": "servo_wire",
+                "label": "THR"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 1"
+                  }
+                ],
+                "id": "w4",
+                "kind": "servo_wire",
+                "label": "STR"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "servo"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "chassis.wpc",
+          "variant": null
+        },
+        "id": "chassis"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "drive_frame.wpc",
+          "variant": null
+        },
+        "id": "drive_frame"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "steering_brace.wpc",
+          "variant": null
+        },
+        "id": "brace"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "front_hub.wpc",
+          "variant": null
+        },
+        "id": "left_hub"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "front_hub.wpc",
+          "variant": null
+        },
+        "id": "right_hub"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tie_rod.wpc",
+          "variant": null
+        },
+        "id": "tie_rod"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wing.wpc",
+          "variant": null
+        },
+        "id": "wing"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -60.0,
+                14.0
+              ],
+              [
+                0.0,
+                0.0,
+                14.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Pinion module 0.5 12T 2 mm bore"
+        },
+        "id": "pinion"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Spur module 0.5 60T 5 mm bore"
+        },
+        "id": "spur"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Bearing",
+          "length": 20.0,
+          "size": "608"
+        },
+        "id": "rear_bearing"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "rear_bearing",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              -112.6
+            ]
+          }
+        },
+        "id": "rear_bearings"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tube.wpc",
+          "variant": null
+        },
+        "id": "right_tube"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "right_tube",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              22.0,
+              0.0
+            ]
+          }
+        },
+        "id": "right_tubes"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tube.wpc",
+          "variant": null
+        },
+        "id": "left_tube"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "left_tube",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              22.0,
+              0.0
+            ]
+          }
+        },
+        "id": "left_tubes"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "axle.wpc",
+          "variant": null
+        },
+        "id": "axle"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Wheel hex 12 mm, 5 mm axle"
+        },
+        "id": "hex"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "hex",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              -125.0
+            ]
+          }
+        },
+        "id": "hexs"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "65 mm car 1/10 touring, 12 mm hex"
+        },
+        "id": "left_wheel"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "65 mm car 1/10 touring, 12 mm hex"
+        },
+        "id": "right_wheel"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Servo horn 25T one arm"
+        },
+        "id": "horn"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -60.0,
+                9.0
+              ],
+              [
+                0.0,
+                0.0,
+                9.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M2.5"
+        },
+        "id": "motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              17.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 6.0,
+          "size": "M3"
+        },
+        "id": "servo_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "servo_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              34.5,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "servo_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "frame_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "frame_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              92.0,
+              0.0
+            ]
+          }
+        },
+        "id": "frame_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "post_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "post_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              94.0,
+              0.0
+            ]
+          }
+        },
+        "id": "post_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "brace_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "brace_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -36.0,
+              0.0
+            ]
+          }
+        },
+        "id": "brace_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "brace_rear_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "brace_rear_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -60.0,
+              0.0
+            ]
+          }
+        },
+        "id": "brace_rear_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "CountersunkScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "lower_kingpin"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "lower_kingpin",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              98.0,
+              0.0
+            ]
+          }
+        },
+        "id": "lower_kingpins"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "CountersunkScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "upper_kingpin"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "upper_kingpin",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -98.0,
+              0.0
+            ]
+          }
+        },
+        "id": "upper_kingpins"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "rod_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "rod_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              88.0,
+              0.0
+            ]
+          }
+        },
+        "id": "rod_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "horn_screw"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "wing_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wing_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -98.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wing_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "body.wpc",
+          "variant": null
+        },
+        "id": "body"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "hood_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "hood_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -28.0,
+              0.0
+            ]
+          }
+        },
+        "id": "hood_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "deck_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "deck_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -94.0,
+              0.0
+            ]
+          }
+        },
+        "id": "deck_screws"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "BAT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -12.25,
+                -9.0,
+                17.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "esc/fins/end",
+              "held": true,
+              "instance": [
+                "esc"
+              ]
+            }
+          ],
+          "wire": "w2"
+        },
+        "id": "MOT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                2.45,
+                6.0,
+                17.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "esc/fins/end",
+              "held": true,
+              "instance": [
+                "esc"
+              ]
+            }
+          ],
+          "wire": "w3"
+        },
+        "id": "THR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -20.0,
+                24.0,
+                5.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "plate/end",
+              "held": true,
+              "instance": [
+                "brace"
+              ]
+            }
+          ],
+          "wire": "w4"
+        },
+        "id": "STR"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "order": [
+            "drive_frame",
+            "rear_bearing",
+            "rear_bearings",
+            "spur",
+            "left_tube",
+            "left_tubes",
+            "right_tube",
+            "right_tubes",
+            "axle",
+            "motor",
+            "motor_screw",
+            "motor_screws",
+            "pinion",
+            "wing",
+            "wing_screw",
+            "wing_screws",
+            "servo",
+            "brace",
+            "servo_screw",
+            "servo_screws",
+            "horn",
+            "tie_rod",
+            "horn_screw",
+            "chassis",
+            "brace_screw",
+            "brace_screws",
+            "brace_rear_screw",
+            "brace_rear_screws",
+            "left_hub",
+            "right_hub",
+            "lower_kingpin",
+            "lower_kingpins",
+            "upper_kingpin",
+            "upper_kingpins",
+            "rod_screw",
+            "rod_screws",
+            "frame_screw",
+            "frame_screws",
+            "post_screw",
+            "post_screws",
+            "hex",
+            "hexs",
+            "left_wheel",
+            "left_nut",
+            "right_wheel",
+            "right_nut",
+            "esc",
+            "receiver",
+            "battery",
+            "strap",
+            "body",
+            "hood_screw",
+            "hood_screws",
+            "deck_screw",
+            "deck_screws"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "RC CAR 1/12"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RC CAR 1/12"
+  },
+  "cache": {
+    "BAT/lengths": [
+      3541873226.0,
+      69.64011347254956
+    ],
+    "MOT/lengths": [
+      2801213209.0,
+      59.23206833264224,
+      109.95888163819725
+    ],
+    "STR/lengths": [
+      2267263936.0,
+      30.451508105738757,
+      109.53662257874566
+    ],
+    "THR/lengths": [
+      2817578223.0,
+      41.46121372858867,
+      58.81867282406058
+    ],
+    "axle/pose": [
+      -105.0,
+      0.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "battery/pose": [
+      0.5,
+      0.0,
+      15.5,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "body/pose": [
+      0.0,
+      0.0,
+      16.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brace/pose": [
+      105.0,
+      0.0,
+      47.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brace_rear_screw/pose": [
+      68.0,
+      30.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brace_rear_screws/2/made": [
+      1.0
+    ],
+    "brace_rear_screws/2/pose": [
+      68.0,
+      -30.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brace_screw/pose": [
+      125.0,
+      18.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "brace_screws/2/made": [
+      1.0
+    ],
+    "brace_screws/2/pose": [
+      125.0,
+      -18.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "chassis/pose": [
+      0.0,
+      0.0,
+      12.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "deck_screw/pose": [
+      -60.0,
+      47.0,
+      52.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "deck_screws/2/made": [
+      1.0
+    ],
+    "deck_screws/2/pose": [
+      -60.0,
+      -47.0,
+      52.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "drive_frame/pose": [
+      -105.0,
+      0.0,
+      15.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "esc/pose": [
+      -27.5,
+      42.0,
+      15.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "frame_screw/pose": [
+      -72.0,
+      46.0,
+      12.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "frame_screws/2/made": [
+      1.0
+    ],
+    "frame_screws/2/pose": [
+      -72.0,
+      -46.0,
+      12.000000000000012,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "hex/pose": [
+      -105.0,
+      59.999999999999986,
+      32.49999999999999,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "hexs/2/made": [
+      1.0
+    ],
+    "hexs/2/pose": [
+      -105.0,
+      -65.0,
+      32.49999999999997,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "hood_screw/pose": [
+      78.0,
+      14.0,
+      66.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "hood_screws/2/made": [
+      1.0
+    ],
+    "hood_screws/2/pose": [
+      78.0,
+      -14.0,
+      66.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "horn/pose": [
+      100.0,
+      0.0,
+      36.6,
+      0.0,
+      1.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "horn_screw/pose": [
+      84.0,
+      0.0,
+      25.5,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "left_hub/pose": [
+      105.0,
+      49.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_nut/pose": [
+      -105.0,
+      69.16,
+      32.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_tube/pose": [
+      -105.0,
+      16.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_tubes/2/made": [
+      1.0
+    ],
+    "left_tubes/2/pose": [
+      -105.0,
+      38.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_wheel/pose": [
+      -105.0,
+      54.08,
+      32.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "lower_kingpin/pose": [
+      105.0,
+      49.0,
+      12.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "lower_kingpins/2/made": [
+      1.0
+    ],
+    "lower_kingpins/2/pose": [
+      105.0,
+      -49.0,
+      12.000000000000012,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "motor/pose": [
+      -105.0,
+      1.5,
+      50.6,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screw/pose": [
+      -113.5,
+      5.499999999999993,
+      50.599999999999994,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "motor_screws/2/made": [
+      1.0
+    ],
+    "motor_screws/2/pose": [
+      -96.5,
+      5.499999999999993,
+      50.599999999999994,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "pinion/pose": [
+      -104.99999999999999,
+      5.899999999999995,
+      50.599999999999994,
+      -0.7010573846499778,
+      0.09229595564125725,
+      0.09229595564125724,
+      0.7010573846499779
+    ],
+    "post_screw/pose": [
+      -60.0,
+      47.0,
+      12.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "post_screws/2/made": [
+      1.0
+    ],
+    "post_screws/2/pose": [
+      -60.0,
+      -47.0,
+      12.000000000000012,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "rear_bearing/pose": [
+      -105.0,
+      52.79999999999999,
+      32.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "rear_bearings/2/made": [
+      1.0
+    ],
+    "rear_bearings/2/pose": [
+      -105.0,
+      -59.80000000000001,
+      32.49999999999998,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "receiver/pose": [
+      22.0,
+      41.5,
+      15.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_hub/pose": [
+      105.0,
+      -49.0,
+      32.5,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "right_nut/pose": [
+      -105.0,
+      -69.16,
+      32.5,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_tube/pose": [
+      -105.0,
+      -60.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_tubes/2/made": [
+      1.0
+    ],
+    "right_tubes/2/pose": [
+      -105.0,
+      -38.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_tubes/3/made": [
+      1.0
+    ],
+    "right_tubes/3/pose": [
+      -105.0,
+      -16.0,
+      32.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_wheel/pose": [
+      -105.0,
+      -54.08,
+      32.5,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "rod_screw/pose": [
+      84.0,
+      44.0,
+      25.5,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "rod_screws/2/made": [
+      1.0
+    ],
+    "rod_screws/2/pose": [
+      84.0,
+      -44.0,
+      25.500000000000014,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "servo/pose": [
+      100.0,
+      0.0,
+      47.5,
+      0.0,
+      1.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "servo_screw/pose": [
+      90.25,
+      0.0,
+      45.5,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "servo_screws/2/made": [
+      1.0
+    ],
+    "servo_screws/2/pose": [
+      124.75,
+      0.0,
+      45.5,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "spur/pose": [
+      -105.0,
+      5.999999999999998,
+      32.49999999999999,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "strap/pose": [
+      0.0,
+      0.0,
+      12.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tie_rod/pose": [
+      84.0,
+      0.0,
+      25.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "upper_kingpin/pose": [
+      105.0,
+      49.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "upper_kingpins/2/made": [
+      1.0
+    ],
+    "upper_kingpins/2/pose": [
+      105.0,
+      -49.0,
+      52.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing/pose": [
+      -135.0,
+      0.0,
+      91.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_screw/pose": [
+      -135.0,
+      49.0,
+      95.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing_screws/2/made": [
+      1.0
+    ],
+    "wing_screws/2/pose": [
+      -135.0,
+      -49.0,
+      95.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}

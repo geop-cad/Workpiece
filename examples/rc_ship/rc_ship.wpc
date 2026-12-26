@@ -1,0 +1,2919 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  20.0,
+                  20.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "LiPo battery 2S 5000 mAh hard case",
+                    "kind": "LipoPack",
+                    "size": "2S 5000 mAh hard case"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "JST-XH 3-pin female",
+                    "name": "balance",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL1",
+                        "role": {
+                          "Gives": [
+                            3.7,
+                            4.2
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL2",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "T-plug female",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  140.0,
+                  20.0
+                ],
+                "id": "c2",
+                "name": "Speed controller",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) Brushed 20 A car",
+                    "kind": "SpeedController",
+                    "size": "Brushed 20 A car"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "T-plug male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 4 mm 2-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  20.0
+                ],
+                "id": "c3",
+                "name": "Motor",
+                "part": {
+                  "Library": {
+                    "designation": "Motor 540 brushed",
+                    "kind": "CanMotor",
+                    "size": "540 brushed"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  80.0
+                ],
+                "id": "c4",
+                "name": "Receiver",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Receiver 6-channel PWM",
+                    "kind": "RadioModule",
+                    "size": "Receiver 6-channel PWM"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "NC",
+                        "role": "Nothing"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 5",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 6",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  140.0,
+                  120.0
+                ],
+                "id": "c5",
+                "name": "Rudder servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 9 g micro metal gear MG90S",
+                    "kind": "Servo",
+                    "size": "9 g micro metal gear MG90S"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 250.0
+                  }
+                ]
+              }
+            ],
+            "types": [
+              {
+                "bend_radius": 21.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 7.0,
+                "id": "t1",
+                "name": "2 × 14 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 21.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 7.0,
+                "id": "t2",
+                "name": "2 × 14 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 10.2,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.4,
+                "id": "t3",
+                "name": "2 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 11.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.66,
+                "id": "t4",
+                "name": "3 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "port": "battery"
+                  }
+                ],
+                "id": "w1",
+                "kind": "t1",
+                "label": "MAIN"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w2",
+                "kind": "t2",
+                "label": "MOTOR"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "pins": [
+                      0,
+                      2
+                    ],
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      0
+                    ],
+                    "port": "channel 2"
+                  }
+                ],
+                "id": "w3",
+                "kind": "t3",
+                "label": "THROTTLE"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 1"
+                  }
+                ],
+                "id": "w4",
+                "kind": "t4",
+                "label": "RUDDER"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "speed_controller"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -60.0,
+                -18.0
+              ],
+              [
+                0.0,
+                0.0,
+                -18.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                -54.0,
+                -60.0,
+                -20.0
+              ],
+              [
+                -54.0,
+                -0.5,
+                -20.0
+              ],
+              [
+                0.0,
+                -0.5,
+                -12.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "servo"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Glue the tube into the skeg with epoxy, fill it with grease, then tighten the coupling."
+          },
+          "kind": "Marine",
+          "length": 20.0,
+          "size": "Stern tube 4 mm x 150"
+        },
+        "id": "stern_tube"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Screwed onto the shaft against a drop of thread lock."
+          },
+          "kind": "BoatPropeller",
+          "length": 20.0,
+          "size": "40 mm x3"
+        },
+        "id": "propeller"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -60.0,
+                0.0,
+                -9.0
+              ],
+              [
+                0.0,
+                0.0,
+                -9.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Its 3.175 mm end on the motor; set screws loose until the shaft is in."
+          },
+          "part": "coupling.wpc",
+          "variant": null
+        },
+        "id": "coupling"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Its tube glued into counter and deck; the stock runs in it, greased."
+          },
+          "part": "rudder.wpc",
+          "variant": null
+        },
+        "id": "rudder"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "On from above, its screw tightened with the blade straight."
+          },
+          "part": "tiller.wpc",
+          "variant": null
+        },
+        "id": "tiller"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Drill its fourth hole out to 1.6; servo at its middle first."
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Servo horn micro one arm"
+        },
+        "id": "servo_horn"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Pushrod 2 mm x 200"
+        },
+        "id": "pushrod"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "clevis_aft"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "clevis_fore"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "Printed with its plate down on the printer's bed."
+          },
+          "part": "bed.wpc",
+          "variant": null
+        },
+        "id": "bed"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "hull_bow.wpc",
+          "variant": null
+        },
+        "id": "hull_bow"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                -1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Silicone on both flanges first, outside the screws."
+          },
+          "part": "hull_stern.wpc",
+          "variant": null
+        },
+        "id": "hull_stern"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -60.0,
+                15.0
+              ],
+              [
+                0.0,
+                0.0,
+                15.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "bed"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "table/edge[motor_holes/side/e1+walls/side/e19]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "walls/side/e19"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              25.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "bed"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "foot_holes/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "table/side/e38"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "bed_screw1"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "bed_screw1",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              66.0,
+              0.0
+            ]
+          }
+        },
+        "id": "bed_screw1s"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "bed"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "foot_holes/h2/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "table/side/e38"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "bed_screw2"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "bed_screw2",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              66.0,
+              0.0
+            ]
+          }
+        },
+        "id": "bed_screw2s"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                100.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_bow"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "flange/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "joint_screw_low"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "joint_screw_low",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              44.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "joint_screw_lows"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                12.0,
+                100.0,
+                16.0
+              ],
+              [
+                12.0,
+                0.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_bow"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h2/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "flange/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "joint_screw_stbd"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "joint_screw_stbd",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              28.0,
+              0.0
+            ]
+          }
+        },
+        "id": "joint_screw_stbds"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -12.0,
+                100.0,
+                16.0
+              ],
+              [
+                -12.0,
+                0.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_bow"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h3/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "flange/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "joint_screw_port"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "joint_screw_port",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              28.0,
+              0.0
+            ]
+          }
+        },
+        "id": "joint_screw_ports"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                100.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ],
+              [
+                0.0,
+                0.0,
+                16.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_bow"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h6/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "flange/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "joint_screw_top"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "joint_screw_top",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              44.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "joint_screw_tops"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_screw.wpc",
+          "variant": null
+        },
+        "id": "servo_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "servo_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              28.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "servo_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "strap",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              84.5,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "straps"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tyre.wpc",
+          "variant": null
+        },
+        "id": "tyre_port"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_port",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyres_port"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "tyre_port"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "turned/ring/p14"
+                    }
+                  },
+                  "source": {
+                    "Topology": "turned/side/e21"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "tyre_screw_port"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_screw_port",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyre_screw_ports"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                40.0,
+                5.0
+              ],
+              [
+                0.0,
+                0.0,
+                5.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_stern"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "hull/edge[bulwark/side/e26+bulwark_holes/side/e17#2]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bulwark/side/e26"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "tyre_nut_port"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_nut_port",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyre_nut_ports"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tyre.wpc",
+          "variant": null
+        },
+        "id": "tyre_starboard"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_starboard",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyres_starboard"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "tyre_starboard"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "turned/ring/p14"
+                    }
+                  },
+                  "source": {
+                    "Topology": "turned/side/e21"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "tyre_screw_starboard"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_screw_starboard",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyre_screw_starboards"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                -40.0,
+                5.0
+              ],
+              [
+                0.0,
+                0.0,
+                5.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "hull_stern"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "hull/edge[bulwark/side/e29+bulwark_holes/side/e17]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bulwark/side/e29"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "tyre_nut_starboard"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "tyre_nut_starboard",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              50.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "tyre_nut_starboards"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Set over the coaming: it lifts off to change the battery."
+          },
+          "part": "superstructure.wpc",
+          "variant": null
+        },
+        "id": "superstructure"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "MAIN"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 0.0,
+          "wire": "w2"
+        },
+        "id": "MOTOR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w3"
+        },
+        "id": "THROTTLE"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w4"
+        },
+        "id": "RUDDER"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "notes": [
+            {
+              "step": "motor",
+              "text": "From below, then aft until its boss sits in the wall. Leads cut short."
+            },
+            {
+              "step": "speed_controller",
+              "text": "On edge on the web, foam tape behind it and a cable tie round both."
+            },
+            {
+              "step": "receiver",
+              "text": "Down the hatch and forward: foam tape, and a cable tie through the slots."
+            },
+            {
+              "step": "battery",
+              "text": "The rudder's rod passes beside it: it lifts straight out."
+            }
+          ],
+          "order": [
+            "bed",
+            "motor",
+            "motor_screw",
+            "motor_screws",
+            "coupling",
+            "speed_controller",
+            "hull_bow",
+            "bed_screw1",
+            "bed_screw1s",
+            "bed_screw2",
+            "bed_screw2s",
+            "receiver",
+            "hull_stern",
+            "joint_screw_low",
+            "joint_screw_lows",
+            "joint_screw_stbd",
+            "joint_screw_stbds",
+            "joint_screw_port",
+            "joint_screw_ports",
+            "joint_screw_top",
+            "joint_screw_tops",
+            "stern_tube",
+            "propeller",
+            "rudder",
+            "tiller",
+            "servo",
+            "servo_screw",
+            "servo_screws",
+            "servo_horn",
+            "pushrod",
+            "clevis_aft",
+            "clevis_fore",
+            "battery",
+            "strap",
+            "straps",
+            "tyre_port",
+            "tyres_port",
+            "tyre_screw_port",
+            "tyre_screw_ports",
+            "tyre_nut_port",
+            "tyre_nut_ports",
+            "tyre_starboard",
+            "tyres_starboard",
+            "tyre_screw_starboard",
+            "tyre_screw_starboards",
+            "tyre_nut_starboard",
+            "tyre_nut_starboards",
+            "superstructure"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "HARBOUR TUG: ASSEMBLY"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "HARBOUR TUG"
+  },
+  "cache": {
+    "MAIN/lengths": [
+      900086702.0,
+      115.01493650858488
+    ],
+    "MOTOR/lengths": [
+      1918050047.0,
+      14.010694912060023
+    ],
+    "RUDDER/lengths": [
+      1875274737.0,
+      88.54388232434052
+    ],
+    "THROTTLE/lengths": [
+      4173983447.0,
+      99.16680804877684
+    ],
+    "battery/pose": [
+      254.0,
+      -4.0,
+      50.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bed_screw1/made": [
+      1.0
+    ],
+    "bed_screw1/pose": [
+      207.0,
+      -33.000000000000014,
+      15.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bed_screw1s/2/made": [
+      1.0
+    ],
+    "bed_screw1s/2/pose": [
+      207.0,
+      32.999999999999986,
+      15.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bed_screw2/made": [
+      1.0
+    ],
+    "bed_screw2/pose": [
+      231.0,
+      -33.000000000000014,
+      15.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "bed_screw2s/2/made": [
+      1.0
+    ],
+    "bed_screw2s/2/pose": [
+      231.0,
+      32.999999999999986,
+      15.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "clevis_aft/pose": [
+      56.993187657889116,
+      18.508746097979174,
+      91.5,
+      0.0,
+      0.0,
+      0.9999103599019199,
+      -0.013389255424147513
+    ],
+    "clevis_fore/pose": [
+      243.00681234211092,
+      23.49125390202083,
+      91.50000000000001,
+      0.0,
+      0.0,
+      0.013389255424147662,
+      0.9999103599019199
+    ],
+    "coupling/pose": [
+      233.0,
+      0.0,
+      28.999999999999986,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "joint_screw_low/made": [
+      1.0
+    ],
+    "joint_screw_low/pose": [
+      179.00000000000003,
+      -22.0,
+      6.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_lows/2/made": [
+      1.0
+    ],
+    "joint_screw_lows/2/pose": [
+      179.00000000000003,
+      22.0,
+      6.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_port/made": [
+      1.0
+    ],
+    "joint_screw_port/pose": [
+      179.0,
+      47.0,
+      30.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_ports/2/made": [
+      1.0
+    ],
+    "joint_screw_ports/2/pose": [
+      179.0,
+      47.0,
+      58.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_stbd/made": [
+      1.0
+    ],
+    "joint_screw_stbd/pose": [
+      179.0,
+      -47.0,
+      30.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_stbds/2/made": [
+      1.0
+    ],
+    "joint_screw_stbds/2/pose": [
+      179.0,
+      -47.0,
+      58.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_top/made": [
+      1.0
+    ],
+    "joint_screw_top/pose": [
+      179.00000000000006,
+      -22.0,
+      74.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "joint_screw_tops/2/made": [
+      1.0
+    ],
+    "joint_screw_tops/2/pose": [
+      179.00000000000003,
+      22.0,
+      73.99999999999997,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "motor/pose": [
+      261.0,
+      0.0,
+      29.0,
+      0.5,
+      -0.4999999999999999,
+      -0.5,
+      0.5000000000000001
+    ],
+    "motor_screw/made": [
+      1.0
+    ],
+    "motor_screw/pose": [
+      256.0,
+      -12.5,
+      29.0,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5
+    ],
+    "motor_screws/2/made": [
+      1.0
+    ],
+    "motor_screws/2/pose": [
+      256.0,
+      12.5,
+      29.0,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5
+    ],
+    "propeller/pose": [
+      49.99999999999999,
+      0.0,
+      29.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.7071067811865476
+    ],
+    "pushrod/pose": [
+      50.03585443216263,
+      18.32238895800436,
+      91.50000000000001,
+      0.0,
+      0.0,
+      0.013389255424147662,
+      0.9999103599019199
+    ],
+    "receiver/pose": [
+      351.0,
+      -0.9999999999999929,
+      63.5,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "rudder/pose": [
+      38.0,
+      0.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo/pose": [
+      262.0,
+      36.0,
+      80.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_horn/pose": [
+      262.0,
+      36.0,
+      88.3,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "servo_screw/pose": [
+      242.6,
+      36.0,
+      82.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_screws/2/made": [
+      1.0
+    ],
+    "servo_screws/2/pose": [
+      270.6,
+      36.0,
+      82.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "speed_controller/pose": [
+      342.5,
+      -6.499999999999998,
+      29.0,
+      4.329780281177466e-17,
+      0.7071067811865475,
+      0.7071067811865476,
+      4.329780281177467e-17
+    ],
+    "stern_tube/pose": [
+      70.0,
+      0.0,
+      29.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "strap/pose": [
+      233.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "straps/2/made": [
+      1.0
+    ],
+    "straps/2/pose": [
+      317.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tiller/pose": [
+      38.0,
+      0.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "tyre_nut_port/made": [
+      1.0
+    ],
+    "tyre_nut_port/pose": [
+      90.00000000000007,
+      67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_nut_ports/2/made": [
+      1.0
+    ],
+    "tyre_nut_ports/2/pose": [
+      140.00000000000009,
+      67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_nut_ports/3/made": [
+      1.0
+    ],
+    "tyre_nut_ports/3/pose": [
+      190.0000000000001,
+      67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_nut_ports/4/made": [
+      1.0
+    ],
+    "tyre_nut_ports/4/pose": [
+      240.00000000000014,
+      67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_nut_starboard/made": [
+      1.0
+    ],
+    "tyre_nut_starboard/pose": [
+      90.00000000000006,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865476
+    ],
+    "tyre_nut_starboards/2/made": [
+      1.0
+    ],
+    "tyre_nut_starboards/2/pose": [
+      140.00000000000009,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865476
+    ],
+    "tyre_nut_starboards/3/made": [
+      1.0
+    ],
+    "tyre_nut_starboards/3/pose": [
+      190.0000000000001,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865476
+    ],
+    "tyre_nut_starboards/4/made": [
+      1.0
+    ],
+    "tyre_nut_starboards/4/pose": [
+      240.00000000000014,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865476
+    ],
+    "tyre_port/pose": [
+      90.0,
+      73.0,
+      89.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_port/made": [
+      1.0
+    ],
+    "tyre_screw_port/pose": [
+      90.0,
+      76.0,
+      89.00000000000001,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_ports/2/made": [
+      1.0
+    ],
+    "tyre_screw_ports/2/pose": [
+      140.0,
+      76.0,
+      89.00000000000001,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_ports/3/made": [
+      1.0
+    ],
+    "tyre_screw_ports/3/pose": [
+      190.0,
+      76.0,
+      89.00000000000001,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_ports/4/made": [
+      1.0
+    ],
+    "tyre_screw_ports/4/pose": [
+      240.0,
+      76.0,
+      89.00000000000001,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_starboard/made": [
+      1.0
+    ],
+    "tyre_screw_starboard/pose": [
+      90.0,
+      -76.0,
+      89.00000000000001,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_starboards/2/made": [
+      1.0
+    ],
+    "tyre_screw_starboards/2/pose": [
+      140.0,
+      -76.0,
+      89.00000000000001,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_starboards/3/made": [
+      1.0
+    ],
+    "tyre_screw_starboards/3/pose": [
+      190.0,
+      -76.0,
+      89.00000000000001,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_screw_starboards/4/made": [
+      1.0
+    ],
+    "tyre_screw_starboards/4/pose": [
+      240.0,
+      -76.0,
+      89.00000000000001,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyre_starboard/pose": [
+      90.0,
+      -73.0,
+      89.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_port/2/made": [
+      1.0
+    ],
+    "tyres_port/2/pose": [
+      140.0,
+      73.0,
+      89.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_port/3/made": [
+      1.0
+    ],
+    "tyres_port/3/pose": [
+      190.0,
+      73.0,
+      89.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_port/4/made": [
+      1.0
+    ],
+    "tyres_port/4/pose": [
+      240.0,
+      73.0,
+      89.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_starboard/2/made": [
+      1.0
+    ],
+    "tyres_starboard/2/pose": [
+      140.0,
+      -73.0,
+      89.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_starboard/3/made": [
+      1.0
+    ],
+    "tyres_starboard/3/pose": [
+      190.0,
+      -73.0,
+      89.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tyres_starboard/4/made": [
+      1.0
+    ],
+    "tyres_starboard/4/pose": [
+      240.0,
+      -73.0,
+      89.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}

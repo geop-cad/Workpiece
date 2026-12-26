@@ -1251,15 +1251,108 @@ fn exports(args: &InstructionsArgs, world: &Arc<World>, facts: &Facts) -> Vec<Ex
     all
 }
 
-/// What instructions' steps are worked out from beside the interface,
-/// and the steps once they are.
-type ShotsAsked = Option<(
-    InstructionsArgs,
-    Arc<World>,
-    Facts,
-    Option<Arc<Vec<workpiece_core::playback::Shot>>>,
-)>;
-static SHOTS: std::sync::Mutex<ShotsAsked> = std::sync::Mutex::new(None);
+/// Instructions, the model they are of, and what was made of them, once it
+/// was.
+type Wanted<T> = (InstructionsArgs, Arc<World>, Facts, Option<Arc<T>>);
+
+/// What is worked out beside the interface from instructions, and what came
+/// of it once it did. One at a time: what is asked for while one is worked
+/// on waits, and only the last asked for is worked out after it (each letter
+/// of a title typed asks anew).
+struct Beside<T> {
+    asked: Option<Wanted<T>>,
+    /// Whether a thread is at it.
+    busy: bool,
+}
+
+type Shared<T> = std::sync::Mutex<Beside<T>>;
+
+impl<T: Send + Sync + 'static> Beside<T> {
+    const fn new() -> Shared<T> {
+        std::sync::Mutex::new(Self {
+            asked: None,
+            busy: false,
+        })
+    }
+
+    fn at(of: &Shared<T>) -> std::sync::MutexGuard<'_, Self> {
+        of.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is(&self, args: &InstructionsArgs, world: &Arc<World>, facts: &Facts) -> bool {
+        self.asked
+            .as_ref()
+            .is_some_and(|(a, w, f, _)| a == args && Arc::ptr_eq(w, world) && f == facts)
+    }
+
+    /// Whether what was asked for last is not there yet.
+    fn waited_for(of: &Shared<T>) -> bool {
+        Self::at(of).asked.as_ref().is_some_and(|a| a.3.is_none())
+    }
+
+    /// What `work` makes of the instructions, if it is there; else it is
+    /// asked for.
+    fn get(
+        of: &'static Shared<T>,
+        (args, world, facts): (&InstructionsArgs, &Arc<World>, &Facts),
+        work: fn(&InstructionsArgs, &World, &Facts) -> T,
+    ) -> Option<Arc<T>> {
+        let mut kept = Self::at(of);
+        if kept.is(args, world, facts) {
+            return kept.asked.as_ref()?.3.clone();
+        }
+        kept.asked = Some((args.clone(), world.clone(), facts.clone(), None));
+        if std::mem::replace(&mut kept.busy, true) {
+            return None;
+        }
+        drop(kept);
+        let spawned = std::thread::Builder::new()
+            .name("instructions".into())
+            .spawn(move || {
+                loop {
+                    let next = {
+                        let mut kept = Self::at(of);
+                        let next = kept.asked.clone().filter(|a| a.3.is_none());
+                        kept.busy = next.is_some();
+                        next
+                    };
+                    let Some((a, w, f, _)) = next else { return };
+                    // (Were it to go wrong, the next still gets its turn.)
+                    let made =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&a, &w, &f)));
+                    let mut kept = Self::at(of);
+                    if kept.is(&a, &w, &f) {
+                        match made {
+                            Ok(made) => {
+                                if let Some(asked) = &mut kept.asked {
+                                    asked.3 = Some(Arc::new(made));
+                                }
+                            }
+                            Err(_) => kept.asked = None,
+                        }
+                        drop(kept);
+                        crate::bench::laid_beside_done();
+                    }
+                }
+            });
+        if spawned.is_err() {
+            let made = Arc::new(work(args, world, facts));
+            let mut kept = Self::at(of);
+            kept.busy = false;
+            kept.asked = Some((
+                args.clone(),
+                world.clone(),
+                facts.clone(),
+                Some(made.clone()),
+            ));
+            return Some(made);
+        }
+        None
+    }
+}
+
+static SHOTS: Shared<Vec<workpiece_core::playback::Shot>> = Beside::new();
+static PAGES: Shared<Vec<lay::Page>> = Beside::new();
 
 /// The steps of `args` as the 3D view plays them, of the model `world`,
 /// worked out on a thread of their own and kept: `None` while they are
@@ -1269,62 +1362,17 @@ fn shots_beside(
     world: &Arc<World>,
     facts: &Facts,
 ) -> Option<Arc<Vec<workpiece_core::playback::Shot>>> {
-    let work = |a: &InstructionsArgs, w: &World, f: &Facts| {
-        Arc::new(crate::video::shots(a.film_steps(w, f, true)))
-    };
+    let work =
+        |a: &InstructionsArgs, w: &World, f: &Facts| crate::video::shots(a.film_steps(w, f, true));
     if cfg!(target_arch = "wasm32") || crate::bench::at_once() {
-        return Some(work(args, world, facts));
+        return Some(Arc::new(work(args, world, facts)));
     }
-    let mut kept = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((a, w, f, done)) = &*kept
-        && a == args
-        && Arc::ptr_eq(w, world)
-        && f == facts
-    {
-        return done.clone();
-    }
-    *kept = Some((args.clone(), world.clone(), facts.clone(), None));
-    drop(kept);
-    let (a, w, f) = (args.clone(), world.clone(), facts.clone());
-    let spawned = std::thread::Builder::new()
-        .name("instructions-steps".into())
-        .spawn(move || {
-            let shots = work(&a, &w, &f);
-            let mut kept = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((ka, kw, kf, done)) = &mut *kept
-                && *ka == a
-                && Arc::ptr_eq(kw, &w)
-                && *kf == f
-            {
-                *done = Some(shots);
-                crate::bench::laid_beside_done();
-            }
-        });
-    if spawned.is_err() {
-        *SHOTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        return Some(work(args, world, facts));
-    }
-    None
+    Beside::get(&SHOTS, (args, world, facts), work)
 }
-
-/// What instructions are laid out from beside the interface, and their
-/// pages once they are.
-type Asked = Option<(
-    InstructionsArgs,
-    Arc<World>,
-    Facts,
-    Option<Arc<Vec<lay::Page>>>,
-)>;
-static PAGES: std::sync::Mutex<Asked> = std::sync::Mutex::new(None);
 
 /// Whether instructions are being laid out beside the interface.
 pub(crate) fn laying_out() -> bool {
-    PAGES
-        .lock()
-        .is_ok_and(|p| p.as_ref().is_some_and(|(.., done)| done.is_none()))
-        || SHOTS
-            .lock()
-            .is_ok_and(|p| p.as_ref().is_some_and(|(.., done)| done.is_none()))
+    Beside::waited_for(&PAGES) || Beside::waited_for(&SHOTS)
 }
 
 /// The pages of `args`, of the model `world`, laid out on a thread of
@@ -1338,44 +1386,17 @@ fn pages_beside(
     if cfg!(target_arch = "wasm32") {
         return Some(Rc::new(args.pages(world, facts)));
     }
-    let mut kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((a, w, f, done)) = &*kept
-        && a == args
-        && Arc::ptr_eq(w, world)
-        && f == facts
-    {
-        return done.as_ref().map(|pages| Rc::new((**pages).clone()));
-    }
-    *kept = Some((args.clone(), world.clone(), facts.clone(), None));
-    drop(kept);
-    let (a, w, f) = (args.clone(), world.clone(), facts.clone());
-    let spawned = std::thread::Builder::new()
-        .name("instructions".into())
-        .spawn(move || {
-            let pages = Arc::new(a.pages(&w, &f));
-            let mut kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((ka, kw, kf, done)) = &mut *kept
-                && *ka == a
-                && Arc::ptr_eq(kw, &w)
-                && *kf == f
-            {
-                *done = Some(pages);
-                crate::bench::laid_beside_done();
-            }
-        });
-    if spawned.is_err() {
-        *PAGES.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        return Some(Rc::new(args.pages(world, facts)));
-    }
+    let get = || Beside::get(&PAGES, (args, world, facts), InstructionsArgs::pages);
+    let mut pages = get();
     // A short document shows at once: waited for a little.
     for _ in 0..20 {
-        std::thread::sleep(std::time::Duration::from_millis(2));
-        let kept = PAGES.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((.., Some(pages))) = &*kept {
-            return Some(Rc::new((**pages).clone()));
+        if pages.is_some() {
+            break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        pages = get();
     }
-    None
+    pages.map(|pages| Rc::new((*pages).clone()))
 }
 
 #[cfg(test)]
@@ -1542,5 +1563,33 @@ mod tests {
             ..args
         };
         assert_eq!(shown_steps(&flat, &world, &facts), 3);
+    }
+
+    #[test]
+    fn of_all_that_is_asked_for_while_one_is_worked_on_only_the_last_is_made() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        static AT_WORK: AtomicUsize = AtomicUsize::new(0);
+        static KEPT: Shared<String> = Beside::new();
+        fn work(args: &InstructionsArgs, _: &World, _: &Facts) -> String {
+            assert_eq!(AT_WORK.fetch_add(1, Ordering::SeqCst), 0);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            MADE.fetch_add(1, Ordering::SeqCst);
+            AT_WORK.fetch_sub(1, Ordering::SeqCst);
+            args.title.clone()
+        }
+        let (world, facts) = (Arc::new(World::new()), Facts::default());
+        let mut args = InstructionsArgs::default();
+        for letter in "A LONG TITLE".chars() {
+            args.title.push(letter);
+            assert!(Beside::get(&KEPT, (&args, &world, &facts), work).is_none());
+        }
+        let made = (0..200).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            Beside::get(&KEPT, (&args, &world, &facts), work)
+        });
+        assert_eq!(made.as_deref().map(String::as_str), Some("A LONG TITLE"));
+        assert!(MADE.load(Ordering::SeqCst) <= 2);
+        assert!(!Beside::waited_for(&KEPT));
     }
 }

@@ -300,7 +300,16 @@ pub(crate) fn hit(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<It
         .points
         .iter()
         .filter(|(id, _)| !args.is_axis_end(**id) && of_model.get(*id) != Some(&false))
-        .map(|(&id, p)| (Item::Point(id), p.at.distance(at)))
+        // (Of points in one place the sketch's own comes before one off
+        // the model: that one could not be selected at all else.)
+        .map(|(&id, p)| {
+            let behind = if of_model.contains_key(&id) {
+                1e-6
+            } else {
+                0.0
+            };
+            (Item::Point(id), p.at.distance(at) + behind)
+        })
         .collect();
     let labels = args
         .constraints
@@ -321,9 +330,65 @@ pub(crate) fn hit(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<It
     nearest(points)
         .or_else(|| grip(args, at, view).map(Item::Entity))
         .or_else(|| nearest(labels))
-        .or_else(|| nearest(curves(false)))
-        // The axes, where nothing else is.
-        .or_else(|| nearest(curves(true)))
+        .or_else(|| {
+            // The axes, where nothing else is: but for an edge the model
+            // happens to have along one. (What is held to the axis stays
+            // when that edge goes.)
+            let (curve, axis) = (nearest(curves(false)), nearest(curves(true)));
+            match (curve, axis) {
+                (Some(Item::Entity(c)), Some(Item::Entity(a)))
+                    if args.entities[&c].auto
+                        && args.distance_to(a, at) <= args.distance_to(c, at) + 1e-6 =>
+                {
+                    axis
+                }
+                (curve, axis) => curve.or(axis),
+            }
+        })
+}
+
+impl SketchArgs {
+    /// Where the glyph or the text of the constraint `id` is drawn, as
+    /// `view` shows the sketch: there it is clicked.
+    pub fn label_at(&self, id: Id, view: &CanvasView) -> Point2 {
+        draw::label_position(self, id, view)
+    }
+}
+
+/// What a click at `at` that hit `item` is for: that; where it is selected
+/// already, what lies on it in the same place (a point on another, a line
+/// along another), which could not be selected at all else.
+fn under(args: &SketchArgs, at: Point2, item: Item, selection: &[Item]) -> Item {
+    if !selection.contains(&item) {
+        return item;
+    }
+    let free = |other: &Item| !selection.contains(other);
+    let found = match item {
+        Item::Point(p) => {
+            let place = args.at(p);
+            args.points
+                .iter()
+                .filter(|(id, q)| !args.is_axis_end(**id) && q.at.distance(place) <= 1e-6)
+                .map(|(&id, _)| Item::Point(id))
+                .find(free)
+        }
+        Item::Entity(e) if args.line(e).is_some() => {
+            let on = args.distance_to(e, at);
+            let along = |id: Id| args.line(id).map(|(a, b)| (b - a).normalize_or_zero());
+            args.entities
+                .keys()
+                .filter(|&&id| {
+                    (args.distance_to(id, at) - on).abs() <= 1e-6
+                        && along(id)
+                            .zip(along(e))
+                            .is_some_and(|(a, b)| a.perp_dot(b).abs() <= 1e-6)
+                })
+                .map(|&id| Item::Entity(id))
+                .find(free)
+        }
+        _ => None,
+    };
+    found.unwrap_or(item)
 }
 
 /// The points of `args` that are not snapped to: the control points
@@ -1223,7 +1288,13 @@ fn build(args: &mut SketchArgs, state: &SketchState) -> Option<Vec<Item>> {
             let forward = (a - c).perp_dot(b - c) >= 0.0;
             let center = point_at(args, &clicks[0]);
             let first = point_at(args, &clicks[1]);
-            let second = args.add_point(b);
+            // (Clicked on what is as far from the center, its end is tied
+            // there.)
+            let second = if clicks[2].at.distance(b) <= 1e-6 * (1.0 + c.distance(a)) {
+                point_at(args, &clicks[2])
+            } else {
+                args.add_point(b)
+            };
             let (start, end) = if forward {
                 (first, second)
             } else {
@@ -1374,9 +1445,9 @@ pub(crate) fn attaches(tool: Tool, index: usize) -> bool {
         | Tool::CenterRectangle
         | Tool::RotatedRectangle
         | Tool::Text
-        | Tool::CenterArc
         | Tool::Slot
         | Tool::Polygon => index < 2,
+        Tool::CenterArc => index < 3,
         // (A curve from formulas is fixed where it is put.)
         Tool::Select | Tool::Dimension | Tool::Trim | Tool::Split | Tool::Equation => false,
     }
@@ -1646,7 +1717,7 @@ pub(crate) fn handle(
             }
         }
         (CanvasEventKind::Click, Tool::Select) => {
-            let hit = hit(args, at, view);
+            let hit = hit(args, at, view).map(|item| under(args, at, item, &next.selection));
             match (hit, event.add) {
                 (Some(item), true) => match next.selection.iter().position(|s| *s == item) {
                     Some(i) => drop(next.selection.remove(i)),
@@ -1665,6 +1736,7 @@ pub(crate) fn handle(
         }
         (CanvasEventKind::Click, Tool::Dimension) => match hit(args, at, view) {
             Some(item) => {
+                let item = under(args, at, item, &next.selection);
                 // Starting over after a dimension was placed.
                 if matches!(next.selection[..], [Item::Constraint(_)]) {
                     next.selection.clear();

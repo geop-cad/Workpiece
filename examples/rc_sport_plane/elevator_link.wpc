@@ -1,0 +1,80 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "elevator_rod.wpc",
+          "variant": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "servo_clevis"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "horn_clevis"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "ELEVATOR LINK"
+  },
+  "cache": {
+    "horn_clevis/pose": [
+      568.0552018336947,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "rod/pose": [
+      293.52760091684735,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_clevis/pose": [
+      19.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ]
+  }
+}

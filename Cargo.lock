@@ -4250,6 +4250,7 @@ dependencies = [
  "egui_extras",
  "epaint_default_fonts",
  "glam",
+ "glutin",
  "js-sys",
  "libm",
  "png 0.18.1",

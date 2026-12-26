@@ -1,0 +1,172 @@
+{
+  "program": [
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Servo",
+          "length": 20.0,
+          "size": "9 g micro SG90"
+        },
+        "id": "servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "servo_hatch.wpc",
+          "variant": null
+        },
+        "id": "hatch"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "screw_2x6.wpc",
+          "variant": null
+        },
+        "id": "servo_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "servo_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              27.7,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "servo_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "arm"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "order": [
+            "hatch",
+            "servo",
+            "servo_screw",
+            "servo_screws",
+            "arm"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "AILERON SERVO"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "AILERON SERVO"
+  },
+  "cache": {
+    "arm/pose": [
+      0.0,
+      8.8,
+      7.9,
+      -0.5,
+      0.5,
+      0.4999999999999999,
+      0.5000000000000001
+    ],
+    "servo/pose": [
+      0.0,
+      0.0,
+      7.9,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "servo_screw/pose": [
+      -19.25,
+      2.5000000000000004,
+      7.9,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "servo_screws/2/made": [
+      1.0
+    ],
+    "servo_screws/2/pose": [
+      8.45,
+      2.5000000000000004,
+      7.9,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}

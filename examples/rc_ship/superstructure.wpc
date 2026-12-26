@@ -1,0 +1,562 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "wheelhouse.wpc",
+          "variant": null
+        },
+        "id": "wheelhouse"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "mast.wpc",
+          "variant": null
+        },
+        "id": "mast"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "mast_holes/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "roof/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 12.0,
+          "size": "M3"
+        },
+        "id": "mast_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "mast_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -22.0,
+              0.0
+            ]
+          }
+        },
+        "id": "mast_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "deckhouse.wpc",
+          "variant": null
+        },
+        "id": "deckhouse"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "house/edge[screw_holes/side/e1+thick/f5/far]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "thick/f5/far"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "wheelhouse_screw1"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wheelhouse_screw1",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -52.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wheelhouse_screw1s"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "house/edge[screw_holes/h2/side/e1+thick/f5/far]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "thick/f5/far"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M3"
+        },
+        "id": "wheelhouse_screw2"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "wheelhouse_screw2",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -52.0,
+              0.0
+            ]
+          }
+        },
+        "id": "wheelhouse_screw2s"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "funnel.wpc",
+          "variant": null
+        },
+        "id": "funnel"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "house/edge[screw_holes/h4/side/e1+thick/f5/far]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "thick/f5/far"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "funnel_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "funnel_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              18.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "funnel_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                -7.0,
+                0.0,
+                60.0
+              ],
+              [
+                0.0,
+                0.0,
+                8.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "funnel"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "casing/edge[foot_holes/side/e1+thick/f4/far]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "thick/f4/far"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "funnel_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "funnel_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              18.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "funnel_nuts"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "SUPERSTRUCTURE"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "SUPERSTRUCTURE"
+  },
+  "cache": {
+    "funnel_nut/made": [
+      1.0
+    ],
+    "funnel_nut/pose": [
+      201.00000000000003,
+      -1.6431300764452317e-14,
+      117.99999999999999,
+      4.179663151529953e-15,
+      6.960537399008779e-29,
+      2.9092701681483132e-43,
+      1.0
+    ],
+    "funnel_nuts/2/made": [
+      1.0
+    ],
+    "funnel_nuts/2/pose": [
+      219.00000000000003,
+      -1.6431300764452317e-14,
+      117.99999999999999,
+      4.179663151529953e-15,
+      6.960537399008779e-29,
+      2.9092701681483132e-43,
+      1.0
+    ],
+    "funnel_screw/made": [
+      1.0
+    ],
+    "funnel_screw/pose": [
+      201.0,
+      1.7985612998927536e-14,
+      113.99999999999999,
+      1.0,
+      -1.7469584060257346e-29,
+      -4.1796631515299594e-15,
+      4.179663151529958e-15
+    ],
+    "funnel_screws/2/made": [
+      1.0
+    ],
+    "funnel_screws/2/pose": [
+      219.0,
+      1.7985612998926324e-14,
+      113.99999999999984,
+      1.0,
+      -1.7469584060257346e-29,
+      -4.1796631515299594e-15,
+      4.179663151529958e-15
+    ],
+    "mast_screw/made": [
+      1.0
+    ],
+    "mast_screw/pose": [
+      268.0,
+      -10.99999999999999,
+      152.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "mast_screws/2/made": [
+      1.0
+    ],
+    "mast_screws/2/pose": [
+      268.0,
+      11.00000000000001,
+      152.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wheelhouse_screw1/made": [
+      1.0
+    ],
+    "wheelhouse_screw1/pose": [
+      258.0,
+      -26.000000000000007,
+      114.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wheelhouse_screw1s/2/made": [
+      1.0
+    ],
+    "wheelhouse_screw1s/2/pose": [
+      258.0,
+      25.999999999999993,
+      114.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wheelhouse_screw2/made": [
+      1.0
+    ],
+    "wheelhouse_screw2/pose": [
+      301.99999999999994,
+      -26.000000000000007,
+      114.00000000000001,
+      1.0,
+      5.841358141537242e-43,
+      -1.397566724820626e-28,
+      -4.179663151530003e-15
+    ],
+    "wheelhouse_screw2s/2/made": [
+      1.0
+    ],
+    "wheelhouse_screw2s/2/pose": [
+      301.99999999999994,
+      25.999999999999993,
+      114.00000000000045,
+      1.0,
+      5.841358141537242e-43,
+      -1.397566724820626e-28,
+      -4.179663151530003e-15
+    ]
+  }
+}

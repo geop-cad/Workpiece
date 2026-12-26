@@ -1,0 +1,214 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "knuckle.wpc",
+          "variant": null
+        },
+        "id": "knuckle"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Bearing",
+          "length": 20.0,
+          "size": "608"
+        },
+        "id": "outer_bearing"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Bearing",
+          "length": 20.0,
+          "size": "608"
+        },
+        "id": "inner_bearing"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "tube.wpc",
+          "variant": null
+        },
+        "id": "tube"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "washer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 40.0,
+          "size": "M5"
+        },
+        "id": "axle_screw"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Wheel hex 12 mm, 5 mm axle"
+        },
+        "id": "hex"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Wheel",
+          "length": 20.0,
+          "size": "65 mm car 1/10 touring, 12 mm hex"
+        },
+        "id": "wheel"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "nut"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "FRONT HUB"
+  },
+  "cache": {
+    "axle_screw/pose": [
+      0.0,
+      -12.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "hex/pose": [
+      0.0,
+      11.0,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "inner_bearing/pose": [
+      0.0,
+      -10.75,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "nut/pose": [
+      0.0,
+      20.16,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "outer_bearing/pose": [
+      0.0,
+      3.75,
+      -2.220446049250313e-16,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tube/pose": [
+      0.0,
+      -11.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "washer/pose": [
+      0.0,
+      -11.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wheel/pose": [
+      0.0,
+      5.08,
+      0.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}

@@ -11,11 +11,7 @@ use workpiece_core::{Builder, Operation, Pose};
 )]
 pub struct PatternPartArgs {
     /// The instance that is repeated: a part placed in this one.
-    #[arg(
-        one_of = "context.world.instances.keys().cloned().collect()",
-        label = "Part",
-        when = "!context.world.instances.is_empty()"
-    )]
+    #[arg(with = "part_field")]
     pub of: Option<String>,
     /// How many there are in the end, the instance itself counted.
     pub count: usize,
@@ -113,6 +109,22 @@ fn step_field(
         },
     );
     vec![field.into()]
+}
+
+/// The part, clicked in the view.
+fn part_field(
+    args: &PatternPartArgs,
+    context: &workpiece_core::EditContext<'_>,
+) -> Vec<workpiece_core::Widget<PatternPartArgs>> {
+    let with = args.clone();
+    vec![crate::placed_part::field(
+        args.of.as_deref(),
+        context,
+        move |of| PatternPartArgs {
+            of: Some(of),
+            ..with.clone()
+        },
+    )]
 }
 
 #[cfg(test)]

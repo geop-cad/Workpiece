@@ -5,6 +5,7 @@ use eframe::egui;
 use workpiece_ui::Message;
 use workpiece_ui::view::{Icon, Ribbon, Tool};
 
+use super::marks::{Mark, note};
 use super::tip;
 use crate::icons;
 use crate::theme::color;
@@ -68,6 +69,7 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
             egui::vec2(name.size().x + 24.0, TAB_HEIGHT - 3.0),
         );
         left = rect.right() + 2.0;
+        note(ui, rect, || Mark::Tab(tab.button.label.clone()));
         let response = ui
             .interact(
                 rect,
@@ -160,6 +162,7 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
                     if !tool.small {
                         let hint = hint_of(tool, ribbon.unit);
                         let response = tool_button(ui, tool).on_hover_text(hint);
+                        note(ui, response.rect, || Mark::Tool(tool.button.label.clone()));
                         clicked(tool, &response, out);
                         k += 1;
                         continue;
@@ -179,6 +182,7 @@ pub fn show(ui: &mut egui::Ui, ribbon: &Ribbon, out: &mut Vec<Message>) {
                         for tool in column {
                             let hint = hint_of(tool, ribbon.unit);
                             let response = small_button(ui, tool).on_hover_text(hint);
+                            note(ui, response.rect, || Mark::Tool(tool.button.label.clone()));
                             clicked(tool, &response, out);
                         }
                     });
@@ -266,7 +270,9 @@ fn clicked(tool: &Tool, response: &egui::Response, out: &mut Vec<Message>) {
                 button = button.shortcut_text(key.to_string());
             }
             let hint = tip(&item.button.label, item.button.hotkey, item.hint);
-            if ui.add(button).on_hover_text(hint).clicked() {
+            let button = ui.add(button).on_hover_text(hint);
+            note(ui, button.rect, || Mark::Tool(item.button.label.clone()));
+            if button.clicked() {
                 out.push(item.button.click());
                 ui.close();
             }

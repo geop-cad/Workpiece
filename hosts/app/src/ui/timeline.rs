@@ -313,6 +313,7 @@ fn row(
         egui::Sense::click_and_drag()
     };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
+    super::marks::note(ui, rect, || super::marks::Mark::Step(step.path.clone()));
     // Over the row or one of its buttons.
     let over = ui.rect_contains_pointer(rect);
     let painter = ui.painter_at(rect);

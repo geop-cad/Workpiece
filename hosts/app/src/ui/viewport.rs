@@ -286,6 +286,7 @@ impl ViewportPanel {
             out.push(Message::ViewportSize(size));
         }
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        super::marks::note(ui, rect, || super::marks::Mark::View);
         // What a click elsewhere enters comes before the click.
         self.entry(ui, rect, view, out);
         self.input(ui, rect, &response, view, out);
@@ -880,7 +881,9 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
                 view.home.hotkey,
                 "Back to the starting view",
             );
-            if ui.add(button(icons::HOME)).on_hover_text(hint).clicked() {
+            let home = ui.add(button(icons::HOME)).on_hover_text(hint);
+            super::marks::note(ui, home.rect, || super::marks::Mark::Home);
+            if home.clicked() {
                 out.push(view.home.click());
             }
             let (icon, now) = if view.projection.label == "Perspective" {
@@ -1520,6 +1523,16 @@ fn cube(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<Mess
     }
     for (n, label, corners) in polygons {
         let facing = n.dot(back);
+        // (Where the middle of a face seen well enough to be clicked is.)
+        if facing > 0.2 {
+            let at = corners
+                .iter()
+                .fold(egui::Vec2::ZERO, |s, p| s + p.to_vec2())
+                / 4.0;
+            let rect = egui::Rect::from_center_size(at.to_pos2(), egui::vec2(4.0, 4.0));
+            let normal = n.to_array().map(|c| c as i8);
+            super::marks::note(ui, rect, || super::marks::Mark::Cube(normal));
+        }
         let shade = 0.82 + 0.18 * facing;
         let fill = if hovered == Some(n) {
             // Opaque, so the hovered face does not show the far ones.

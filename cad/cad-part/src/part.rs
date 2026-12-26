@@ -95,6 +95,15 @@ pub struct Part {
 }
 
 impl Part {
+    /// The order its instructions put its parts together in, by the ids
+    /// of the steps that place them; empty where that is the steps' own.
+    pub fn build_order(&self) -> &[String] {
+        self.outputs
+            .iter()
+            .find_map(|op| op.downcast_ref::<workpiece_ops_drawing::Instructions>())
+            .map_or(&[], |i| &i.args.order)
+    }
+
     /// A part of the steps `steps`, never built: those that are outputs
     /// are its outputs, the others its program, each in the order given.
     pub fn new(steps: Vec<AnyOperation>) -> Self {

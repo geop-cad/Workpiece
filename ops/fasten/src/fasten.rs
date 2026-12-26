@@ -342,8 +342,9 @@ impl FastenArgs {
                 (true, false) => (way, Some(0.0)),
                 (false, true) => (-way, Some(0.0)),
                 // (Within it, or a hole's wall: all go the same way.)
+                // (The first as it is before all are turned round.)
                 _ => match places.first() {
-                    Some(first) if first.line.way.dot(way) < 0.0 => (-way, None),
+                    Some(first) if (first.line.way.dot(way) < 0.0) != self.flip => (-way, None),
                     _ => (way, None),
                 },
             };

@@ -1,0 +1,5166 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  15.0,
+                  25.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "LiPo battery 4S 1500 mAh",
+                    "kind": "LipoPack",
+                    "size": "4S 1500 mAh"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "JST-XH 5-pin female",
+                    "name": "balance",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL1",
+                        "role": {
+                          "Gives": [
+                            3.7,
+                            4.2
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL2",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL3",
+                        "role": {
+                          "Gives": [
+                            11.1,
+                            12.6
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL4",
+                        "role": {
+                          "Gives": [
+                            14.8,
+                            16.8
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "XT60 female",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            14.8,
+                            16.8
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  15.0,
+                  100.0
+                ],
+                "id": "c2",
+                "name": "Battery socket",
+                "part": {
+                  "Library": {
+                    "designation": "Power part XT60 panel mount",
+                    "kind": "Supply",
+                    "size": "XT60 panel mount"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "inside",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            0.0,
+                            0.0
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "XT60 male",
+                    "name": "outside",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.6,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          3.6,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": null
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  150.0,
+                  25.0
+                ],
+                "id": "c3",
+                "name": "ESC",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) 4-in-1 45 A 30.5x30.5",
+                    "kind": "SpeedController",
+                    "size": "4-in-1 45 A 30.5x30.5"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          3.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "motor 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.6,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.6,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "motor 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.6,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.6,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "motor 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.6,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.6,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "motor 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.6,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          2.6,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 8-pin male",
+                    "name": "signal",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.5,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -2.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "CUR",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "TLM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "M1",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "M2",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.5,
+                          0.0
+                        ],
+                        "name": "M3",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          3.5,
+                          0.0
+                        ],
+                        "name": "M4",
+                        "role": "Signal"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  265.0,
+                  25.0
+                ],
+                "id": "c4",
+                "name": "Flight controller",
+                "part": {
+                  "Library": {
+                    "designation": "Flight controller FC 30.5x30.5",
+                    "kind": "FlightController",
+                    "size": "FC 30.5x30.5"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 3-pin",
+                    "name": "camera",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          2.0,
+                          0.0
+                        ],
+                        "name": "VID",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 8-pin male",
+                    "name": "esc",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.5,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -2.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "CUR",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "TLM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "M1",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "M2",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.5,
+                          0.0
+                        ],
+                        "name": "M3",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          3.5,
+                          0.0
+                        ],
+                        "name": "M4",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 6-pin male",
+                    "name": "gps",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.5,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "RX",
+                        "role": "Rx"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "TX",
+                        "role": "Tx"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "SCL",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          2.5,
+                          0.0
+                        ],
+                        "name": "SDA",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 4-pin male",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "RX",
+                        "role": "Rx"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "TX",
+                        "role": "Tx"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "USB-C female",
+                    "name": "usb",
+                    "pins": [
+                      {
+                        "at": [
+                          -0.75,
+                          0.0
+                        ],
+                        "name": "VBUS",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -0.25,
+                          0.0
+                        ],
+                        "name": "D-",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.25,
+                          0.0
+                        ],
+                        "name": "D+",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.75,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 6-pin male",
+                    "name": "video",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.5,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            10.0,
+                            10.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "TX",
+                        "role": "Tx"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "RX",
+                        "role": "Rx"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          2.5,
+                          0.0
+                        ],
+                        "name": "SBUS",
+                        "role": "Signal"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  15.0,
+                  215.0
+                ],
+                "id": "c5",
+                "name": "Receiver",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Receiver ELRS nano",
+                    "kind": "RadioModule",
+                    "size": "Receiver ELRS nano"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "U.FL male",
+                    "name": "antenna",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "RF",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 4-pin",
+                    "name": "serial",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.4499999999999997,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -1.15,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          1.15,
+                          0.0
+                        ],
+                        "name": "RX",
+                        "role": "Rx"
+                      },
+                      {
+                        "at": [
+                          3.4499999999999997,
+                          0.0
+                        ],
+                        "name": "TX",
+                        "role": "Tx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  265.0,
+                  215.0
+                ],
+                "id": "c6",
+                "name": "Video transmitter",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Video transmitter 5.8 GHz 20x20",
+                    "kind": "RadioModule",
+                    "size": "Video transmitter 5.8 GHz 20x20"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "U.FL male",
+                    "name": "antenna",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "RF",
+                        "role": "Signal"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "JST-SH 6-pin male",
+                    "name": "signal",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.5,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          -0.5,
+                          0.0
+                        ],
+                        "name": "RX",
+                        "role": "Rx"
+                      },
+                      {
+                        "at": [
+                          0.5,
+                          0.0
+                        ],
+                        "name": "TX",
+                        "role": "Tx"
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.5,
+                          0.0
+                        ],
+                        "name": "VID",
+                        "role": "Signal"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  150.0,
+                  235.0
+                ],
+                "id": "c7",
+                "name": "Camera",
+                "part": {
+                  "Library": {
+                    "designation": "Sensor FPV camera micro 19 mm",
+                    "kind": "Detector",
+                    "size": "FPV camera micro 19 mm"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "video",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Takes": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VID",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 120.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  15.0,
+                  150.0
+                ],
+                "id": "c8",
+                "name": "Motor 1",
+                "part": {
+                  "Library": {
+                    "designation": "Outrunner motor 2207",
+                    "kind": "Outrunner",
+                    "size": "2207"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "phases",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  75.0,
+                  150.0
+                ],
+                "id": "c9",
+                "name": "Motor 2",
+                "part": {
+                  "Library": {
+                    "designation": "Outrunner motor 2207",
+                    "kind": "Outrunner",
+                    "size": "2207"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "phases",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  75.0,
+                  180.0
+                ],
+                "id": "c10",
+                "name": "Motor 3",
+                "part": {
+                  "Library": {
+                    "designation": "Outrunner motor 2207",
+                    "kind": "Outrunner",
+                    "size": "2207"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "phases",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  15.0,
+                  180.0
+                ],
+                "id": "c11",
+                "name": "Motor 4",
+                "part": {
+                  "Library": {
+                    "designation": "Outrunner motor 2207",
+                    "kind": "Outrunner",
+                    "size": "2207"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Wire end 3-pin",
+                    "name": "phases",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase A",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase B",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "phase C",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 150.0
+                  }
+                ]
+              }
+            ],
+            "rules": {
+              "pairs": [
+                {
+                  "goes": true,
+                  "names": [
+                    "Wire end",
+                    "Wire end 3-pin"
+                  ],
+                  "of": "Connectors",
+                  "why": "soldered together and sleeved"
+                }
+              ]
+            },
+            "types": [
+              {
+                "bend_radius": 10.5,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 7.0,
+                "id": "power",
+                "name": "2 x 14 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 11.6,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      50,
+                      150,
+                      70
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.88,
+                "id": "phases",
+                "name": "3 x 20 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 11.5,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      50,
+                      150,
+                      70
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      235,
+                      235,
+                      235
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      230,
+                      120,
+                      30
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      120,
+                      70,
+                      160
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.84,
+                "id": "t1",
+                "name": "8 × 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 8.7,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 2.9,
+                "id": "t2",
+                "name": "4 × 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 9.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 3.0,
+                "id": "t3",
+                "name": "2 × 26 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              },
+              {
+                "bend_radius": 3.6,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 1.2,
+                "id": "t4",
+                "name": "28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ]
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "port": "outside"
+                  }
+                ],
+                "id": "w1",
+                "kind": "power",
+                "label": "BAT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "inside"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "battery"
+                  }
+                ],
+                "id": "w2",
+                "kind": "power",
+                "label": "PWR"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c8",
+                    "port": "phases"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor 1"
+                  }
+                ],
+                "id": "w3",
+                "kind": "phases",
+                "label": "M1"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c9",
+                    "port": "phases"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor 2"
+                  }
+                ],
+                "id": "w4",
+                "kind": "phases",
+                "label": "M2"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c10",
+                    "port": "phases"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor 3"
+                  }
+                ],
+                "id": "w5",
+                "kind": "phases",
+                "label": "M3"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c11",
+                    "port": "phases"
+                  },
+                  {
+                    "component": "c3",
+                    "port": "motor 4"
+                  }
+                ],
+                "id": "w6",
+                "kind": "phases",
+                "label": "M4"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "signal"
+                  },
+                  {
+                    "component": "c4",
+                    "port": "esc"
+                  }
+                ],
+                "id": "w7",
+                "kind": "t1",
+                "label": "ESC"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c4",
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c5",
+                    "pins": [
+                      1,
+                      0,
+                      3,
+                      2
+                    ],
+                    "port": "serial"
+                  }
+                ],
+                "id": "w8",
+                "kind": "t2",
+                "label": "RX"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c4",
+                    "port": "video"
+                  },
+                  {
+                    "component": "c6",
+                    "port": "signal"
+                  }
+                ],
+                "id": "w9",
+                "kind": "t2",
+                "label": "VTX"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c7",
+                    "port": "video"
+                  },
+                  {
+                    "component": "c4",
+                    "port": "camera"
+                  }
+                ],
+                "id": "w10",
+                "kind": "t3",
+                "label": "CAM"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c7",
+                    "pins": [
+                      2
+                    ],
+                    "port": "video"
+                  },
+                  {
+                    "component": "c6",
+                    "pins": [
+                      5
+                    ],
+                    "port": "signal"
+                  }
+                ],
+                "id": "w11",
+                "kind": "t4",
+                "label": "VID"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "xt60"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "fc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "vtx"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "camera"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c8",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor1"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c9",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor2"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c10",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor3"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c11",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "motor4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "The socket's wall at the back, the four posts up."
+          },
+          "part": "bottom_plate.wpc",
+          "variant": null
+        },
+        "id": "bottom_plate"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "The camera's cheeks to the front. Draw the socket's wires up through the round hole."
+          },
+          "part": "top_plate.wpc",
+          "variant": null
+        },
+        "id": "top_plate"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "Four equal arms, grooves up."
+          },
+          "part": "arm.wpc",
+          "variant": null
+        },
+        "id": "arm"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "arm",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "arms"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "Ears under the bottom plate, below the arms' outer bolts."
+          },
+          "part": "skid.wpc",
+          "variant": null
+        },
+        "id": "skid"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "skid",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "skids"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                4.5,
+                0.0,
+                60.0
+              ],
+              [
+                4.5,
+                0.0,
+                4.5
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "text": "Back to front over the lens, then down; the motors' wires in the arches. Nuts from below."
+          },
+          "part": "canopy.wpc",
+          "variant": null
+        },
+        "id": "canopy"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": [],
+            "stretch": true,
+            "text": "Through the slots over the bottom plate, round the battery, tight."
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "plate/edge[bolt_holes/h2/side/e1+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ],
+            "text": "Four M3 x 25 from below, through the wide holes of the bottom plate."
+          },
+          "kind": "SocketScrew",
+          "length": 25.0,
+          "size": "M3"
+        },
+        "id": "stack_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "stack_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -30.499999999999993,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "stack_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bolt_holes/h2/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Fitting",
+          "length": 20.0,
+          "size": "Vibration damper M3"
+        },
+        "id": "damper"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "damper",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -30.499999999999993,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "dampers"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  9.6
+                ],
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bolt_holes/h2/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Fitting",
+          "length": 20.0,
+          "size": "Vibration damper M3"
+        },
+        "id": "upper_damper"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "upper_damper",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -30.499999999999993,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "upper_dampers"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  19.2
+                ],
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bolt_holes/h2/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M3"
+        },
+        "id": "stack_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "stack_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -30.499999999999993,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "stack_nuts"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.5
+                ],
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "socket_opening/start/e17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "socket_wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M2.5"
+        },
+        "id": "xt60_screw"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "xt60_screw",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "xt60_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "socket_opening/end/e17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "socket_wall/side/e12"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M2.5"
+        },
+        "id": "xt60_nut"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "xt60_nut",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "xt60_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_onto": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  1.2
+                ],
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "post_holes/h2/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "posts/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "m2_screw.wpc",
+          "variant": null
+        },
+        "id": "vtx_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "vtx_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -19.999999999999996,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "vtx_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_onto": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "camera_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "cheek/side/e13"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "m2_screw.wpc",
+          "variant": null
+        },
+        "id": "camera_screw"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "camera_screw",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "camera_screws"
+      }
+    },
+    {
+      "Fasten": {
+        "args": {
+          "at": [
+            0.0,
+            0.0
+          ],
+          "clearance": "Medium",
+          "end": "Nut",
+          "holes": [
+            {
+              "Placed": {
+                "instance": "bottom_plate",
+                "source": {
+                  "Topology": "bolt_holes/side/e1"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "skid",
+                "source": {
+                  "Topology": "bolt_hole/side/e1"
+                }
+              }
+            }
+          ],
+          "length": 25.0,
+          "screw": "Socket",
+          "size": "M3",
+          "sunk": false,
+          "through": [
+            {
+              "Placed": {
+                "instance": "skid",
+                "source": {
+                  "Topology": "frame"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "bottom_plate",
+                "source": {
+                  "Topology": "plate"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "arm",
+                "source": {
+                  "Topology": "arm"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "top_plate",
+                "source": {
+                  "Topology": "plate"
+                }
+              }
+            }
+          ],
+          "washers": "None"
+        },
+        "id": "arm_bolts"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "arm_bolts/1/screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              48.08326112099999,
+              0.0
+            ]
+          }
+        },
+        "id": "arm_bolts_1"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "arm_bolts/1/nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              48.08326112099999,
+              0.0
+            ]
+          }
+        },
+        "id": "arm_bolts_2"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "arm_bolts/2/screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              70.71067811899998,
+              0.0
+            ]
+          }
+        },
+        "id": "arm_bolts_3"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "arm_bolts/2/nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              0.0,
+              70.71067811899998,
+              0.0
+            ]
+          }
+        },
+        "id": "arm_bolts_4"
+      }
+    },
+    {
+      "Fasten": {
+        "args": {
+          "at": [
+            0.0,
+            0.0
+          ],
+          "clearance": "Medium",
+          "end": "Nut",
+          "holes": [
+            {
+              "Placed": {
+                "instance": "canopy",
+                "source": {
+                  "Topology": "ear_hole/side/e1"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "canopy",
+                "source": {
+                  "Topology": "other_ear/ear_hole/side/e1"
+                }
+              }
+            }
+          ],
+          "length": 10.0,
+          "screw": "Socket",
+          "size": "M3",
+          "sunk": false,
+          "through": [
+            {
+              "Placed": {
+                "instance": "canopy",
+                "source": {
+                  "Topology": "body"
+                }
+              }
+            },
+            {
+              "Placed": {
+                "instance": "top_plate",
+                "source": {
+                  "Topology": "plate"
+                }
+              }
+            }
+          ],
+          "washers": "None"
+        },
+        "id": "canopy_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_onto": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor_holes/ring/v3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "motor_holes/side/e2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M3"
+        },
+        "id": "motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -7.999999999999998,
+              -7.999999999999998,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screws"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -122.99999999999997,
+              -122.99999999999997,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screw_1"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "motor_screws/2",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              107.0,
+              -123.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screw_2"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "motor_screws/3",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              106.99999999999999,
+              106.99999999999999,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screw_3"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "motor_screws/4",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              -0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -123.0,
+              107.0,
+              0.0
+            ]
+          }
+        },
+        "id": "motor_screw_4"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "One on each shaft, 2.2 high."
+          },
+          "part": "prop_spacer.wpc",
+          "variant": null
+        },
+        "id": "propeller_spacer"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "propeller_spacer",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -162.63455967299998,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "propeller_spacers"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "Front right and rear left turn left seen from above, the other two right. Try the motors' turn without them first."
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "5x4.3x3"
+        },
+        "id": "propeller"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "propeller",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "translation": [
+              -97.2022002,
+              208.450791018,
+              0.0
+            ]
+          }
+        },
+        "id": "propellers"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "propeller",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "propeller_1"
+      }
+    },
+    {
+      "MirrorPart": {
+        "args": {
+          "of": "propellers/2",
+          "plane": {
+            "FrameAxis": {
+              "axis": "Y",
+              "frame": "origin"
+            }
+          }
+        },
+        "id": "propeller_2"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "propeller_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 4,
+          "of": "propeller_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.7071067811865475,
+              0.7071067811865475
+            ],
+            "translation": [
+              -162.63455967299998,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "propeller_nuts"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                70.0,
+                0.0,
+                9.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "groove/end",
+              "held": true,
+              "instance": [
+                "arm"
+              ]
+            }
+          ],
+          "wire": "w6"
+        },
+        "id": "M4"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                70.0,
+                0.0,
+                9.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "groove/end",
+              "held": true,
+              "instance": [
+                "arms/2"
+              ]
+            }
+          ],
+          "wire": "w5"
+        },
+        "id": "M3"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                70.0,
+                0.0,
+                9.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "groove/end",
+              "held": true,
+              "instance": [
+                "arms/3"
+              ]
+            }
+          ],
+          "wire": "w3"
+        },
+        "id": "M1"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                70.0,
+                0.0,
+                9.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": false,
+              "face": "groove/end",
+              "held": true,
+              "instance": [
+                "arms/4"
+              ]
+            }
+          ],
+          "wire": "w4"
+        },
+        "id": "M2"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w2"
+        },
+        "id": "PWR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "BAT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w7"
+        },
+        "id": "ESC"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w8"
+        },
+        "id": "RX"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                41.0,
+                -5.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "openings/start/e32",
+              "held": true,
+              "instance": [
+                "top_plate"
+              ],
+              "rim": "ArcCentre"
+            }
+          ],
+          "wire": "w9"
+        },
+        "id": "VTX"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w10"
+        },
+        "id": "CAM"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                41.0,
+                5.0,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "centre": true,
+              "face": "openings/start/e28",
+              "held": true,
+              "instance": [
+                "top_plate"
+              ],
+              "rim": "ArcCentre"
+            }
+          ],
+          "wire": "w11"
+        },
+        "id": "VID"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "notes": [
+            {
+              "step": "xt60",
+              "text": "Solder its two short 14 AWG wires on first, 40 long: black on minus."
+            },
+            {
+              "step": "vtx",
+              "text": "On its posts, plug to the back. Clip its antenna on before it ever has power."
+            },
+            {
+              "step": "arm_bolts",
+              "text": "Eight M3 x 25 from above, nuts under. Tighten once all eight are in."
+            },
+            {
+              "step": "motor1",
+              "text": "Leads along the grooves, to the middle. The screws from below: M3 x 8 reach 2.2 into the motor, no more."
+            },
+            {
+              "step": "esc",
+              "text": "Battery pads to the back. Solder the battery's wires and three wires of each motor to it."
+            },
+            {
+              "step": "fc",
+              "text": "On the second dampers, its arrow to the front. Plug the ESC's cable in."
+            },
+            {
+              "step": "receiver",
+              "text": "In its frame, a tie through the two slots."
+            },
+            {
+              "step": "camera",
+              "text": "Up by 25 degrees, two M2 x 6 in its sides."
+            },
+            {
+              "step": "battery",
+              "text": "Its lead to the back. Not plugged in while the propellers are on the bench."
+            }
+          ],
+          "order": [
+            "bottom_plate",
+            "xt60",
+            "xt60_screw",
+            "xt60_screws",
+            "xt60_nut",
+            "xt60_nuts",
+            "vtx",
+            "vtx_screw",
+            "vtx_screws",
+            "arm",
+            "arms",
+            "top_plate",
+            "skid",
+            "skids",
+            "arm_bolts",
+            "arm_bolts_1",
+            "arm_bolts_2",
+            "arm_bolts_3",
+            "arm_bolts_4",
+            "motor1",
+            "motor2",
+            "motor3",
+            "motor4",
+            "motor_screw",
+            "motor_screws",
+            "motor_screw_1",
+            "motor_screw_2",
+            "motor_screw_3",
+            "motor_screw_4",
+            "stack_screw",
+            "stack_screws",
+            "damper",
+            "dampers",
+            "esc",
+            "upper_damper",
+            "upper_dampers",
+            "fc",
+            "stack_nut",
+            "stack_nuts",
+            "receiver",
+            "camera",
+            "camera_screw",
+            "camera_screws",
+            "canopy",
+            "canopy_screws",
+            "battery",
+            "strap",
+            "propeller_spacer",
+            "propeller_spacers",
+            "propeller",
+            "propellers",
+            "propeller_1",
+            "propeller_2",
+            "propeller_nut",
+            "propeller_nuts"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "RC DRONE 5 INCH: ASSEMBLY"
+        },
+        "id": "instructions1"
+      }
+    },
+    {
+      "Drawing": {
+        "args": {
+          "block": [
+            {
+              "at": [
+                0.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Projection"
+              },
+              "height": 2.5,
+              "label": "Projection",
+              "size": [
+                26.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                26.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Scale"
+              },
+              "height": 3.5,
+              "label": "Scale",
+              "size": [
+                22.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                36.0
+              ],
+              "content": {
+                "Property": "General tolerances"
+              },
+              "height": 3.5,
+              "label": "General tolerances",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Material"
+              },
+              "height": 3.5,
+              "label": "Material",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                36.0
+              ],
+              "content": {
+                "Property": "Mass"
+              },
+              "height": 3.5,
+              "label": "Mass",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Responsible dept.",
+              "size": [
+                48.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                27.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 2.5,
+              "label": "Technical reference",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Document type"
+              },
+              "height": 3.5,
+              "label": "Document type",
+              "size": [
+                52.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                27.0
+              ],
+              "content": {
+                "Property": "Status"
+              },
+              "height": 2.5,
+              "label": "Document status",
+              "size": [
+                28.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                0.0,
+                0.0
+              ],
+              "content": {
+                "Text": ""
+              },
+              "height": 3.5,
+              "label": "Legal owner",
+              "size": [
+                48.0,
+                27.0
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                13.5
+              ],
+              "content": {
+                "Property": "Author"
+              },
+              "height": 3.5,
+              "label": "Created by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                48.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Approved by"
+              },
+              "height": 3.5,
+              "label": "Approved by",
+              "size": [
+                52.0,
+                13.5
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Title"
+              },
+              "height": 5.0,
+              "label": "Title",
+              "size": [
+                52.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                9.0
+              ],
+              "content": {
+                "Property": "Part number"
+              },
+              "height": 3.5,
+              "label": "Identification number",
+              "size": [
+                28.0,
+                18.0
+              ]
+            },
+            {
+              "at": [
+                100.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Revision"
+              },
+              "height": 3.5,
+              "label": "Rev.",
+              "size": [
+                13.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                113.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Date"
+              },
+              "height": 3.5,
+              "label": "Date of issue",
+              "size": [
+                27.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                140.0,
+                0.0
+              ],
+              "content": {
+                "Text": "en"
+              },
+              "height": 3.5,
+              "label": "Lang.",
+              "size": [
+                12.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                152.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Format"
+              },
+              "height": 3.5,
+              "label": "Size",
+              "size": [
+                14.0,
+                9.0
+              ]
+            },
+            {
+              "at": [
+                166.0,
+                0.0
+              ],
+              "content": {
+                "Property": "Sheet"
+              },
+              "height": 3.5,
+              "label": "Sheet",
+              "size": [
+                14.0,
+                9.0
+              ]
+            }
+          ],
+          "centres": "All",
+          "drafting": {
+            "letter": 3.5,
+            "past": 3.0,
+            "small": 12.0,
+            "wide": null
+          },
+          "format": "A2",
+          "general_tolerance": "ISO 2768-mK",
+          "name": "drawing",
+          "notes": [],
+          "numbers": {
+            "bare": false,
+            "decimals": null,
+            "point": false
+          },
+          "own": [],
+          "parts_columns": [],
+          "parts_list": true,
+          "projection": "ThirdAngle",
+          "scale": [
+            1,
+            2
+          ],
+          "scripted": {
+            "asked": null,
+            "left_off": [],
+            "notes": [],
+            "sheet": {
+              "block": [
+                {
+                  "at": [
+                    0.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Projection"
+                  },
+                  "height": 2.5,
+                  "label": "Projection",
+                  "size": [
+                    26.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    26.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Scale"
+                  },
+                  "height": 3.5,
+                  "label": "Scale",
+                  "size": [
+                    22.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "General tolerances"
+                  },
+                  "height": 3.5,
+                  "label": "General tolerances",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Material"
+                  },
+                  "height": 3.5,
+                  "label": "Material",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    36.0
+                  ],
+                  "content": {
+                    "Property": "Mass"
+                  },
+                  "height": 3.5,
+                  "label": "Mass",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Responsible dept.",
+                  "size": [
+                    48.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 2.5,
+                  "label": "Technical reference",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Document type"
+                  },
+                  "height": 3.5,
+                  "label": "Document type",
+                  "size": [
+                    52.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    27.0
+                  ],
+                  "content": {
+                    "Property": "Status"
+                  },
+                  "height": 2.5,
+                  "label": "Document status",
+                  "size": [
+                    28.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    0.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": ""
+                  },
+                  "height": 3.5,
+                  "label": "Legal owner",
+                  "size": [
+                    48.0,
+                    27.0
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    13.5
+                  ],
+                  "content": {
+                    "Property": "Author"
+                  },
+                  "height": 3.5,
+                  "label": "Created by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    48.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Approved by"
+                  },
+                  "height": 3.5,
+                  "label": "Approved by",
+                  "size": [
+                    52.0,
+                    13.5
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Title"
+                  },
+                  "height": 5.0,
+                  "label": "Title",
+                  "size": [
+                    52.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    9.0
+                  ],
+                  "content": {
+                    "Property": "Part number"
+                  },
+                  "height": 3.5,
+                  "label": "Identification number",
+                  "size": [
+                    28.0,
+                    18.0
+                  ]
+                },
+                {
+                  "at": [
+                    100.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Revision"
+                  },
+                  "height": 3.5,
+                  "label": "Rev.",
+                  "size": [
+                    13.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    113.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Date"
+                  },
+                  "height": 3.5,
+                  "label": "Date of issue",
+                  "size": [
+                    27.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    140.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Text": "en"
+                  },
+                  "height": 3.5,
+                  "label": "Lang.",
+                  "size": [
+                    12.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    152.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Format"
+                  },
+                  "height": 3.5,
+                  "label": "Size",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                },
+                {
+                  "at": [
+                    166.0,
+                    0.0
+                  ],
+                  "content": {
+                    "Property": "Sheet"
+                  },
+                  "height": 3.5,
+                  "label": "Sheet",
+                  "size": [
+                    14.0,
+                    9.0
+                  ]
+                }
+              ],
+              "centres": "All",
+              "drafting": {
+                "letter": 3.5,
+                "past": 3.0,
+                "small": 12.0,
+                "wide": null
+              },
+              "format": "A2",
+              "general_tolerance": "ISO 2768-mK",
+              "name": "drawing",
+              "numbers": {
+                "bare": false,
+                "decimals": null,
+                "point": false
+              },
+              "own": [],
+              "parts_columns": [],
+              "parts_list": true,
+              "projection": "ThirdAngle",
+              "scale": [
+                1,
+                2
+              ],
+              "spacing": {
+                "gap": 1.0,
+                "pitch": 8.0
+              },
+              "tangent_edges": "Thin",
+              "template": "ISO A3, three views",
+              "upright": false,
+              "views": [
+                {
+                  "at": [
+                    135.0,
+                    285.0
+                  ],
+                  "id": "top",
+                  "kind": {
+                    "Base": {
+                      "side": "Top"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    135.0,
+                    110.0
+                  ],
+                  "id": "front",
+                  "kind": {
+                    "Base": {
+                      "side": "Right"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                },
+                {
+                  "at": [
+                    400.0,
+                    300.0
+                  ],
+                  "id": "iso",
+                  "kind": {
+                    "Base": {
+                      "side": "IsometricFrontLeft"
+                    }
+                  },
+                  "style": "HiddenRemoved"
+                }
+              ]
+            }
+          },
+          "spacing": {
+            "gap": 1.0,
+            "pitch": 8.0
+          },
+          "tangent_edges": "Thin",
+          "template": "ISO A3, three views",
+          "upright": false,
+          "views": [
+            {
+              "at": [
+                135.0,
+                285.0
+              ],
+              "id": "top",
+              "kind": {
+                "Base": {
+                  "side": "Top"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                135.0,
+                110.0
+              ],
+              "id": "front",
+              "kind": {
+                "Base": {
+                  "side": "Right"
+                }
+              },
+              "style": "HiddenRemoved"
+            },
+            {
+              "at": [
+                400.0,
+                300.0
+              ],
+              "id": "iso",
+              "kind": {
+                "Base": {
+                  "side": "IsometricFrontLeft"
+                }
+              },
+              "style": "HiddenRemoved"
+            }
+          ]
+        },
+        "id": "drawing"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RC DRONE 5 INCH"
+  },
+  "cache": {
+    "BAT/lengths": [
+      4062114358.0,
+      99.73159997961217
+    ],
+    "CAM/lengths": [
+      2893860593.0,
+      56.212382907715714
+    ],
+    "ESC/lengths": [
+      2377086452.0,
+      87.7149790203508
+    ],
+    "M1/lengths": [
+      510874995.0,
+      34.7893314866916,
+      57.934080455179505
+    ],
+    "M2/lengths": [
+      1471886209.0,
+      34.78933148669164,
+      57.934080455179505
+    ],
+    "M3/lengths": [
+      3281950112.0,
+      34.78933148669158,
+      57.93408045517952
+    ],
+    "M4/lengths": [
+      1164800183.0,
+      34.78933148669159,
+      57.934080455179554
+    ],
+    "PWR/lengths": [
+      3221690590.0,
+      36.405970041642654
+    ],
+    "RX/lengths": [
+      2086762757.0,
+      56.13067999875663
+    ],
+    "VID/lengths": [
+      2058961793.0,
+      10.126734416324846,
+      36.1209540880266
+    ],
+    "VTX/lengths": [
+      3268236806.0,
+      70.15003403530297,
+      65.35450349581826
+    ],
+    "arm/pose": [
+      0.0,
+      0.0,
+      2.9999999999999996,
+      0.0,
+      0.0,
+      0.3826834323650898,
+      0.9238795325112867
+    ],
+    "arm_bolts/1/nut/made": [
+      1.0
+    ],
+    "arm_bolts/1/nut/pose": [
+      24.04163056034262,
+      24.041630560342615,
+      1.6295233245644667e-9,
+      0.7071067811865476,
+      -0.7071067811865476,
+      -5.21485719512947e-16,
+      4.144317365673225e-16
+    ],
+    "arm_bolts/1/screw/made": [
+      1.0
+    ],
+    "arm_bolts/1/screw/pose": [
+      24.04163056034264,
+      24.04163056034261,
+      18.000000001637435,
+      5.21485719512947e-16,
+      4.144317365673225e-16,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "arm_bolts/2/nut/made": [
+      1.0
+    ],
+    "arm_bolts/2/nut/pose": [
+      35.355339059327385,
+      35.355339059327385,
+      -2.9999999988260573,
+      0.7071067811865476,
+      -0.7071067811865476,
+      -2.007302901943336e-16,
+      -8.124241150417381e-16
+    ],
+    "arm_bolts/2/screw/made": [
+      1.0
+    ],
+    "arm_bolts/2/screw/pose": [
+      35.35533905932736,
+      35.35533905932736,
+      18.00000000163743,
+      2.007302901943336e-16,
+      -8.124241150417381e-16,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "arm_bolts_1/2/made": [
+      1.0
+    ],
+    "arm_bolts_1/2/pose": [
+      -24.041630560657364,
+      24.04163056034261,
+      18.000000001637495,
+      6.617935798252213e-16,
+      -7.56985972938801e-17,
+      1.0,
+      0.0
+    ],
+    "arm_bolts_1/3/made": [
+      1.0
+    ],
+    "arm_bolts_1/3/pose": [
+      -24.041630560657353,
+      -24.041630560657385,
+      18.00000000163748,
+      4.144317365673224e-16,
+      -5.214857195129469e-16,
+      0.7071067811865475,
+      -0.7071067811865475
+    ],
+    "arm_bolts_1/4/made": [
+      1.0
+    ],
+    "arm_bolts_1/4/pose": [
+      24.041630560342625,
+      -24.04163056065737,
+      18.000000001637417,
+      -7.56985972938801e-17,
+      -6.617935798252212e-16,
+      0.0,
+      -0.9999999999999998
+    ],
+    "arm_bolts_2/2/made": [
+      1.0
+    ],
+    "arm_bolts_2/2/pose": [
+      -24.04163056065738,
+      24.04163056034261,
+      1.62958696695148e-9,
+      1.0,
+      0.0,
+      -6.617935798252213e-16,
+      -7.56985972938801e-17
+    ],
+    "arm_bolts_2/3/made": [
+      1.0
+    ],
+    "arm_bolts_2/3/pose": [
+      -24.041630560657378,
+      -24.041630560657385,
+      1.6295796872806393e-9,
+      0.7071067811865475,
+      0.7071067811865475,
+      -4.144317365673224e-16,
+      -5.214857195129469e-16
+    ],
+    "arm_bolts_2/4/made": [
+      1.0
+    ],
+    "arm_bolts_2/4/pose": [
+      24.041630560342607,
+      -24.04163056065737,
+      1.6295160448936256e-9,
+      0.0,
+      0.9999999999999998,
+      7.56985972938801e-17,
+      -6.617935798252212e-16
+    ],
+    "arm_bolts_3/2/made": [
+      1.0
+    ],
+    "arm_bolts_3/2/pose": [
+      -35.35533905967264,
+      35.35533905932735,
+      18.000000001637368,
+      -4.3253285155953593e-16,
+      -7.164083503314495e-16,
+      1.0,
+      0.0
+    ],
+    "arm_bolts_3/3/made": [
+      1.0
+    ],
+    "arm_bolts_3/3/pose": [
+      -35.35533905967263,
+      -35.35533905967263,
+      18.00000000163726,
+      -8.124241150417379e-16,
+      -2.0073029019433355e-16,
+      0.7071067811865475,
+      -0.7071067811865475
+    ],
+    "arm_bolts_3/4/made": [
+      1.0
+    ],
+    "arm_bolts_3/4/pose": [
+      35.35533905932734,
+      -35.35533905967263,
+      18.00000000163732,
+      -7.164083503314494e-16,
+      4.3253285155953583e-16,
+      0.0,
+      -0.9999999999999998
+    ],
+    "arm_bolts_4/2/made": [
+      1.0
+    ],
+    "arm_bolts_4/2/pose": [
+      -35.355339059672616,
+      35.35533905932738,
+      -2.9999999988261177,
+      1.0,
+      0.0,
+      4.3253285155953593e-16,
+      -7.164083503314495e-16
+    ],
+    "arm_bolts_4/3/made": [
+      1.0
+    ],
+    "arm_bolts_4/3/pose": [
+      -35.35533905967261,
+      -35.35533905967261,
+      -2.999999998826218,
+      0.7071067811865475,
+      0.7071067811865475,
+      8.124241150417379e-16,
+      -2.0073029019433355e-16
+    ],
+    "arm_bolts_4/4/made": [
+      1.0
+    ],
+    "arm_bolts_4/4/pose": [
+      35.35533905932736,
+      -35.3553390596726,
+      -2.999999998826157,
+      0.0,
+      0.9999999999999998,
+      7.164083503314494e-16,
+      4.3253285155953583e-16
+    ],
+    "arms/2/made": [
+      1.0
+    ],
+    "arms/2/pose": [
+      0.0,
+      0.0,
+      2.9999999999999987,
+      0.0,
+      0.0,
+      0.9238795325112866,
+      0.3826834323650897
+    ],
+    "arms/3/made": [
+      1.0
+    ],
+    "arms/3/pose": [
+      0.0,
+      0.0,
+      2.9999999999999987,
+      0.0,
+      0.0,
+      0.9238795325112865,
+      -0.38268343236508967
+    ],
+    "arms/4/made": [
+      1.0
+    ],
+    "arms/4/pose": [
+      0.0,
+      0.0,
+      2.9999999999999982,
+      0.0,
+      0.0,
+      0.3826834323650896,
+      -0.9238795325112865
+    ],
+    "battery/pose": [
+      0.0,
+      0.0,
+      -36.2,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "camera/pose": [
+      43.00000000000001,
+      -1.7763568394002505e-15,
+      28.699999999999996,
+      0.3799281965909153,
+      0.37992819659091526,
+      0.5963678105290181,
+      0.5963678105290182
+    ],
+    "camera_screw/made": [
+      1.0
+    ],
+    "camera_screw/pose": [
+      48.00000000000002,
+      12.600000000000003,
+      31.000000000000014,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865476
+    ],
+    "camera_screws/made": [
+      1.0
+    ],
+    "camera_screws/pose": [
+      48.00000000000004,
+      -12.600000000000007,
+      31.000000000000036,
+      0.7071067811865476,
+      0.0,
+      0.0,
+      -0.7071067811865478
+    ],
+    "canopy/pose": [
+      0.0,
+      0.0,
+      18.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "canopy_screws/1/nut/made": [
+      1.0
+    ],
+    "canopy_screws/1/nut/pose": [
+      -3.552713678800501e-15,
+      35.000000000000014,
+      15.000000001637439,
+      0.7071067811865476,
+      -0.7071067811865476,
+      -1.8680303234017717e-16,
+      1.3655022987796818e-16
+    ],
+    "canopy_screws/1/screw/made": [
+      1.0
+    ],
+    "canopy_screws/1/screw/pose": [
+      -1.525046214745943e-15,
+      35.000000000000014,
+      21.000000001547313,
+      1.8680303234017717e-16,
+      1.3655022987796818e-16,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "canopy_screws/2/nut/made": [
+      1.0
+    ],
+    "canopy_screws/2/nut/pose": [
+      -3.552713678800501e-15,
+      -35.000000000000014,
+      15.000000001637435,
+      0.7071067811865476,
+      -0.7071067811865476,
+      -1.3655022987796818e-16,
+      1.8680303234017717e-16
+    ],
+    "canopy_screws/2/screw/made": [
+      1.0
+    ],
+    "canopy_screws/2/screw/pose": [
+      -7.788301694031826e-16,
+      -35.000000000000014,
+      21.000000001547313,
+      1.3655022987796818e-16,
+      1.8680303234017717e-16,
+      0.7071067811865476,
+      0.7071067811865476
+    ],
+    "damper/made": [
+      1.0
+    ],
+    "damper/pose": [
+      15.25,
+      15.249999999999993,
+      17.999999999999996,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "dampers/2/made": [
+      1.0
+    ],
+    "dampers/2/pose": [
+      -15.249999999999995,
+      15.249999999999991,
+      17.999999999999993,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "dampers/3/made": [
+      1.0
+    ],
+    "dampers/3/pose": [
+      -15.249999999999993,
+      -15.25,
+      17.99999999999999,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      0.0
+    ],
+    "dampers/4/made": [
+      1.0
+    ],
+    "dampers/4/pose": [
+      15.249999999999993,
+      -15.249999999999996,
+      17.99999999999999,
+      0.0,
+      0.0,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "esc/pose": [
+      0.0,
+      0.0,
+      26.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "fc/pose": [
+      0.0,
+      0.0,
+      35.6,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "motor1/pose": [
+      -81.31727983645295,
+      -81.31727983645294,
+      15.0,
+      0.0,
+      0.0,
+      0.3826834323650898,
+      0.9238795325112867
+    ],
+    "motor2/pose": [
+      81.31727983645295,
+      -81.31727983645294,
+      15.0,
+      0.0,
+      0.0,
+      0.9238795325112867,
+      0.38268343236508984
+    ],
+    "motor3/pose": [
+      -81.31727983645295,
+      81.31727983645294,
+      15.0,
+      0.0,
+      0.0,
+      -0.3826834323650898,
+      0.9238795325112867
+    ],
+    "motor4/pose": [
+      81.31727983645295,
+      81.31727983645294,
+      15.0,
+      0.0,
+      0.0,
+      -0.9238795325112867,
+      0.38268343236508984
+    ],
+    "motor_screw/made": [
+      1.0
+    ],
+    "motor_screw/pose": [
+      86.97413408594534,
+      86.97413408594534,
+      9.2,
+      5.657130561438501e-17,
+      2.3432602026631493e-17,
+      -0.3826834323650898,
+      -0.9238795325112867
+    ],
+    "motor_screw_1/2/made": [
+      1.0
+    ],
+    "motor_screw_1/2/pose": [
+      86.97413408594531,
+      -86.97413408594532,
+      9.200000000000014,
+      2.3432602026631484e-17,
+      5.657130561438501e-17,
+      0.3826834323650897,
+      -0.9238795325112866
+    ],
+    "motor_screw_1/3/made": [
+      1.0
+    ],
+    "motor_screw_1/3/pose": [
+      -86.9741340859453,
+      -86.97413408594531,
+      9.199999999999996,
+      -2.3432602026631487e-17,
+      5.6571305614385e-17,
+      0.9238795325112865,
+      -0.38268343236508967
+    ],
+    "motor_screw_1/4/made": [
+      1.0
+    ],
+    "motor_screw_1/4/pose": [
+      -86.9741340859453,
+      86.97413408594528,
+      9.199999999999982,
+      -5.6571305614385e-17,
+      2.343260202663148e-17,
+      0.9238795325112865,
+      0.3826834323650896
+    ],
+    "motor_screw_2/2/made": [
+      1.0
+    ],
+    "motor_screw_2/2/pose": [
+      75.66042558696054,
+      -86.97413408594532,
+      9.20000000000001,
+      -2.343260202663149e-17,
+      5.6571305614385e-17,
+      0.9238795325112865,
+      -0.3826834323650896
+    ],
+    "motor_screw_2/3/made": [
+      1.0
+    ],
+    "motor_screw_2/3/pose": [
+      -86.97413408594534,
+      -75.66042558696057,
+      9.199999999999994,
+      -5.6571305614385e-17,
+      2.3432602026631478e-17,
+      0.9238795325112864,
+      0.3826834323650896
+    ],
+    "motor_screw_2/4/made": [
+      1.0
+    ],
+    "motor_screw_2/4/pose": [
+      -75.66042558696057,
+      86.97413408594531,
+      9.19999999999998,
+      -5.6571305614385e-17,
+      -2.3432602026631487e-17,
+      0.38268343236508967,
+      0.9238795325112865
+    ],
+    "motor_screw_3/2/made": [
+      1.0
+    ],
+    "motor_screw_3/2/pose": [
+      75.66042558696053,
+      -75.66042558696054,
+      9.20000000000001,
+      -5.6571305614385e-17,
+      2.3432602026631478e-17,
+      0.9238795325112865,
+      0.38268343236508967
+    ],
+    "motor_screw_3/3/made": [
+      1.0
+    ],
+    "motor_screw_3/3/pose": [
+      -75.66042558696056,
+      -75.66042558696051,
+      9.199999999999992,
+      -5.657130561438499e-17,
+      -2.343260202663148e-17,
+      0.38268343236508956,
+      0.9238795325112863
+    ],
+    "motor_screw_3/4/made": [
+      1.0
+    ],
+    "motor_screw_3/4/pose": [
+      -75.66042558696053,
+      75.6604255869605,
+      9.19999999999998,
+      -2.3432602026631474e-17,
+      -5.657130561438499e-17,
+      -0.3826834323650896,
+      0.9238795325112863
+    ],
+    "motor_screw_4/2/made": [
+      1.0
+    ],
+    "motor_screw_4/2/pose": [
+      86.97413408594528,
+      -75.66042558696051,
+      9.20000000000001,
+      -5.657130561438499e-17,
+      -2.343260202663148e-17,
+      0.3826834323650897,
+      0.9238795325112864
+    ],
+    "motor_screw_4/3/made": [
+      1.0
+    ],
+    "motor_screw_4/3/pose": [
+      -75.66042558696054,
+      -86.97413408594531,
+      9.199999999999992,
+      -2.3432602026631474e-17,
+      -5.657130561438499e-17,
+      -0.3826834323650895,
+      0.9238795325112863
+    ],
+    "motor_screw_4/4/made": [
+      1.0
+    ],
+    "motor_screw_4/4/pose": [
+      -86.97413408594525,
+      75.6604255869605,
+      9.199999999999976,
+      2.3432602026631478e-17,
+      -5.657130561438498e-17,
+      -0.9238795325112863,
+      0.3826834323650896
+    ],
+    "motor_screws/2/made": [
+      1.0
+    ],
+    "motor_screws/2/pose": [
+      86.97413408594531,
+      75.66042558696057,
+      9.2,
+      2.3432602026631484e-17,
+      5.657130561438501e-17,
+      0.3826834323650897,
+      -0.9238795325112866
+    ],
+    "motor_screws/3/made": [
+      1.0
+    ],
+    "motor_screws/3/pose": [
+      75.66042558696053,
+      75.66042558696054,
+      9.199999999999996,
+      -2.3432602026631487e-17,
+      5.6571305614385e-17,
+      0.9238795325112865,
+      -0.38268343236508967
+    ],
+    "motor_screws/4/made": [
+      1.0
+    ],
+    "motor_screws/4/pose": [
+      75.66042558696054,
+      86.9741340859453,
+      9.199999999999994,
+      -5.6571305614385e-17,
+      2.343260202663148e-17,
+      0.9238795325112865,
+      0.3826834323650896
+    ],
+    "propeller/pose": [
+      81.31727983645295,
+      -81.31727983645294,
+      36.699999999999996,
+      0.0,
+      0.0,
+      0.17364817766693033,
+      0.984807753012208
+    ],
+    "propeller_1/made": [
+      1.0
+    ],
+    "propeller_1/pose": [
+      81.31727983645294,
+      81.31727983645293,
+      36.69999999999998,
+      0.984807753012208,
+      -0.17364817766693028,
+      0.0,
+      0.0
+    ],
+    "propeller_2/made": [
+      1.0
+    ],
+    "propeller_2/pose": [
+      -81.31727983596696,
+      -81.31727983617279,
+      36.69999999999998,
+      0.17364817766693028,
+      0.984807753012208,
+      0.0,
+      0.0
+    ],
+    "propeller_nut/pose": [
+      81.31727983645295,
+      81.31727983645295,
+      43.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "propeller_nuts/2/made": [
+      1.0
+    ],
+    "propeller_nuts/2/pose": [
+      -81.31727983654704,
+      81.31727983645294,
+      43.199999999999996,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "propeller_nuts/3/made": [
+      1.0
+    ],
+    "propeller_nuts/3/pose": [
+      -81.31727983654703,
+      -81.31727983654703,
+      43.19999999999999,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      0.0
+    ],
+    "propeller_nuts/4/made": [
+      1.0
+    ],
+    "propeller_nuts/4/pose": [
+      81.31727983645291,
+      -81.31727983654702,
+      43.19999999999998,
+      0.0,
+      0.0,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "propeller_spacer/pose": [
+      81.31727983645295,
+      81.31727983645295,
+      34.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "propeller_spacers/2/made": [
+      1.0
+    ],
+    "propeller_spacers/2/pose": [
+      -81.31727983654704,
+      81.31727983645294,
+      34.49999999999999,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "propeller_spacers/3/made": [
+      1.0
+    ],
+    "propeller_spacers/3/pose": [
+      -81.31727983654703,
+      -81.31727983654703,
+      34.499999999999986,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      0.0
+    ],
+    "propeller_spacers/4/made": [
+      1.0
+    ],
+    "propeller_spacers/4/pose": [
+      81.31727983645291,
+      -81.31727983654702,
+      34.499999999999986,
+      0.0,
+      0.0,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "propellers/2/made": [
+      1.0
+    ],
+    "propellers/2/pose": [
+      -81.31727983596696,
+      81.31727983617279,
+      36.69999999999999,
+      0.0,
+      0.0,
+      0.984807753012208,
+      -0.17364817766693033
+    ],
+    "receiver/pose": [
+      29.5,
+      0.0,
+      18.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "skids/made": [
+      1.0
+    ],
+    "skids/pose": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "stack_nut/made": [
+      1.0
+    ],
+    "stack_nut/pose": [
+      15.25,
+      15.249999999999993,
+      37.199999999999996,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "stack_nuts/2/made": [
+      1.0
+    ],
+    "stack_nuts/2/pose": [
+      -15.249999999999995,
+      15.249999999999991,
+      37.19999999999999,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "stack_nuts/3/made": [
+      1.0
+    ],
+    "stack_nuts/3/pose": [
+      -15.249999999999993,
+      -15.25,
+      37.19999999999998,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      0.0
+    ],
+    "stack_nuts/4/made": [
+      1.0
+    ],
+    "stack_nuts/4/pose": [
+      15.249999999999993,
+      -15.249999999999996,
+      37.199999999999974,
+      0.0,
+      0.0,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "stack_screw/made": [
+      1.0
+    ],
+    "stack_screw/pose": [
+      15.25,
+      15.249999999999993,
+      15.000000000000002,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "stack_screws/2/made": [
+      1.0
+    ],
+    "stack_screws/2/pose": [
+      -15.249999999999995,
+      15.249999999999991,
+      15.0,
+      0.7071067811865475,
+      0.7071067811865475,
+      0.0,
+      0.0
+    ],
+    "stack_screws/3/made": [
+      1.0
+    ],
+    "stack_screws/3/pose": [
+      -15.249999999999993,
+      -15.25,
+      14.999999999999995,
+      0.0,
+      0.9999999999999998,
+      0.0,
+      0.0
+    ],
+    "stack_screws/4/made": [
+      1.0
+    ],
+    "stack_screws/4/pose": [
+      15.249999999999993,
+      -15.249999999999996,
+      14.999999999999995,
+      -0.7071067811865474,
+      0.7071067811865474,
+      0.0,
+      0.0
+    ],
+    "top_plate/pose": [
+      0.0,
+      0.0,
+      15.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "upper_damper/made": [
+      1.0
+    ],
+    "upper_damper/pose": [
+      15.25,
+      15.249999999999993,
+      27.599999999999998,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "upper_dampers/2/made": [
+      1.0
+    ],
+    "upper_dampers/2/pose": [
+      -15.249999999999995,
+      15.249999999999991,
+      27.599999999999994,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "upper_dampers/3/made": [
+      1.0
+    ],
+    "upper_dampers/3/pose": [
+      -15.249999999999993,
+      -15.25,
+      27.599999999999984,
+      0.0,
+      0.0,
+      0.9999999999999998,
+      0.0
+    ],
+    "upper_dampers/4/made": [
+      1.0
+    ],
+    "upper_dampers/4/pose": [
+      15.249999999999993,
+      -15.249999999999996,
+      27.599999999999984,
+      0.0,
+      0.0,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "vtx/pose": [
+      44.0,
+      0.0,
+      6.0,
+      0.0,
+      0.0,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "vtx_screw/made": [
+      1.0
+    ],
+    "vtx_screw/pose": [
+      54.0,
+      10.0,
+      7.2,
+      -6.123233995736766e-17,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "vtx_screws/2/made": [
+      1.0
+    ],
+    "vtx_screws/2/pose": [
+      33.99999999999999,
+      10.000000000000002,
+      7.199999999999999,
+      -4.329780281177466e-17,
+      4.329780281177466e-17,
+      0.7071067811865475,
+      0.7071067811865475
+    ],
+    "vtx_screws/3/made": [
+      1.0
+    ],
+    "vtx_screws/3/pose": [
+      33.99999999999998,
+      -9.999999999999996,
+      7.199999999999999,
+      0.0,
+      6.123233995736765e-17,
+      0.9999999999999998,
+      0.0
+    ],
+    "vtx_screws/4/made": [
+      1.0
+    ],
+    "vtx_screws/4/pose": [
+      53.999999999999964,
+      -9.999999999999993,
+      7.199999999999999,
+      4.329780281177465e-17,
+      4.329780281177465e-17,
+      0.7071067811865474,
+      -0.7071067811865474
+    ],
+    "xt60/pose": [
+      -55.0,
+      -1.7763568394002505e-15,
+      8.999999999999998,
+      -0.5,
+      -0.4999999999999999,
+      0.5,
+      0.5000000000000001
+    ],
+    "xt60_nut/made": [
+      1.0
+    ],
+    "xt60_nut/pose": [
+      -52.0,
+      10.0,
+      9.0,
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "xt60_nuts/made": [
+      1.0
+    ],
+    "xt60_nuts/pose": [
+      -52.0,
+      -10.0,
+      9.0,
+      0.5,
+      -0.5,
+      -0.5,
+      0.5
+    ],
+    "xt60_screw/made": [
+      1.0
+    ],
+    "xt60_screw/pose": [
+      -57.5,
+      10.0,
+      9.0,
+      0.5,
+      0.5,
+      -0.5,
+      -0.5
+    ],
+    "xt60_screws/made": [
+      1.0
+    ],
+    "xt60_screws/pose": [
+      -57.5,
+      -10.0,
+      9.0,
+      0.5,
+      -0.5,
+      0.5,
+      -0.5
+    ]
+  }
+}

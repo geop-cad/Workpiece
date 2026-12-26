@@ -15,6 +15,7 @@ __pycache__/
 .workpiece-built/
 .workpiece/
 .probe/
+.moved/
 
 # Editors and the OS
 .vscode/

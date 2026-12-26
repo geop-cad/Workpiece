@@ -2527,7 +2527,7 @@ impl Model {
     /// is, and where on it the pointer is. Connectors are picked in the
     /// world as it is with the edited step: a part just added is there
     /// to be pointed at.
-    fn picked(&self) -> Option<workpiece_core::widgets::Picked> {
+    pub(crate) fn picked(&self) -> Option<workpiece_core::widgets::Picked> {
         let Candidate::Reference { instance, source } = self.viewport.hovered()? else {
             return None;
         };
@@ -2556,7 +2556,7 @@ impl Model {
 
     /// Where `picked` was pointed at in the shown world: on a placed part,
     /// where that has it.
-    fn seen_at(&self, picked: &workpiece_core::widgets::Picked) -> Option<Point3> {
+    pub(crate) fn seen_at(&self, picked: &workpiece_core::widgets::Picked) -> Option<Point3> {
         let mut world = &*self.viewport.shown.world;
         let mut pose = Pose::IDENTITY;
         for name in &picked.instance {
@@ -3790,6 +3790,18 @@ impl Model {
         matches!(self.viewport.gesture, Gesture::Idle) && !self.moved_unbuilt
     }
 
+    /// A copy to try things on: what it works out it works out itself, at
+    /// once, and nothing it asks is answered to this one.
+    pub fn rehearsal(&self) -> Self {
+        Self {
+            hovering: Hovering::default(),
+            dragging: Default::default(),
+            pending: None,
+            background: false,
+            ..self.clone()
+        }
+    }
+
     /// Whether what is under the pointer is still being found beside
     /// the interface (so that whoever draws looks again shortly; see
     /// [`poll`](Self::poll), which shows it when it is found).
@@ -3897,7 +3909,7 @@ impl Model {
     /// step's handles, then what the reference field being picked takes;
     /// or (not editing) any reference. Moving starts again at the first
     /// candidate: what cycling chose holds only while the pointer rests.
-    fn hover_now(&mut self, at: PointerAt) {
+    pub(crate) fn hover_now(&mut self, at: PointerAt) {
         let Some(ray) = self.ray(at) else {
             return;
         };

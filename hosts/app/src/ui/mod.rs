@@ -5,6 +5,7 @@ pub mod board;
 pub mod command_search;
 pub mod edit_dialog;
 pub mod file_dialog;
+pub mod marks;
 pub mod materials;
 pub mod models;
 pub mod overview;

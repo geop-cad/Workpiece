@@ -689,6 +689,11 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
                 let lit = 0.55 + 0.45 * n.dot(light).abs();
                 let base = if new(owner[c]) { NEW } else { PART };
                 let mut edge = false;
+                // (A face seen from the side falls away from one pixel to
+                // the next: that is no edge.)
+                let facing = n.dot(z).abs().max(0.01);
+                let steep = (1.0 - facing * facing).max(0.0).sqrt() / facing;
+                let jump = jump * 3.0 + 1.5 * steep / eye.per_mm.max(1e-9);
                 for (dx, dy) in [(1i64, 0i64), (0, 1)] {
                     let (nx, ny) = (px as i64 + dx, py as i64 + dy);
                     if nx >= w as i64 || ny >= h as i64 {
@@ -696,7 +701,7 @@ fn draw(scene: &Scene, eye: &Eye, out: f64, how: &Film) -> Vec<u8> {
                     }
                     let k = ny as usize * w + nx as usize;
                     if owner[k] != owner[c]
-                        || (depth[k] - depth[c]).abs() > jump * 3.0
+                        || (depth[k] - depth[c]).abs() > jump
                         || normal[k].dot(n) < 0.85
                     {
                         edge = true;

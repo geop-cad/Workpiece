@@ -687,7 +687,7 @@ impl Hold {
     }
 
     /// The same held the way `way`, of what the step `step` places in
-    /// `world`. Fixed, it keeps its mates, to come back. By one mate, it
+    /// `world`. Fixed, it keeps the mates made, to come back. By one mate, it
     /// keeps the first that is made, a joint again; classic, that one
     /// holds what a classic mate of the two would.
     fn held(&self, way: Way, step: &str, world: &World) -> Hold {
@@ -696,7 +696,11 @@ impl Hold {
             ..self.clone()
         };
         match way {
-            Way::Fixed => {}
+            Way::Fixed => {
+                // (One that was only begun holds nothing to come back to.)
+                hold.mates.retain(|m| m.pair().is_some());
+                hold.classic &= !hold.mates.is_empty();
+            }
             Way::Mate => {
                 hold.classic = false;
                 let made = self.mates.iter().find(|m| m.pair().is_some());

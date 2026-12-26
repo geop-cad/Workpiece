@@ -1,0 +1,80 @@
+{
+  "program": [
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "aileron_rod.wpc",
+          "variant": null
+        },
+        "id": "rod"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "servo_clevis"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "horn_clevis"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "AILERON LINK"
+  },
+  "cache": {
+    "horn_clevis/pose": [
+      55.52531449111771,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "rod/pose": [
+      37.262657245558856,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "servo_clevis/pose": [
+      19.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ]
+  }
+}

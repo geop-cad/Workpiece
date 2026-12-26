@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
 - The standard part catalogue, and the components a harness is made of, show a small 3D picture of each part, and a larger one under the pointer.
 - Assembly instructions have an order of their own: Earlier and Later move the step shown, and the part's steps stay as they are. An assembly designed from its components outwards is put together frame first. Ways in are checked in that order. Python: `instructions(order=[...])`.
+- `workpiece-app tutorial part.wpc -o film.mp4` films how the part is made by hand (Linux; needs ffmpeg): what a person would click, drag and type to come to the same steps is worked out from the file, done in the application with a pointer that shows, and recorded. `--check` does it without the film and says of every step what could not be done by hand (`--report` writes it as JSON).
+- Examples: an RC car, a quadcopter, a ship and a sport plane, each designed from its wiring outwards, with printed parts, fasteners and assembly instructions.
 - The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
 
 ### Changed
@@ -28,13 +30,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A placed part is held in one of three ways. "By its mates" is one pair clicked in the view with a joint between the two, set by a gizmo or an arrow. "Classic" is new: as many mates as it takes, each between two vertices, edges or faces — coincident, concentric, parallel, perpendicular, tangent, at a distance or at an angle —, and it says when they cannot all hold. "Fixed" is as before. Files with several mates open as classic. Python: `mate(..., "Concentric")`, `mate(..., "Distance", value=5)`.
 - A mate is deleted by a cross.
 - The ribbon: Sheet metal and Annotate come before Assembly, and wiring has a tab of its own. Modeling, Surfacing and Sheet metal start alike, with Sketch, a large Plane and small Axis, Frame and Curve. Assembly has the parts (New, Add, Standard, Pattern, Mirror), then Mechanism and Fasteners, then Instructions, which was on Annotate. Drive, Cut parts and Weld have no buttons any more; files that have these steps open and are edited as before.
-- What can be clicked is not chosen from a list: the joint run along its travel (Motion) is clicked in the view, and the view a section's cutting line shows in on the sheet.
+- What can be clicked is not chosen from a list: the joint run along its travel (Motion) and the part that is patterned or mirrored are clicked in the view, and the view a section's cutting line shows in on the sheet.
 - No lists drop down in the wiring tools for what can be clicked: harness components, wires, pins and route points are picked in the diagram or the view.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
 
 ### Fixed
 
 - A flat face with a hole beside a window could be drawn and exported (STL and the other meshes) with the hole filled and a corner of the window covered. The solid was right.
+- Screws go into the threaded holes of the standard brushed and inrunner motors, and into the sides of the micro FPV camera: the holes were a millimetre deep, or not there.
+- A hole's rim, and any other round edge, is taken where an axis is asked for: a fastener is put into a hole by clicking its rim.
+- Fasteners in several holes flipped: all of them turn round, not only the first.
+- A part changed from a mate that was only begun to Fixed kept the half of it, and could not be built.
+- Assembly instructions of an assembly within another keep the order they were given there.
+- In the film of an assembly, faces no longer go black while the view turns.
+- In sketches: a second click on what is selected takes what lies under it (one of two points in one place); an axis is taken before a model edge along it; an arc drawn about its centre joins the point its end is on. Tangent, Point on and Split with something selected that they do not take say so; the application closed.
+- A number that shows rounded is entered as it shows by pressing Enter, and one that is typed is taken with all its decimals: a placed part turned by 1.534° was turned by 1.53°.
+- Letters typed into assembly instructions of a large assembly each had all its pages laid out at once, which could take all the memory there is. They are laid out one after the other, and only as they are at last.
+- Lists that are searched put what has the word whole first.
+- A drawing sheet and a harness's diagram fit the window again when its size changes.
+- A sketch that has only points, as for holes, is picked by clicking one of them.
 - A step renamed keeps the notes and cameras its assembly instructions have for it.
 - A cable's cut length was lost when a step before it was edited, and it was cut anew.
 - The application for the browser is as small again as before 0.4.0, which had made it a tenth larger: too large for the website, which kept the version before.

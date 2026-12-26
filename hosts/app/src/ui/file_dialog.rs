@@ -592,6 +592,9 @@ impl FileDialog {
                             let chosen = self.chosen();
                             for file in &self.files {
                                 let response = card(ui, previews, file, chosen == *file);
+                                super::marks::note(ui, response.rect, || {
+                                    super::marks::Mark::FileCard(file.clone())
+                                });
                                 if response.clicked() {
                                     self.name = file.rsplit('/').next().unwrap_or(file).to_owned();
                                 }
@@ -663,6 +666,7 @@ impl FileDialog {
                     output.state.store(ui.ctx(), output.response.id);
                 }
                 let field = output.response;
+                super::marks::note(ui, field.rect, || super::marks::Mark::FileName);
                 // (Enter does what the button does, when it can.)
                 let chosen = self.chosen();
                 let can = match self.purpose {
@@ -697,7 +701,9 @@ impl FileDialog {
                 let button =
                     egui::Button::new(egui::RichText::new(label).color(egui::Color32::WHITE))
                         .fill(color::ACCENT);
-                if ui.add_enabled(ok, button).clicked() {
+                let button = ui.add_enabled(ok, button);
+                super::marks::note(ui, button.rect, || super::marks::Mark::FileTake);
+                if button.clicked() {
                     result = Some(Some(chosen));
                 }
                 if ui.button("Cancel").clicked() {
