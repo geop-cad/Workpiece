@@ -868,11 +868,9 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
                     normal.hotkey,
                     "Face the sketch plane square on",
                 );
-                if ui
-                    .add(button(icons::NORMAL_VIEW))
-                    .on_hover_text(hint)
-                    .clicked()
-                {
+                let square = ui.add(button(icons::NORMAL_VIEW)).on_hover_text(hint);
+                super::marks::note(ui, square.rect, || super::marks::Mark::Square);
+                if square.clicked() {
                     out.push(normal.click());
                 }
             }
@@ -910,6 +908,7 @@ fn overlay(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut Vec<M
         .response
         .rect
     });
+    super::marks::note(ui, row.inner, || super::marks::Mark::Over(1));
     view_buttons_laid(ui, view, row.inner.size());
 }
 
@@ -1125,7 +1124,7 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
         egui::vec2((rect.width() - CUBE_AREA - 30.0).max(120.0), 26.0),
     );
     let mut display = view.display.clone();
-    ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
+    let shown = ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
         // One row of the bar's height, its buttons centred in it: left
         // to themselves (`horizontal`) each is placed by the height the
         // row has when it comes, so those before the first taller one
@@ -1282,8 +1281,11 @@ fn display_bar(ui: &mut egui::Ui, rect: egui::Rect, view: &Viewport, out: &mut V
                     "Click one or two faces, edges or points: their distance, angle, diameter or length",
                 );
             });
-        });
+        })
+        .response
+        .rect
     });
+    super::marks::note(ui, shown.inner, || super::marks::Mark::Over(0));
     if display != view.display {
         out.push(Message::SetDisplay(display));
     }

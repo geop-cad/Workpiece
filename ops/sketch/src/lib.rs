@@ -21,6 +21,7 @@
 //! other arguments is not used.)
 
 mod annotate;
+pub mod arrange;
 mod copy;
 mod corners;
 mod draw;
@@ -549,6 +550,14 @@ pub fn register(r: &mut workpiece_core::Registry) {
     );
     r.icon("sketch-copy", include_str!("../icons/sketch-copy.svg"));
     r.icon("sketch-detach", include_str!("../icons/sketch-detach.svg"));
+    r.icon(
+        "sketch-arrange",
+        include_str!("../icons/sketch-arrange.svg"),
+    );
+    r.icon(
+        "sketch-dimensions",
+        include_str!("../icons/sketch-dimensions.svg"),
+    );
     r.icon("sketch-extend", include_str!("../icons/sketch-extend.svg"));
     r.icon("sketch-fillet", include_str!("../icons/sketch-fillet.svg"));
     r.icon("sketch-linear", include_str!("../icons/sketch-linear.svg"));

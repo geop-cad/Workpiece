@@ -78,8 +78,10 @@ impl Player {
         let p = view.min + egui::vec2(at[0], at[1]);
         let free = view.shrink(4.0).contains(p)
             && !self.stage.marks().iter().any(|(mark, place)| {
-                matches!(mark, Mark::Field(..) | Mark::Finish | Mark::Cube(_))
-                    && place.shows().expand(14.0).contains(p)
+                matches!(
+                    mark,
+                    Mark::Field(..) | Mark::Finish | Mark::Cube(_) | Mark::Over(_)
+                ) && place.shows().expand(14.0).contains(p)
             })
             && !self.covered(p);
         free.then_some(p)
@@ -171,6 +173,12 @@ impl Player {
             "{} does not show in the view",
             source.name()
         );
+        self.log(&format!(
+            "  on it {:.1?} … {:.1?} … {:.1?}",
+            places.first(),
+            places.get(places.len() / 2),
+            places.last()
+        ));
         self.pick_at(&places, made, Some(source))
     }
 
@@ -192,7 +200,18 @@ impl Player {
         source: Option<&Source>,
     ) -> anyhow::Result<()> {
         // (Not where the part is once it is mated there.)
-        let right = |m: &Made| super::player::gap(&m.args, &made.args) == 0;
+        // (Where on a face it was clicked is where a hole goes, till its
+        // place is typed.)
+        let clicked = |m: &Made| {
+            let mut m = m.args.clone();
+            if made.args.get("face").is_some_and(|f| !f.is_null())
+                && let (Some(at), Some(is)) = (made.args.get("at"), m.get_mut("at"))
+            {
+                *is = at.clone();
+            }
+            m
+        };
+        let right = |m: &Made| super::player::gap(&clicked(m), &made.args) == 0;
         // (That very thing first, which is soon found; else whatever comes
         // to the same.)
         let first = source.map(apart).is_some_and(|(at, own)| {
@@ -224,6 +243,94 @@ impl Player {
     }
 
     /// The same, by the candidates `asked` takes only.
+    /// Takes the assembly apart, a part a click, so that its instructions
+    /// have their steps in `order`: the last comes off first.
+    pub fn take_apart(&mut self, order: &[String]) {
+        let of = |id: &str, name: &str| {
+            name == id
+                || name
+                    .strip_prefix(id)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        };
+        self.say("The order: take it apart, last step first");
+        if !self.press_icon("take-apart") {
+            self.miss("the assembly is not to be taken apart");
+            return;
+        }
+        let mut left = order.len();
+        while left > 0 {
+            let id = order[left - 1].clone();
+            let off = self.model().taken_off();
+            if off.iter().any(|name| of(&id, name)) {
+                left -= 1;
+                continue;
+            }
+            self.say(format!("Take off {}", super::spoken(&id)));
+            let model = self.model();
+            let names: Vec<String> = model
+                .viewport
+                .shown
+                .before
+                .instances
+                .keys()
+                .filter(|name| of(&id, name))
+                .cloned()
+                .collect();
+            let places: Vec<DVec3> = names
+                .iter()
+                .take(12)
+                .filter_map(|name| model.a_place_on(name))
+                .flat_map(|source| self.places(&source))
+                .collect();
+            let wanted = &order[left - 1..];
+            let right = |m: &Made| {
+                m.args["order"].as_array().is_some_and(|is| {
+                    is.len() == order.len()
+                        && is[left - 1..].iter().zip(wanted).all(|(a, b)| a == b)
+                })
+            };
+            let asked = |c: &workpiece_ui::Candidate| {
+                matches!(c, workpiece_ui::Candidate::Reference { instance, source }
+                    if instance.first().or(source.instance().map(|_| &id))
+                        .is_some_and(|name| of(&id, name)))
+            };
+            if let Err(why) = self.pick_asked(&places, &right, &asked) {
+                self.miss(format!("{id} cannot be taken off by a click: {why:#}"));
+                break;
+            }
+            if !self.model().taken_off().iter().any(|name| of(&id, name)) {
+                self.miss(format!("{id} was clicked, and did not come off"));
+                break;
+            }
+        }
+        self.press_icon("play");
+    }
+
+    /// Clicks the button of the dialog with this icon.
+    fn press_icon(&mut self, icon: &str) -> bool {
+        let Some(dialog) = self.dialog() else {
+            return false;
+        };
+        let mut stack = vec![(Vec::new(), dialog.fields())];
+        while let Some((path, widget)) = stack.pop() {
+            if matches!(widget, workpiece_core::widgets::Widget::ToolButton(b) if b.icon == icon) {
+                let clicked = self.click(&Mark::Field(
+                    crate::ui::marks::Pane::Dialog,
+                    path,
+                    crate::ui::marks::Bit::Whole,
+                ));
+                self.stage.settle();
+                return clicked;
+            }
+            for (k, child) in widget.children().iter().enumerate() {
+                let mut path: Vec<usize> = path.clone();
+                path.push(k);
+                stack.push((path, child));
+            }
+        }
+        false
+    }
+
     fn pick_asked(
         &mut self,
         places: &[DVec3],
@@ -254,12 +361,12 @@ impl Player {
         {
             self.home();
         }
-        let mut behind = None;
+        let mut behind = Vec::new();
         let from = web_time::Instant::now();
         for turn in turns() {
             // (Behind something, with the click repeated, is good enough
             // once every side was looked from; and nobody looks for ever.)
-            if turn.nearer > 0.0 && behind.is_some() || from.elapsed().as_secs() > 40 {
+            if turn.nearer > 0.0 && !behind.is_empty() || from.elapsed().as_secs() > 40 {
                 break;
             }
             let mut trial = self.model().rehearsal();
@@ -270,13 +377,58 @@ impl Player {
             // One that is seen, if any turn shows it; else the first
             // that is behind something.
             if shot.behind > 0 {
-                behind.get_or_insert(turn);
+                behind.push(turn);
                 continue;
             }
-            return self.shoot(turn, places, right, asked);
+            // (A small thing can be missed: turned by hand the view is not
+            // to the pixel as it was meant.)
+            match self.shoot(turn, places, right, asked) {
+                Err(why) if turn.drag != [0.0, 0.0] || turn.nearer > 0.0 => {
+                    self.log(&format!("missed: {why:#}"));
+                    self.home();
+                }
+                done => return done,
+            }
         }
-        let turn = behind.context("it is not seen from anywhere")?;
-        self.shoot(turn, places, right, asked)
+        if behind.is_empty() {
+            self.log(&self.why_not(places));
+            anyhow::bail!("it is not seen from anywhere");
+        }
+        let mut missed = Ok(());
+        for turn in behind.into_iter().take(6) {
+            missed = self.shoot(turn, places, right, asked);
+            if missed.is_ok() {
+                break;
+            }
+            self.home();
+        }
+        missed
+    }
+
+    /// What clicks at `places` would come to as the view is.
+    fn why_not(&self, places: &[DVec3]) -> String {
+        let mut trial = self.model().rehearsal();
+        let mut said = vec![format!("  of {} places", places.len())];
+        for place in places.iter().step_by((places.len() / 4).max(1)) {
+            let Some(at) = trial.on_view(*place) else {
+                continue;
+            };
+            let seen = self.on_window(at).is_some();
+            let now = now_of(&trial);
+            for offer in trial.would_click(at, false, false).into_iter().take(9) {
+                let made = offer
+                    .message
+                    .as_ref()
+                    .zip(now.as_ref())
+                    .and_then(|(m, now)| after(m, now))
+                    .map(|m| m.args.to_string().chars().take(20).collect::<String>());
+                said.push(format!(
+                    "  {place:.1} seen {seen}: {:?} -> {made:?}",
+                    offer.candidate
+                ));
+            }
+        }
+        said.join("\n")
     }
 
     /// Has the view as it is first.
@@ -284,6 +436,11 @@ impl Player {
         if self.stage.place(&Mark::Home).is_some() {
             self.click(&Mark::Home);
             self.stage.settle();
+            // (A sketch is drawn on square to it.)
+            if self.stage.place(&Mark::Square).is_some() {
+                self.click(&Mark::Square);
+                self.stage.settle();
+            }
         }
     }
 
@@ -337,9 +494,12 @@ impl Player {
                     .join(", ")
             };
             self.log(&format!(
-                "at {at:?} the view has {}; behind {}",
+                "at {at:?} the view has {}; the {} of them (first {first} of {n}, planned {}, now {}): {}",
                 found(&model.viewport.candidates),
-                behind
+                behind,
+                shot.behind,
+                model.viewport.candidate,
+                made.args
             ));
             anyhow::bail!("the click took something else");
         }

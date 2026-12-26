@@ -600,7 +600,8 @@
                 "plugs": [
                   "",
                   ""
-                ]
+                ],
+                "straight": true
               },
               {
                 "bend_radius": 8.049999999999999,
@@ -638,7 +639,8 @@
                 "plugs": [
                   "",
                   ""
-                ]
+                ],
+                "straight": true
               },
               {
                 "bend_radius": 5.95,
@@ -683,13 +685,14 @@
                     "pattern": "Plain"
                   }
                 ],
-                "diameter": 3.66,
+                "diameter": 5.1,
                 "id": "servo_wire",
                 "name": "3 × 22 AWG silicone",
                 "plugs": [
                   "",
                   ""
-                ]
+                ],
+                "straight": true
               }
             ],
             "wires": [
@@ -1725,26 +1728,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                -12.25,
-                -9.0,
-                17.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "esc/fins/end",
-              "held": true,
-              "instance": [
-                "esc"
-              ]
-            }
-          ],
           "wire": "w2"
         },
         "id": "MOT"
@@ -1755,26 +1738,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                2.45,
-                6.0,
-                17.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "esc/fins/end",
-              "held": true,
-              "instance": [
-                "esc"
-              ]
-            }
-          ],
           "wire": "w3"
         },
         "id": "THR"
@@ -1785,44 +1748,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                -20.0,
-                24.0,
-                5.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "plate/end",
-              "held": true,
-              "instance": [
-                "brace"
-              ]
-            },
-            {
-              "at": [
-                -45.0,
-                -20.0,
-                25.1
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "battery/side/e3",
-              "held": true,
-              "instance": [
-                "battery"
-              ]
-            }
-          ],
           "wire": "w4"
         },
         "id": "STR"
@@ -1908,23 +1833,19 @@
   "cache": {
     "BAT/lengths": [
       3541873226.0,
-      69.64011347254956
+      75.75033636826944
     ],
     "MOT/lengths": [
-      2801213209.0,
-      59.23206833264224,
-      109.95888163819725
+      1696622131.0,
+      160.14984384686827
     ],
     "STR/lengths": [
-      3405268783.0,
-      30.89349349672175,
-      43.680195589901615,
-      63.95228446527165
+      639090773.0,
+      111.86665293051769
     ],
     "THR/lengths": [
-      2817578223.0,
-      41.46121372858867,
-      58.81867282406058
+      2028117211.0,
+      104.0788027584739
     ],
     "axle/pose": [
       -105.0,
@@ -2044,7 +1965,7 @@
       1.0
     ],
     "esc/pose": [
-      -27.5,
+      -21.5,
       42.0,
       15.5,
       0.0,
@@ -2284,7 +2205,7 @@
       0.7071067811865476
     ],
     "receiver/pose": [
-      22.0,
+      35.5,
       41.5,
       15.5,
       0.0,

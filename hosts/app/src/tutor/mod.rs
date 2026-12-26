@@ -211,7 +211,6 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
         misses: Vec::new(),
         acts: 0,
         otherwise: 0,
-        passed_over: Vec::new(),
         began: web_time::Instant::now(),
     };
     let mut done = 0;
@@ -330,12 +329,18 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             "seconds": player.stage.filmed(),
             "by hand": misses.is_empty(),
             "ways in typed as numbers": player.otherwise,
-            "orders not clicked through": player.passed_over,
             "not by hand": misses,
         });
         std::fs::write(report, serde_json::to_string_pretty(&said)?)?;
     }
     player.stage.finish()
+}
+
+/// The texts among `all`.
+fn strings(all: &[serde_json::Value]) -> Vec<String> {
+    all.iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect()
 }
 
 /// How much there is to do for `op`: how much its arguments say.
@@ -431,16 +436,14 @@ impl Player {
             args: args_of(op),
             kept,
         };
-        // (A way in typed as numbers has no field: a user points at an edge
-        // or a face for it. Only the instructions show it.)
+        // (A view for the instructions has no field: the button takes the
+        // one there is.)
         let mut typed = false;
         // (Where copies are comes of what they are copies of.)
         if matches!(op.kind(), "PatternPart" | "MirrorPart") {
             goal.kept = serde_json::json!({});
         }
         if let Some(hold) = goal.args.get_mut("hold").and_then(|h| h.as_object_mut()) {
-            typed = hold.remove("approach").is_some();
-            // (Nor a view for them: the button takes the one there is.)
             if hold.get("view").is_some_and(|v| v.get("Taken").is_some()) {
                 hold.remove("view");
                 typed = true;
@@ -488,6 +491,16 @@ impl Player {
                 op: op.clone(),
             });
         }
+        // (Earlier and Later bring a step anywhere, one place a click; the
+        // assembly taken apart says it with a click a part.)
+        if op.kind() == "Instructions"
+            && let Some(now) = self.now()
+            && let Some(to_be) = goal.args["order"].as_array()
+            && !to_be.is_empty()
+            && now.args["order"] != goal.args["order"]
+        {
+            self.take_apart(&strings(to_be));
+        }
         if op.kind() == "Sketch" {
             self.draw(op)?;
         } else if op.kind() == "Harness" {
@@ -507,20 +520,6 @@ impl Player {
                 for (key, _) in idle.into_iter().filter(|(_, idle)| *idle) {
                     goal.args[key] = now.args[key].clone();
                 }
-            }
-            // (Earlier and Later bring a step anywhere, one place a click:
-            // hundreds of clicks for a large assembly, passed over.)
-            if op.kind() == "Instructions"
-                && let Some(now) = self.now()
-                && let (Some(is), Some(to_be)) =
-                    (now.args["order"].as_array(), goal.args["order"].as_array())
-                && is.len() == to_be.len()
-                && to_be.iter().all(|step| is.contains(step))
-                && is != to_be
-            {
-                self.say("Earlier and Later put the steps in order");
-                self.passed_over.push(op.id().to_owned());
-                goal.args["order"] = now.args["order"].clone();
             }
             if !self.fill(&mut goal) && !(op.kind() == "HarnessWire" && self.routed(&mut goal)) {
                 self.take_over(op, &goal)?;

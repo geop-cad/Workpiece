@@ -68,6 +68,8 @@ pub struct HarnessWireState {
     pub in_view: bool,
     /// Its route.
     pub route: RouteState,
+    /// Why it could not be routed by itself, if it was asked to be.
+    pub refused: Option<String>,
 }
 
 /// Whether both ends of `wire` are placed, by `placed`; which is not.
@@ -194,6 +196,20 @@ impl HarnessWireArgs {
                 lead: self.lead(harness),
             }),
         })
+    }
+
+    /// It by a way of its own, round what is in `world` (what is there by
+    /// the step `id`, which it is made by): the points it is routed by
+    /// are those [`crate::find`] finds.
+    pub fn routed(&self, world: &World, parameters: &Parameters, id: &str) -> anyhow::Result<Self> {
+        let mut new = self.clone();
+        new.via = Vec::new();
+        let cable = new.cable(world, parameters)?;
+        new.via = crate::find(world, &cable, id)?
+            .into_iter()
+            .map(Via::open)
+            .collect();
+        Ok(new)
     }
 
     /// The ends of `wires` (each with why it cannot be routed, if it
@@ -433,6 +449,7 @@ impl Operation for HarnessWireArgs {
                     pick,
                     in_view: false,
                     route,
+                    refused: None,
                 },
             );
         }
@@ -498,8 +515,28 @@ impl Operation for HarnessWireArgs {
                 picking: false,
                 in_view: false,
                 route,
+                refused: None,
             },
         );
+        // By itself: round what is in its way.
+        let (args, now) = (self.clone(), world.clone());
+        let (parameters, step) = (context.parameters.clone(), context.step.to_owned());
+        fields.push(
+            ToolButton::new("cable-route", "Route it", Hotkey::shift('R'), move || {
+                match args.routed(&now, &parameters, &step) {
+                    Ok(routed) => Edit::both(routed, HarnessWireState::default()),
+                    Err(why) => Edit::state(HarnessWireState {
+                        refused: Some(format!("{why:#}")),
+                        ..HarnessWireState::default()
+                    }),
+                }
+            })
+            .with_hint("Finds its way by itself: round the parts and the other wires that are there, bent no tighter than it may be. Place the parts first")
+            .into(),
+        );
+        if let Some(why) = &state.refused {
+            fields.push(Label::new("", why.clone(), Mood::Warning).into());
+        }
         fields.extend(route::fields(&self.via, state.route, context, &changed));
         fields.push(cut_again());
         let mut shown = EditVisualization::new(VBox::new(fields), Default::default());

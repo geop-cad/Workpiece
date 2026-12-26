@@ -565,7 +565,7 @@ fn preview(pen: &mut Pen<'_>, args: &SketchArgs, state: &SketchState) {
         if state.hover.is_none() && !placed {
             let fits = crate::modify::dimension_for(args, &state.selection, to, pen.view);
             if let Some((kind, value, diameter)) = fits {
-                let mut draft = args.clone();
+                let mut draft = crate::modify::turned_for(args, kind, value);
                 let id = draft.dimension_of(kind, value, to, diameter);
                 pen.dimension(&draft, &draft.constraints[&id], tone);
             }

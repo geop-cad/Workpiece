@@ -1189,9 +1189,14 @@
                   "instance": [
                     "bed"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "table/edge[motor_holes/side/e1+walls/side/e19]"
+                    }
+                  },
                   "source": {
-                    "Topology": "table/edge[motor_holes/side/e1+walls/side/e19]"
+                    "Topology": "walls/side/e19"
                   }
                 },
                 "with": {
@@ -1246,15 +1251,19 @@
             ],
             "mates": [
               {
-                "flip_with": true,
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
                     "bed"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "foot_holes/ring/v1"
+                    }
+                  },
                   "source": {
-                    "Topology": "foot_holes/ring/v1"
+                    "Topology": "table/side/e38"
                   }
                 },
                 "with": {
@@ -1309,15 +1318,19 @@
             ],
             "mates": [
               {
-                "flip_with": true,
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
                     "bed"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "foot_holes/h2/ring/v1"
+                    }
+                  },
                   "source": {
-                    "Topology": "foot_holes/h2/ring/v1"
+                    "Topology": "table/side/e38"
                   }
                 },
                 "with": {
@@ -1387,9 +1400,14 @@
                   "instance": [
                     "hull_bow"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/ring/v2"
+                    }
+                  },
                   "source": {
-                    "Topology": "joint_holes/ring/v2"
+                    "Topology": "flange/end"
                   }
                 },
                 "with": {
@@ -1459,9 +1477,14 @@
                   "instance": [
                     "hull_bow"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h2/ring/v2"
+                    }
+                  },
                   "source": {
-                    "Topology": "joint_holes/h2/ring/v2"
+                    "Topology": "flange/end#2"
                   }
                 },
                 "with": {
@@ -1531,9 +1554,14 @@
                   "instance": [
                     "hull_bow"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h3/ring/v2"
+                    }
+                  },
                   "source": {
-                    "Topology": "joint_holes/h3/ring/v2"
+                    "Topology": "flange/end#2"
                   }
                 },
                 "with": {
@@ -1603,9 +1631,14 @@
                   "instance": [
                     "hull_bow"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "joint_holes/h6/ring/v2"
+                    }
+                  },
                   "source": {
-                    "Topology": "joint_holes/h6/ring/v2"
+                    "Topology": "flange/end#2"
                   }
                 },
                 "with": {
@@ -1795,9 +1828,14 @@
                   "instance": [
                     "tyre_port"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "turned/ring/p14"
+                    }
+                  },
                   "source": {
-                    "Topology": "turned/ring/p14"
+                    "Topology": "turned/side/e21"
                   }
                 },
                 "with": {
@@ -1862,9 +1900,14 @@
                   "instance": [
                     "hull_stern"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "hull/edge[bulwark/side/e26+bulwark_holes/side/e17#2]"
+                    }
+                  },
                   "source": {
-                    "Topology": "hull/edge[bulwark/side/e26+bulwark_holes/side/e17#2]"
+                    "Topology": "bulwark/side/e26"
                   }
                 },
                 "with": {
@@ -1967,9 +2010,14 @@
                   "instance": [
                     "tyre_starboard"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "turned/ring/p14"
+                    }
+                  },
                   "source": {
-                    "Topology": "turned/ring/p14"
+                    "Topology": "turned/side/e21"
                   }
                 },
                 "with": {
@@ -2029,15 +2077,19 @@
             ],
             "mates": [
               {
-                "flip_with": true,
                 "kind": "Revolute",
                 "onto": {
                   "instance": [
                     "hull_stern"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "hull/edge[bulwark/side/e29+bulwark_holes/side/e17]"
+                    }
+                  },
                   "source": {
-                    "Topology": "hull/edge[bulwark/side/e29+bulwark_holes/side/e17]"
+                    "Topology": "bulwark/side/e29"
                   }
                 },
                 "with": {
@@ -2098,6 +2150,46 @@
           "variant": null
         },
         "id": "superstructure"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "MAIN"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 0.0,
+          "wire": "w2"
+        },
+        "id": "MOTOR"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w3"
+        },
+        "id": "THROTTLE"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w4"
+        },
+        "id": "RUDDER"
       }
     }
   ],
@@ -2189,6 +2281,22 @@
     "Title": "HARBOUR TUG"
   },
   "cache": {
+    "MAIN/lengths": [
+      900086702.0,
+      115.01493650858488
+    ],
+    "MOTOR/lengths": [
+      1918050047.0,
+      14.010694912060023
+    ],
+    "RUDDER/lengths": [
+      1875274737.0,
+      88.54388232434052
+    ],
+    "THROTTLE/lengths": [
+      4173983447.0,
+      99.16680804877684
+    ],
     "battery/pose": [
       254.0,
       -4.0,
@@ -2205,7 +2313,7 @@
       207.0,
       -33.000000000000014,
       15.0,
-      6.123233995736766e-17,
+      0.0,
       0.0,
       0.0,
       1.0
@@ -2216,8 +2324,8 @@
     "bed_screw1s/2/pose": [
       207.0,
       32.999999999999986,
-      15.000000000000007,
-      6.123233995736766e-17,
+      15.0,
+      0.0,
       0.0,
       0.0,
       1.0
@@ -2229,7 +2337,7 @@
       231.0,
       -33.000000000000014,
       15.0,
-      6.123233995736766e-17,
+      0.0,
       0.0,
       0.0,
       1.0
@@ -2240,29 +2348,29 @@
     "bed_screw2s/2/pose": [
       231.0,
       32.999999999999986,
-      15.000000000000007,
-      6.123233995736766e-17,
+      15.0,
+      0.0,
       0.0,
       0.0,
       1.0
     ],
     "clevis_aft/pose": [
-      48.70587395874942,
-      16.965589644955546,
-      91.5,
+      64.86384297414844,
+      17.08198786750969,
+      91.50000000000003,
       0.0,
       0.0,
-      0.999668979719162,
-      -0.025728019497227136
+      0.999718687261617,
+      -0.023718059362217714
     ],
     "clevis_fore/pose": [
-      234.53987200327694,
-      26.5373775117239,
-      91.5,
+      250.73482807715513,
+      25.906433970112666,
+      91.50000000000004,
       0.0,
       0.0,
-      0.02572801949722714,
-      0.999668979719162
+      0.023718059362217818,
+      0.999718687261617
     ],
     "coupling/pose": [
       233.0,
@@ -2412,13 +2520,13 @@
       0.7071067811865476
     ],
     "pushrod/pose": [
-      41.75525917846313,
-      16.607582978142172,
-      91.5,
+      57.911844793633676,
+      16.751933484813275,
+      91.50000000000004,
       0.0,
       0.0,
-      0.02572801949722714,
-      0.999668979719162
+      0.023718059362217818,
+      0.999718687261617
     ],
     "receiver/pose": [
       351.0,
@@ -2431,12 +2539,12 @@
     ],
     "rudder/pose": [
       38.00000000000001,
-      1.7763568394002505e-15,
+      0.0,
       62.0,
       0.0,
       0.0,
-      0.23639371081931193,
-      0.9716573539499794
+      -0.22478662045853962,
+      0.9744080127250743
     ],
     "servo/pose": [
       262.0,
@@ -2449,12 +2557,12 @@
     ],
     "servo_horn/pose": [
       262.0,
-      36.000000000000014,
+      36.0,
       88.3,
       0.0,
       0.0,
-      -0.9238795325112867,
-      0.38268343236508984
+      -0.42261826174069944,
+      0.9063077870366499
     ],
     "servo_screw/pose": [
       242.6,
@@ -2518,12 +2626,12 @@
     ],
     "tiller/pose": [
       38.00000000000001,
-      1.7763568394002505e-15,
+      0.0,
       62.0,
       0.0,
       0.0,
-      0.23639371081931193,
-      0.9716573539499794
+      -0.22478662045853962,
+      0.9744080127250743
     ],
     "tyre_nut_port/made": [
       1.0
@@ -2577,49 +2685,49 @@
       1.0
     ],
     "tyre_nut_starboard/pose": [
-      90.00000000000007,
-      -67.60000000000005,
-      89.00000000000009,
-      -0.7071067811865476,
+      90.00000000000006,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
       0.0,
       0.0,
-      0.7071067811865476
+      -0.7071067811865476
     ],
     "tyre_nut_starboards/2/made": [
       1.0
     ],
     "tyre_nut_starboards/2/pose": [
       140.00000000000009,
-      -67.60000000000005,
-      89.00000000000009,
-      -0.7071067811865476,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
       0.0,
       0.0,
-      0.7071067811865476
+      -0.7071067811865476
     ],
     "tyre_nut_starboards/3/made": [
       1.0
     ],
     "tyre_nut_starboards/3/pose": [
-      190.00000000000014,
-      -67.60000000000005,
-      89.00000000000009,
-      -0.7071067811865476,
+      190.0000000000001,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
       0.0,
       0.0,
-      0.7071067811865476
+      -0.7071067811865476
     ],
     "tyre_nut_starboards/4/made": [
       1.0
     ],
     "tyre_nut_starboards/4/pose": [
       240.00000000000014,
-      -67.60000000000005,
-      89.00000000000009,
-      -0.7071067811865476,
+      -67.60000000000007,
+      89.00000000000007,
+      0.7071067811865476,
       0.0,
       0.0,
-      0.7071067811865476
+      -0.7071067811865476
     ],
     "tyre_port/pose": [
       90.0,

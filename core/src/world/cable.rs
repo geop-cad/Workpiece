@@ -65,7 +65,8 @@ pub enum Through {
     /// A port, by its name in the world of the part it is on.
     Port(String),
     /// A surface it lies on, the point already off it by half the
-    /// cable's thickness, its normal `normal`.
+    /// cable's thickness, its normal `normal` — or, with none (zero), a
+    /// point in the open it goes by.
     Surface {
         /// The surface's normal there, out of the part.
         normal: Point3,
@@ -340,10 +341,52 @@ pub fn world_at<'a>(world: &'a World, instance: &[String]) -> Option<&'a World> 
     Some(within)
 }
 
+/// Two ways across `line` at each of its points, square to it and to
+/// each other, carried along it without twisting: the first level where
+/// it starts (a flat cable lies flat), if it does not start upright.
+pub fn across(line: &[Point3]) -> Vec<[Point3; 2]> {
+    let tangent = |k: usize| {
+        let (a, b) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
+        (b - a).normalize_or(Point3::Z)
+    };
+    if line.is_empty() {
+        return Vec::new();
+    }
+    let first = tangent(0);
+    let level = first.cross(Point3::Z);
+    let mut normal = if level.length() > 0.05 {
+        level
+    } else {
+        first.any_orthonormal_vector()
+    };
+    (0..line.len())
+        .map(|k| {
+            let t = tangent(k);
+            normal = normal
+                .reject_from_normalized(t)
+                .normalize_or(t.any_orthonormal_vector());
+            [normal, t.cross(normal)]
+        })
+        .collect()
+}
+
 /// How many points each span of a cable is drawn of.
 const ALONG: usize = 24;
 
 impl Cable {
+    /// How far it reaches from its middle, along each of the ways
+    /// [`across`] it: half as thick as it is, both ways — or, of one whose
+    /// conductors lie side by side, half its width and half a conductor.
+    pub fn reach(&self) -> [f64; 2] {
+        let round = self.diameter / 2.0;
+        match &self.wired {
+            Some(w) if w.straight && w.jacket.is_none() && w.conductors.len() > 1 => {
+                [round, round / w.conductors.len() as f64]
+            }
+            _ => [round; 2],
+        }
+    }
+
     /// Where its points are in `world` (the cable's), as the parts are
     /// now, with the way the cable must leave each (a port's z, a hole's
     /// axis) if it must: `None` if a part it is on is gone.
@@ -396,7 +439,7 @@ impl Cable {
                             at: at + normal * (self.diameter / 2.0),
                             along: None,
                             lead: 0.0,
-                            normal: Some(normal),
+                            normal: (normal != Point3::ZERO).then_some(normal),
                         }
                     }
                 })
@@ -1052,10 +1095,21 @@ fn fitted(ends: Ends, length: f64, bend_radius: f64) -> (Vec<Point3>, f64) {
     let mut line = ends.line(&form, Point3::ZERO);
     let mut radius = tightest(&line);
     if radius < wanted
-        && let Some(line) = [1.15, 1.02]
-            .iter()
-            .find_map(|f| Arcs::best(&ends, f * bend_radius))
-            .and_then(|arcs| arcs_as_long(&ends, arcs, length))
+        && let Some(line) = {
+            // (Wide where there is room for it: not in a loop, where just
+            // as tight as it may be it needs none.)
+            let of = |f: f64| {
+                let arcs = Arcs::best(&ends, f * bend_radius)?;
+                let long = length_of(&arcs.line(&ends));
+                Some((arcs, long))
+            };
+            let arcs = match (of(1.15), of(1.02)) {
+                (Some(wide), Some(tight)) if wide.1 > 1.3 * tight.1 => Some(tight.0),
+                (Some(wide), _) => Some(wide.0),
+                (None, tight) => tight.map(|t| t.0),
+            };
+            arcs.and_then(|arcs| arcs_as_long(&ends, arcs, length))
+        }
     {
         return (line, 0.0);
     }

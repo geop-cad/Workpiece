@@ -28,8 +28,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  4.0,
-                  4.0
+                  4.068810270077592,
+                  4.068810270077591
                 ],
                 "tolerance": "General",
                 "value": 10.0
@@ -44,8 +44,8 @@
                 "driven": false,
                 "formula": null,
                 "label": [
-                  3.2,
-                  3.2
+                  3.296885367282278,
+                  3.296885367282277
                 ],
                 "tolerance": "General",
                 "value": 8.0
@@ -203,34 +203,14 @@
                 }
               }
             },
-            "12": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -12.405333333333335,
-                  19.12488888888889
-                ],
-                "tolerance": "General",
-                "value": 13.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 7
-                }
-              }
-            },
             "13": {
               "dimension": {
                 "diameter": true,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  1.2800000000000002,
-                  -11.719999999999999
+                  2.566395345768176e-15,
+                  28.912416666666672
                 ],
                 "tolerance": "General",
                 "value": 3.2
@@ -248,13 +228,42 @@
                 }
               }
             },
-            "15": {
+            "17": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "18": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -12.405333333333335,
+                  -31.387500000000003,
+                  39.91525
+                ],
+                "tolerance": "General",
+                "value": 13.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "19": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  31.387500000000003,
                   -237.5
                 ],
                 "tolerance": "General",
@@ -266,22 +275,6 @@
                   "axis": "V",
                   "b": 8
                 }
-              }
-            },
-            "16": {
-              "dimension": {
-                "diameter": true,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  1.2800000000000002,
-                  -473.72
-                ],
-                "tolerance": "General",
-                "value": 3.2
-              },
-              "kind": {
-                "Size": 10
               }
             }
           },
@@ -354,7 +347,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 16,
+          "next": 19,
           "plane": {
             "FrameAxis": {
               "axis": "Y",
@@ -435,8 +428,8 @@
   },
   "cache": {
     "bolts_at/args": [
-      2154305305.0,
-      3126924869.0
+      3842783633.0,
+      2534553689.0
     ],
     "bolts_at/p1": [
       0.0,
@@ -465,8 +458,8 @@
       1.6
     ],
     "section/args": [
-      735941253.0,
-      1395598749.0
+      3847941998.0,
+      555545701.0
     ],
     "section/p1": [
       0.0,

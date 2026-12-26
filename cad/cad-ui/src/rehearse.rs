@@ -167,6 +167,7 @@ impl Model {
                 ..
             } = &own
         {
+            let mut faces: Vec<(f64, DVec3)> = Vec::new();
             for item in scenes.iter().flat_map(|drawing| &drawing.items) {
                 if item.instance != *instance {
                     continue;
@@ -186,10 +187,21 @@ impl Model {
                         source: workpiece_core::Source::Topology(name.to_owned()),
                     };
                     if let Some(id) = item.scene.index_of(&pick) {
-                        places(&item.scene, id, &mut |p| {
-                            out.push(item.pose.transform_point(p));
+                        broad(&item.scene, id, &mut |area, p| {
+                            faces.push((area, item.pose.transform_point(p)));
                         });
                     }
+                }
+            }
+            // (As many on each as it is large: not all of them in the
+            // corners, where the most triangles are.)
+            let all: f64 = faces.iter().map(|(area, _)| area).sum();
+            let (mut passed, mut next) = (0.0, 0.5);
+            for (area, p) in faces {
+                passed += area;
+                if passed * most as f64 >= next * all {
+                    out.push(p);
+                    next = (passed * most as f64 / all).floor() + 1.5;
                 }
             }
         }
@@ -223,6 +235,14 @@ impl Model {
             instance: name.to_owned(),
             source: Box::new(body(&placed.world)?),
         })
+    }
+
+    /// The placed parts the edited step has taken off (see
+    /// [`EditVisualization::off`](workpiece_core::EditVisualization::off)).
+    pub fn taken_off(&self) -> Vec<String> {
+        self.session()
+            .map(|s| s.visualization.off.clone())
+            .unwrap_or_default()
     }
 
     /// Places on the sketch called `name`, or on the curve or the point of
@@ -390,6 +410,18 @@ impl Model {
                     .then(|| list.pick_adding(source, at, false, self.picking_row()))
             }
             _ => None,
+        }
+    }
+}
+
+/// The middles of the triangles of the face `id` of `scene`, and how large
+/// each is.
+fn broad(scene: &Scene, id: u32, take: &mut dyn FnMut(f64, DVec3)) {
+    let triangles = scene.triangles.triangles.iter();
+    for t in triangles.chain(&scene.front.triangles) {
+        if t.pick == Some(id) {
+            let [a, b, c] = t.positions.map(|p| p.as_dvec3());
+            take((b - a).cross(c - a).length(), (a + b + c) / 3.0);
         }
     }
 }

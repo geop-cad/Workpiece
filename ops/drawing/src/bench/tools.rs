@@ -244,6 +244,41 @@ pub(crate) fn ribbon(bench: &Rc<Bench>, context: &EditContext<'_>) -> Widget<Cha
     )
     .with_hint("What is said of the model — its dimensions, datums and tolerances — and is not on the sheet yet, and the centre lines, datum planes, axes and points each view could show, in blue as what they would be: in the selected view, or (with none selected) in every view that sees them. Click one to put it on the sheet (the right button goes on to the next under the pointer)");
 
+    // Everything it says, laid out by itself.
+    let laid_out = |all: bool| {
+        let on = bench.clone();
+        move || {
+            let missing: &[String] = if all { &on.laid.missing } else { &[] };
+            let new = crate::lay::arranged(
+                &on.sheet,
+                &on.subject.subject(),
+                &crate::lay::kept(),
+                missing,
+            );
+            let next = DrawingState {
+                show_missing: on.state.show_missing && !all,
+                ..on.state.clone()
+            };
+            on.change(next, Some(new))
+                .unwrap_or_else(|| Edit::state(on.state.clone()))
+        }
+    };
+    let nothing = |why: &str, is: bool| is.then(|| why.to_owned());
+    let put_all = ToolButton::new(
+        "sheet-dimension-all",
+        "Dimension all",
+        Hotkey::shift('B'),
+        laid_out(true),
+    )
+    .with_hint("Put everything that is said of the model and is missing on the sheet, each where a view sees it true, and lay it all out")
+    .disabled(nothing("Nothing is missing on the sheet", missing == 0));
+    let arrange = ToolButton::new("sheet-arrange", "Arrange", Hotkey::key('J'), laid_out(false))
+        .with_hint("Lay the dimensions out anew: off the outline, the smaller nearer to it, clear of each other and of the views")
+        .disabled(nothing(
+            "There is no dimension on the sheet",
+            bench.sheet.notes.is_empty() && bench.sheet.own.is_empty(),
+        ));
+
     // The sheet templates new drawings start from, worked on here.
     let templates = {
         let which = bench
@@ -282,7 +317,11 @@ pub(crate) fn ribbon(bench: &Rc<Bench>, context: &EditContext<'_>) -> Widget<Cha
             ],
         )
         .into(),
-        Group::new("Missing", vec![show.large().into()]).into(),
+        Group::new(
+            "Dimensions",
+            vec![show.large().into(), put_all.into(), arrange.into()],
+        )
+        .into(),
         Group::new("Templates", vec![templates.large().into()]).into(),
     ])
     .into()

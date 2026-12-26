@@ -74,6 +74,8 @@ pub(crate) struct Equations<'a> {
     pub(crate) vars: Vec<Var>,
     index: BTreeMap<Var, usize>,
     equations: Vec<Equation>,
+    /// Where two tangent curves meet, if one ends there.
+    touch: BTreeMap<(Id, Id), Id>,
 }
 
 impl<'a> Equations<'a> {
@@ -85,7 +87,8 @@ impl<'a> Equations<'a> {
             }
         }
         for (&id, e) in &args.entities {
-            if matches!(e.shape, Shape::Circle { .. }) && e.projected.is_none() {
+            // (Where the plane cuts a body, it stays as large too.)
+            if matches!(e.shape, Shape::Circle { .. }) && e.projected.is_none() && !e.section {
                 vars.push(Var::R(id));
             }
             if matches!(e.shape, Shape::Axis { .. }) {
@@ -118,6 +121,7 @@ impl<'a> Equations<'a> {
             vars,
             index,
             equations: arcs.chain(constraints).collect(),
+            touch: touching(args),
         }
     }
 
@@ -249,6 +253,7 @@ impl System for Equations<'_> {
         let eval = Eval {
             args: self.args,
             get: &get,
+            touch: &self.touch,
         };
         match self.equations[k] {
             Equation::Arc(e) => {
@@ -284,10 +289,60 @@ impl System for Equations<'_> {
     }
 }
 
+/// Of the curves of `args` that are tangent, the end of one that is on the
+/// other: an end they share, one tied to an end of the other, or one held
+/// on the other.
+fn touching(args: &SketchArgs) -> BTreeMap<(Id, Id), Id> {
+    let ends = |e: Id| match args.entities.get(&e).map(|e| &e.shape) {
+        Some(Shape::Line(s, t)) => vec![*s, *t],
+        Some(Shape::Arc { start, end, .. }) => vec![*start, *end],
+        _ => Vec::new(),
+    };
+    let one = |p: Id, q: Id| {
+        let mut all = vec![p];
+        let mut k = 0;
+        while let Some(&at) = all.get(k) {
+            for c in args.constraints.values() {
+                if let Kind::Coincident(a, b) = c.kind {
+                    for (a, b) in [(a, b), (b, a)] {
+                        if a == at && !all.contains(&b) {
+                            all.push(b);
+                        }
+                    }
+                }
+            }
+            k += 1;
+        }
+        all.contains(&q)
+    };
+    let on = |p: Id, e: Id| {
+        args.constraints
+            .values()
+            .any(|c| matches!(c.kind, Kind::PointOn { point, entity } if entity == e && point == p))
+    };
+    let mut out = BTreeMap::new();
+    for c in args.constraints.values() {
+        let Kind::Tangent { a, b, .. } = c.kind else {
+            continue;
+        };
+        let (of_a, of_b) = (ends(a), ends(b));
+        let shared = of_a.iter().find(|p| of_b.contains(p));
+        let found = shared
+            .or_else(|| of_a.iter().find(|p| on(**p, b)))
+            .or_else(|| of_b.iter().find(|p| on(**p, a)))
+            .or_else(|| of_a.iter().find(|p| of_b.iter().any(|q| one(**p, *q))));
+        if let Some(p) = found {
+            out.insert((a, b), *p);
+        }
+    }
+    out
+}
+
 /// Evaluates constraints over scalars.
 struct Eval<'a, S> {
     args: &'a SketchArgs,
     get: &'a dyn Fn(Var) -> S,
+    touch: &'a BTreeMap<(Id, Id), Id>,
 }
 
 impl<S: Scalar> Eval<'_, S> {
@@ -551,14 +606,7 @@ impl<S: Scalar> Eval<'_, S> {
                     // radius" has no slope at such a solution (the curve
                     // cannot get nearer), so the equation is about
                     // directions instead.
-                    let shared = self.args.points_of(a).into_iter().find(|p| {
-                        let ends = |e: Id| match self.args.entities.get(&e).map(|e| &e.shape) {
-                            Some(Shape::Line(s, t)) => vec![*s, *t],
-                            Some(Shape::Arc { start, end, .. }) => vec![*start, *end],
-                            _ => Vec::new(),
-                        };
-                        ends(a).contains(p) && ends(b).contains(p)
-                    });
+                    let shared = self.touch.get(&(a, b)).copied();
                     if let Some(line) = line {
                         let (c, r) = self.circle(round)?;
                         if let Some(p) = shared {
@@ -906,9 +954,11 @@ impl SketchArgs {
         let kind = constraint.kind;
         let diameter = constraint.dimension.as_ref()?.diameter;
         let get = |var: Var| value_of(self, var);
+        let touch = BTreeMap::new();
         let eval = Eval {
             args: self,
             get: &get,
+            touch: &touch,
         };
         let mut out: Vec<f64> = Vec::new();
         // With the value zero, what is left of the equation is the

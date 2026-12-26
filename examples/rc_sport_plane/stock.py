@@ -5,7 +5,7 @@ from workpiece import Part, axis, datum, profile, shop, topo
 
 def tube(title, file, length, bolts=()):
     """A 10 x 8 carbon tube along x, from x = 0 back; `bolts`: where it is drilled across, 3.2."""
-    p = Part(material="Carbon tube", title=title, file=file)
+    p = Part(auto_dimension=True, material="Carbon tube", title=title, file=file)
     s = p.sketch("YZ", id="section")
     ring(s, "outside", 0, 0, 10); s.diameter(s.circle("outside_c", 4, "inside"), 8)
     p.extrude(s, length, flip=True, id="tube")
@@ -18,7 +18,7 @@ def tube(title, file, length, bolts=()):
 
 
 def rod(title, file, d, length, material="Carbon tube"):
-    p = Part(material=material, title=title, file=file)
+    p = Part(auto_dimension=True, material=material, title=title, file=file)
     s = p.sketch("YZ", id="section")
     ring(s, "rod", 0, 0, d)
     p.extrude(s, length, symmetric=True, id="rod")
@@ -27,7 +27,7 @@ def rod(title, file, d, length, material="Carbon tube"):
 
 def pushrod(title, file, length, material):
     """A 2 mm rod with M2 ends 9 long (drawn at the thread's core), its middle the origin, along x."""
-    p = Part(material=material, title=title, file=file)
+    p = Part(auto_dimension=True, material=material, title=title, file=file)
     s = p.sketch("YZ", id="section")
     ring(s, "rod", 0, 0, 2)
     p.extrude(s, length - 18, symmetric=True, id="rod")
@@ -40,7 +40,7 @@ def pushrod(title, file, length, material):
 def servo_screw():
     """The 2 x 6 screw for plastic that comes with a micro servo; its seat is z = 0, the point down.
     (Drawn at its core, 1.6: the thread cuts itself into a hole of that size.)"""
-    p = Part(material="Steel", title="SCREW 2 x 6 FOR PLASTIC", file="screw_2x6.wpc")
+    p = Part(auto_dimension=True, material="Steel", title="SCREW 2 x 6 FOR PLASTIC", file="screw_2x6.wpc")
     s = p.sketch("ZX", id="half")
     q = s.polyline([(-6, 0), (-5.2, 0.8), (0, 0.8), (0, 1.9), (1, 1.9), (1.4, 1.2), (1.4, 0)], True, "half").points
     s.point_on(q[0], "u"); s.point_on(q[6], "u"); s.horizontal(q[1], q[2]); s.vertical(q[2], q[3]); s.point_on(q[2], "v")
@@ -53,7 +53,7 @@ def servo_screw():
 
 def servo_arm():
     """The micro servo's arm, its two holes in use drilled out to the clevis pin's 1.6."""
-    p = Part(material="ABS", title="SERVO ARM", file="servo_arm.wpc")
+    p = Part(auto_dimension=True, material="ABS", title="SERVO ARM", file="servo_arm.wpc")
     s = p.sketch(datum(p.plane("Z", 2.8, id="under_arm")), id="arm_line")
     import math
     R, r, L = 3.5, 2.5, 12.0
@@ -76,7 +76,7 @@ def servo_arm():
 
 def adapter():
     """The collet that carries the propeller on the motor's 3.175 shaft: a flange and an M6 stud. z = 0 is its foot on the bell."""
-    p = Part(material="Aluminium", title="PROPELLER ADAPTER 3.17 / M6", file="prop_adapter.wpc")
+    p = Part(auto_dimension=True, material="Aluminium", title="PROPELLER ADAPTER 3.17 / M6", file="prop_adapter.wpc")
     s = p.sketch("ZX", id="half")
     q = s.polyline([(0, 1.6), (0, 5), (6, 5), (6, 3), (24, 3), (24, 0), (14.5, 0), (14.5, 1.6)], True, "half").points
     s.horizontal(q[7], q[0]); s.vertical(q[0], q[1]); s.horizontal(q[1], q[2]); s.vertical(q[2], q[3]); s.horizontal(q[3], q[4])
@@ -89,7 +89,7 @@ def adapter():
 
 def strap():
     """A hook and loop strap 16 wide, closed about battery, shelf and speed controller; its middle is the origin."""
-    p = Part(material="Nylon webbing", title="STRAP 16 x 120", file="strap.wpc")
+    p = Part(auto_dimension=True, material="Nylon webbing", title="STRAP 16 x 120", file="strap.wpc")
     s = p.sketch("YZ", id="loop")
     middle(s, "inside", 0, 0, 35, 34); middle(s, "outside", 0, 0, 37.4, 36.4)
     p.extrude(s, 16, symmetric=True, id="strap")

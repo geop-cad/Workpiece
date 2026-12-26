@@ -2070,3 +2070,68 @@ fn a_radius_points_where_it_is_dragged_to_whatever_its_text_stands() -> anyhow::
     assert!((tip.distance(c) - r).abs() < 1e-6, "{tip:?}");
     Ok(())
 }
+
+#[test]
+fn a_sheet_lays_its_dimensions_out_by_itself() -> anyhow::Result<()> {
+    // Front view (y to the right, z up): four lengths of the model, two of
+    // them on the sheet one over the other, and one of the sheet's own.
+    let mut b = blocks(10.0)?;
+    for (name, from, to, value) in [
+        ("wide", [2.0, -2.0, -2.0], [2.0, 2.0, -2.0], 4.0),
+        ("high", [2.0, -2.0, -2.0], [2.0, -2.0, 2.0], 4.0),
+        ("off", [2.0, -2.0, -2.0], [9.0, -1.0, -1.0], 1.0),
+        ("all", [2.0, -2.0, -2.0], [9.0, 1.0, -1.0], 3.0),
+    ] {
+        let mut measured = length(from, to);
+        if let Measured::Length { along, .. } = &mut measured {
+            *along = Some(if name == "high" { Point3::Z } else { Point3::Y });
+        }
+        say(&mut b, name, measured, value);
+    }
+    let there = vec![
+        note("wide", "front", [0.0, 0.0]),
+        note("all", "front", [1.0, 0.0]),
+    ];
+    let mut sheet = sheet(vec![front(Style::HiddenRemoved)], there);
+    sheet.scale = [5, 1];
+    sheet.own.push(workpiece_ops_drawing::sheet::OwnDimension {
+        view: "front".into(),
+        from: [-2.0, 0.0],
+        to: [2.0, 0.0],
+        upright: Some(false),
+        round: false,
+        at: [0.0, 1.0],
+    });
+    let properties = Default::default();
+    let subject = Subject {
+        world: &b.world,
+        unit: workpiece_core::Unit::default(),
+        material: None,
+        name: "blocks",
+        properties: &properties,
+        parts: &Default::default(),
+        densities: &Default::default(),
+        sheet: [1, 1],
+    };
+    let kept = Kept::default();
+    let missing = ["high", "off"].map(str::to_owned);
+    let all = lay(&b, &sheet).missing;
+    assert!(missing.iter().all(|name| all.contains(name)));
+    let new = workpiece_ops_drawing::lay::arranged(&sheet, &subject, &kept, &missing);
+    assert_eq!((new.notes.len(), new.own.len()), (4, 1));
+    let laid = lay(&b, &new);
+    assert!(laid.problems.is_empty(), "{:?}", laid.problems);
+    assert_eq!(laid.notes.len(), 5);
+    for (k, one) in laid.notes.iter().enumerate() {
+        for other in &laid.notes[..k] {
+            let ([a, b], [c, d]) = (one.rect, other.rect);
+            let apart = b.x <= c.x || d.x <= a.x || b.y <= c.y || d.y <= a.y;
+            assert!(apart, "{:?} lies on {:?}", one.rect, other.rect);
+        }
+    }
+    // Only laid out, nothing is put on.
+    let same = workpiece_ops_drawing::lay::arranged(&sheet, &subject, &kept, &[]);
+    assert_eq!(same.notes.len(), 2);
+    assert_ne!(same.notes[0].at, same.notes[1].at);
+    Ok(())
+}

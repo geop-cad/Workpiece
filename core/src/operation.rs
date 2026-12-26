@@ -296,6 +296,10 @@ pub struct EditVisualization<M> {
     /// What the 3D view plays while the step is edited: parts going in
     /// (see [`crate::playback`]).
     pub playback: Option<crate::playback::Playback>,
+    /// Placed parts, by name, that do not show and cannot be picked while
+    /// the step is edited: taken off, where an assembly is taken apart by
+    /// clicking.
+    pub off: Vec<String>,
     /// The files the step can be written as, offered beside its dialog
     /// (a step edited on a sheet offers the sheet's own).
     pub exports: Vec<crate::handles::Export>,
@@ -329,6 +333,7 @@ impl<M: 'static> EditVisualization<M> {
             implied: Vec::new(),
             pinned: Vec::new(),
             playback: None,
+            off: Vec::new(),
             exports: Vec::new(),
         }
     }
@@ -409,6 +414,7 @@ impl<M: 'static> EditVisualization<M> {
                 Rc::new(move |ray: &crate::ray::Ray| place(ray).map(|m| f(m))) as Placer<N>
             }),
             board: self.board.map(|board| board.map_rc(&f)),
+            off: self.off,
             implied: self.implied,
             pinned: self
                 .pinned

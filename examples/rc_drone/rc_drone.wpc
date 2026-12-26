@@ -1185,6 +1185,253 @@
             },
             "types": [
               {
+                "bend_radius": 4.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 1.0,
+                "id": "ribbon1",
+                "name": "1 x 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 4.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 2.0,
+                "id": "ribbon2",
+                "name": "2 x 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 4.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 4.0,
+                "id": "ribbon4",
+                "name": "4 x 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 4.0,
+                "conductors": [
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      50,
+                      150,
+                      70
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      235,
+                      235,
+                      235
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      230,
+                      120,
+                      30
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      150,
+                      80,
+                      180
+                    ],
+                    "mark": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 8.0,
+                "id": "ribbon8",
+                "name": "8 x 28 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
                 "bend_radius": 10.5,
                 "conductors": [
                   {
@@ -1224,7 +1471,7 @@
                 "straight": true
               },
               {
-                "bend_radius": 11.6,
+                "bend_radius": 6.3,
                 "conductors": [
                   {
                     "colour": [
@@ -1266,256 +1513,14 @@
                     "pattern": "Plain"
                   }
                 ],
-                "diameter": 3.88,
+                "diameter": 5.4,
                 "id": "phases",
                 "name": "3 x 20 AWG silicone",
                 "plugs": [
                   "",
                   ""
-                ]
-              },
-              {
-                "bend_radius": 11.5,
-                "conductors": [
-                  {
-                    "colour": [
-                      200,
-                      30,
-                      35
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      30,
-                      30,
-                      32
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      240,
-                      200,
-                      40
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      40,
-                      110,
-                      200
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      50,
-                      150,
-                      70
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      235,
-                      235,
-                      235
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      230,
-                      120,
-                      30
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      120,
-                      70,
-                      160
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  }
                 ],
-                "diameter": 3.84,
-                "id": "t1",
-                "name": "8 × 28 AWG silicone",
-                "plugs": [
-                  "",
-                  ""
-                ]
-              },
-              {
-                "bend_radius": 8.7,
-                "conductors": [
-                  {
-                    "colour": [
-                      200,
-                      30,
-                      35
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      30,
-                      30,
-                      32
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      240,
-                      200,
-                      40
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      40,
-                      110,
-                      200
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  }
-                ],
-                "diameter": 2.9,
-                "id": "t2",
-                "name": "4 × 28 AWG silicone",
-                "plugs": [
-                  "",
-                  ""
-                ]
-              },
-              {
-                "bend_radius": 9.0,
-                "conductors": [
-                  {
-                    "colour": [
-                      200,
-                      30,
-                      35
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  },
-                  {
-                    "colour": [
-                      30,
-                      30,
-                      32
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  }
-                ],
-                "diameter": 3.0,
-                "id": "t3",
-                "name": "2 × 26 AWG silicone",
-                "plugs": [
-                  "",
-                  ""
-                ]
-              },
-              {
-                "bend_radius": 3.6,
-                "conductors": [
-                  {
-                    "colour": [
-                      240,
-                      200,
-                      40
-                    ],
-                    "mark": [
-                      255,
-                      255,
-                      255
-                    ],
-                    "pattern": "Plain"
-                  }
-                ],
-                "diameter": 1.2,
-                "id": "t4",
-                "name": "28 AWG silicone",
-                "plugs": [
-                  "",
-                  ""
-                ]
+                "straight": true
               }
             ],
             "wires": [
@@ -1621,7 +1626,7 @@
                   }
                 ],
                 "id": "w7",
-                "kind": "t1",
+                "kind": "ribbon8",
                 "label": "ESC"
               },
               {
@@ -1642,7 +1647,7 @@
                   }
                 ],
                 "id": "w8",
-                "kind": "t2",
+                "kind": "ribbon4",
                 "label": "RX"
               },
               {
@@ -1657,7 +1662,7 @@
                   }
                 ],
                 "id": "w9",
-                "kind": "t2",
+                "kind": "ribbon4",
                 "label": "VTX"
               },
               {
@@ -1672,7 +1677,7 @@
                   }
                 ],
                 "id": "w10",
-                "kind": "t3",
+                "kind": "ribbon2",
                 "label": "CAM"
               },
               {
@@ -1693,7 +1698,7 @@
                   }
                 ],
                 "id": "w11",
-                "kind": "t4",
+                "kind": "ribbon1",
                 "label": "VID"
               }
             ]
@@ -2985,26 +2990,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                70.0,
-                0.0,
-                9.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "groove/end",
-              "held": true,
-              "instance": [
-                "arm"
-              ]
-            }
-          ],
           "wire": "w6"
         },
         "id": "M4"
@@ -3015,26 +3000,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                70.0,
-                0.0,
-                9.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "groove/end",
-              "held": true,
-              "instance": [
-                "arms/2"
-              ]
-            }
-          ],
           "wire": "w5"
         },
         "id": "M3"
@@ -3045,26 +3010,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                70.0,
-                0.0,
-                9.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "groove/end",
-              "held": true,
-              "instance": [
-                "arms/3"
-              ]
-            }
-          ],
           "wire": "w3"
         },
         "id": "M1"
@@ -3075,26 +3020,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                70.0,
-                0.0,
-                9.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": false,
-              "face": "groove/end",
-              "held": true,
-              "instance": [
-                "arms/4"
-              ]
-            }
-          ],
           "wire": "w4"
         },
         "id": "M2"
@@ -3145,27 +3070,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                41.0,
-                -5.0,
-                3.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": true,
-              "face": "openings/start/e32",
-              "held": true,
-              "instance": [
-                "top_plate"
-              ],
-              "rim": "ArcCentre"
-            }
-          ],
           "wire": "w9"
         },
         "id": "VTX"
@@ -3186,27 +3090,6 @@
         "args": {
           "harness": "harness",
           "slack": 2.0,
-          "via": [
-            {
-              "at": [
-                41.0,
-                5.0,
-                3.0
-              ],
-              "axis": [
-                0.0,
-                0.0,
-                1.0
-              ],
-              "centre": true,
-              "face": "openings/start/e28",
-              "held": true,
-              "instance": [
-                "top_plate"
-              ],
-              "rim": "ArcCentre"
-            }
-          ],
           "wire": "w11"
         },
         "id": "VID"
@@ -4064,50 +3947,44 @@
       99.73159997961217
     ],
     "CAM/lengths": [
-      2893860593.0,
-      56.212382907715714
+      2105934594.0,
+      46.11540900824375
     ],
     "ESC/lengths": [
-      2377086452.0,
-      87.7149790203508
+      1754420247.0,
+      59.040681815927584
     ],
     "M1/lengths": [
-      510874995.0,
-      34.7893314866916,
-      57.934080455179505
+      791499557.0,
+      92.14172742312135
     ],
     "M2/lengths": [
-      1471886209.0,
-      34.78933148669164,
-      57.934080455179505
+      3810841613.0,
+      92.1417274231214
     ],
     "M3/lengths": [
-      3281950112.0,
-      34.78933148669158,
-      57.93408045517952
+      3527487815.0,
+      92.14172742312135
     ],
     "M4/lengths": [
-      1164800183.0,
-      34.78933148669159,
-      57.934080455179554
+      3545902045.0,
+      92.1417274231214
     ],
     "PWR/lengths": [
       3221690590.0,
       36.405970041642654
     ],
     "RX/lengths": [
-      2086762757.0,
-      56.13067999875663
+      2402973363.0,
+      39.14895703338456
     ],
     "VID/lengths": [
-      2058961793.0,
-      10.126734416324846,
-      36.1209540880266
+      3345809098.0,
+      40.32084150498108
     ],
     "VTX/lengths": [
-      3268236806.0,
-      70.15003403530297,
-      65.35450349581826
+      3336725093.0,
+      61.79575355169723
     ],
     "arm/pose": [
       0.0,
@@ -4413,9 +4290,9 @@
       1.0
     ],
     "canopy_screws/1/screw/pose": [
-      -1.525046214745943e-15,
+      -1.5250462147454958e-15,
       35.000000000000014,
-      21.000000001547313,
+      21.000000001551943,
       1.8680303234017717e-16,
       1.3655022987796818e-16,
       0.7071067811865476,
@@ -4437,9 +4314,9 @@
       1.0
     ],
     "canopy_screws/2/screw/pose": [
-      -7.788301694031826e-16,
+      -7.788301694025708e-16,
       -35.000000000000014,
-      21.000000001547313,
+      21.000000001551943,
       1.3655022987796818e-16,
       1.8680303234017717e-16,
       0.7071067811865476,

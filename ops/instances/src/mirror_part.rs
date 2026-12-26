@@ -48,6 +48,13 @@ pub fn image(world: &workpiece_core::World) -> anyhow::Result<workpiece_core::Wo
         workpiece_boolean::remove(&mut image.topo, body);
         workpiece_boolean::write(&mut image.topo, &flipped, &name)?;
     }
+    // (It is known by a stamp of its own: what is kept of the part by the
+    // part's, as where its faces are, is not so of its image.)
+    if image.stamp != 0 {
+        image.stamp = (image.stamp ^ 0x6d69_7272_6f72)
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .max(1);
+    }
     Ok(image)
 }
 
@@ -149,6 +156,7 @@ mod tests {
         let mut part = Standalone::new();
         let off = workpiece_ops_testing::frame_at(&mut part, "off", [1.0, 2.0, 3.0]);
         workpiece_ops_testing::block(&mut part, "box", &off, [1.0; 3])?;
+        part.world.stamp = 7;
         let mut b = Standalone::new();
         b.world.instances.insert(
             "one".into(),
@@ -169,6 +177,7 @@ mod tests {
         .apply(&mut b)?;
         let image = &b.world.instances["other"];
         assert_eq!(image.world.topo.validate(), Ok(()));
+        assert_ne!(image.world.stamp, b.world.instances["one"].world.stamp);
         let body = image.world.topo.resolve("box").expect("the box");
         let solid = workpiece_boolean::read(&image.world.topo, body)?;
         let measured = workpiece_boolean::measure(&solid);

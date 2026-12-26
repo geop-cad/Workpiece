@@ -2,20 +2,21 @@
 from common import box, dot, middle, place, ring
 from workpiece import Part, axis, datum, profile, topo
 
-NOSE, TAIL = 190.0, -55.0        # the firewall's front and the pod's end: 245 long, printed standing on its nose
+NOSE, TAIL = 212.0, -55.0        # the firewall's front and the pod's end: 267 long, printed standing on its nose
 AXIS_Z = -26.0                   # the motor's and the boom's axis
 WALL = 1.6
-BOLTS = [(184.5, 0.0), (35.0, 10.0), (35.0, -10.0), (-20.0, 10.0), (-20.0, -10.0)]     # the canopy's screw, the wing's
+BOLTS = [(NOSE - 5.5, 0.0), (35.0, 10.0), (35.0, -10.0), (-20.0, 10.0), (-20.0, -10.0)]     # the canopy's screw, the wing's
 SHELF_TOP = -36.0
+RECEIVER_Y = 20.5                         # the receiver's back, on its side: against the port wall
 ROD_Y = 6.0                              # the elevator's rod where it leaves the pod
-FIREWALL = 184.5                         # the firewall's inner face
+FIREWALL = NOSE - 5.5                        # the firewall's inner face
 MOTOR_HOLES = [(9.5, 0.0), (-9.5, 0.0), (0.0, 8.0), (0.0, -8.0)]        # y, z about the motor's axis
 BOOM_FRONT, BOOM_BOLT = -25.0, -38.0
 SERVO = (17.0, -3.0, -26.0)              # the elevator servo: its shaft, and the underside of its ears
-STRAP_X = 115.0                           # the battery's strap: its middle
+STRAP_X = 137.0                           # the battery's strap: its middle
 
 # The pod's cross sections, each open at the top (z = 0): x, how wide, how deep, the corners' radius.
-SECTIONS = [(NOSE, 36.0, 50.0, 14.0), (125.0, 46.0, 56.0, 14.0), (5.0, 44.0, 56.0, 14.0), (TAIL, 19.0, 36.0, 9.0)]
+SECTIONS = [(NOSE, 36.0, 50.0, 14.0), (135.0, 46.0, 56.0, 14.0), (5.0, 44.0, 56.0, 14.0), (TAIL, 19.0, 36.0, 9.0)]
 
 
 def trough(p, plane, id, wide, deep, r):
@@ -38,7 +39,7 @@ def trough(p, plane, id, wide, deep, r):
 
 
 def pod():
-    p = Part(material="PLA", title="POD", file="pod.wpc")
+    p = Part(auto_dimension=True, material="PLA", title="POD", file="pod.wpc")
     names = ("nose", "chest", "waist", "tail")
     cuts = [trough(p, datum(p.plane("X", x, id=n)), n + "_section", w, d, r) for n, (x, w, d, r) in zip(names, SECTIONS)]
     p.op("Loft", "body", sections=[{"of": profile(c)} for c in cuts])
@@ -51,30 +52,24 @@ def pod():
     # Three bars across, wall to wall: the canopy's screw goes into the first, the wing's into the others.
     # (In the same sketch: the slot the elevator's rod comes out by.)
     b = p.sketch("XY", id="bars_at")
-    middle(b, "nose_bar", 184.5, 0, 7, 35.4); middle(b, "wing_bar", 35, 0, 10, 47.6); middle(b, "rear_bar", -20, 0, 8, 34.7)
+    middle(b, "nose_bar", FIREWALL, 0, 7, 35.4); middle(b, "wing_bar", 35, 0, 10, 47.6); middle(b, "rear_bar", -20, 0, 8, 34.7)
     middle(b, "rod_slot", -48, ROD_Y, 22, 5)
     for k, (x, y) in enumerate(BOLTS):
         dot(b, f"bolt{k}", x, y)
-    p.extrude(b, 10, flip=True, combine="Join", areas=[(182, 5), (32, 5), (-22, 5)], id="bars")
+    p.extrude(b, 10, flip=True, combine="Join", areas=[(NOSE - 8, 5), (32, 5), (-22, 5)], id="bars")
     p.cut(b, 18, flip=True, areas=[(-48, ROD_Y)], id="rod_slot")
     p.hole(b, 3, depth=12, point=180, flip=True, kind="Tapped", size="M3", thread_depth=10, id="bolt_threads")
     # The shelf: the speed controller lies in its window, the strap goes through its two slots.
     h = p.sketch(datum(p.plane("Z", SHELF_TOP, id="shelf_top")), id="shelf_outline")
-    half(h, "shelf", [(28, 23.4), (70, 24.4), (143, 20.9)])
-    middle(h, "window", STRAP_X, 0, 46, 25); box(h, "leads", 93, -10, -8, 20)
+    half(h, "shelf", [(28, 23.4), (70, 24.4), (165, 20.9)])
+    middle(h, "window", STRAP_X, 0, 46, 25); box(h, "leads", 113, -12, -34, 24)
     for k, side in enumerate((-1, 1)):
         middle(h, f"slot{k}", STRAP_X, side * 18.3, 17, 2.2)
     p.extrude(h, 2, flip=True, combine="Join", areas=[(40, 0)], id="shelf")
-    # Two spring fingers that hold the receiver down by its edges.
-    c = p.sketch(datum(p.plane("X", 32, id="clip_from")), id="clip_line")
-    f = c.polyline([(13.1, -37), (15.1, -37), (15.1, -21), (13.6, -21), (12.1, -22.9), (13.1, -22.9)], True, "clip").points
-    g = c.polyline([(-u, v) for u, v in [(13.1, -37), (15.1, -37), (15.1, -21), (13.6, -21), (12.1, -22.9), (13.1, -22.9)]], True, "other").points
-    for m, n in zip(f, g):
-        c.symmetric(m, n, "v")
-    c.horizontal(f[0], f[1]); c.vertical(f[1], f[2]); c.horizontal(f[2], f[3]); c.horizontal(f[4], f[5]); c.vertical(f[5], f[0])
-    place(c, f[0], 13.1, -37); c.distance_u(f[0], f[1], 2); c.distance_v(f[1], f[2], 16); c.distance_v(f[0], f[5], 14.1)
-    c.distance_u(f[4], f[5], 1); c.distance_u(f[3], f[2], 1.5)
-    p.extrude(c, 12, combine="Join", id="clip")
+    # A ledge the receiver stands behind, on its side against the port wall; the wing's bar is over it.
+    c = p.sketch(datum(p.plane("Z", SHELF_TOP, id="ledge_foot")), id="ledge_at")
+    middle(c, "ledge", 50, RECEIVER_Y - 22.6, 40, 2)
+    p.extrude(c, 2.4, combine="Join", id="ledge")
     # The elevator servo's deck.
     d = p.sketch(datum(p.plane("Z", SERVO[2], id="deck_top")), id="deck_outline")
     half(d, "deck", [(-7, 19.6), (28, 23.4)])
@@ -90,30 +85,30 @@ def pod():
     ring(x, "boss", AXIS_Z, BOOM_BOLT, 9); x.diameter(x.circle("boss_c", 1.7, "bolt"), 3.4)
     vents = [-14, -22, -30]
     for k, z in enumerate(vents):
-        a = x.slot(f"vent{k}", z, 148, 22, 4, upright=True).points
-        x.vertical(a[0], a[1]); place(x, a[0], z, 148)
+        a = x.slot(f"vent{k}", z, 170, 22, 4, upright=True).points
+        x.vertical(a[0], a[1]); place(x, a[0], z, 170)
     p.extrude(x, 30, symmetric=True, combine="Join", areas=[(AXIS_Z, BOOM_BOLT), (AXIS_Z + 3, BOOM_BOLT)], id="cross_boss")
     p.cut(x, 20, areas=[(AXIS_Z, BOOM_BOLT)], id="cross_bolt")
-    p.cut(x, through=True, symmetric=True, areas=[(z, 158) for z in vents], id="vents")
+    p.cut(x, through=True, symmetric=True, areas=[(z, 180) for z in vents], id="vents")
     p.hole(None, 3, on=p.face(normal="-Y", at=-15), off=[(axis("Z"), AXIS_Z), (axis("X"), BOOM_BOLT)], kind="Tapped", size="M3",
            depth=12, point=180, thread_depth=12, id="cross_thread")
     p.cut(t, BOOM_FRONT - TAIL, areas=[(0, AXIS_Z)], id="boom_bore")
     # The firewall behind the motor made 5.5 thick, with its screws' holes and the one its wires come in by.
     m = p.sketch(datum(p.plane("X", FIREWALL, id="firewall")), id="motor_at")
-    ring(m, "pad", 0, AXIS_Z, 32); ring(m, "wires", 0, AXIS_Z - 16.5, 7)
+    ring(m, "pad", 0, AXIS_Z, 32); middle(m, "wires", 0, AXIS_Z - 17.2, 11, 9.6)
     for k, (y, z) in enumerate(MOTOR_HOLES):
         ring(m, f"screw{k}", y, AXIS_Z + z, 3.4)
     p.extrude(m, 4, combine="Join", areas=[(12, AXIS_Z)], id="motor_pad")
-    p.cut(m, 10, areas=[(y, AXIS_Z + z) for y, z in MOTOR_HOLES] + [(0, AXIS_Z - 18)], id="motor_holes")
+    p.cut(m, 10, areas=[(y, AXIS_Z + z) for y, z in MOTOR_HOLES] + [(0, AXIS_Z - 14), (0, AXIS_Z - 18)], id="motor_holes")
     return p
 
 
 # The canopy's cross sections: x, how wide, how high, the corners' radius.
-HOOD = [(NOSE, 36.4, 8.0, 7.0), (140.0, 44.0, 25.0, 17.0), (61.0, 50.4, 22.0, 17.0)]
+HOOD = [(NOSE, 36.4, 8.0, 7.0), (150.0, 44.0, 25.0, 17.0), (61.0, 50.4, 22.0, 17.0)]
 
 
 def canopy():
-    p = Part(material="PETG", title="CANOPY", file="canopy.wpc")
+    p = Part(auto_dimension=True, material="PETG", title="CANOPY", file="canopy.wpc")
     cuts = []
     for n, (x, w, h, r) in zip(("nose", "crown", "back"), HOOD):
         cuts.append(trough(p, datum(p.plane("X", x, id=n)), n + "_section", w, -h, r))
@@ -126,11 +121,11 @@ def canopy():
     place(t, q[0], -0.2, 42); t.distance_v(q[0], q[1], 19); t.distance_v(q[2], q[3], 7); t.distance_u(q[1], q[2], 3.2); t.distance_u(q[5], q[0], 2)
     p.extrude(t, 30, symmetric=True, combine="Join", id="tongue")
     b = p.sketch("XY", id="screw_at")
-    middle(b, "boss", 183, 0, 12, 10); ring(b, "bolt", 184.5, 0, 3.4)
+    middle(b, "boss", NOSE - 7, 0, 12, 10); ring(b, "bolt", FIREWALL, 0, 3.4)
     p.extrude(b, 7, combine="Join", id="screw_boss")
-    p.cut(b, through=True, areas=[(184.5, 0)], id="screw_hole")
+    p.cut(b, through=True, areas=[(FIREWALL, 0)], id="screw_hole")
     h = p.sketch(datum(p.plane("Z", 3, id="screw_seat")), id="head_at")
-    ring(h, "head", 184.5, 0, 6.5)
+    ring(h, "head", FIREWALL, 0, 6.5)
     p.cut(h, through=True, id="head_hole")
     return p
 

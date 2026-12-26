@@ -898,7 +898,8 @@ impl Model {
                         edit::reference_fields(&s.visualization.dialog)
                     })
                 };
-                let before = fields(self);
+                let off = |m: &Self| m.session().map(|s| s.visualization.off.clone());
+                let (before, off_before) = (fields(self), off(self));
                 if let Some(edit) = &mut self.edit {
                     edit.state = Some(state);
                 }
@@ -908,7 +909,8 @@ impl Model {
                     self.set_picking(Some(field));
                     self.viewport.candidates.clear();
                 }
-                false
+                // (Drawn anew where something was taken off, or put back.)
+                off(self) != off_before
             }
             Message::Batch(messages) => {
                 for message in messages {
@@ -2107,13 +2109,22 @@ impl Model {
             scenes: self.scenes.clone(),
             ..Model::default()
         };
+        // (What the edited step has taken off is of the session's state.)
+        let off = self.session().map(|s| s.visualization.off.clone());
+        let off = self.focused_part().zip(off.filter(|off| !off.is_empty()));
         let was = self.viewport.shown.whole_part.clone();
         let cancel = workpiece_part::Cancel::new();
         let build = {
             let cancel = cancel.clone();
             move || {
                 let workspace = std::sync::Arc::new(of.workspace.clone());
-                let visibility = |part: &str, world: &World| of.visibility(part, world);
+                let visibility = |part: &str, world: &World| {
+                    let mut visibility = of.visibility(part, world);
+                    if let Some((_, off)) = off.as_ref().filter(|(edited, _)| edited == part) {
+                        take_off(&mut visibility, world, off);
+                    }
+                    visibility
+                };
                 viewport::shown(
                     &of.scenes,
                     &of.engine,
@@ -4473,40 +4484,51 @@ fn still_there(before: &World, after: &World, name: &str) -> bool {
         // (Its middle is still on it: an edge a step shortened is the
         // same edge, one that only shares its name is not.)
         let (Some(old), Some(new)) = (
-            outline_of(before, name).into_iter().next(),
-            is.resolve::<EdgeId>(name)
-                .and_then(|_| outline_of(after, name).into_iter().next()),
+            was.resolve::<EdgeId>(name).and_then(|e| was.edge(e)),
+            is.resolve::<EdgeId>(name).and_then(|e| is.edge(e)),
         ) else {
             return false;
         };
-        // (Halfway along it, by length.)
-        let long: f64 = old.windows(2).map(|w| w[0].distance(w[1])).sum();
-        let mut left = long / 2.0;
-        let mut middle = match old.first() {
-            Some(first) => *first,
-            None => return false,
+        let (Some(old_curve), Some(new_curve)) = (was.curve(old.curve), is.curve(new.curve)) else {
+            return false;
         };
-        for w in old.windows(2) {
-            let step = w[0].distance(w[1]);
-            if step >= left {
-                middle = w[0] + (w[1] - w[0]) * (left / step.max(1e-300));
-                break;
-            }
-            left -= step;
-            middle = w[1];
+        // (On the curves themselves: as lines a bent edge that is shorter
+        // now does not go through the same places.)
+        const PARTS: u32 = 64;
+        let part = |t0: f64, t1: f64, k: f64| t0 + (t1 - t0) * k / f64::from(PARTS);
+        let points: Vec<Point3> = (0..=PARTS)
+            .map(|k| old_curve.point_at(part(old.t0, old.t1, f64::from(k))))
+            .collect();
+        // (Halfway along it, by length.)
+        let long: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let (mut so_far, mut half) = (0.0, 0);
+        while half + 1 < points.len() && so_far < long / 2.0 {
+            so_far += points[half].distance(points[half + 1]);
+            half += 1;
         }
-        return new.windows(2).any(|w| {
-            let along = w[1] - w[0];
-            let t =
-                ((middle - w[0]).dot(along) / along.length_squared().max(1e-300)).clamp(0.0, 1.0);
-            (w[0] + along * t).distance(middle) <= size(middle).max(along.length() * 1e-3)
-        });
+        let middle = points[half];
+        let off = |k: f64| new_curve.point_at(part(new.t0, new.t1, k)).distance(middle);
+        let nearest = (0..=PARTS)
+            .map(f64::from)
+            .min_by(|a, b| off(*a).total_cmp(&off(*b)))
+            .unwrap_or(0.0);
+        let (mut lo, mut hi) = (
+            (nearest - 1.0).max(0.0),
+            (nearest + 1.0).min(f64::from(PARTS)),
+        );
+        for _ in 0..60 {
+            let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            if off(a) < off(b) {
+                hi = b;
+            } else {
+                lo = a;
+            }
+        }
+        return off(lo.midpoint(hi)) <= size(middle).max(long * 1e-4);
     }
     was.referred(name).is_none() || is.referred(name).is_some()
 }
 
-/// The edge called `name` in `world` as points along it, or the edges
-/// around the face called so; nothing of anything else.
 /// The lines of what `source` is: an edge's or a face's (see
 /// [`outline_of`]), a sketch's curves (a curve of it, or all of them).
 fn outline_of_source(world: &World, source: &workpiece_core::Source) -> Vec<Vec<Point3>> {
@@ -4523,6 +4545,8 @@ fn outline_of_source(world: &World, source: &workpiece_core::Source) -> Vec<Vec<
     outline_of(world, source.name())
 }
 
+/// The edge called `name` in `world` as points along it, or the edges
+/// around the face called so; nothing of anything else.
 fn outline_of(world: &World, name: &str) -> Vec<Vec<Point3>> {
     use workpiece_core::world::topo::{CoedgeKind, EdgeId, FaceId};
     let topo = &world.topo;
@@ -4545,6 +4569,20 @@ fn outline_of(world: &World, name: &str) -> Vec<Vec<Point3>> {
             _ => None,
         })
         .collect()
+}
+
+/// Hides the placed parts `off` of `world`, and the cables to them.
+fn take_off(visibility: &mut Visibility, world: &World, off: &[String]) {
+    visibility.instances.extend(off.iter().cloned());
+    let to_it = |c: &workpiece_core::world::Cable| {
+        c.points
+            .iter()
+            .any(|p| p.instance.first().is_some_and(|i| off.contains(i)))
+    };
+    let cables = world.cables.iter().filter(|(_, c)| to_it(c));
+    visibility
+        .cables
+        .extend(cables.map(|(name, _)| name.clone()));
 }
 
 /// The kinds a reference field takes, and planes with them where it

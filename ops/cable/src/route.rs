@@ -185,8 +185,25 @@ fn part_said(instance: &[String]) -> String {
 }
 
 impl Via {
+    /// A point in the open, on nothing: at `at` of the assembly.
+    pub fn open(at: Point3) -> Via {
+        Via {
+            at: at.to_array(),
+            ..Via::default()
+        }
+    }
+
+    /// Whether it is a point in the open.
+    pub fn free(&self) -> bool {
+        self.instance.is_empty() && self.face.is_empty() && self.axis == [0.0; 3]
+    }
+
     /// What it is on, in words.
     pub fn describe(&self) -> String {
+        if self.free() {
+            let [x, y, z] = self.at;
+            return format!("in the open at {x:.0}, {y:.0}, {z:.0}");
+        }
         let mut on = self.instance.clone();
         on.push(self.face.clone());
         let how = if self.centre {
@@ -611,7 +628,10 @@ pub(crate) fn fields<M: 'static>(
         on(Some(via), here)
     });
     let via_k = &via[k];
-    if via_k.centre {
+    if via_k.free() {
+        let text = "It lies on nothing: drag it onto a surface, or remove it";
+        out.push(Label::new("", text, Mood::Plain).into());
+    } else if via_k.centre {
         let text = "It goes through the centre, along the axis";
         out.push(Label::new("", text, Mood::Plain).into());
     } else {

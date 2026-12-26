@@ -50,7 +50,15 @@ def heavy(id, awg, across, bend, colours, flat=False):
             "conductors": [{"colour": list(c)} for c in colours]}
 
 
-WIRES = [heavy("power", 14, 7.0, 10.5, (BLACK, RED), flat=True), heavy("phases", 20, 3.88, 11.6, (YELLOW, BLUE, GREEN))]
+COLOURS = (RED, BLACK, YELLOW, BLUE, GREEN, (235, 235, 235), (230, 120, 30), (150, 80, 180))
+
+
+def ribbon(n):
+    """The thin wires of a plug side by side, 28 AWG silicone, as they come: they bend as one of them does."""
+    return heavy(f"ribbon{n}", 28, n * 1.0, 4.0, COLOURS[:n], flat=True)
+
+
+WIRES = [ribbon(n) for n in (1, 2, 4, 8)] + [heavy("power", 14, 7.0, 10.5, (BLACK, RED), flat=True), heavy("phases", 20, 5.4, 6.3, (YELLOW, BLUE, GREEN), flat=True)]
 
 # What is said under a step of the instructions.
 NOTES = {
@@ -110,15 +118,15 @@ def wires(a, P):
     round_edge = lambda part, at, r, z: P[part].edges(on=("Z", z), where=lambda e: not e["straight"] and abs(math.hypot(e["middle"][0] - at[0], e["middle"][1] - at[1]) - r) < .02)[0]
     # Each motor's: along the groove of its arm, then free over the plate and through the canopy's arch to its pads.
     for k, arm in ((4, "arm"), (3, "arms/2"), (1, "arms/3"), (2, "arms/4")):
-        a.harness_wire(f"M{k}", via=[on_surface(arm, groove, (70, 0, ARM - 3))])
-    a.harness_wire("PWR")
-    a.harness_wire("BAT")
-    a.harness_wire("ESC")
-    a.harness_wire("RX")
+        a.harness_wire(f"M{k}", route=True)
+    a.harness_wire("PWR", route=True)
+    a.harness_wire("BAT", route=True)
+    a.harness_wire("ESC", route=True)
+    a.harness_wire("RX", route=True)
     hole = lambda y: through("top_plate", round_edge("top_plate", (41, y), 3, PLATE), (41, y, PLATE))
-    a.harness_wire("VTX", via=[hole(-5)])
-    a.harness_wire("CAM")
-    a.harness_wire("VID", via=[hole(5)])
+    a.harness_wire("VTX", route=True)
+    a.harness_wire("CAM", route=True)
+    a.harness_wire("VID", route=True)
 
 
 def main(argv):
@@ -142,11 +150,11 @@ def main(argv):
         ("Battery socket.inside", "ESC.battery", "PWR", "power"),
         ("Motor 1.phases", "ESC.motor 1", "M1", "phases"), ("Motor 2.phases", "ESC.motor 2", "M2", "phases"),
         ("Motor 3.phases", "ESC.motor 3", "M3", "phases"), ("Motor 4.phases", "ESC.motor 4", "M4", "phases"),
-        ("ESC.signal", "Flight controller.esc", "ESC"),
-        ("Flight controller.receiver", "Receiver.serial", "RX"),
-        ("Flight controller.video:0,1,2,3", "Video transmitter.signal:0,1,2,3", "VTX"),
-        ("Camera.video:0,1", "Flight controller.camera:0,1", "CAM"),
-        ("Camera.video:2", "Video transmitter.signal:5", "VID"),
+        ("ESC.signal", "Flight controller.esc", "ESC", "ribbon8"),
+        ("Flight controller.receiver", "Receiver.serial", "RX", "ribbon4"),
+        ("Flight controller.video:0,1,2,3", "Video transmitter.signal:0,1,2,3", "VTX", "ribbon4"),
+        ("Camera.video:0,1", "Flight controller.camera:0,1", "CAM", "ribbon2"),
+        ("Camera.video:2", "Video transmitter.signal:5", "VID", "ribbon1"),
     ], types=WIRES, rules=[("Connectors", "Wire end", "Wire end 3-pin", True, "soldered together and sleeved")])
 
     # 2. The components where they work: the battery under the middle, the stack over it.

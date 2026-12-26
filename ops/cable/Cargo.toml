@@ -14,7 +14,10 @@ name = "workpiece_ops_cable"
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true
+libm.workspace = true
+workpiece-boolean.workspace = true
 workpiece-core.workspace = true
+workpiece-shape.workspace = true
 workpiece-ops-instances.workspace = true
 workpiece-ops-standard.workspace = true
 workpiece-rasterize.workspace = true

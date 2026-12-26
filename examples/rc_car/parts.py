@@ -5,7 +5,7 @@ from common import *
 def chassis():
     """The floor: one half drawn, mirrored; pods, a narrow waist between the front wheels, the arms the
     lower kingpins go through, four columns that carry the steering brace."""
-    p = Part(material="PETG graphite", title="CHASSIS", file="chassis.wpc")
+    p = Part(auto_dimension=True, material="PETG graphite", title="CHASSIS", file="chassis.wpc")
     s = p.sketch("XY", id="floor_sketch")
     outline(s, "o", [(-76, 0), (-76, 52), (-66, 58), (52, 58), (62, 38), (88, 38), (98, 46), (98, 56), (112, 56), (112, 46),
                      (122, 34), (140, 34), (140, 0)])
@@ -50,7 +50,7 @@ def chassis():
 def drive_frame():
     """The rear: both axle bearings, the motor's wall and the wing's masts in one print, so that the gears'
     distance is the printer's and nobody's screwing. Its origin is under the rear axle."""
-    p = Part(material="PETG graphite", title="DRIVE FRAME", file="drive_frame.wpc")
+    p = Part(auto_dimension=True, material="PETG graphite", title="DRIVE FRAME", file="drive_frame.wpc")
     s = p.sketch("XY", id="base_sketch")
     outline(s, "o", [(-23, -52), (55, -52), (55, -25), (35, -25), (35, 25), (55, 25), (55, 52), (-23, 52)])
     outline(s, "gear", [(-11, 5.5), (11, 5.5), (11, 12), (-11, 12)])
@@ -110,7 +110,7 @@ def drive_frame():
 def steering_brace():
     """The upper kingpins, the servo and the body's front posts, on the chassis's four columns. Its origin
     is on the front axle's middle."""
-    p = Part(material="PETG teal", title="STEERING BRACE", file="steering_brace.wpc")
+    p = Part(auto_dimension=True, material="PETG teal", title="STEERING BRACE", file="steering_brace.wpc")
     s = p.sketch("XY", id="plate_sketch")
     outline(s, "o", [(25, 0), (25, 23), (14, 28), (7, 40), (7, 56), (-7, 56), (-7, 40), (-17, 36), (-43, 36), (-43, 25), (-33, 25), (-33, 0)])
     p.extrude(s, 5, "NewBody", id="plate")
@@ -145,7 +145,7 @@ def steering_brace():
 def knuckle():
     """The steering knuckle. Alike above and below, so the right one is the left one turned over. Its origin is
     where the kingpin's axis crosses the wheel's."""
-    p = Part(material="PETG teal", title="KNUCKLE", file="knuckle.wpc")
+    p = Part(auto_dimension=True, material="PETG teal", title="KNUCKLE", file="knuckle.wpc")
     s = p.sketch("ZX", id="block_sketch")
     middle_rect(s, "o", 0, 0, 30, 28)
     p.extrude(s, 21.5, "NewBody", symmetric=True, id="block")
@@ -171,7 +171,7 @@ def knuckle():
 
 
 def tie_rod():
-    p = Part(material="PETG teal", title="TIE ROD", file="tie_rod.wpc")
+    p = Part(auto_dimension=True, material="PETG teal", title="TIE ROD", file="tie_rod.wpc")
     s = p.sketch("XY", id="bar_sketch")
     q = s.slot("bar", 0, -44, 88, 9, upright=True)
     s.point_on(q.points[0], "v"), s.point_on(q.points[1], "v"), s.distance_v(s.origin, q.points[0], 44)
@@ -191,7 +191,7 @@ def tie_rod():
 
 
 def tube():
-    p = Part(material="Aluminium", title="TUBE 8 x 5 x 22", file="tube.wpc")
+    p = Part(auto_dimension=True, material="Aluminium", title="TUBE 8 x 5 x 22", file="tube.wpc")
     s = p.sketch("ZX", id="ring")
     s.diameter(s.circle(s.origin, 4), 8), s.diameter(s.circle(s.origin, 2.5), 5)
     p.extrude(s, TUBE, "NewBody", id="tube")
@@ -199,7 +199,7 @@ def tube():
 
 
 def axle():
-    p = Part(material="Steel", title="THREADED ROD M5 x 150", file="axle.wpc")
+    p = Part(auto_dimension=True, material="Steel", title="THREADED ROD M5 x 150", file="axle.wpc")
     s = p.sketch("ZX", id="round")
     s.diameter(s.circle(s.origin, 2.5), 5)
     p.extrude(s, 150, "NewBody", symmetric=True, id="rod")
@@ -209,7 +209,7 @@ def axle():
 
 def strap():
     """The hook-and-loop strap, as it lies round the battery and the floor."""
-    p = Part(material="Webbing", title="STRAP 18 mm", file="strap.wpc")
+    p = Part(auto_dimension=True, material="Webbing", title="STRAP 18 mm", file="strap.wpc")
     s = p.sketch("YZ", id="loop_sketch")
     outline(s, "in", [(-26.6, 0), (26.6, 0), (26.6, 28.8), (-26.6, 28.8)])
     outline(s, "out", [(-28.1, -1.5), (28.1, -1.5), (28.1, 30.3), (-28.1, 30.3)])
@@ -219,7 +219,7 @@ def strap():
 
 
 def wing():
-    p = Part(material="PLA orange", title="WING", file="wing.wpc")
+    p = Part(auto_dimension=True, material="PLA orange", title="WING", file="wing.wpc")
     s = p.sketch("ZX", id="blade_sketch")
     tail, foot, nose = s.point(0, -26), s.point(0, 20), s.point(9.5, 18)
     lip = s.point(1.6, -26)
@@ -244,7 +244,7 @@ def wing():
 def body():
     """The body: a hot rod's hood and cabin between two pods: the silhouette from the side, rounded,
     the pods put beside it, then hollowed from below and behind. Printed standing on its tail."""
-    p = Part(material="PLA orange", title="BODY", file="body.wpc")
+    p = Part(auto_dimension=True, material="PLA orange", title="BODY", file="body.wpc")
     at = lambda *places: [n for a in places for n in p.edges(where=lambda e: all(abs(c - w) < 0.6 for c, w in zip(e["middle"], a)))]
     s = p.sketch("ZX", id="side_sketch")
     outline(s, "o", [(0, -66), (56, -66), (84, -40), (86, -4), (59, 38), (54, 130), (0, 139)])

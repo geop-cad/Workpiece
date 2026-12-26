@@ -2042,13 +2042,16 @@ fn what_the_plane_cuts_is_offered_but_not_drawn_until_projected() -> anyhow::Res
     shown.dialog.visit(&mut |w| {
         if let Widget::ToolButton(tool) = w {
             assert_ne!(tool.label, "Intersect");
-            if tool.label == "Project" {
+            if tool.label == "Project these" {
                 assert!(tool.large);
                 project = tool.click();
             }
         }
     });
-    let projected = project.expect("a Project button").args.expect("projected");
+    let projected = project
+        .expect("a button for these")
+        .args
+        .expect("projected");
     assert!(!projected.entities[&offered[0]].auto);
     // They are still offered where the model is the same: refreshed,
     // nothing is offered twice.
@@ -2969,7 +2972,7 @@ fn spread_dimensions_keep_clear_of_each_other() {
             true,
         ));
     }
-    crate::layout::spread(&mut args, &dims);
+    crate::arrange::arrange(&mut args);
     let labels: Vec<Point2> = dims
         .iter()
         .map(|id| args.constraints[id].dimension.as_ref().unwrap().label)
@@ -3867,4 +3870,225 @@ fn tangent_with_a_constraint_selected_is_refused() {
     let constraint = *b.args.constraints.keys().next_back().expect("one");
     b.select(&[Item::Entity(line), Item::Constraint(constraint)]);
     assert!(b.try_act(Action::Tangent).is_err());
+}
+
+#[test]
+fn an_arc_tied_to_a_lines_end_can_be_tangent_there() {
+    // Each drawn by itself, just as they are to be, then tied and held.
+    let mut args = Bench::new().args;
+    let p = [(0.0, 5.0), (12.0, 5.0), (0.0, 0.0), (0.0, 5.0), (0.0, -5.0)]
+        .map(|(x, y)| args.add_point(Point2::new(x, y)));
+    let line = args.add_line(p[0], p[1]);
+    let arc = args.add(Shape::Arc {
+        center: p[2],
+        start: p[3],
+        end: p[4],
+    });
+    args.constrain(Kind::Coincident(p[0], p[3]));
+    let before = args.diagnose().dof;
+    args.constrain(Kind::Tangent {
+        a: line,
+        b: arc,
+        internal: false,
+    });
+    let after = args.diagnose();
+    assert_eq!(after.dof, before - 1);
+    assert!(after.redundant.is_empty() && after.solved);
+}
+
+/// A sketch of a rectangle whose four sides are each dimensioned from the
+/// origin, as a script says it.
+fn from_the_origin(lo: Point2, hi: Point2) -> SketchArgs {
+    let mut args = Bench::new().args;
+    let origin = args.origin().expect("an origin");
+    let p = [lo, Point2::new(hi.x, lo.y), hi, Point2::new(lo.x, hi.y)].map(|p| args.add_point(p));
+    for k in 0..4 {
+        args.add_line(p[k], p[(k + 1) % 4]);
+        let axis = [SketchAxis::U, SketchAxis::V][k % 2];
+        let (a, b) = (p[k], p[(k + 1) % 4]);
+        args.constrain(Kind::Along { a, b, axis });
+    }
+    for (b, axis, at) in [
+        (p[0], SketchAxis::U, lo.x),
+        (p[1], SketchAxis::U, hi.x),
+        (p[0], SketchAxis::V, lo.y),
+        (p[3], SketchAxis::V, hi.y),
+    ] {
+        let kind = Kind::DistanceAlong { a: origin, b, axis };
+        args.dimension(kind, at.abs(), Point2::ZERO);
+    }
+    assert_eq!(args.diagnose().dof, 0);
+    args
+}
+
+/// The values of the dimensions, sorted.
+fn values(args: &SketchArgs) -> Vec<f64> {
+    let mut out: Vec<f64> = args
+        .constraints
+        .values()
+        .filter_map(|c| c.dimension.as_ref().map(|d| d.value))
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+#[test]
+fn a_rectangle_is_said_by_where_it_starts_and_its_size() {
+    let mut args = from_the_origin(Point2::new(10.0, 5.0), Point2::new(50.0, 32.0));
+    crate::arrange::redimension(&mut args, &Default::default());
+    assert_eq!(values(&args), [5.0, 10.0, 27.0, 40.0]);
+    let after = args.diagnose();
+    assert!(after.is_fully_constrained() && after.redundant.is_empty());
+    assert_eq!(crate::arrange::overlaps(&args), 0);
+    // Said so already, it stays.
+    let once = args.clone();
+    crate::arrange::redimension(&mut args, &Default::default());
+    assert_eq!(values(&args), values(&once));
+}
+
+#[test]
+fn a_rectangle_about_the_origin_is_symmetric() {
+    let mut args = from_the_origin(Point2::new(-20.0, -8.0), Point2::new(20.0, 8.0));
+    crate::arrange::redimension(&mut args, &Default::default());
+    assert_eq!(values(&args), [16.0, 40.0]);
+    assert!(args.diagnose().is_fully_constrained());
+}
+
+#[test]
+fn a_dimension_with_a_tolerance_stays_as_it_was_said() {
+    let mut args = from_the_origin(Point2::new(10.0, 5.0), Point2::new(50.0, 32.0));
+    let (&id, _) = args
+        .constraints
+        .iter()
+        .find(|(_, c)| c.dimension.as_ref().is_some_and(|d| d.value == 50.0))
+        .expect("the far side");
+    args.dimension_mut(id).expect("a dimension").tolerance = DimTolerance::Deviations {
+        upper: 0.1,
+        lower: -0.1,
+    };
+    crate::arrange::redimension(&mut args, &Default::default());
+    assert!(values(&args).contains(&50.0));
+    assert!(args.diagnose().is_fully_constrained());
+}
+
+#[test]
+fn what_is_drawn_free_is_dimensioned_until_nothing_moves() {
+    let mut b = Bench::new();
+    b.tool(Tool::Rectangle);
+    b.click(1.0, 2.0);
+    b.click(6.0, 5.0);
+    b.tool(Tool::Circle);
+    b.click(9.0, 3.0);
+    b.click(10.0, 3.0);
+    b.act(Action::Redimension);
+    let after = b.args.diagnose();
+    assert!(after.is_fully_constrained() && after.redundant.is_empty());
+    assert_eq!(crate::arrange::overlaps(&b.args), 0);
+}
+
+#[test]
+fn the_angle_is_the_one_the_text_is_in() {
+    // Drawn head to tail: the corner between them is 30 degrees, though
+    // their directions are 150 apart.
+    let mut b = Bench::new();
+    let (tip, a) = (
+        b.args.add_point(Point2::ZERO),
+        b.args.add_point(Point2::new(20.0, 0.0)),
+    );
+    let c = b
+        .args
+        .add_point(crate::geometry::unit(30_f64.to_radians()) * 20.0);
+    let (first, second) = (b.args.add_line(a, tip), b.args.add_line(tip, c));
+    let both = [Item::Entity(first), Item::Entity(second)];
+    for (at, wanted) in [
+        (Point2::new(12.0, 3.0), 30.0),
+        (Point2::new(-12.0, -3.0), 30.0),
+        (Point2::new(0.0, 9.0), 150.0),
+    ] {
+        let (kind, value, diameter) =
+            modify::dimension_for(&b.args, &both, at, &b.view).expect("an angle");
+        assert!((value - wanted).abs() < 1e-9, "{value} at {at}");
+        let (mut new, id, notice) = modify::place_dimension(&b.args, kind, value, at, diameter);
+        assert_eq!(notice, None);
+        assert!(new.at(c).distance(b.args.at(c)) < 1e-9);
+        // It is driven by its value as any other.
+        assert!(new.set_value(id, wanted + 10.0));
+        let (d, e) = (new.at(a) - new.at(tip), new.at(c) - new.at(tip));
+        let between = d.angle_to(e).abs().to_degrees();
+        let is = if wanted < 90.0 {
+            between
+        } else {
+            180.0 - between
+        };
+        assert!((is - wanted - 10.0).abs() < 1e-6, "{is}");
+    }
+}
+
+#[test]
+fn an_arc_by_its_center_ends_on_the_point_clicked() {
+    // Its size clicked freely, a little less than the point it ends on is
+    // far: it goes to the point.
+    let mut b = Bench::new();
+    let p = b.args.add_point(Point2::new(0.0, 10.0));
+    b.args.add(Shape::Point(p));
+    b.tool(Tool::CenterArc);
+    b.click(0.0, 0.0);
+    b.click(9.9, 0.7);
+    b.click(0.0, 10.0);
+    let ends: Vec<Id> = b
+        .args
+        .entities
+        .values()
+        .find_map(|e| match e.shape {
+            Shape::Arc { start, end, .. } => Some(vec![start, end]),
+            _ => None,
+        })
+        .expect("an arc");
+    let tied = b.args.constraints.values().any(
+        |c| matches!(c.kind, Kind::Coincident(x, y) if (x == p || y == p) && ends.iter().any(|e| *e == x || *e == y)),
+    );
+    assert!(tied || ends.contains(&p));
+    assert!(b.args.at(p).abs_diff_eq(Point2::new(0.0, 10.0), 0.2));
+}
+
+#[test]
+fn rectangles_about_one_middle_share_it() {
+    let mut args = Bench::new().args;
+    let origin = args.origin().expect("an origin");
+    let mut middles = Vec::new();
+    for (wide, high) in [(40.0, 20.0), (30.0, 12.0)] {
+        let [w, h] = [wide / 2.0, high / 2.0];
+        let p = [(-w, -h), (w, -h), (w, h), (-w, h)]
+            .map(|(x, y)| args.add_point(Point2::new(25.0 + x, 15.0 + y)));
+        for k in 0..4 {
+            let (a, b) = (p[k], p[(k + 1) % 4]);
+            args.add_line(a, b);
+            let axis = [SketchAxis::U, SketchAxis::V][k % 2];
+            args.constrain(Kind::Along { a, b, axis });
+        }
+        let line = args.add_line(p[0], p[2]);
+        args.entities.get_mut(&line).expect("a line").construction = true;
+        let point = args.add_point(Point2::new(25.0, 15.0));
+        args.constrain(Kind::Midpoint { point, line });
+        for (b, axis, size) in [(p[1], SketchAxis::U, wide), (p[3], SketchAxis::V, high)] {
+            args.dimension(Kind::DistanceAlong { a: p[0], b, axis }, size, Point2::ZERO);
+        }
+        middles.push(point);
+    }
+    let [a, b] = middles[..] else { unreachable!() };
+    for (axis, at) in [(SketchAxis::U, 25.0), (SketchAxis::V, 15.0)] {
+        args.constrain(Kind::Along { a, b, axis });
+        let kind = Kind::DistanceAlong {
+            a: origin,
+            b: a,
+            axis,
+        };
+        args.dimension(kind, at, Point2::ZERO);
+    }
+    assert!(args.diagnose().is_fully_constrained());
+    crate::arrange::redimension(&mut args, &Default::default());
+    assert!(!args.points.contains_key(&b));
+    assert_eq!(values(&args), [12.0, 15.0, 20.0, 25.0, 30.0, 40.0]);
+    let after = args.diagnose();
+    assert!(after.is_fully_constrained() && after.redundant.is_empty());
 }

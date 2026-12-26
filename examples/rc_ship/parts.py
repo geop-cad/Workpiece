@@ -186,7 +186,7 @@ def bitts(part, level, at):
 
 
 def stern():
-    p = Part(material="PETG, hull blue", title="HULL, STERN HALF", file="hull_stern.wpc")
+    p = Part(auto_dimension=True, material="PETG, hull blue", title="HULL, STERN HALF", file="hull_stern.wpc")
     level = hull(p, stern_outline, D.STERN)
     # The run: the bottom rises aft, over the propeller and the rudder.
     s = p.sketch("ZX", id="run")
@@ -236,7 +236,7 @@ def stern():
 
 
 def bow():
-    p = Part(material="PETG, hull blue", title="HULL, BOW HALF", file="hull_bow.wpc")
+    p = Part(auto_dimension=True, material="PETG, hull blue", title="HULL, BOW HALF", file="hull_bow.wpc")
     level = hull(p, bow_outline, D.BOW)
     p.shell([p.face(normal="-X", at=D.JOINT)], D.WALL, id="skin")
     rails(p, bow_outline, level, D.BOW[2], 34, 1)
@@ -291,7 +291,7 @@ def bow():
 # --- The bed --------------------------------------------------------------------------------------
 
 def bed():
-    p = Part(material="PETG, grey", title="BED", file="bed.wpc")
+    p = Part(auto_dimension=True, material="PETG, grey", title="BED", file="bed.wpc")
     x0, x1 = D.BED_X
     z0, z1, shaft = D.BED_Z, D.PLATE_Z, D.SHAFT_Z
     aft = datum(p.plane("X", x0, id="aft_end"))
@@ -334,7 +334,7 @@ def bed():
 # --- What stands on deck -------------------------------------------------------------------------
 
 def deckhouse():
-    p = Part(material="PETG, cream", title="DECKHOUSE", file="deckhouse.wpc")
+    p = Part(auto_dimension=True, material="PETG, cream", title="DECKHOUSE", file="deckhouse.wpc")
     x0, x1, y0, y1 = D.HOUSE
     s = draw(p, datum(p.plane("Z", D.DECK_Z, id="deck_level")), "plan", [rect(x0, x1, y0, y1)])
     p.extrude(s, D.HOUSE_TOP - D.DECK_Z, combine="NewBody", id="house")
@@ -354,7 +354,7 @@ def deckhouse():
 
 
 def wheelhouse():
-    p = Part(material="PETG, cream", title="WHEELHOUSE", file="wheelhouse.wpc")
+    p = Part(auto_dimension=True, material="PETG, cream", title="WHEELHOUSE", file="wheelhouse.wpc")
     z0, z1 = D.HOUSE_TOP, D.WHEELHOUSE_TOP
     # Its front leans out over the deck, so the panes show no sky to the helmsman.
     s = draw(p, "ZX", "side", [[(z0, 250), (z1, 250), (z1, 322), (z0, 310)]])
@@ -403,7 +403,7 @@ def obround(part, plane, id, x, straight, r):
 
 
 def funnel():
-    p = Part(material="PETG, signal orange", title="FUNNEL", file="funnel.wpc")
+    p = Part(auto_dimension=True, material="PETG, signal orange", title="FUNNEL", file="funnel.wpc")
     z0, z1, x = D.HOUSE_TOP, D.HOUSE_TOP + 48, D.FUNNEL_X
     foot = obround(p, datum(p.plane("Z", z0, id="foot")), "foot_plan", x, 16, 13)
     top = obround(p, datum(p.plane("Z", z1, id="top")), "top_plan", x - 7, 14, 10)
@@ -415,7 +415,7 @@ def funnel():
 
 
 def mast():
-    p = Part(material="PETG, signal orange", title="MAST", file="mast.wpc")
+    p = Part(auto_dimension=True, material="PETG, signal orange", title="MAST", file="mast.wpc")
     z = D.WHEELHOUSE_TOP + 4
     s = draw(p, datum(p.plane("X", D.MAST_X - 3, id="aft_side")), "outline", [
         [(-14, z), (-8, z), (-4, z + 34), (4, z + 34), (8, z), (14, z), (8, z + 38), (18, z + 38), (18, z + 42), (2.5, z + 42),
@@ -431,7 +431,7 @@ def mast():
 
 def tyre():
     """A fender: a tyre with a web that is screwed on, and a foot behind that clears the strake."""
-    p = Part(material="TPU, black", title="TYRE FENDER", file="tyre.wpc")
+    p = Part(auto_dimension=True, material="TPU, black", title="TYRE FENDER", file="tyre.wpc")
     s = draw(p, "ZX", "profile", [[(-3, 1.7), (-3, 5), (0, 5), (0, 11), (9, 11), (9, 6), (3, 6), (3, 1.7)]])
     p.revolve(s, about="u", combine="NewBody", id="turned")
     p.fillet([topo(p.edges(on=("Z", z), radius=11)[0]) for z in (0, 9)], 3, id="tread")
@@ -440,7 +440,7 @@ def tyre():
 
 def strap():
     """A 10 mm hook-and-loop strap as it lies round battery and bed."""
-    p = Part(material="Nylon, black", title="BATTERY STRAP 10 mm", file="strap.wpc")
+    p = Part(auto_dimension=True, material="Nylon, black", title="BATTERY STRAP 10 mm", file="strap.wpc")
     b, z = D.BATTERY[1], D.PLATE_Z
     y0, y1, z0, z1 = b - 23.5, b + 23.5, z - 3, z + 25.2
     s = draw(p, "YZ", "loop", [rect(y0, y1, z0, z1), rect(y0 - 1.5, y1 + 1.5, z0 - 1.5, z1 + 1.5)])
@@ -450,7 +450,7 @@ def strap():
 
 def coupling():
     """A bought brass coupling, 3.175 to 4 mm, with its four set screws' holes."""
-    p = Part(material="Brass", title="COUPLING 3.175 / 4 mm", file="coupling.wpc")
+    p = Part(auto_dimension=True, material="Brass", title="COUPLING 3.175 / 4 mm", file="coupling.wpc")
     long = D.COUPLING_LONG
     s = draw(p, "ZX", "profile", [[(0, 2), (0, 5), (long, 5), (long, 1.6), (long - 9, 1.6), (long - 9, 2)]])
     p.revolve(s, about="u", combine="NewBody", id="turned")
@@ -462,7 +462,7 @@ def coupling():
 def servo_screw():
     """The servo's own self-tapping screw, 2 x 8 (as it comes in the servo's bag), drawn at its core: the
     thread's 2 mm are in the plastic."""
-    p = Part(material="Steel", title="SELF-TAPPING SCREW 2 x 8", file="servo_screw.wpc")
+    p = Part(auto_dimension=True, material="Steel", title="SELF-TAPPING SCREW 2 x 8", file="servo_screw.wpc")
     s = draw(p, "ZX", "profile", [[(0, 0), (1.4, 0), (1.4, 1.9), (0, 1.9), (0, 0.8), (-6.5, 0.8), (-8, 0)]])
     p.revolve(s, about="u", combine="NewBody", id="turned")
     return p
@@ -471,7 +471,7 @@ def servo_screw():
 def rudder():
     """A bought brass rudder on a 4 mm stock, with its tube. (The library's is in one piece with its
     tiller, and so goes into no boat: here they are two.)"""
-    p = Part(material="Brass", title="RUDDER 32 x 50, STOCK 4 mm, TUBE 7 mm", file="rudder.wpc")
+    p = Part(auto_dimension=True, material="Brass", title="RUDDER 32 x 50, STOCK 4 mm, TUBE 7 mm", file="rudder.wpc")
     s = draw(p, "ZX", "blade_side", [rect(-60, -10, -28, 4)])
     p.extrude(s, 3, combine="NewBody", symmetric=True, id="blade")
     p.fillet(upright(p, (-28, 4), (-1.5, 1.5)), 1.4, id="blade_edges")
@@ -484,7 +484,7 @@ def rudder():
 
 def tiller():
     """The rudder's bought arm, clamped on its stock: a 2 mm hole 18 mm from the axis."""
-    p = Part(material="Nylon, black", title="TILLER 4 mm, 18 mm LONG", file="tiller.wpc")
+    p = Part(auto_dimension=True, material="Nylon, black", title="TILLER 4 mm, 18 mm LONG", file="tiller.wpc")
     foot = datum(p.plane("Z", 28, id="foot"))
     s = draw(p, foot, "arm_plan", [rect(-3, 3, 0, 20)])
     p.extrude(s, 3, combine="NewBody", id="arm")

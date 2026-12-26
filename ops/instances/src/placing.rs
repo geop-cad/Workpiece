@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use workpiece_core::handles::{AngularHandle, Gizmo, Handle, LinearHandle};
 use workpiece_core::hotkey::Hotkey;
 use workpiece_core::widgets::{
-    Button, Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed,
-    PoseInput, Scope, Table, ToolButton,
+    Check, Choice, ConnectorInput, HBox, Label, Mood, NumericInput, Picked, Pointed, PoseInput,
+    Scope, Table, ToolButton,
 };
 use workpiece_core::world::{
     Approach, Assembling, Connector, Instance, Joint, JointKind, Limits, ShownFrom,
@@ -327,7 +327,7 @@ pub struct Hold {
     /// [`workpiece_core::world::Assembling::stretch`]).
     #[serde(skip_serializing_if = "is_false")]
     pub stretch: bool,
-    /// The way it goes in, typed: points in its own frame, each how far
+    /// The way it goes in, by points in its own frame, each how far
     /// from its place it is there, from the first to the last before its
     /// place. The first is taken on out the way it points until the part
     /// is clear of the assembly: one point is a direction (`[0, 0, 1]`:
@@ -1520,36 +1520,89 @@ pub fn shown_fields(hold: &Hold, context: &workpiece_core::EditContext<'_>) -> V
     fields
 }
 
+/// The points of the way in `hold` has, a row each, and the button that
+/// adds one.
+fn way_points(hold: &Hold) -> [Widget<Hold>; 2] {
+    use workpiece_core::math::Point3;
+    let columns = ["X", "Y", "Z", ""].map(str::to_owned).to_vec();
+    let mut table = Table::new(columns);
+    for (k, point) in hold.approach.iter().enumerate() {
+        let mut cells: Vec<Widget<Hold>> = Vec::new();
+        for axis in 0..3 {
+            let hold = hold.clone();
+            let label = ["X", "Y", "Z"][axis];
+            cells.push(
+                NumericInput::new(label, point[axis], move |v| {
+                    let mut hold = hold.clone();
+                    hold.approach[k][axis] = v;
+                    hold
+                })
+                .into(),
+            );
+        }
+        let less = {
+            let hold = hold.clone();
+            move || {
+                let mut hold = hold.clone();
+                hold.approach.remove(k);
+                hold
+            }
+        };
+        cells.push(
+            ToolButton::new("mate-remove", "Delete this point", Hotkey::shift('X'), less)
+                .with_hint("Take this point out of its way")
+                .into(),
+        );
+        table = table.row(cells, None);
+    }
+    let more = {
+        let hold = hold.clone();
+        move || {
+            let mut hold = hold.clone();
+            hold.approach.push(Point3::ZERO);
+            hold
+        }
+    };
+    let add = ToolButton::new("mate-add", "Add a point", Hotkey::shift('N'), more)
+        .with_hint("One more point on its way, the last before its place");
+    [table.into(), add.into()]
+}
+
 /// The fields that say how what the step `step` places goes in: along
 /// its first mate's axis, a direction or a path (each picked on what is
 /// there, with the button that turns it round), and whether it gives
 /// way on it.
 pub fn goes_in_fields(hold: &Hold, step: &str) -> Vec<Widget<Hold>> {
     use workpiece_core::Choices;
-    let chosen = GoesIn::ALL
-        .iter()
-        .position(|g| *g == hold.goes_in)
-        .unwrap_or(0);
+    use workpiece_core::math::Point3;
+    // (By points is `approach`, with nothing picked: a fourth way, after
+    // those of `GoesIn`.)
+    let by_points = GoesIn::ALL.len();
+    let chosen = match hold.goes_in {
+        GoesIn::Auto if !hold.approach.is_empty() => by_points,
+        way => GoesIn::ALL.iter().position(|g| *g == way).unwrap_or(0),
+    };
     let with_way = {
         let hold = hold.clone();
         move |i: usize| Hold {
-            goes_in: GoesIn::ALL[i],
+            goes_in: GoesIn::ALL.get(i).copied().unwrap_or_default(),
             // (What a direction was picked on is no path, nor the other
             // way round.)
             along: None,
             flip_along: false,
+            approach: match i == by_points {
+                true => vec![Point3::Z],
+                false => Vec::new(),
+            },
             ..hold.clone()
         }
     };
+    let labels = GoesIn::ALL.iter().map(|g| g.label()).chain(["Points"]);
+    let icons = GoesIn::ALL.iter().map(|g| g.icon());
     let mut fields: Vec<Widget<Hold>> = vec![
-        Choice::new(
-            "",
-            GoesIn::ALL.iter().map(|g| g.label().to_owned()).collect(),
-            chosen,
-            with_way,
-        )
-        .with_icons(GoesIn::ALL.iter().map(|g| g.icon()).collect())
-        .into(),
+        Choice::new("", labels.map(str::to_owned).collect(), chosen, with_way)
+            .with_icons(icons.chain([Some("goes-in-points")]).collect())
+            .into(),
     ];
     let flip = {
         let hold = hold.clone();
@@ -1560,29 +1613,15 @@ pub fn goes_in_fields(hold: &Hold, step: &str) -> Vec<Widget<Hold>> {
     };
     match hold.goes_in {
         GoesIn::Auto if !hold.approach.is_empty() => {
-            let n = hold.approach.len();
-            let clear = {
-                let hold = hold.clone();
-                move || Hold {
-                    approach: Vec::new(),
-                    ..hold.clone()
-                }
-            };
             fields.push(
-                HBox::new(vec![
-                    Label::new(
-                        "",
-                        match n {
-                            1 => "Along a direction typed".to_owned(),
-                            n => format!("Along a way of {n} points typed"),
-                        },
-                        Mood::Plain,
-                    )
-                    .into(),
-                    Button::new("Clear", clear).into(),
-                ])
+                Label::new(
+                    "",
+                    "How far from its place it is on its way, along its own axes: from the first to the last. The first is also where it comes from",
+                    Mood::Plain,
+                )
                 .into(),
             );
+            fields.extend(way_points(hold));
         }
         // (Not mated, its way is looked for: nothing to turn round.)
         GoesIn::Auto if hold.fixed || !hold.mates.iter().any(|m| m.pair().is_some()) => fields

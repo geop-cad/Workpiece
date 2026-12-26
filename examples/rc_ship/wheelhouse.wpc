@@ -34,14 +34,34 @@
                 }
               }
             },
-            "18": {
+            "23": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  134.0,
+                  238.75
+                ],
+                "tolerance": "General",
+                "value": 36.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "24": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   58.0,
-                  0.0
+                  238.75
                 ],
                 "tolerance": "General",
                 "value": 116.0
@@ -54,33 +74,53 @@
                 }
               }
             },
-            "19": {
+            "25": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  76.0,
-                  -1.92
+                  163.25,
+                  286.0
                 ],
                 "tolerance": "General",
-                "value": 152.0
+                "value": 72.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 8
+                  "a": 8,
+                  "axis": "V",
+                  "b": 9
                 }
               }
             },
-            "20": {
+            "26": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  0.0,
+                  104.75,
+                  280.0
+                ],
+                "tolerance": "General",
+                "value": 60.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 10,
+                  "axis": "V",
+                  "b": 7
+                }
+              }
+            },
+            "27": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  163.25,
                   125.0
                 ],
                 "tolerance": "General",
@@ -91,46 +131,6 @@
                   "a": 1,
                   "axis": "V",
                   "b": 7
-                }
-              }
-            },
-            "21": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  1.92,
-                  161.0
-                ],
-                "tolerance": "General",
-                "value": 322.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 9
-                }
-              }
-            },
-            "22": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -1.92,
-                  155.0
-                ],
-                "tolerance": "General",
-                "value": 310.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 10
                 }
               }
             }
@@ -232,7 +232,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 22,
+          "next": 27,
           "plane": {
             "FrameAxis": {
               "axis": "Y",
@@ -424,16 +424,6 @@
                 }
               }
             },
-            "35": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 11,
-                  "axis": "U",
-                  "b": 12
-                }
-              }
-            },
             "36": {
               "dimension": null,
               "kind": {
@@ -504,171 +494,11 @@
                 }
               }
             },
-            "43": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -11.0,
-                  1.1733333333333333
-                ],
-                "tolerance": "General",
-                "value": 22.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 7
-                }
-              }
-            },
-            "44": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -6.3,
-                  -1.1733333333333333
-                ],
-                "tolerance": "General",
-                "value": 9.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 8
-                }
-              }
-            },
-            "45": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -3.25,
-                  0.0
-                ],
-                "tolerance": "General",
-                "value": 6.5
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 11
-                }
-              }
-            },
-            "46": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  3.25,
-                  0.0
-                ],
-                "tolerance": "General",
-                "value": 6.5
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 12
-                }
-              }
-            },
-            "47": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  6.3,
-                  -1.1733333333333333
-                ],
-                "tolerance": "General",
-                "value": 9.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 15
-                }
-              }
-            },
-            "48": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  11.0,
-                  1.1733333333333333
-                ],
-                "tolerance": "General",
-                "value": 22.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 16
-                }
-              }
-            },
-            "49": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  0.0,
-                  65.5
-                ],
-                "tolerance": "General",
-                "value": 131.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 7
-                }
-              }
-            },
-            "50": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -7.04,
-                  73.0
-                ],
-                "tolerance": "General",
-                "value": 146.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 9
-                }
-              }
-            },
             "51": {
               "dimension": null,
               "kind": {
                 "Along": {
-                  "a": 7,
+                  "a": 8,
                   "axis": "U",
                   "b": 11
                 }
@@ -684,16 +514,6 @@
                 }
               }
             },
-            "53": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 7,
-                  "axis": "U",
-                  "b": 15
-                }
-              }
-            },
             "54": {
               "dimension": null,
               "kind": {
@@ -702,6 +522,124 @@
                   "axis": "U",
                   "b": 17
                 }
+              }
+            },
+            "55": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -15.5,
+                  126.28571428571429
+                ],
+                "tolerance": "General",
+                "value": 13.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "58": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  0.0,
+                  126.28571428571429
+                ],
+                "tolerance": "General",
+                "value": 18.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 8,
+                  "axis": "U",
+                  "b": 15
+                }
+              }
+            },
+            "61": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -26.714285714285715,
+                  138.5
+                ],
+                "tolerance": "General",
+                "value": 15.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 10
+                }
+              }
+            },
+            "62": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -26.714285714285715,
+                  65.5
+                ],
+                "tolerance": "General",
+                "value": 131.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "V",
+                  "b": 11
+                }
+              }
+            },
+            "63": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 11,
+                  "b": 12,
+                  "line": 6
+                }
+              }
+            },
+            "64": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 8,
+                  "b": 15,
+                  "line": 6
+                }
+              }
+            },
+            "65": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  19,
+                  23
+                ]
+              }
+            },
+            "66": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  19,
+                  27
+                ]
               }
             }
           },
@@ -914,7 +852,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 54,
+          "next": 66,
           "plane": {
             "Datum": "ahead"
           },
@@ -1139,14 +1077,54 @@
                 }
               }
             },
-            "30": {
+            "32": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 10,
+                  "axis": "V",
+                  "b": 11
+                }
+              }
+            },
+            "33": {
+              "dimension": null,
+              "kind": {
+                "Along": {
+                  "a": 8,
+                  "axis": "V",
+                  "b": 12
+                }
+              }
+            },
+            "39": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  138.5,
+                  256.59375
+                ],
+                "tolerance": "General",
+                "value": 15.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "40": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   65.5,
-                  0.0
+                  256.59375
                 ],
                 "tolerance": "General",
                 "value": 131.0
@@ -1159,53 +1137,73 @@
                 }
               }
             },
-            "31": {
+            "41": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  73.0,
-                  -1.0933333333333333
+                  124.59375,
+                  271.5
                 ],
                 "tolerance": "General",
-                "value": 146.0
+                "value": 17.0
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 8
+                  "a": 7,
+                  "axis": "V",
+                  "b": 10
                 }
               }
             },
-            "32": {
-              "dimension": null,
+            "42": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  152.40625,
+                  294.0
+                ],
+                "tolerance": "General",
+                "value": 20.0
+              },
               "kind": {
-                "Along": {
-                  "a": 7,
+                "DistanceAlong": {
+                  "a": 12,
+                  "axis": "V",
+                  "b": 13
+                }
+              }
+            },
+            "43": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  124.59375,
+                  291.5
+                ],
+                "tolerance": "General",
+                "value": 15.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 14,
                   "axis": "V",
                   "b": 11
                 }
               }
             },
-            "33": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 9,
-                  "axis": "V",
-                  "b": 12
-                }
-              }
-            },
-            "34": {
+            "44": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  0.0,
+                  152.40625,
                   131.5
                 ],
                 "tolerance": "General",
@@ -1219,33 +1217,13 @@
                 }
               }
             },
-            "35": {
+            "45": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  -1.0933333333333333,
-                  140.0
-                ],
-                "tolerance": "General",
-                "value": 280.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 9
-                }
-              }
-            },
-            "36": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  1.0933333333333333,
+                  158.171875,
                   142.0
                 ],
                 "tolerance": "General",
@@ -1256,46 +1234,6 @@
                   "a": 1,
                   "axis": "V",
                   "b": 11
-                }
-              }
-            },
-            "37": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  2.1866666666666665,
-                  152.0
-                ],
-                "tolerance": "General",
-                "value": 304.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 13
-                }
-              }
-            },
-            "38": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -2.1866666666666665,
-                  149.5
-                ],
-                "tolerance": "General",
-                "value": 299.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 14
                 }
               }
             }
@@ -1453,7 +1391,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 38,
+          "next": 45,
           "plane": {
             "FrameAxis": {
               "axis": "Y",
@@ -1600,116 +1538,18 @@
           "constraints": {
             "15": {
               "dimension": {
-                "diameter": false,
+                "diameter": true,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  261.6,
-                  -22.4
+                  268.3259687140148,
+                  -15.6740312859852
                 ],
                 "tolerance": "General",
-                "value": 4.5
+                "value": 9.0
               },
               "kind": {
                 "Size": 11
-              }
-            },
-            "16": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  261.6,
-                  29.6
-                ],
-                "tolerance": "General",
-                "value": 4.5
-              },
-              "kind": {
-                "Size": 12
-              }
-            },
-            "17": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  305.6,
-                  -22.4
-                ],
-                "tolerance": "General",
-                "value": 4.5
-              },
-              "kind": {
-                "Size": 13
-              }
-            },
-            "18": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  305.6,
-                  29.6
-                ],
-                "tolerance": "General",
-                "value": 4.5
-              },
-              "kind": {
-                "Size": 14
-              }
-            },
-            "19": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  129.0,
-                  0.0
-                ],
-                "tolerance": "General",
-                "value": 258.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 7
-                }
-              }
-            },
-            "20": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 7,
-                  "axis": "V",
-                  "b": 8
-                }
-              }
-            },
-            "21": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  151.0,
-                  -1.626666666666667
-                ],
-                "tolerance": "General",
-                "value": 302.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 9
-                }
               }
             },
             "22": {
@@ -1719,46 +1559,6 @@
                   "a": 9,
                   "axis": "V",
                   "b": 10
-                }
-              }
-            },
-            "23": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  0.0,
-                  -13.0
-                ],
-                "tolerance": "General",
-                "value": 26.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 7
-                }
-              }
-            },
-            "24": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  0.0,
-                  13.0
-                ],
-                "tolerance": "General",
-                "value": 26.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 8
                 }
               }
             },
@@ -1779,6 +1579,103 @@
                   "a": 8,
                   "axis": "U",
                   "b": 10
+                }
+              }
+            },
+            "27": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  11,
+                  12
+                ]
+              }
+            },
+            "28": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  11,
+                  13
+                ]
+              }
+            },
+            "29": {
+              "dimension": null,
+              "kind": {
+                "Equal": [
+                  11,
+                  14
+                ]
+              }
+            },
+            "30": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  129.0,
+                  -40.03125
+                ],
+                "tolerance": "General",
+                "value": 258.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "31": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  151.0,
+                  -48.609375
+                ],
+                "tolerance": "General",
+                "value": 302.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 9
+                }
+              }
+            },
+            "32": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  243.96875,
+                  0.0
+                ],
+                "tolerance": "General",
+                "value": 52.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 8
+                }
+              }
+            },
+            "34": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 7,
+                  "b": 8,
+                  "line": 4
                 }
               }
             }
@@ -1880,7 +1777,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 26,
+          "next": 34,
           "plane": {
             "Datum": "foot"
           },
@@ -1971,56 +1868,6 @@
       "Sketch": {
         "args": {
           "constraints": {
-            "15": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  129.0,
-                  -13.0
-                ],
-                "tolerance": "General",
-                "value": 258.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 7
-                }
-              }
-            },
-            "16": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 7,
-                  "axis": "V",
-                  "b": 8
-                }
-              }
-            },
-            "17": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  151.0,
-                  -13.0
-                ],
-                "tolerance": "General",
-                "value": 302.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 9
-                }
-              }
-            },
             "18": {
               "dimension": null,
               "kind": {
@@ -2028,46 +1875,6 @@
                   "a": 9,
                   "axis": "V",
                   "b": 10
-                }
-              }
-            },
-            "19": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  129.0,
-                  -13.0
-                ],
-                "tolerance": "General",
-                "value": 26.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 7
-                }
-              }
-            },
-            "20": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  129.0,
-                  13.0
-                ],
-                "tolerance": "General",
-                "value": 26.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 8
                 }
               }
             },
@@ -2088,6 +1895,76 @@
                   "a": 8,
                   "axis": "U",
                   "b": 10
+                }
+              }
+            },
+            "23": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  129.0,
+                  -38.94285714285714
+                ],
+                "tolerance": "General",
+                "value": 258.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 7
+                }
+              }
+            },
+            "24": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  151.0,
+                  38.94285714285714
+                ],
+                "tolerance": "General",
+                "value": 302.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 1,
+                  "axis": "U",
+                  "b": 9
+                }
+              }
+            },
+            "25": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  314.9428571428571,
+                  0.0
+                ],
+                "tolerance": "General",
+                "value": 52.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "V",
+                  "b": 8
+                }
+              }
+            },
+            "27": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 7,
+                  "b": 8,
+                  "line": 4
                 }
               }
             }
@@ -2177,7 +2054,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 22,
+          "next": 27,
           "plane": {
             "Datum": "foot"
           },
@@ -2347,24 +2224,34 @@
                 }
               }
             },
-            "22": {
-              "dimension": null,
+            "31": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  287.5,
+                  -49.875
+                ],
+                "tolerance": "General",
+                "value": 85.0
+              },
               "kind": {
-                "Along": {
-                  "a": 12,
-                  "axis": "V",
-                  "b": 9
+                "DistanceAlong": {
+                  "a": 9,
+                  "axis": "U",
+                  "b": 10
                 }
               }
             },
-            "23": {
+            "32": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   122.5,
-                  0.0
+                  -49.875
                 ],
                 "tolerance": "General",
                 "value": 245.0
@@ -2377,34 +2264,14 @@
                 }
               }
             },
-            "24": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  165.0,
-                  38.53333333333333
-                ],
-                "tolerance": "General",
-                "value": 330.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 10
-                }
-              }
-            },
-            "25": {
+            "33": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   134.0,
-                  -38.53333333333333
+                  49.875
                 ],
                 "tolerance": "General",
                 "value": 268.0
@@ -2417,93 +2284,63 @@
                 }
               }
             },
-            "26": {
-              "dimension": null,
+            "34": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  222.4375,
+                  0.0
+                ],
+                "tolerance": "General",
+                "value": 76.0
+              },
               "kind": {
-                "Along": {
+                "DistanceAlong": {
+                  "a": 9,
+                  "axis": "V",
+                  "b": 12
+                }
+              }
+            },
+            "35": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  233.125,
+                  0.0
+                ],
+                "tolerance": "General",
+                "value": 22.0
+              },
+              "kind": {
+                "DistanceAlong": {
                   "a": 7,
                   "axis": "V",
                   "b": 8
                 }
               }
             },
-            "27": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -2.2666666666666666,
-                  -19.0
-                ],
-                "tolerance": "General",
-                "value": 38.0
-              },
+            "38": {
+              "dimension": null,
               "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 9
+                "Symmetric": {
+                  "a": 7,
+                  "b": 8,
+                  "line": 4
                 }
               }
             },
-            "28": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -2.2666666666666666,
-                  19.0
-                ],
-                "tolerance": "General",
-                "value": 38.0
-              },
+            "39": {
+              "dimension": null,
               "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 11
-                }
-              }
-            },
-            "29": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  0.0,
-                  -5.5
-                ],
-                "tolerance": "General",
-                "value": 11.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 7
-                }
-              }
-            },
-            "30": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  0.0,
-                  5.5
-                ],
-                "tolerance": "General",
-                "value": 11.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "V",
-                  "b": 8
+                "Symmetric": {
+                  "a": 9,
+                  "b": 12,
+                  "line": 4
                 }
               }
             }
@@ -2627,7 +2464,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 30,
+          "next": 39,
           "plane": {
             "Datum": "eaves"
           },
@@ -2837,8 +2674,8 @@
   },
   "cache": {
     "front_panes/args": [
-      587595570.0,
-      3061306487.0
+      3840253804.0,
+      3531101012.0
     ],
     "front_panes/p1": [
       0.0,
@@ -2901,8 +2738,8 @@
       146.0
     ],
     "post_screws/args": [
-      3046790868.0,
-      1034413536.0
+      3742149327.0,
+      1895642305.0
     ],
     "post_screws/p1": [
       0.0,
@@ -2933,8 +2770,8 @@
       -26.0
     ],
     "posts_plan/args": [
-      3189546909.0,
-      2499522549.0
+      2133620025.0,
+      520648659.0
     ],
     "posts_plan/p1": [
       0.0,
@@ -2983,8 +2820,8 @@
       156.0
     ],
     "roof_plan/args": [
-      988301865.0,
-      1645871567.0
+      435686039.0,
+      2310010888.0
     ],
     "roof_plan/p1": [
       0.0,
@@ -3023,8 +2860,8 @@
       -38.0
     ],
     "side/args": [
-      3410417191.0,
-      1988800046.0
+      3734082853.0,
+      2809326577.0
     ],
     "side/p1": [
       0.0,
@@ -3055,8 +2892,8 @@
       322.0
     ],
     "side_panes/args": [
-      1867919698.0,
-      2967831283.0
+      3546730.0,
+      2191940284.0
     ],
     "side_panes/p1": [
       0.0,

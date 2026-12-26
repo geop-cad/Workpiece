@@ -155,31 +155,28 @@ fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result
     // is not built again for the next.)
     let engine = engine();
     let cancel = workpiece_part::Cancel::new();
+    // The model as the steps said so far leave it.
+    let so_far = |program: &[workpiece_part::AnyOperation],
+                  poses: &[(String, workpiece_core::Pose)]|
+     -> anyhow::Result<std::sync::Arc<World>> {
+        let mut part = Part::new(program.to_vec());
+        for (id, pose) in poses {
+            part.cache
+                .replace(id, workpiece_ops_instances::assembly::kept(pose));
+        }
+        let workspace = std::sync::Arc::new(workspace_of(path, part)?);
+        let built = engine.build(&workspace, path, None, &|_| true, &cancel)?;
+        Ok(built.world)
+    };
     for (n, step) in steps.iter().enumerate() {
         let made = if let Some(sketch) = step.get("sketch") {
             // What it projects of the model is of the model as the steps
             // before it leave it.
             let world = match sketch.get("project").and_then(Value::as_object) {
                 Some(wanted) if !wanted.is_empty() => {
-                    let mut so_far = Part::new(program.clone());
-                    for (id, pose) in &poses {
-                        so_far
-                            .cache
-                            .replace(id, workpiece_ops_instances::assembly::kept(pose));
-                    }
-                    let workspace = workspace_of(path, so_far)?;
-                    Some(
-                        engine
-                            .build(
-                                &std::sync::Arc::new(workspace),
-                                path,
-                                None,
-                                &|_| true,
-                                &cancel,
-                            )
-                            .map(|built| built.world)
-                            .with_context(|| format!("step {n}: building what it projects from"))?,
-                    )
+                    let world = so_far(&program, &poses)
+                        .with_context(|| format!("step {n}: building what it projects from"))?;
+                    Some(world)
                 }
                 _ => None,
             };
@@ -219,8 +216,19 @@ fn made_after(base: Option<&Part>, recipe: &Value, path: &str) -> anyhow::Result
                     pose_of(pose).with_context(|| format!("step {n} ({id}): its pose"))?,
                 ));
             }
-            let made = load(value.clone())
+            let mut made = load(value.clone())
                 .with_context(|| format!("step {n} ({kind} {id}): its arguments"))?;
+            // A wire that is to find its way by itself, round what is
+            // there by then.
+            if step["route"].as_bool() == Some(true) {
+                let wire = made
+                    .downcast_mut::<workpiece_ops_cable::HarnessWire>()
+                    .with_context(|| format!("step {n} ({kind} {id}): only a wire is routed"))?;
+                let found = so_far(&program, &poses)
+                    .and_then(|world| wire.args.routed(&world, &Default::default(), id))
+                    .with_context(|| format!("step {n}: routing the wire {id}"))?;
+                wire.args = found;
+            }
             if let Some(given) = step.get("args").and_then(Value::as_object) {
                 refuse_unknown(n, kind, id, given, &by_default, &made)?;
             }
@@ -536,6 +544,7 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     }
     let mut constraints: BTreeMap<u32, String> = BTreeMap::new();
     let mut on_sheet: BTreeMap<String, Value> = BTreeMap::new();
+    let mut placed: std::collections::BTreeSet<u32> = Default::default();
     let sketch_id = id.to_owned();
     for (n, c) in said["constraints"]
         .as_array()
@@ -744,6 +753,7 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
         // What the recipe says of where this dimension goes on drawings,
         // by the name its note has there.
         if let Some(how) = said["dimension_options"].get(n.to_string()) {
+            placed.insert(id);
             // (Named by the recipe, it is called so: `sketch/width`.)
             let name = how["id"].as_str().map(str::to_owned);
             if let Some(d) = args
@@ -782,14 +792,13 @@ fn sketched(said: &Value, world: Option<&World>) -> anyhow::Result<(Sketch, Name
     }
     args.solve();
     // A recipe says nothing of where a dimension's text goes: each is
-    // laid clear of the curves and of the others.
-    let dimensions: Vec<u32> = args
-        .constraints
-        .iter()
-        .filter(|(_, c)| c.dimension.is_some())
-        .map(|(id, _)| *id)
-        .collect();
-    workpiece_ops_sketch::layout::spread(args, &dimensions);
+    // laid clear of the curves and of the others. Asked to, the sizes are
+    // said anew as a person does (but those that have a place on a sheet).
+    if said["auto_dimension"].as_bool() == Some(true) {
+        workpiece_ops_sketch::arrange::redimension(args, &placed);
+    } else {
+        workpiece_ops_sketch::arrange::arrange(args);
+    }
     let back =
         |named: BTreeMap<String, u32>| named.into_iter().map(|(name, id)| (id, name)).collect();
     Ok((sketch, (back(points), back(curves), constraints, on_sheet)))

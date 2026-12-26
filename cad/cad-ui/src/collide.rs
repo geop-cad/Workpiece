@@ -1,5 +1,6 @@
 //! What the parts an assembly's steps put in go through on their way
-//! in (see [`workpiece_ops_drawing::collisions`]): looked for beside the
+//! in (see [`workpiece_ops_drawing::collisions`]), and what its cables run
+//! through (see [`workpiece_ops_cable::through`]): looked for beside the
 //! interface, as it takes seconds for a large assembly, and said by the
 //! steps once it is found — in yellow, as what went wrong without
 //! failing them.
@@ -42,6 +43,20 @@ pub fn looking() -> bool {
         .is_ok_and(|l| l.as_ref().is_some_and(|l| l.busy))
 }
 
+/// What is found in `world`: what its parts go through on their way in,
+/// and what its cables run through where they lie.
+fn found_in(world: &World, facts: &Facts) -> Vec<(String, String)> {
+    let mut found = workpiece_ops_drawing::collisions(world, facts);
+    let cables = workpiece_ops_cable::through(world).into_iter();
+    // (One of an assembly placed in this one is said there.)
+    found.extend(
+        cables
+            .filter(|met| !met.cable.contains('/'))
+            .map(|met| (met.cable.clone(), format!("collision: {}", met.said()))),
+    );
+    found
+}
+
 /// The ids of the steps of `facts`.
 fn ids(facts: &Facts) -> Vec<String> {
     facts.steps.iter().map(|(_, id)| id.clone()).collect()
@@ -68,7 +83,7 @@ pub fn found(world: &Arc<World>, facts: &Facts) -> Option<Found> {
     // (In a browser, and for tests, looked for here and now, and kept:
     // the tree is made again every frame.)
     if cfg!(target_arch = "wasm32") || AT_ONCE.load(std::sync::atomic::Ordering::Relaxed) {
-        let found: Found = Arc::new(workpiece_ops_drawing::collisions(world, facts));
+        let found: Found = Arc::new(found_in(world, facts));
         looking.found = Some((world.clone(), steps, found.clone()));
         return Some(found);
     }
@@ -94,7 +109,7 @@ pub fn found(world: &Arc<World>, facts: &Facts) -> Option<Found> {
                     }
                 };
                 let (world, facts) = asked;
-                let found = Arc::new(workpiece_ops_drawing::collisions(&world, &facts));
+                let found = Arc::new(found_in(&world, &facts));
                 let mut held = LOOKING.lock().unwrap_or_else(|e| e.into_inner());
                 let looking = held.get_or_insert_with(Looking::default);
                 looking.found = Some((world, ids(&facts), found));
@@ -104,7 +119,7 @@ pub fn found(world: &Arc<World>, facts: &Facts) -> Option<Found> {
         if let Some(looking) = LOOKING.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             looking.busy = false;
         }
-        return Some(Arc::new(workpiece_ops_drawing::collisions(world, facts)));
+        return Some(Arc::new(found_in(world, facts)));
     }
     None
 }

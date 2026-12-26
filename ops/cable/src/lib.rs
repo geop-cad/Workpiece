@@ -27,14 +27,17 @@
 
 mod cable;
 mod connector;
+mod find;
 mod harness;
 mod hit;
 mod place;
 mod port;
 mod route;
+mod through;
 mod wire;
 
 pub use cable::{Cable, CableArgs, PortRef};
+pub use find::find;
 pub use harness::diagram::{Paper, Spot};
 pub use harness::{Dragged, HarnessArgs, HarnessDiagram, HarnessState, Pointing, Selected};
 pub use hit::{Hit, hit};
@@ -44,6 +47,7 @@ pub use place::{
 };
 pub use port::{Port, PortArgs, ports_in};
 pub use route::{Grab, Off, RouteState, Via};
+pub use through::{Met, With, through};
 pub use wire::{HarnessWire, HarnessWireArgs, HarnessWireState};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that
@@ -72,6 +76,7 @@ pub fn register(r: &mut workpiece_core::Registry) {
         include_str!("../icons/wiring-connector.svg"),
     );
     r.icon("wiring-rule", include_str!("../icons/wiring-rule.svg"));
+    r.icon("cable-route", include_str!("../icons/cable-route.svg"));
     r.icon("cable-cut", include_str!("../icons/cable-cut.svg"));
     r.tool(Tool {
         tab: "Wiring",

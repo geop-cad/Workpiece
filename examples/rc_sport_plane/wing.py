@@ -79,7 +79,7 @@ def cw_of(cu, cv, a, b):
 
 
 def inner():
-    p = Part(material="LW-PLA", title="WING INNER PANEL", file="wing_inner.wpc")
+    p = Part(auto_dimension=True, material="LW-PLA", title="WING INNER PANEL", file="wing_inner.wpc")
     s = section(p, "ZX", "section", 192, 8, 170)
     p.extrude(s, PANEL, id="panel")
     p.shell([p.face(normal="-Y", at=0)], SKIN, id="skin")
@@ -116,7 +116,7 @@ def sleeve(p, length):
 
 
 def outer():
-    p = Part(material="LW-PLA", title="WING OUTER PANEL", file="wing_outer.wpc")
+    p = Part(auto_dimension=True, material="LW-PLA", title="WING OUTER PANEL", file="wing_outer.wpc")
     root = section(p, "ZX", "root_section", 192, 8, 170)
     tip = section(p, datum(p.plane("Y", PANEL, id="tip")), "tip_section", 134, 6, 130)
     p.op("Loft", "panel", sections=[{"of": profile(root)}, {"of": profile(tip)}])
@@ -165,7 +165,7 @@ def outer():
 
 def aileron():
     """Its own origin is over the hinge line's middle: the same part serves both wings."""
-    p = Part(material="LW-PLA", title="AILERON", file="aileron.wpc")
+    p = Part(auto_dimension=True, material="LW-PLA", title="AILERON", file="aileron.wpc")
     s = p.sketch("ZX", id="section")
     s.point(0, -TE, "te"); s.point(1.6, -TE, "te_top"); s.point(HINGE_R, HINGE_X, "hinge")
     a = math.radians(10)
@@ -196,7 +196,7 @@ def aileron():
 def hatch():
     """The hatch, its outside on z = 0 and the servo's shaft over its middle, so that turned half a turn it serves
     the other wing: the servo is screwed to its two posts."""
-    p = Part(material="PETG", title="SERVO HATCH", file="servo_hatch.wpc")
+    p = Part(auto_dimension=True, material="PETG", title="SERVO HATCH", file="servo_hatch.wpc")
     s = p.sketch("XY", id="outline")
     middle(s, "plate", 0, 0, 60, 40)
     for k, side in enumerate((-1, 1)):

@@ -613,6 +613,7 @@ class Sketch:
         self._constraints: list = []
         self._dimension_options: dict = {}
         self._projected: dict = {}
+        self._auto_dimension = False
         self._n = 0
 
     def _name(self, given, prefix):
@@ -779,6 +780,15 @@ class Sketch:
 
     def fix(self, *points): self._fixed.extend(points)
 
+    def auto_dimension(self, on: bool = True) -> None:
+        """Dimensions the sketch as a person would, as "Dimension all" does in the app: each shape
+        by where it starts and how wide and high it is, not by where each side is from the origin;
+        a row by its spacing; what is alike once; what is symmetric as symmetric. What is missing
+        until nothing can move is added, so a sketch drawn in its place needs no dimensions said
+        at all. Nothing moves. Dimensions with an id, a tolerance or a place on a sheet stay as said.
+        (Where the texts stand is always worked out: clear of the curves and of each other.)"""
+        self._auto_dimension = on
+
     # dimensions (driving). Each takes show_in="<view id>" to say which drawing view carries
     # it (over the sketch's own show_in), or on_drawing=False to keep just this one off the sheet.
     # reference=True makes it a driven dimension (a reference dimension): it holds nothing (the
@@ -823,6 +833,7 @@ class Sketch:
             "rotation_axes": self._rotation_axes,
             "fixed": self._fixed, "dots": self._dots, "constraints": self._constraints,
             "dimension_options": self._dimension_options, "project": self._projected,
+            **({"auto_dimension": True} if self._auto_dimension else {}),
         }}
 
 
@@ -832,8 +843,9 @@ class Part:
     """A part: its steps in order. unit: "Millimetre" (default), "Centimetre", "Metre", "Inch"."""
 
     def __init__(self, unit: str | None = None, material: str | None = None, file: str | None = None,
-                 title: str | None = None, sectioned: bool = True):
-        """title: what the part calls itself (its property "Title"): what its title block and an
+                 title: str | None = None, sectioned: bool = True, auto_dimension: bool = False):
+        """auto_dimension=True: every sketch is dimensioned as a person would (see
+        `Sketch.auto_dimension`). title: what the part calls itself (its property "Title"): what its title block and an
         assembly's parts list say of it ("WOOD BOX"), else its file's name. sectioned=False (a
         shaft, a pin, a key): a section of an assembly through it draws it whole, not hatched
         (ISO 128-50; catalogue screws are so by themselves)."""
@@ -841,6 +853,7 @@ class Part:
         self.material = material
         self.title = title
         self.sectioned = sectioned
+        self._auto_dimension = auto_dimension
         # The file it is built as when an assembly places it (see `add_part`).
         self.file = file
         self._placed_parts: dict = {}
@@ -876,6 +889,7 @@ class Part:
         on_drawing=False (a helper or cutter sketch whose numbers are not the drawing's) not
         at all."""
         sketch = Sketch(id or self._fresh("sketch"), plane, on_drawing, show_in)
+        sketch.auto_dimension(self._auto_dimension)
         self._steps.append(sketch)
         return sketch
 
@@ -1655,12 +1669,19 @@ class Part:
                        instance=[instance] if isinstance(instance, str) else list(instance))
 
     def harness_wire(self, wire: str, via=(), slack: float = 2.0, id: str | None = None,
-                     harness: str = "harness") -> str:
+                     harness: str = "harness", route: bool = False) -> str:
         """Routes the wire labelled `wire` of the harness between the parts its ends are on. `via`:
         the points it goes by, in order: `on_surface(...)` or `through(...)`. `slack` in percent.
-        `report.cables` has how long each is cut."""
-        return self.op("HarnessWire", id or wire, harness=harness, wire=self._of_harness(harness, 1, wire),
+        `report.cables` has how long each is cut. With `route` it finds its way by itself (the
+        app's "Route it"): round every part placed before it and the wires there already, bent no
+        tighter than it may be; say the wires last, then, after all the parts."""
+        if route and via:
+            raise ValueError("a wire is routed by itself (route=True) or by the points of via=, not both")
+        made = self.op("HarnessWire", id or wire, harness=harness, wire=self._of_harness(harness, 1, wire),
                        via=list(via), slack=float(slack))
+        if route:
+            self._steps[-1]["route"] = True
+        return made
 
     def approach(self, id: str, *points) -> None:
         """The way the part the step `id` placed goes in, where the assembly instructions' film

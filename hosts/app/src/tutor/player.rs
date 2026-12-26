@@ -45,16 +45,25 @@ fn pose_of(kept: &Value) -> Option<Vec<f64>> {
         .collect()
 }
 
-/// How many of the numbers of two poses differ, as far as fields show it:
-/// a place and a quaternion, which turns the same as its negative.
+/// How many of the numbers of two poses differ, as their fields show them:
+/// a place, and the angles turned about each axis (a quaternion turns the
+/// same as its negative).
 fn places_off(a: &[f64], b: &[f64]) -> usize {
-    let turned = |sign: f64| {
-        (3..7)
-            .filter(|&k| (a[k] - sign * b[k]).abs() >= 1e-5)
-            .count()
-    };
+    let same = |sign: f64| (3..7).all(|k| (a[k] - sign * b[k]).abs() < 1e-5);
     let moved = (0..3).filter(|&k| (a[k] - b[k]).abs() >= 1e-4).count();
-    moved + turned(1.0).min(turned(-1.0))
+    if same(1.0) || same(-1.0) {
+        return moved;
+    }
+    let angles = |p: &[f64]| {
+        let turn = glam::DQuat::from_xyzw(p[3], p[4], p[5], p[6]).normalize();
+        workpiece_core::Pose::from_rotation(turn).euler_degrees()
+    };
+    let turned = angles(a)
+        .into_iter()
+        .zip(angles(b))
+        .filter(|(a, b)| (a - b).abs() >= 1e-4)
+        .count();
+    moved + turned.max(1)
 }
 
 /// The arguments of `op`.
@@ -83,7 +92,15 @@ pub fn gap(a: &Value, b: &Value) -> usize {
         }
         (Value::Object(x), Value::Object(y)) => {
             let mut off = 0;
+            // (Where a face was clicked is kept, and nothing to a hole that
+            // is placed otherwise.)
+            let by_point =
+                |o: &serde_json::Map<String, Value>| o.get("place").is_none_or(|p| p == "Point");
+            let placed = by_point(x) || by_point(y);
             for (k, v) in x {
+                if k == "at" && !placed {
+                    continue;
+                }
                 // (Which of them was picked first is all the same.)
                 if let (
                     "edges" | "faces" | "bodies" | "through",
@@ -163,9 +180,6 @@ pub struct Player {
     /// What a user says otherwise than the program does, by pointing: the
     /// ways that parts go in by, typed as numbers.
     pub otherwise: usize,
-    /// The steps whose order is as in the file without the clicks that
-    /// would put it so.
-    pub passed_over: Vec<String>,
     pub began: web_time::Instant,
 }
 
@@ -186,7 +200,12 @@ impl Player {
     /// Tells who runs it what the hand does, where that is asked for.
     pub fn log(&self, what: &str) {
         if std::env::var_os("WORKPIECE_TUTORIAL_LOG").is_some() {
-            eprintln!("  [{:.2}] {what}", self.began.elapsed().as_secs_f64());
+            let picks = self.model().picking().cloned();
+            let picks = picks.map(|p| format!("(picks {p:?}) ")).unwrap_or_default();
+            eprintln!(
+                "  [{:.2}] {picks}{what}",
+                self.began.elapsed().as_secs_f64()
+            );
         }
     }
 
@@ -231,27 +250,38 @@ impl Player {
 
     /// Where `mark` can be clicked, once it is scrolled to.
     fn reveal(&mut self, mark: &Mark) -> Option<egui::Pos2> {
+        // (How often the wheel moved nothing.)
+        let mut stuck = 0;
         for _ in 0..200 {
             let place = self.stage.place(mark)?;
             let shows = place.shows();
             if shows.is_positive() && shows.height() >= place.rect.height().min(8.0) * 0.8 {
                 return Some(shows.center());
             }
-            // (Over the list, not over what is beside it.)
-            let over = egui::pos2(
-                place
-                    .rect
-                    .center()
-                    .x
-                    .clamp(place.clip.left(), place.clip.right()),
-                place.clip.center().y,
-            );
-            let by = (place.clip.center().y - place.rect.center().y).clamp(-400.0, 400.0);
-            if place.clip.height() < 4.0 || by.abs() < 1.0 {
+            let (clip, at) = (place.clip, place.rect.center());
+            // (Over the list, not over what is beside it. Where the list
+            // is itself scrolled out of what it is in, that is scrolled
+            // first: the pointer at the edge the list lies beyond, and
+            // farther in where another list there takes the wheel.)
+            let (y, by) = if clip.height() >= 4.0 {
+                (clip.center().y, clip.center().y - at.y)
+            } else {
+                let inwards = 14.0 + 30.0 * stuck as f32;
+                if at.y > clip.bottom() {
+                    (clip.bottom() - inwards, clip.bottom() - at.y - 60.0)
+                } else {
+                    (clip.top() + inwards, clip.top() - at.y + 60.0)
+                }
+            };
+            if by.abs() < 1.0 || stuck > 12 {
                 return None;
             }
-            self.stage.move_to(over);
-            self.stage.wheel(by);
+            let x = at.x.clamp(clip.left(), clip.right().max(clip.left()));
+            self.stage.move_to(egui::pos2(x, y));
+            self.stage.wheel(by.clamp(-400.0, 400.0));
+            if self.stage.place(mark) == Some(place) {
+                stuck += 1;
+            }
         }
         None
     }

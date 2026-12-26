@@ -24,7 +24,7 @@ AXLE_Z, MOTOR_Z = WHEEL_R, DECK + 35.1
 # silicone wire bends over its single conductor, and three and a half of its diameters are taken here.
 def flat(id, awg, across, *colours):
     n = len(colours)
-    return {"id": id, "name": f"{n} × {awg} AWG silicone", "diameter": round(across * (2.0 if n == 2 else 2.155), 2),
+    return {"id": id, "name": f"{n} × {awg} AWG silicone", "diameter": round(across * n, 2), "straight": True,
             "bend_radius": 3.5 * across, "plugs": ["", ""],
             "conductors": [{"colour": c, "mark": [255, 255, 255], "pattern": "Plain"} for c in colours]}
 
@@ -65,8 +65,8 @@ car.harness({
 
 # --- 2. The components, where they work: the pack low in the middle, the electronics beside it, the motor over the axle.
 car.harness_part("Battery", id="battery", at=(0.5, 0, DECK), euler=(0, 0, 180))
-car.harness_part("Speed controller", id="esc", at=(-27.5, 42, DECK))
-car.harness_part("Receiver", id="receiver", at=(22, 41.5, DECK))
+car.harness_part("Speed controller", id="esc", at=(-21.5, 42, DECK))
+car.harness_part("Receiver", id="receiver", at=(35.5, 41.5, DECK))
 car.harness_part("Steering servo", id="servo", at=(FRONT - 5, 0, BRACE), euler=(0, 180, 0))
 car.harness_part("Motor", id="motor", at=(REAR, 1.5, MOTOR_Z), euler=LEFT)
 
@@ -132,10 +132,10 @@ again("deck_screw", 2, y=-94)
 # --- 7. The wires: over the controller, along the floor behind the pack, never across it, so that it comes out.
 on = lambda part, face, *at: on_surface(part, face, at)
 ESC_TOP = "esc/fins/end"
-car.harness_wire("BAT")
-car.harness_wire("MOT", via=[on("esc", ESC_TOP, -12.25, -9, 17)])
-car.harness_wire("THR", via=[on("esc", ESC_TOP, 2.45, 6, 17)])
-car.harness_wire("STR", via=[on("brace", "plate/end", -20, 24, 5), on("battery", "battery/side/e3", -45, -20, 25.1)])   # (low along the pack: inside the body)
+car.harness_wire("BAT", route=True)
+car.harness_wire("MOT", route=True)
+car.harness_wire("THR", route=True)
+car.harness_wire("STR", route=True)
 
 # The order in which it is built.
 BUILD_ORDER = [

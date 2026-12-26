@@ -319,6 +319,18 @@ fn action_info(action: Action) -> (&'static str, &'static str, Hotkey, &'static 
             Hotkey::shift('N'),
             "Repeat the selected curves around the selected point; Count says how many there are",
         ),
+        Action::Redimension => (
+            "sketch-dimensions",
+            "Dimension all",
+            Hotkey::shift('B'),
+            "Dimension the whole sketch as a person would: each shape by where it starts and how wide and high it is, what is alike once, and what is missing. Nothing moves; dimensions with a name, a formula or a tolerance stay",
+        ),
+        Action::Arrange => (
+            "sketch-arrange",
+            "Arrange",
+            Hotkey::key('J'),
+            "Lay all dimensions out anew: outside the shape in rows, clear of the curves and of each other",
+        ),
         Action::Extend => (
             "sketch-extend",
             "Extend",
@@ -856,11 +868,19 @@ impl Session {
         Some(VBox::new(fields).into())
     }
 
-    /// What projects the model into the sketch: with curves the sketch
-    /// offers unasked selected (what lies in its plane, where its plane
-    /// cuts the bodies), those; else a box of what is picked in the
-    /// model.
-    fn projection(&self) -> Widget<SketchEdit> {
+    /// What projects the model into the sketch: a box of what is picked in
+    /// the model, and, with curves the sketch offers unasked selected (what
+    /// lies in its plane, where its plane cuts the bodies), what takes
+    /// those. (The box stays there beside it: gone and back, it would be
+    /// picked into, and the sketch not clicked any more.)
+    fn projection(&self) -> Vec<Widget<SketchEdit>> {
+        let mut out = vec![self.projected()];
+        out.extend(self.project_offered());
+        out
+    }
+
+    /// Projects the offered curves that are selected.
+    fn project_offered(&self) -> Option<Widget<SketchEdit>> {
         let offered: Vec<Id> = self
             .state
             .selection
@@ -870,9 +890,12 @@ impl Session {
                 _ => None,
             })
             .collect();
-        if !offered.is_empty() {
-            let args = self.args.clone();
-            return ToolButton::new("project", "Project", Hotkey::shift('J'), move || {
+        if offered.is_empty() {
+            return None;
+        }
+        let args = self.args.clone();
+        Some(
+            ToolButton::new("project", "Project these", Hotkey::shift('J'), move || {
                 let mut new = (*args).clone();
                 for id in &offered {
                     if let Some(e) = new.entities.get_mut(id) {
@@ -887,8 +910,12 @@ impl Session {
             })
             .with_hint("Project the selected curves the sketch offers (what lies in its plane, where its plane cuts the bodies): drawn as references from now on")
             .large()
-            .into();
-        }
+            .into(),
+        )
+    }
+
+    /// The box of what is projected.
+    fn projected(&self) -> Widget<SketchEdit> {
         let sources: Vec<Source> = self
             .args
             .entities
@@ -1040,9 +1067,17 @@ impl Session {
         HBox::new(vec![
             Group::new("Sketch", head).into(),
             Group::new("Draw", draw).into(),
-            Group::new("Project", vec![self.projection()]).into(),
+            Group::new("Project", self.projection()).into(),
             Group::new("Constrain", CONSTRAIN.map(|a| self.action(a).into()).into()).into(),
-            Group::new("Dimension", vec![self.tool(Tool::Dimension).large().into()]).into(),
+            Group::new(
+                "Dimension",
+                vec![
+                    self.tool(Tool::Dimension).large().into(),
+                    self.action(Action::Redimension).into(),
+                    self.action(Action::Arrange).into(),
+                ],
+            )
+            .into(),
             Group::new("Modify", modify).into(),
         ])
         .into()

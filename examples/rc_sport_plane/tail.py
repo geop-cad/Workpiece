@@ -32,7 +32,7 @@ def flat_section(p, plane, id, nose):
 
 
 def panel():
-    p = Part(material="LW-PLA", title="TAIL PANEL", file="tail_panel.wpc")
+    p = Part(auto_dimension=True, material="LW-PLA", title="TAIL PANEL", file="tail_panel.wpc")
     root = flat_section(p, "ZX", "root_section", 30)
     tip = flat_section(p, datum(p.plane("Y", SPAN, id="tip")), "tip_section", 5)
     p.op("Loft", "panel", sections=[{"of": profile(root)}, {"of": profile(tip)}])
@@ -62,7 +62,7 @@ def panel():
 
 
 def mount():
-    p = Part(material="PLA", title="TAIL MOUNT", file="tail_mount.wpc")
+    p = Part(auto_dimension=True, material="PLA", title="TAIL MOUNT", file="tail_mount.wpc")
     s = p.sketch("ZX", id="side_view")
     pts = [(FIN_Z, -522), (FIN_Z, -622), (-26, -628), (-39, -618), (-39, -600), (-31, -575), (-31, -530), (-20, -505)]
     q = s.polyline(pts, True, "blade").points

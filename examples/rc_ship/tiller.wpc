@@ -23,16 +23,6 @@
       "Sketch": {
         "args": {
           "constraints": {
-            "15": {
-              "dimension": null,
-              "kind": {
-                "Along": {
-                  "a": 7,
-                  "axis": "U",
-                  "b": 8
-                }
-              }
-            },
             "16": {
               "dimension": null,
               "kind": {
@@ -63,46 +53,6 @@
                 }
               }
             },
-            "19": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  -1.5,
-                  -0.5333333333333333
-                ],
-                "tolerance": "General",
-                "value": 3.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 7
-                }
-              }
-            },
-            "20": {
-              "dimension": {
-                "diameter": false,
-                "driven": false,
-                "formula": null,
-                "label": [
-                  1.5,
-                  -0.5333333333333333
-                ],
-                "tolerance": "General",
-                "value": 3.0
-              },
-              "kind": {
-                "DistanceAlong": {
-                  "a": 1,
-                  "axis": "U",
-                  "b": 8
-                }
-              }
-            },
             "21": {
               "dimension": null,
               "kind": {
@@ -112,13 +62,33 @@
                 }
               }
             },
-            "22": {
+            "23": {
               "dimension": {
                 "diameter": false,
                 "driven": false,
                 "formula": null,
                 "label": [
                   0.0,
+                  -1.25
+                ],
+                "tolerance": "General",
+                "value": 6.0
+              },
+              "kind": {
+                "DistanceAlong": {
+                  "a": 7,
+                  "axis": "U",
+                  "b": 8
+                }
+              }
+            },
+            "25": {
+              "dimension": {
+                "diameter": false,
+                "driven": false,
+                "formula": null,
+                "label": [
+                  -4.25,
                   10.0
                 ],
                 "tolerance": "General",
@@ -126,9 +96,19 @@
               },
               "kind": {
                 "DistanceAlong": {
-                  "a": 1,
+                  "a": 7,
                   "axis": "V",
-                  "b": 9
+                  "b": 10
+                }
+              }
+            },
+            "26": {
+              "dimension": null,
+              "kind": {
+                "Symmetric": {
+                  "a": 7,
+                  "b": 8,
+                  "line": 6
                 }
               }
             }
@@ -230,7 +210,7 @@
               "tolerance": 1e-7
             }
           },
-          "next": 22,
+          "next": 26,
           "plane": {
             "Datum": "foot"
           },
@@ -341,15 +321,15 @@
             },
             "9": {
               "dimension": {
-                "diameter": false,
+                "diameter": true,
                 "driven": false,
                 "formula": null,
                 "label": [
-                  4.0,
-                  4.0
+                  4.068810270077592,
+                  4.068810270077591
                 ],
                 "tolerance": "General",
-                "value": 5.0
+                "value": 10.0
               },
               "kind": {
                 "Size": 8
@@ -618,8 +598,8 @@
       29.5
     ],
     "arm_plan/args": [
-      1933913346.0,
-      1755334406.0
+      3414525623.0,
+      3497053972.0
     ],
     "arm_plan/p1": [
       0.0,
@@ -650,8 +630,8 @@
       20.0
     ],
     "hub_plan/args": [
-      123793178.0,
-      1789243180.0
+      2428675211.0,
+      598705474.0
     ],
     "hub_plan/p1": [
       0.0,

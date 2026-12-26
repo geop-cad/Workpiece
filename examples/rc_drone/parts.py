@@ -105,7 +105,7 @@ def square(s, x):
 
 
 def bottom_plate():
-    p = Part(material="PETG-CF, black", title="BOTTOM PLATE", file="bottom_plate.wpc")
+    p = Part(auto_dimension=True, material="PETG-CF, black", title="BOTTOM PLATE", file="bottom_plate.wpc")
     outline(p)
     arm_holes(p, access=6.5)
     # The strap's slots, the XT60's opening and a round one to save weight.
@@ -147,13 +147,13 @@ def bottom_plate():
 
 
 def top_plate():
-    p = Part(material="PETG-CF, black", title="TOP PLATE", file="top_plate.wpc")
+    p = Part(auto_dimension=True, material="PETG-CF, black", title="TOP PLATE", file="top_plate.wpc")
     outline(p)
     arm_holes(p, stack=True)
     # Openings: the middle, the battery's wires, the canopy's screws, the camera's wire, a tie's slots.
     s = p.sketch(p.top, id="opening_places")
     s.diameter(s.circle(s.origin, 11, "middle"), 22)
-    s.circle(s.point(-38, 0, "wires_at"), 7, "wires"); s.diameter("wires", 14)
+    s.circle(s.point(-38, 0, "wires_at"), 8.5, "wires"); s.diameter("wires", 17)
     s.point_on("wires_at", "u"); s.distance_u("wires_at", s.origin, 38)
     for k, y in (("left", EAR_Y), ("right", -EAR_Y)):
         s.circle(s.point(0, y, f"ear_{k}_at"), 1.7, f"ear_{k}")
@@ -173,6 +173,10 @@ def top_plate():
     for side in ("ab", "bc", "cd", "da"):
         s.point_line(f"in_{side[0]}", f"out_{side}", 1.2)
     p.extrude(s, 2, id="tray")
+    # Its wire leaves low: a notch under it, out to the tie's slot.
+    s = p.sketch(p.top, id="notch_outline")
+    rect(s, "notch", RECEIVER_X - 2.5, -11.5, 5, 4); size(s, "notch", 5, 4); s.distance_u(s.origin, "notch_a", 27); s.distance_v("notch_a", s.origin, 11.5)
+    p.cut(s, through=True, symmetric=True, id="notch")
     # The camera's cheeks: one, and its mirror image.
     s = p.sketch(p.top, id="cheek_foot")
     rect(s, "foot", CAMERA_X - 6, 9.6, 12, 3); size(s, "foot", 12, 3)
@@ -190,7 +194,7 @@ def top_plate():
 
 
 def arm():
-    p = Part(material="PET-CF, black", title="ARM", file="arm.wpc")
+    p = Part(auto_dimension=True, material="PET-CF, black", title="ARM", file="arm.wpc")
     s = p.sketch("XY", id="outline")
     s.point(REACH, 0, "motor")
     for n, x, y in (("tip", 26, 5), ("root", 30, 10), ("taper", 58, 10), ("end", 102, 8)):
@@ -217,7 +221,7 @@ def arm():
     top = topo(p.faces(normal="+Z", at=ARM)[0])
     # The motor's wires lie in a groove.
     s = p.sketch(top, id="groove_outline")
-    s.slot("g", 67, 0, 30, 7)
+    s.slot("g", 67, 0, 34.5, 7)
     s.point_on("g_c0", "u"); s.horizontal("g_c0", "g_c1"); s.distance_u(s.origin, "g_c0", 67)
     p.cut(s, 3, id="groove")
     s = p.sketch(top, id="bolt_places")
@@ -240,7 +244,7 @@ def arm():
 
 
 def skid():
-    p = Part(material="PETG-CF, black", title="SKID", file="skid.wpc")
+    p = Part(auto_dimension=True, material="PETG-CF, black", title="SKID", file="skid.wpc")
     inner = p.plane("Y", 28, id="inner_side")
     s = p.sketch(datum(inner), id="frame_outline")     # u is z, v is x
     for n, c in dict(tf=(0, 42), tb=(0, -42), bb=(-44, -54), bf=(-44, 54), itf=(-6, 34), itb=(-6, -34), ibb=(-39, -43), ibf=(-39, 43)).items():
@@ -270,15 +274,15 @@ def skid():
 
 
 def canopy():
-    p = Part(material="PETG, orange", title="CANOPY", file="canopy.wpc")
+    p = Part(auto_dimension=True, material="PETG, orange", title="CANOPY", file="canopy.wpc")
     s = p.sketch("ZX", id="side_view")               # u is z, v is x: the nose up
-    for n, c in dict(tail_low=(0, -64), nose_low=(0, 65), brow=(28, 52), crown=(28, 20), tail_high=(16, -64), roof_centre=(-272, 20)).items():
+    for n, c in dict(tail_low=(0, -64), nose_low=(0, 65), brow=(32.8, 49.7), crown=(32.8, 20), tail_high=(16, -64), roof_centre=(-185.6, 20)).items():
         s.point(*c, n)
     s.line("tail_low", "nose_low", "base"); s.line("nose_low", "brow", "windshield"); s.line("brow", "crown", "roof")
     s.arc("roof_centre", "tail_high", "crown", "back"); s.line("tail_high", "tail_low", "tail")
     s.point_on("tail_low", "v"); s.point_on("nose_low", "v"); s.vertical("roof"); s.horizontal("tail"); s.tangent("roof", "back")
     s.distance_v("tail_low", s.origin, 64); s.distance_v(s.origin, "nose_low", 65); s.distance_v(s.origin, "crown", 20)
-    s.distance_u("nose_low", "crown", 28); s.distance_u("tail_low", "tail_high", 16); s.angle("windshield", "u", 25)
+    s.distance_u("nose_low", "crown", 32.8); s.distance_u("tail_low", "tail_high", 16); s.angle("windshield", "u", 25)
     p.extrude(s, 80, symmetric=True, id="body", combine="NewBody")
     s = p.sketch("XY", id="top_view")
     N = [("nose", 66, 13), ("front", 24, 30), ("rear", -24, 30), ("tail", -65, 13)]
@@ -325,7 +329,7 @@ def canopy():
 
 
 def m2_screw():
-    p = Part(material="Stainless steel", title="M2 x 6 CAP SCREW", file="m2_screw.wpc")
+    p = Part(auto_dimension=True, material="Stainless steel", title="M2 x 6 CAP SCREW", file="m2_screw.wpc")
     s = p.sketch("ZX", id="half_section")            # u is z, v is x
     P = [("top", 2, 0), ("head_top", 2, 1.9), ("head_low", 0, 1.9), ("neck", 0, 1), ("end_rim", -6, 1), ("end", -6, 0)]
     for k, *c in P: s.point(*c, k)
@@ -342,7 +346,7 @@ def m2_screw():
 
 
 def prop_spacer():
-    p = Part(material="Aluminium", title="PROPELLER SPACER 5 x 9 x 2.2", file="prop_spacer.wpc")
+    p = Part(auto_dimension=True, material="Aluminium", title="PROPELLER SPACER 5 x 9 x 2.2", file="prop_spacer.wpc")
     s = p.sketch("XY", id="ring")
     s.diameter(s.circle(s.origin, 4.5, "outside"), 9); s.diameter(s.circle(s.origin, 2.5, "bore"), 5)
     p.extrude(s, SPACER, id="spacer", combine="NewBody")
@@ -350,7 +354,7 @@ def prop_spacer():
 
 
 def strap():
-    p = Part(material="Nylon strap", title="BATTERY STRAP 20 mm", file="strap.wpc")
+    p = Part(auto_dimension=True, material="Nylon strap", title="BATTERY STRAP 20 mm", file="strap.wpc")
     s = p.sketch("YZ", id="loop")
     rect(s, "in", -18.2, -36.4, 36.4, 39.5); rect(s, "out", -19.7, -37.9, 39.4, 42.5)
     size(s, "in", 36.4, 39.5); s.symmetric("in_a", "in_b", "v"); s.distance_v(s.origin, "in_d", 3.1)

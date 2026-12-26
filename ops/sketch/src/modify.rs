@@ -69,6 +69,10 @@ pub enum Action {
     /// Make what is selected larger or smaller, from the point selected
     /// with it.
     Scale,
+    /// Say all sizes anew as a person would, and what is missing.
+    Redimension,
+    /// Lay the dimensions' texts out clear of everything.
+    Arrange,
 }
 
 /// The selection, sorted by what things are.
@@ -122,6 +126,8 @@ enum Plan {
     Circular(Vec<Id>, Id),
     Detach(Vec<Id>),
     Turn(Vec<Id>, Id, bool),
+    Redimension,
+    Arrange,
 }
 
 fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, String> {
@@ -395,6 +401,22 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
             }
             return Ok(Plan::Detach(projected));
         }
+        Action::Redimension => {
+            let drawn = args.entities.iter().any(|(id, e)| {
+                !args.is_axis(*id)
+                    && !matches!(e.shape, Shape::Point(p) if args.origin() == Some(p))
+            });
+            if !drawn {
+                return Err("Draw something first".to_owned());
+            }
+            return Ok(Plan::Redimension);
+        }
+        Action::Arrange => {
+            if args.constraints.values().all(|c| c.dimension.is_none()) {
+                return Err("There are no dimensions yet".to_owned());
+            }
+            return Ok(Plan::Arrange);
+        }
         Action::Copy => {
             let chosen = crate::copy::copyable(args, &state.selection);
             if chosen.is_empty() {
@@ -573,6 +595,14 @@ pub(crate) fn apply(
             }
             selection = copies.into_iter().map(Item::Entity).collect();
         }
+        Plan::Redimension => {
+            crate::arrange::redimension(&mut new, &Default::default());
+            selection.retain(|i| match i {
+                Item::Constraint(c) => new.constraints.contains_key(c),
+                _ => true,
+            });
+        }
+        Plan::Arrange => crate::arrange::arrange(&mut new),
         Plan::Copy(chosen) => {
             let by = Point2::splat(24.0 * state.view.pixel);
             let copies = crate::copy::copied(&mut new, &chosen, &|p| p + by, 1.0);
@@ -617,6 +647,7 @@ pub(crate) fn place_dimension(
     label: Point2,
     diameter: bool,
 ) -> (SketchArgs, Id, Option<String>) {
+    let args = &turned_for(args, kind, value);
     let mut trial = args.clone();
     let id = trial.dimension_of(kind, value, label, diameter);
     trial.solve();
@@ -633,6 +664,39 @@ pub(crate) fn place_dimension(
             (driven, id, Some(format!("Added driven: {said}")))
         }
     }
+}
+
+/// Whether line `id` can be taken the other way round: it is the sketch's
+/// own, and no angle is measured from its direction.
+fn turns(args: &SketchArgs, id: Id) -> bool {
+    !args.is_endless(id)
+        && !args.is_projected(id)
+        && matches!(args.entities[&id].shape, Shape::Line(..))
+        && !args
+            .constraints
+            .values()
+            .any(|c| matches!(c.kind, Kind::Angle(a, b) if a == id || b == id))
+}
+
+/// `args` with one of its lines taken the other way round, where `kind` is
+/// an angle that measures `value` only so: an angle is between the
+/// directions of two lines, whichever way they were drawn.
+pub(crate) fn turned_for(args: &SketchArgs, kind: Kind, value: f64) -> SketchArgs {
+    let mut out = args.clone();
+    let Kind::Angle(a, b) = kind else { return out };
+    let Some(((a1, b1), (a2, b2))) = args.line(a).zip(args.line(b)) else {
+        return out;
+    };
+    let (d1, d2) = (b1 - a1, b2 - a2);
+    let is = libm::atan2(d1.perp_dot(d2), d1.dot(d2)).to_degrees();
+    if (is - value).abs() > 1e-6
+        && let Some(line) = [b, a].into_iter().find(|l| turns(args, *l))
+        && let Some(entity) = out.entities.get_mut(&line)
+        && let Shape::Line(from, to) = &mut entity.shape
+    {
+        std::mem::swap(from, to);
+    }
+    out
 }
 
 /// Makes dimension `id` driven or driving. Driving is refused, saying
@@ -741,10 +805,24 @@ pub(crate) fn dimension_for(
                 };
                 let start = *args.points_of(from).first()?;
                 off(start, to)
-            } else if angle > 0.0 {
-                Some((Kind::Angle(p.lines[0], p.lines[1]), angle, false))
             } else {
-                Some((Kind::Angle(p.lines[1], p.lines[0]), -angle, false))
+                // The one of the two angles between them that the text is in.
+                let to = label - (a1 + d1 * ((a2 - a1).perp_dot(d2) / d1.perp_dot(d2)));
+                let (along, beside) = (to.perp_dot(d2), d1.perp_dot(to));
+                let other = (along * beside < 0.0)
+                    && p.lines.iter().any(|l| turns(args, *l))
+                    && to.length() > 1e-9;
+                let (first, second) = if (angle > 0.0) == other {
+                    (p.lines[1], p.lines[0])
+                } else {
+                    (p.lines[0], p.lines[1])
+                };
+                let value = if other {
+                    180.0 - angle.abs()
+                } else {
+                    angle.abs()
+                };
+                Some((Kind::Angle(first, second), value, false))
             }
         }
         (0, 0, 1, 0) => {

@@ -105,7 +105,7 @@ pub fn show(
     out: &mut Vec<Message>,
     choose_file: &mut Option<Vec<usize>>,
 ) {
-    let room = (area.height() - 120.0).max(160.0);
+    let room = (beneath(area).height() - 120.0).max(160.0);
     window(ctx, area, |ui| body(ui, dialog, room, out, choose_file));
 }
 
@@ -266,6 +266,20 @@ pub fn inspector_body(
     true
 }
 
+/// How far down the view the orientation cube and the buttons under it
+/// reach: a dialog starts below.
+const BELOW_CUBE: f32 = 150.0;
+
+/// The part of `area` a dialog may take: what is below the orientation
+/// cube and its buttons, which stay free to click however long the
+/// dialog is; all of it, where that would leave too little.
+fn beneath(area: egui::Rect) -> egui::Rect {
+    if area.height() < BELOW_CUBE + 280.0 {
+        return area;
+    }
+    area.with_min_y(area.top() + BELOW_CUBE)
+}
+
 /// The window every dialog of a step shows in: at the top right of
 /// `area`, below the orientation cube — inside `area` always, and as
 /// wide as a dialog is: what is longer than its field (a reference's
@@ -275,9 +289,9 @@ pub fn window(ctx: &egui::Context, area: egui::Rect, contents: impl FnOnce(&mut 
         .title_bar(false)
         .resizable(false)
         .collapsible(false)
-        .fixed_pos(area.right_top() + egui::vec2(-12.0, 150.0))
+        .fixed_pos(area.right_top() + egui::vec2(-12.0, BELOW_CUBE))
         .pivot(egui::Align2::RIGHT_TOP)
-        .constrain_to(area)
+        .constrain_to(beneath(area))
         .show(ctx, |ui| {
             ui.set_min_width(DIALOG_WIDTH);
             ui.set_max_width(DIALOG_WIDTH);
@@ -2294,7 +2308,7 @@ pub fn pinned(
         if !area.contains(place) {
             continue;
         }
-        egui::Area::new(egui::Id::new(("pinned", k)))
+        let shown = egui::Area::new(egui::Id::new(("pinned", k)))
             .fixed_pos(place + egui::vec2(8.0, -12.0))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
@@ -2316,5 +2330,6 @@ pub fn pinned(
                         fields.widget(ui, widget, &mut vec![usize::MAX - k]);
                     });
             });
+        super::marks::note_over(shown.response.rect, k);
     }
 }

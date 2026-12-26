@@ -5,7 +5,7 @@
 
 use glam::Vec3;
 use workpiece_core::math::Point3;
-use workpiece_core::world::cable::{HullPiece, Through, placed_at, world_at};
+use workpiece_core::world::cable::{HullPiece, Through, across, placed_at, world_at};
 use workpiece_core::world::harness::{Colouring, Pattern};
 use workpiece_core::world::{Cable, World};
 
@@ -15,21 +15,6 @@ use crate::{Scene, palette};
 
 /// How many sides a cable's tube has.
 const SIDES: usize = 12;
-
-/// Two ways across `line` at each of its points, square to it and to
-/// each other, carried along it without twisting.
-fn across(line: &[Point3]) -> Vec<[Point3; 2]> {
-    let mut normal = tangent(line, 0).any_orthonormal_vector();
-    (0..line.len())
-        .map(|k| {
-            let t = tangent(line, k);
-            normal = normal
-                .reject_from_normalized(t)
-                .normalize_or(t.any_orthonormal_vector());
-            [normal, t.cross(normal)]
-        })
-        .collect()
-}
 
 /// The way `line` goes at its point `k`.
 fn tangent(line: &[Point3], k: usize) -> Point3 {
@@ -185,6 +170,12 @@ fn twisted(
     let middle = usize::from(cores.len() > 5);
     let around = cores.len() - middle;
     let r = d / 2.0 / (1.0 + 1.0 / libm::sin(PI / around as f64));
+    // (Not twisted: in a row, flat.)
+    let r = if twist {
+        r
+    } else {
+        d / 2.0 / cores.len() as f64
+    };
     let off = d / 2.0 - r;
     let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
     let pitch = 9.0 * d;
@@ -192,14 +183,20 @@ fn twisted(
     let spine: Vec<Point3> = points.iter().map(|(p, _, _)| *p).collect();
     let ways = across(&spine);
     for (k, core) in cores.iter().enumerate() {
-        let own: Vec<Point3> = if k < around {
+        let own: Vec<Point3> = if !twist {
+            let aside = (2 * k + 1) as f64 * r - d / 2.0;
+            spine
+                .iter()
+                .zip(&ways)
+                .map(|(p, [n, _])| *p + *n * aside)
+                .collect()
+        } else if k < around {
             spine
                 .iter()
                 .zip(&ways)
                 .zip(&points)
                 .map(|((p, [n, b]), (_, along, _))| {
-                    let turned = if twist { along / pitch } else { 0.0 };
-                    let a = TAU * (k as f64 / around as f64 + turned);
+                    let a = TAU * (k as f64 / around as f64 + along / pitch);
                     *p + (*n * libm::cos(a) + *b * libm::sin(a)) * off
                 })
                 .collect()

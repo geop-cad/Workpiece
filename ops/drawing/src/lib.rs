@@ -113,6 +113,12 @@ pub fn register(r: &mut workpiece_core::Registry) {
     r.icon("instructions", include_str!("../icons/instructions.svg"));
     r.icon("step-back", include_str!("../icons/step-back.svg"));
     r.icon("step-on", include_str!("../icons/step-on.svg"));
+    r.icon("sheet-arrange", include_str!("../icons/sheet-arrange.svg"));
+    r.icon(
+        "sheet-dimension-all",
+        include_str!("../icons/sheet-dimension-all.svg"),
+    );
+    r.icon("take-apart", include_str!("../icons/take-apart.svg"));
     r.icon("step-earlier", include_str!("../icons/step-earlier.svg"));
     r.icon("step-later", include_str!("../icons/step-later.svg"));
     r.icon("play", include_str!("../icons/play.svg"));

@@ -778,6 +778,81 @@ impl InstructionsArgs {
         })
     }
 
+    /// The same with the placed part `instance` taken off `world` next,
+    /// `off` steps being off already: its step is the last of those left.
+    /// `None` where it is off, or no step's.
+    fn taken_off(&self, world: &World, facts: &Facts, instance: &str, off: usize) -> Option<Self> {
+        let mut steps = instruction_steps(world, &in_order(facts, &self.order));
+        let left = steps.len().checked_sub(off)?;
+        let at = steps[..left]
+            .iter()
+            .position(|s| s.placed.iter().any(|p| p == instance))?;
+        steps[at..left].rotate_left(1);
+        Some(Self {
+            order: steps.into_iter().flat_map(|s| s.steps).collect(),
+            ..self.clone()
+        })
+    }
+
+    /// The fields while the assembly is taken apart, `off` steps being
+    /// off, and the placed parts those put in: each click takes off what a
+    /// step puts in, and the steps then go the other way round.
+    fn taking_apart(
+        &self,
+        context: &EditContext<'_>,
+        facts: &Facts,
+        showing: Showing,
+        off: usize,
+    ) -> (Widget<Edit<Self, Showing>>, Vec<String>) {
+        use workpiece_core::hotkey::Hotkey;
+        use workpiece_core::reference::ReferenceKind;
+        use workpiece_core::widgets::{Group, ReferenceInput, ToolButton};
+        let steps = instruction_steps(context.world, &in_order(facts, &self.order));
+        let off = off.min(steps.len());
+        let left = steps.len() - off;
+        let gone = steps[left..]
+            .iter()
+            .flat_map(|s| s.placed.clone())
+            .collect();
+        let to = move |apart: Option<usize>| Showing { apart, ..showing };
+        let field = {
+            let (same, world, facts) = (self.clone(), context.world.clone(), facts.clone());
+            ReferenceInput::of_kind("Take off", ReferenceKind::Body, None, move |source| {
+                let taken = source
+                    .instance()
+                    .and_then(|name| same.taken_off(&world, &facts, name, off));
+                match taken {
+                    Some(args) => Edit::both(args, to(Some(off + 1))),
+                    None => Edit::state(to(Some(off))),
+                }
+            })
+            .of_placed(true)
+        };
+        let said = match left {
+            0 => "All of it is apart: put together, the steps go the other way".to_owned(),
+            _ => format!("{off} of {} steps off", steps.len()),
+        };
+        let back = ToolButton::new("step-back", "Put back", Hotkey::shift(','), move || {
+            Edit::state(to(Some(off.saturating_sub(1))))
+        })
+        .with_hint("Put back on what was taken off last")
+        .disabled((off == 0).then(|| "Nothing is off".to_owned()));
+        let done = ToolButton::new("play", "Done", Hotkey::shift('D'), move || {
+            Edit::state(to(None))
+        })
+        .with_hint("Back to the steps, in the order they go together now");
+        let group = Group::new(
+            "Take apart",
+            vec![
+                field.into(),
+                back.into(),
+                done.into(),
+                Widget::Label(Label::new("", said, Mood::Plain)),
+            ],
+        );
+        (group.into(), gone)
+    }
+
     /// The steps as a film shows them (see [`crate::video`]): each the
     /// assembly as it leaves it, what it puts in (by the placed parts'
     /// names), from where, and what its caption says.
@@ -965,6 +1040,9 @@ pub struct Showing {
     pub step: usize,
     /// Whether the steps stand still, the step shown with its parts in.
     pub paused: bool,
+    /// While the assembly is taken apart to say the order of the steps:
+    /// how many of them are off, the last first.
+    pub apart: Option<usize>,
 }
 
 impl Operation for InstructionsArgs {
@@ -1063,6 +1141,12 @@ impl Operation for InstructionsArgs {
         .with_icon("instructions")
         .into();
         let exports = exports(self, context.world, &facts);
+        if let Some(off) = showing.apart {
+            let (group, gone) = self.taking_apart(context, &facts, showing, off);
+            let mut shown = EditVisualization::new(VBox::new(vec![group]), BTreeMap::new());
+            shown.off = gone;
+            return shown;
+        }
         if !showing.pages {
             // The steps, played in the 3D view: worked out beside the
             // interface (each part's way in is looked for).
@@ -1136,7 +1220,18 @@ impl Operation for InstructionsArgs {
                 .disabled(why)
             };
             let (earlier, later) = (mover(false), mover(true));
-            groups.push(Group::new("Order", vec![earlier.into(), later.into()]).into());
+            let apart =
+                ToolButton::new("take-apart", "Take apart", Hotkey::shift('A'), move || {
+                    Edit::state(Showing {
+                        apart: Some(0),
+                        ..showing
+                    })
+                })
+                .with_hint(
+                    "Say the order by taking the assembly apart: click its parts off one after another, and the steps put them on the other way round",
+                );
+            groups
+                .push(Group::new("Order", vec![apart.into(), earlier.into(), later.into()]).into());
             groups.push(
                 Group::new(
                     "Show",

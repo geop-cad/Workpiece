@@ -8,7 +8,8 @@
 //! faces that touch, a press fit, and a screw's thread in the bore
 //! tapped for it are no overlap. What is found is found; a part wholly
 //! inside another's material, or a bar through a wall met by none of
-//! its points, is not.
+//! its points, is not. The assembly's cables are looked at as well: see
+//! [`workpiece_ops_cable::through`].
 
 use workpiece_core::math::Point3;
 use workpiece_core::{Pose, World};
@@ -193,6 +194,22 @@ pub fn overlaps(world: &World, margin: f64) -> Vec<Overlap> {
                 });
             }
         }
+    }
+    // The cables, as they lie: through a part, or through one another.
+    for met in workpiece_ops_cable::through(world) {
+        let b = match &met.with {
+            workpiece_ops_cable::With::Body(part, body) => format!("{part} › {body}"),
+            workpiece_ops_cable::With::Cable(name) => format!("cable {name}"),
+        };
+        found.push(Overlap {
+            a: match met.plug {
+                true => format!("cable {} (its connector)", met.cable),
+                false => format!("cable {}", met.cable),
+            },
+            b,
+            points: (met.length.round() as usize).max(1),
+            at: met.at,
+        });
     }
     found
 }

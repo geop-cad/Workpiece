@@ -23,7 +23,17 @@ for k, a in enumerate(sys.argv):
         AT.update((n, float(v)) for n, v in (one.split("=") for one in sys.argv[k + 1].split(",")))
 MOVED = any(AT.values())
 QUICK = MOVED or "--bare" in sys.argv          # no instructions, drawings or pictures
-BATTERY_X = 128.0                         # the battery's middle: where the aeroplane balances (calc.py)
+def flat(id, awg, across, bend, colours):
+    """A flat wire of silicone, its conductors side by side: it bends as one of them does."""
+    return {"id": id, "name": f"{len(colours)} x {awg} AWG silicone", "diameter": across * len(colours), "bend_radius": bend,
+            "straight": True,
+            "conductors": [{"colour": c, "mark": [255, 255, 255], "pattern": "Plain"} for c in colours]}
+
+
+BLACK, RED, YELLOW, BLUE, GREEN = [30, 30, 32], [200, 30, 35], [240, 200, 40], [40, 110, 200], [50, 150, 70]
+TYPES = [flat("battery_wire", 16, 3.0, 10.5, (BLACK, RED)), flat("motor_wire", 18, 2.3, 6.9, (YELLOW, BLUE, GREEN)),
+         flat("servo_wire", 26, 1.2, 4.5, (BLACK, RED, YELLOW))]          # (as servos come with it)
+BATTERY_X = 150.0                         # the battery's middle: where the aeroplane balances (calc.py)
 CARBON, STEEL = "Carbon tube", "Steel"
 
 # --- Geometry of poses -----------------------------------------------------------------------------
@@ -204,19 +214,19 @@ def plane():
         "Port aileron servo": ("Servo", "9 g micro SG90", (250, 130)),
         "Starboard aileron servo": ("Servo", "9 g micro SG90", (250, 180)),
     }, [
-        ("Battery.power", "Speed controller.battery", "BAT"),
-        ("Motor.phases", "Speed controller.motor", "MOT"),
-        ("Speed controller.receiver", "Receiver.channel 3", "THR"),
-        ("Elevator servo.servo", "Receiver.channel 2", "ELE"),
-        ("Port aileron servo.servo", "Receiver.channel 1", "AIL-P"),
-        ("Starboard aileron servo.servo", "Receiver.channel 5", "AIL-S"),
-    ])
+        ("Battery.power", "Speed controller.battery", "BAT", "battery_wire"),
+        ("Motor.phases", "Speed controller.motor", "MOT", "motor_wire"),
+        ("Speed controller.receiver", "Receiver.channel 3", "THR", "servo_wire"),
+        ("Elevator servo.servo", "Receiver.channel 2", "ELE", "servo_wire"),
+        ("Port aileron servo.servo", "Receiver.channel 1", "AIL-P", "servo_wire"),
+        ("Starboard aileron servo.servo", "Receiver.channel 5", "AIL-S", "servo_wire"),
+    ], types=TYPES, rules=[("Connectors", "Wire end", "Wire end 3-pin", True, "the motor's leads soldered to the controller's and sleeved")])
     # 2. The components where they work.
     a.harness_part("Motor", id="motor", at=(P.NOSE, 0, P.AXIS_Z), euler=(0, 90, 0))
     a.harness_part("Speed controller", id="esc", at=(P.STRAP_X, 0, -45.5))
     a.harness_part("Battery", id="battery", at=(BATTERY_X, 0, P.SHELF_TOP), euler=(0, 0, 180))
-    a.harness_part("Receiver", id="receiver", at=(51.8, 0, P.SHELF_TOP))
-    a.approach("receiver", (50, 0, 60), (50, 0, 0))        # down in front of its fingers, then back under them
+    a.harness_part("Receiver", id="receiver", at=(51.8, P.RECEIVER_Y, P.SHELF_TOP + 13.05), euler=(90, 0, 0))
+    a.approach("receiver", (50, 60, 0), (50, 0.5, 0))      # down in front of the wing's bar, then back under it
     a.harness_part("Elevator servo", id="elevator_servo", at=P.SERVO)
     # 3. The printed parts about them, and the tubes they sit on.
     a.add_part(P.pod(), id="pod")
@@ -255,7 +265,7 @@ def plane():
     for name, x in (("front", W.BOLTS[0][0]), ("rear", W.BOLTS[1][0])):
         a.standard_part("SocketScrew", "M3", 16, id=f"wing_bolt_{name}", at=(x, -10, 6), approach=(0, 0, 1))
         pair(a, f"wing_bolts_{name}", f"wing_bolt_{name}", (0, 20, 0))
-    a.standard_part("SocketScrew", "M3", 12, id="canopy_screw", at=(184.5, 0, 3), approach=(0, 0, 1))
+    a.standard_part("SocketScrew", "M3", 12, id="canopy_screw", at=(P.FIREWALL, 0, 3), approach=(0, 0, 1))
     a.add_part(stock.adapter(), id="prop_adapter", at=(P.NOSE + 24, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1))
     a.standard_part("Propeller", "9x6x2", id="propeller", at=(P.NOSE + 30, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1))
     a.standard_part("HexNut", "M6", id="prop_nut", at=(P.NOSE + 39, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1))
@@ -269,7 +279,7 @@ def plane():
                id="elevator_link", at=ends[0], euler=turned(along, unit((0, 0, 0), cross(along, cross(Z, along)))[0]), approach=(1, 0, 0), stretch=True)
     # 5. The wires.
     for w in ("BAT", "MOT", "THR", "ELE", "AIL-P", "AIL-S"):
-        a.harness_wire(w)
+        a.harness_wire(w, route=True)
     if not QUICK:
       a.instructions(title="RC SPORT PLANE", order=BUILD_ORDER)
     return a

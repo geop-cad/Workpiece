@@ -1327,6 +1327,113 @@ pub fn place_all(
     })
 }
 
+/// `sheet` with everything it says laid out anew: each dimension in the
+/// view it is in, off the outline, the smaller nearer to it, all of them
+/// clear of each other and of the views (see [`place_all`]); those the
+/// sheet has of its own too. With `missing`, what is said of the model
+/// under these names is put on it besides, where a view sees it.
+#[must_use]
+pub fn arranged(sheet: &Sheet, subject: &Subject<'_>, kept: &Kept, missing: &[String]) -> Sheet {
+    use workpiece_core::world::annotation::{Annotation, Measured, Note};
+    use workpiece_notation::Tolerance;
+    let mut new = sheet.clone();
+    let notes = std::mem::take(&mut new.notes);
+    let own = std::mem::take(&mut new.own);
+    // (The sheet's own are put in turn with the model's: as if they were
+    // said of the model, under names nothing of it has.)
+    let mut world = subject.world.clone();
+    let name = |k: usize| format!("\u{0}own {k}");
+    for (k, dimension) in own.iter().enumerate() {
+        let Some(([right, up, towards], middle)) = looking(sheet, subject, kept, &dimension.view)
+        else {
+            continue;
+        };
+        let at = |[x, y]: [f64; 2]| middle + right * x + up * y;
+        let (from, to) = (at(dimension.from), at(dimension.to));
+        let measured = match dimension.round {
+            true => Measured::Diameter {
+                centre: from,
+                axis: towards,
+                radius: from.distance(to),
+                faces: Vec::new(),
+                hole: false,
+            },
+            false => Measured::Length {
+                from,
+                to,
+                along: dimension
+                    .upright
+                    .map(|upright| if upright { up } else { right }),
+            },
+        };
+        let note = Note::Dimension {
+            measured,
+            value: 0.0,
+            tolerance: Tolerance::General,
+            elsewhere: Vec::new(),
+        };
+        let said = Annotation {
+            note,
+            at: from,
+            sketch: None,
+        };
+        world.annotations.insert(name(k), said);
+    }
+    let subject = Subject {
+        world: &world,
+        material: subject.material.clone(),
+        ..*subject
+    };
+    let wanted = |note: String, view: Option<String>| Wanted {
+        note,
+        view,
+        at: None,
+    };
+    let all: Vec<Wanted> = notes
+        .iter()
+        .map(|n| wanted(n.note.clone(), Some(n.view.clone())))
+        .chain(
+            own.iter()
+                .enumerate()
+                .map(|(k, o)| wanted(name(k), Some(o.view.clone()))),
+        )
+        .chain(missing.iter().map(|n| wanted(n.clone(), None)))
+        .collect();
+    let mut places = place_all(&new, &subject, kept, &all).into_iter();
+    // (What no view sees any more stays as it was: the sheet says so.)
+    for note in notes {
+        new.notes.push(match places.next().flatten() {
+            Some((view, at, _)) => crate::sheet::PlacedNote {
+                view,
+                at,
+                to: None,
+                ..note
+            },
+            None => note,
+        });
+    }
+    for dimension in own {
+        new.own.push(match places.next().flatten() {
+            Some((_, at, true)) => crate::sheet::OwnDimension { at, ..dimension },
+            _ => dimension,
+        });
+    }
+    for (note, place) in missing.iter().zip(places) {
+        if let Some((view, at, _)) = place {
+            new.notes.push(crate::sheet::PlacedNote {
+                note: note.clone(),
+                view,
+                at,
+                decimals: None,
+                starts: [None; 2],
+                count: None,
+                to: None,
+            });
+        }
+    }
+    new
+}
+
 /// How the view `id` of `sheet` looks at the model: what is to its
 /// right, what is up in it and what points at who looks; and the point
 /// of the model its own coordinates are from.

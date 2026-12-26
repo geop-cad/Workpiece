@@ -4491,13 +4491,16 @@ name = "workpiece-ops-cable"
 version = "0.4.0"
 dependencies = [
  "anyhow",
+ "libm",
  "serde",
  "serde_json",
+ "workpiece-boolean",
  "workpiece-core",
  "workpiece-ops-instances",
  "workpiece-ops-standard",
  "workpiece-ops-testing",
  "workpiece-rasterize",
+ "workpiece-shape",
 ]
 
 [[package]]

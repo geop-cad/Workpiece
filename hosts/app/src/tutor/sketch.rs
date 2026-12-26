@@ -75,6 +75,9 @@ fn said_in(now: &SketchArgs, kind: &Kind) -> Said {
 struct Same {
     points: BTreeMap<Id, Id>,
     entities: BTreeMap<Id, Id>,
+    /// Points of the drawn sketch that are one point of the goal, and are
+    /// not tied yet.
+    apart: Vec<(Id, Id)>,
 }
 
 /// What a constraint says, however its operands are ordered.
@@ -153,21 +156,31 @@ impl Same {
                 if self.entities.contains_key(&g) || other.axis != entity.axis {
                     return None;
                 }
-                let pairs = paired(goal, g, now, id, near)?;
+                let one = |a: Id, b: Id| {
+                    self.points
+                        .get(&a)
+                        .is_some_and(|k| first_of(now, *k) == first_of(now, b))
+                };
+                let pairs = paired(goal, g, now, id, near, &one)?;
                 // (One that is another already is not this one.)
                 pairs
                     .iter()
-                    .all(|(a, b)| {
-                        self.points
-                            .get(a)
-                            .is_none_or(|k| first_of(now, *k) == first_of(now, *b))
+                    .enumerate()
+                    .all(|(k, (a, b))| {
+                        // (The centre of an arc drawn by its ends is tied
+                        // to what it is the centre of after.)
+                        let middle = k == 0 && matches!(entity.shape, Shape::Arc { .. });
+                        middle || !self.points.contains_key(a) || one(*a, *b)
                     })
                     .then_some((g, pairs))
             });
             if let Some((g, pairs)) = found {
                 self.entities.insert(g, id);
                 for (g, n) in pairs {
-                    self.points.entry(g).or_insert(n);
+                    let is = *self.points.entry(g).or_insert(n);
+                    if first_of(now, is) != first_of(now, n) {
+                        self.apart.push((is, n));
+                    }
                 }
             }
         }
@@ -192,8 +205,16 @@ fn alike(now: &SketchArgs, a: &Said, b: &Said) -> bool {
 
 /// The points of entity `g` of `goal` with those of entity `id` of `now`,
 /// if the one is where the other is.
-fn paired(goal: &SketchArgs, g: Id, now: &SketchArgs, id: Id, near: f64) -> Option<Vec<(Id, Id)>> {
-    let close = |a: Id, b: Id| goal.at(a).distance(now.at(b)) <= near;
+/// (`one` says which points are known to be the same, wherever they are.)
+fn paired(
+    goal: &SketchArgs,
+    g: Id,
+    now: &SketchArgs,
+    id: Id,
+    near: f64,
+    one: &dyn Fn(Id, Id) -> bool,
+) -> Option<Vec<(Id, Id)>> {
+    let close = |a: Id, b: Id| goal.at(a).distance(now.at(b)) <= near || one(a, b);
     let (a, b) = (&goal.entities[&g].shape, &now.entities[&id].shape);
     match (a, b) {
         (Shape::Point(p), Shape::Point(q)) => close(*p, *q).then(|| vec![(*p, *q)]),
@@ -219,7 +240,11 @@ fn paired(goal: &SketchArgs, g: Id, now: &SketchArgs, id: Id, near: f64) -> Opti
                 end: e,
             },
         ) => {
-            (goal.at(*center).distance(now.at(*c)) <= near && close(*start, *s) && close(*end, *e))
+            // (Its centre follows from its ends and how it leaves them: off
+            // by more than they are.)
+            let r = goal.at(*center).distance(goal.at(*start));
+            let slack = (4.0 * near).max(0.05 * r);
+            (goal.at(*center).distance(now.at(*c)) <= slack && close(*start, *s) && close(*end, *e))
                 .then(|| vec![(*center, *c), (*start, *s), (*end, *e)])
         }
         (
@@ -745,7 +770,7 @@ impl Player {
         {
             let there = now.entities.iter().find_map(|(&n, e)| {
                 (e.projected == entity.projected)
-                    .then(|| paired(&goal_args, id, &now, n, 1e-3))
+                    .then(|| paired(&goal_args, id, &now, n, 1e-3, &|_, _| false))
                     .flatten()
                     .map(|pairs| (n, pairs))
             });
@@ -782,6 +807,12 @@ impl Player {
                     .iter()
                     .any(|e| goal_args.entities.get(e).is_some_and(|e| e.axis.is_some()))
         });
+        // (And the dimensions, as they stand around it.)
+        for c in goal_args.constraints.values() {
+            if let Some(d) = &c.dimension {
+                around.extend(self.model().canvas_place(d.label));
+            }
+        }
         if !around.is_empty() {
             if held {
                 around.extend(self.model().canvas_place(DVec2::ZERO));
@@ -793,9 +824,15 @@ impl Player {
         }
         self.take_tool(Tool::Select);
         self.clear_up(&goal_args, &same);
+        self.look_again(&goal_args, &mut same, None);
         self.marks_of(&goal_args, &mut same);
         self.hold_all(&goal_args, &mut same);
         self.measure_all(&goal_args, &mut same);
+        self.look_again(
+            &goal_args,
+            &mut same,
+            Some(1e-4 * (1.0 + goal_args.scale())),
+        );
         self.compare(&goal_args, &same);
         // The same sketch: with the numbers the file has for its lines,
         // which the steps after it are told by.
@@ -805,6 +842,34 @@ impl Player {
         }
         let part = self.model().focused_part().unwrap_or_default();
         self.tell(Message::ReplaceOperation { part, op })
+    }
+
+    /// Which curves and points are the goal's, of what is drawn: also what
+    /// came as part of a figure (a rectangle's centre).
+    fn look_again(&mut self, goal: &SketchArgs, same: &mut Same, near: Option<f64>) {
+        let Some((now, _)) = drawn(self.model()) else {
+            return;
+        };
+        let near = near.unwrap_or(self.pixel() * 4.0);
+        same.learn(goal, &now, near);
+        let known: Vec<Id> = same.points.values().map(|p| first_of(&now, *p)).collect();
+        for (&g, point) in &goal.points {
+            if same.points.contains_key(&g) {
+                continue;
+            }
+            let mut there: Vec<Id> = now
+                .points
+                .iter()
+                .filter(|(_, p)| p.at.distance(point.at) <= near)
+                .map(|(id, _)| first_of(&now, *id))
+                .filter(|p| !known.contains(p))
+                .collect();
+            there.sort_unstable();
+            there.dedup();
+            if let [one] = there[..] {
+                same.points.insert(g, one);
+            }
+        }
     }
 
     /// Takes away what drawing held that the goal does not: its glyph is
@@ -969,7 +1034,35 @@ impl Player {
                 sketch_after(m).is_none() && state_after(m).is_some_and(|s| s.construction == on)
             });
         }
-        let near = self.pixel() * 4.0;
+        // (How far what was clicked may be off: from as far as any click of
+        // it was made, but less than its points are apart.)
+        let short = figure
+            .clicks
+            .windows(2)
+            .map(|w| w[0].0.distance(w[1].0))
+            .fold(f64::INFINITY, f64::min);
+        // (And than they are from other points there are, or come to be.)
+        let from_others = |at: DVec2, drawn: bool| {
+            goal.points
+                .iter()
+                .filter(|(id, _)| !goal.is_axis_end(**id))
+                .filter(|(id, _)| !drawn || same.points.contains_key(id))
+                .map(|(_, p)| p.at.distance(at))
+                .filter(|d| *d > 1e-6)
+                .fold(f64::INFINITY, f64::min)
+        };
+        let short = figure
+            .clicks
+            .iter()
+            .filter(|(_, point)| point.is_some())
+            .map(|(at, _)| from_others(*at, false))
+            .fold(short, f64::min);
+        let beside_drawn: Vec<f64> = figure
+            .clicks
+            .iter()
+            .map(|(at, _)| from_others(*at, true))
+            .collect();
+        let mut rough = self.pixel();
         if figure.clicks.iter().any(|(at, _)| self.spot(*at).is_none()) {
             let all: Vec<_> = figure
                 .clicks
@@ -979,13 +1072,17 @@ impl Player {
             self.frame(&all);
         }
         for (k, (at, point)) in figure.clicks.iter().enumerate() {
-            if figure.arcs.get(k) == Some(&true) {
-                self.round_on(figure.clicks[k - 1].0);
-            }
             // (Close beside the click before, it would be taken for that:
             // from nearer. So too what lies beside the view.)
             let before = k.checked_sub(1).map(|k| figure.clicks[k].0);
             let tight = before.is_some_and(|b| b.distance(*at) < 34.0 * self.pixel());
+            // (So too close beside what was clicked earlier: it would snap
+            // there.)
+            let beside = figure.clicks[..k]
+                .iter()
+                .map(|(p, _)| p.distance(*at))
+                .filter(|d| *d > 1e-6)
+                .fold(beside_drawn[k], f64::min);
             if tight || self.spot(*at).is_none() {
                 let about = before.map_or(10.0, |b| b.distance(*at) * 1.5);
                 let both: Vec<_> = before
@@ -995,12 +1092,27 @@ impl Player {
                     .collect();
                 self.frame_within(&both, about.max(0.5));
             }
-            let near = self.pixel() * 4.0;
+            // (An arc is woken at the end before it, while that shows.)
+            let arc = figure.arcs.get(k) == Some(&true);
+            if figure.tool == Tool::Line && k > 0 {
+                self.round_on(figure.clicks[k - 1].0, *at, arc);
+            }
+            if !tight && beside < 22.0 * self.pixel() {
+                let there: Vec<_> = self.model().canvas_place(*at).into_iter().collect();
+                self.frame_within(&there, (beside * 4.0).max(0.5));
+            }
+            rough = rough.max(self.pixel());
+            let near = (rough * 4.0).min(0.4 * short).max(self.pixel() * 2.0);
             let Some(spot) = self.spot(*at) else {
                 self.miss(format!("{:?}: {at} cannot be clicked", figure.tool));
                 self.stage.key(egui::Key::Escape, egui::Modifiers::NONE);
                 return;
             };
+            // (The pointer back over the end of the chain turns from lines to
+            // arcs and back.)
+            if figure.tool == Tool::Line && k > 0 {
+                self.round_on(figure.clicks[k - 1].0, *at, arc);
+            }
             self.stage.move_to(spot);
             let Some((now, _)) = drawn(self.model()) else {
                 return;
@@ -1065,8 +1177,30 @@ impl Player {
                 self.stage.hold(egui::Modifiers::NONE);
             }
             self.stage.rest(0.08);
-            if let Some((now, _)) = drawn(self.model()) {
+            if let Some((after, state)) = drawn(self.model()) {
+                self.log(&format!(
+                    "  {at:.2} at {spot:.0?}: wrong {snapped:?}, with Shift {free:?}; {} curves more, a pixel {:.3}, clicks {:?}",
+                    after.entities.len() - now.entities.len(),
+                    self.pixel(),
+                    state.clicks.iter().map(|c| c.at).collect::<Vec<_>>()
+                ));
+                let now = after;
                 same.learn(goal, &now, near);
+                for (id, e) in &now.entities {
+                    let ours = same.entities.values().any(|n| n == id);
+                    if !ours && !e.auto && !e.section && e.axis.is_none() {
+                        let at: Vec<String> = now
+                            .points_of(*id)
+                            .iter()
+                            .map(|p| format!("{p} {:.3}", now.at(*p)))
+                            .collect();
+                        self.log(&format!(
+                            "  not known ({near:.3}): {:?} {}",
+                            e.shape,
+                            at.join(" ")
+                        ));
+                    }
+                }
             }
         }
         if figure.ends {
@@ -1074,23 +1208,34 @@ impl Player {
             self.stage.key(egui::Key::Escape, egui::Modifiers::NONE);
             self.stage.settle();
             if let Some((now, _)) = drawn(self.model()) {
-                same.learn(goal, &now, near);
+                same.learn(goal, &now, (rough * 4.0).min(0.4 * short));
             }
         }
     }
 
-    /// The chain that ends at `end` goes on with an arc: back over its end
-    /// with the pointer.
-    fn round_on(&mut self, end: DVec2) {
-        let arc = |player: &Self| {
-            drawn(player.model()).is_some_and(|(_, s)| s.chain.is_some_and(|c| c.arc))
+    /// The chain that ends at `end` goes on to `next` with an arc, or with
+    /// a line: back over its end with the pointer where it is the other.
+    fn round_on(&mut self, end: DVec2, next: DVec2, arc: bool) {
+        let is = |player: &Self| {
+            drawn(player.model())
+                .and_then(|(_, s)| s.chain.map(|c| c.arc))
+                .is_none_or(|a| a == arc)
         };
-        let Some(over) = self.spot(end) else { return };
-        for _ in 0..3 {
-            if arc(self) {
+        let model = self.model();
+        let next = model
+            .canvas_place(next)
+            .and_then(|p| model.on_view(p))
+            .map(|p| self.view_rect().min + egui::vec2(p[0], p[1]));
+        let (Some(over), Some(next)) = (self.spot(end), next) else {
+            return;
+        };
+        // (Away from it as the chain is to go on.)
+        let away = over + (next - over).normalized() * (next - over).length().clamp(24.0, 44.0);
+        for _ in 0..4 {
+            self.stage.move_to(away);
+            if is(self) {
                 return;
             }
-            self.stage.move_to(over + egui::vec2(34.0, 26.0));
             self.stage.move_to(over);
         }
     }
@@ -1175,18 +1320,56 @@ impl Player {
                     })
             };
             let mut spot = find(self);
+            // (Small, a hole of a long plate: from nearer, this one alone.)
             if spot.is_none()
-                && k == 0
-                && matches!(item, Item::Point(_))
-                && let Some(over) = places(&now, *item, self.pixel())
-                    .first()
-                    .and_then(|at| self.spot(*at))
+                && let Item::Entity(e) = item
+                && !now.is_endless(*e)
             {
+                let on: Vec<DVec2> = places(&now, *item, 0.0);
+                let wide = on.iter().fold(0.0_f64, |w, p| w.max(p.distance(on[0])));
+                if wide < 60.0 * self.pixel() || on.iter().all(|p| self.spot(*p).is_none()) {
+                    let model = self.model();
+                    let there: Vec<_> = on.iter().filter_map(|p| model.canvas_place(*p)).collect();
+                    self.frame_within(&there, wide.max(0.3));
+                    spot = find(self);
+                }
+            }
+            let mut there = false;
+            // (Of several in one place each click takes the next.)
+            for _ in 0..6 {
+                if spot.is_some() || k > 0 {
+                    break;
+                }
+                let Some(over) = places(&now, *item, self.pixel())
+                    .into_iter()
+                    .find_map(|at| {
+                        // (Where what lies over it is taken.)
+                        let spot = self.spot(at)?;
+                        let after = state_after(&self.would(spot, false, false)?)?;
+                        matches!(
+                            (item, &after.selection[..]),
+                            (Item::Point(_), [Item::Point(_)])
+                                | (Item::Entity(_), [Item::Entity(_)])
+                        )
+                        .then_some(spot)
+                    })
+                else {
+                    break;
+                };
                 self.acts += 1;
                 self.stage.move_to(over);
                 self.stage.press(egui::PointerButton::Primary);
                 self.stage.rest(0.1);
+                if drawn(self.model())
+                    .is_some_and(|(now, s)| alike_items(&now, &s.selection, &wanted))
+                {
+                    there = true;
+                    break;
+                }
                 spot = find(self);
+            }
+            if there {
+                continue;
             }
             let Some(spot) = spot else {
                 let tried: Vec<String> = places(&now, *item, self.pixel())
@@ -1202,8 +1385,10 @@ impl Player {
                         ),
                     })
                     .collect();
+                let there = drawn(self.model()).map(|(_, s)| (s.tool, s.selection));
                 self.log(&format!(
-                    "{item:?} cannot be selected: {}",
+                    "{item:?} cannot be selected (a pixel {:.3}, now {there:?}): {}",
+                    self.pixel(),
                     tried.join("; ")
                 ));
                 return false;
@@ -1273,6 +1458,17 @@ impl Player {
 
     /// Gives the sketch the constraints of `goal` that it has not yet.
     fn hold_all(&mut self, goal: &SketchArgs, same: &mut Same) {
+        for (a, b) in std::mem::take(&mut same.apart) {
+            self.take_tool(Tool::Select);
+            self.say("Coincident");
+            let held = self.select(&[Item::Point(a), Item::Point(b)])
+                && self.press_so(&|m| {
+                    sketch_after(m).is_some_and(|s| first_of(&s, a) == first_of(&s, b))
+                });
+            if !held {
+                self.miss(format!("the points {a} and {b} could not be made one"));
+            }
+        }
         let mut done: Vec<Id> = Vec::new();
         for (&id, constraint) in &goal.constraints {
             if constraint.dimension.is_some() || done.contains(&id) {
@@ -1368,7 +1564,7 @@ impl Player {
                 .unwrap_or_else(|| typed(dimension.value));
             self.say(format!("Dimension: {text}"));
             self.take_tool(Tool::Dimension);
-            let mut placed = false;
+            let (mut placed, mut tried) = (false, false);
             let all = ways(&now, same, &constraint.kind);
             let tries = [true, false]
                 .into_iter()
@@ -1395,11 +1591,41 @@ impl Player {
                         };
                         self.frame_within(&[place], (wide * 3.0).max(0.3));
                     }
-                    for at in beside(&now, same, &constraint.kind, dimension.label, self.pixel()) {
+                    let all = beside(&now, same, &constraint.kind, dimension.label, self.pixel());
+                    // (Where it was taken before, that is not in view.)
+                    let mut seen = all.iter().filter(|p| self.spot(**p).is_some()).count();
+                    if seen * 4 < all.len() && !nearer {
+                        let model = self.model();
+                        let there: Vec<_> = way
+                            .iter()
+                            .flat_map(|i| places(&now, *i, 0.0))
+                            .chain([dimension.label])
+                            .filter_map(|p| model.canvas_place(p))
+                            .collect();
+                        self.frame(&there);
+                        seen = all.iter().filter(|p| self.spot(**p).is_some()).count();
+                    }
+                    self.log(&format!(
+                        "  {seen} of {} places seen, the first {:.1?}",
+                        all.len(),
+                        all.first()
+                    ));
+                    for at in all {
                         let Some(spot) = self.spot(at) else { continue };
                         let Some(message) = self.would(spot, false, true) else {
                             continue;
                         };
+                        if !tried {
+                            tried = true;
+                            let new = sketch_after(&message).and_then(|s| {
+                                let id = s
+                                    .constraints
+                                    .keys()
+                                    .find(|id| !now.constraints.contains_key(id))?;
+                                Some(format!("{:?}", s.constraints[id]))
+                            });
+                            self.log(&format!("  would place {new:?}"));
+                        }
                         let right = sketch_after(&message).is_some_and(|s| {
                             same.has(&s, &constraint.kind).is_some_and(|new| {
                                 !now.constraints.contains_key(&new)
@@ -1410,7 +1636,7 @@ impl Player {
                                             // (The angle that is meant, not the one
                                             // beside it.)
                                             && (!near
-                                                || (d.value - dimension.value).abs()
+                                                || (d.value.abs() - dimension.value.abs()).abs()
                                                     < 0.5 + 0.02 * dimension.value.abs())
                                     })
                             })
@@ -1419,8 +1645,22 @@ impl Player {
                             self.acts += 1;
                             self.stage.click(spot);
                             self.stage.rest(0.1);
-                            placed = true;
-                            break 'ways;
+                            placed = drawn(self.model())
+                                .is_some_and(|(s, _)| same.has(&s, &constraint.kind).is_some());
+                            if placed {
+                                break 'ways;
+                            }
+                            let after = drawn(self.model()).map(|(s, state)| {
+                                let last = state.selection.iter().find_map(|i| match i {
+                                    Item::Constraint(c) => s.constraints.get(c),
+                                    _ => None,
+                                });
+                                format!("{:?} {last:?}", state.selection)
+                            });
+                            self.log(&format!(
+                                "a click at {spot:?} did not place it: {after:?}, wanted {:?}",
+                                same.said(&constraint.kind)
+                            ));
                         }
                     }
                 }
@@ -1535,6 +1775,28 @@ impl Player {
         }
         let (want, have) = (goal.diagnose(), now.diagnose());
         if have.dof > want.dof {
+            let free: Vec<String> = have
+                .free_points
+                .iter()
+                .map(|p| format!("{p} at {:.2}", now.at(*p)))
+                .collect();
+            let shapes: Vec<String> = now
+                .entities
+                .iter()
+                .map(|(id, e)| format!("{id} {:?}", e.shape))
+                .collect();
+            let kinds: Vec<String> = now
+                .constraints
+                .values()
+                .map(|c| format!("{:?}", c.kind))
+                .collect();
+            self.log(&format!(
+                "free: {} {:?}; curves {}; held {}; same {same:?}",
+                free.join(", "),
+                have.free_entities,
+                shapes.join(", "),
+                kinds.join(", ")
+            ));
             self.miss(format!(
                 "the sketch is left with {} degrees of freedom, not {}",
                 have.dof, want.dof
@@ -1718,13 +1980,33 @@ fn beside(now: &SketchArgs, same: &Same, kind: &Kind, at: DVec2, pixel: f64) -> 
     {
         let (a, b) = (now.at(a), now.at(b));
         let (u, v) = (axis.unit(), axis.other().unit());
-        let level = (a + b).dot(u) / 2.0;
         let (lo, hi) = (a.dot(v).min(b.dot(v)), a.dot(v).max(b.dot(v)));
-        for k in 1..24 {
-            let off = f64::from(k) * 16.0 * pixel;
-            for end in [lo, hi] {
-                out.push(u * level + v * (end + off));
-                out.push(u * level + v * (end - off));
+        // (Off the middle too, where an axis runs through it.)
+        for part in [0.5, 0.3, 0.7] {
+            let level = a.dot(u) + (b - a).dot(u) * part;
+            for k in 1..24 {
+                let off = f64::from(k) * 16.0 * pixel;
+                for end in [lo, hi] {
+                    out.push(u * level + v * (end + off));
+                    out.push(u * level + v * (end - off));
+                }
+            }
+        }
+    }
+    // (Between the two lines, further and further out.)
+    if let (Kind::Angle(..), Some(said)) = (kind, same.said(kind))
+        && let [a, b] = said.entities[..]
+        && let Some(((a1, b1), (a2, b2))) = now.line(a).zip(now.line(b))
+    {
+        let (d1, d2) = ((b1 - a1).normalize_or_zero(), (b2 - a2).normalize_or_zero());
+        let across = d1.perp_dot(d2);
+        if across.abs() > 1e-9 {
+            let meet = a1 + d1 * ((a2 - a1).perp_dot(d2) / across);
+            for k in 2..24 {
+                let far = f64::from(k) * 16.0 * pixel;
+                for (s, t) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                    out.push(meet + (d1 * s + d2 * t).normalize_or_zero() * far);
+                }
             }
         }
     }

@@ -765,7 +765,8 @@ impl SketchArgs {
         let mut own: BTreeSet<Id> = BTreeSet::new();
         for (&id, entity) in &self.entities {
             let points = self.points_of(id);
-            if entity.projected.is_none() {
+            // (Where the plane cuts a body is the model's as well.)
+            if entity.projected.is_none() && !entity.section {
                 own.extend(points);
                 continue;
             }
@@ -870,6 +871,15 @@ impl SketchArgs {
             .iter()
             .find(|(_, e)| e.axis == Some(axis))
             .map(|(&id, _)| id)
+    }
+
+    /// The origin: the point the plane's axes start from.
+    pub fn origin(&self) -> Option<Id> {
+        let axis = self.plane_axis(SketchAxis::U)?;
+        match self.entities[&axis].shape {
+            Shape::Line(start, _) => Some(start),
+            _ => None,
+        }
     }
 
     /// Adds a rotation axis through point `through`, along `direction`.

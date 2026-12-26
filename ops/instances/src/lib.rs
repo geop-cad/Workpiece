@@ -98,6 +98,10 @@ pub fn register(r: &mut workpiece_core::Registry) {
         include_str!("../icons/goes-in-direction.svg"),
     );
     r.icon("goes-in-path", include_str!("../icons/goes-in-path.svg"));
+    r.icon(
+        "goes-in-points",
+        include_str!("../icons/goes-in-points.svg"),
+    );
     r.icon("stretch", include_str!("../icons/stretch.svg"));
     r.icon(
         "preview-assembly",

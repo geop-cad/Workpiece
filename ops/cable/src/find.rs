@@ -1,0 +1,639 @@
+//! The way of a cable found by itself: from port to port round the parts
+//! of the assembly (and the cables that lie there already), bent no
+//! tighter than it may be, by as few points as do.
+//!
+//! First a way is looked for from cell to cell of a grid over the
+//! assembly, clear of what is solid, that turns little; then points of it
+//! are given to the cable one by one — whichever helps the most of how
+//! the cable then lies — until it lies clear, and they are moved about
+//! and taken away again as long as it lies the better for it.
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+
+use workpiece_core::math::Point3;
+use workpiece_core::world::Cable;
+use workpiece_core::world::cable::{CablePoint, Passing, Through, across};
+use workpiece_core::{Pose, World};
+
+use crate::through::{AROUND, Body, GIVES, bodies, fine};
+
+/// How many points a way found has, at most.
+const MOST: usize = 14;
+
+/// The directions from a cell of the grid to those about it.
+fn around() -> Vec<([i32; 3], Point3)> {
+    let mut out = Vec::new();
+    for x in -1..=1 {
+        for y in -1..=1 {
+            for z in -1..=1 {
+                if (x, y, z) != (0, 0, 0) {
+                    let way = Point3::new(f64::from(x), f64::from(y), f64::from(z));
+                    out.push(([x, y, z], way));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What is solid where, asked of each small cube once.
+struct Solid<'a> {
+    there: &'a [Body],
+    holders: Vec<workpiece_boolean::Holder<'a>>,
+    /// The parts the cable is plugged into, and from where to where its
+    /// connector is in them.
+    own: [(Option<String>, Point3, f64); 2],
+    known: RefCell<HashMap<[i32; 3], Vec<u16>>>,
+    /// The other cables, by cells `CELL` wide: points of each, and how
+    /// thick it is.
+    cables: HashMap<[i32; 3], Vec<(Point3, f64)>>,
+}
+
+const CELL: f64 = 12.0;
+
+/// How far past its plug a wire may lie in the one plugged
+/// in beside it, in millimetres.
+pub(crate) const PINS: f64 = 6.0;
+
+/// How fine what is solid is told, in millimetres.
+const FINE: f64 = 0.6;
+
+fn cell(p: Point3, size: f64) -> [i32; 3] {
+    [p.x, p.y, p.z].map(|c| (c / size).floor() as i32)
+}
+
+impl Solid<'_> {
+    /// Whether the small cube `p` is in is solid.
+    fn at(&self, p: Point3) -> bool {
+        let key = cell(p, FINE);
+        let mut known = self.known.borrow_mut();
+        let of = known.entry(key).or_insert_with(|| {
+            let [x, y, z] = key.map(|c| (f64::from(c) + 0.5) * FINE);
+            let middle = Point3::new(x, y, z);
+            (0..self.there.len())
+                .filter(|k| self.there[*k].has(&self.holders[*k], middle))
+                .filter_map(|k| u16::try_from(k).ok())
+                .collect()
+        });
+        of.iter().any(|k| {
+            let part = &self.there[usize::from(*k)].part;
+            !self
+                .own
+                .iter()
+                .any(|(own, at, reach)| own.as_ref() == Some(part) && p.distance(*at) <= *reach)
+        })
+    }
+
+    /// The part whose material the small cube `p` is in is, if there is one.
+    fn part_at(&self, p: Point3) -> Option<&str> {
+        let known = self.known.borrow();
+        let k = known.get(&cell(p, FINE))?.first()?;
+        Some(&self.there[usize::from(*k)].part)
+    }
+
+    /// Whether a ball of `radius` about `p` meets what is solid.
+    fn meets(&self, p: Point3, radius: f64) -> bool {
+        const D: f64 = 0.577;
+        self.at(p)
+            || [Point3::X, Point3::Y, Point3::Z]
+                .iter()
+                .any(|d| self.at(p + *d * radius) || self.at(p - *d * radius))
+            || (0..8).any(|k| {
+                let sign = |bit: i32| if k & bit == 0 { D } else { -D };
+                self.at(p + Point3::new(sign(1), sign(2), sign(4)) * radius)
+            })
+    }
+
+    /// Whether a cable `diameter` thick whose middle is at `p` lies in
+    /// another: more than against it, by `share` of what they are thick.
+    /// (Not where it is plugged in: the pins there are as near as they are.)
+    fn in_cable(&self, p: Point3, diameter: f64, share: f64) -> bool {
+        if self
+            .own
+            .iter()
+            .any(|(_, at, reach)| p.distance(*at) <= reach + PINS)
+        {
+            return false;
+        }
+        let [x, y, z] = cell(p, CELL);
+        (-1..=1).any(|i| {
+            (-1..=1).any(|j| {
+                (-1..=1).any(|k| {
+                    self.cables
+                        .get(&[x + i, y + j, z + k])
+                        .is_some_and(|there| {
+                            there
+                                .iter()
+                                .any(|(q, thick)| p.distance(*q) < (diameter + thick) / 2.0 * share)
+                        })
+                })
+            })
+        })
+    }
+}
+
+/// A place of the search: the least it can cost, what it has cost, where
+/// it is and which way it came.
+struct Open {
+    least: f64,
+    cost: f64,
+    at: ([i32; 3], usize),
+}
+
+impl PartialEq for Open {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+impl Eq for Open {}
+impl PartialOrd for Open {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Open {
+    // (The least first; told apart by where they are, so that the same
+    // way is found every time.)
+    fn cmp(&self, other: &Self) -> Ordering {
+        let by_least = other.least.total_cmp(&self.least);
+        by_least.then_with(|| other.at.cmp(&self.at))
+    }
+}
+
+/// From where to where a cable is to find its way, and how it leaves and
+/// comes in.
+struct Ends {
+    a: Point3,
+    ta: Point3,
+    b: Point3,
+    tb: Point3,
+}
+
+/// The shortest way that turns little from cell to cell of a grid of
+/// cells `size` wide, clear of what is solid; `None` where there is none.
+fn on_grid(
+    solid: &Solid<'_>,
+    ends: &Ends,
+    (diameter, bend): (f64, f64),
+    size: f64,
+    (lo, hi): (Point3, Point3),
+) -> Option<Vec<Point3>> {
+    let ways = around();
+    let place = |c: [i32; 3]| {
+        let [x, y, z] = c.map(|c| (f64::from(c) + 0.5) * size);
+        Point3::new(x, y, z)
+    };
+    let nearest = |way: Point3| {
+        (0..ways.len()).max_by(|a, b| {
+            let along = |k: &usize| ways[*k].1.normalize().dot(way);
+            along(a).total_cmp(&along(b))
+        })
+    };
+    let (start, goal) = (cell(ends.a, size), cell(ends.b, size));
+    let first = nearest(ends.ta)?;
+    // (How it is in a cell: none, clear, or clear but close to something.)
+    let mut cells: HashMap<[i32; 3], Option<f64>> = HashMap::new();
+    let radius = diameter / 2.0;
+    let near = |p: Point3| p.distance(ends.a).min(p.distance(ends.b)) < size;
+    let mut dear = |c: [i32; 3]| {
+        *cells.entry(c).or_insert_with(|| {
+            let p = place(c);
+            if near(p) {
+                return Some(1.5);
+            }
+            if p.cmplt(lo).any()
+                || p.cmpgt(hi).any()
+                || solid.meets(p, radius)
+                || solid.in_cable(p, diameter, 0.9)
+            {
+                return None;
+            }
+            Some(if solid.meets(p, radius + 2.0) {
+                1.5
+            } else {
+                1.0
+            })
+        })
+    };
+    let turn = |a: Point3, b: Point3| {
+        let c = a.normalize().dot(b.normalize());
+        (c > -0.01).then(|| bend * (1.0 - c) * 1.2)
+    };
+    let mut best: HashMap<([i32; 3], usize), (f64, Option<([i32; 3], usize)>)> = HashMap::new();
+    let mut open = BinaryHeap::new();
+    best.insert((start, first), (0.0, None));
+    open.push(Open {
+        least: 0.0,
+        cost: 0.0,
+        at: (start, first),
+    });
+    let mut looked = 0;
+    while let Some(Open { cost, at, .. }) = open.pop() {
+        if best.get(&at).is_some_and(|b| b.0 < cost) {
+            continue;
+        }
+        looked += 1;
+        if looked > 1_500_000 {
+            return None;
+        }
+        let (c, came) = at;
+        if c == goal {
+            let mut line = Vec::new();
+            let mut here = Some(at);
+            while let Some(h) = here {
+                line.push(place(h.0));
+                here = best.get(&h).and_then(|b| b.1);
+            }
+            line.reverse();
+            return Some(line);
+        }
+        for (k, (by, way)) in ways.iter().enumerate() {
+            let Some(turned) = turn(ways[came].1, *way) else {
+                continue;
+            };
+            let next = [c[0] + by[0], c[1] + by[1], c[2] + by[2]];
+            let Some(dear) = dear(next) else { continue };
+            let mut cost = cost + way.length() * size * dear + turned;
+            if next == goal {
+                match turn(*way, ends.tb) {
+                    Some(turned) => cost += turned,
+                    None => continue,
+                }
+            }
+            let to = (next, k);
+            if best.get(&to).is_none_or(|b| cost < b.0 - 1e-9) {
+                best.insert(to, (cost, Some(at)));
+                open.push(Open {
+                    least: cost + place(next).distance(place(goal)) * 1.1,
+                    cost,
+                    at: to,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// What the points of a way are looked for from: its corners, the best
+/// there are so far, or none.
+#[derive(Clone, Copy)]
+enum From {
+    /// With what the way is told by them to, in cells.
+    Corners(f64),
+    Best,
+    Nothing,
+}
+
+/// How a cable lies that goes by some points: how bad that is, and
+/// whether it is in nothing and bends no tighter than it may.
+#[derive(Clone, Copy, PartialEq)]
+struct Lies {
+    bad: f64,
+    clear: bool,
+}
+
+/// The points in the open that lead `cable` — as it goes from port to
+/// port of `world`, by none — round the parts and the other cables: none
+/// where it lies clear by itself. Fails where no way is found.
+pub fn find(world: &World, cable: &Cable, name: &str) -> anyhow::Result<Vec<Point3>> {
+    let mut cable = cable.clone();
+    let (Some(from), Some(to)) = (cable.points.first().cloned(), cable.points.last().cloned())
+    else {
+        anyhow::bail!("it goes from nowhere to nowhere");
+    };
+    cable.points = vec![from.clone(), to.clone()];
+    cable.lengths = Vec::new();
+    let Some([start, end]) = cable
+        .points_in(world)
+        .and_then(|p| <[Passing; 2]>::try_from(p).ok())
+    else {
+        anyhow::bail!("a part it goes to is not placed");
+    };
+    let mut there = Vec::new();
+    bodies(world, "", Pose::IDENTITY, &mut there);
+    let (mut lo, mut hi) = (start.at.min(end.at), start.at.max(end.at));
+    for body in &there {
+        let (l, h) = body.placed_box();
+        (lo, hi) = (lo.min(l), hi.max(h));
+    }
+    let room = Point3::splat(cable.bend_radius * 2.0 + cable.diameter);
+    let (lo, hi) = (lo - room, hi + room);
+    let mut cables: HashMap<[i32; 3], Vec<(Point3, f64)>> = HashMap::new();
+    for (_, other) in world.cables.iter().filter(|(n, _)| *n != name) {
+        let Some(laid) = other.laid(world) else {
+            continue;
+        };
+        for (p, _) in fine(&laid.line, 1.5) {
+            let key = cell(p, CELL);
+            cables.entry(key).or_default().push((p, other.diameter));
+        }
+    }
+    let of = |p: &CablePoint| matches!(p.through, Through::Port(_)).then(|| p.instance.join("/"));
+    let own = [(&from, &start, 0), (&to, &end, 1)].map(|(point, passing, k)| {
+        let reach = cable.plugs[k].length + cable.diameter;
+        (of(point), passing.at, reach)
+    });
+    let solid = Solid {
+        holders: there.iter().map(Body::holder).collect(),
+        there: &there,
+        own,
+        known: RefCell::default(),
+        cables,
+    };
+    let (ta, tb) = (
+        start.along.unwrap_or(Point3::Z).normalize_or(Point3::Z),
+        -end.along.unwrap_or(Point3::Z).normalize_or(Point3::Z),
+    );
+    let ends = Ends {
+        a: start.at + ta * start.lead,
+        ta,
+        b: end.at - tb * end.lead,
+        tb,
+    };
+    let reach = cable.reach();
+    let slack = cable.slack;
+    // How it lies by `via`.
+    let lay = |via: &[Point3]| {
+        let mut passing = vec![start.clone()];
+        passing.extend(via.iter().map(|at| Passing {
+            at: *at,
+            along: None,
+            lead: 0.0,
+            normal: None,
+        }));
+        passing.push(end.clone());
+        let mut tried = cable.clone();
+        let open = |at: Point3| CablePoint {
+            instance: Vec::new(),
+            at,
+            through: Through::Surface {
+                normal: Point3::ZERO,
+            },
+            pins: Vec::new(),
+        };
+        tried.points = std::iter::once(from.clone())
+            .chain(via.iter().map(|at| open(*at)))
+            .chain([to.clone()])
+            .collect();
+        tried.lengths = tried.lengths_for(&passing, slack);
+        tried.laid_through(&passing)
+    };
+    let lies = |via: &[(f64, Point3)]| -> Lies {
+        let laid = lay(&via.iter().map(|v| v.1).collect::<Vec<_>>());
+        let (mut through, mut close) = (0.0, 0.0);
+        let points: Vec<Point3> = fine(&laid.line, 1.5).into_iter().map(|p| p.0).collect();
+        for (p, [u, v]) in points.iter().zip(across(&points)) {
+            let meets = |[wide, thick]: [f64; 2]| {
+                solid.at(*p)
+                    || AROUND
+                        .iter()
+                        .any(|(a, b)| solid.at(*p + u * (*a * wide) + v * (*b * thick)))
+            };
+            if meets(reach.map(|r| r * (1.0 - GIVES) + 0.2))
+                || solid.in_cable(*p, cable.diameter, 0.6)
+            {
+                through += 1.5;
+            } else if meets(reach.map(|r| r + 0.7)) || solid.in_cable(*p, cable.diameter, 0.95) {
+                close += 1.5;
+            }
+        }
+        let tight: f64 = laid
+            .too_tight
+            .iter()
+            .map(|range| {
+                let part = &laid.line[range.start..range.end.min(laid.line.len())];
+                part.windows(2)
+                    .map(|w| w[0].distance(w[1]))
+                    .sum::<f64>()
+                    .max(1.0)
+            })
+            .sum();
+        let sharper = (cable.bend_radius / laid.tightest.max(0.1) - 1.0).max(0.0);
+        let bad = through * 40.0
+            + tight * 8.0
+            + if tight > 0.0 { sharper * 60.0 } else { 0.0 }
+            + close * 0.7
+            + laid.length
+            + via.len() as f64 * 6.0;
+        Lies {
+            bad,
+            clear: through == 0.0 && tight == 0.0,
+        }
+    };
+    // What it runs through first by `via`, and where.
+    let blocked = |via: &[Point3]| {
+        let laid = lay(via);
+        let points: Vec<Point3> = fine(&laid.line, 1.5).into_iter().map(|p| p.0).collect();
+        let [wide, thick] = reach.map(|r| r * (1.0 - GIVES) + 0.2);
+        points.iter().zip(across(&points)).find_map(|(p, [u, v])| {
+            let round = AROUND
+                .iter()
+                .map(|(a, b)| u * (*a * wide) + v * (*b * thick));
+            let mut round = std::iter::once(Point3::ZERO).chain(round);
+            let hit = round.find(|off| solid.at(*p + *off));
+            let what = match hit {
+                Some(off) => solid.part_at(*p + off)?.to_owned(),
+                None if solid.in_cable(*p, cable.diameter, 0.6) => "another wire".to_owned(),
+                None => return None,
+            };
+            Some((what, *p))
+        })
+    };
+    let mut via: Vec<(f64, Point3)> = Vec::new();
+    let mut now = lies(&via);
+    if now.clear {
+        return Ok(Vec::new());
+    }
+    let start_as = now;
+    // (Not right where it is plugged in: it could not bend to there.)
+    let roomy = |p: Point3| {
+        let off = cable.bend_radius * 0.8;
+        p.distance(ends.a) > off && p.distance(ends.b) > off
+    };
+    let size = (cable.diameter * 0.7).clamp(2.0, 4.0);
+    let measures = (reach[0] + reach[1], cable.bend_radius);
+    let mut best = (Vec::new(), now);
+    let mut any = false;
+    // (A finer grid finds other ways, and narrower ones.)
+    for size in [size, (size * 0.7).max(1.6)] {
+        if best.1.clear {
+            break;
+        }
+        let Some(way) = on_grid(&solid, &ends, measures, size, (lo, hi)) else {
+            continue;
+        };
+        any = true;
+        let line = fine(&way, size);
+        let whole = line.last().map_or(1.0, |p| p.1).max(1.0);
+        // The way's own corners first; then, where that does not do, points of
+        // it one by one: that which helps most.
+        for from in [
+            From::Corners(1.2),
+            From::Corners(0.7),
+            From::Best,
+            From::Nothing,
+        ] {
+            if best.1.clear {
+                break;
+            }
+            (via, now) = match from {
+                From::Corners(off) => {
+                    let mut via = simplified(&line, size * off);
+                    via.retain(|v| roomy(v.1));
+                    let mut now = lies(&via);
+                    settle(&mut via, &mut now, &[12.0, 6.0, 2.5, 1.0], &lies);
+                    if now.bad < best.1.bad {
+                        best = (via, now);
+                    }
+                    continue;
+                }
+                From::Best => best.clone(),
+                From::Nothing => (Vec::new(), start_as),
+            };
+            let mut in_vain = 0;
+            while !now.clear && via.len() < MOST && in_vain < 2 {
+                let n = ((whole / 8.0) as usize).clamp(6, 28);
+                let tried = (1..n).filter_map(|k| {
+                    let s = whole * k as f64 / n as f64;
+                    let p = line.iter().find(|p| p.1 >= s)?;
+                    let near = |v: &(f64, Point3)| v.1.distance(p.0) < cable.diameter;
+                    if !roomy(p.0) || via.iter().any(near) {
+                        return None;
+                    }
+                    let mut with = via.clone();
+                    with.push((p.1, p.0));
+                    with.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let lies = lies(&with);
+                    Some((with, lies))
+                });
+                let Some((with, then)) = tried.min_by(|a, b| a.1.bad.total_cmp(&b.1.bad)) else {
+                    break;
+                };
+                (via, now) = (with, then);
+                settle(&mut via, &mut now, &[6.0, 2.5, 1.0], &lies);
+                in_vain += 1;
+                if now.bad < best.1.bad {
+                    (best, in_vain) = ((via.clone(), now), 0);
+                }
+            }
+        }
+    }
+    anyhow::ensure!(
+        any,
+        "there is no way {:.1} wide from one end to the other: make an opening for it",
+        cable.diameter
+    );
+    (via, now) = best;
+    // Fewer do as well, or better.
+    let mut k = 0;
+    while k < via.len() {
+        let mut without = via.clone();
+        without.remove(k);
+        let mut then = lies(&without);
+        if !then.clear {
+            settle(&mut without, &mut then, &[5.0, 2.0], &lies);
+        }
+        if then.clear && (then.bad < now.bad || !now.clear) {
+            (via, now, k) = (without, then, 0);
+        } else {
+            k += 1;
+        }
+    }
+    settle(&mut via, &mut now, &[4.0, 1.5, 0.5], &lies);
+    if !now.clear {
+        let points: Vec<Point3> = via.iter().map(|v| v.1).collect();
+        let sharp = || {
+            let laid = lay(&points);
+            let k = laid.too_tight.first()?.start;
+            let p = laid.line.get(k)?;
+            Some(format!(
+                " (the best there is bends to {:.1} at [{:.0}, {:.0}, {:.0}])",
+                laid.tightest, p.x, p.y, p.z
+            ))
+        };
+        let worst = blocked(&points).map_or_else(
+            || sharp().unwrap_or_default(),
+            |(what, p)| {
+                format!(
+                    " (the best there is runs through {what} at [{:.0}, {:.0}, {:.0}])",
+                    p.x, p.y, p.z
+                )
+            },
+        );
+        anyhow::bail!(
+            "no way was found that lies clear and bends no tighter than {:.1}{worst}: make more room \
+             for it, or take a thinner wire",
+            cable.bend_radius
+        );
+    }
+    // (To a tenth, where it lies as well so.)
+    let rounded: Vec<(f64, Point3)> = via
+        .iter()
+        .map(|(s, p)| (*s, (*p * 10.0).round() / 10.0))
+        .collect();
+    let via = if lies(&rounded).clear { rounded } else { via };
+    Ok(via.into_iter().map(|(_, p)| p).collect())
+}
+
+/// The corners of `line` (each point with how far along it is), but its
+/// ends: those without which it would be off by more than `off`.
+fn simplified(line: &[(Point3, f64)], off: f64) -> Vec<(f64, Point3)> {
+    let mut out = Vec::new();
+    let mut open = vec![(0, line.len().saturating_sub(1))];
+    while let Some((a, b)) = open.pop() {
+        if b <= a + 1 {
+            continue;
+        }
+        let (p, q) = (line[a].0, line[b].0);
+        let way = (q - p).normalize_or_zero();
+        let from = |k: usize| {
+            (line[k].0 - p)
+                .reject_from(if way == Point3::ZERO { Point3::X } else { way })
+                .length()
+        };
+        let far = (a + 1..b).max_by(|x, y| from(*x).total_cmp(&from(*y)));
+        if let Some(k) = far.filter(|k| from(*k) > off) {
+            out.push((line[k].1, line[k].0));
+            open.extend([(a, k), (k, b)]);
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+/// Moves the points `via` about by `steps`, as long as the cable lies the
+/// better for it.
+fn settle(
+    via: &mut [(f64, Point3)],
+    now: &mut Lies,
+    steps: &[f64],
+    lies: &dyn Fn(&[(f64, Point3)]) -> Lies,
+) {
+    let ways: Vec<Point3> = around()
+        .into_iter()
+        .map(|(_, way)| way.normalize())
+        .collect();
+    for step in steps {
+        for _ in 0..8 {
+            let mut moved = false;
+            for k in 0..via.len() {
+                for way in &ways {
+                    let was = via[k].1;
+                    via[k].1 = was + *way * *step;
+                    let then = lies(via);
+                    if then.bad < now.bad - 1e-6 {
+                        *now = then;
+                        moved = true;
+                    } else {
+                        via[k].1 = was;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+    }
+}

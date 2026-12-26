@@ -46,8 +46,13 @@ pub enum Mark {
     Document(String),
     /// The view of the model.
     View,
+    /// What lies over the view: the buttons along its top (0) and under
+    /// the cube (1), and after them the fields pinned to the model.
+    Over(u8),
     /// The button that has the view as it is first.
     Home,
+    /// The button that faces the sketch square on.
+    Square,
     /// A face of the orientation cube, by its normal.
     Cube([i8; 3]),
     /// The sheet a step is edited on: the area it shows in.
@@ -101,6 +106,16 @@ pub fn note(ui: &egui::Ui, rect: egui::Rect, mark: impl FnOnce() -> Mark) {
         if let Some(marks) = m {
             let clip = ui.clip_rect();
             marks.insert(mark(), Place { rect, clip });
+        }
+    });
+}
+
+/// Notes that the field pinned to the model as the `k`th lies at `rect`.
+pub fn note_over(rect: egui::Rect, k: usize) {
+    let mark = Mark::Over(u8::try_from(k).unwrap_or(u8::MAX).saturating_add(2));
+    MARKS.with_borrow_mut(|m| {
+        if let Some(marks) = m {
+            marks.insert(mark, Place { rect, clip: rect });
         }
     });
 }

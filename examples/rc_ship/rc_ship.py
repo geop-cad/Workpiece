@@ -193,10 +193,10 @@ BUILD_ORDER = [
 
 # --- 5. The wires, plug to plug. -----------------------------------------------------------------
 if "--bare" not in sys.argv:
-    tug.harness_wire("MAIN")
-    tug.harness_wire("MOTOR", slack=0)
-    tug.harness_wire("THROTTLE")
-    tug.harness_wire("RUDDER")
+    tug.harness_wire("MAIN", route=True)
+    tug.harness_wire("MOTOR", slack=0, route=True)
+    tug.harness_wire("THROTTLE", route=True)
+    tug.harness_wire("RUDDER", route=True)
 
 # --- 6. What comes of it: the instructions, in the builder's order. -------------------------------
 LOW, AFT_VIEW = "IsometricBelowFrontLeft", "IsometricBackLeft"

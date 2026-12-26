@@ -282,6 +282,10 @@ pub(crate) fn grip(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<I
         .copied()
 }
 
+/// How much nearer, in pixels, what comes from the model has to be than
+/// what is drawn in the sketch to be hit instead of it.
+const BEHIND_PX: f64 = 3.0;
+
 /// The point or entity of `args` under `at`: points first, then
 /// dimension texts and badges, then curves (a rotation axis by its grip
 /// too).
@@ -304,7 +308,7 @@ pub(crate) fn hit(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<It
         // the model: that one could not be selected at all else.)
         .map(|(&id, p)| {
             let behind = if of_model.contains_key(&id) {
-                1e-6
+                BEHIND_PX * view.pixel
             } else {
                 0.0
             };
@@ -324,7 +328,15 @@ pub(crate) fn hit(args: &SketchArgs, at: Point2, view: &CanvasView) -> Option<It
         args.entities
             .keys()
             .filter(|&&id| args.is_axis(id) == axes)
-            .map(|&id| (Item::Entity(id), args.distance_to(id, at)))
+            .map(|&id| {
+                // (A line drawn along an edge is the one that is meant.)
+                let behind = if args.is_projected(id) || args.entities[&id].section {
+                    BEHIND_PX * view.pixel
+                } else {
+                    0.0
+                };
+                (Item::Entity(id), args.distance_to(id, at) + behind)
+            })
             .collect()
     };
     nearest(points)
@@ -357,34 +369,54 @@ impl SketchArgs {
 
 /// What a click at `at` that hit `item` is for: that; where it is selected
 /// already, what lies on it in the same place (a point on another, a line
-/// along another), which could not be selected at all else.
-fn under(args: &SketchArgs, at: Point2, item: Item, selection: &[Item]) -> Item {
-    if !selection.contains(&item) {
+/// along another), which could not be selected at all else. (Of three and
+/// more each in turn, where they are not being gathered: `add`.)
+fn under(
+    args: &SketchArgs,
+    at: Point2,
+    item: Item,
+    selection: &[Item],
+    add: bool,
+    view: &CanvasView,
+) -> Item {
+    // (What the pointer cannot tell apart is in one place.)
+    let close = 3.0 * view.pixel + 1e-6;
+    if !selection.contains(&item) && (add || selection.len() != 1) {
         return item;
     }
-    let free = |other: &Item| !selection.contains(other);
+    // (One after the other, and round again.)
+    let next = |mut all: Vec<Item>| {
+        all.sort_unstable();
+        let last = all.iter().rposition(|i| selection.contains(i))?;
+        all.rotate_left(last);
+        all.into_iter().find(|i| !selection.contains(i))
+    };
     let found = match item {
         Item::Point(p) => {
             let place = args.at(p);
-            args.points
-                .iter()
-                .filter(|(id, q)| !args.is_axis_end(**id) && q.at.distance(place) <= 1e-6)
-                .map(|(&id, _)| Item::Point(id))
-                .find(free)
+            next(
+                args.points
+                    .iter()
+                    .filter(|(id, q)| !args.is_axis_end(**id) && q.at.distance(place) <= close)
+                    .map(|(&id, _)| Item::Point(id))
+                    .collect(),
+            )
         }
         Item::Entity(e) if args.line(e).is_some() => {
             let on = args.distance_to(e, at);
             let along = |id: Id| args.line(id).map(|(a, b)| (b - a).normalize_or_zero());
-            args.entities
-                .keys()
-                .filter(|&&id| {
-                    (args.distance_to(id, at) - on).abs() <= 1e-6
-                        && along(id)
-                            .zip(along(e))
-                            .is_some_and(|(a, b)| a.perp_dot(b).abs() <= 1e-6)
-                })
-                .map(|&id| Item::Entity(id))
-                .find(free)
+            next(
+                args.entities
+                    .keys()
+                    .filter(|&&id| {
+                        (args.distance_to(id, at) - on).abs() <= close
+                            && along(id)
+                                .zip(along(e))
+                                .is_some_and(|(a, b)| a.perp_dot(b).abs() <= 1e-6)
+                    })
+                    .map(|&id| Item::Entity(id))
+                    .collect(),
+            )
         }
         _ => None,
     };
@@ -549,12 +581,19 @@ pub(crate) fn snap(
     }
     let reach = REACH_PX * view.pixel;
     let off = off_curve(args);
+    // (Of a corner of the model and the sketch's own point on it, the
+    // sketch's.)
+    let of_model = args.projected_points();
     let point = args
         .points
         .iter()
         .filter(|(id, _)| !args.is_axis_end(**id) && !off.contains(id))
         .map(|(&id, p)| (id, p.at, p.at.distance(at)))
         .filter(|c| c.2 <= reach)
+        .map(|(id, p, d)| match of_model.contains_key(&id) {
+            true => (id, p, d + BEHIND_PX * view.pixel),
+            false => (id, p, d),
+        })
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((id, p, _)) = point {
         return Snap::to(p, Item::Point(id));
@@ -1283,24 +1322,57 @@ fn build(args: &mut SketchArgs, state: &SketchState) -> Option<Vec<Item>> {
             vec![args.add(Shape::Arc { center, start, end })]
         }
         (Tool::CenterArc, 3) if apart(0, 1) && apart(0, 2) => {
-            let (c, a) = (clicks[0].at, clicks[1].at);
+            let (c, mut a) = (clicks[0].at, clicks[1].at);
+            // (Its size was clicked freely and it ends on a point about as
+            // far off: that point is what it goes to.)
+            let (r, to) = (c.distance(a), c.distance(clicks[2].at));
+            let onto = matches!(clicks[2].to, Some(Item::Point(_))) && (to - r).abs() <= 0.05 * r;
+            if clicks[1].to.is_none() && onto {
+                a = c + (a - c) * (to / r);
+            }
             let b = c + (clicks[2].at - c).normalize() * c.distance(a);
-            let forward = (a - c).perp_dot(b - c) >= 0.0;
+            // The short way round; half a circle, counter-clockwise from
+            // the first.
+            let across = (a - c).perp_dot(b - c) / a.distance_squared(c);
+            let forward = across >= 0.0 || (across > -0.02 && (a - c).dot(b - c) < 0.0);
             let center = point_at(args, &clicks[0]);
-            let first = point_at(args, &clicks[1]);
+            let first = point_at(
+                args,
+                &Snap {
+                    at: a,
+                    ..clicks[1].clone()
+                },
+            );
+            let arc = |args: &mut SketchArgs, second: Id| {
+                let (start, end) = if forward {
+                    (first, second)
+                } else {
+                    (second, first)
+                };
+                args.add(Shape::Arc { center, start, end })
+            };
             // (Clicked on what is as far from the center, its end is tied
-            // there.)
-            let second = if clicks[2].at.distance(b) <= 1e-6 * (1.0 + c.distance(a)) {
-                point_at(args, &clicks[2])
-            } else {
-                args.add_point(b)
-            };
-            let (start, end) = if forward {
-                (first, second)
-            } else {
-                (second, first)
-            };
-            vec![args.add(Shape::Arc { center, start, end })]
+            // there; so it is on a point that is so nearly, where the
+            // sketch gives way for it.)
+            let there = clicks[2].at.distance(b) <= 1e-6 * (1.0 + c.distance(a));
+            let tied = (there || onto)
+                .then(|| {
+                    let mut tied = args.clone();
+                    let second = point_at(&mut tied, &clicks[2]);
+                    let made = arc(&mut tied, second);
+                    (tied, made)
+                })
+                .filter(|(tied, _)| there || tied.clone().solve());
+            match tied {
+                Some((tied, made)) => {
+                    *args = tied;
+                    vec![made]
+                }
+                None => {
+                    let second = args.add_point(b);
+                    vec![arc(args, second)]
+                }
+            }
         }
         (Tool::Slot, 3) if apart(0, 1) => {
             let (c1, c2) = (clicks[0].at, clicks[1].at);
@@ -1717,7 +1789,8 @@ pub(crate) fn handle(
             }
         }
         (CanvasEventKind::Click, Tool::Select) => {
-            let hit = hit(args, at, view).map(|item| under(args, at, item, &next.selection));
+            let hit = hit(args, at, view)
+                .map(|item| under(args, at, item, &next.selection, event.add, view));
             match (hit, event.add) {
                 (Some(item), true) => match next.selection.iter().position(|s| *s == item) {
                     Some(i) => drop(next.selection.remove(i)),
@@ -1736,7 +1809,7 @@ pub(crate) fn handle(
         }
         (CanvasEventKind::Click, Tool::Dimension) => match hit(args, at, view) {
             Some(item) => {
-                let item = under(args, at, item, &next.selection);
+                let item = under(args, at, item, &next.selection, true, view);
                 // Starting over after a dimension was placed.
                 if matches!(next.selection[..], [Item::Constraint(_)]) {
                     next.selection.clear();

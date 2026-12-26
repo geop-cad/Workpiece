@@ -101,3 +101,70 @@ fn a_cable_runs_between_two_ports_keeps_its_length_and_bends_as_they_move() -> a
     assert_eq!(again.cables["supply"].lengths, cable.lengths);
     Ok(())
 }
+
+#[test]
+fn a_cable_through_a_part_or_another_cable_is_said_and_one_against_them_is_not()
+-> anyhow::Result<()> {
+    use workpiece_ops_cable::{With, through};
+    // Two boxes with ports on top, a third block between them that
+    // reaches up as high as `top`.
+    let of = |top: f64, twice: bool| -> anyhow::Result<World> {
+        let part = Arc::new(boxed()?);
+        let mut b = Standalone::new();
+        workpiece_ops_testing::base(&mut b)?;
+        workpiece_ops_testing::block(&mut b, "wall", "origin", [20.0, 40.0, top])?;
+        let wall = Arc::new(std::mem::replace(&mut b, Standalone::new()).world);
+        for (name, part, x) in [
+            ("a", &part, 0.0),
+            ("b", &part, 200.0),
+            ("wall", &wall, 100.0),
+        ] {
+            b.world.instances.insert(
+                name.into(),
+                Instance {
+                    pose: Pose::from_translation(Point3::new(x, 0.0, 0.0)),
+                    world: part.clone(),
+                    fixed: true,
+                    assembling: Default::default(),
+                },
+            );
+        }
+        let port = |of: &str| PortRef {
+            instance: vec![of.into()],
+            port: "power".into(),
+        };
+        let args = CableArgs {
+            from: Some(port("a")),
+            to: Some(port("b")),
+            via: vec![Via {
+                at: [110.0, 10.0, 90.0],
+                axis: [0.0, 0.0, 1.0],
+                ..Via::default()
+            }],
+            diameter: 8.0,
+            bend_radius: 20.0,
+            ..CableArgs::default()
+        };
+        Step::with("supply", args.clone()).apply(&mut b)?;
+        if twice {
+            Step::with("again", args).apply(&mut b)?;
+        }
+        keep(&mut b.cache, &b.world, &Default::default());
+        settle(&mut b.world, &mut b.cache);
+        Ok(b.world)
+    };
+    assert_eq!(through(&of(50.0, false)?), []);
+    let met = through(&of(200.0, false)?);
+    let [one] = &met[..] else {
+        panic!("{met:?}");
+    };
+    assert_eq!((one.cable.as_str(), one.plug), ("supply", false));
+    assert!(matches!(&one.with, With::Body(part, _) if part == "wall"));
+    assert!((15.0..40.0).contains(&one.length), "{met:?}");
+    let met = through(&of(50.0, true)?);
+    assert!(
+        matches!(&met[..], [one] if matches!(one.with, With::Cable(_))),
+        "{met:?}"
+    );
+    Ok(())
+}
