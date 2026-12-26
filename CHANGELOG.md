@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Connectors of one's own, on a port of a part or in a harness: contacts, pitch, plug, what they go together with, current, voltage, wire gauge, shield. Rules of one's own say which connectors and which pins go together and which do not, made by clicking the two in the diagram. A type of wire can have a shield, a greatest current and voltage and a shortest and longest length. The diagram warns by all of these.
 - The ports of a cable are picked in the view: every port is drawn, those the cable cannot end at grey with the reason, and a click on a port or on the part it is on takes it. A wire of a harness can be picked that way too.
 - In a harness's diagram, wires can be drawn by clicking one pin and then the other, and the ends of the selected wire dragged to another pin or port.
-- The standard parts have 231 components for planes, cars, drones, boats, submarines and robots: motors, servos, speed controllers, batteries, converters, Arduino, Raspberry Pi and other boards, radios, sensors, displays, propellers, wheels, linkages, gears and fittings, the electrical ones with their ports and pins. Most sizes are typical of what is sold; each says so.
+- The standard parts have 241 components for planes, cars, drones, boats, submarines and robots: motors, servos, speed controllers, batteries, converters, Arduino, Raspberry Pi and other boards, radios, sensors, displays, propellers, wheels, linkages, gears and fittings, the electrical ones with their ports and pins. Most sizes are typical of what is sold; each says so.
 - A parts list has the wires of a harness after the parts, each with its length.
 - `workpiece library [words]` lists the standard parts with their ports. Python: `Part.harness`, `harness_part`, `designate`, `harness_wire`, `on_surface`, `through`. Example: `examples/wired_rover`.
 - The standard part catalogue, and the components a harness is made of, show a small 3D picture of each part, and a larger one under the pointer.
@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - "Dimension all" (Shift+B) in a sketch dimensions what is not yet, and "Arrange" (J) puts the dimensions where they are read well, none over another; the same on drawing sheets. Python: `Sketch.auto_dimension`, `Part(auto_dimension=True)`.
 - Examples: an RC car, a quadcopter, a ship and a sport plane, each designed from its wiring outwards, with printed parts, fasteners and assembly instructions.
 - The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
+- An assembly placed in another can move inside there ("Moves inside" where it is placed; Python: `add_part(..., flexible=True)`): a wing's ailerons turn on the plane as they do in the wing. Its joints are called after where it is placed (`wing/port_aileron`), for Motion, `Drive` and `Mechanism`, and what is mated onto a part that moves in it follows that part.
+- `workpiece touching asm.wpc part` finds the mates that hold a part where it stands: the faces it lies on, the holes it is in line with, or one joint between two round edges. Python: `mates=[touching("chassis")]`, for a script that knows where a part goes and a file in which it is held as a person would mate it.
+- Propellers that turn right ("5x4.3x3 R"), for the other half of a quadcopter's.
 
 ### Changed
 
@@ -42,9 +45,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - What can be clicked is not chosen from a list: the joint run along its travel (Motion) and the part that is patterned or mirrored are clicked in the view, and the view a section's cutting line shows in on the sheet.
 - No lists drop down in the wiring tools for what can be clicked: harness components, wires, pins and route points are picked in the diagram or the view.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
+- The examples' vehicles are held by mates, not by typed positions, and move as the real ones do: the car steers and its gears turn, the ship's rudder follows its servo, the plane's ailerons and tailplane move with their horns, rods and servo arms.
+- A part with no clear way in along its first mate is looked at along its others, before the instructions say there is none.
 
 ### Fixed
 
+- Joints vanished from an assembly in which a step was taken as built before, while others were changed: the joints made after it were lost until it was opened anew.
+- A joint that is driven no longer turns parts that only hang on the same fixed one, and a hinge keeps its angle while other joints are worked out.
+- A ball joint brings its part there without turning it over.
 - A connector typed "In words" lost what was typed after its family was made out ("Servo" of "Servo male"), and Enter then ended the step: the field moved down as others came up over it. It stands over them now.
 - "Route it" finds the same way each time: parts a millionth of a millimetre off, as mates leave them, could give another. A wire that came back into the part it is plugged into, or grazed one, was taken for clear; and a way that just fits is found more often.
 - The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.

@@ -8,11 +8,11 @@ WALL = 1.6
 BOLTS = [(NOSE - 5.5, 0.0), (35.0, 10.0), (35.0, -10.0), (-20.0, 10.0), (-20.0, -10.0)]     # the canopy's screw, the wing's
 SHELF_TOP = -36.0
 RECEIVER_Y = 20.5                         # the receiver's back, on its side: against the port wall
-ROD_Y = 6.0                              # the elevator's rod where it leaves the pod
+ROD_Y = 13.0                             # the elevator's rod where it leaves the pod
 FIREWALL = NOSE - 5.5                        # the firewall's inner face
 MOTOR_HOLES = [(9.5, 0.0), (-9.5, 0.0), (0.0, 8.0), (0.0, -8.0)]        # y, z about the motor's axis
 BOOM_FRONT, BOOM_BOLT = -25.0, -38.0
-SERVO = (17.0, -3.0, -26.0)              # the elevator servo: its shaft, and the underside of its ears
+SERVO = (17.0, 1.0, -26.0)               # the elevator servo: its shaft, and the underside of its ears
 STRAP_X = 137.0                           # the battery's strap: its middle
 
 # The pod's cross sections, each open at the top (z = 0): x, how wide, how deep, the corners' radius.
@@ -53,12 +53,12 @@ def pod():
     # (In the same sketch: the slot the elevator's rod comes out by.)
     b = p.sketch("XY", id="bars_at")
     middle(b, "nose_bar", FIREWALL, 0, 7, 35.4); middle(b, "wing_bar", 35, 0, 10, 47.6); middle(b, "rear_bar", -20, 0, 8, 34.7)
-    middle(b, "rod_slot", -48, ROD_Y, 22, 5)
+    middle(b, "rod_slot", -42, ROD_Y, 34, 5)
     for k, (x, y) in enumerate(BOLTS):
         dot(b, f"bolt{k}", x, y)
     # (9 deep: the receiver, on its side, goes in under the wing's first one.)
     p.extrude(b, 9, flip=True, combine="Join", areas=[(NOSE - 8, 5), (32, 5), (-22, 5)], id="bars")
-    p.cut(b, 18, flip=True, areas=[(-48, ROD_Y)], id="rod_slot")
+    p.cut(b, 18, flip=True, areas=[(-42, ROD_Y)], id="rod_slot")
     p.hole(b, 3, depth=12, point=180, flip=True, kind="Tapped", size="M3", thread_depth=9, id="bolt_threads")
     # The shelf: the speed controller lies in its window, the strap goes through its two slots.
     h = p.sketch(datum(p.plane("Z", SHELF_TOP, id="shelf_top")), id="shelf_outline")

@@ -644,7 +644,7 @@ impl Mating {
     /// The same holding `relation` between its two references, as they
     /// lie in `world` now: turned the way that is nearer, as far apart or
     /// at the angle they are.
-    fn relating(&self, relation: Relating, step: &str, world: &World) -> Mating {
+    pub(crate) fn relating(&self, relation: Relating, step: &str, world: &World) -> Mating {
         let mut mate = self.clone();
         let was = mate.relation.replace(relation);
         let Some((sides, onto, with)) = mate.lying(step, world) else {
@@ -995,7 +995,8 @@ fn tidy(x: f64) -> f64 {
 /// The way what is placed (`world`, the part itself) goes in, as `hold`
 /// says, in `builder`'s world: along a picked direction or path; else
 /// the way typed; else along the z of its first mate's reference on it
-/// (from either side, the side it is turned to first); else found.
+/// (from either side, the side it is turned to first; or, where neither is
+/// clear, another way); else found.
 pub fn goes_in(builder: &dyn Builder, world: &World, hold: &Hold) -> anyhow::Result<Approach> {
     let there = builder.peek();
     let sign = if hold.flip_along { -1.0 } else { 1.0 };

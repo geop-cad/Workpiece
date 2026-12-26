@@ -53,6 +53,22 @@ class Recipes(unittest.TestCase):
         made = mate(anchor(datum("origin")), anchor(datum("origin")), "Distance", value=5)
         self.assertEqual((made["relation"], made["value"]), ("Distance", 5.0))
 
+    def test_what_a_part_touches_is_asked_one_way_at_a_time(self):
+        from workpiece import touching
+        self.assertEqual(touching("plate", free=1)["onto"], ["plate"])
+        self.assertEqual(touching("motor", joint="Revolute", angle=(-20, 20))["angle"], (-20, 20))
+        for wrong in (dict(joint="Glued"), dict(joint="Revolute", free=1), dict(angle=(0, 1)), dict(only=["Near"])):
+            with self.assertRaises(ValueError):
+                touching("plate", **wrong)
+
+    def test_an_assembly_can_move_where_it_is_placed(self):
+        p = Part()
+        p.add_part("wing.wpc", id="wing", flexible=True)
+        p.add_part("wing.wpc", id="still")
+        moving, still = (s["args"] for s in p.recipe()["steps"])
+        self.assertTrue(moving["flexible"])
+        self.assertNotIn("flexible", still)
+
     def test_a_harness_is_said_and_carried_out(self):
         p = Part()
         p.harness({"board": ("ControllerBoard", "Arduino Nano", (20, 30)), "sonar": ("SensorBoard", "Ultrasonic HC-SR04")},

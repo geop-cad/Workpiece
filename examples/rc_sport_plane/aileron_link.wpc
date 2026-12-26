@@ -19,8 +19,49 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "threaded_ends/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo_clevis/side/e4"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.25,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "servo_clevis/start"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -34,8 +75,48 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "threaded_ends/side/e8#2"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_clevis/side/e4"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.25,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "horn_clevis/start"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -49,8 +130,14 @@
     "Title": "AILERON LINK"
   },
   "cache": {
+    "horn_clevis/2/made": [
+      1.0
+    ],
+    "horn_clevis/made": [
+      1.0
+    ],
     "horn_clevis/pose": [
-      55.52531449111771,
+      55.5,
       0.0,
       0.0,
       0.0,
@@ -59,12 +146,18 @@
       1.0
     ],
     "rod/pose": [
-      37.262657245558856,
+      37.25,
       0.0,
       0.0,
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "servo_clevis/2/made": [
+      1.0
+    ],
+    "servo_clevis/made": [
       1.0
     ],
     "servo_clevis/pose": [

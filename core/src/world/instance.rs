@@ -136,13 +136,15 @@ pub enum Approach {
     /// there, from the first to the last before its place; the first is
     /// taken on out the way it points until the part is clear of what
     /// is there. One point is a direction (`[0, 0, 1]`: in along its own
-    /// z, from its +z side). `either`: the other way along it too,
-    /// where that goes through less (a way that is a mate's axis, which
-    /// says nothing of which side it comes from).
+    /// z, from its +z side). `either`: the other way along it too, and
+    /// then any that is found, where that goes through less (a way that
+    /// is a mate's axis, which says nothing of which side it comes
+    /// from, nor that it is the way in: a motor slid in from above
+    /// before it is screwed to its wall).
     Own {
         /// The points.
         points: Vec<Point3>,
-        /// Whether the way back along it may be taken.
+        /// Whether the way back along it, or another, may be taken.
         either: bool,
     },
     /// A direction in the frame of the part it is placed in: it comes

@@ -506,6 +506,10 @@ impl workpiece_core::Parts for Placeable<'_> {
         self.0.workspace.variants(path)
     }
 
+    fn is_assembly(&self, path: &str) -> bool {
+        self.0.workspace.is_assembly(path)
+    }
+
     fn materials(&self) -> Vec<String> {
         self.0.workspace.materials()
     }

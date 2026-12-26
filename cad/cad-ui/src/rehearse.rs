@@ -99,7 +99,7 @@ impl Model {
         let shown = &self.viewport.shown;
         let joint = shown.world.joints.iter().find(|j| j.name == name)?;
         let at = match &joint.a.instance {
-            Some(name) => shown.world.instances.get(name)?.pose,
+            Some(name) => workpiece_ops_instances::flexible::standing(&shown.world, name)?.0,
             None => workpiece_core::Pose::IDENTITY,
         };
         Some((shown.pose * at * joint.a.frame).translation())

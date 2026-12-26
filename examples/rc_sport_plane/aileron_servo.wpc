@@ -1,28 +1,6 @@
 {
   "program": [
     {
-      "StandardPart": {
-        "args": {
-          "detail": "Simple",
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "kind": "Servo",
-          "length": 20.0,
-          "size": "9 g micro SG90"
-        },
-        "id": "servo"
-      }
-    },
-    {
       "AddPart": {
         "args": {
           "bodies": [],
@@ -37,6 +15,86 @@
       }
     },
     {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "posts/side/e17"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "servo/ear/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_aft/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo/ear/side/e5"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_fore/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo/ear2/side/e7"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Servo",
+          "length": 20.0,
+          "size": "9 g micro SG90"
+        },
+        "id": "servo"
+      }
+    },
+    {
       "AddPart": {
         "args": {
           "bodies": [],
@@ -48,8 +106,37 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "servo/ear/end/e5"
+                    }
+                  },
+                  "source": {
+                    "Topology": "servo/ear/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e16"
+                  }
+                }
+              }
+            ]
           },
           "part": "screw_2x6.wpc",
           "variant": null
@@ -91,8 +178,41 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "angle": [
+                  45.0,
+                  135.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "servo/output/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "servo/output/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "socket/end/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "arm/start"
+                  }
+                }
+              }
+            ],
             "stretch": true
           },
           "part": "servo_arm.wpc",
@@ -129,6 +249,9 @@
     "Title": "AILERON SERVO"
   },
   "cache": {
+    "arm/made": [
+      1.0
+    ],
     "arm/pose": [
       0.0,
       8.8,
@@ -138,6 +261,15 @@
       0.4999999999999999,
       0.5000000000000001
     ],
+    "servo/2/made": [
+      1.0
+    ],
+    "servo/3/made": [
+      1.0
+    ],
+    "servo/made": [
+      1.0
+    ],
     "servo/pose": [
       0.0,
       0.0,
@@ -146,6 +278,9 @@
       0.0,
       0.0,
       0.7071067811865476
+    ],
+    "servo_screw/made": [
+      1.0
     ],
     "servo_screw/pose": [
       -19.25,

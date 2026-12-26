@@ -108,6 +108,12 @@ pub trait Parts {
     /// The names of the variants of the part at `path`.
     fn variants(&self, path: &str) -> Vec<String>;
 
+    /// Whether the part at `path` places others: an assembly.
+    fn is_assembly(&self, path: &str) -> bool {
+        let _ = path;
+        false
+    }
+
     /// The names of the materials there are to choose from.
     fn materials(&self) -> Vec<String> {
         Vec::new()

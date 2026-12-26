@@ -312,6 +312,11 @@ impl Parts for Workspace {
             .unwrap_or_default()
     }
 
+    fn is_assembly(&self, path: &str) -> bool {
+        let part = self.parts.get(path);
+        part.is_some_and(|part| part.program.iter().any(|op| op.placed().is_some()))
+    }
+
     fn materials(&self) -> Vec<String> {
         self.library.names()
     }

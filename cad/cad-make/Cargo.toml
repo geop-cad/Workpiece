@@ -26,6 +26,7 @@ workpiece-ops-cable.workspace = true
 workpiece-ops-standard.workspace = true
 workpiece-ops-step.workspace = true
 png = "0.18.1"
+serde.workspace = true
 serde_json.workspace = true
 # `Instant` that also works in a browser (on desktop it is std's).
 web-time = "1.1.0"

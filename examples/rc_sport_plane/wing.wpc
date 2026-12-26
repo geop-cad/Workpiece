@@ -8,85 +8,6 @@
             "approach": [
               [
                 0.0,
-                0.0,
-                -1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "text": "Lead the servo's cable to the middle of the wing first."
-          },
-          "part": "aileron_servo.wpc",
-          "variant": null
-        },
-        "id": "port_servo"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                -1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "text": "Lead the servo's cable to the middle of the wing first."
-          },
-          "part": "aileron_servo.wpc",
-          "variant": null
-        },
-        "id": "starboard_servo"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "fixed": true,
-            "mates": [],
-            "view": {
-              "Taken": {
-                "at": null,
-                "orthographic": true,
-                "right": [
-                  0.7071067811865475,
-                  0.7071067811865475,
-                  0.0
-                ],
-                "towards": [
-                  0.5773502691896258,
-                  -0.5773502691896258,
-                  0.5773502691896258
-                ],
-                "up": [
-                  -0.4082482904638631,
-                  0.4082482904638631,
-                  0.8164965809277258
-                ]
-              }
-            }
-          },
-          "part": "spar.wpc",
-          "variant": null
-        },
-        "id": "spar"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
                 1.0,
                 0.0
               ]
@@ -141,6 +62,79 @@
         "args": {
           "bodies": [],
           "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  85.0
+                ],
+                "onto": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bore/end/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "panel/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "tube/start/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "tube/start"
+                  }
+                }
+              }
+            ],
+            "view": {
+              "Taken": {
+                "at": null,
+                "orthographic": true,
+                "right": [
+                  0.7071067811865475,
+                  0.7071067811865475,
+                  0.0
+                ],
+                "towards": [
+                  0.5773502691896258,
+                  -0.5773502691896258,
+                  0.5773502691896258
+                ],
+                "up": [
+                  -0.4082482904638631,
+                  0.4082482904638631,
+                  0.8164965809277258
+                ]
+              }
+            }
+          },
+          "part": "spar.wpc",
+          "variant": null
+        },
+        "id": "spar"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
             "approach": [
               [
                 0.0,
@@ -148,8 +142,66 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "sleeve/side/e11#2"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "sleeve/side/e9"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "thick/f4/far"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "root_rib/side/e18"
+                  }
+                }
+              }
+            ],
             "text": "Glue rib to rib, the spar's end in its sleeve.",
             "view": {
               "Taken": {
@@ -194,6 +246,96 @@
       }
     },
     {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "flexible": true,
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "frame/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "hatch_thread2/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "plate/side/e28"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "hatch_thread1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "plate/side/e27"
+                  }
+                }
+              }
+            ],
+            "text": "Lead the servo's cable to the middle of the wing first."
+          },
+          "part": "aileron_servo.wpc",
+          "variant": null
+        },
+        "id": "port_servo"
+      }
+    },
+    {
       "StandardPart": {
         "args": {
           "detail": "Simple",
@@ -205,8 +347,32 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_servo",
+                    "hatch"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "plate/start/e27"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 6.0,
@@ -238,6 +404,98 @@
       }
     },
     {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "flexible": true,
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "frame/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "hatch_thread2/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "plate/side/e27"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "hatch_thread1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "hatch"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "plate/side/e28"
+                  }
+                }
+              }
+            ],
+            "text": "Lead the servo's cable to the middle of the wing first."
+          },
+          "part": "aileron_servo.wpc",
+          "variant": null
+        },
+        "id": "starboard_servo"
+      }
+    },
+    {
       "StandardPart": {
         "args": {
           "detail": "Simple",
@@ -249,8 +507,37 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_servo",
+                    "hatch"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "plate/start/e28"
+                    }
+                  },
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 6.0,
@@ -293,8 +580,46 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "angle": [
+                  -20.0,
+                  20.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "panel/edge[bay/side/e13+wire_hole/side/e1#2]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bay/side/e13"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "aileron/edge[end+wire_hole/side/e1]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "aileron/end"
+                  }
+                }
+              }
+            ]
           },
           "part": "aileron.wpc",
           "variant": null
@@ -314,8 +639,47 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "wire_hole/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "port_hinge_wire/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "wire_hole/side/e1#2"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "port_hinge_wire/side/e2"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -336,8 +700,77 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_aileron"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "aileron/side/e12"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "horn"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "horn/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_aileron"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_pad/side/e22"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screw_front"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_aileron"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_pad/side/e21"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screws/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              }
+            ]
           },
           "part": "control_horn.wpc",
           "variant": null
@@ -357,8 +790,79 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_servo",
+                    "arm"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e16"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "servo_clevis"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo_clevis/pin/side/e1"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_servo",
+                    "arm"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/start#2"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.1,
+                "with": {
+                  "instance": [
+                    "servo_clevis"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "servo_clevis/leaf/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_horn",
+                    "horn"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn/arm/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "horn_clevis"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_clevis/pin/side/e1"
+                  }
+                }
+              }
+            ],
             "stretch": true
           },
           "part": "aileron_link.wpc",
@@ -379,8 +883,46 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "angle": [
+                  -20.0,
+                  20.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "panel/edge[bay/side/e11+wire_hole/side/e1]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bay/side/e11"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "aileron/edge[end+wire_hole/side/e1]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "aileron/end"
+                  }
+                }
+              }
+            ]
           },
           "part": "aileron.wpc",
           "variant": null
@@ -400,8 +942,47 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "wire_hole/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "starboard_hinge_wire/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_outer"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "wire_hole/side/e1#2"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "starboard_hinge_wire/side/e2"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -422,8 +1003,77 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_aileron"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "aileron/side/e12"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "horn"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "horn/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_aileron"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_pad/side/e22"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screw_front"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_aileron"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_pad/side/e21"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screws/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              }
+            ]
           },
           "part": "control_horn.wpc",
           "variant": null
@@ -443,8 +1093,80 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_servo",
+                    "arm"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e16"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "servo_clevis"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo_clevis/pin/side/e1"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_servo",
+                    "arm"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/start#2"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.1,
+                "with": {
+                  "instance": [
+                    "servo_clevis"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "servo_clevis/leaf2/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "starboard_horn",
+                    "horn"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn/arm/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "horn_clevis"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_clevis/pin/side/e1"
+                  }
+                }
+              }
+            ],
             "stretch": true
           },
           "part": "aileron_link.wpc",
@@ -495,13 +1217,19 @@
     "Title": "WING"
   },
   "cache": {
+    "port_aileron/made": [
+      1.0
+    ],
     "port_aileron/pose": [
-      0.0,
-      369.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
+      0.0001897956986694878,
+      369.00000000000364,
+      0.0038135053845340743,
+      1.2079076224276192e-19,
+      -0.00002007106091767593,
+      1.9378361834854813e-14,
+      0.9999999997985762
+    ],
+    "port_hatch_screw/made": [
       1.0
     ],
     "port_hatch_screw/pose": [
@@ -525,6 +1253,12 @@
       0.0,
       6.123233995736766e-17
     ],
+    "port_hinge_wire/2/made": [
+      1.0
+    ],
+    "port_hinge_wire/made": [
+      1.0
+    ],
     "port_hinge_wire/pose": [
       -95.0,
       268.0,
@@ -534,23 +1268,50 @@
       0.7071067811865475,
       0.7071067811865476
     ],
+    "port_horn/2/made": [
+      1.0
+    ],
+    "port_horn/3/made": [
+      1.0
+    ],
+    "port_horn/made": [
+      1.0
+    ],
     "port_horn/pose": [
-      -102.99999999999994,
-      369.0,
-      0.0,
-      0.7071067811865476,
-      0.7071067811865475,
-      4.329780281177466e-17,
-      4.329780281177467e-17
+      -102.9998101213146,
+      368.9999999999997,
+      -0.00032113316367434787,
+      0.7071067810441058,
+      0.707106781044133,
+      0.000014192383280540324,
+      0.000014192383280540151
+    ],
+    "port_link/2/made": [
+      1.0
+    ],
+    "port_link/3/made": [
+      1.0
+    ],
+    "port_link/made": [
+      1.0
     ],
     "port_link/pose": [
-      -28.000000000000004,
-      369.00000000000006,
-      -4.100000000000045,
-      -0.030390137408990575,
-      0.7064534234811681,
-      0.7064534234811682,
-      0.030390137408990655
+      -28.024824325070714,
+      369.00000000000034,
+      -4.09997432300971,
+      -0.03040198771736653,
+      0.7064529136063029,
+      0.706452913606301,
+      0.030401987717368337
+    ],
+    "port_outer/2/made": [
+      1.0
+    ],
+    "port_outer/3/made": [
+      1.0
+    ],
+    "port_outer/made": [
+      1.0
     ],
     "port_outer/pose": [
       0.0,
@@ -559,6 +1320,39 @@
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "port_servo/2/made": [
+      1.0
+    ],
+    "port_servo/3/made": [
+      1.0
+    ],
+    "port_servo/arm/made": [
+      1.0
+    ],
+    "port_servo/arm/pose": [
+      -1.3322676295501878e-14,
+      8.800000000000107,
+      7.899999999999958,
+      -0.4994825588157227,
+      0.5005169062468313,
+      0.500516906246829,
+      0.4994825588157226
+    ],
+    "port_servo/hatch/held/made": [
+      1.0
+    ],
+    "port_servo/hatch/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "port_servo/made": [
       1.0
     ],
     "port_servo/pose": [
@@ -570,6 +1364,51 @@
       0.0,
       1.0
     ],
+    "port_servo/servo/2/made": [
+      1.0
+    ],
+    "port_servo/servo/3/made": [
+      1.0
+    ],
+    "port_servo/servo/made": [
+      1.0
+    ],
+    "port_servo/servo/pose": [
+      0.0,
+      1.9095836023552692e-14,
+      7.90000000000002,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "port_servo/servo_screw/made": [
+      1.0
+    ],
+    "port_servo/servo_screw/pose": [
+      -19.249999999999996,
+      2.4999999999999996,
+      7.89999999999998,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "port_servo/servo_screws/2/made": [
+      1.0
+    ],
+    "port_servo/servo_screws/2/pose": [
+      8.45,
+      2.4999999999999996,
+      7.89999999999998,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "spar/made": [
+      1.0
+    ],
     "spar/pose": [
       0.0,
       325.0,
@@ -579,13 +1418,19 @@
       0.7071067811865475,
       0.7071067811865476
     ],
+    "starboard_aileron/made": [
+      1.0
+    ],
     "starboard_aileron/pose": [
-      0.0,
-      -369.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
+      0.00018979569640498948,
+      -368.99999999999864,
+      0.0038135053850045456,
+      -1.3196417908861826e-19,
+      -0.00002007106092030586,
+      6.459505128588648e-15,
+      0.9999999997985762
+    ],
+    "starboard_hatch_screw/made": [
       1.0
     ],
     "starboard_hatch_screw/pose": [
@@ -609,6 +1454,12 @@
       0.0,
       6.123233995736766e-17
     ],
+    "starboard_hinge_wire/2/made": [
+      1.0
+    ],
+    "starboard_hinge_wire/made": [
+      1.0
+    ],
     "starboard_hinge_wire/pose": [
       -95.0,
       -268.0,
@@ -618,14 +1469,23 @@
       -0.7071067811865475,
       0.7071067811865476
     ],
+    "starboard_horn/2/made": [
+      1.0
+    ],
+    "starboard_horn/3/made": [
+      1.0
+    ],
+    "starboard_horn/made": [
+      1.0
+    ],
     "starboard_horn/pose": [
-      -103.00000000000003,
-      -369.0,
-      1.5777218104420236e-30,
-      -0.7071067811865476,
-      -0.7071067811865475,
-      4.329780281177466e-17,
-      4.329780281177467e-17
+      -102.99981012131704,
+      -369.0000000000001,
+      -0.0003211331637456489,
+      0.707106781044115,
+      0.7071067810441239,
+      0.000014192383282399785,
+      0.000014192383282399971
     ],
     "starboard_inner/made": [
       1.0
@@ -639,14 +1499,23 @@
       0.0,
       0.0
     ],
+    "starboard_link/2/made": [
+      1.0
+    ],
+    "starboard_link/3/made": [
+      1.0
+    ],
+    "starboard_link/made": [
+      1.0
+    ],
     "starboard_link/pose": [
-      -28.000000000000004,
-      -369.0,
-      -4.1000000000000165,
-      -0.030390137408990575,
-      0.7064534234811681,
-      0.7064534234811682,
-      0.030390137408990655
+      -28.024824325073045,
+      -369.0000000000003,
+      -4.099974323009676,
+      -0.030401987717366623,
+      0.706452913606301,
+      0.7064529136063029,
+      0.03040198771736868
     ],
     "starboard_outer/made": [
       1.0
@@ -660,6 +1529,39 @@
       0.0,
       0.0
     ],
+    "starboard_servo/2/made": [
+      1.0
+    ],
+    "starboard_servo/3/made": [
+      1.0
+    ],
+    "starboard_servo/arm/made": [
+      1.0
+    ],
+    "starboard_servo/arm/pose": [
+      -1.1546319456101628e-14,
+      8.799999999999839,
+      7.899999999999858,
+      -0.500516906246879,
+      0.4994825588156751,
+      0.49948255881567255,
+      0.5005169062468788
+    ],
+    "starboard_servo/hatch/held/made": [
+      1.0
+    ],
+    "starboard_servo/hatch/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "starboard_servo/made": [
+      1.0
+    ],
     "starboard_servo/pose": [
       -28.0,
       -357.0,
@@ -668,6 +1570,48 @@
       0.0,
       1.0,
       6.123233995736766e-17
+    ],
+    "starboard_servo/servo/2/made": [
+      1.0
+    ],
+    "starboard_servo/servo/3/made": [
+      1.0
+    ],
+    "starboard_servo/servo/made": [
+      1.0
+    ],
+    "starboard_servo/servo/pose": [
+      0.0,
+      1.9095836023552692e-14,
+      7.90000000000002,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "starboard_servo/servo_screw/made": [
+      1.0
+    ],
+    "starboard_servo/servo_screw/pose": [
+      -19.250000000000004,
+      2.4999999999999996,
+      7.89999999999998,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "starboard_servo/servo_screws/2/made": [
+      1.0
+    ],
+    "starboard_servo/servo_screws/2/pose": [
+      8.45,
+      2.4999999999999796,
+      7.9,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
     ]
   }
 }

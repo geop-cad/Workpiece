@@ -1056,83 +1056,6 @@
       }
     },
     {
-      "HarnessPart": {
-        "args": {
-          "component": "c3",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "motor"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c2",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "esc"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c1",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "battery"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c4",
-          "harness": "harness",
-          "hold": {
-            "approach": [
-              [
-                50.0,
-                60.0,
-                0.0
-              ],
-              [
-                50.0,
-                0.5,
-                0.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "receiver"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c5",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "elevator_servo"
-      }
-    },
-    {
       "AddPart": {
         "args": {
           "bodies": [],
@@ -1150,9 +1073,78 @@
       "AddPart": {
         "args": {
           "bodies": [],
+          "flexible": true,
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/side/e14"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/h4/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "starboard_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_bosses/side/e11"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/h3/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_bosses/side/e11"
+                  }
+                }
+              }
+            ]
           },
           "part": "wing.wpc",
           "variant": null
@@ -1200,8 +1192,46 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "socket/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "tube/side/e9"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "cross_bolt/side/e32"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e9"
+                  }
+                }
+              }
+            ]
           },
           "part": "boom.wpc",
           "variant": null
@@ -1221,8 +1251,46 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "tube/side/e9"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "socket/side/e8"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e10"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "cross_bolt/side/e27"
+                  }
+                }
+              }
+            ]
           },
           "part": "tail_mount.wpc",
           "variant": null
@@ -1242,8 +1310,676 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "blade/side/e15"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fin_rods/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e9"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fin_rods/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e11"
+                  }
+                }
+              }
+            ],
+            "text": "Glue the fin; the tailplane's halves are glued to the rear rod only."
+          },
+          "part": "tail_panel.wpc",
+          "variant": null
+        },
+        "id": "fin"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                30.0,
+                0.0,
+                40.0
+              ],
+              [
+                30.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "hood/side/e2"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_boss/side/e18"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "hood/start"
+                  }
+                }
+              }
+            ],
+            "text": "Its tongue goes under the wing's leading edge."
+          },
+          "part": "canopy.wpc",
+          "variant": null
+        },
+        "id": "canopy"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_pad/side/e22[x(e19,e22)..x(e21,e22)]"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_pad/side/e26"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor/side/e5"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "motor"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "shelf/side/e53"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "esc/side/e7"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "shelf/side/e54"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "esc/side/e1"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "shelf/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": -1.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "esc/end"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "shelf/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e7"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor_pad/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 4.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "shelf/side/e53"
+                  }
+                },
+                "relation": "Distance",
+                "value": -4.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e1"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "approach": [
+              [
+                50.0,
+                60.0,
+                0.0
+              ],
+              [
+                50.0,
+                0.5,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "bars/end#3"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.95,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e3"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "bars/side/e51"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.7,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e5"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod_slot/side/e43"
+                  }
+                },
+                "relation": "Distance",
+                "value": -3.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/end"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "deck/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "elevator_servo/ear2/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "deck/side/e28"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "elevator_servo/ear2/side/e7"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "deck/side/e27"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "elevator_servo/ear/side/e5"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "elevator_servo"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "battery"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e3"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/side/e20"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "battery"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e1"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/side/e21"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "battery"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": -31.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/start"
+                  }
+                }
+              }
+            ],
+            "stretch": true,
+            "text": "Through the shelf's slots, under the controller, over the battery."
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "angle": [
+                  -12.0,
+                  12.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "blade/edge[end+pivot_and_slot/side/e29]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "blade/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod_bores/start/e11"
+                    }
+                  },
+                  "source": {
+                    "Topology": "panel/start"
+                  }
+                }
+              }
+            ]
           },
           "part": "tail_panel.wpc",
           "variant": null
@@ -1280,62 +2016,52 @@
           "hold": {
             "approach": [
               [
-                0.0,
-                1.0,
-                0.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "text": "Glue the fin; the tailplane's halves are glued to the rear rod only."
-          },
-          "part": "tail_panel.wpc",
-          "variant": null
-        },
-        "id": "fin"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                30.0,
-                0.0,
-                40.0
-              ],
-              [
-                30.0,
-                0.0,
-                0.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "text": "Its tongue goes under the wing's leading edge."
-          },
-          "part": "canopy.wpc",
-          "variant": null
-        },
-        "id": "canopy"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
                 1.0,
                 0.0,
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "pivot_and_slot/side/e29"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod/side/e8"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "blade/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 57.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                }
+              }
+            ]
           },
           "part": "carbon_rod.wpc",
           "variant": null
@@ -1344,23 +2070,62 @@
       }
     },
     {
-      "PatternPart": {
+      "AddPart": {
         "args": {
-          "count": 2,
-          "of": "pivot_rod",
-          "step": {
-            "rotation": [
-              0.0,
-              0.0,
-              0.0,
-              1.0
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
             ],
-            "translation": [
-              0.0,
-              40.0,
-              0.0
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_stabiliser"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e9"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod/side/e8"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_stabiliser"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod_bores/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": 41.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                }
+              }
             ]
-          }
+          },
+          "part": "carbon_rod.wpc",
+          "variant": null
         },
         "id": "joiner_rod"
       }
@@ -1377,8 +2142,47 @@
                 0.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "fin"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod_bores/end#2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "fin"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e11"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod/side/e8"
+                  }
+                }
+              }
+            ]
           },
           "part": "carbon_rod.wpc",
           "variant": null
@@ -1420,15 +2224,365 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
-            "stretch": true,
-            "text": "Through the shelf's slots, under the controller, over the battery."
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_stabiliser"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "horn"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "horn/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_stabiliser"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_screws/side/e22"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screw_front"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "port_stabiliser"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_screws/side/e20"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "screws/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw/side/e15"
+                  }
+                }
+              }
+            ]
           },
-          "part": "strap.wpc",
+          "part": "control_horn.wpc",
           "variant": null
         },
-        "id": "strap"
+        "id": "elevator_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "angle": [
+                  45.0,
+                  135.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "elevator_servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "elevator_servo/output/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "elevator_servo/output/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "socket/end/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "arm/start"
+                  }
+                }
+              }
+            ],
+            "stretch": true
+          },
+          "part": "servo_arm.wpc",
+          "variant": null
+        },
+        "id": "elevator_arm"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "elevator_horn",
+                    "horn"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn/arm/side/e7"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "horn_clevis"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_clevis/pin/side/e1"
+                  }
+                }
+              }
+            ],
+            "stretch": true
+          },
+          "part": "elevator_link.wpc",
+          "variant": null
+        },
+        "id": "elevator_link"
+      }
+    },
+    {
+      "Mate": {
+        "args": {
+          "a": {
+            "instance": [
+              "elevator_arm"
+            ],
+            "snap": {
+              "FaceEdge": {
+                "at": "Centre",
+                "edge": "arm/start/e16"
+              }
+            },
+            "source": {
+              "Topology": "arm/start"
+            }
+          },
+          "angle": null,
+          "b": {
+            "instance": [
+              "elevator_link",
+              "servo_clevis"
+            ],
+            "snap": {
+              "FaceEdge": {
+                "at": "Centre",
+                "edge": "servo_clevis/leaf/end/e11"
+              }
+            },
+            "source": {
+              "Topology": "servo_clevis/leaf/end"
+            }
+          },
+          "distance": null,
+          "flip": false,
+          "kind": "Ball"
+        },
+        "id": "elevator_pin"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "motor"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor/shaft/end/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "motor/shaft/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "adapter/ring/p14"
+                    }
+                  },
+                  "source": {
+                    "Topology": "adapter/side/e21"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "prop_adapter.wpc",
+          "variant": null
+        },
+        "id": "prop_adapter"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "prop_adapter"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "adapter/ring/p10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "adapter/side/e17"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "9x6x2"
+        },
+        "id": "propeller"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "propeller"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "propeller/end/e5"
+                    }
+                  },
+                  "source": {
+                    "Topology": "propeller/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M6"
+        },
+        "id": "prop_nut"
       }
     },
     {
@@ -1448,8 +2602,36 @@
                 30.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor_pad/start/e24"
+                    }
+                  },
+                  "source": {
+                    "Topology": "motor_pad/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -90.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 8.0,
@@ -1497,8 +2679,36 @@
                 30.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor_pad/start/e26"
+                    }
+                  },
+                  "source": {
+                    "Topology": "motor_pad/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -90.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 8.0,
@@ -1541,8 +2751,37 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "elevator_servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "elevator_servo/ear/end/e5"
+                    }
+                  },
+                  "source": {
+                    "Topology": "elevator_servo/ear/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e16"
+                  }
+                }
+              }
+            ]
           },
           "part": "screw_2x6.wpc",
           "variant": null
@@ -1584,8 +2823,31 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "body/edge[cross_bolt/side/e32+cross_boss/end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "cross_boss/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 30.0,
@@ -1606,8 +2868,31 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "blade/edge[cross_bolt/side/e27+cross_boss/end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "cross_boss/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 20.0,
@@ -1628,8 +2913,32 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wing",
+                    "starboard_inner"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bolt_bosses/end/e10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bolt_bosses/end#2"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 12.0,
@@ -1672,8 +2981,32 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wing",
+                    "starboard_inner"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bolt_bosses/end/e11"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bolt_bosses/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 12.0,
@@ -1716,144 +3049,37 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "canopy"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "hood/edge[head_hole/start+screw_boss/side/e18]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "head_hole/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "SocketScrew",
           "length": 12.0,
           "size": "M3"
         },
         "id": "canopy_screw"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "prop_adapter.wpc",
-          "variant": null
-        },
-        "id": "prop_adapter"
-      }
-    },
-    {
-      "StandardPart": {
-        "args": {
-          "detail": "Simple",
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "kind": "Propeller",
-          "length": 20.0,
-          "size": "9x6x2"
-        },
-        "id": "propeller"
-      }
-    },
-    {
-      "StandardPart": {
-        "args": {
-          "detail": "Simple",
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "kind": "HexNut",
-          "length": 20.0,
-          "size": "M6"
-        },
-        "id": "prop_nut"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": []
-          },
-          "part": "control_horn.wpc",
-          "variant": null
-        },
-        "id": "elevator_horn"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                0.0,
-                1.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "stretch": true
-          },
-          "part": "servo_arm.wpc",
-          "variant": null
-        },
-        "id": "elevator_arm"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                1.0,
-                0.0,
-                0.0
-              ]
-            ],
-            "fixed": true,
-            "mates": [],
-            "stretch": true
-          },
-          "part": "elevator_link.wpc",
-          "variant": null
-        },
-        "id": "elevator_link"
       }
     },
     {
@@ -1926,9 +3152,9 @@
           "via": [
             {
               "at": [
-                24.4,
-                -19.1,
-                -35.6
+                23.8,
+                -15.2,
+                -36.1
               ],
               "axis": [
                 0.0,
@@ -1952,9 +3178,9 @@
           "via": [
             {
               "at": [
-                -24.41,
-                312.02,
-                13.15
+                -29.2,
+                294.6,
+                11.0
               ],
               "axis": [
                 0.0,
@@ -1966,9 +3192,9 @@
             },
             {
               "at": [
-                -30.13,
-                191.0,
-                7.11
+                -12.8,
+                39.1,
+                2.0
               ],
               "axis": [
                 0.0,
@@ -1980,9 +3206,9 @@
             },
             {
               "at": [
-                -9.33,
-                11.67,
-                -1.55
+                -10.9,
+                17.1,
+                0.9
               ],
               "axis": [
                 0.0,
@@ -1994,9 +3220,9 @@
             },
             {
               "at": [
-                -5.03,
-                7.2,
-                -6.15
+                -8.7,
+                13.7,
+                -2.7
               ],
               "axis": [
                 0.0,
@@ -2008,9 +3234,9 @@
             },
             {
               "at": [
-                24.62,
-                -11.3,
-                -19.91
+                16.2,
+                -4.2,
+                -12.7
               ],
               "axis": [
                 0.0,
@@ -2034,9 +3260,9 @@
           "via": [
             {
               "at": [
-                -34.6,
-                -321.3,
-                10.9
+                -33.6,
+                -311.8,
+                11.0
               ],
               "axis": [
                 0.0,
@@ -2048,9 +3274,9 @@
             },
             {
               "at": [
-                -14.8,
-                -62.2,
-                3.3
+                -19.0,
+                -62.6,
+                7.9
               ],
               "axis": [
                 0.0,
@@ -2062,9 +3288,9 @@
             },
             {
               "at": [
-                -11.1,
-                -18.6,
-                2.6
+                -17.1,
+                -37.7,
+                11.3
               ],
               "axis": [
                 0.0,
@@ -2076,9 +3302,23 @@
             },
             {
               "at": [
-                -4.9,
-                -16.0,
-                -4.4
+                -3.8,
+                -11.3,
+                -3.8
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                4.4,
+                -11.3,
+                -3.8
               ],
               "axis": [
                 0.0,
@@ -2132,6 +3372,7 @@
             "fin",
             "elevator_horn",
             "elevator_link",
+            "elevator_pin",
             "wing",
             "wing_bolt_front",
             "wing_bolts_front",
@@ -2161,30 +3402,31 @@
   },
   "cache": {
     "AIL-P/lengths": [
-      2447998911.0,
-      38.202153088071455,
-      121.4496094136951,
-      183.0375241948335,
-      7.828298949137016,
-      38.87471662467053,
-      30.61940397873393
+      2893612651.0,
+      59.393657211865545,
+      256.4164705950479,
+      22.347021885143974,
+      5.511410404624594,
+      32.92481665357874,
+      44.484976970500966
     ],
     "AIL-S/lengths": [
-      1561616992.0,
-      28.045296226791233,
-      260.11402868724707,
-      44.814125181112395,
-      9.99236265092868,
-      76.52702548737102
+      1487371202.0,
+      37.67577081889946,
+      249.76266772936353,
+      25.404515056207234,
+      34.29427871553412,
+      8.49856430146812,
+      68.06563593818387
     ],
     "BAT/lengths": [
       266553295.0,
       56.2733397284229
     ],
     "ELE/lengths": [
-      4203950958.0,
-      23.693079233797146,
-      34.20896196886794
+      3134207124.0,
+      23.842903569389705,
+      33.0120061304314
     ],
     "MOT/lengths": [
       2588152020.0,
@@ -2192,9 +3434,18 @@
       24.49190002920532
     ],
     "THR/lengths": [
-      4005057743.0,
+      2012586088.0,
       53.38660737591227,
       50.89999460929374
+    ],
+    "battery/2/made": [
+      1.0
+    ],
+    "battery/3/made": [
+      1.0
+    ],
+    "battery/made": [
+      1.0
     ],
     "battery/pose": [
       150.0,
@@ -2205,6 +3456,12 @@
       1.0,
       6.123233995736766e-17
     ],
+    "boom/2/made": [
+      1.0
+    ],
+    "boom/made": [
+      1.0
+    ],
     "boom/pose": [
       -25.0,
       0.0,
@@ -2212,6 +3469,18 @@
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "canopy/2/made": [
+      1.0
+    ],
+    "canopy/3/made": [
+      1.0
+    ],
+    "canopy/made": [
+      1.0
+    ],
+    "canopy_screw/made": [
       1.0
     ],
     "canopy_screw/pose": [
@@ -2223,40 +3492,76 @@
       0.0,
       1.0
     ],
+    "elevator_arm/made": [
+      1.0
+    ],
     "elevator_arm/pose": [
       17.0,
-      -3.000000000000001,
-      -17.2,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865476
+      0.9999999999999952,
+      -17.20000000000001,
+      4.3286771619626545e-17,
+      1.8002499399164313e-15,
+      0.7070548215271492,
+      0.707158737028124
+    ],
+    "elevator_horn/2/made": [
+      1.0
+    ],
+    "elevator_horn/3/made": [
+      1.0
+    ],
+    "elevator_horn/made": [
+      1.0
     ],
     "elevator_horn/pose": [
-      -570.75,
-      13.0,
-      -22.0,
-      0.0,
-      0.0,
-      -0.7071067811865475,
-      0.7071067811865476
+      -570.7500502605768,
+      13.00000000000002,
+      -22.00000942385806,
+      4.442449318021587e-6,
+      -4.442449317711691e-6,
+      -0.7071067811725925,
+      0.7071067811725926
+    ],
+    "elevator_link/made": [
+      1.0
     ],
     "elevator_link/pose": [
-      17.0,
-      5.000000000000001,
-      -13.6,
-      -0.0007665220109680235,
-      5.223075639259334e-6,
-      0.9999764917730315,
-      0.006813832844037684
+      16.99767493268156,
+      12.999999999999998,
+      -12.900005572150308,
+      -0.0013628585500235514,
+      -3.3178939884953524e-16,
+      0.9999990713078551,
+      -1.155449624092193e-16
+    ],
+    "elevator_pin/made": [
+      1.0
+    ],
+    "elevator_servo/2/made": [
+      1.0
+    ],
+    "elevator_servo/3/made": [
+      1.0
+    ],
+    "elevator_servo/made": [
+      1.0
     ],
     "elevator_servo/pose": [
       17.0,
-      -3.0,
+      1.0,
       -26.0,
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "esc/2/made": [
+      1.0
+    ],
+    "esc/3/made": [
+      1.0
+    ],
+    "esc/made": [
       1.0
     ],
     "esc/pose": [
@@ -2268,6 +3573,15 @@
       0.0,
       1.0
     ],
+    "fin/2/made": [
+      1.0
+    ],
+    "fin/3/made": [
+      1.0
+    ],
+    "fin/made": [
+      1.0
+    ],
     "fin/pose": [
       -552.0,
       0.0,
@@ -2276,6 +3590,12 @@
       0.0,
       0.0,
       0.7071067811865476
+    ],
+    "fin_rod/2/made": [
+      1.0
+    ],
+    "fin_rod/made": [
+      1.0
     ],
     "fin_rod/pose": [
       -552.0,
@@ -2291,24 +3611,36 @@
     ],
     "fin_rods/2/pose": [
       -592.0,
-      0.0,
+      5.3290705182007514e-14,
       28.0,
-      0.0,
+      3.1401849173675503e-16,
       -0.7071067811865475,
-      0.0,
+      -3.14018491736755e-16,
       0.7071067811865476
     ],
     "joiner_rod/2/made": [
       1.0
     ],
-    "joiner_rod/2/pose": [
+    "joiner_rod/made": [
+      1.0
+    ],
+    "joiner_rod/pose": [
       -610.0,
-      0.0,
-      -26.0,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865476
+      2.909761923203249e-15,
+      -26.000502605766,
+      1.5826712419621873e-16,
+      -1.5826081796593353e-16,
+      0.7071067811865476,
+      0.7071067811865475
+    ],
+    "motor/2/made": [
+      1.0
+    ],
+    "motor/3/made": [
+      1.0
+    ],
+    "motor/made": [
+      1.0
     ],
     "motor/pose": [
       212.0,
@@ -2319,6 +3651,9 @@
       0.0,
       0.7071067811865476
     ],
+    "motor_screw_side/made": [
+      1.0
+    ],
     "motor_screw_side/pose": [
       206.5,
       -9.5,
@@ -2327,6 +3662,9 @@
       -0.7071067811865475,
       0.0,
       0.7071067811865476
+    ],
+    "motor_screw_upright/made": [
+      1.0
     ],
     "motor_screw_upright/pose": [
       206.5,
@@ -2361,6 +3699,12 @@
       0.0,
       0.7071067811865476
     ],
+    "pivot_rod/2/made": [
+      1.0
+    ],
+    "pivot_rod/made": [
+      1.0
+    ],
     "pivot_rod/pose": [
       -570.0,
       0.0,
@@ -2369,6 +3713,9 @@
       0.0,
       0.7071067811865475,
       0.7071067811865476
+    ],
+    "pod_bolt/made": [
+      1.0
     ],
     "pod_bolt/pose": [
       -38.0,
@@ -2379,13 +3726,19 @@
       0.0,
       0.7071067811865476
     ],
+    "port_stabiliser/made": [
+      1.0
+    ],
     "port_stabiliser/pose": [
-      -570.0,
-      3.5,
-      -26.0,
+      -570.0000000000596,
+      3.4999999999999547,
+      -25.99999999968418,
+      2.1912996455352926e-16,
+      -6.282572075482106e-6,
       0.0,
-      0.0,
-      0.0,
+      0.9999999999802647
+    ],
+    "prop_adapter/made": [
       1.0
     ],
     "prop_adapter/pose": [
@@ -2397,6 +3750,9 @@
       0.0,
       0.7071067811865476
     ],
+    "prop_nut/made": [
+      1.0
+    ],
     "prop_nut/pose": [
       251.0,
       0.0,
@@ -2405,6 +3761,9 @@
       0.7071067811865475,
       0.0,
       0.7071067811865476
+    ],
+    "propeller/made": [
+      1.0
     ],
     "propeller/pose": [
       242.0,
@@ -2415,6 +3774,15 @@
       0.0,
       0.7071067811865476
     ],
+    "receiver/2/made": [
+      1.0
+    ],
+    "receiver/3/made": [
+      1.0
+    ],
+    "receiver/made": [
+      1.0
+    ],
     "receiver/pose": [
       51.8,
       20.5,
@@ -2424,9 +3792,12 @@
       0.0,
       0.7071067811865476
     ],
+    "servo_screw/made": [
+      1.0
+    ],
     "servo_screw/pose": [
       -2.25,
-      -3.0,
+      1.0,
       -23.5,
       0.0,
       0.0,
@@ -2438,7 +3809,7 @@
     ],
     "servo_screws/2/pose": [
       25.45,
-      -3.0,
+      1.0,
       -23.5,
       0.0,
       0.0,
@@ -2449,13 +3820,22 @@
       1.0
     ],
     "starboard_stabiliser/2/pose": [
-      -570.0,
-      -3.5,
-      -26.0,
-      1.0,
+      -570.0000000000596,
+      -3.500000000000046,
+      -25.99999999968418,
+      0.9999999999802647,
       0.0,
-      0.0,
-      0.0
+      6.282572075482106e-6,
+      -2.1912996455352926e-16
+    ],
+    "strap/2/made": [
+      1.0
+    ],
+    "strap/3/made": [
+      1.0
+    ],
+    "strap/made": [
+      1.0
     ],
     "strap/pose": [
       137.0,
@@ -2464,6 +3844,9 @@
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "tail_bolt/made": [
       1.0
     ],
     "tail_bolt/pose": [
@@ -2475,6 +3858,432 @@
       0.0,
       0.7071067811865476
     ],
+    "tail_mount/2/made": [
+      1.0
+    ],
+    "tail_mount/made": [
+      1.0
+    ],
+    "wing/2/made": [
+      1.0
+    ],
+    "wing/3/made": [
+      1.0
+    ],
+    "wing/made": [
+      1.0
+    ],
+    "wing/port_aileron/made": [
+      1.0
+    ],
+    "wing/port_aileron/pose": [
+      0.0001897956986694878,
+      369.0000000000034,
+      0.0038135053845340726,
+      1.2079076224276192e-19,
+      -0.00002007106091767593,
+      1.9378361834854813e-14,
+      0.9999999997985762
+    ],
+    "wing/port_hatch_screw/made": [
+      1.0
+    ],
+    "wing/port_hatch_screw/pose": [
+      -54.5,
+      357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "wing/port_hatch_screws/2/made": [
+      1.0
+    ],
+    "wing/port_hatch_screws/2/pose": [
+      -1.5,
+      357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "wing/port_hinge_wire/2/made": [
+      1.0
+    ],
+    "wing/port_hinge_wire/made": [
+      1.0
+    ],
+    "wing/port_hinge_wire/pose": [
+      -95.0,
+      268.0,
+      4.73,
+      -1.5700924586837752e-16,
+      1.570092458683775e-16,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "wing/port_horn/2/made": [
+      1.0
+    ],
+    "wing/port_horn/3/made": [
+      1.0
+    ],
+    "wing/port_horn/made": [
+      1.0
+    ],
+    "wing/port_horn/pose": [
+      -102.99981012131457,
+      368.99999999999966,
+      -0.00032113316367434874,
+      0.7071067810441058,
+      0.707106781044133,
+      0.000014192383280540324,
+      0.000014192383280540151
+    ],
+    "wing/port_inner/held/made": [
+      1.0
+    ],
+    "wing/port_inner/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing/port_link/2/made": [
+      1.0
+    ],
+    "wing/port_link/3/made": [
+      1.0
+    ],
+    "wing/port_link/made": [
+      1.0
+    ],
+    "wing/port_link/pose": [
+      -28.02482432507075,
+      369.0000000000005,
+      -4.099974323009741,
+      -0.030401974825691083,
+      0.7064529141878129,
+      0.7064529130247909,
+      0.03040200060904377
+    ],
+    "wing/port_outer/2/made": [
+      1.0
+    ],
+    "wing/port_outer/3/made": [
+      1.0
+    ],
+    "wing/port_outer/made": [
+      1.0
+    ],
+    "wing/port_outer/pose": [
+      0.0,
+      240.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing/port_servo/2/made": [
+      1.0
+    ],
+    "wing/port_servo/3/made": [
+      1.0
+    ],
+    "wing/port_servo/arm/made": [
+      1.0
+    ],
+    "wing/port_servo/arm/pose": [
+      -27.999999999999986,
+      365.80000000000007,
+      7.899999999999935,
+      -0.4994825588157227,
+      0.5005169062468313,
+      0.500516906246829,
+      0.4994825588157226
+    ],
+    "wing/port_servo/hatch/held/made": [
+      1.0
+    ],
+    "wing/port_servo/hatch/pose": [
+      -28.0,
+      357.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing/port_servo/made": [
+      1.0
+    ],
+    "wing/port_servo/pose": [
+      -28.0,
+      357.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "wing/port_servo/servo/2/made": [
+      1.0
+    ],
+    "wing/port_servo/servo/3/made": [
+      1.0
+    ],
+    "wing/port_servo/servo/made": [
+      1.0
+    ],
+    "wing/port_servo/servo/pose": [
+      -28.0,
+      357.0,
+      7.900000000000006,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wing/port_servo/servo_screw/made": [
+      1.0
+    ],
+    "wing/port_servo/servo_screw/pose": [
+      -47.24999999999999,
+      359.5,
+      7.899999999999977,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wing/port_servo/servo_screws/2/made": [
+      1.0
+    ],
+    "wing/port_servo/servo_screws/2/pose": [
+      -19.549999999999997,
+      359.5,
+      7.899999999999977,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "wing/spar/made": [
+      1.0
+    ],
+    "wing/spar/pose": [
+      0.0,
+      325.0,
+      11.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "wing/starboard_aileron/made": [
+      1.0
+    ],
+    "wing/starboard_aileron/pose": [
+      0.00018979569640498948,
+      -368.9999999999984,
+      0.0038135053850045443,
+      -1.3196417908861826e-19,
+      -0.00002007106092030586,
+      6.459505128588648e-15,
+      0.9999999997985762
+    ],
+    "wing/starboard_hatch_screw/made": [
+      1.0
+    ],
+    "wing/starboard_hatch_screw/pose": [
+      -54.5,
+      -357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "wing/starboard_hatch_screws/2/made": [
+      1.0
+    ],
+    "wing/starboard_hatch_screws/2/pose": [
+      -1.5,
+      -357.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      6.123233995736766e-17
+    ],
+    "wing/starboard_hinge_wire/2/made": [
+      1.0
+    ],
+    "wing/starboard_hinge_wire/made": [
+      1.0
+    ],
+    "wing/starboard_hinge_wire/pose": [
+      -95.0,
+      -268.0,
+      4.73,
+      1.5700924586837752e-16,
+      1.570092458683775e-16,
+      -0.7071067811865475,
+      0.7071067811865476
+    ],
+    "wing/starboard_horn/2/made": [
+      1.0
+    ],
+    "wing/starboard_horn/3/made": [
+      1.0
+    ],
+    "wing/starboard_horn/made": [
+      1.0
+    ],
+    "wing/starboard_horn/pose": [
+      -102.99981012131695,
+      -369.0000000000001,
+      -0.00032113316374564674,
+      0.707106781044115,
+      0.7071067810441239,
+      0.000014192383282399785,
+      0.000014192383282399971
+    ],
+    "wing/starboard_inner/made": [
+      1.0
+    ],
+    "wing/starboard_inner/pose": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wing/starboard_link/2/made": [
+      1.0
+    ],
+    "wing/starboard_link/3/made": [
+      1.0
+    ],
+    "wing/starboard_link/made": [
+      1.0
+    ],
+    "wing/starboard_link/pose": [
+      -28.024824325073094,
+      -369.0000000000009,
+      -4.099974323009566,
+      -0.030401974825691024,
+      0.706452914187811,
+      0.7064529130247927,
+      0.030402000609044272
+    ],
+    "wing/starboard_outer/made": [
+      1.0
+    ],
+    "wing/starboard_outer/pose": [
+      0.0,
+      -240.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "wing/starboard_servo/2/made": [
+      1.0
+    ],
+    "wing/starboard_servo/3/made": [
+      1.0
+    ],
+    "wing/starboard_servo/arm/made": [
+      1.0
+    ],
+    "wing/starboard_servo/arm/pose": [
+      -28.000000000000014,
+      -365.79999999999984,
+      7.8999999999997925,
+      -0.49948255881567516,
+      -0.500516906246879,
+      0.5005169062468788,
+      -0.4994825588156725
+    ],
+    "wing/starboard_servo/hatch/held/made": [
+      1.0
+    ],
+    "wing/starboard_servo/hatch/pose": [
+      -28.0,
+      -357.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "wing/starboard_servo/made": [
+      1.0
+    ],
+    "wing/starboard_servo/pose": [
+      -28.0,
+      -357.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "wing/starboard_servo/servo/2/made": [
+      1.0
+    ],
+    "wing/starboard_servo/servo/3/made": [
+      1.0
+    ],
+    "wing/starboard_servo/servo/made": [
+      1.0
+    ],
+    "wing/starboard_servo/servo/pose": [
+      -28.0,
+      -357.0,
+      7.900000000000006,
+      -4.329780281177466e-17,
+      -0.7071067811865475,
+      0.7071067811865476,
+      4.329780281177467e-17
+    ],
+    "wing/starboard_servo/servo_screw/made": [
+      1.0
+    ],
+    "wing/starboard_servo/servo_screw/pose": [
+      -8.749999999999993,
+      -359.5,
+      7.899999999999977,
+      -4.329780281177466e-17,
+      -0.7071067811865475,
+      0.7071067811865476,
+      4.329780281177467e-17
+    ],
+    "wing/starboard_servo/servo_screws/2/made": [
+      1.0
+    ],
+    "wing/starboard_servo/servo_screws/2/pose": [
+      -36.45,
+      -359.5,
+      7.900000000000006,
+      -4.329780281177466e-17,
+      -0.7071067811865475,
+      0.7071067811865476,
+      4.329780281177467e-17
+    ],
+    "wing_bolt_front/made": [
+      1.0
+    ],
     "wing_bolt_front/pose": [
       35.0,
       -10.0,
@@ -2482,6 +4291,9 @@
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "wing_bolt_rear/made": [
       1.0
     ],
     "wing_bolt_rear/pose": [

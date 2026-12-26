@@ -59,17 +59,3 @@ MAST_SCREWS = [-11.0, 11.0]
 
 TYRE_Z = 89.0
 TYRES_X = (90.0, 140.0, 190.0, 240.0)
-
-
-def steered(helm):
-    """The servo turned `helm` degrees from its middle: helm, how far the rudder turns, and where
-    the rod's two pins are (x, y). The rod keeps its length."""
-    import math
-    pins = lambda h, r: ((RUDDER_X - TILLER * math.sin(math.radians(r)), TILLER * math.cos(math.radians(r))),
-                         (SERVO[0] + HORN * math.sin(math.radians(h)), SERVO[1] - HORN * math.cos(math.radians(h))))
-    long = math.dist(*pins(0, 0))
-    low, high = -80.0, 80.0             # the further the rudder, the further aft its pin: the longer
-    for _ in range(60):
-        r = (low + high) / 2
-        low, high = (r, high) if math.dist(*pins(helm, r)) < long else (low, r)
-    return helm, round(r, 6), *pins(helm, r)

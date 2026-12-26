@@ -1560,7 +1560,7 @@ impl Model {
             .into_iter()
             .filter_map(|j| {
                 let at = match &j.a.instance {
-                    Some(name) => world.instances.get(name)?.pose,
+                    Some(name) => workpiece_ops_instances::flexible::standing(&world, name)?.0,
                     None => workpiece_core::Pose::IDENTITY,
                 };
                 Some((j.name.clone(), j.kind, shown.pose * at * j.a.frame))
@@ -3500,17 +3500,26 @@ impl Model {
         let mut why = None;
         let mut levels = Vec::new();
         for level in (1..=instance.len()).rev() {
-            let (within, name) = (worlds[level - 1], &instance[level - 1]);
+            // (What moves inside a placed assembly moves in the one its
+            // joints are in too: the outermost of those.)
+            let from = (0..level - 1)
+                .find(|&k| {
+                    let name = instance[k..level].join("/");
+                    workpiece_ops_instances::flexible::inside(worlds[k]).contains(&name)
+                })
+                .unwrap_or(level - 1);
+            let (within, name) = (worlds[from], &instance[from..level].join("/"));
             let said = instance[..level].join(" › ");
-            let placed = &within.instances[name];
-            if placed.fixed {
+            let placed = &worlds[level - 1].instances[&instance[level - 1]];
+            let stands = poses[from].inverse() * poses[level];
+            if placed.fixed && from == level - 1 {
                 why.get_or_insert(format!("{said} is fixed: it stays where it is put"));
-                levels.push((level, Moves::Not));
+                levels.push(((from, level), Moves::Not));
                 continue;
             }
             // In the assembly's own coordinates: the point held, and the
             // part's middle.
-            let back = poses[level - 1].inverse();
+            let back = poses[from].inverse();
             let local = poses[level].inverse().transform_point(grabbed);
             let middle = placed
                 .world
@@ -3528,10 +3537,7 @@ impl Model {
                     continue;
                 };
 
-                let off = |p: Point3| {
-                    pose.transform_point(p)
-                        .distance(placed.pose.transform_point(p))
-                };
+                let off = |p: Point3| pose.transform_point(p).distance(stands.transform_point(p));
                 if off(middle) > step * 0.05 {
                     moves = Moves::Away;
                     break;
@@ -3556,20 +3562,20 @@ impl Model {
                     _ => format!("{said} is held by its mates: they leave it nothing to move"),
                 });
             }
-            levels.push((level, moves));
+            levels.push(((from, level), moves));
         }
         // The innermost that moves; with `outer`, the one after it.
         let mut movable = levels.iter().filter(|(_, m)| *m != Moves::Not);
         if outer {
             movable.next();
         }
-        let Some(&(level, moves)) = movable.next() else {
+        let Some(&((from, level), moves)) = movable.next() else {
             return Err(why.unwrap_or_default());
         };
         // Turning about itself may show nothing (a round screw): what
         // else moves is said.
         let note = match (moves, movable.next()) {
-            (Moves::Turns, Some(&(up, _))) => Some(format!(
+            (Moves::Turns, Some(&((_, up), _))) => Some(format!(
                 "{} only turns about itself; Shift+drag moves {}",
                 instance[..level].join(" › "),
                 instance[..up].join(" › ")
@@ -3578,7 +3584,7 @@ impl Model {
             _ => None,
         };
         let mut path = self.focus.clone();
-        path.extend_from_slice(&instance[..level - 1]);
+        path.extend_from_slice(&instance[..from]);
         let located = locate(&self.workspace, active, &path).map_err(|e| format!("{e:#}"))?;
         // Only a part of this project keeps where its instances are.
         if !self.workspace.parts.contains_key(&located.part) {
@@ -3591,8 +3597,8 @@ impl Model {
         Ok((
             viewport::Moving {
                 part: located.part,
-                within: instance[..level - 1].to_vec(),
-                instance: instance[level - 1].clone(),
+                within: instance[..from].to_vec(),
+                instance: instance[from..level].join("/"),
                 local: poses[level].inverse().transform_point(grabbed),
                 grabbed,
             },
@@ -3759,11 +3765,7 @@ impl Model {
         ) -> Option<World> {
             let mut world = world.clone();
             match within.split_first() {
-                None => {
-                    for (name, pose) in poses {
-                        world.instances.get_mut(name)?.pose = *pose;
-                    }
-                }
+                None => workpiece_ops_instances::flexible::put(&mut world, poses),
                 Some((first, rest)) => {
                     let placed = world.instances.get_mut(first)?;
                     placed.world = std::sync::Arc::new(moved(&placed.world, rest, poses)?);

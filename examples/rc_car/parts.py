@@ -173,13 +173,13 @@ def knuckle():
 def tie_rod():
     p = Part(auto_dimension=True, material="PETG teal", title="TIE ROD", file="tie_rod.wpc")
     s = p.sketch("XY", id="bar_sketch")
-    q = s.slot("bar", 0, -44, 88, 9, upright=True)
+    q = s.slot("bar", 0, -44, 88, 6.5, upright=True)     # (as narrow as clears the knuckles at full lock)
     s.point_on(q.points[0], "v"), s.point_on(q.points[1], "v"), s.distance_v(s.origin, q.points[0], 44)
     p.extrude(s, 4, "NewBody", id="bar")
     s = p.sketch("XY", id="eye_sketch")
     s.diameter(s.circle(s.origin, 9, "eye"), 18)
     p.extrude(s, 4, id="eye")
-    p.fillet(upright_edges(p, [(x, y) for x in (4.5, -4.5) for y in (7.794, -7.794)]), 6, id="eye_blend")
+    p.fillet(upright_edges(p, [(x, y) for x in (3.25, -3.25) for y in (8.393, -8.393)]), 6, id="eye_blend")
     s = p.sketch("XY", id="servo_slot_sketch")
     q = s.slot("slot", -3, 0, 6, 3.2)
     s.point_on(q.points[0], "u"), s.point_on(q.points[1], "u"), s.distance_u(s.origin, q.points[0], 3)
@@ -298,20 +298,26 @@ def body():
     return p
 
 
-def front_hub(knuckle, tube):
-    """A front corner, put together on the bench: the knuckle, two bearings on a piece of tube, an M5 screw as the axle,
-    the wheel. The left one; turned over it is the right one."""
+def front_hub(knuckle):
+    """A front corner, put together on the bench: the knuckle and its two bearings. The left one; turned over it is the
+    right one."""
     a = Part(title="FRONT HUB", file="front_hub.wpc")
     OUT, IN = (-90, 0, 0), (90, 0, 0)
     a.add_part(knuckle, id="knuckle", at=(0, 0, 0))
-    a.standard_part("Bearing", "608", id="outer_bearing", at=(0, 3.75, 0), euler=OUT)
-    a.standard_part("Bearing", "608", id="inner_bearing", at=(0, -10.75, 0), euler=OUT)
-    a.add_part(tube, id="tube", at=(0, -11, 0))
-    a.standard_part("Washer", "M5", id="washer", at=(0, -11, 0), euler=IN)
-    a.standard_part("HexScrew", "M5", 40, id="axle_screw", at=(0, -12, 0), euler=IN)
-    a.standard_part("Drivetrain", "Wheel hex 12 mm, 5 mm axle", id="hex", at=(0, 11, 0), euler=OUT)
-    a.standard_part("Wheel", "65 mm car 1/10 touring, 12 mm hex", id="wheel", at=(0, 5.08, 0), euler=OUT)
-    a.standard_part("HexNut", "M5", id="nut", at=(0, 20.16, 0), euler=OUT)
+    a.standard_part("Bearing", "608", id="outer_bearing", at=(0, 3.75, 0), euler=OUT, mates=[touching("knuckle", joint="Fastened")])
+    a.standard_part("Bearing", "608", id="inner_bearing", at=(0, -10.75, 0), euler=OUT, mates=[touching("knuckle", joint="Fastened")])
+    return a
+
+
+def front_axle(tube):
+    """What turns in a front corner, with the wheel on it: an M5 screw, a washer, and the piece of tube the bearings sit
+    on. Its origin is under the screw's head."""
+    a = Part(title="FRONT AXLE", file="front_axle.wpc")
+    IN = (90, 0, 0)
+    a.standard_part("HexScrew", "M5", 40, id="screw", at=(0, 0, 0), euler=IN)
+    on = lambda what: [touching(what, joint="Fastened")]
+    a.standard_part("Washer", "M5", id="washer", at=(0, 1, 0), euler=IN, mates=on("screw"))
+    a.add_part(tube, id="tube", at=(0, 1, 0), mates=on("washer"))
     return a
 
 

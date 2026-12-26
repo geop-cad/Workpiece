@@ -19,8 +19,49 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "threaded_ends/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "servo_clevis/side/e7"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "servo_clevis/start"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -34,8 +75,48 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "threaded_ends/side/e8#2"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "horn_clevis/side/e7"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "rod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "horn_clevis/start"
+                  }
+                }
+              }
+            ]
           },
           "kind": "Linkage",
           "length": 20.0,
@@ -49,8 +130,14 @@
     "Title": "ELEVATOR LINK"
   },
   "cache": {
+    "horn_clevis/2/made": [
+      1.0
+    ],
+    "horn_clevis/made": [
+      1.0
+    ],
     "horn_clevis/pose": [
-      568.0552018336947,
+      568.0,
       0.0,
       0.0,
       -0.7071067811865475,
@@ -59,12 +146,18 @@
       0.7071067811865476
     ],
     "rod/pose": [
-      293.52760091684735,
+      293.5,
       0.0,
       0.0,
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "servo_clevis/2/made": [
+      1.0
+    ],
+    "servo_clevis/made": [
       1.0
     ],
     "servo_clevis/pose": [

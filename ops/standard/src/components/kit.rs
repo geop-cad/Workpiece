@@ -417,6 +417,16 @@ impl Kit {
         Ok(())
     }
 
+    /// Turns the last body into its mirror image in the zx plane.
+    pub fn mirror_last(&mut self) -> anyhow::Result<()> {
+        let Some((solid, name, look)) = self.bodies.pop() else {
+            anyhow::bail!("no body to mirror");
+        };
+        let image = solid.mapped(&|p| Point3::new(p.x, -p.y, p.z), true, 1.0)?;
+        self.bodies.push((image, name, look));
+        Ok(())
+    }
+
     /// Adds the port `name` at `at`, a wire leaving it along `out`; its
     /// pins, in the connector's order, along `x` in `rows` rows.
     #[allow(clippy::too_many_arguments)]

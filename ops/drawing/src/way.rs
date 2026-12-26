@@ -392,6 +392,9 @@ pub(crate) fn ways(
             path
         };
         let mut candidates: Vec<Vec<Point3>> = Vec::new();
+        // Whether, where those do not go through nothing, any other way
+        // is as good.
+        let mut others = false;
         match &assembling.way {
             Approach::Own { points, either } if !points.is_empty() => {
                 let path: Vec<Point3> = points.iter().map(|p| to_world(*p)).collect();
@@ -399,6 +402,7 @@ pub(crate) fn ways(
                 candidates.push(cleared(path));
                 if *either {
                     candidates.push(cleared(back));
+                    others = true;
                 }
             }
             Approach::Toward(d) if d.length() > 0.0 => {
@@ -421,7 +425,7 @@ pub(crate) fn ways(
             }
             _ => {}
         }
-        if candidates.is_empty() {
+        if candidates.is_empty() || others {
             // Its own axes first (its z, a screw's), then the assembly's.
             let mut ds: Vec<Point3> = Vec::new();
             for d in [

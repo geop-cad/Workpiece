@@ -1233,10 +1233,9 @@ pub fn collisions(world: &World, facts: &Facts) -> Vec<(String, String)> {
                 .collect();
             use workpiece_core::world::Approach;
             let how = match world.instances.get(&way.part).map(|i| &i.assembling.way) {
-                Some(Approach::Own { either: true, .. }) => {
-                    "along its first mate's axis, from either side"
+                Some(Approach::Found | Approach::Own { either: true, .. }) | None => {
+                    "on every way in tried"
                 }
-                Some(Approach::Found) | None => "on every way in tried",
                 Some(_) => "on the way its step says it goes in",
             };
             out.push((

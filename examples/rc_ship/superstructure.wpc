@@ -26,8 +26,66 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "roof/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "frame/side/e33"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "mast_holes/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "foot_holes/h1/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "mast_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "foot_holes/side/e1"
+                  }
+                }
+              }
+            ]
           },
           "part": "mast.wpc",
           "variant": null
@@ -49,7 +107,7 @@
             ],
             "mates": [
               {
-                "kind": "Revolute",
+                "kind": "Fastened",
                 "onto": {
                   "instance": [
                     "wheelhouse"
@@ -114,8 +172,66 @@
                 -1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "house/side/e14"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "house/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "post_holes/h2/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_holes/h2/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "wheelhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "post_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_holes/side/e1"
+                  }
+                }
+              }
+            ]
           },
           "part": "deckhouse.wpc",
           "variant": null
@@ -137,7 +253,7 @@
             ],
             "mates": [
               {
-                "kind": "Revolute",
+                "kind": "Fastened",
                 "onto": {
                   "instance": [
                     "deckhouse"
@@ -204,7 +320,7 @@
             ],
             "mates": [
               {
-                "kind": "Revolute",
+                "kind": "Fastened",
                 "onto": {
                   "instance": [
                     "deckhouse"
@@ -269,8 +385,66 @@
                 1.0
               ]
             ],
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "house/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "casing/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_holes/h5/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "foot_holes/h1/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "deckhouse"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_holes/h4/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "foot_holes/side/e1"
+                  }
+                }
+              }
+            ]
           },
           "part": "funnel.wpc",
           "variant": null
@@ -292,7 +466,7 @@
             ],
             "mates": [
               {
-                "kind": "Revolute",
+                "kind": "Fastened",
                 "onto": {
                   "instance": [
                     "deckhouse"
@@ -364,7 +538,7 @@
             ],
             "mates": [
               {
-                "kind": "Revolute",
+                "kind": "Fastened",
                 "onto": {
                   "instance": [
                     "funnel"
@@ -438,6 +612,24 @@
     "Title": "SUPERSTRUCTURE"
   },
   "cache": {
+    "deckhouse/2/made": [
+      1.0
+    ],
+    "deckhouse/3/made": [
+      1.0
+    ],
+    "deckhouse/made": [
+      1.0
+    ],
+    "funnel/2/made": [
+      1.0
+    ],
+    "funnel/3/made": [
+      1.0
+    ],
+    "funnel/made": [
+      1.0
+    ],
     "funnel_nut/made": [
       1.0
     ],
@@ -485,6 +677,15 @@
       -1.7469584060257346e-29,
       -4.1796631515299594e-15,
       4.179663151529958e-15
+    ],
+    "mast/2/made": [
+      1.0
+    ],
+    "mast/3/made": [
+      1.0
+    ],
+    "mast/made": [
+      1.0
     ],
     "mast_screw/made": [
       1.0

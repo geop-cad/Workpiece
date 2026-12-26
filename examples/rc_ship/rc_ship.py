@@ -2,8 +2,8 @@
 printed in two halves; a 540 motor in the bow half turning a 40 mm propeller through the
 library's stern tube; a rudder worked by a servo through a pushrod along the deck.
 
-The assembly is in the order it was designed in: the wiring first, then the components where they
-work, the printed parts about them, the fasteners, the wires. `BUILD_ORDER` is the order a builder
+The assembly is in the order it is mated in: the wiring first, then the bed at the origin, the hull and the
+components on it, what turns in them, the fasteners, the wires. `BUILD_ORDER` is the order a builder
 puts it together in; the instructions and their film follow that.
 
     python3 examples/rc_ship/rc_ship.py              parts, assembly, instructions, picture
@@ -14,10 +14,11 @@ import math, os, sys
 
 import parts as P
 import design as D
-from workpiece import Part, anchor, mate, on_surface, seat, topo, view
+from workpiece import Part, anchor, mate, on_surface, seat, topo, touching, view
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "helm.wpc" if "--helm" in sys.argv else "rc_ship.wpc")
+HELM = float(sys.argv[sys.argv.index("--helm") + 1]) if "--helm" in sys.argv else None
+OUT = os.path.join(HERE, "rc_ship.wpc" if HELM is None else "helm.wpc")
 QUICK = "--quick" in sys.argv
 
 P.materials(HERE)
@@ -43,35 +44,45 @@ tug.harness({
     ("Rudder servo.servo", "Receiver.channel 1", "RUDDER"),
 ])
 
-# --- 2. The components, where they balance and reach each other. --------------------------------
+# --- 2. The bed at the origin, the hull about it, and the components on them. ---------------------
+# (`at` says where a part goes, `on` what it is mated onto there: the faces it lies on, the holes it is in line with.)
+on = lambda *what, **more: [touching(*what, **more)]
+held = lambda what: [touching(what, joint="Fastened")]
+turns = lambda what, **limits: [touching(what, joint="Revolute", **limits)]
 FORE, UP, DOWN = (0, 90, 0), (0, 0, 0), (180, 0, 0)     # where a part's own z looks
-tug.harness_part("Battery", id="battery", at=(D.BATTERY[0], D.BATTERY[1], D.PLATE_Z))
-tug.harness_part("Speed controller", id="speed_controller", at=(D.ESC_X, D.WEB_Y, D.SHAFT_Z), euler=(90, 0, 180))
-tug.harness_part("Motor", id="motor", at=(D.MOTOR_X, 0, D.SHAFT_Z), euler=(90, 0, -90))
-tug.harness_part("Receiver", id="receiver", at=(D.RECEIVER_X, -1, D.PLATE_Z + 13), euler=(-90, 0, 0))
-tug.harness_part("Rudder servo", id="servo", at=(*D.SERVO, D.DECK_Z))
-# The shaft line ...
-tug.standard_part("Marine", "Stern tube 4 mm x 150", id="stern_tube", at=(D.TUBE_X, 0, D.SHAFT_Z))
-tug.standard_part("BoatPropeller", "40 mm x3", id="propeller", at=(D.TUBE_X - 20, 0, D.SHAFT_Z), euler=FORE)
-tug.add_part(made["coupling"], id="coupling", at=(D.COUPLING_X, 0, D.SHAFT_Z), euler=FORE)
-# ... and the steering: rudder, the servo's arm, and a pushrod between two clevises. (`--helm 40`
-# builds it with the servo turned so, to look where it goes.)
-helm, rudder, aft, fore = D.steered(float(sys.argv[sys.argv.index("--helm") + 1]) if "--helm" in sys.argv else 0.0)
-tug.add_part(made["rudder"], id="rudder", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder))
-tug.add_part(made["tiller"], id="tiller", at=(D.RUDDER_X, 0, D.RUDDER_Z), euler=(0, 0, rudder), approach=(0, 0, 1))
+tug.add_part(made["bed"], id="bed", at=(0, 0, 0))
+tug.add_part(made["bow"], id="hull_bow", at=(0, 0, 0), mates=on("bed"))
+tug.add_part(made["stern"], id="hull_stern", at=(0, 0, 0), mates=on("hull_bow"))
+tug.harness_part("Battery", id="battery", at=(D.BATTERY[0], D.BATTERY[1], D.PLATE_Z), mates=on("bed"))
+tug.harness_part("Speed controller", id="speed_controller", at=(D.ESC_X, D.WEB_Y, D.SHAFT_Z), euler=(90, 0, 180), mates=on("bed"))
+tug.harness_part("Motor", id="motor", at=(D.MOTOR_X, 0, D.SHAFT_Z), euler=(90, 0, -90), mates=on("bed"))
+tug.harness_part("Receiver", id="receiver", at=(D.RECEIVER_X, -1, D.PLATE_Z + 13), euler=(-90, 0, 0), mates=on("bed"))
+tug.harness_part("Rudder servo", id="servo", at=(*D.SERVO, D.DECK_Z), mates=on("hull_bow"))
+
+# --- 3. What turns. ------------------------------------------------------------------------------
+# The shaft line: the coupling on the motor, the propeller on the shaft in the stern tube, and the one turns the other.
+tug.standard_part("Marine", "Stern tube 4 mm x 150", id="stern_tube", at=(D.TUBE_X, 0, D.SHAFT_Z), mates=held("hull_stern"))
+tug.standard_part("BoatPropeller", "40 mm x3", id="propeller", at=(D.TUBE_X - 20, 0, D.SHAFT_Z), euler=FORE, mates=turns("stern_tube"))
+tug.add_part(made["coupling"], id="coupling", at=(D.COUPLING_X, 0, D.SHAFT_Z), euler=FORE, mates=turns("motor"))
+tug.op("Mechanism", "shaft", kind={"Gear": {"ratio": 1.0}}, a="coupling", b="propeller")
+# The steering: the rudder in its tube with the tiller on its stock, the servo's arm, and from the one to the other a
+# pushrod between two clevises, each turning on its pin. (`--helm 40` builds it with the servo turned so, to look where
+# it goes.)
+tug.add_part(made["rudder"], id="rudder", at=(D.RUDDER_X, 0, D.RUDDER_Z), mates=turns("hull_stern"))
+tug.add_part(made["tiller"], id="tiller", at=(D.RUDDER_X, 0, D.RUDDER_Z), approach=(0, 0, 1), mates=held("rudder"))
 Z_ROD = D.RUDDER_Z + 29.5
 # (Its arm in the middle of the clevis, but for the tenth that has it stand on the servo's shaft.)
-tug.add_part(made["servo_horn"], id="servo_horn", at=(*D.SERVO, Z_ROD - 3.1), euler=(0, 0, helm - 90), approach=(0, 0, 1))
+tug.add_part(made["servo_horn"], id="servo_horn", at=(*D.SERVO, Z_ROD - 3.1), euler=(0, 0, -90), approach=(0, 0, 1),
+             mates=turns("servo", angle=(-45, 45)))
+aft, fore = (D.RUDDER_X, D.TILLER), (D.SERVO[0], D.SERVO[1] - D.HORN)
 apart, turned = math.dist(aft, fore), math.atan2(fore[1] - aft[1], fore[0] - aft[0])
 along = lambda t: (aft[0] + t * math.cos(turned), aft[1] + t * math.sin(turned), Z_ROD)
-tug.standard_part("Linkage", "Pushrod 2 mm x 200", id="pushrod", at=along((apart - 200) / 2), euler=(0, 0, math.degrees(turned)))
-tug.standard_part("Linkage", "Clevis M2", id="clevis_aft", stretch=True, at=along(19), euler=(0, 0, math.degrees(turned) + 180))
-tug.standard_part("Linkage", "Clevis M2", id="clevis_fore", stretch=True, at=along(apart - 19), euler=(0, 0, math.degrees(turned)))
-
-# --- 3. The printed parts about them. ------------------------------------------------------------
-tug.add_part(made["bed"], id="bed")
-tug.add_part(made["bow"], id="hull_bow")
-tug.add_part(made["stern"], id="hull_stern")
+tug.standard_part("Linkage", "Clevis M2", id="clevis_aft", stretch=True, at=along(19), euler=(0, 0, math.degrees(turned) + 180),
+                  mates=on("tiller", free=1))
+tug.standard_part("Linkage", "Pushrod 2 mm x 200", id="pushrod", at=along((apart - 200) / 2), euler=(0, 0, math.degrees(turned)),
+                  mates=on("clevis_aft", free=1))
+tug.standard_part("Linkage", "Clevis M2", id="clevis_fore", stretch=True, at=along(apart - 19), euler=(0, 0, math.degrees(turned)),
+                  mates=[touching("pushrod", free=1), touching("servo_horn", only=["Concentric"], free=2)])
 # (Deckhouse, wheelhouse, funnel and mast are an assembly of their own, that lifts off in one.)
 top = Part(title="SUPERSTRUCTURE", file="superstructure.wpc")
 
@@ -115,10 +126,10 @@ def row(asm, id, of, turned, step, count=2):
 ROWS = []
 
 
-def fastener(asm, id, kind, size, length, on, turned, step=None, count=2, way=None):
-    """A screw or nut on the rim `on`, where it stands `turned`, and `count` of them in a row.
+def fastener(asm, id, kind, size, length, rim, turned, step=None, count=2, way=None):
+    """A screw or nut on the rim `rim`, where it stands `turned`, and `count` of them in a row.
     `way`: how it gets there, as `approach` takes it."""
-    asm.standard_part(kind, size, length, id=id, mates=[mate(on, seat(), "Revolute")])
+    asm.standard_part(kind, size, length, id=id, mates=[mate(rim, seat(), "Fastened")])
     if way:
         asm.approach(id, *way)
     if step:
@@ -138,15 +149,16 @@ for id, y, z, step, aside in (("joint_screw_low", -y0, z0, (0, 2 * y0, 0), 0), (
     fastener(tug, id, "SocketScrew", "M3", 10, rim("bow", (D.JOINT + D.FLANGE_FORE, y, z), 1.7), FORE_M, step,
              way=[(aside, 100, 16), (aside, 0, 16), (0, 0, 16)])
 sx, sy = D.SERVO
-tug.add_part(made["servo_screw"], id="servo_screw", at=(sx - 19.4, sy, D.DECK_Z + 2.5), approach=(0, 0, 1))
+tug.add_part(made["servo_screw"], id="servo_screw", at=(sx - 19.4, sy, D.DECK_Z + 2.5), approach=(0, 0, 1), mates=held("servo"))
 row(tug, "servo_screws", "servo_screw", UP, (28, 0, 0))
-tug.add_part(made["strap"], id="strap", at=(D.STRAPS_X[0], 0, 0), stretch=True, approach=(0, 0, 1))
+tug.add_part(made["strap"], id="strap", at=(D.STRAPS_X[0], 0, 0), stretch=True, approach=(0, 0, 1), mates=on("battery", "bed"))
 row(tug, "straps", "strap", UP, (D.STRAPS_X[1] - D.STRAPS_X[0], 0, 0))
 apart_x = D.TYRES_X[1] - D.TYRES_X[0]
 PORT, STARBOARD = (-90, 0, 0), (90, 0, 0)
 for side, sign, out, inn in (("port", 1, PORT, STARBOARD), ("starboard", -1, STARBOARD, PORT)):
     y = sign * D.DECK_HALF
-    tug.add_part(made["tyre"], id=f"tyre_{side}", at=(D.TYRES_X[0], y + sign * 3, D.TYRE_Z), euler=out, approach=(0, 0, 1))
+    tug.add_part(made["tyre"], id=f"tyre_{side}", at=(D.TYRES_X[0], y + sign * 3, D.TYRE_Z), euler=out, approach=(0, 0, 1),
+                 mates=held("hull_stern"))
     row(tug, f"tyres_{side}", f"tyre_{side}", out, (apart_x, 0, 0), len(D.TYRES_X))
     fastener(tug, f"tyre_screw_{side}", "SocketScrew", "M3", 12, rim("tyre", (0, 0, 3), 1.7, f"tyre_{side}"), out,
              (apart_x, 0, 0), len(D.TYRES_X), way=[(0, 0, 1)])
@@ -154,20 +166,20 @@ for side, sign, out, inn in (("port", 1, PORT, STARBOARD), ("starboard", -1, STA
              (apart_x, 0, 0), len(D.TYRES_X), way=[(0, sign * 40, 5), (0, 0, 5)])
 
 # The superstructure, each part with its screws, all from inside.
-top.add_part(made["wheelhouse"], id="wheelhouse")
-top.add_part(made["mast"], id="mast", approach=(0, 0, 1))
+top.add_part(made["wheelhouse"], id="wheelhouse", at=(0, 0, 0))
+top.add_part(made["mast"], id="mast", at=(0, 0, 0), mates=on("wheelhouse"), approach=(0, 0, 1))
 fastener(top, "mast_screw", "SocketScrew", "M3", 12, rim("wheelhouse", (D.MAST_X, D.MAST_SCREWS[0], D.WHEELHOUSE_TOP), 1.7), DOWN,
          (0, 22, 0), way=[(0, 0, 1)])
-top.add_part(made["deckhouse"], id="deckhouse", approach=(0, 0, -1))
+top.add_part(made["deckhouse"], id="deckhouse", at=(0, 0, 0), mates=on("wheelhouse"), approach=(0, 0, -1))
 for k, (x, y) in enumerate(D.WHEELHOUSE_SCREWS):
     fastener(top, f"wheelhouse_screw{k + 1}", "SocketScrew", "M3", 10, rim("deckhouse", (x, -y, D.HOUSE_TOP - 2), 1.7), DOWN,
              (0, 2 * y, 0), way=[(0, 0, 1)])
-top.add_part(made["funnel"], id="funnel", approach=(0, 0, 1))
+top.add_part(made["funnel"], id="funnel", at=(0, 0, 0), mates=on("deckhouse"), approach=(0, 0, 1))
 fastener(top, "funnel_screw", "SocketScrew", "M3", 8, rim("deckhouse", (D.FUNNEL_X + D.FUNNEL_SCREWS[0], 0, D.HOUSE_TOP - 2), 1.7), DOWN,
          (18, 0, 0), way=[(0, 0, 1)])
 fastener(top, "funnel_nut", "HexNut", "M3", None, rim("funnel", (D.FUNNEL_X + D.FUNNEL_SCREWS[0], 0, D.HOUSE_TOP + 2), 1.7), UP,
          (18, 0, 0), way=[(-7, 0, 60), (0, 0, 8)])
-tug.add_part(top, id="superstructure", at=(0, 0, 0), approach=(0, 0, 1))
+tug.add_part(top, id="superstructure", at=(0, 0, 0), approach=(0, 0, 1), mates=on("hull_bow"))
 
 # --- How each component gets to its place (points in its own axes: the first from outside). -------
 tug.approach("motor", (0, -60, -18), (0, 0, -18))              # from below, its boss then aft into the wall
@@ -186,8 +198,8 @@ BUILD_ORDER = [
     "bed_screw1", "bed_screw1s", "bed_screw2", "bed_screw2s", "receiver", "THROTTLE", "hull_stern",
     "joint_screw_low", "joint_screw_lows", "joint_screw_stbd", "joint_screw_stbds",
     "joint_screw_port", "joint_screw_ports", "joint_screw_top", "joint_screw_tops",
-    "stern_tube", "propeller", "rudder", "tiller", "servo", "servo_screw", "servo_screws", "RUDDER", "servo_horn", "pushrod",
-    "clevis_aft", "clevis_fore", "battery", "strap", "straps", "MAIN",
+    "stern_tube", "propeller", "rudder", "tiller", "servo", "servo_screw", "servo_screws", "RUDDER", "servo_horn",
+    "clevis_aft", "pushrod", "clevis_fore", "battery", "strap", "straps", "MAIN",
     "tyre_port", "tyres_port", "tyre_screw_port", "tyre_screw_ports", "tyre_nut_port", "tyre_nut_ports",
     "tyre_starboard", "tyres_starboard", "tyre_screw_starboard", "tyre_screw_starboards", "tyre_nut_starboard", "tyre_nut_starboards",
     "superstructure"]
@@ -198,6 +210,9 @@ if "--bare" not in sys.argv:
     tug.harness_wire("MOTOR", slack=0, route=True)
     tug.harness_wire("THROTTLE", route=True)
     tug.harness_wire("RUDDER", route=True)
+
+if HELM is not None:
+    tug.op("Drive", "helm", joint="servo_horn", at=HELM)
 
 # --- 6. What comes of it: the instructions, in the builder's order. -------------------------------
 LOW, AFT_VIEW = "IsometricBelowFrontLeft", "IsometricBackLeft"

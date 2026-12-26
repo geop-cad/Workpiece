@@ -1,7 +1,7 @@
 """RC drone: a 5 inch quadcopter with a 3D-printed frame, designed from its components outwards.
 
-The assembly's steps are in the order it was designed in: the wire harness, the components where they
-work, the printed parts made round them, the fasteners, the wires along the structure. The order it is
+The assembly's steps are in the order it is mated in: the wire harness, the bottom plate at the origin, the frame on
+it, the components on the frame, the fasteners, what turns, the wires along the structure. The order it is
 built in is another (BUILD_ORDER), and is what the assembly instructions follow.
 
     python3 rc_drone.py            the parts, the assembly, its drawing and pictures, the sums
@@ -14,7 +14,7 @@ import math, os, sys
 import calc
 import parts as made
 from parts import ARM, BOLTS, CAMERA_X, EAR_Y, HERE, PAD, PLATE, REACH, RECEIVER_X, SOCKET_Z, SPACER, STACK, SUNK, VTX_X, XT60_X
-from workpiece import Part, anchor, axis, mate, on_surface, placed, seat, through, topo, view
+from workpiece import Part, anchor, axis, mate, on_surface, placed, seat, topo, touching, view
 
 OUT = os.path.join(HERE, "rc_drone.wpc")
 DECK = PLATE + ARM + PLATE        # the top of the top plate
@@ -37,7 +37,8 @@ BUILD_ORDER = [
     "upper_damper", "upper_dampers", "fc", "ESC", "stack_nut", "stack_nuts",
     "receiver", "RX", "camera", "camera_screw", "camera_screws", "CAM", "VID", "VTX",
     "canopy", "canopy_screws", "battery", "strap", "BAT",
-    "propeller_spacer", "propeller_spacers", "propeller", "propellers", "propeller_1", "propeller_2", "propeller_nut", "propeller_nuts",
+    "propeller_spacer", "propeller_spacers", "propeller2", "propeller3", "propeller1", "propeller4",
+    "propeller2_nut", "propeller3_nut", "propeller1_nut", "propeller4_nut",
 ]
 
 
@@ -80,7 +81,7 @@ NOTES = {
     "battery": "Its lead to the back. Not plugged in while the propellers are on the bench.",
     "strap": "Through the slots over the bottom plate, round the battery, tight.",
     "propeller_spacer": "One on each shaft, 2.2 high.",
-    "propeller": "Front right and rear left turn left seen from above, the other two right. Try the motors' turn without them first.",
+    "propeller2": "Front right and rear left turn left seen from above, the other two right. Try the motors' turn without them first.",
 }
 
 
@@ -114,17 +115,14 @@ def about(centre, by, at, euler=(0, 0, 0)):
     return {"rotation": [round(x, 12) for x in times(times(back, r), q)], "translation": [round(x, 9) for x in move]}
 
 
-def wires(a, P):
-    groove = P["arm"].faces(normal="+Z", at=ARM - 3)[0]
-    round_edge = lambda part, at, r, z: P[part].edges(on=("Z", z), where=lambda e: not e["straight"] and abs(math.hypot(e["middle"][0] - at[0], e["middle"][1] - at[1]) - r) < .02)[0]
+def wires(a):
     # Each motor's: along the groove of its arm, then free over the plate and through the canopy's arch to its pads.
-    for k, arm in ((4, "arm"), (3, "arms/2"), (1, "arms/3"), (2, "arms/4")):
+    for k in (4, 3, 1, 2):
         a.harness_wire(f"M{k}", route=True)
     a.harness_wire("PWR", route=True)
     a.harness_wire("BAT", route=True)
     a.harness_wire("ESC", route=True)
     a.harness_wire("RX", route=True)
-    hole = lambda y: through("top_plate", round_edge("top_plate", (41, y), 3, PLATE), (41, y, PLATE))
     a.harness_wire("VTX", route=True)
     a.harness_wire("CAM", route=True)
     a.harness_wire("VID", route=True)
@@ -158,25 +156,35 @@ def main(argv):
         ("Camera.video:2", "Video transmitter.signal:5", "VID", "ribbon1"),
     ], types=WIRES, rules=[("Connectors", "Wire end", "Wire end 3-pin", True, "soldered together and sleeved")])
 
-    # 2. The components where they work: the battery under the middle, the stack over it.
-    a.harness_part("Battery", id="battery", at=(0, 0, -36.2), euler=(0, 0, 180))
-    a.harness_part("Battery socket", id="xt60", at=(XT60_X, 0, SOCKET_Z), euler=(-90, 0, 90))
-    a.harness_part("ESC", id="esc", at=(0, 0, ESC_Z), euler=(0, 0, -90))
-    a.harness_part("Flight controller", id="fc", at=(0, 0, FC_Z), euler=(0, 0, 180))
-    a.harness_part("Receiver", id="receiver", at=(RECEIVER_X, 0, DECK), euler=(0, 0, 90))
-    a.harness_part("Video transmitter", id="vtx", at=(VTX_X, 0, PLATE + 3), euler=(0, 0, -90))
-    a.harness_part("Camera", id="camera", at=(43, 0, 28.7), euler=(90 - TILT, 0, 90))
-    for k, (name, (x, y, turn)) in enumerate(MOTORS.items()):
-        a.harness_part(name, id=f"motor{k + 1}", at=(x, y, UNDER_DECK), euler=(0, 0, turn))
-
-    # 3. The printed parts that hold them.
-    a.add_part(P["bottom_plate"], id="bottom_plate")
-    a.add_part(P["top_plate"], id="top_plate", at=(0, 0, UNDER_DECK))
-    a.add_part(P["arm"], id="arm", at=(0, 0, PLATE), euler=(0, 0, 45))
+    # 2. The frame: the bottom plate at the origin, and on it the arms, the top plate, the skids. (`at` says where a part
+    # goes, `on` what it is mated onto there: the faces it lies on, the holes it is in line with.)
+    on = lambda *what: [touching(*what)]
+    held = lambda what: [touching(what, joint="Fastened")]
+    a.add_part(P["bottom_plate"], id="bottom_plate", at=(0, 0, 0))
+    a.add_part(P["arm"], id="arm", at=(0, 0, PLATE), euler=(0, 0, 45), mates=on("bottom_plate"))
     a.op("PatternPart", "arms", of="arm", count=4, step=about((0, 0), 90, (0, 0), (0, 0, 45)))
-    a.add_part(P["skid"], id="skid")
+    a.add_part(P["top_plate"], id="top_plate", at=(0, 0, UNDER_DECK), mates=on("arm", "arms"))
+    a.add_part(P["skid"], id="skid", at=(0, 0, 0), mates=on("bottom_plate"))
     a.op("MirrorPart", "skids", of="skid", plane=made.axis("Y"))
-    a.add_part(P["strap"], id="strap", stretch=True, approach=(0, 0, -1))
+
+    # 3. The components on it: the battery under the middle, a motor on each arm. (The stack comes with its dampers.)
+    a.harness_part("Battery", id="battery", at=(0, 0, -36.2), euler=(0, 0, 180), mates=on("bottom_plate"))
+    a.add_part(P["strap"], id="strap", at=(0, 0, 0), stretch=True, approach=(0, 0, -1), mates=on("bottom_plate"))
+    a.harness_part("Battery socket", id="xt60", at=(XT60_X, 0, SOCKET_Z), euler=(-90, 0, 90), mates=on("bottom_plate"))
+    a.harness_part("Receiver", id="receiver", at=(RECEIVER_X, 0, DECK), euler=(0, 0, 90), mates=on("top_plate"))
+    a.harness_part("Video transmitter", id="vtx", at=(VTX_X, 0, PLATE + 3), euler=(0, 0, -90), mates=on("bottom_plate"))
+    for k, (name, (x, y, turn)) in enumerate(MOTORS.items()):
+        a.harness_part(name, id=f"motor{k + 1}", at=(x, y, UNDER_DECK), euler=(0, 0, turn), mates=on("arm", "arms"))
+    # The camera between its cheeks: on the axis of its screws, clear of the cheek, and looking up.
+    of_plate = lambda face, snap: anchor(topo(face), snap, instance="top_plate")
+    cheek_face = P["top_plate"].faces(normal="-Y", at=9.6, near=(CAMERA_X, 9.6, 16))[0]
+    a.harness_part("Camera", id="camera", at=(43, 0, 28.7), euler=(90 - TILT, 0, 90), mates=[
+        mate(of_plate(P["top_plate"].faces(of="camera_hole", surface="cylinder")[0], "FaceAxis"),
+             anchor(topo("camera/right side/side/e7"), "FaceAxis"), "Concentric"),
+        mate(of_plate(cheek_face, "FaceCentre"), anchor(topo("camera/right side/end"), "FaceCentre"), "Distance",
+             value=0.1, flip_with=True),
+        mate(of_plate(P["top_plate"].faces(normal="+Z", at=PLATE)[0], "FaceCentre"), anchor(topo("camera/side/e1"), "FaceCentre"),
+             "Angle", value=TILT)])
 
     # 4. The fasteners. Each stands on the rim of its hole.
     # (The centre of the rim, on the face it is in: as a click on it says it.)
@@ -213,6 +221,10 @@ def main(argv):
                                ("stack_nut", "HexNut", "M3", 19.2)):
         hardware(id, kind, size, None, top, offset=(0, 0, up))
         four(id + "s", id, (0, 0), corner)
+        if id == "damper":
+            a.harness_part("ESC", id="esc", at=(0, 0, ESC_Z), euler=(0, 0, -90), mates=on("damper", "dampers"))
+        elif id == "upper_damper":
+            a.harness_part("Flight controller", id="fc", at=(0, 0, FC_Z), euler=(0, 0, 180), mates=on("upper_damper", "upper_dampers"))
     socket = lambda x: on_face("bottom_plate", P["bottom_plate"].edges(on=("X", x), where=lambda e: not e["straight"] and math.hypot(e["middle"][1] - 10, e["middle"][2] - SOCKET_Z) < 1.5)[0], "X", x, (x, 10, SOCKET_Z))
     hardware("xt60_screw", "SocketScrew", "M2.5", 10, socket(XT60_X), offset=(0, 0, 2.5))
     a.op("MirrorPart", "xt60_screws", of="xt60_screw", plane=axis("Y"))
@@ -233,7 +245,7 @@ def main(argv):
         four(f"arm_bolts_{2 * k + 1}", f"arm_bolts/{k + 1}/screw", (0, 0), at, (0, 0, 90))
         four(f"arm_bolts_{2 * k + 2}", f"arm_bolts/{k + 1}/nut", (0, 0), at, (180, 0, -90))
     # (The canopy only now: under it the arms' bolts could not be clicked.)
-    a.add_part(P["canopy"], id="canopy", at=(0, 0, DECK), approach=[(4.5, 0, 60), (4.5, 0, 4.5)])
+    a.add_part(P["canopy"], id="canopy", at=(0, 0, DECK), mates=on("top_plate"), approach=[(4.5, 0, 60), (4.5, 0, 4.5)])
     a.op("Fasten", "canopy_screws", holes=[wall("canopy", (0, EAR_Y)), wall("canopy", (0, -EAR_Y))], size="M3", length=10,
          through=[placed("canopy", topo("body")), placed("top_plate", topo("plate"))])
     first = ((REACH + 8) * r2, (REACH + 8) * r2)
@@ -243,19 +255,20 @@ def main(argv):
         turn = math.radians(45 + 90 * k)
         at = (AT + 8 * math.cos(turn), AT + 8 * math.sin(turn))
         four(f"motor_screw_{k + 1}", f"motor_screws/{k + 1}" if k else "motor_screw", (0, 0), at, (180, 0, 45 + 90 * k))
-    a.add_part(P["prop_spacer"], id="propeller_spacer", at=(AT, AT, PROP_Z - SPACER))
+    a.add_part(P["prop_spacer"], id="propeller_spacer", at=(AT, AT, PROP_Z - SPACER), mates=held("motor4"))
     four("propeller_spacers", "propeller_spacer", (0, 0), (AT, AT))
-    # Two propellers as the library has them (they turn left, seen from above), and their mirror images.
-    a.standard_part("Propeller", "5x4.3x3", id="propeller", at=(AT, -AT, PROP_Z), euler=(0, 0, 20))
-    a.op("PatternPart", "propellers", of="propeller", count=2, step=about((0, 0), 180, (AT, -AT), (0, 0, 20)))
-    a.op("MirrorPart", "propeller_1", of="propeller", plane=axis("Y"))
-    a.op("MirrorPart", "propeller_2", of="propellers/2", plane=axis("Y"))
-    a.standard_part("HexNut", "M5", id="propeller_nut", at=(AT, AT, PROP_Z + 6.5))
-    four("propeller_nuts", "propeller_nut", (0, 0), (AT, AT))
+    # What turns, on the motors' shafts: two propellers to the left, seen from above, and two to the right (R), each with
+    # its nut.
+    for k, size, (x, y) in ((2, "5x4.3x3", (AT, -AT)), (3, "5x4.3x3", (-AT, AT)), (1, "5x4.3x3 R", (-AT, -AT)), (4, "5x4.3x3 R", (AT, AT))):
+        a.standard_part("Propeller", size, id=f"propeller{k}", at=(x, y, PROP_Z), euler=(0, 0, {2: 20, 3: 200, 1: 160, 4: -20}[k]),
+                        mates=[touching("propeller_spacers" if k != 4 else "propeller_spacer", joint="Revolute")])
+        a.standard_part("HexNut", "M5", id=f"propeller{k}_nut", at=(x, y, PROP_Z + 6.5), mates=held(f"propeller{k}"))
     # 5. The wires: from port to port, held where the points say.
     if "--bare" not in argv:
-        wires(a, P)
+        wires(a)
     a.instructions(title="RC DRONE 5 INCH: ASSEMBLY", per_page=4, order=BUILD_ORDER, notes=NOTES)
+    if "--only" in argv:         # (as it is said, not built)
+        return a, None
     a.drawing(views=[view("top", "Top", (135, 285)), view("front", "Right", (135, 110)), view("iso", "IsometricFrontLeft", (305, 300))],
               scale=(1, 2), format="A2", id="drawing", parts_list=True, dimensions=False)
     rep = a.build(OUT, render=True, pictures=True, picture=os.path.join(HERE, "render.png"), size=(1600, 1100), seconds=20.0)

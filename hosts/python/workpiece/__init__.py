@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import sys
@@ -325,6 +326,39 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
     if distance is not None:
         made["distance"] = [float(x) for x in distance]
     return made
+
+
+def touching(*onto, free: int = 0, only=None, joint: str | None = None, angle=None, distance=None) -> dict:
+    """The mates that hold a placed part where `at=` and `euler=` put it, found when the assembly is
+    built: for a script that knows where a part goes, and a file in which it is held by what it
+    sits on, as a person would mate it. In `mates=[touching("chassis")]`, by itself or among
+    `mate(...)`s. `onto`: the parts placed before it that it may be mated onto (all of them, if
+    none is named). As classic mates: the faces it lies on, the holes and shafts it is in line
+    with, then what it is flush with, and a distance only where nothing of that holds it; `free`:
+    in how many ways it is left to move (1: a wheel that turns); `only`: mates of these kinds
+    only (["Concentric"]). Or, with `joint="Revolute"` (or "Cylindrical", "Slider", "Fastened"),
+    that one joint between two round edges on one axis, a standard part by its seat; its limits
+    `angle=(lo, hi)` in degrees are told from where it stands, `distance=(lo, hi)` as a mate's.
+    `workpiece touching assembly.wpc part` prints what it finds."""
+    if joint is not None and joint not in _CONSTRAINTS:
+        raise ValueError(f"joint {joint!r}: one of {', '.join(_CONSTRAINTS)}")
+    if joint is not None and (free or only):
+        raise ValueError("free= and only= are of classic mates, not of a joint")
+    if joint is None and (angle is not None or distance is not None):
+        raise ValueError("the limits angle= and distance= are a joint's: say joint=")
+    for relation in only or ():
+        if relation not in _RELATIONS:
+            raise ValueError(f"only={relation!r}: of {', '.join(_RELATIONS)}")
+    return {"kind": "touching", "onto": list(onto), "free": int(free), "only": list(only or ()), "joint": joint,
+            "angle": angle, "distance": distance}
+
+
+def _is_touching(mate) -> bool:
+    return mate.get("kind") == "touching"
+
+
+# (What places nothing, and what looks at the parts where they stand: not needed to see what they touch.)
+_LOOKING = ("HarnessWire", "Instructions", "Drawing", "Render", "CameraView", "Mechanism", "Drive")
 
 
 def _hold(mates, fixed, approach=None, stretch: bool = False) -> dict:
@@ -1529,7 +1563,7 @@ class Part:
 
     def add_part(self, part, mates=None, fixed: bool | None = None, at=None, euler=None, bodies=None,
                  variant: str | None = None, id: str | None = None, approach=None,
-                 stretch: bool = False, text: str = "") -> str:
+                 stretch: bool = False, text: str = "", flexible: bool = False) -> str:
         """Places a part in this one: an assembly. `part` is a .wpc file beside this one
         (built already), or a `Part` of the script — given a `file` name (`Part(file=...)`), it is
         built into this one's folder first when this one is built, once however often it is
@@ -1547,7 +1581,9 @@ class Part:
         assembly instructions' film (see `approach`); without one it goes in along its first
         mate's axis. stretch=True: it gives way as it goes in (an O-ring stretched over a rim),
         shown so, and what it goes past is no collision. `text`: what the assembly instructions
-        say of how it is put in, under its step's caption (a line each)."""
+        say of how it is put in, under its step's caption (a line each). flexible=True: an
+        assembly's own parts move here on the joints it has (the ailerons of a wing), each joint
+        named after both: `wing/aileron`. Without it, it is placed in one piece."""
         if isinstance(part, Part):
             if not part.file:
                 raise ValueError("a Part placed by an assembly needs a file name: Part(file=\"pin.wpc\")")
@@ -1556,6 +1592,8 @@ class Part:
         args = {"part": part, "hold": _hold(mates, fixed, approach, stretch), "bodies": list(bodies or [])}
         if variant is not None:
             args["variant"] = variant
+        if flexible:
+            args["flexible"] = True
         if text:
             args["hold"]["text"] = str(text)
         made = self.op("AddPart", id or self._fresh(os.path.splitext(os.path.basename(part))[0]), **args)
@@ -1707,6 +1745,64 @@ class Part:
         return self.op("MassProperties", id, **more)
 
     # building
+    def _touching(self, folder: str) -> None:
+        """Finds the mates said by `touching(...)`: the parts are placed where they are put, and
+        looked at there."""
+        def held(step) -> list:
+            return step["args"].get("hold", {}).get("mates", []) if isinstance(step, dict) else []
+        if not any(_is_touching(m) for s in self._steps for m in held(s)):
+            return
+        placing, before, asked = [], [], []
+        for s in self._steps:
+            if isinstance(s, dict) and s["op"] in _LOOKING:
+                continue
+            for m in held(s):
+                if _is_touching(m):
+                    ask = {"part": s["id"], "onto": m["onto"] or list(before), "free": m["free"], "only": m["only"]}
+                    asked.append(dict(ask, joint=m["joint"]) if m["joint"] else ask)
+            if isinstance(s, dict) and ("hold" in s["args"] or s["op"] in ("PatternPart", "MirrorPart")):
+                before.append(s["id"])
+            if any(_is_touching(m) for m in held(s)):
+                hold = dict(s["args"]["hold"], mates=[], fixed=True)
+                s = dict(s, args=dict(s["args"], hold=hold))
+            placing.append(s._step() if isinstance(s, Sketch) else s)
+        # (In a folder of its own, with the parts: a step may change those it places.)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in os.listdir(folder):
+                if name.endswith((".wpc", ".step", ".stp")) or name == "materials.json":
+                    shutil.copy(os.path.join(folder, name), tmp)
+            recipe, out = os.path.join(tmp, "recipe.json"), os.path.join(tmp, "touching.json")
+            path = os.path.join(tmp, "placing-" + (self.file or "assembly.wpc"))
+            with open(recipe, "w") as f:
+                json.dump({"unit": self.unit, "steps": placing}, f)
+            for command in (["make", recipe, "-o", path],
+                            ["touching", path, json.dumps(asked), "--json", out]):
+                done = _backend.run(command)
+                if done.returncode != 0:
+                    raise RuntimeError("finding what the placed parts touch: "
+                                       + (done.stderr.strip() or done.stdout.strip()))
+            with open(out) as f:
+                found = iter(json.load(f))
+        for i, s in enumerate(self._steps):
+            if not any(_is_touching(m) for m in held(s)):
+                continue
+            mates = []
+            for m in held(s):
+                if not _is_touching(m):
+                    mates.append(m)
+                    continue
+                got = next(found)
+                # (Among other mates, those hold the rest.)
+                if got["free"] > m["free"] and len(held(s)) == 1 and not m["joint"]:
+                    raise ValueError(f"{s['id']!r} touches too little of {', '.join(m['onto']) or 'what is there'}: it "
+                                     f"can still move in {got['free']} ways, not {m['free']}")
+                if m["angle"] is not None:
+                    got["mates"][0]["angle"] = [round(a + got["angle"], 6) for a in m["angle"]]
+                if m["distance"] is not None:
+                    got["mates"][0]["distance"] = [float(d) for d in m["distance"]]
+                mates += got["mates"]
+            self._steps[i] = dict(s, args=dict(s["args"], hold=dict(s["args"]["hold"], mates=mates)))
+
     def recipe(self) -> dict:
         steps = [s._step() if isinstance(s, Sketch) else s for s in self._steps]
         made = {"unit": self.unit, "material": self.material, "steps": steps}
@@ -1756,6 +1852,7 @@ class Part:
             if not report.ok:
                 raise RuntimeError(f"{file}, which this part places, did not build: {report.errors}")
             self.reports[file] = report
+        self._touching(folder)
         full = os.path.abspath(path)
         key = self._key()
         prev = self._built or _kept_build(full, key, render)

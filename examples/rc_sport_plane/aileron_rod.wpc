@@ -147,7 +147,7 @@
           "combine": "Join",
           "curves": [],
           "direction": null,
-          "distance": 35.0,
+          "distance": 34.0,
           "extent": "Symmetric",
           "flip": false,
           "sketch": {
@@ -307,7 +307,7 @@
           "combine": "Join",
           "curves": [],
           "direction": null,
-          "distance": 53.0,
+          "distance": 52.0,
           "extent": "Symmetric",
           "flip": false,
           "sketch": {

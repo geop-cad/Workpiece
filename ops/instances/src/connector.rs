@@ -663,6 +663,116 @@ pub fn cylinder(world: &World, source: &Source) -> Option<(f64, bool)> {
     Some((radius, normal_at(topo, id, on)?.dot(out) < 0.0))
 }
 
+/// How far a face reaches, told in its own frame.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Extent {
+    /// A flat face: points of its outline, and how large it is about.
+    Flat { corners: Vec<Point3>, area: f64 },
+    /// A cylinder about z: its radius, whether it is a bore, and from
+    /// where to where along z it goes.
+    Round {
+        radius: f64,
+        bore: bool,
+        span: [f64; 2],
+    },
+}
+
+/// The faces of `world`'s own bodies that a classic mate takes, flat ones
+/// and cylinders: each by its name, with the frame a mate holds it by and
+/// how far it reaches.
+pub(crate) fn mateable(world: &World) -> Vec<(String, Pose, Extent)> {
+    use workpiece_shape::known::{Known, known};
+    let topo = &world.topo;
+    let mut out = Vec::new();
+    for (id, face) in topo.faces().iter() {
+        let Some(name) = topo.name_of(id) else {
+            continue;
+        };
+        let source = Source::Topology(name.to_owned());
+        let Some(kind) = topo.surface(face.surface).and_then(known) else {
+            continue;
+        };
+        let snap = match kind {
+            Known::Plane { .. } => Snap::FaceCentre,
+            Known::Cylinder { .. } => Snap::FaceAxis,
+            _ => continue,
+        };
+        let Ok(at) = frame(world, &source, &snap) else {
+            continue;
+        };
+        let back = at.inverse();
+        let mut corners = Vec::new();
+        for e in boundary(topo, id).1 {
+            if let Some(shape) = edge(topo, e) {
+                corners.extend((0..8).map(|k| back.transform_point(shape.at(f64::from(k) / 8.0))));
+            }
+        }
+        if corners.is_empty() {
+            continue;
+        }
+        let span = |along: fn(&Point3) -> f64| {
+            corners
+                .iter()
+                .map(along)
+                .fold([f64::INFINITY, f64::NEG_INFINITY], |s, x| {
+                    [s[0].min(x), s[1].max(x)]
+                })
+        };
+        let extent = if snap == Snap::FaceAxis {
+            let Some((radius, bore)) = cylinder(world, &source) else {
+                continue;
+            };
+            Extent::Round {
+                radius,
+                bore,
+                span: span(|p| p.z),
+            }
+        } else {
+            let (x, y) = (span(|p| p.x), span(|p| p.y));
+            Extent::Flat {
+                area: (x[1] - x[0]) * (y[1] - y[0]),
+                corners,
+            }
+        };
+        out.push((name.to_owned(), at, extent));
+    }
+    out
+}
+
+/// The round edges of the flat faces of `world`'s own bodies: each by the
+/// names of the face and the edge, with the frame at its centre, z the
+/// face's normal, and its radius.
+pub(crate) fn rims(world: &World) -> Vec<(String, String, Pose, f64)> {
+    let topo = &world.topo;
+    let mut out = Vec::new();
+    for (id, face) in topo.faces().iter() {
+        let flat = topo
+            .surface(face.surface)
+            .and_then(workpiece_shape::known::known)
+            .is_some_and(|k| matches!(k, workpiece_shape::known::Known::Plane { .. }));
+        let Some(name) = topo.name_of(id).filter(|_| flat) else {
+            continue;
+        };
+        let source = Source::Topology(name.to_owned());
+        for e in boundary(topo, id).1 {
+            let Some((_, _, radius)) = edge(topo, e).and_then(|shape| shape.arc()) else {
+                continue;
+            };
+            let Some(rim) = topo.name_of(e) else {
+                continue;
+            };
+            let snap = Snap::FaceEdge {
+                edge: rim.to_owned(),
+                at: EdgeAt::Centre,
+            };
+            if let Ok(at) = frame(world, &source, &snap) {
+                out.push((name.to_owned(), rim.to_owned(), at, radius));
+            }
+        }
+    }
+    out
+}
+
 /// How a connector on `source` of `world` sits there when the pointer is
 /// at `at` on it (in the world's coordinates); `near` is how close to a
 /// vertex or an edge counts as on it.

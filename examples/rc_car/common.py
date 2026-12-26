@@ -5,18 +5,19 @@ try:
     import workpiece
 except ImportError:  # a source checkout: the package's sources
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hosts", "python"))
-from workpiece import Part, anchor, axis, datum, mate, material, on_surface, seat, through, topo, view
+from workpiece import Part, anchor, axis, datum, mate, material, on_surface, seat, through, topo, touching, view
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The car: x to the front, y to its left, z up from the ground (mm).
-WHEEL_R = 32.5        # the 65 mm touring wheel: its axle is that high
+# The car: x to the front, y to its left, z up from the underside of the chassis (mm), which is
+# FLOOR_Z above the ground.
+WHEEL_R = 32.5        # the 65 mm touring wheel: its axle is that high above the ground
 FRONT, REAR = 105.0, -105.0
 HEX_Y = 60.0          # the inner face of the wheels' 12 mm hexagons
 KINGPIN_Y = 49.0
-FLOOR = 12.0          # the underside of the chassis
-DECK = 15.5           # its top, 3.5 thick; the drive frame and the components stand on it
-BRACE = 47.5          # the underside of the steering brace
+FLOOR_Z = 12.0        # how high the underside of the chassis is
+DECK = 3.5            # its top, 3.5 thick; the drive frame and the components stand on it
+BRACE = 35.5          # the underside of the steering brace
 TUBE = 22.0           # the length of the pieces of 8 x 5 tube
 
 PETG, PLA = 1270, 1240

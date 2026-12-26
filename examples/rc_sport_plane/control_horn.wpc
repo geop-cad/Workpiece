@@ -20,8 +20,37 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "horn"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "horn/end/e10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "horn/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e16"
+                  }
+                }
+              }
+            ]
           },
           "part": "screw_2x6.wpc",
           "variant": null
@@ -56,8 +85,37 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "horn"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "horn/end/e18"
+                    }
+                  },
+                  "source": {
+                    "Topology": "horn/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e16"
+                  }
+                }
+              }
+            ]
           },
           "part": "screw_2x6.wpc",
           "variant": null
@@ -70,6 +128,9 @@
     "Title": "CONTROL HORN"
   },
   "cache": {
+    "screw/made": [
+      1.0
+    ],
     "screw/pose": [
       -6.0,
       -4.0,
@@ -77,6 +138,9 @@
       0.0,
       0.0,
       0.0,
+      1.0
+    ],
+    "screw_front/made": [
       1.0
     ],
     "screw_front/pose": [

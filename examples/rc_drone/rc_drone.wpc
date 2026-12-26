@@ -1708,149 +1708,6 @@
       }
     },
     {
-      "HarnessPart": {
-        "args": {
-          "component": "c1",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "battery"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c2",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "xt60"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c3",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "esc"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c4",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "fc"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c5",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "receiver"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c6",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "vtx"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c7",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "camera"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c8",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "motor1"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c9",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "motor2"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c10",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "motor3"
-      }
-    },
-    {
-      "HarnessPart": {
-        "args": {
-          "component": "c11",
-          "harness": "harness",
-          "hold": {
-            "fixed": true,
-            "mates": []
-          }
-        },
-        "id": "motor4"
-      }
-    },
-    {
       "AddPart": {
         "args": {
           "bodies": [],
@@ -1870,23 +1727,66 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": [],
-            "text": "The camera's cheeks to the front. Draw the socket's wires up through the round hole."
-          },
-          "part": "top_plate.wpc",
-          "variant": null
-        },
-        "id": "top_plate"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/h1/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e1"
+                  }
+                }
+              }
+            ],
             "text": "Four equal arms, grooves up."
           },
           "part": "arm.wpc",
@@ -1922,8 +1822,139 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "four_arms/1/bolt_holes/side/e1"
+                  }
+                }
+              }
+            ],
+            "text": "The camera's cheeks to the front. Draw the socket's wires up through the round hole."
+          },
+          "part": "top_plate.wpc",
+          "variant": null
+        },
+        "id": "top_plate"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "frame/side/e22"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "four_arms/1/bolt_holes/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rear_ear/bolt_hole/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_holes/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_hole/side/e1"
+                  }
+                }
+              }
+            ],
             "text": "Ears under the bottom plate, below the arms' outer bolts."
           },
           "part": "skid.wpc",
@@ -1947,6 +1978,80 @@
       }
     },
     {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "openings/side/e17"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e5"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.2,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e3"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "socket_wall/side/e12"
+                  }
+                },
+                "relation": "Distance",
+                "value": 14.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/end"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
       "AddPart": {
         "args": {
           "bodies": [],
@@ -1958,8 +2063,70 @@
                 -1.0
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.6,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/side/e21"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "socket_wall/side/e12"
+                  }
+                },
+                "relation": "Distance",
+                "value": 42.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "openings/side/e17"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.2,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "strap/side/e16"
+                  }
+                }
+              }
+            ],
             "stretch": true,
             "text": "Through the slots over the bottom plate, round the battery, tight."
           },
@@ -1967,6 +2134,581 @@
           "variant": null
         },
         "id": "strap"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "socket_wall/side/e14"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "xt60/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "socket_opening/side/e18"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "xt60/side/e10"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "socket_opening/side/e17"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "xt60/side/e12"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "xt60"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "notch/side/e13"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e5"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "openings/side/e27"
+                  }
+                },
+                "relation": "Distance",
+                "value": -3.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e3"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "posts/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "vtx/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "post_holes/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "vtx/side/e23"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bottom_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "post_holes/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "vtx/side/e14"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "vtx"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c8",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/3"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor1/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/3"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e23"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor1/windings/side/e0"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/3"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_holes/side/e3"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor1/side/e11"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "motor1"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c9",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/4"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor2/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/4"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e23"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor2/windings/side/e0"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/4"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_holes/side/e3"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor2/side/e11"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "motor2"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c10",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/2"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor3/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e23"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor3/windings/side/e0"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arms/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_holes/side/e3"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor3/side/e11"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "motor3"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c11",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "arm/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "motor4/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "arm/side/e23"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor4/windings/side/e0"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "arm"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor_holes/side/e3"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "motor4/side/e11"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "motor4"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "camera_hole/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "camera/right side/side/e7"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "cheek/side/e11"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.1,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "camera/right side/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end"
+                  }
+                },
+                "relation": "Angle",
+                "value": 25.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "camera/side/e1"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "camera"
       }
     },
     {
@@ -2091,6 +2833,77 @@
       }
     },
     {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "damper"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "damper/side/e6"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "esc/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "damper"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "damper/side/e7"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "esc/side/e21"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "dampers/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "damper/side/e7"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "esc/side/e10"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "esc"
+      }
+    },
+    {
       "StandardPart": {
         "args": {
           "detail": "Simple",
@@ -2153,6 +2966,77 @@
           }
         },
         "id": "upper_dampers"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "upper_dampers/2"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "upper_damper/side/e6"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "fc/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "upper_damper"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "upper_damper/side/e7"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fc/side/e10"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "upper_dampers/2"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "upper_damper/side/e7"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fc/side/e15"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "fc"
       }
     },
     {
@@ -2660,8 +3544,66 @@
                 4.5
               ]
             ],
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "plate/end#2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e13#3"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "openings/side/e30"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "other_ear/ear_hole/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "openings/side/e29"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "ear_hole/side/e1"
+                  }
+                }
+              }
+            ],
             "text": "Back to front over the lens, then down; the motors' wires in the arches. Nuts from below."
           },
           "part": "canopy.wpc",
@@ -2877,8 +3819,41 @@
         "args": {
           "bodies": [],
           "hold": {
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "motor4"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor4/shaft/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "motor4/shaft/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -135.0
+                ],
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "spacer/start/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "spacer/start"
+                  }
+                }
+              }
+            ],
             "text": "One on each shaft, 2.2 high."
           },
           "part": "prop_spacer.wpc",
@@ -2914,65 +3889,38 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": [],
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "propeller_spacers/4"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "spacer/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "spacer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ],
             "text": "Front right and rear left turn left seen from above, the other two right. Try the motors' turn without them first."
           },
           "kind": "Propeller",
           "length": 20.0,
           "size": "5x4.3x3"
         },
-        "id": "propeller"
-      }
-    },
-    {
-      "PatternPart": {
-        "args": {
-          "count": 2,
-          "of": "propeller",
-          "step": {
-            "rotation": [
-              0.0,
-              0.0,
-              1.0,
-              0.0
-            ],
-            "translation": [
-              -97.2022002,
-              208.450791018,
-              0.0
-            ]
-          }
-        },
-        "id": "propellers"
-      }
-    },
-    {
-      "MirrorPart": {
-        "args": {
-          "of": "propeller",
-          "plane": {
-            "FrameAxis": {
-              "axis": "Y",
-              "frame": "origin"
-            }
-          }
-        },
-        "id": "propeller_1"
-      }
-    },
-    {
-      "MirrorPart": {
-        "args": {
-          "of": "propellers/2",
-          "plane": {
-            "FrameAxis": {
-              "axis": "Y",
-              "frame": "origin"
-            }
-          }
-        },
-        "id": "propeller_2"
+        "id": "propeller2"
       }
     },
     {
@@ -2980,36 +3928,285 @@
         "args": {
           "detail": "Simple",
           "hold": {
-            "fixed": true,
-            "mates": []
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "propeller2"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "propeller2/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "propeller2/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -20.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
           },
           "kind": "HexNut",
           "length": 20.0,
           "size": "M5"
         },
-        "id": "propeller_nut"
+        "id": "propeller2_nut"
       }
     },
     {
-      "PatternPart": {
+      "StandardPart": {
         "args": {
-          "count": 4,
-          "of": "propeller_nut",
-          "step": {
-            "rotation": [
-              0.0,
-              0.0,
-              0.7071067811865475,
-              0.7071067811865475
-            ],
-            "translation": [
-              -162.63455967299998,
-              0.0,
-              0.0
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "propeller_spacers/2"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "spacer/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "spacer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
             ]
-          }
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "5x4.3x3"
         },
-        "id": "propeller_nuts"
+        "id": "propeller3"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "propeller3"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "propeller3/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "propeller3/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  160.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "propeller3_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "propeller_spacers/3"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "spacer/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "spacer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "5x4.3x3 R"
+        },
+        "id": "propeller1"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "propeller1"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "propeller1/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "propeller1/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -160.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "propeller1_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "propeller_spacer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "spacer/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "spacer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Propeller",
+          "length": 20.0,
+          "size": "5x4.3x3 R"
+        },
+        "id": "propeller4"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "propeller4"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "propeller4/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "propeller4/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  20.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "propeller4_nut"
       }
     },
     {
@@ -3220,9 +4417,9 @@
           "via": [
             {
               "at": [
-                14.6,
-                -21.3,
-                41.0
+                15.1,
+                -20.4,
+                41.1
               ],
               "axis": [
                 0.0,
@@ -3372,749 +4569,20 @@
             "BAT",
             "propeller_spacer",
             "propeller_spacers",
-            "propeller",
-            "propellers",
-            "propeller_1",
-            "propeller_2",
-            "propeller_nut",
-            "propeller_nuts"
+            "propeller2",
+            "propeller3",
+            "propeller1",
+            "propeller4",
+            "propeller2_nut",
+            "propeller3_nut",
+            "propeller1_nut",
+            "propeller4_nut"
           ],
           "per_page": "Four",
           "subassemblies": true,
           "title": "RC DRONE 5 INCH: ASSEMBLY"
         },
         "id": "instructions1"
-      }
-    },
-    {
-      "Drawing": {
-        "args": {
-          "block": [
-            {
-              "at": [
-                0.0,
-                36.0
-              ],
-              "content": {
-                "Property": "Projection"
-              },
-              "height": 2.5,
-              "label": "Projection",
-              "size": [
-                26.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                26.0,
-                36.0
-              ],
-              "content": {
-                "Property": "Scale"
-              },
-              "height": 3.5,
-              "label": "Scale",
-              "size": [
-                22.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                48.0,
-                36.0
-              ],
-              "content": {
-                "Property": "General tolerances"
-              },
-              "height": 3.5,
-              "label": "General tolerances",
-              "size": [
-                52.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                100.0,
-                36.0
-              ],
-              "content": {
-                "Property": "Material"
-              },
-              "height": 3.5,
-              "label": "Material",
-              "size": [
-                52.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                152.0,
-                36.0
-              ],
-              "content": {
-                "Property": "Mass"
-              },
-              "height": 3.5,
-              "label": "Mass",
-              "size": [
-                28.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                0.0,
-                27.0
-              ],
-              "content": {
-                "Text": ""
-              },
-              "height": 2.5,
-              "label": "Responsible dept.",
-              "size": [
-                48.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                48.0,
-                27.0
-              ],
-              "content": {
-                "Text": ""
-              },
-              "height": 2.5,
-              "label": "Technical reference",
-              "size": [
-                52.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                100.0,
-                27.0
-              ],
-              "content": {
-                "Property": "Document type"
-              },
-              "height": 3.5,
-              "label": "Document type",
-              "size": [
-                52.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                152.0,
-                27.0
-              ],
-              "content": {
-                "Property": "Status"
-              },
-              "height": 2.5,
-              "label": "Document status",
-              "size": [
-                28.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                0.0,
-                0.0
-              ],
-              "content": {
-                "Text": ""
-              },
-              "height": 3.5,
-              "label": "Legal owner",
-              "size": [
-                48.0,
-                27.0
-              ]
-            },
-            {
-              "at": [
-                48.0,
-                13.5
-              ],
-              "content": {
-                "Property": "Author"
-              },
-              "height": 3.5,
-              "label": "Created by",
-              "size": [
-                52.0,
-                13.5
-              ]
-            },
-            {
-              "at": [
-                48.0,
-                0.0
-              ],
-              "content": {
-                "Property": "Approved by"
-              },
-              "height": 3.5,
-              "label": "Approved by",
-              "size": [
-                52.0,
-                13.5
-              ]
-            },
-            {
-              "at": [
-                100.0,
-                9.0
-              ],
-              "content": {
-                "Property": "Title"
-              },
-              "height": 5.0,
-              "label": "Title",
-              "size": [
-                52.0,
-                18.0
-              ]
-            },
-            {
-              "at": [
-                152.0,
-                9.0
-              ],
-              "content": {
-                "Property": "Part number"
-              },
-              "height": 3.5,
-              "label": "Identification number",
-              "size": [
-                28.0,
-                18.0
-              ]
-            },
-            {
-              "at": [
-                100.0,
-                0.0
-              ],
-              "content": {
-                "Property": "Revision"
-              },
-              "height": 3.5,
-              "label": "Rev.",
-              "size": [
-                13.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                113.0,
-                0.0
-              ],
-              "content": {
-                "Property": "Date"
-              },
-              "height": 3.5,
-              "label": "Date of issue",
-              "size": [
-                27.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                140.0,
-                0.0
-              ],
-              "content": {
-                "Text": "en"
-              },
-              "height": 3.5,
-              "label": "Lang.",
-              "size": [
-                12.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                152.0,
-                0.0
-              ],
-              "content": {
-                "Property": "Format"
-              },
-              "height": 3.5,
-              "label": "Size",
-              "size": [
-                14.0,
-                9.0
-              ]
-            },
-            {
-              "at": [
-                166.0,
-                0.0
-              ],
-              "content": {
-                "Property": "Sheet"
-              },
-              "height": 3.5,
-              "label": "Sheet",
-              "size": [
-                14.0,
-                9.0
-              ]
-            }
-          ],
-          "centres": "All",
-          "drafting": {
-            "letter": 3.5,
-            "past": 3.0,
-            "small": 12.0,
-            "wide": null
-          },
-          "format": "A2",
-          "general_tolerance": "ISO 2768-mK",
-          "name": "drawing",
-          "notes": [],
-          "numbers": {
-            "bare": false,
-            "decimals": null,
-            "point": false
-          },
-          "own": [],
-          "parts_columns": [],
-          "parts_list": true,
-          "projection": "ThirdAngle",
-          "scale": [
-            1,
-            2
-          ],
-          "scripted": {
-            "asked": null,
-            "left_off": [],
-            "notes": [],
-            "sheet": {
-              "block": [
-                {
-                  "at": [
-                    0.0,
-                    36.0
-                  ],
-                  "content": {
-                    "Property": "Projection"
-                  },
-                  "height": 2.5,
-                  "label": "Projection",
-                  "size": [
-                    26.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    26.0,
-                    36.0
-                  ],
-                  "content": {
-                    "Property": "Scale"
-                  },
-                  "height": 3.5,
-                  "label": "Scale",
-                  "size": [
-                    22.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    48.0,
-                    36.0
-                  ],
-                  "content": {
-                    "Property": "General tolerances"
-                  },
-                  "height": 3.5,
-                  "label": "General tolerances",
-                  "size": [
-                    52.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    100.0,
-                    36.0
-                  ],
-                  "content": {
-                    "Property": "Material"
-                  },
-                  "height": 3.5,
-                  "label": "Material",
-                  "size": [
-                    52.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    152.0,
-                    36.0
-                  ],
-                  "content": {
-                    "Property": "Mass"
-                  },
-                  "height": 3.5,
-                  "label": "Mass",
-                  "size": [
-                    28.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    0.0,
-                    27.0
-                  ],
-                  "content": {
-                    "Text": ""
-                  },
-                  "height": 2.5,
-                  "label": "Responsible dept.",
-                  "size": [
-                    48.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    48.0,
-                    27.0
-                  ],
-                  "content": {
-                    "Text": ""
-                  },
-                  "height": 2.5,
-                  "label": "Technical reference",
-                  "size": [
-                    52.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    100.0,
-                    27.0
-                  ],
-                  "content": {
-                    "Property": "Document type"
-                  },
-                  "height": 3.5,
-                  "label": "Document type",
-                  "size": [
-                    52.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    152.0,
-                    27.0
-                  ],
-                  "content": {
-                    "Property": "Status"
-                  },
-                  "height": 2.5,
-                  "label": "Document status",
-                  "size": [
-                    28.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    0.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Text": ""
-                  },
-                  "height": 3.5,
-                  "label": "Legal owner",
-                  "size": [
-                    48.0,
-                    27.0
-                  ]
-                },
-                {
-                  "at": [
-                    48.0,
-                    13.5
-                  ],
-                  "content": {
-                    "Property": "Author"
-                  },
-                  "height": 3.5,
-                  "label": "Created by",
-                  "size": [
-                    52.0,
-                    13.5
-                  ]
-                },
-                {
-                  "at": [
-                    48.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Property": "Approved by"
-                  },
-                  "height": 3.5,
-                  "label": "Approved by",
-                  "size": [
-                    52.0,
-                    13.5
-                  ]
-                },
-                {
-                  "at": [
-                    100.0,
-                    9.0
-                  ],
-                  "content": {
-                    "Property": "Title"
-                  },
-                  "height": 5.0,
-                  "label": "Title",
-                  "size": [
-                    52.0,
-                    18.0
-                  ]
-                },
-                {
-                  "at": [
-                    152.0,
-                    9.0
-                  ],
-                  "content": {
-                    "Property": "Part number"
-                  },
-                  "height": 3.5,
-                  "label": "Identification number",
-                  "size": [
-                    28.0,
-                    18.0
-                  ]
-                },
-                {
-                  "at": [
-                    100.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Property": "Revision"
-                  },
-                  "height": 3.5,
-                  "label": "Rev.",
-                  "size": [
-                    13.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    113.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Property": "Date"
-                  },
-                  "height": 3.5,
-                  "label": "Date of issue",
-                  "size": [
-                    27.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    140.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Text": "en"
-                  },
-                  "height": 3.5,
-                  "label": "Lang.",
-                  "size": [
-                    12.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    152.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Property": "Format"
-                  },
-                  "height": 3.5,
-                  "label": "Size",
-                  "size": [
-                    14.0,
-                    9.0
-                  ]
-                },
-                {
-                  "at": [
-                    166.0,
-                    0.0
-                  ],
-                  "content": {
-                    "Property": "Sheet"
-                  },
-                  "height": 3.5,
-                  "label": "Sheet",
-                  "size": [
-                    14.0,
-                    9.0
-                  ]
-                }
-              ],
-              "centres": "All",
-              "drafting": {
-                "letter": 3.5,
-                "past": 3.0,
-                "small": 12.0,
-                "wide": null
-              },
-              "format": "A2",
-              "general_tolerance": "ISO 2768-mK",
-              "name": "drawing",
-              "numbers": {
-                "bare": false,
-                "decimals": null,
-                "point": false
-              },
-              "own": [],
-              "parts_columns": [],
-              "parts_list": true,
-              "projection": "ThirdAngle",
-              "scale": [
-                1,
-                2
-              ],
-              "spacing": {
-                "gap": 1.0,
-                "pitch": 8.0
-              },
-              "tangent_edges": "Thin",
-              "template": "ISO A3, three views",
-              "upright": false,
-              "views": [
-                {
-                  "at": [
-                    135.0,
-                    285.0
-                  ],
-                  "id": "top",
-                  "kind": {
-                    "Base": {
-                      "side": "Top"
-                    }
-                  },
-                  "style": "HiddenRemoved"
-                },
-                {
-                  "at": [
-                    135.0,
-                    110.0
-                  ],
-                  "id": "front",
-                  "kind": {
-                    "Base": {
-                      "side": "Right"
-                    }
-                  },
-                  "style": "HiddenRemoved"
-                },
-                {
-                  "at": [
-                    305.0,
-                    300.0
-                  ],
-                  "id": "iso",
-                  "kind": {
-                    "Base": {
-                      "side": "IsometricFrontLeft"
-                    }
-                  },
-                  "style": "HiddenRemoved"
-                }
-              ]
-            }
-          },
-          "spacing": {
-            "gap": 1.0,
-            "pitch": 8.0
-          },
-          "tangent_edges": "Thin",
-          "template": "ISO A3, three views",
-          "upright": false,
-          "views": [
-            {
-              "at": [
-                135.0,
-                285.0
-              ],
-              "id": "top",
-              "kind": {
-                "Base": {
-                  "side": "Top"
-                }
-              },
-              "style": "HiddenRemoved"
-            },
-            {
-              "at": [
-                135.0,
-                110.0
-              ],
-              "id": "front",
-              "kind": {
-                "Base": {
-                  "side": "Right"
-                }
-              },
-              "style": "HiddenRemoved"
-            },
-            {
-              "at": [
-                305.0,
-                300.0
-              ],
-              "id": "iso",
-              "kind": {
-                "Base": {
-                  "side": "IsometricFrontLeft"
-                }
-              },
-              "style": "HiddenRemoved"
-            }
-          ]
-        },
-        "id": "drawing"
       }
     }
   ],
@@ -4127,9 +4595,9 @@
       99.73159997961217
     ],
     "CAM/lengths": [
-      881585968.0,
-      45.029286697863206,
-      11.315739801207398
+      933856089.0,
+      44.02855646086513,
+      10.923030032641163
     ],
     "ESC/lengths": [
       2578425950.0,
@@ -4166,8 +4634,8 @@
     ],
     "VID/lengths": [
       889042401.0,
-      14.702501095993277,
-      32.7685385272818
+      14.707021393266203,
+      32.76831798139657
     ],
     "VTX/lengths": [
       3751727819.0,
@@ -4188,193 +4656,193 @@
       1.0
     ],
     "arm_bolts/1/nut/pose": [
-      24.04163056034261,
-      24.04163056034261,
-      1.629523535263812e-9,
-      0.7071067811865476,
-      -0.7071067811865476,
-      7.060875540606877e-17,
-      4.821214009360197e-16
+      24.047466485982522,
+      24.041630150519595,
+      0.013769449174662943,
+      0.7071067449617187,
+      -0.707106749955479,
+      0.0002184055695631831,
+      -0.00021839425368502417
     ],
     "arm_bolts/1/screw/made": [
       1.0
     ],
     "arm_bolts/1/screw/pose": [
-      24.041630560342625,
-      24.041630560342625,
-      18.00000000163743,
-      -7.060875540606877e-17,
-      4.821214009360197e-16,
-      0.7071067811865476,
-      0.7071067811865476
+      24.036347378299443,
+      24.04163043861407,
+      18.01376601488903,
+      -0.0002184055695631831,
+      -0.00021839425368502417,
+      0.7071067449617187,
+      0.707106749955479
     ],
     "arm_bolts/2/nut/made": [
       1.0
     ],
     "arm_bolts/2/nut/pose": [
-      35.35533905932736,
-      35.35533905932738,
-      -2.999999998826054,
-      0.7071067811865476,
-      -0.7071067811865476,
-      4.793764280743177e-17,
-      4.863265750626959e-16
+      35.36302609094881,
+      35.35533852164437,
+      -2.97924136308939,
+      0.7071067449617187,
+      -0.707106749955479,
+      0.0002184055695631604,
+      -0.00021839425368501997
     ],
     "arm_bolts/2/screw/made": [
       1.0
     ],
     "arm_bolts/2/screw/pose": [
-      35.35533905932737,
-      35.355339059327385,
-      18.00000000163743,
-      -4.793764280743177e-17,
-      4.863265750626959e-16,
-      0.7071067811865476,
-      0.7071067811865476
+      35.35005379865162,
+      35.35533885775461,
+      18.0207546306983,
+      -0.0002184055695631604,
+      -0.00021839425368501997,
+      0.7071067449617187,
+      0.707106749955479
     ],
     "arm_bolts_1/2/made": [
       1.0
     ],
     "arm_bolts_1/2/pose": [
-      -24.04163056065738,
-      24.04163056034262,
-      18.000000001637456,
-      2.909833821982443e-16,
-      3.9083924171579135e-16,
-      1.0,
-      0.0
+      -24.046904568698743,
+      24.041630777952086,
+      17.984063628324716,
+      -0.00030886411703989275,
+      8.001534181253124e-9,
+      0.9999999523014775,
+      3.5311217033446484e-9
     ],
     "arm_bolts_1/3/made": [
       1.0
     ],
     "arm_bolts_1/3/pose": [
-      -24.041630560657374,
-      -24.041630560657374,
-      18.00000000163749,
-      4.821214009360196e-16,
-      7.060875540606876e-17,
-      0.7071067811865475,
-      -0.7071067811865475
+      -24.046904908512072,
+      -24.041630343047917,
+      17.98406439769951,
+      -0.00021839425368502417,
+      0.0002184055695631831,
+      0.707106749955479,
+      -0.7071067449617187
     ],
     "arm_bolts_1/4/made": [
       1.0
     ],
     "arm_bolts_1/4/pose": [
-      24.041630560342607,
-      -24.04163056065736,
-      18.00000000163746,
-      3.908392417157913e-16,
-      -2.9098338219824427e-16,
-      0.0,
-      -0.9999999999999998
+      24.036347038486085,
+      -24.04163068238593,
+      18.013766784263822,
+      8.001534181253124e-9,
+      0.00030886411703989275,
+      3.5311217033446484e-9,
+      -0.9999999523014775
     ],
     "arm_bolts_2/2/made": [
       1.0
     ],
     "arm_bolts_2/2/pose": [
-      -24.041630560657392,
-      24.041630560342607,
-      1.6295515181237076e-9,
-      1.0,
-      0.0,
-      -2.909833821982443e-16,
-      3.9083924171579135e-16
+      -24.03578546101567,
+      24.041630489857607,
+      -0.0159329373896523,
+      0.9999999523014775,
+      -3.5311217033446484e-9,
+      0.00030886411703989275,
+      8.001534181253124e-9
     ],
     "arm_bolts_2/3/made": [
       1.0
     ],
     "arm_bolts_2/3/pose": [
-      -24.041630560657385,
-      -24.041630560657385,
-      1.6295891037743392e-9,
-      0.7071067811865475,
-      0.7071067811865475,
-      -4.821214009360196e-16,
-      7.060875540606876e-17
+      -24.035785800829004,
+      -24.0416306311424,
+      -0.015932168014856935,
+      0.707106749955479,
+      0.7071067449617187,
+      0.00021839425368502417,
+      0.0002184055695631831
     ],
     "arm_bolts_2/4/made": [
       1.0
     ],
     "arm_bolts_2/4/pose": [
-      24.041630560342597,
-      -24.041630560657374,
-      1.6295611209144425e-9,
-      0.0,
-      0.9999999999999998,
-      -3.908392417157913e-16,
-      -2.9098338219824427e-16
+      24.04746614616916,
+      -24.04163097048041,
+      0.013770218549458299,
+      3.5311217033446484e-9,
+      0.9999999523014775,
+      -8.001534181253124e-9,
+      0.00030886411703989275
     ],
     "arm_bolts_3/2/made": [
       1.0
     ],
     "arm_bolts_3/2/pose": [
-      -35.35533905967262,
-      35.355339059327385,
-      18.00000000163747,
-      3.099877867948272e-16,
-      3.777818514012943e-16,
-      1.0,
-      0.0
+      -35.36061082916925,
+      35.355339356781094,
+      17.97707465045673,
+      -0.0003088641170398738,
+      8.001534168195734e-9,
+      0.9999999523014775,
+      3.5311217033406155e-9
     ],
     "arm_bolts_3/3/made": [
       1.0
     ],
     "arm_bolts_3/3/pose": [
-      -35.355339059672616,
-      -35.3553390596726,
-      18.000000001637524,
-      4.863265750626958e-16,
-      4.7937642807431755e-17,
-      0.7071067811865475,
-      -0.7071067811865475
+      -35.36061132889474,
+      -35.35533876221891,
+      17.977075781890253,
+      -0.00021839425368501997,
+      0.0002184055695631604,
+      0.707106749955479,
+      -0.7071067449617187
     ],
     "arm_bolts_3/4/made": [
       1.0
     ],
     "arm_bolts_3/4/pose": [
-      35.355339059327356,
-      -35.355339059672595,
-      18.00000000163748,
-      3.777818514012942e-16,
-      -3.099877867948272e-16,
-      0.0,
-      -0.9999999999999998
+      35.350053298926085,
+      -35.35533926124538,
+      18.02075576213182,
+      8.001534168195734e-9,
+      0.0003088641170398738,
+      3.5311217033406155e-9,
+      -0.9999999523014775
     ],
     "arm_bolts_4/2/made": [
       1.0
     ],
     "arm_bolts_4/2/pose": [
-      -35.35533905967264,
-      35.35533905932737,
-      -2.99999999882601,
-      1.0,
-      0.0,
-      -3.099877867948272e-16,
-      3.777818514012943e-16
+      -35.34763853687204,
+      35.35533902067087,
+      -3.022921343330954,
+      0.9999999523014775,
+      -3.5311217033406155e-9,
+      0.0003088641170398738,
+      8.001534168195734e-9
     ],
     "arm_bolts_4/3/made": [
       1.0
     ],
     "arm_bolts_4/3/pose": [
-      -35.35533905967263,
-      -35.355339059672616,
-      -2.9999999988259556,
-      0.7071067811865475,
-      0.7071067811865475,
-      -4.863265750626958e-16,
-      4.7937642807431755e-17
+      -35.34763903659755,
+      -35.35533909832913,
+      -3.022920211897433,
+      0.707106749955479,
+      0.7071067449617187,
+      0.00021839425368501997,
+      0.0002184055695631604
     ],
     "arm_bolts_4/4/made": [
       1.0
     ],
     "arm_bolts_4/4/pose": [
-      35.35533905932734,
-      -35.35533905967261,
-      -2.9999999988259995,
-      0.0,
-      0.9999999999999998,
-      -3.777818514012942e-16,
-      -3.099877867948272e-16
+      35.363025591223284,
+      -35.35533959735563,
+      -2.979240231655868,
+      3.5311217033406155e-9,
+      0.9999999523014775,
+      -8.001534168195734e-9,
+      0.0003088641170398738
     ],
     "arms/2/made": [
       1.0
@@ -4421,38 +4889,47 @@
       1.0,
       6.123233995736766e-17
     ],
+    "camera/2/made": [
+      1.0
+    ],
+    "camera/3/made": [
+      1.0
+    ],
+    "camera/made": [
+      1.0
+    ],
     "camera/pose": [
-      43.00000000000001,
-      -1.7763568394002505e-15,
-      28.699999999999996,
-      0.3799281965909153,
-      0.37992819659091526,
-      0.5963678105290181,
-      0.5963678105290182
+      43.00342558033413,
+      -8.476587609607122e-8,
+      28.701084496712664,
+      0.37974397842138696,
+      0.37974398528195547,
+      0.5964851231242779,
+      0.5964851334159893
     ],
     "camera_screw/made": [
       1.0
     ],
     "camera_screw/pose": [
-      48.00000000000002,
-      12.600000000000003,
-      31.000000000000014,
-      0.7071067811865476,
-      0.0,
-      0.0,
-      -0.7071067811865476
+      47.98668169932251,
+      12.599999917258268,
+      31.028563476544207,
+      0.7071067531165376,
+      0.00021839741474420784,
+      0.00021840240850441094,
+      -0.70710674180066
     ],
     "camera_screws/made": [
       1.0
     ],
     "camera_screws/pose": [
-      48.00000000000002,
-      -12.600000000000007,
-      31.000000000000007,
-      0.7071067811865476,
-      0.0,
-      0.0,
-      0.7071067811865476
+      47.986681521229436,
+      -12.600000082741747,
+      31.028563879766516,
+      0.70710674180066,
+      -0.00021840240850441094,
+      0.00021839741474420784,
+      0.7071067531165376
     ],
     "canopy/pose": [
       0.0,
@@ -4515,49 +4992,49 @@
       1.0
     ],
     "damper/pose": [
-      15.25,
-      15.249999999999993,
-      17.999999999999996,
-      0.0,
-      0.0,
-      0.0,
-      1.0
+      15.24471843321685,
+      15.249999940316618,
+      18.008335315763787,
+      -8.001533790413903e-9,
+      -0.00030886411704018375,
+      -3.5311217032239296e-9,
+      0.9999999523014775
     ],
     "dampers/2/made": [
       1.0
     ],
     "dampers/2/pose": [
-      -15.249999999999995,
-      15.249999999999991,
-      17.999999999999993,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865475
+      -15.255275747563545,
+      15.250000155564274,
+      17.989494605523006,
+      -0.0002184055695631125,
+      -0.0002183942536855063,
+      0.7071067449617187,
+      0.707106749955479
     ],
     "dampers/3/made": [
       1.0
     ],
     "dampers/3/pose": [
-      -15.249999999999993,
-      -15.25,
-      17.99999999999999,
-      0.0,
-      0.0,
-      0.9999999999999998,
-      0.0
+      -15.255275963112714,
+      -15.249999844435727,
+      17.98949509355001,
+      -0.00030886411704018375,
+      8.001533790413903e-9,
+      0.9999999523014775,
+      3.5311217032239296e-9
     ],
     "dampers/4/made": [
       1.0
     ],
     "dampers/4/pose": [
-      15.249999999999993,
-      -15.249999999999996,
-      17.99999999999999,
-      0.0,
-      0.0,
-      0.7071067811865474,
-      -0.7071067811865474
+      15.244718217667671,
+      -15.250000059683384,
+      18.008335803790793,
+      -0.00021839425368550631,
+      0.00021840556956311251,
+      0.707106749955479,
+      -0.7071067449617187
     ],
     "esc/pose": [
       0.0,
@@ -4805,7 +5282,34 @@
       0.0,
       0.0
     ],
-    "propeller/pose": [
+    "propeller1/made": [
+      1.0
+    ],
+    "propeller1/pose": [
+      -81.31727983645294,
+      -81.31727983645294,
+      36.7,
+      0.0,
+      0.0,
+      0.984807753012208,
+      0.17364817766693041
+    ],
+    "propeller1_nut/made": [
+      1.0
+    ],
+    "propeller1_nut/pose": [
+      -81.31727983645295,
+      -81.31727983645295,
+      43.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "propeller2/made": [
+      1.0
+    ],
+    "propeller2/pose": [
       81.31727983645295,
       -81.31727983645294,
       36.699999999999996,
@@ -4814,31 +5318,58 @@
       0.17364817766693033,
       0.984807753012208
     ],
-    "propeller_1/made": [
+    "propeller2_nut/made": [
       1.0
     ],
-    "propeller_1/pose": [
+    "propeller2_nut/pose": [
+      81.31727983645295,
+      -81.31727983645295,
+      43.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "propeller3/made": [
+      1.0
+    ],
+    "propeller3/pose": [
+      -81.31727983645295,
       81.31727983645294,
-      81.31727983645293,
-      36.69999999999998,
-      0.984807753012208,
-      -0.17364817766693028,
+      36.699999999999996,
       0.0,
-      0.0
+      0.0,
+      0.984807753012208,
+      -0.1736481776669303
     ],
-    "propeller_2/made": [
+    "propeller3_nut/made": [
       1.0
     ],
-    "propeller_2/pose": [
-      -81.31727983596696,
-      -81.31727983617279,
-      36.69999999999998,
-      0.17364817766693028,
-      0.984807753012208,
+    "propeller3_nut/pose": [
+      -81.31727983645295,
+      81.31727983645295,
+      43.2,
       0.0,
-      0.0
+      0.0,
+      0.0,
+      1.0
     ],
-    "propeller_nut/pose": [
+    "propeller4/made": [
+      1.0
+    ],
+    "propeller4/pose": [
+      81.31727983645295,
+      81.31727983645294,
+      36.699999999999996,
+      0.0,
+      0.0,
+      -0.17364817766693033,
+      0.984807753012208
+    ],
+    "propeller4_nut/made": [
+      1.0
+    ],
+    "propeller4_nut/pose": [
       81.31727983645295,
       81.31727983645295,
       43.2,
@@ -4847,41 +5378,8 @@
       0.0,
       1.0
     ],
-    "propeller_nuts/2/made": [
+    "propeller_spacer/made": [
       1.0
-    ],
-    "propeller_nuts/2/pose": [
-      -81.31727983654704,
-      81.31727983645294,
-      43.199999999999996,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865475
-    ],
-    "propeller_nuts/3/made": [
-      1.0
-    ],
-    "propeller_nuts/3/pose": [
-      -81.31727983654703,
-      -81.31727983654703,
-      43.19999999999999,
-      0.0,
-      0.0,
-      0.9999999999999998,
-      0.0
-    ],
-    "propeller_nuts/4/made": [
-      1.0
-    ],
-    "propeller_nuts/4/pose": [
-      81.31727983645291,
-      -81.31727983654702,
-      43.19999999999998,
-      0.0,
-      0.0,
-      0.7071067811865474,
-      -0.7071067811865474
     ],
     "propeller_spacer/pose": [
       81.31727983645295,
@@ -4898,11 +5396,11 @@
     "propeller_spacers/2/pose": [
       -81.31727983654704,
       81.31727983645294,
-      34.49999999999999,
+      34.5,
       0.0,
       0.0,
-      0.7071067811865475,
-      0.7071067811865475
+      0.7071067811865476,
+      0.7071067811865476
     ],
     "propeller_spacers/3/made": [
       1.0
@@ -4913,32 +5411,20 @@
       34.499999999999986,
       0.0,
       0.0,
-      0.9999999999999998,
+      1.0,
       0.0
     ],
     "propeller_spacers/4/made": [
       1.0
     ],
     "propeller_spacers/4/pose": [
-      81.31727983645291,
-      -81.31727983654702,
-      34.499999999999986,
+      81.31727983645293,
+      -81.31727983654703,
+      34.49999999999999,
       0.0,
       0.0,
-      0.7071067811865474,
-      -0.7071067811865474
-    ],
-    "propellers/2/made": [
-      1.0
-    ],
-    "propellers/2/pose": [
-      -81.31727983596696,
-      81.31727983617279,
-      36.69999999999999,
-      0.0,
-      0.0,
-      0.984807753012208,
-      -0.17364817766693033
+      0.7071067811865476,
+      -0.7071067811865476
     ],
     "receiver/pose": [
       29.5,
@@ -4965,154 +5451,154 @@
       1.0
     ],
     "stack_nut/pose": [
-      15.25,
-      15.249999999999993,
-      37.199999999999996,
-      0.0,
-      0.0,
-      0.0,
-      1.0
+      15.232858051688233,
+      15.25000024761738,
+      37.20833165251736,
+      -8.001533790413903e-9,
+      -0.00030886411704018375,
+      -3.5311217032239296e-9,
+      0.9999999523014775
     ],
     "stack_nuts/2/made": [
       1.0
     ],
     "stack_nuts/2/pose": [
-      -15.249999999999995,
-      15.249999999999991,
-      37.19999999999999,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865475
+      -15.26713612909217,
+      15.25000046286504,
+      37.189490942276564,
+      -0.0002184055695631125,
+      -0.0002183942536855063,
+      0.7071067449617187,
+      0.707106749955479
     ],
     "stack_nuts/3/made": [
       1.0
     ],
     "stack_nuts/3/pose": [
-      -15.249999999999993,
-      -15.25,
-      37.19999999999998,
-      0.0,
-      0.0,
-      0.9999999999999998,
-      0.0
+      -15.267136344641335,
+      -15.249999537134963,
+      37.189491430303555,
+      -0.00030886411704018375,
+      8.001533790413903e-9,
+      0.9999999523014775,
+      3.5311217032239296e-9
     ],
     "stack_nuts/4/made": [
       1.0
     ],
     "stack_nuts/4/pose": [
-      15.249999999999993,
-      -15.249999999999996,
-      37.199999999999974,
-      0.0,
-      0.0,
-      0.7071067811865474,
-      -0.7071067811865474
+      15.232857836139049,
+      -15.249999752382614,
+      37.20833214054435,
+      -0.00021839425368550631,
+      0.00021840556956311251,
+      0.707106749955479,
+      -0.7071067449617187
     ],
     "stack_screw/made": [
       1.0
     ],
     "stack_screw/pose": [
-      15.25,
-      15.249999999999993,
-      15.000000000000002,
-      1.0,
-      0.0,
-      0.0,
-      0.0
+      15.246571617830698,
+      15.249999892300874,
+      15.008335888146052,
+      0.9999999523014775,
+      -3.5311217032239296e-9,
+      0.00030886411704018375,
+      8.001533790413903e-9
     ],
     "stack_screws/2/made": [
       1.0
     ],
     "stack_screws/2/pose": [
-      -15.249999999999995,
-      15.249999999999991,
-      15.0,
-      0.7071067811865475,
-      0.7071067811865475,
-      0.0,
-      0.0
+      -15.253422562949696,
+      15.250000107548528,
+      14.98949517790527,
+      0.707106749955479,
+      0.7071067449617187,
+      0.0002183942536855063,
+      0.0002184055695631125
     ],
     "stack_screws/3/made": [
       1.0
     ],
     "stack_screws/3/pose": [
-      -15.249999999999993,
-      -15.25,
-      14.999999999999995,
-      0.0,
-      0.9999999999999998,
-      0.0,
-      0.0
+      -15.253422778498866,
+      -15.249999892451473,
+      14.989495665932274,
+      3.5311217032239296e-9,
+      0.9999999523014775,
+      -8.001533790413903e-9,
+      0.00030886411704018375
     ],
     "stack_screws/4/made": [
       1.0
     ],
     "stack_screws/4/pose": [
-      15.249999999999993,
-      -15.249999999999996,
-      14.999999999999995,
-      -0.7071067811865474,
-      0.7071067811865474,
-      0.0,
-      0.0
+      15.246571402281521,
+      -15.250000107699123,
+      15.008336376173053,
+      -0.7071067449617187,
+      0.707106749955479,
+      -0.00021840556956311251,
+      0.00021839425368550631
     ],
     "top_plate/pose": [
-      0.0,
-      0.0,
-      15.0,
-      0.0,
-      0.0,
-      0.0,
-      1.0
+      -0.0034255803340875724,
+      -7.529477617232827e-11,
+      14.998915777039166,
+      -8.001533790413903e-9,
+      -0.00030886411704018375,
+      -3.5311217032239296e-9,
+      0.9999999523014775
     ],
     "upper_damper/made": [
       1.0
     ],
     "upper_damper/pose": [
-      15.25,
-      15.249999999999993,
-      27.599999999999998,
-      0.0,
-      0.0,
-      0.0,
-      1.0
+      15.238788242452548,
+      15.250000093966998,
+      27.608333484140566,
+      -8.001533790413903e-9,
+      -0.00030886411704018375,
+      -3.5311217032239296e-9,
+      0.9999999523014775
     ],
     "upper_dampers/2/made": [
       1.0
     ],
     "upper_dampers/2/pose": [
-      -15.249999999999995,
-      15.249999999999991,
-      27.599999999999994,
-      0.0,
-      0.0,
-      0.7071067811865475,
-      0.7071067811865475
+      -15.261205938327853,
+      15.250000309214654,
+      27.589492773899785,
+      -0.0002184055695631125,
+      -0.0002183942536855063,
+      0.7071067449617187,
+      0.707106749955479
     ],
     "upper_dampers/3/made": [
       1.0
     ],
     "upper_dampers/3/pose": [
-      -15.249999999999993,
-      -15.25,
-      27.599999999999984,
-      0.0,
-      0.0,
-      0.9999999999999998,
-      0.0
+      -15.261206153877017,
+      -15.249999690785344,
+      27.589493261926787,
+      -0.00030886411704018375,
+      8.001533790413903e-9,
+      0.9999999523014775,
+      3.5311217032239296e-9
     ],
     "upper_dampers/4/made": [
       1.0
     ],
     "upper_dampers/4/pose": [
-      15.249999999999993,
-      -15.249999999999996,
-      27.599999999999984,
-      0.0,
-      0.0,
-      0.7071067811865474,
-      -0.7071067811865474
+      15.23878802690336,
+      -15.249999906032999,
+      27.608333972167564,
+      -0.00021839425368550631,
+      0.00021840556956311251,
+      0.707106749955479,
+      -0.7071067449617187
     ],
     "vtx/pose": [
       44.0,

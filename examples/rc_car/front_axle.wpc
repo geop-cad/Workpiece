@@ -1,0 +1,144 @@
+{
+  "program": [
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "kind": "HexScrew",
+          "length": 40.0,
+          "size": "M5"
+        },
+        "id": "screw"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                "onto": {
+                  "instance": [
+                    "screw"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/head/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "washer"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "washer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "washer/edge[bore/side/e1+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "washer/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "tube/start/e8"
+                    }
+                  },
+                  "source": {
+                    "Topology": "tube/start"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "tube.wpc",
+          "variant": null
+        },
+        "id": "tube"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "FRONT AXLE"
+  },
+  "cache": {
+    "screw/pose": [
+      0.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tube/made": [
+      1.0
+    ],
+    "tube/pose": [
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "washer/made": [
+      1.0
+    ],
+    "washer/pose": [
+      0.0,
+      1.0,
+      0.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ]
+  }
+}

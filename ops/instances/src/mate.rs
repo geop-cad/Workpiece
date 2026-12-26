@@ -45,10 +45,12 @@ impl Anchor {
     /// The connector it is, in `world`.
     pub fn connector(&self, world: &World) -> anyhow::Result<Connector> {
         let (within, pose) = self.world(world)?;
-        Ok(Connector {
+        let connector = Connector {
             instance: self.instance.first().cloned(),
             frame: pose * connector::frame(within, &self.source, &self.snap)?,
-        })
+        };
+        // (On what moves inside a placed assembly, it goes with that.)
+        Ok(crate::flexible::carried(world, &self.instance, connector))
     }
 
     /// What it is on, in words.

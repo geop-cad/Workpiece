@@ -4405,6 +4405,7 @@ dependencies = [
  "anyhow",
  "glam",
  "png 0.18.1",
+ "serde",
  "serde_json",
  "web-time",
  "workpiece-boolean",

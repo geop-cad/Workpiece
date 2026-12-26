@@ -364,10 +364,10 @@ pub(crate) struct Effect {
     gone: Vec<String>,
     /// The bodies made, in order.
     made: Vec<(String, Solid)>,
-    joints: Option<Vec<Joint>>,
-    couplings: Option<Vec<Coupling>>,
+    joints: Vec<(String, Option<Joint>)>,
+    couplings: Vec<(String, Option<Coupling>)>,
     annotations: Vec<(String, Option<workpiece_core::world::Annotation>)>,
-    flat_patterns: Option<BTreeMap<String, BTreeSet<String>>>,
+    flat_patterns: Vec<(String, Option<BTreeSet<String>>)>,
     looks: Vec<(String, Option<workpiece_core::world::Look>)>,
     threads: Vec<(String, Option<workpiece_core::world::Thread>)>,
     ports: Vec<(String, Option<workpiece_core::world::Port>)>,
@@ -400,6 +400,60 @@ fn changed<T: Clone>(
             .map(|name| (name.clone(), None)),
     );
     out
+}
+
+/// [`changed`], of what is small enough to be compared as it is.
+fn renamed<T: Clone + PartialEq>(
+    before: &BTreeMap<String, T>,
+    now: &BTreeMap<String, T>,
+) -> Vec<(String, Option<T>)> {
+    let gone = before.keys().filter(|name| !now.contains_key(*name));
+    now.iter()
+        .filter(|(name, value)| before.get(*name) != Some(*value))
+        .map(|(name, value)| (name.clone(), Some(value.clone())))
+        .chain(gone.map(|name| (name.clone(), None)))
+        .collect()
+}
+
+/// [`changed`], of what is listed in the order it was made (joints): only
+/// what the step itself added, changed or took away. The others are not
+/// its doing, and may be other ones where it is applied again.
+fn relisted<T: Clone + PartialEq>(
+    before: &[T],
+    now: &[T],
+    name: impl Fn(&T) -> &String,
+) -> Vec<(String, Option<T>)> {
+    let had = |of: &[T], one: &T| of.iter().any(|o| name(o) == name(one));
+    let gone = before.iter().filter(|one| !had(now, one));
+    now.iter()
+        .filter(|one| !before.contains(one))
+        .map(|one| (name(one).clone(), Some(one.clone())))
+        .chain(gone.map(|one| (name(one).clone(), None)))
+        .collect()
+}
+
+/// Does to `list` what [`relisted`] found: what is there already is
+/// changed where it stands, what is new comes at the end.
+fn relist<T: Clone>(
+    list: &mut Vec<T>,
+    changes: &[(String, Option<T>)],
+    name: impl Fn(&T) -> &String,
+) {
+    for (called, value) in changes {
+        let at = list.iter().position(|one| name(one) == called);
+        match (at, value) {
+            (Some(at), Some(value)) => {
+                if let Some(one) = list.get_mut(at) {
+                    one.clone_from(value);
+                }
+            }
+            (None, Some(value)) => list.push(value.clone()),
+            (Some(at), None) => {
+                list.remove(at);
+            }
+            (None, None) => {}
+        }
+    }
 }
 
 impl Effect {
@@ -467,11 +521,10 @@ impl Effect {
             instances: changed(&before.instances, &after.instances, &world.instances),
             gone,
             made,
-            joints: (before.joints != after.joints).then(|| world.joints.clone()),
-            couplings: (before.couplings != after.couplings).then(|| world.couplings.clone()),
+            joints: relisted(&was.joints, &world.joints, |j| &j.name),
+            couplings: relisted(&was.couplings, &world.couplings, |c| &c.name),
             annotations: changed(&before.annotations, &after.annotations, &world.annotations),
-            flat_patterns: (before.flat_patterns != after.flat_patterns)
-                .then(|| world.flat_patterns.clone()),
+            flat_patterns: renamed(&was.flat_patterns, &world.flat_patterns),
             looks: changed(&before.looks, &after.looks, &world.looks),
             threads: changed(&before.threads, &after.threads, &world.threads),
             ports: changed(&before.ports, &after.ports, &world.ports),
@@ -527,16 +580,10 @@ impl Effect {
         for (name, solid) in &self.made {
             workpiece_boolean::write(&mut world.topo, solid, name)?;
         }
-        if let Some(joints) = &self.joints {
-            world.joints.clone_from(joints);
-        }
-        if let Some(couplings) = &self.couplings {
-            world.couplings.clone_from(couplings);
-        }
+        relist(&mut world.joints, &self.joints, |j| &j.name);
+        relist(&mut world.couplings, &self.couplings, |c| &c.name);
         put(&mut world.annotations, &self.annotations);
-        if let Some(flat) = &self.flat_patterns {
-            world.flat_patterns.clone_from(flat);
-        }
+        put(&mut world.flat_patterns, &self.flat_patterns);
         put(&mut world.looks, &self.looks);
         put(&mut world.threads, &self.threads);
         put(&mut world.ports, &self.ports);
@@ -547,5 +594,23 @@ impl Effect {
         put(&mut world.sections, &self.sections);
         put(&mut world.masses, &self.masses);
         Ok(&self.cache)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_met_again_leaves_the_others_joints() {
+        // A step that added "lid" and changed "arm" in one world does just
+        // that in another, which has a joint more by then.
+        let one = |name: &str, value: i32| (name.to_owned(), value);
+        let before = [one("arm", 1), one("old", 1)];
+        let after = [one("arm", 2), one("lid", 1)];
+        let changes = relisted(&before, &after, |j| &j.0);
+        let mut other = vec![one("hinge", 1), one("old", 1), one("arm", 1)];
+        relist(&mut other, &changes, |j| &j.0);
+        assert_eq!(other, [one("hinge", 1), one("arm", 2), one("lid", 1)]);
     }
 }

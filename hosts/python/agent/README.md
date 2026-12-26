@@ -698,6 +698,14 @@ print(report.mass_total)                                  # all of it (kg)
   only `flip_onto` / `flip_with` go with them. Snaps: "Datum", "FaceCentre",
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the
   second mate's `id/2`), for `Drive` and `Mechanism`.
+- **Mates found for you**: with `at=` and `euler=` known, `mates=[touching("chassis")]` holds the part there by
+  what it touches of the parts named (none named: of all before it), found when the assembly is built: classic
+  mates, fewest first; `free=1` leaves it a way to move, `only=["Concentric"]` takes mates of these kinds only.
+  `touching("motor", joint="Revolute", angle=(-20, 20))` is one joint between two round edges on one axis, its limits
+  told from where the part stands. Prefer it to a bare `at=`: a file whose parts only have positions cannot move, and
+  nobody mates by typing numbers. `workpiece touching asm.wpc part` prints what it finds.
+- **An assembly that moves in another**: `add_part(wing, id="wing", flexible=True)` keeps the joints of what is placed
+  working: `asm.op("Drive", "up", joint="wing/port_aileron", at=15)`. A part mated onto `wing/port_servo/arm` follows it.
 - **Standard parts**: `standard_part(kind, size, length=None, mates=..., id=..., detail=None)` — kinds
   "HexScrew", "SocketScrew", "HexNut", "Washer", "DowelPin", "Bearing", "ShaftRing", "HousingRing",
   "ORing" (ISO 3601-1, size "inside x cord": "66x2"; drawn round, unsqueezed), "ShaftSeal" (DIN 3760 AS,

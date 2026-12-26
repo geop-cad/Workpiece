@@ -15,6 +15,8 @@
 use std::collections::BTreeMap;
 use workpiece_core::math::{angle_between, rotation};
 
+use crate::flexible;
+
 use glam::DQuat;
 use workpiece_core::math::Point3;
 use workpiece_core::world::{Holds, Joint, JointKind, World};
@@ -530,6 +532,28 @@ pub fn snapped(at: &Pose, a: &Pose, b: &Pose) -> Pose {
     *at * *a * b.inverse()
 }
 
+/// Whether the two sides of `joint`, at `a` and `b`, lie as it holds them
+/// already, about: as near as a number typed for a place is.
+fn holds(joint: &Joint, a: &Pose, b: &Pose) -> bool {
+    const NEAR: f64 = 1e-3;
+    const ALONG: f64 = 1e-6;
+    let apart = b.translation() - a.translation();
+    let (z, x) = (a.axis(Axis::Z), a.axis(Axis::X));
+    let one_z = z.distance(b.axis(Axis::Z)) <= ALONG;
+    let one_x = x.distance(b.axis(Axis::X)) <= ALONG;
+    let on_axis = apart.reject_from_normalized(z).length() <= NEAR;
+    let one_point = apart.length() <= NEAR;
+    match joint.kind {
+        JointKind::Fastened => one_z && one_x && one_point,
+        JointKind::Revolute => one_z && one_point,
+        JointKind::Slider => one_z && one_x && on_axis,
+        JointKind::Cylindrical => one_z && on_axis,
+        JointKind::Planar => one_z && apart.dot(z).abs() <= NEAR,
+        JointKind::Ball => one_point,
+        JointKind::Apart(..) | JointKind::Angled => false,
+    }
+}
+
 /// The name a step's entry of the cache has.
 fn entry(owner: &str, name: &str) -> String {
     format!("{owner}/{name}")
@@ -557,7 +581,12 @@ pub fn placed(cache: &workpiece_core::Cache, name: &str) -> Pose {
 ///
 /// A joint the cache does not know yet brings its second part to its
 /// first before anything is solved, so that a joint just made closes the
-/// way it was made, not the nearest way from wherever the part lay.
+/// way it was made, not the nearest way from wherever the part lay. (Not
+/// one that lies as the joint holds it already: that stays as it is, a
+/// hinge at the angle it stands at.)
+///
+/// What moves inside a placed assembly (see [`flexible`]) is solved with
+/// the rest, and then put where it is in that one.
 pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
     if world.instances.is_empty() {
         return;
@@ -565,6 +594,45 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
     for (name, instance) in &mut world.instances {
         instance.pose = placed(cache, name);
     }
+    let inside: BTreeMap<String, Pose> = flexible::inside(world)
+        .into_iter()
+        .filter_map(|name| {
+            let kept = cache.get(&entry(&name, "pose")).filter(|x| x.len() == 7)?;
+            let outer = outermost(world, &name)?;
+            Some((name, outer * pose_of(kept)))
+        })
+        .collect();
+    if !inside.is_empty() {
+        flexible::put(world, &inside);
+    }
+    if let Some(mut whole) = flexible::unfolded(world) {
+        settle_parts(&mut whole, cache);
+        flexible::put(world, &poses(&whole));
+    } else {
+        settle_parts(world, cache);
+    }
+    keep(cache, world, &BTreeMap::new());
+    cut_cables(world, cache);
+}
+
+/// Where every part of `world` is.
+fn poses(world: &World) -> BTreeMap<String, Pose> {
+    let all = world.instances.iter();
+    all.map(|(name, i)| (name.clone(), i.pose)).collect()
+}
+
+/// Where the assembly placed in `world` is that the part `name` is
+/// inside.
+fn outermost(world: &World, name: &str) -> Option<Pose> {
+    name.match_indices('/').find_map(|(at, _)| {
+        let outer = world.instances.get(&name[..at])?;
+        flexible::standing(&outer.world, &name[at + 1..])?;
+        Some(outer.pose)
+    })
+}
+
+/// [`settle`], from where the parts of `world` are.
+fn settle_parts(world: &mut World, cache: &workpiece_core::Cache) {
     // The parts a joint that was made before holds already: another
     // joint just made (a second mate) does not snap them to itself but
     // is solved from where they are.
@@ -594,15 +662,29 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
         let free = |c: &workpiece_core::world::Connector| {
             c.instance.as_ref().is_some_and(|n| !held.contains(n))
         };
+        if holds(joint, &(pose_a * joint.a.frame), &(pose_b * joint.b.frame)) {
+            held.extend(joint.b.instance.clone());
+            continue;
+        }
+        // (A ball lets it turn every way: it is brought there as it is
+        // turned.)
+        let snapped = |at: &Pose, onto: &Pose, own: &Pose, now: &Pose| match joint.kind {
+            JointKind::Ball => {
+                let to = at.transform_point(onto.translation());
+                let from = now.transform_point(own.translation());
+                Pose::from_translation(to - from) * *now
+            }
+            _ => snapped(at, onto, own),
+        };
         let (moved, pose) = if !fixed_b && free(&joint.b) {
             (
                 &joint.b.instance,
-                snapped(&pose_a, &joint.a.frame, &joint.b.frame),
+                snapped(&pose_a, &joint.a.frame, &joint.b.frame, &pose_b),
             )
         } else if !fixed_a && free(&joint.a) {
             (
                 &joint.a.instance,
-                snapped(&pose_b, &joint.b.frame, &joint.a.frame),
+                snapped(&pose_b, &joint.b.frame, &joint.a.frame, &pose_a),
             )
         } else {
             continue;
@@ -619,8 +701,6 @@ pub fn settle(world: &mut World, cache: &mut workpiece_core::Cache) {
             instance.pose = pose;
         }
     }
-    keep(cache, world, &BTreeMap::new());
-    cut_cables(world, cache);
 }
 
 /// Brings the instances of `world` near where its driven joints (those
@@ -774,10 +854,30 @@ pub fn keep(cache: &mut workpiece_core::Cache, world: &World, moved: &BTreeMap<S
     // Each entry by itself: the first mate of a placed part makes a
     // joint named as the step that places it, so that the joint's mark
     // and where the part is are entries of the same step.
-    for (name, instance) in &world.instances {
-        let pose = moved.get(name).unwrap_or(&instance.pose);
+    let mut all: Vec<(String, Pose, bool)> = world
+        .instances
+        .iter()
+        .map(|(name, instance)| (name.clone(), instance.pose, false))
+        .collect();
+    // (One inside a placed assembly: where it is in that, so that it goes
+    // where that goes.)
+    all.extend(flexible::inside(world).into_iter().filter_map(|name| {
+        let (pose, _) = flexible::standing(world, &name)?;
+        Some((name, pose, true))
+    }));
+    for (name, pose, inside) in &all {
+        let mut pose = *moved.get(name).unwrap_or(pose);
+        if *inside && let Some(outer) = outermost(world, name) {
+            let now = name.match_indices('/').find_map(|(at, _)| {
+                let outer = &name[..at];
+                world.instances.get(outer)?;
+                moved.get(outer)
+            });
+            pose = now.unwrap_or(&outer).inverse() * pose;
+        }
+        let pose = &pose;
         // (A part at its own origin has nothing to remember.)
-        let numbers = (*pose != Pose::IDENTITY).then(|| numbers(pose).to_vec());
+        let numbers = (*inside || *pose != Pose::IDENTITY).then(|| numbers(pose).to_vec());
         // (Where it was kept already, to rounding, it stays as kept: a part
         // settled again from the same cache leaves it as it was, so that
         // what places the part is not built anew for a last digit.)
@@ -816,26 +916,27 @@ pub fn posed(world: &World, at: &BTreeMap<String, f64>) -> (World, Solved) {
         }
     }
     let solved = solve(&out, None);
-    for (name, pose) in &solved.poses {
-        if let Some(instance) = out.instances.get_mut(name) {
-            instance.pose = *pose;
-        }
-    }
+    flexible::put(&mut out, &solved.poses);
     (out, solved)
 }
 
 /// Solves the joints of `world` from where its instances are, pulling
 /// `drag` if there is one.
+/// (Those inside what is placed that move are among the poses, by the way
+/// to them: see [`flexible`].)
 pub fn solve(world: &World, drag: Option<&Drag>) -> Solved {
+    let whole = flexible::unfolded(world);
+    let world = whole.as_ref().unwrap_or(world);
     match rigid(world) {
         Some(groups) => solve_rigid(world, drag, &groups),
         None => solve_each(world, drag),
     }
 }
 
-/// The parts that are fastened to each other where they are — a link
-/// with its screws, its pins and the drive unit bolted to it — by the
-/// part each moves with: one of them stands for all (a fixed one, if
+/// The parts that are fastened to each other where they are, by one joint
+/// or by several mates that together leave no way to move — a link with
+/// its screws, its pins and the drive unit bolted to it — by the part each
+/// moves with: one of them stands for all (a fixed one, if
 /// one is fixed). `None` where no two parts are so fastened.
 fn rigid(world: &World) -> Option<BTreeMap<String, String>> {
     let names: Vec<&String> = world.instances.keys().collect();
@@ -891,6 +992,47 @@ fn rigid(world: &World) -> Option<BTreeMap<String, String>> {
             joined = true;
         }
     }
+    // Two such groups that the joints between them leave no way to move —
+    // a plate on a face, two of its holes on two there — are one too. What
+    // is one with them now may be held by what it is on together: again,
+    // until nothing more is.
+    loop {
+        let mut between: BTreeMap<(usize, usize), Vec<(bool, &Joint)>> = BTreeMap::new();
+        for joint in &world.joints {
+            let (Some(a), Some(b)) = (joint.a.instance.as_deref(), joint.b.instance.as_deref())
+            else {
+                continue;
+            };
+            let (Some(&ka), Some(&kb)) = (at.get(a), at.get(b)) else {
+                continue;
+            };
+            let (ra, rb) = (root(&mut parent, ka), root(&mut parent, kb));
+            if ra != rb {
+                let pair = (ra.min(rb), ra.max(rb));
+                between.entry(pair).or_default().push((ra < rb, joint));
+            }
+        }
+        let mut more = false;
+        for ((a, b), joints) in between {
+            // (A joint by itself that holds all is fastened: above.)
+            if joints.len() < 2 || !holds_fast(world, &joints, scale) {
+                continue;
+            }
+            let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+            if ra != rb {
+                let fixed = |k: usize| world.instances[names[k]].fixed;
+                if fixed(rb) && !fixed(ra) {
+                    parent[ra] = rb;
+                } else {
+                    parent[rb] = ra;
+                }
+                (joined, more) = (true, true);
+            }
+        }
+        if !more {
+            break;
+        }
+    }
     if !joined {
         return None;
     }
@@ -909,6 +1051,74 @@ fn rigid(world: &World) -> Option<BTreeMap<String, String>> {
         by.insert((*name).clone(), names[stands].clone());
     }
     Some(by)
+}
+
+/// Whether the joints `joints` hold already, and leave what is on one end
+/// of them no way to move against what is on the other: all of the first
+/// (each says whether its own first side is there) as one part, all of the
+/// second as another.
+fn holds_fast(world: &World, joints: &[(bool, &Joint)], scale: f64) -> bool {
+    let mut lying = Vec::new();
+    for (straight, joint) in joints {
+        // (One held at an angle or a distance may be on its way there.)
+        if joint.kind.alone() && (joint.limits.angle.is_some() || joint.limits.distance.is_some()) {
+            continue;
+        }
+        let end = |c: &workpiece_core::world::Connector| {
+            let pose = c.instance.as_ref().and_then(|n| world.instances.get(n));
+            pose.map(|i| i.pose * c.frame)
+        };
+        let (Some(a), Some(b)) = (end(&joint.a), end(&joint.b)) else {
+            return false;
+        };
+        let mut lies = (*joint).clone();
+        (lies.a.frame, lies.b.frame) = (a, b);
+        lying.push((*straight, lies));
+    }
+    // The second about the middle of what holds it, so that a turn is told
+    // as well far from the assembly's origin.
+    let middle = lying
+        .iter()
+        .map(|(_, j)| j.a.frame.translation())
+        .sum::<Point3>()
+        / lying.len().max(1) as f64;
+    let back = Pose::from_translation(-middle);
+    for (_, j) in &mut lying {
+        (j.a.frame, j.b.frame) = (back * j.a.frame, back * j.b.frame);
+    }
+    let (still, moves) = (Body::Held(Pose::IDENTITY), Body::Free(0));
+    let equations = std::iter::once(Equation::Unit(0))
+        .chain(lying.iter().enumerate().map(|(k, (straight, _))| {
+            let (a, b) = if *straight {
+                (still, moves)
+            } else {
+                (moves, still)
+            };
+            Equation::Joint {
+                joint: k,
+                a,
+                b,
+                held: Vec::new(),
+            }
+        }))
+        .collect();
+    let joints: Vec<Joint> = lying.into_iter().map(|(_, joint)| joint).collect();
+    let system = Assembly {
+        joints: &joints,
+        bodies: 1,
+        grabbed: false,
+        equations,
+    };
+    let x = numbers(&Pose::IDENTITY);
+    let far = (0..system.constraints())
+        .map(|k| {
+            let mut out = Vec::new();
+            system.residuals(k, &x, &mut out);
+            out.into_iter()
+                .fold(0.0_f64, |m: f64, r: f64| m.max(r.abs()))
+        })
+        .fold(0.0, f64::max);
+    far <= 1e-8 * scale && workpiece_solver::diagnose(&system, &x, 1e-8 * scale).dof == 0
 }
 
 /// [`solve_each`] of the assembly with each group of parts fastened to
@@ -1323,7 +1533,12 @@ fn solve_pulled(world: &World, drag: Option<&Drag>, weight: f64) -> Solved {
             // What is joined to a part that moved, moved with it.
             loop {
                 let mut more = false;
-                for joint in &world.joints {
+                for (joint, gone) in world.joints.iter().zip(&gone) {
+                    // (The joint that went is what lets the one side move
+                    // without the other: a wheel turns, not its fork.)
+                    if *gone != (0.0, 0.0) {
+                        continue;
+                    }
                     let (Some(Body::Free(i)), Some(Body::Free(j))) =
                         (body(&joint.a.instance), body(&joint.b.instance))
                     else {
@@ -1489,6 +1704,103 @@ mod tests {
 
     fn at(x: f64, y: f64, z: f64) -> Pose {
         Pose::from_translation(Point3::new(x, y, z))
+    }
+
+    #[test]
+    fn a_part_several_mates_hold_fast_passes_no_motion_on() {
+        // On a fixed base a plate, held by its face and two axes; a crank
+        // hinged on the plate, and a screw that is free to turn in it. The
+        // crank is driven: neither the plate nor the screw turn with it.
+        let mut w = world(&[
+            ("base", at(0.0, 0.0, 0.0), true),
+            ("plate", at(100.0, 0.0, 5.0), false),
+            ("crank", at(110.0, 0.0, 5.0), false),
+            ("screw", at(130.0, 0.0, 5.0), false),
+        ]);
+        let mut add = |name: &str, joint: Joint| {
+            w.joints.push(Joint {
+                name: name.into(),
+                ..joint
+            });
+        };
+        let (flat, line) = (
+            JointKind::Apart(Holds::Plane, Holds::Plane),
+            JointKind::Apart(Holds::Line, Holds::Line),
+        );
+        add(
+            "face",
+            joint(flat, ("base", at(0.0, 0.0, 5.0)), ("plate", Pose::IDENTITY)),
+        );
+        add(
+            "hole",
+            joint(
+                line,
+                ("base", at(110.0, 0.0, 0.0)),
+                ("plate", at(10.0, 0.0, 0.0)),
+            ),
+        );
+        add(
+            "other",
+            joint(
+                line,
+                ("base", at(150.0, 0.0, 0.0)),
+                ("plate", at(50.0, 0.0, 0.0)),
+            ),
+        );
+        let hinge = JointKind::Revolute;
+        add(
+            "crank",
+            joint(
+                hinge,
+                ("plate", at(10.0, 0.0, 0.0)),
+                ("crank", Pose::IDENTITY),
+            ),
+        );
+        add(
+            "screw",
+            joint(
+                hinge,
+                ("plate", at(30.0, 0.0, 0.0)),
+                ("screw", Pose::IDENTITY),
+            ),
+        );
+        let by = rigid(&w).expect("the plate is one with the base");
+        assert_eq!(by["plate"], "base");
+        assert_eq!(
+            (by["crank"].as_str(), by["screw"].as_str()),
+            ("crank", "screw")
+        );
+
+        let (out, solved) = posed(&w, &BTreeMap::from([("crank".to_owned(), 40.0)]));
+        assert!(solved.converged);
+        let turned = |name: &str| {
+            let x = out.instances[name].pose.rotation() * Point3::X;
+            libm::atan2(x.y, x.x).to_degrees()
+        };
+        assert!((turned("crank") - 40.0).abs() < 1e-6);
+        assert!(turned("plate").abs() < 1e-9 && turned("screw").abs() < 1e-9);
+
+        // Held by its face and one axis only, it can turn.
+        w.joints.remove(2);
+        assert!(rigid(&w).is_none());
+    }
+
+    #[test]
+    fn a_joint_made_where_its_parts_lie_right_leaves_them_as_they_are() {
+        // A hinge at 30 degrees already: made, it stays so.
+        let turned = at(4.0, 0.0, 0.0) * Pose::from_rotation(rotation_z(0.5));
+        let mut w = world(&[("base", at(0.0, 0.0, 0.0), true), ("lid", turned, false)]);
+        w.joints.push(joint(
+            JointKind::Revolute,
+            ("base", at(4.0, 0.0, 0.0)),
+            ("lid", Pose::IDENTITY),
+        ));
+        let mut cache = workpiece_core::Cache::default();
+        keep(&mut cache, &w, &BTreeMap::new());
+        cache.replace("joint", []);
+        settle(&mut w, &mut cache);
+        let x = w.instances["lid"].pose.rotation() * Point3::X;
+        assert!((libm::atan2(x.y, x.x) - 0.5).abs() < 1e-9);
     }
 
     #[test]

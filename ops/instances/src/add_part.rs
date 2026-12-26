@@ -37,6 +37,12 @@ pub struct AddPartArgs {
     #[serde(default)]
     #[arg(hidden)]
     pub bodies: Vec<String>,
+    /// Whether an assembly's own parts move here as they do in it: its
+    /// joints are held with those of the one it is placed in. Otherwise
+    /// it is placed as it stands, in one piece.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[arg(hidden)]
+    pub flexible: bool,
     /// The name of the part the step makes, while it is edited: once it
     /// is done, a part of that name (beside the one it is in) is what it
     /// places, and is worked on in place. Till then it places nothing.
@@ -199,7 +205,17 @@ impl Operation for AddPartArgs {
             None => builder.build(&self.part, self.variant.as_deref())?,
         };
         let world = self.taken(world)?;
+        let (joints, couplings) = match self.flexible {
+            true => crate::flexible::joints_of(id, &world),
+            false => Default::default(),
+        };
+        let world = match self.flexible {
+            true => crate::flexible::moving(world),
+            false => world,
+        };
         crate::placing::place(&mut out.made, builder, id, world, &self.held())?;
+        out.made.joints.extend(joints);
+        out.made.couplings.extend(couplings);
         Ok(out.made)
     }
 
@@ -260,10 +276,11 @@ impl Operation for AddPartArgs {
             0 => String::new(),
             _ => format!(" ({})", op.bodies.join(", ")),
         };
+        let moves = if op.flexible { ", moving inside" } else { "" };
         match (&op.new, &op.variant) {
             (Some(name), _) => format!("makes the part {name}{fixed}"),
-            (None, Some(variant)) => format!("places {} [{variant}]{taken}{fixed}", op.part),
-            (None, None) => format!("places {}{taken}{fixed}", op.part),
+            (None, Some(variant)) => format!("places {} [{variant}]{taken}{moves}{fixed}", op.part),
+            (None, None) => format!("places {}{taken}{moves}{fixed}", op.part),
         }
     }
 }
@@ -356,6 +373,23 @@ fn part_fields(
             &args.bodies,
             with,
         ));
+    }
+    if args.flexible || context.parts.is_assembly(&args.part) {
+        let with = {
+            let args = args.clone();
+            move |flexible| AddPartArgs {
+                flexible,
+                ..args.clone()
+            }
+        };
+        fields.push(
+            workpiece_core::widgets::Check::new("Moves inside", args.flexible, with)
+                .with_hint(
+                    "Its own parts move here as they do in it, on the joints it has: \
+                     a door on its hinge, a wing's ailerons. Otherwise it is one piece",
+                )
+                .into(),
+        );
     }
     fields
 }

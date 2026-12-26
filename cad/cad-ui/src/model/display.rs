@@ -168,11 +168,7 @@ impl Display {
                 None => joint.limits.distance = joint.limits.distance.and_then(held),
             }
             let solved = workpiece_ops_instances::assembly::solve(&shown, None);
-            for (name, pose) in solved.poses {
-                if let Some(instance) = shown.instances.get_mut(&name) {
-                    instance.pose = pose;
-                }
-            }
+            workpiece_ops_instances::flexible::put(&mut shown, &solved.poses);
         }
         if self.explode != 0.0 && !shown.instances.is_empty() {
             // Each part away from the middle of them all.

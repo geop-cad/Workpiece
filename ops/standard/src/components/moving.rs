@@ -29,6 +29,20 @@ pub struct Propeller {
     bore: f64,
     hub: (f64, f64),
     stuff: Stuff,
+    /// Whether it turns to the right (clockwise, seen from above): the
+    /// mirror image of one that turns to the left, as most do.
+    right: bool,
+}
+
+impl Propeller {
+    /// The one of the size `size` that turns the other way.
+    const fn right(self, size: &'static str) -> Propeller {
+        Propeller {
+            size,
+            right: true,
+            ..self
+        }
+    }
 }
 
 const fn propeller(
@@ -47,25 +61,37 @@ const fn propeller(
         bore,
         hub,
         stuff,
+        right: false,
     }
 }
 
-/// Propellers in air: diameter and pitch are what they are named by; the
+/// Propellers in air: diameter and pitch are what they are named by, and
+/// an R says one that turns to the right, for the motors that do; the
 /// bores are those of the shafts they go on (5 mm on a drone's motor);
 /// blades and hubs are typical shapes, not any maker's.
 pub const PROPELLERS: &[Propeller] = &[
     propeller("31 mm toy x2", (1.22, 0.8), 2, 1.0, (4.0, 4.0), RED),
     propeller("65 mm toy x2", (2.56, 1.2), 2, 1.0, (5.0, 5.0), RED),
     propeller("3x3x3", (3.0, 3.0), 3, 5.0, (10.0, 5.5), ORANGE),
+    propeller("3x3x3", (3.0, 3.0), 3, 5.0, (10.0, 5.5), ORANGE).right("3x3x3 R"),
     propeller("5x4.3x2", (5.0, 4.3), 2, 5.0, (12.0, 6.0), GREY),
+    propeller("5x4.3x2", (5.0, 4.3), 2, 5.0, (12.0, 6.0), GREY).right("5x4.3x2 R"),
     propeller("5x4.3x3", (5.1, 4.3), 3, 5.0, (13.0, 6.5), BLUE),
+    propeller("5x4.3x3", (5.1, 4.3), 3, 5.0, (13.0, 6.5), BLUE).right("5x4.3x3 R"),
     propeller("6x4.5x2", (6.0, 4.5), 2, 5.0, (12.0, 6.5), BLACK),
+    propeller("6x4.5x2", (6.0, 4.5), 2, 5.0, (12.0, 6.5), BLACK).right("6x4.5x2 R"),
     propeller("7x4x2", (7.0, 4.0), 2, 5.0, (13.0, 7.0), BLACK),
+    propeller("7x4x2", (7.0, 4.0), 2, 5.0, (13.0, 7.0), BLACK).right("7x4x2 R"),
     propeller("8x4.5x2", (8.0, 4.5), 2, 6.0, (14.0, 8.0), BLACK),
+    propeller("8x4.5x2", (8.0, 4.5), 2, 6.0, (14.0, 8.0), BLACK).right("8x4.5x2 R"),
     propeller("9x6x2", (9.0, 6.0), 2, 6.0, (16.0, 9.0), BLACK),
+    propeller("9x6x2", (9.0, 6.0), 2, 6.0, (16.0, 9.0), BLACK).right("9x6x2 R"),
     propeller("10x4.5x2", (10.0, 4.5), 2, 6.0, (16.0, 9.0), BLACK),
+    propeller("10x4.5x2", (10.0, 4.5), 2, 6.0, (16.0, 9.0), BLACK).right("10x4.5x2 R"),
     propeller("11x5.5x2", (11.0, 5.5), 2, 6.0, (17.0, 10.0), BLACK),
+    propeller("11x5.5x2", (11.0, 5.5), 2, 6.0, (17.0, 10.0), BLACK).right("11x5.5x2 R"),
     propeller("13x6.5x2", (13.0, 6.5), 2, 8.0, (20.0, 11.0), BLACK),
+    propeller("13x6.5x2", (13.0, 6.5), 2, 8.0, (20.0, 11.0), BLACK).right("13x6.5x2 R"),
     propeller("15x5.5x2 carbon", (15.0, 5.5), 2, 4.0, (22.0, 6.0), CARBON),
 ];
 
@@ -136,6 +162,9 @@ pub fn build_propeller(kit: &mut Kit, table: &[Propeller], size: &str) -> anyhow
         p.pitch * INCH,
         (&root, if water { 0.08 } else { 0.11 }),
     )?;
+    if p.right {
+        kit.mirror_last()?;
+    }
     kit.frame("shaft", [0.0, 0.0, 0.0], Point3::Z);
     kit.frame("top", [0.0, 0.0, high], Point3::Z);
     Ok(())

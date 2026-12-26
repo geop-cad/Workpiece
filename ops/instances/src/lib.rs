@@ -6,6 +6,7 @@ mod assembly_feature;
 pub mod connector;
 mod cut_parts;
 mod drive;
+pub mod flexible;
 mod mate;
 mod mechanism;
 mod mirror_part;
@@ -13,6 +14,7 @@ mod pattern_part;
 mod placed_part;
 pub mod placing;
 mod relating;
+mod touching;
 mod weld;
 
 pub use add_part::{AddPart, AddPartArgs, PART_EXTENSION};
@@ -25,6 +27,7 @@ pub use mirror_part::{MirrorPart, MirrorPartArgs, image};
 pub use pattern_part::{PatternPart, PatternPartArgs};
 pub use placing::{Hold, Mating, constraint_label, joint_name};
 pub use relating::Relating;
+pub use touching::{Touching, joined, touching};
 pub use weld::{Weld, WeldArgs};
 
 /// Tells `r` of this crate's operations: their kinds, the tools that

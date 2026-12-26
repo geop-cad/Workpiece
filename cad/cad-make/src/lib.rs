@@ -42,6 +42,7 @@ mod recipe;
 mod report;
 #[cfg(test)]
 mod tests;
+mod touching;
 
 pub use picture::{picture, picture_of_part, side};
 pub use recipe::{extended, kinds};
@@ -354,6 +355,31 @@ pub fn command(args: &[String], say: &dyn Fn(&str)) -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Some("touching") => {
+            // The mates that would hold placed parts where they are.
+            let path = args.get(1).context("which part?")?;
+            let asked = args
+                .get(2)
+                .context("which placed parts? their names, or [{part, onto, free, joint}]")?;
+            let part = Part::from_text(&files::read_to_string(path)?)?;
+            let workspace = std::sync::Arc::new(workspace_of(path, part)?);
+            let engine = engine();
+            if let Some(folder) = disk_cache(path) {
+                engine.keep_on_disk_after(folder, 0.5);
+            }
+            let cancel = workpiece_part::Cancel::new();
+            let world = engine
+                .build(&workspace, path, None, &|_| true, &cancel)
+                .map(|built| built.world)?;
+            let all = touching::touching(&world.part(), &touching::asked(asked)?)?;
+            for found in &all {
+                say!(say, "{found}");
+            }
+            if let Some(out) = flag("--json") {
+                files::write(&out, serde_json::to_string_pretty(&all)?)?;
+            }
+            Ok(())
+        }
         Some("check") => {
             // The ways the assembly instructions' parts go in, and what
             // they go through where they cannot get in without: quick,
@@ -511,6 +537,7 @@ pub const USAGE: &str = "usage:
   workpiece report part.wpc --video film.mp4  its assembly instructions as a film (needs ffmpeg)
   workpiece check part.wpc [--step 12,2.1] [--json ways.json]  the ways its instructions' parts go in: what they go through
   workpiece overlaps asm.wpc [--margin 0.05] [--json out.json]  the placed parts that stand in one another
+  workpiece touching asm.wpc screw,plate [--json out.json]  the mates that would hold these placed parts where they are
   workpiece kinds                      the kinds of steps, with their arguments as by default
   workpiece library [words]            the standard parts that have all these words, with their ports
   workpiece materials [--in folder]
