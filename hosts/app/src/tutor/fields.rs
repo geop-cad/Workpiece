@@ -23,6 +23,8 @@ pub enum How {
     Choose(usize, String),
     /// A text is typed into it.
     Type(Bit, String),
+    /// A text of several lines is written into it.
+    Write(String),
     /// A file is chosen.
     File(String),
     /// What it takes is picked in the view.
@@ -262,7 +264,10 @@ pub fn acts(model: &Model, goal: &Made) -> Vec<Act> {
                 Widget::TextInput(t) => {
                     for word in &words {
                         let said = format!("{} {word}", t.label);
-                        let how = How::Type(Bit::Whole, (*word).to_owned());
+                        let how = match t.multiline {
+                            true => How::Write((*word).to_owned()),
+                            false => How::Type(Bit::Whole, (*word).to_owned()),
+                        };
                         add(pane, &path, how, said, t.set(*word));
                     }
                 }
@@ -521,6 +526,11 @@ impl Player {
                 anyhow::ensure!(self.click(&mark(*bit)), "{} does not show", act.said);
                 self.stage.type_over(text);
                 self.stage.key(egui::Key::Enter, egui::Modifiers::NONE);
+            }
+            // (Enter would begin another line.)
+            How::Write(text) => {
+                anyhow::ensure!(self.click(&mark(Bit::Whole)), "{} does not show", act.said);
+                self.stage.type_over(text);
             }
             How::Colour(text) => {
                 anyhow::ensure!(self.click(&mark(Bit::Whole)), "{} does not show", act.said);

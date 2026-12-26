@@ -833,6 +833,13 @@ pub trait Operation: crate::Arguments {
         None
     }
 
+    /// The placed part whose mirror image it places in this one, if it
+    /// places one: the name that is placed under. A parts list calls the
+    /// image after it.
+    fn image_of(&self) -> Option<&str> {
+        None
+    }
+
     /// What it carries out of what an earlier step asks for: that step's
     /// id, and what of it. A wire harness asks for its components to be
     /// placed and its wires laid; its diagram shows, though it comes

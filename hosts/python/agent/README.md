@@ -48,6 +48,8 @@ u,v = x,y on XY; y,z on YZ; z,x on ZX; coordinates are only a starting guess)
 - driving dimensions (each takes `show_in= on_drawing= reference= tol= at=(x,y) decimals= id=`):
   `distance_u(a,b,val)`, `distance_v`, `distance(a,b,val,far=)`, `point_line`, `radius(c,val)`,
   `diameter`, `angle(a,b,deg)`, `diameter_about(point,axis,val)`; `reference=True` is a driven `(60)`
+- `s.auto_dimension()` dimensions a sketch drawn in its place as a person would (the app's
+  "Dimension all"), and `Part(auto_dimension=True)` every sketch of a part;
 - lengths are sizes, never negative: `distance_u(a,b,15)` holds with b 15 either side of a, and the side
   is where b is drawn. To centre on an axis: `symmetric(a,b,"v")` (a and b either side of the v axis)
 - target 0 degrees of freedom: `report.sketch(id)["degrees_of_freedom"]`
@@ -220,6 +222,11 @@ asm.standard_part("SensorBoard", "Ultrasonic HC-SR04", id="eyes", at=(60, 0, 8))
 asm.designate("sonar", "eyes")                                 # ... or says which part it is
 asm.harness_wire("W1", via=[on_surface("chassis", top, (30, 10, 2)), through("chassis", rim, (40, 0, 2))])
 ```
+
+`asm.harness_wire("W1", route=True)` finds the way by itself (the app's "Route it"): round every part
+placed before it and the wires there already, bent no tighter than the wire may be. Say such wires last,
+after all the parts; where there is no way the build is refused, and says what is in it. `workpiece
+overlaps asm.wpc` lists the parts that run into each other, and the wires that run through one.
 
 The build warns of plugs that do not mate, voltages that do harm, a pin used twice, bends tighter than
 the wire takes, and a part that is not the component it is designated as is refused. `on_surface(...,
@@ -736,6 +743,8 @@ print(report.mass_total)                                  # all of it (kg)
   far from its place it is there, the first taken on out of the assembly), or
   `add_part(..., approach=(0, 0, 1))` / `standard_part(..., approach=...)` for a direction.
   `workpiece report asm.wpc --video film.mp4` films the steps along those ways (needs ffmpeg).
+  Wires are steps too: `asm.instructions(order=[...])` names parts and wires in the order they go
+  in (a wire by the id of its step), the wires before the covers; what it leaves out comes after.
 
 See `examples/pinned_plate.py` (a plate and a pin placed twice, masses checked by hand).
 

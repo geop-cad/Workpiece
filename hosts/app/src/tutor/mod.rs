@@ -478,11 +478,11 @@ impl Player {
         if matches!(op.kind(), "PatternPart" | "MirrorPart") {
             goal.kept = serde_json::json!({});
         }
-        if let Some(hold) = goal.args.get_mut("hold").and_then(|h| h.as_object_mut()) {
-            if hold.get("view").is_some_and(|v| v.get("Taken").is_some()) {
-                hold.remove("view");
-                typed = true;
-            }
+        if let Some(hold) = goal.args.get_mut("hold").and_then(|h| h.as_object_mut())
+            && hold.get("view").is_some_and(|v| v.get("Taken").is_some())
+        {
+            hold.remove("view");
+            typed = true;
         }
         // (Its tool may have gone on to another by itself.)
         let started = self
@@ -535,6 +535,9 @@ impl Player {
             && now.args["order"] != goal.args["order"]
         {
             self.take_apart(&strings(to_be));
+        }
+        if op.kind() == "Instructions" {
+            self.say_notes(&goal);
         }
         if op.kind() == "Sketch" {
             self.draw(op)?;

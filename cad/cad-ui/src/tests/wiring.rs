@@ -710,6 +710,23 @@ fn the_ports_of_a_cable_are_clicked_in_the_view() -> anyhow::Result<()> {
     assert!(m.viewport.shown.world.cables.is_empty());
     m.update(Message::Redo)?;
     assert_eq!(m.viewport.shown.world.cables.len(), 1);
+    m.update(Message::FinishEdit)?;
+
+    // Taken apart, the cable comes off alone, clicked where it hangs.
+    click(&mut m, "Instructions")?;
+    button(&mut m, "Take apart")?;
+    let name = m.viewport.shown.world.cables.keys().next().cloned();
+    let name = name.expect("the cable");
+    let along = m.places_on_cable(&name);
+    assert!(!along.is_empty());
+    let seen = along.into_iter().any(|at| {
+        let there = hover(&mut m, at.as_vec3()).is_ok();
+        there
+            && matches!(m.viewport.hovered(), Some(Candidate::Cable { name: n, .. }) if *n == name)
+    });
+    assert!(seen, "the cable is pointed at");
+    m.update(Message::Pointer(Pointer::Click { add: false }))?;
+    assert_eq!(m.taken_off(), [name]);
     Ok(())
 }
 

@@ -62,6 +62,8 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn erased_edit_plane(&self, context: &EditContext<'_>) -> Option<DatumPlane>;
     /// See [`Operation::placed`].
     fn erased_placed(&self) -> Option<(&str, Option<&str>)>;
+    /// See [`Operation::image_of`].
+    fn erased_image_of(&self) -> Option<&str>;
     /// See [`Operation::carries_out`].
     fn erased_carries_out(&self) -> Option<(&str, String)>;
     /// See [`Operation::follow`].
@@ -162,6 +164,10 @@ where
 
     fn erased_placed(&self) -> Option<(&str, Option<&str>)> {
         self.args.placed()
+    }
+
+    fn erased_image_of(&self) -> Option<&str> {
+        self.args.image_of()
     }
 
     fn erased_carries_out(&self) -> Option<(&str, String)> {
@@ -377,6 +383,12 @@ impl AnyOperation {
     /// The part it places, if it places one: its path and variant.
     pub fn placed(&self) -> Option<(&str, Option<&str>)> {
         self.0.erased_placed()
+    }
+
+    /// The placed part whose mirror image it places, if it places one (see
+    /// [`Operation::image_of`]).
+    pub fn image_of(&self) -> Option<&str> {
+        self.0.erased_image_of()
     }
 
     /// What it carries out of what an earlier step asks for (see

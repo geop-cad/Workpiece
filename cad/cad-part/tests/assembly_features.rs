@@ -579,6 +579,9 @@ fn copies_and_images_follow_and_are_not_edited_themselves() -> anyhow::Result<()
             ("p.wpc".to_owned(), plate([20.0, 20.0, 1.0])),
         ]));
         ws.follow("asm.wpc", None);
+        // (An image is called after the part it is of.)
+        let names = ws.placed_names("asm.wpc");
+        assert_eq!(names["image"], format!("{}, mirrored", names["one"]));
         build(&Engine::inline(), &ws, "asm.wpc")
     };
     let world = build_with("one")?.world;

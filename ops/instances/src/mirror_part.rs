@@ -122,6 +122,10 @@ impl Operation for MirrorPartArgs {
         Ok(out.made)
     }
 
+    fn image_of(&self) -> Option<&str> {
+        self.of.as_deref()
+    }
+
     fn summary(&self) -> String {
         format!("of {}", self.of.as_deref().unwrap_or("nothing yet"))
     }

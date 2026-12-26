@@ -299,11 +299,13 @@ fn plan(args: &SketchArgs, state: &SketchState, action: Action) -> Result<Plan, 
                     Item::Entity(e) if args.entities.contains_key(e) && !args.is_endless(*e) => {
                         Some(*e)
                     }
+                    // (A point drawn by itself is clicked as the point it is.)
+                    Item::Point(p) => args.dot_at(*p),
                     _ => None,
                 })
                 .collect();
             if entities.is_empty() {
-                return need("curves");
+                return need("curves or points drawn by themselves");
             }
             return Ok(Plan::Construction(entities));
         }

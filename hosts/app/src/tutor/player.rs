@@ -263,8 +263,12 @@ impl Player {
             // is itself scrolled out of what it is in, that is scrolled
             // first: the pointer at the edge the list lies beyond, and
             // farther in where another list there takes the wheel.)
+            // (And from another place where nothing moved: a list within
+            // the list took the wheel.)
             let (y, by) = if clip.height() >= 4.0 {
-                (clip.center().y, clip.center().y - at.y)
+                const PLACES: [f32; 7] = [0.5, 0.95, 0.05, 0.75, 0.25, 0.85, 0.15];
+                let y = clip.top() + PLACES[stuck % PLACES.len()] * clip.height();
+                (y, clip.center().y - at.y)
             } else {
                 let inwards = 14.0 + 30.0 * stuck as f32;
                 if at.y > clip.bottom() {

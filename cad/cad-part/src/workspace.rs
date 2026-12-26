@@ -161,13 +161,14 @@ impl Workspace {
     /// What the parts the part at `path` places are called, by the names
     /// they are placed under: the title the placed part gives itself
     /// (its property `Title`), else its file's name — what a parts list
-    /// says.
+    /// says. A mirror image is called after the part it is of, `mirrored`.
     pub fn placed_names(&self, path: &str) -> BTreeMap<String, String> {
         let Ok(part) = self.part(path) else {
             return BTreeMap::new();
         };
         let folder = std::path::Path::new(path).parent();
-        part.program
+        let mut names: BTreeMap<String, String> = part
+            .program
             .iter()
             .filter_map(|op| {
                 let (file, _) = op.placed()?;
@@ -185,7 +186,16 @@ impl Workspace {
                     });
                 Some((op.id().to_owned(), name))
             })
-            .collect()
+            .collect();
+        for op in &part.program {
+            // (What has a designation is not named here: its image is the
+            // same.)
+            if let Some(name) = op.image_of().and_then(|of| names.get(of)) {
+                let name = format!("{name}, mirrored");
+                names.insert(op.id().to_owned(), name);
+            }
+        }
+        names
     }
 
     /// The part at `path`, for editing.

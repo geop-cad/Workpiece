@@ -277,11 +277,11 @@ fn through_in(world: &World, path: &str, pose: Pose, out: &mut Vec<Met>) {
         // in.
         let reaches = cable.reach().map(|r| r * (1.0 - GIVES));
         let ways = across(&points.iter().map(|p| p.0).collect::<Vec<_>>());
-        for k in 0..there.len() {
+        for (k, of) in there.iter().enumerate() {
             let mut hits = (0usize, None);
             for (i, (p, along)) in points.iter().enumerate() {
                 let own = |end: usize, off: f64| {
-                    into[end].as_ref() == Some(&there[k].part) && off <= reach(end)
+                    into[end].as_ref() == Some(&of.part) && off <= reach(end)
                 };
                 if own(0, *along) || own(1, length - along) {
                     continue;
@@ -332,12 +332,12 @@ fn through_in(world: &World, path: &str, pose: Pose, out: &mut Vec<Met>) {
             let u = row.unwrap_or_else(|| along.any_orthonormal_vector());
             let v = along.cross(u);
             let tried = hull_points(&hull, [at, along, u, v]);
-            for k in 0..there.len() {
-                if into[end].as_ref() == Some(&there[k].part) {
+            for (k, of) in there.iter().enumerate() {
+                if into[end].as_ref() == Some(&of.part) {
                     continue;
                 }
                 // (Said once of each part.)
-                if found.iter().any(|m| matches!(&m.with, With::Body(part, body) if *part == under(path, &there[k].part) && *body == there[k].name)) {
+                if found.iter().any(|m| matches!(&m.with, With::Body(part, body) if *part == under(path, &of.part) && *body == of.name)) {
                     continue;
                 }
                 if let Some(p) = tried.iter().find(|p| inside(k, **p)) {

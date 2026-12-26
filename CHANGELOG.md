@@ -26,13 +26,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tutorial films and the films of assembly instructions open with the finished thing, turning.
 - "Route it" (Shift+R) finds a way for a wire round the parts, no tighter than it may bend, beside the window; where there is none it says what is in the way. Python: `harness_wire(..., route=True)`. The timeline and `workpiece overlaps` say which parts a cable goes through.
 - Flat wires: a type of wire can be wider than it is thick, and lies flat on what it is laid on.
-- Wires are steps of assembly instructions, in their pages, when played and in the film: each is laid where the order puts it, before the covers go on. Python: name wires in `instructions(order=[...])`.
+- Wires are steps of assembly instructions, in their pages, when played and in the film: each is laid where the order puts it, before the covers go on. Python: name wires in `instructions(order=[...])`. In "Take apart" a wire is clicked off like a part. What is said of a step is written in the instructions' Note field, while the step shows.
 - "Dimension all" (Shift+B) in a sketch dimensions what is not yet, and "Arrange" (J) puts the dimensions where they are read well, none over another; the same on drawing sheets. Python: `Sketch.auto_dimension`, `Part(auto_dimension=True)`.
 - Examples: an RC car, a quadcopter, a ship and a sport plane, each designed from its wiring outwards, with printed parts, fasteners and assembly instructions.
 - The file dialog has a New folder button, and New folder in the right-click menu of files and folders, of the places at the side and of the space beside them.
 
 ### Changed
 
+- "Construction" in a sketch takes a point clicked by itself, not curves alone.
+- A mirrored part is called after the part it mirrors ("SKID, mirrored") on parts lists and in assembly instructions, and a pattern that is a step of its own after what it copies.
 - A placed part is held in one of three ways. "By its mates" is one pair clicked in the view with a joint between the two, set by a gizmo or an arrow. "Classic" is new: as many mates as it takes, each between two vertices, edges or faces — coincident, concentric, parallel, perpendicular, tangent, at a distance or at an angle —, and it says when they cannot all hold. "Fixed" is as before. Files with several mates open as classic. Python: `mate(..., "Concentric")`, `mate(..., "Distance", value=5)`.
 - A mate is deleted by a cross.
 - The ribbon: Sheet metal and Annotate come before Assembly, and wiring has a tab of its own. Modeling, Surfacing and Sheet metal start alike, with Sketch, a large Plane and small Axis, Frame and Curve. Assembly has the parts (New, Add, Standard, Pattern, Mirror), then Mechanism and Fasteners, then Instructions, which was on Annotate. Drive, Cut parts and Weld have no buttons any more; files that have these steps open and are edited as before.
@@ -42,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.
 - A wire between two components whose own leads plug into each other was said to be too long for one lead: it may be as long as both together.
 - An assembly built anew from its script put its fasteners' holes into its parts too late for a wire routed after them, and could not be built.
 - A flat face with a hole beside a window could be drawn and exported (STL and the other meshes) with the hole filled and a corner of the window covered. The solid was right.

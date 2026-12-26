@@ -219,8 +219,15 @@ pub fn inspector(
     if dialog.inspector().is_none() {
         return;
     }
+    // (Longer than the window, as a wire's type with its plugs is, it
+    // scrolls: nothing of it is out of reach.)
+    let room = (beneath(area).height() - 24.0).max(160.0);
     window(ctx, area, |ui| {
-        inspector_body(ui, dialog, out, choose_file);
+        egui::ScrollArea::vertical()
+            .id_salt("inspector")
+            .max_height(room)
+            .auto_shrink([false, true])
+            .show(ui, |ui| inspector_body(ui, dialog, out, choose_file));
     });
 }
 

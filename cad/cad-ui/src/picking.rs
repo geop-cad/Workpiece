@@ -248,12 +248,14 @@ pub fn references(
     ray: &Ray,
     accepted: &[ReferenceKind],
 ) -> Vec<Candidate> {
-    references_for(world, pose, visibility, cut, ray, accepted, false)
+    references_for(world, pose, visibility, cut, ray, accepted, false, false)
 }
 
 /// [`references`], for a field that, if `placed`, takes pieces of placed
 /// parts as what they are in those parts too (see
-/// [`ReferenceKind::accepts_placed`]): their bodies, faces and edges.
+/// [`ReferenceKind::accepts_placed`]): their bodies, faces and edges. With
+/// `cables`, the cables of `world` itself are taken too.
+#[allow(clippy::too_many_arguments)]
 pub fn references_for(
     world: &World,
     pose: Pose,
@@ -262,6 +264,7 @@ pub fn references_for(
     ray: &Ray,
     accepted: &[ReferenceKind],
     placed: bool,
+    cables: bool,
 ) -> Vec<Candidate> {
     let mut hits = Hits::default();
     // Picking in the world's own coordinates.
@@ -305,7 +308,7 @@ pub fn references_for(
             };
             accepted.is_empty() || accepted.iter().any(takes)
         }
-        Candidate::Cable { .. } => accepted.is_empty(),
+        Candidate::Cable { instance, .. } => accepted.is_empty() || cables && instance.is_empty(),
         Candidate::Handle { .. } | Candidate::Joint { .. } | Candidate::Port { .. } => false,
     };
     hits.sorted(&local).into_iter().filter(accepts).collect()

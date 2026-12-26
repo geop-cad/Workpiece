@@ -534,6 +534,13 @@ pub enum Item {
 }
 
 impl SketchArgs {
+    /// The point drawn by itself that `point` is, if it is one.
+    pub fn dot_at(&self, point: Id) -> Option<Id> {
+        let is = |e: &Entity| matches!(e.shape, Shape::Point(p) if p == point);
+        let mut dots = self.entities.iter().filter(|(_, e)| is(e));
+        dots.next().map(|(id, _)| *id)
+    }
+
     /// A fresh id.
     pub fn fresh(&mut self) -> Id {
         self.next += 1;

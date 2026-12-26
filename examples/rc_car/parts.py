@@ -290,10 +290,11 @@ def body():
     dots(s, [(-60, 47), (-60, -47)])
     p.hole(s, 3.4, depth=40, id="rear_screws")
     s = p.sketch(datum("above"), id="louvre_sketch")
-    outline(s, "l", [(94, 8), (97, 8), (97, 24), (94, 24)])
-    p.cut(s, 12, id="louvre")
-    p.feature_pattern([p.faces(of="louvre")[0]], 3, along=axis("X"), spacing=8, id="louvres")
-    p.feature_mirror([p.faces(of="louvre")[0], p.faces(of="louvres")[0]], "Y", id="other_louvres")
+    # (In one sketch, cut at once: a pattern of the cut would be worked out against the whole shell again and again.)
+    for k, x in enumerate((94, 102, 110)):
+        outline(s, f"l{k}", [(x, 8), (x + 3, 8), (x + 3, 24), (x, 24)])
+        outline(s, f"r{k}", [(x, -24), (x + 3, -24), (x + 3, -8), (x, -8)])
+    p.cut(s, 12, id="louvres")
     return p
 
 

@@ -663,6 +663,16 @@ fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> Str
             })
             .unwrap_or_else(|| name.clone())
     };
+    // (What a pattern that is a step of its own copies: the same part, placed
+    // by a step before it.)
+    let copied = |name: &String| {
+        let of = &world.instances.get(name)?.world;
+        let mut placed = facts.placed.iter();
+        placed.find_map(|(other, called)| {
+            let same = std::sync::Arc::ptr_eq(&world.instances.get(other)?.world, of);
+            same.then(|| called.clone())
+        })
+    };
     for name in &step.placed {
         // (A copy, `pattern/2`, is called as what the step put in first: what it copies.
         // One out of the standards is called what it is: a screw and its nut are put in
@@ -671,7 +681,7 @@ fn caption(k: &str, step: &InstructionStep, facts: &Facts, world: &World) -> Str
         let copy = name.contains('/') && world.instances.get(name).is_none_or(copy);
         let called = match facts.placed.get(name) {
             Some(called) => called.clone(),
-            None if copy => call(&step.placed[0]),
+            None if copy => copied(name).unwrap_or_else(|| call(&step.placed[0])),
             None => call(name),
         };
         match kinds.iter_mut().find(|(c, _)| *c == called) {
@@ -857,7 +867,7 @@ impl InstructionsArgs {
             notes.extend(
                 self.notes
                     .iter()
-                    .filter(|n| said(&n.step))
+                    .filter(|n| said(&n.step) && !n.text.trim().is_empty())
                     .map(|n| n.text.clone()),
             );
             let side = match self.cameras.iter().find(|c| said(&c.step)) {
@@ -937,7 +947,33 @@ impl InstructionsArgs {
         (then != was).then_some(moved)
     }
 
-    /// The same with the placed part `instance` taken off `world` next,
+    /// What is said of the step `key` (see [`shown_keys`](Self::shown_keys)),
+    /// each note a line.
+    fn note_of(&self, key: &str) -> String {
+        let of = self.notes.iter().filter(|n| n.step == key);
+        of.map(|n| n.text.as_str()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The same with `text` said of the step `key`, each line a note; with
+    /// nothing said of it where it is empty.
+    fn noted(&self, key: &str, text: &str) -> Self {
+        let mut notes = self.notes.clone();
+        let at = notes.iter().position(|n| n.step == key);
+        let at = at.unwrap_or(notes.len());
+        notes.retain(|n| n.step != key);
+        let lines = text.split('\n').filter(|_| !text.is_empty());
+        let said = lines.map(|line| StepNote {
+            step: key.to_owned(),
+            text: line.to_owned(),
+        });
+        notes.splice(at..at, said);
+        Self {
+            notes,
+            ..self.clone()
+        }
+    }
+
+    /// The same with the placed part or the cable `name` taken off `world` next,
     /// `off` steps being off already: its step is the last of those left.
     /// The cables that go to it come off with it, before it. With how many
     /// steps are off then; `None` where it is off, or no step's.
@@ -945,14 +981,14 @@ impl InstructionsArgs {
         &self,
         world: &World,
         facts: &Facts,
-        instance: &str,
+        name: &str,
         off: usize,
     ) -> Option<(Self, usize)> {
         let mut steps = instruction_steps(world, &in_order(facts, &self.order));
         let left = steps.len().checked_sub(off)?;
         let at = steps[..left]
             .iter()
-            .position(|s| s.placed.iter().any(|p| p == instance))?;
+            .position(|s| s.placed.iter().chain(&s.cables).any(|p| p == name))?;
         let goes_to = |step: &InstructionStep| {
             step.cables.iter().any(|name| {
                 let points = world.cables.get(name).map_or(&[][..], |c| &c.points);
@@ -1004,16 +1040,18 @@ impl InstructionsArgs {
         let to = move |apart: Option<usize>| Showing { apart, ..showing };
         let field = {
             let (same, world, facts) = (self.clone(), context.world.clone(), facts.clone());
-            ReferenceInput::of_kind("Take off", ReferenceKind::Body, None, move |source| {
-                let taken = source
-                    .instance()
-                    .and_then(|name| same.taken_off(&world, &facts, name, off));
-                match taken {
+            let take = Rc::new(move |name: Option<&str>| {
+                match name.and_then(|name| same.taken_off(&world, &facts, name, off)) {
                     Some((args, off)) => Edit::both(args, to(Some(off))),
                     None => Edit::state(to(Some(off))),
                 }
+            });
+            let part = take.clone();
+            ReferenceInput::of_kind("Take off", ReferenceKind::Body, None, move |source| {
+                part(source.instance())
             })
             .of_placed(true)
+            .or_cable(move |name| take(Some(&name)))
         };
         let said = match left {
             0 => "All of it is apart: put together, the steps go the other way".to_owned(),
@@ -1285,7 +1323,7 @@ impl Operation for InstructionsArgs {
         let facts = context.parts.facts();
         let showing = *showing;
         use workpiece_core::hotkey::Hotkey;
-        use workpiece_core::widgets::{Group, ToolButton};
+        use workpiece_core::widgets::{Group, TextInput, ToolButton};
         let mut fields: Vec<Widget<Edit<Self, Showing>>> =
             workpiece_core::Arguments::fields(self, context)
                 .into_iter()
@@ -1339,7 +1377,11 @@ impl Operation for InstructionsArgs {
             // The steps, played in the 3D view: worked out beside the
             // interface (each part's way in is looked for).
             let shots = shots_beside(self, context.world, &facts);
-            let count = shots.as_ref().map_or(0, |s| s.len());
+            // (Which steps there are is known at once, before how they look
+            // is: the step shown stays the one shown meanwhile.)
+            let mut keys = Vec::new();
+            self.shown_keys(context.world, &facts, "", &mut keys);
+            let count = keys.len();
             let at = showing.step.min(count.saturating_sub(1));
             let to = move |step: usize| {
                 Edit::state(Showing {
@@ -1351,7 +1393,7 @@ impl Operation for InstructionsArgs {
             // (Played, the view says which step shows: the dialog does
             // not know.)
             let said = match &shots {
-                Some(_) if showing.paused => format!("{} / {count}", at + 1),
+                _ if showing.paused => format!("{} / {count}", at + 1),
                 Some(_) => format!("{count} steps, playing"),
                 None => "being worked out…".to_owned(),
             };
@@ -1364,8 +1406,6 @@ impl Operation for InstructionsArgs {
             };
             // The step shown, put together earlier or later than it is: a
             // step of a subassembly is moved in the subassembly.
-            let mut keys = Vec::new();
-            self.shown_keys(context.world, &facts, "", &mut keys);
             let key = keys.get(at).cloned().unwrap_or_default();
             let mover = |later: bool| {
                 let moved = self.moved(context.world, &facts, &key, later);
@@ -1426,6 +1466,19 @@ impl Operation for InstructionsArgs {
                 );
             groups
                 .push(Group::new("Order", vec![apart.into(), earlier.into(), later.into()]).into());
+            // What is said under the caption of the step shown.
+            let said_of: Widget<Edit<Self, Showing>> = if showing.paused && !key.is_empty() {
+                let same = self.clone();
+                TextInput::new("Note", self.note_of(&key), move |text| {
+                    Edit::args(same.noted(&key, &text))
+                })
+                .multiline()
+                .into()
+            } else {
+                let why = "Pause at a step to write how it is done".to_owned();
+                Widget::Label(Label::new("", why, Mood::Plain))
+            };
+            groups.push(Group::new("Said of the step", vec![said_of]).into());
             groups.push(
                 Group::new(
                     "Show",
@@ -1744,6 +1797,17 @@ mod tests {
             caption("3", &steps[2], &facts, &world),
             "3   3 × cover_screw"
         );
+        // A pattern that is a step of its own is called what it copies.
+        let named = Facts {
+            placed: [("bolt".to_owned(), "BOLT 5".to_owned())].into(),
+            ..facts.clone()
+        };
+        let own = InstructionStep {
+            steps: vec!["cover_screws".into()],
+            placed: vec!["cover_screws/2".into(), "cover_screws/3".into()],
+            cables: Vec::new(),
+        };
+        assert_eq!(caption("5", &own, &named, &world), "5   2 × BOLT 5");
         // The pages: four steps on one page of four.
         let pages = InstructionsArgs::default().pages(&world, &facts);
         assert_eq!(pages.len(), 1);
@@ -1777,6 +1841,20 @@ mod tests {
         assert_eq!(keys(&back), keys(&args));
         assert!(args.moved(&world, &facts, "cover", false).is_none());
         assert!(args.moved(&world, &facts, "bolt", true).is_none());
+        // What is said of a step: a line a note, in the place it had, and
+        // none where it is empty.
+        let noted = args.noted("cover", "Grease the seal.\nTighten crosswise.");
+        let noted = noted.noted("bolt", "Last.");
+        assert_eq!(
+            noted.note_of("cover"),
+            "Grease the seal.\nTighten crosswise."
+        );
+        let noted = noted.noted("cover", "Dry.\n");
+        assert_eq!(noted.note_of("cover"), "Dry.\n", "a line begun is kept");
+        assert_eq!(noted.notes[0].step, "cover");
+        let shown = noted.film_steps(&world, &facts, false);
+        assert_eq!(shown[0].notes, ["Dry."]);
+        assert_eq!(noted.noted("cover", "").noted("bolt", ""), args);
         // A step renamed keeps its place.
         let mut renamed = args.clone();
         renamed.follow("cover", "lid");

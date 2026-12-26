@@ -215,7 +215,21 @@ impl Model {
         })
     }
 
-    /// The placed parts the edited step has taken off (see
+    /// Places on the cable called `name`, as it lies now, along it.
+    pub fn places_on_cable(&self, name: &str) -> Vec<DVec3> {
+        let shown = &self.viewport.shown;
+        let laid = (shown.before.cables.get(name)).and_then(|c| c.laid(&shown.before));
+        let line = laid.map(|l| l.line).unwrap_or_default();
+        // (Not at its ends, which are in plugs; its middle first.)
+        let n = line.len();
+        let mut at: Vec<usize> = (n / 10..n - n / 10).collect();
+        at.sort_by_key(|k| k.abs_diff(n / 2));
+        (at.iter().step_by((at.len() / 60).max(1)))
+            .map(|k| shown.pose.transform_point(line[*k]))
+            .collect()
+    }
+
+    /// The placed parts and cables the edited step has taken off (see
     /// [`EditVisualization::off`](workpiece_core::EditVisualization::off)).
     pub fn taken_off(&self) -> Vec<String> {
         self.session()
@@ -371,6 +385,9 @@ impl Model {
             (Widget::PortInput(input), Candidate::Port { offer, .. }) => input.set(*offer).ok(),
             (Widget::ConnectorInput(input), Candidate::Reference { .. }) => {
                 Some(input.set(self.picked()?))
+            }
+            (Widget::ReferenceInput(input), Candidate::Cable { name, .. }) => {
+                Some(input.on_cable.as_ref()?(name.clone()))
             }
             (Widget::ReferenceInput(input), Candidate::Reference { instance, source }) => {
                 let at = self.picked().as_ref().and_then(|p| self.seen_at(p));

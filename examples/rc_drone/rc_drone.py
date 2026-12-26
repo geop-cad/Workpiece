@@ -185,9 +185,12 @@ def main(argv):
         face = P[part].faces(normal=normal, at=at, near=near)[0]
         return anchor(topo(face), {"FaceEdge": {"at": "Centre", "edge": edge}}, instance=part)
 
+    def cheek(side):         # the camera's screw hole in the cheek on that side
+        y = side * 12.6
+        hole = lambda e: not e["straight"] and abs(e["middle"][1] - y) < .01 and math.hypot(e["middle"][0] - CAMERA_X, e["middle"][2] - 16) < 1.3
+        return on_face("top_plate", P["top_plate"].edges(where=hole)[0], "Y" if side > 0 else "-Y", y, (CAMERA_X, y, 16))
+
     def rim(part, at, z, r=1.7):
-        if at is None:       # the camera's screw hole in the cheek
-            return on_face(part, P[part].edges(where=lambda e: not e["straight"] and abs(e["middle"][1] - 12.6) < .01 and math.hypot(e["middle"][0] - CAMERA_X, e["middle"][2] - 16) < 1.3)[0], "Y", 12.6, (CAMERA_X, 12.6, 16))
         near = lambda e: not e["straight"] and abs(math.hypot(e["middle"][0] - at[0], e["middle"][1] - at[1]) - r) < 0.02
         return on_face(part, P[part].edges(on=("Z", z), where=near)[0], "Z", z, (*at, z))
 
@@ -219,8 +222,8 @@ def main(argv):
     corner = (VTX_X + 10, 10)
     hardware("vtx_screw", P["m2_screw"], None, None, rim("bottom_plate", corner, PLATE + 3, 1.0), flip_onto=True, offset=(0, 0, 1.2))
     four("vtx_screws", "vtx_screw", (VTX_X, 0), corner)
-    hardware("camera_screw", P["m2_screw"], None, None, rim("top_plate", None, None, 1.1), flip_onto=True)
-    a.op("MirrorPart", "camera_screws", of="camera_screw", plane=axis("Y"))
+    hardware("camera_screw", P["m2_screw"], None, None, cheek(1), flip_onto=True)
+    hardware("camera_screws", P["m2_screw"], None, None, cheek(-1), flip_onto=True)
     # The arms' bolts and the canopy's, by the holes there are: the screw and the nut of each.
     # The arms' bolts: one arm's two, each a screw and a nut, and three times more about the middle.
     inner, outer = (BOLTS[0] * r2, BOLTS[0] * r2), (BOLTS[1] * r2, BOLTS[1] * r2)
@@ -252,7 +255,7 @@ def main(argv):
     if "--bare" not in argv:
         wires(a, P)
     a.instructions(title="RC DRONE 5 INCH: ASSEMBLY", per_page=4, order=BUILD_ORDER, notes=NOTES)
-    a.drawing(views=[view("top", "Top", (135, 285)), view("front", "Right", (135, 110)), view("iso", "IsometricFrontLeft", (400, 300))],
+    a.drawing(views=[view("top", "Top", (135, 285)), view("front", "Right", (135, 110)), view("iso", "IsometricFrontLeft", (305, 300))],
               scale=(1, 2), format="A2", id="drawing", parts_list=True, dimensions=False)
     rep = a.build(OUT, render=True, pictures=True, picture=os.path.join(HERE, "render.png"), size=(1600, 1100), seconds=20.0)
     rep.show()

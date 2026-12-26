@@ -35,6 +35,9 @@ pub struct ReferenceInput<M> {
     /// Whether it takes what is of a placed part too, for a step that
     /// may edit those (see [`ReferenceKind::accepts_placed`]).
     pub placed: bool,
+    /// For a field that takes cables too, which no [`Source`] names: the
+    /// message for the one picked, by its name.
+    pub on_cable: Option<WidgetHandler<String, M>>,
 }
 
 impl<M: 'static> ReferenceInput<M> {
@@ -56,6 +59,7 @@ impl<M: 'static> ReferenceInput<M> {
             optional: None,
             on_pick_at: None,
             placed: false,
+            on_cable: None,
         }
     }
 
@@ -78,6 +82,7 @@ impl<M: 'static> ReferenceInput<M> {
             optional: None,
             on_pick_at: None,
             placed: false,
+            on_cable: None,
         }
     }
 
@@ -97,6 +102,14 @@ impl<M: 'static> ReferenceInput<M> {
     #[must_use]
     pub fn of_placed(mut self, placed: bool) -> Self {
         self.placed = placed;
+        self
+    }
+
+    /// The same field, taking the cables of the world too: picking the one
+    /// called `name` produces `on_cable(name)`.
+    #[must_use]
+    pub fn or_cable(mut self, on_cable: impl Fn(String) -> M + 'static) -> Self {
+        self.on_cable = Some(Box::new(on_cable));
         self
     }
 
@@ -177,6 +190,7 @@ impl<M: 'static> ReferenceInput<M> {
                 .map(|(empty, on_clear)| (empty, map_handler(on_clear, f))),
             on_pick_at: self.on_pick_at.map(|h| map_handler(h, f)),
             placed: self.placed,
+            on_cable: self.on_cable.map(|h| map_handler(h, f)),
         }
     }
 }

@@ -1203,6 +1203,24 @@ impl Player {
                 }
             }
         }
+        // (The middle of a rectangle drawn from it, which nothing else need be
+        // on: known by the diagonal it is the middle of.)
+        if figure.tool == Tool::CenterRectangle
+            && let Some(&(at, Some(point))) = figure.clicks.first()
+            && !same.points.contains_key(&point)
+            && let Some((now, _)) = drawn(self.model())
+        {
+            let near = (rough * 4.0).min(0.4 * short);
+            let middle = now.constraints.values().find_map(|c| match c.kind {
+                Kind::Midpoint { point, .. } => {
+                    (now.at(point).distance(at) <= near).then_some(point)
+                }
+                _ => None,
+            });
+            if let Some(middle) = middle {
+                same.points.insert(point, middle);
+            }
+        }
         if figure.ends {
             self.acts += 1;
             self.stage.key(egui::Key::Escape, egui::Modifiers::NONE);
@@ -1419,7 +1437,12 @@ impl Player {
                 continue;
             }
             self.say("Construction geometry");
-            let done = self.select(&[Item::Entity(id)])
+            // (A point drawn by itself is clicked as a point.)
+            let item = match now.entities[&id].shape {
+                Shape::Point(p) => Item::Point(p),
+                _ => Item::Entity(id),
+            };
+            let done = self.select(&[item])
                 && self.press_so(&|m| {
                     sketch_after(m).is_some_and(|s| {
                         s.entities.get(&id).is_some_and(|e| e.construction == want)

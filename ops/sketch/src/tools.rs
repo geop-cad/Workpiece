@@ -1336,13 +1336,7 @@ fn build(args: &mut SketchArgs, state: &SketchState) -> Option<Vec<Item>> {
             let across = (a - c).perp_dot(b - c) / a.distance_squared(c);
             let forward = across >= 0.0 || (across > -0.02 && (a - c).dot(b - c) < 0.0);
             let center = point_at(args, &clicks[0]);
-            let first = point_at(
-                args,
-                &Snap {
-                    at: a,
-                    ..clicks[1].clone()
-                },
-            );
+            let first = point_at(args, &Snap { at: a, ..clicks[1] });
             let arc = |args: &mut SketchArgs, second: Id| {
                 let (start, end) = if forward {
                     (first, second)

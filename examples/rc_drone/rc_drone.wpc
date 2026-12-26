@@ -2471,15 +2471,44 @@
       }
     },
     {
-      "MirrorPart": {
+      "AddPart": {
         "args": {
-          "of": "camera_screw",
-          "plane": {
-            "FrameAxis": {
-              "axis": "Y",
-              "frame": "origin"
-            }
-          }
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_onto": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "top_plate"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "other_cheek/camera_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "other_cheek/cheek/side/e13"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "screw/ring/p9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "screw/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "m2_screw.wpc",
+          "variant": null
         },
         "id": "camera_screws"
       }
@@ -4051,7 +4080,7 @@
                 },
                 {
                   "at": [
-                    400.0,
+                    305.0,
                     300.0
                   ],
                   "id": "iso",
@@ -4101,7 +4130,7 @@
             },
             {
               "at": [
-                400.0,
+                305.0,
                 300.0
               ],
               "id": "iso",
@@ -4448,13 +4477,13 @@
       1.0
     ],
     "camera_screws/pose": [
-      48.00000000000004,
+      48.00000000000002,
       -12.600000000000007,
-      31.000000000000036,
+      31.000000000000007,
       0.7071067811865476,
       0.0,
       0.0,
-      -0.7071067811865478
+      0.7071067811865476
     ],
     "canopy/pose": [
       0.0,

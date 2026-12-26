@@ -40,8 +40,8 @@ Three things to know when reading a report:
 
 - A miss says that the search found no way, not that there is none. It gives up on a click or a wire after a while,
   so a slow computer finds a little less.
-- The order of an assembly's instructions is not clicked through: Earlier and Later move a step one place a click,
-  which is hundreds of clicks in a large assembly. It is left out and named (`orders not clicked through`).
+- The order of an assembly's instructions is said by taking the assembly apart: each part and wire is clicked off,
+  the last step first. What is said of a step is typed while the step shows.
 - A direction from which a part goes in, or the view its step is drawn from, written in a script as numbers has no
   field in the application, where an edge, a face or the present view is taken instead. Such a step is made without
   it, and counted (`ways in typed as numbers`): only the assembly instructions differ.

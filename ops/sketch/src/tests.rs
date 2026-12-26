@@ -523,6 +523,24 @@ fn mirrors_and_offsets_stay_tied() {
     let (_, q) = b.args.line(copy).expect("the copy");
     assert!(q.abs_diff_eq(Point2::new(-3.0, 2.0), 1e-6), "{q}");
 
+    // The middle of a rectangle drawn from it, clicked: the point is made
+    // one of the shape, and construction geometry again.
+    let mut b = Bench::new();
+    b.tool(Tool::CenterRectangle);
+    b.click(3.0, 2.0);
+    b.click(5.0, 3.0);
+    b.tool(Tool::Select);
+    b.click(3.0, 2.0);
+    let [Item::Point(middle)] = b.state.selection[..] else {
+        panic!("the middle, not {:?}", b.state.selection);
+    };
+    let dot = b.args.dot_at(middle).expect("it is drawn");
+    for construction in [false, true] {
+        b.act(Action::Construction);
+        assert_eq!(b.args.entities[&dot].construction, construction);
+        b.select(&[Item::Point(middle)]);
+    }
+
     // A rectangle offset: four parallel lines sharing corners, one distance.
     let mut b = Bench::new();
     b.tool(Tool::Rectangle);
@@ -4014,7 +4032,7 @@ fn the_angle_is_the_one_the_text_is_in() {
         // It is driven by its value as any other.
         assert!(new.set_value(id, wanted + 10.0));
         let (d, e) = (new.at(a) - new.at(tip), new.at(c) - new.at(tip));
-        let between = d.angle_to(e).abs().to_degrees();
+        let between = workpiece_core::math::angle_to(d, e).abs().to_degrees();
         let is = if wanted < 90.0 {
             between
         } else {

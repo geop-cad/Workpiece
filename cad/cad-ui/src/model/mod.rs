@@ -3964,6 +3964,7 @@ impl Model {
                         &ray,
                         &self.narrowed(with_planes(&input.kinds())),
                         input.placed,
+                        input.on_cable.is_some(),
                     ),
                     // A connector sits on anything, of the placed
                     // parts its field takes: in the world with the
@@ -4007,6 +4008,7 @@ impl Model {
                         &ray,
                         &self.narrowed(with_planes(&list.kinds)),
                         list.placed,
+                        false,
                     ),
                     _ => Vec::new(),
                 };
@@ -4123,6 +4125,22 @@ impl Model {
                     return Ok(());
                 };
                 let message = input.set(name.clone());
+                self.set_picking(None);
+                self.viewport.candidates.clear();
+                self.update(message)?;
+                self.pick_next();
+                return Ok(());
+            }
+            // A cable pointed at, for a field that takes them.
+            if let Some(Candidate::Cable { name, .. }) = &hovered {
+                let widget = edit::widget_at(&session.visualization.dialog, &field);
+                let Some(Widget::ReferenceInput(input)) = widget else {
+                    return Ok(());
+                };
+                let Some(on_cable) = &input.on_cable else {
+                    return Ok(());
+                };
+                let message = on_cable(name.clone());
                 self.set_picking(None);
                 self.viewport.candidates.clear();
                 self.update(message)?;

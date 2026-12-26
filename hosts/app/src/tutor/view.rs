@@ -281,7 +281,12 @@ impl Player {
                 .take(12)
                 .filter_map(|name| model.a_place_on(name))
                 .flat_map(|source| self.places(&source))
+                .chain(model.places_on_cable(&id))
                 .collect();
+            if places.is_empty() {
+                self.miss(format!("{id} is nowhere to be clicked"));
+                break;
+            }
             let wanted = &order[left - 1..];
             let right = |m: &Made| {
                 m.args["order"].as_array().is_some_and(|is| {
@@ -289,10 +294,15 @@ impl Player {
                         && is[left - 1..].iter().zip(wanted).all(|(a, b)| a == b)
                 })
             };
-            let asked = |c: &workpiece_ui::Candidate| {
-                matches!(c, workpiece_ui::Candidate::Reference { instance, source }
-                    if instance.first().or(source.instance().map(|_| &id))
-                        .is_some_and(|name| of(&id, name)))
+            let asked = |c: &workpiece_ui::Candidate| match c {
+                workpiece_ui::Candidate::Reference { instance, source } => {
+                    let name = instance.first().or(source.instance().map(|_| &id));
+                    name.is_some_and(|name| of(&id, name))
+                }
+                workpiece_ui::Candidate::Cable { instance, name } => {
+                    instance.is_empty() && *name == id
+                }
+                _ => false,
             };
             if let Err(why) = self.pick_asked(&places, &right, &asked) {
                 self.miss(format!("{id} cannot be taken off by a click: {why:#}"));
@@ -304,6 +314,62 @@ impl Player {
             }
         }
         self.press_icon("play");
+    }
+
+    /// Which step of assembly instructions the dialog says it shows.
+    fn shown_step(&self) -> Option<String> {
+        use workpiece_core::widgets::Widget;
+        let dialog = self.dialog()?;
+        let mut stack = vec![dialog.fields()];
+        while let Some(widget) = stack.pop() {
+            match widget {
+                Widget::Label(l) if l.label == "Step" => return Some(l.text.clone()),
+                other => stack.extend(other.children()),
+            }
+        }
+        None
+    }
+
+    /// Writes what `goal` says of the steps of assembly instructions: steps
+    /// on to each, and types it there.
+    pub fn say_notes(&mut self, goal: &Made) {
+        let notes = |made: &Made| made.args["notes"].as_array().cloned().unwrap_or_default();
+        let wanted = notes(goal);
+        if wanted.is_empty() {
+            return;
+        }
+        // (Standing still, not played.)
+        self.press_icon("pause");
+        let mut left = wanted.len();
+        // (All the steps, once round: more than any assembly has.)
+        for _ in 0..1000 {
+            // What a text typed now would be said of: the step shown.
+            let act = super::fields::acts(self.model(), goal)
+                .into_iter()
+                .find(|act| {
+                    let made = act.made.as_ref().map(notes).unwrap_or_default();
+                    matches!(act.how, super::fields::How::Write(_))
+                        && made.iter().all(|note| wanted.contains(note))
+                });
+            if let Some(act) = act {
+                self.say(act.said.clone());
+                if let Err(why) = self.work(&act) {
+                    self.miss(format!("{}: {why:#}", act.said));
+                    return;
+                }
+                self.stage.settle();
+                left -= 1;
+            }
+            if left == 0 {
+                return;
+            }
+            let was = self.shown_step();
+            self.press_icon("step-on");
+            if self.shown_step() == was {
+                break;
+            }
+        }
+        self.miss(format!("{left} notes are of no step shown"));
     }
 
     /// Clicks the button of the dialog with this icon.

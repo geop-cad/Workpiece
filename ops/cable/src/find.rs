@@ -242,7 +242,7 @@ impl Solid<'_> {
         }
         let i = index([0, 1, 2].map(|d| fine[d] - coarse[d] * CUBES))?;
         let mut parts = block.part_of.iter_mut();
-        let of = parts.find_map(|(k, cubes)| {
+        parts.find_map(|(k, cubes)| {
             if cubes[i] == Cube::Surface {
                 cubes[i] = match self.has(*k, middle(fine, FINE)) {
                     true => Cube::Solid,
@@ -250,8 +250,7 @@ impl Solid<'_> {
                 };
             }
             (cubes[i] == Cube::Solid && counts(*k)).then_some(*k)
-        });
-        of
+        })
     }
 
     /// Whether the small cube `p` is in is solid.
@@ -402,9 +401,11 @@ fn on_grid(
     };
     let turn = |a: Point3, b: Point3| {
         let c = a.normalize().dot(b.normalize());
-        (c > -0.01).then(|| bend * (1.0 - c) * 1.2)
+        (c > -0.01).then_some(bend * (1.0 - c) * 1.2)
     };
-    let mut best: HashMap<([i32; 3], usize), (f64, Option<([i32; 3], usize)>)> = HashMap::new();
+    /// A place of the grid, and the way it was come to by.
+    type At = ([i32; 3], usize);
+    let mut best: HashMap<At, (f64, Option<At>)> = HashMap::new();
     let mut open = BinaryHeap::new();
     best.insert((start, first), (0.0, None));
     open.push(Open {
@@ -553,14 +554,14 @@ pub(crate) fn find_while(
     let kept = RefCell::new(Spans::default());
     // How it lies by `via`.
     let lay = |via: &[Point3]| {
-        let mut passing = vec![start.clone()];
+        let mut passing = vec![start];
         passing.extend(via.iter().map(|at| Passing {
             at: *at,
             along: None,
             lead: 0.0,
             normal: None,
         }));
-        passing.push(end.clone());
+        passing.push(end);
         let mut tried = cable.clone();
         let open = |at: Point3| CablePoint {
             instance: Vec::new(),
@@ -832,6 +833,7 @@ fn simplified(line: &[(Point3, f64)], off: f64) -> Vec<(f64, Point3)> {
 
 /// Moves the points `via` about by `steps`, as long as the cable lies the
 /// better for it.
+#[allow(clippy::type_complexity)]
 fn settle(
     via: &mut [(f64, Point3)],
     now: &mut Lies,
