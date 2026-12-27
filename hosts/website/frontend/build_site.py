@@ -97,7 +97,7 @@ DISCORD = "https://discord.gg/btRDgrcwJ5"
 # Where the project can be sponsored.
 KOFI = "https://ko-fi.com/tobiasjacob"
 
-# The demonstration video on YouTube.
+# The longer demonstration on YouTube (a link: nothing is loaded from there).
 VIDEO = "YkeahgvrS-c"
 
 def page(title, description, body, root="", path="", extra_head="", script="", base=False, statistics=True,
@@ -970,21 +970,21 @@ def home():
   </div>
 </section>
 
-{checks()}
-
 <section id="video" aria-labelledby="video-h">
   <div class="wrap">
     <h2 id="video-h">See it work</h2>
-    <p class="lead">A minute and a quarter of the program itself: a part's history, an edit, its drawing, an assembly, a part written in Python.</p>
-    <div class="video" id="demo-video">
-      <a href="https://youtu.be/{VIDEO}" aria-label="Play the demonstration video (loads it from YouTube)">
-        <img src="assets/video-poster.webp" alt="The Workpiece app with a bearing unit pulled apart into its parts" width="1280" height="720" loading="lazy">
-        <span class="play" aria-hidden="true"></span>
-      </a>
+    <p class="lead">Forty seconds: an agent&rsquo;s script, what the checks found in its first draft, and the film of how to build it.</p>
+    <div class="video" id="trailer">
+      <video controls preload="none" playsinline muted poster="assets/trailer.webp" width="1920" height="1080" aria-label="Trailer, without sound: an agent designs a drone, Workpiece finds 33 clashes in the first draft, and none after they are mended">
+        <source src="assets/trailer.mp4" type="video/mp4">
+      </video>
+      <button type="button" class="play" aria-label="Play the trailer" hidden></button>
     </div>
-    <p class="small">The video is on YouTube; nothing is loaded from there until you press play (<a href="privacy.html#video">privacy</a>).</p>
+    <p class="small">No sound. There is also <a href="https://youtu.be/{VIDEO}">a longer look at the app on YouTube</a>.</p>
   </div>
 </section>
+
+{checks()}
 
 {audiences()}
 {apart()}
@@ -1059,21 +1059,14 @@ LIGHTBOX = """<dialog id="lightbox" aria-labelledby="lb-title">
 </dialog>
 <script>
 (function () {
-  // The video: its player comes from YouTube's no-cookie address, and only on the click.
-  var v = document.getElementById('demo-video');
-  if (!v) return;
-  var link = v.querySelector('a'), id = link.href.split('/').pop();
-  link.addEventListener('click', function (ev) {
-    ev.preventDefault();
-    var f = document.createElement('iframe');
-    f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
-    f.title = 'Workpiece demonstration video';
-    f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    f.allowFullscreen = true;
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    v.replaceChildren(f);
+  // The trailer: a large button starts it; that it was played is counted, once.
+  var v = document.querySelector('#trailer video'), go = document.querySelector('#trailer .play');
+  if (v) go.hidden = false;
+  if (v) go.addEventListener('click', function () { v.play(); v.focus(); });
+  if (v) v.addEventListener('play', function () {
+    go.hidden = true;
     if (window.workpieceTrack) window.workpieceTrack('video_play');
-  });
+  }, { once: true });
 })();
 </script>
 <script>
@@ -1169,7 +1162,7 @@ def privacy():
     body = f"""<div class="wrap prose">
   <h1>Privacy</h1>
   <p class="small">Covers {e(host)}: the home page, the documentation at <a href="docs/">docs/</a>, the examples and
-  the application in the browser at <a href="app/">app/</a>. Last changed 26 November 2026.</p>
+  the application in the browser at <a href="app/">app/</a>. Last changed 27 December 2026.</p>
 
   <h2>Who is responsible</h2>
   <p>Tobias Jacob<br>Hübingerweg 26<br>56323 Waldesch<br>Germany<br>
@@ -1184,9 +1177,8 @@ def privacy():
     anything on your device. You can switch them off <a href="#switch">below</a>; they are off by themselves
     if your browser sends Do Not Track or Global Privacy Control.</li>
     <li>No advertising, no tracking across sites, no session recordings, no selling of data. Every script,
-    font and picture is served from this site; no page loads anything from someone else's server, except the
-    human check of the assistant (Cloudflare Turnstile, below), and only once you write to the assistant, and
-    the video on the home page (YouTube, below), and only once you press play.</li>
+    font, picture and film is served from this site; no page loads anything from someone else's server, except the
+    human check of the assistant (Cloudflare Turnstile, below), and only once you write to the assistant.</li>
   </ul>
 
   <h2>Hosting</h2>
@@ -1195,15 +1187,6 @@ def privacy():
   page, browser identification) and may keep them in short-lived logs for security and to keep the service running.
   Legal basis: Art. 6(1)(f) GDPR, our legitimate interest in serving the site securely. Cloudflare is certified under
   the EU-US Data Privacy Framework and processes this data on our behalf under a data processing agreement.</p>
-
-  <h2 id="video">The video on the home page</h2>
-  <p>The home page shows a still picture of the demonstration video, served from this site. Only when you press
-  play does your browser load the player from <code>www.youtube-nocookie.com</code> (YouTube, a service of Google
-  Ireland Limited, Gordon House, Barrow Street, Dublin 4, Ireland). YouTube then receives your IP address, the
-  technical data of the request and that the player was opened from this site, and may set its own storage once
-  the video plays; if you are signed in to Google, it can connect the view with your account. Legal basis: Art.
-  6(1)(a) GDPR, your consent by pressing play. <a href="https://policies.google.com/privacy">Google's privacy
-  policy</a>.</p>
 
   <h2 id="statistics">Anonymous usage statistics</h2>
   <p>To learn which pages are read, which examples are opened and which features of the application are used or
