@@ -694,7 +694,7 @@ fn settle_parts(world: &mut World, cache: &workpiece_core::Cache) {
         }
         held.extend(moved.clone());
     }
-    brought(world, cache);
+    brought(world);
     led(world);
     let solved = solve(world, None);
     for (name, pose) in solved.poses {
@@ -704,25 +704,46 @@ fn settle_parts(world: &mut World, cache: &workpiece_core::Cache) {
     }
 }
 
-/// Brings each part of `world` that several mates hold, some of them just
-/// made (`cache` does not know them), to where they hold it, all else left
-/// where it stands: a clevis mated to an arm comes to the arm, and does
-/// not turn it. Where that cannot be (the last mate of a linkage), what
-/// it is mated to gives way too, in the solve of the whole.
-fn brought(world: &mut World, cache: &workpiece_core::Cache) {
+/// Brings each part of `world` whose mates do not hold (they were just
+/// made, or changed) to where they hold it, all else left where it
+/// stands: a clevis mated to an arm comes to the arm, and a screw turned in
+/// its hole does not turn what the hole is in. Where that cannot be (the
+/// last mate of a linkage), what it is mated to gives way too, in the solve
+/// of the whole.
+fn brought(world: &mut World) {
     let step = |joint: &Joint| {
         let step = joint.name.split('/').next().unwrap_or_default();
         step.to_owned()
     };
-    let mut new: Vec<String> = Vec::new();
+    let mut off: Vec<String> = Vec::new();
     for joint in &world.joints {
         let id = step(joint);
-        let made = cache.get(&entry(&joint.name, "made")).is_some();
-        if !made && !joint.kind.alone() && world.instances.contains_key(&id) && !new.contains(&id) {
-            new.push(id);
+        // (What is driven takes along what hangs on it: see [`led`].)
+        if joint.kind.alone() && (joint.limits.angle.is_some() || joint.limits.distance.is_some()) {
+            continue;
+        }
+        if world.instances.contains_key(&id) && !off.contains(&id) {
+            off.push(id);
         }
     }
-    for id in new {
+    for id in off {
+        let stands = |c: &workpiece_core::world::Connector| match &c.instance {
+            Some(name) => world.instances.get(name).map(|i| i.pose * c.frame),
+            None => Some(c.frame),
+        };
+        let lying: Option<Vec<Joint>> = world
+            .joints
+            .iter()
+            .filter(|j| step(j) == id)
+            .map(|joint| {
+                let mut joint = joint.clone();
+                (joint.a.frame, joint.b.frame) = (stands(&joint.a)?, stands(&joint.b)?);
+                Some(joint)
+            })
+            .collect();
+        if lying.is_none_or(|lying| self::off(&lying) < 1e-6) {
+            continue;
+        }
         let own = |name: &str| {
             name.strip_prefix(&*id)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))

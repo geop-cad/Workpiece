@@ -20,6 +20,7 @@ mod board;
 mod fields;
 pub mod making;
 mod mates;
+mod motion;
 mod paper;
 mod player;
 mod sketch;
@@ -296,6 +297,8 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
                 player.stage.pace = pacing.pace(from);
             }
             player.make_step(op, kept, all.get(k + 1).copied())?;
+            let so_far: Vec<&str> = all[..=k].iter().map(|op| op.id()).collect();
+            player.straighten(part, &so_far)?;
             if let Some(pacing) = &mut pacing {
                 let took = (player.stage.filmed() - from) * player.stage.pace;
                 pacing.passed(much(op), took);
@@ -318,7 +321,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
                 println!("    {}", miss.what);
             }
             for moved in &player.moved[stood..] {
-                println!("    (left {} on in its motion)", moved.what);
+                println!("    (moved on in its motion, and put back: {})", moved.what);
             }
         }
         // As it was to be, and saved for what places it.
@@ -375,7 +378,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             "seconds": player.stage.filmed(),
             "by hand": misses.is_empty(),
             "ways in typed as numbers": player.otherwise,
-            "left elsewhere in their motion": moved,
+            "moved on in their motion, and put back": moved,
             "not by hand": misses,
         });
         std::fs::write(report, serde_json::to_string_pretty(&said)?)?;

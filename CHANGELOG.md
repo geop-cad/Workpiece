@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An assembly placed in another can move inside there ("Moves inside" where it is placed; Python: `add_part(..., flexible=True)`): a wing's ailerons turn on the plane as they do in the wing. Its joints are called after where it is placed (`wing/port_aileron`), for Motion, `Drive` and `Mechanism`, and what is mated onto a part that moves in it follows that part.
 - `workpiece touching asm.wpc part` finds the mates that hold a part where it stands: the faces it lies on, the holes it is in line with, or one joint between two round edges. Python: `mates=[touching("chassis")]`, for a script that knows where a part goes and a file in which it is held as a person would mate it.
 - Propellers that turn right ("5x4.3x3 R"), for the other half of a quadcopter's.
+- "Centred" among the classic mates: two round edges centre on centre, free to turn every way, as a ball end is held.
 - A part that its mates leave free to turn about an axis, or to slide along it, has "Turned to (°)" and "Along" in its dialog: where it stands is typed, or dragged as before.
 
 ### Changed

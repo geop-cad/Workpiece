@@ -20,6 +20,9 @@ pub enum Relating {
     Coincident,
     /// Their axes are one.
     Concentric,
+    /// Their centres are one, whichever way they look: two round edges held
+    /// as by a ball.
+    Centred,
     /// They look the same way.
     Parallel,
     /// They are square to each other.
@@ -36,6 +39,7 @@ impl workpiece_core::Choices for Relating {
     const ALL: &'static [Self] = &[
         Relating::Coincident,
         Relating::Concentric,
+        Relating::Centred,
         Relating::Parallel,
         Relating::Perpendicular,
         Relating::Tangent,
@@ -47,6 +51,7 @@ impl workpiece_core::Choices for Relating {
         match self {
             Relating::Coincident => "Coincident",
             Relating::Concentric => "Concentric",
+            Relating::Centred => "Centred",
             Relating::Parallel => "Parallel",
             Relating::Perpendicular => "Perpendicular",
             Relating::Tangent => "Tangent",
@@ -59,6 +64,7 @@ impl workpiece_core::Choices for Relating {
         Some(match self {
             Relating::Coincident => "rel-coincident",
             Relating::Concentric => "rel-concentric",
+            Relating::Centred => "rel-centred",
             Relating::Parallel => "rel-parallel",
             Relating::Perpendicular => "rel-perpendicular",
             Relating::Tangent => "rel-tangent",
@@ -137,6 +143,10 @@ impl Sides {
             Relating::Concentric => {
                 (a.can(Line) && b.can(Line) && (a.around || b.around)).then_some((Line, Line))
             }
+            Relating::Centred => {
+                let round = |s: &Side| s.around && s.can(Point);
+                (round(a) && round(b)).then_some((Point, Point))
+            }
             Relating::Parallel | Relating::Perpendicular | Relating::Angle => alike(&[Plane, Line]),
             Relating::Tangent => match (a.round, b.round) {
                 (Some(_), Some(_)) => Some((Line, Line)),
@@ -184,7 +194,7 @@ impl Sides {
             }
             Relating::Parallel => a == b,
             Relating::Perpendicular => a != b,
-            Relating::Tangent | Relating::Angle => false,
+            Relating::Tangent | Relating::Angle | Relating::Centred => false,
         }
     }
 
@@ -285,7 +295,9 @@ impl Sides {
         };
         let apart = JointKind::Apart(a, b);
         Ok(match kind {
-            Relating::Coincident | Relating::Concentric => (apart, Limits::default()),
+            Relating::Coincident | Relating::Concentric | Relating::Centred => {
+                (apart, Limits::default())
+            }
             Relating::Distance => (apart, distance(mate.value)),
             Relating::Tangent => {
                 let far = match (self.0.round, self.1.round) {

@@ -693,7 +693,7 @@ print(report.mass_total)                                  # all of it (kg)
   standing on a plate); `flip_onto=True` turns the other. `offset=(x, y, z)` holds it off, `turn=(x, y, z)` degrees
   turns a fastened one. One joint holds a part. Or
   classic mates, several to a part, each holding one thing between two vertices, edges or faces:
-  `"Coincident"`, `"Concentric"`, `"Parallel"`, `"Perpendicular"`, `"Tangent"`,
+  `"Coincident"`, `"Concentric"`, `"Centred"` (two round edges, centre on centre, free to turn every way: a ball end), `"Parallel"`, `"Perpendicular"`, `"Tangent"`,
   `"Distance"` with `value=` (from a plane, along its normal), `"Angle"` with `value=degrees`;
   only `flip_onto` / `flip_with` go with them. Snaps: "Datum", "FaceCentre",
   "FaceAxis", "EdgeMiddle", "Vertex", "ArcCentre". The joints are named after the step (the

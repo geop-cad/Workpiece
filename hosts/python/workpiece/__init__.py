@@ -280,7 +280,7 @@ def seat() -> dict:
 
 
 _CONSTRAINTS = ("Fastened", "Revolute", "Slider", "Cylindrical", "Planar", "Ball")
-_RELATIONS = ("Coincident", "Concentric", "Parallel", "Perpendicular", "Tangent", "Distance", "Angle")
+_RELATIONS = ("Coincident", "Concentric", "Centred", "Parallel", "Perpendicular", "Tangent", "Distance", "Angle")
 
 
 def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, flip_with: bool = False,
@@ -292,7 +292,7 @@ def mate(onto, with_, constraint: str = "Fastened", flip_onto: bool = False, fli
     coincident: it turns about the axis), "Slider", "Cylindrical" (concentric), "Planar", "Ball".
     One such joint holds a part. Or a mate of classic CAD, of which a part takes several, each
     holding one thing between two vertices, edges or faces as they are: "Coincident", "Concentric",
-    "Parallel", "Perpendicular", "Tangent" (a round face; flip_with=True: from inside, or on the
+    "Centred" (two round edges, centre on centre, turning every way: a ball end), "Parallel", "Perpendicular", "Tangent" (a round face; flip_with=True: from inside, or on the
     other side), "Distance" (value=how far; from a plane along its normal) or "Angle"
     (value=degrees). Those know no offset, turn or limits, and only the flips.
     flip_onto / flip_with turn that reference over (its z the other way): two faces put against

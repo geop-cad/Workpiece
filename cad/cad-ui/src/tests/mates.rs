@@ -628,3 +628,31 @@ fn where_a_part_stands_that_can_still_turn_is_typed() -> anyhow::Result<()> {
     assert!(enter(&mut m, "Along", 0.0).is_err());
     Ok(())
 }
+
+#[test]
+fn two_round_edges_are_held_centre_on_centre() -> anyhow::Result<()> {
+    let mut m = placing()?;
+    choose(&mut m, "", 0, "Classic")?;
+    let rim = "post/end/e8";
+    let around = |r: f64, z: f64| {
+        let a = (-60.0_f64).to_radians();
+        [r * libm::cos(a), r * libm::sin(a), z]
+    };
+    click_on(&mut m, "base", rim, around(0.3, 1.25))?;
+    click_on(&mut m, "lid", rim, around(0.15, 0.7))?;
+    assert_eq!(relations(&m), [Some(Relating::Concentric)]);
+    choose(&mut m, "Mate", 0, "Centred")?;
+    let centre = |m: &Model| lid(m).transform_point(Point3::new(0.0, 0.0, 0.7));
+    let top = Point3::new(0.0, 0.0, 1.25);
+    assert!(centre(&m).abs_diff_eq(top, 1e-6), "{}", centre(&m));
+    // It turns every way about that: laid over, it stays there.
+    let over = lid(&m).with_euler_degrees([50.0, 20.0, 0.0]);
+    m.update(Message::Keep {
+        part: "all.wpc".into(),
+        id: "lid".into(),
+        kept: workpiece_ops_instances::assembly::kept(&over),
+    })?;
+    assert!(centre(&m).abs_diff_eq(top, 1e-6), "{}", centre(&m));
+    assert!(lid(&m).axis(Axis::Z).z < 0.95, "laid over");
+    Ok(())
+}

@@ -148,6 +148,7 @@ const OPTION_ICONS: &[(&str, &str)] = icons!(
     "mech-rack",
     "mech-screw",
     "rel-angle",
+    "rel-centred",
     "rel-coincident",
     "rel-concentric",
     "rel-distance",

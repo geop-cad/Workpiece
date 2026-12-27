@@ -11,7 +11,7 @@ BUILD_ORDER. The ailerons are hinged in the wing, which moves inside where it is
 """
 import math, os, sys
 from common import HERE, materials
-from workpiece import Part, anchor, axis, on_surface, through, topo, touching, view
+from workpiece import Part, anchor, axis, mate, on_surface, through, topo, touching, view
 import pod as P
 import stock
 import tail as T
@@ -171,7 +171,7 @@ def wing():
 BUILD_ORDER = [
     "pod", "motor", "motor_screw_side", "motor_screws_side", "motor_screw_upright", "motor_screws_upright",
     "elevator_servo", "servo_screw", "servo_screws", "elevator_arm", "esc", "MOT", "receiver", "THR", "ELE", "boom", "pod_bolt", "tail_mount", "tail_bolt",
-    "pivot_rod", "joiner_rod", "port_stabiliser", "starboard_stabiliser", "fin_rod", "fin_rods", "fin", "elevator_horn", "elevator_link", "elevator_pin",
+    "pivot_rod", "joiner_rod", "port_stabiliser", "starboard_stabiliser", "fin_rod", "fin_rods", "fin", "elevator_horn", "elevator_link",
     "wing", "wing_bolt_front", "wing_bolts_front", "wing_bolt_rear", "wing_bolts_rear", "AIL-P", "AIL-S",
     "battery", "strap", "BAT", "canopy", "canopy_screw",
     "prop_adapter", "propeller", "prop_nut"]
@@ -236,10 +236,9 @@ def plane():
     along = towards(*ELEV_ENDS)
     a.add_part(link("ELEVATOR LINK", "elevator_link.wpc", stock.pushrod("ELEVATOR ROD", "elevator_rod.wpc", ELEV_ROD, CARBON), ELEV_LINK, Y),
                id="elevator_link", at=ELEV_ENDS[0], euler=turned(along, towards((0, 0, 0), cross(along, cross(Z, along)))), approach=(1, 0, 0), stretch=True,
-               mates=[touching("elevator_horn", only=["Concentric"], free=2)])
-    rim = lambda face, edge, *instance: anchor(topo(face), {"FaceEdge": {"at": "Centre", "edge": edge}}, instance=list(instance))
-    a.op("Mate", "elevator_pin", kind="Ball", a=rim("arm/start", "arm/start/e16", "elevator_arm"),
-         b=rim("servo_clevis/leaf/end", "servo_clevis/leaf/end/e11", "elevator_link", "servo_clevis"))
+               mates=[touching("elevator_horn", only=["Concentric"], free=2),
+                      mate(anchor(topo("arm/start/e16"), "ArcCentre", instance="elevator_arm"),
+                           anchor(topo("servo_clevis/leaf/end/e11"), "ArcCentre", instance="servo_clevis"), "Centred")])
     # The propeller on its adapter on the motor's shaft.
     a.add_part(stock.adapter(), id="prop_adapter", at=(P.NOSE + 24, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1), mates=turns("motor"))
     a.standard_part("Propeller", "9x6x2", id="propeller", at=(P.NOSE + 30, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1), mates=held("prop_adapter"))
