@@ -3937,6 +3937,1064 @@
    "drawing_problems": 0
   }
  },
+ "rc_excavator": {
+  "axle.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 1410.0515026862195
+   },
+   "bodies": [
+    [
+     "rod",
+     5,
+     7
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "band.wpc": {
+   "steps": 7,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 109713.66032997606
+   },
+   "bodies": [
+    [
+     "loop",
+     54,
+     156
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "base.wpc": {
+   "steps": 45,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 101137.99401787094
+   },
+   "bodies": [
+    [
+     "wall",
+     68,
+     185
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "boom.wpc": {
+   "steps": 17,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 101273.56405630402
+   },
+   "bodies": [
+    [
+     "beam",
+     28,
+     75
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "boom_link.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2523.014672264242
+   },
+   "bodies": [
+    [
+     "bar",
+     8,
+     18
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "bucket.wpc": {
+   "steps": 13,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 19824.51496004376
+   },
+   "bodies": [
+    [
+     "scoop",
+     26,
+     75
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "bucket_link.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2434.173872264242
+   },
+   "bodies": [
+    [
+     "bar",
+     8,
+     18
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "drive_drum.wpc": {
+   "steps": 7,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 53185.77786033969
+   },
+   "bodies": [
+    [
+     "drum",
+     52,
+     146
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "idler.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 44252.15995920048
+   },
+   "bodies": [
+    [
+     "drum",
+     6,
+     12
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rc_excavator.wpc": {
+   "steps": 99,
+   "failed": 0,
+   "volumes": {
+    "base": 101137.99401787094,
+    "battery": 36177.17136517389,
+    "boom": 101273.56405630402,
+    "boom_horn": 1015.2729552250466,
+    "boom_link": 2523.014672264242,
+    "boom_lug_pin": 88.84816723433636,
+    "boom_pin": 118.30059836174068,
+    "boom_pivot": 1077.5626242698436,
+    "boom_pivot_nut": 168.21615725915902,
+    "boom_servo": 30765.20906465786,
+    "bucket": 19824.51496004376,
+    "bucket_horn": 1015.2729552250466,
+    "bucket_link": 2434.173872264242,
+    "bucket_lug_pin": 88.84816723433636,
+    "bucket_pin": 118.30059836174068,
+    "bucket_pivot": 1077.5626242698436,
+    "bucket_pivot_nut": 168.21615725915902,
+    "bucket_servo": 10721.714559738712,
+    "distribution": 2213.781080175279,
+    "left_axle": 1410.0515026862195,
+    "left_axle_nut": 168.21615725915902,
+    "left_band": 109713.66032997606,
+    "left_drum": 53185.77786033969,
+    "left_drum_nut": 168.21615725915902,
+    "left_drum_washer": 56.47798192991052,
+    "left_esc": 12450.823001646928,
+    "left_idler": 44252.15995920048,
+    "left_idler_nut": 168.21615725915902,
+    "left_idler_screw": 1175.737394694525,
+    "left_idler_washer": 56.47798192991052,
+    "left_motor": 14422.923263681489,
+    "left_motor_screw": 79.03069019186825,
+    "left_motor_screws/2": 79.03069019186825,
+    "left_pinion": 140.5414753400186,
+    "left_spur": 3858.5608793667166,
+    "left_wheel": 15660.211059614403,
+    "left_wheel_nut": 168.21615725915902,
+    "left_wheel_nuts/2": 168.21615725915902,
+    "left_wheel_nuts/3": 168.21615725915902,
+    "left_wheel_screw": 1175.737394694525,
+    "left_wheel_screws/2": 1175.737394694525,
+    "left_wheel_screws/3": 1175.737394694525,
+    "left_wheels/2": 15660.211059614403,
+    "left_wheels/3": 15660.211059614403,
+    "receiver": 16231.68141798667,
+    "right_axle": 1410.0515026862195,
+    "right_axle_nut": 168.21615725915902,
+    "right_band": 109713.66032997606,
+    "right_drum": 53185.77786033969,
+    "right_drum_nut": 168.21615725915902,
+    "right_drum_washer": 56.47798192991052,
+    "right_esc": 12450.823001646928,
+    "right_idler": 44252.15995920048,
+    "right_idler_nut": 168.21615725915902,
+    "right_idler_screw": 1175.737394694525,
+    "right_idler_washer": 56.47798192991052,
+    "right_motor": 14422.923263681489,
+    "right_motor_screw": 79.03069019186825,
+    "right_motor_screws/2": 79.03069019186825,
+    "right_pinion": 140.5414753400186,
+    "right_spur": 3858.5608793667166,
+    "right_wheel": 15660.211059614403,
+    "right_wheel_nut": 168.21615725915902,
+    "right_wheel_nuts/2": 168.21615725915902,
+    "right_wheel_nuts/3": 168.21615725915902,
+    "right_wheel_screw": 1175.737394694525,
+    "right_wheel_screws/2": 1175.737394694525,
+    "right_wheel_screws/3": 1175.737394694525,
+    "right_wheels/2": 15660.211059614403,
+    "right_wheels/3": 15660.211059614403,
+    "ring": 8164.213908516475,
+    "slew_esc": 12450.823001646928,
+    "slew_motor": 14422.923263681489,
+    "slew_motor_screw": 79.03069019186825,
+    "slew_motor_screws/2": 79.03069019186825,
+    "slew_pinion": 140.5414753400186,
+    "slew_spur": 3858.5608793667166,
+    "stick": 26184.10606711497,
+    "stick_clevis_aft": 261.0277164057724,
+    "stick_clevis_fore": 261.0277164057724,
+    "stick_horn": 1015.2729552250466,
+    "stick_pivot": 979.3878538451627,
+    "stick_pivot_nut": 168.21615725915902,
+    "stick_pushrod": 314.1592653589794,
+    "stick_servo": 22137.26403238442,
+    "strap": 2043.315388818652,
+    "turret": 106733.82658748553
+   },
+   "bodies": [
+    [
+     "base/wall",
+     68,
+     185
+    ],
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "boom/beam",
+     28,
+     75
+    ],
+    [
+     "boom_horn/boom_horn",
+     28,
+     78
+    ],
+    [
+     "boom_horn/boom_horn/socket",
+     10,
+     24
+    ],
+    [
+     "boom_link/bar",
+     8,
+     18
+    ],
+    [
+     "boom_lug_pin/boom_lug_pin",
+     11,
+     24
+    ],
+    [
+     "boom_pin/boom_pin",
+     11,
+     24
+    ],
+    [
+     "boom_pivot/boom_pivot",
+     13,
+     30
+    ],
+    [
+     "boom_pivot_nut/boom_pivot_nut",
+     12,
+     30
+    ],
+    [
+     "boom_servo/boom_servo",
+     10,
+     24
+    ],
+    [
+     "boom_servo/boom_servo/ear",
+     14,
+     36
+    ],
+    [
+     "boom_servo/boom_servo/ear2",
+     14,
+     36
+    ],
+    [
+     "boom_servo/boom_servo/boss",
+     6,
+     12
+    ],
+    [
+     "boom_servo/boom_servo/output",
+     6,
+     12
+    ],
+    [
+     "bucket/scoop",
+     26,
+     75
+    ],
+    [
+     "bucket_horn/bucket_horn",
+     28,
+     78
+    ],
+    [
+     "bucket_horn/bucket_horn/socket",
+     10,
+     24
+    ],
+    [
+     "bucket_link/bar",
+     8,
+     18
+    ],
+    [
+     "bucket_lug_pin/bucket_lug_pin",
+     11,
+     24
+    ],
+    [
+     "bucket_pin/bucket_pin",
+     11,
+     24
+    ],
+    [
+     "bucket_pivot/bucket_pivot",
+     13,
+     30
+    ],
+    [
+     "bucket_pivot_nut/bucket_pivot_nut",
+     12,
+     30
+    ],
+    [
+     "bucket_servo/bucket_servo",
+     10,
+     24
+    ],
+    [
+     "bucket_servo/bucket_servo/ear",
+     10,
+     24
+    ],
+    [
+     "bucket_servo/bucket_servo/ear2",
+     10,
+     24
+    ],
+    [
+     "bucket_servo/bucket_servo/boss",
+     6,
+     12
+    ],
+    [
+     "bucket_servo/bucket_servo/output",
+     6,
+     12
+    ],
+    [
+     "distribution/distribution",
+     26,
+     72
+    ],
+    [
+     "distribution/distribution/battery",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/esc 1",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/esc 2",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/esc 3",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/esc 4",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/5 V",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/12 V",
+     10,
+     24
+    ],
+    [
+     "distribution/distribution/block",
+     6,
+     12
+    ],
+    [
+     "left_axle/rod",
+     5,
+     7
+    ],
+    [
+     "left_axle_nut/left_axle_nut",
+     12,
+     30
+    ],
+    [
+     "left_band/loop",
+     54,
+     156
+    ],
+    [
+     "left_drum/drum",
+     52,
+     146
+    ],
+    [
+     "left_drum_nut/left_drum_nut",
+     12,
+     30
+    ],
+    [
+     "left_drum_washer/left_drum_washer",
+     10,
+     24
+    ],
+    [
+     "left_esc/left_esc",
+     10,
+     24
+    ],
+    [
+     "left_esc/left_esc/fins",
+     26,
+     72
+    ],
+    [
+     "left_idler/drum",
+     6,
+     12
+    ],
+    [
+     "left_idler_nut/left_idler_nut",
+     12,
+     30
+    ],
+    [
+     "left_idler_screw/left_idler_screw",
+     13,
+     30
+    ],
+    [
+     "left_idler_washer/left_idler_washer",
+     10,
+     24
+    ],
+    [
+     "left_motor/left_motor",
+     6,
+     12
+    ],
+    [
+     "left_motor/left_motor/front",
+     14,
+     36
+    ],
+    [
+     "left_motor/left_motor/boss",
+     10,
+     24
+    ],
+    [
+     "left_motor/left_motor/shaft",
+     6,
+     12
+    ],
+    [
+     "left_motor_screw/left_motor_screw",
+     11,
+     24
+    ],
+    [
+     "left_motor_screws/2/left_motor_screw",
+     11,
+     24
+    ],
+    [
+     "left_pinion/left_pinion",
+     54,
+     156
+    ],
+    [
+     "left_spur/left_spur",
+     246,
+     732
+    ],
+    [
+     "left_spur/left_spur/neck",
+     10,
+     24
+    ],
+    [
+     "left_wheel/wheel",
+     4,
+     8
+    ],
+    [
+     "left_wheel_nut/left_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "left_wheel_nuts/2/left_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "left_wheel_nuts/3/left_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "left_wheel_screw/left_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "left_wheel_screws/2/left_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "left_wheel_screws/3/left_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "left_wheels/2/wheel",
+     4,
+     8
+    ],
+    [
+     "left_wheels/3/wheel",
+     4,
+     8
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/channel 1",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 1/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 2",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 2/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 3",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 3/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 4",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 4/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 5",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 5/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 6",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 6/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/battery",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/battery/pins",
+     14,
+     36
+    ],
+    [
+     "right_axle/rod",
+     5,
+     7
+    ],
+    [
+     "right_axle_nut/right_axle_nut",
+     12,
+     30
+    ],
+    [
+     "right_band/loop",
+     54,
+     156
+    ],
+    [
+     "right_drum/drum",
+     52,
+     146
+    ],
+    [
+     "right_drum_nut/right_drum_nut",
+     12,
+     30
+    ],
+    [
+     "right_drum_washer/right_drum_washer",
+     10,
+     24
+    ],
+    [
+     "right_esc/right_esc",
+     10,
+     24
+    ],
+    [
+     "right_esc/right_esc/fins",
+     26,
+     72
+    ],
+    [
+     "right_idler/drum",
+     6,
+     12
+    ],
+    [
+     "right_idler_nut/right_idler_nut",
+     12,
+     30
+    ],
+    [
+     "right_idler_screw/right_idler_screw",
+     13,
+     30
+    ],
+    [
+     "right_idler_washer/right_idler_washer",
+     10,
+     24
+    ],
+    [
+     "right_motor/right_motor",
+     6,
+     12
+    ],
+    [
+     "right_motor/right_motor/front",
+     14,
+     36
+    ],
+    [
+     "right_motor/right_motor/boss",
+     10,
+     24
+    ],
+    [
+     "right_motor/right_motor/shaft",
+     6,
+     12
+    ],
+    [
+     "right_motor_screw/right_motor_screw",
+     11,
+     24
+    ],
+    [
+     "right_motor_screws/2/right_motor_screw",
+     11,
+     24
+    ],
+    [
+     "right_pinion/right_pinion",
+     54,
+     156
+    ],
+    [
+     "right_spur/right_spur",
+     246,
+     732
+    ],
+    [
+     "right_spur/right_spur/neck",
+     10,
+     24
+    ],
+    [
+     "right_wheel/wheel",
+     4,
+     8
+    ],
+    [
+     "right_wheel_nut/right_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "right_wheel_nuts/2/right_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "right_wheel_nuts/3/right_wheel_nut",
+     12,
+     30
+    ],
+    [
+     "right_wheel_screw/right_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "right_wheel_screws/2/right_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "right_wheel_screws/3/right_wheel_screw",
+     13,
+     30
+    ],
+    [
+     "right_wheels/2/wheel",
+     4,
+     8
+    ],
+    [
+     "right_wheels/3/wheel",
+     4,
+     8
+    ],
+    [
+     "ring/ring",
+     4,
+     6
+    ],
+    [
+     "slew_esc/slew_esc",
+     10,
+     24
+    ],
+    [
+     "slew_esc/slew_esc/fins",
+     26,
+     72
+    ],
+    [
+     "slew_motor/slew_motor",
+     6,
+     12
+    ],
+    [
+     "slew_motor/slew_motor/front",
+     14,
+     36
+    ],
+    [
+     "slew_motor/slew_motor/boss",
+     10,
+     24
+    ],
+    [
+     "slew_motor/slew_motor/shaft",
+     6,
+     12
+    ],
+    [
+     "slew_motor_screw/slew_motor_screw",
+     11,
+     24
+    ],
+    [
+     "slew_motor_screws/2/slew_motor_screw",
+     11,
+     24
+    ],
+    [
+     "slew_pinion/slew_pinion",
+     54,
+     156
+    ],
+    [
+     "slew_spur/slew_spur",
+     246,
+     732
+    ],
+    [
+     "slew_spur/slew_spur/neck",
+     10,
+     24
+    ],
+    [
+     "stick/beam",
+     25,
+     62
+    ],
+    [
+     "stick_clevis_aft/stick_clevis_aft",
+     10,
+     24
+    ],
+    [
+     "stick_clevis_aft/stick_clevis_aft/bridge",
+     6,
+     12
+    ],
+    [
+     "stick_clevis_aft/stick_clevis_aft/leaf",
+     14,
+     36
+    ],
+    [
+     "stick_clevis_aft/stick_clevis_aft/leaf2",
+     14,
+     36
+    ],
+    [
+     "stick_clevis_aft/stick_clevis_aft/pin",
+     6,
+     12
+    ],
+    [
+     "stick_clevis_fore/stick_clevis_fore",
+     10,
+     24
+    ],
+    [
+     "stick_clevis_fore/stick_clevis_fore/bridge",
+     6,
+     12
+    ],
+    [
+     "stick_clevis_fore/stick_clevis_fore/leaf",
+     14,
+     36
+    ],
+    [
+     "stick_clevis_fore/stick_clevis_fore/leaf2",
+     14,
+     36
+    ],
+    [
+     "stick_clevis_fore/stick_clevis_fore/pin",
+     6,
+     12
+    ],
+    [
+     "stick_horn/stick_horn",
+     28,
+     78
+    ],
+    [
+     "stick_horn/stick_horn/socket",
+     10,
+     24
+    ],
+    [
+     "stick_pivot/stick_pivot",
+     13,
+     30
+    ],
+    [
+     "stick_pivot_nut/stick_pivot_nut",
+     12,
+     30
+    ],
+    [
+     "stick_pushrod/stick_pushrod",
+     6,
+     12
+    ],
+    [
+     "stick_servo/stick_servo",
+     10,
+     24
+    ],
+    [
+     "stick_servo/stick_servo/ear",
+     14,
+     36
+    ],
+    [
+     "stick_servo/stick_servo/ear2",
+     14,
+     36
+    ],
+    [
+     "stick_servo/stick_servo/boss",
+     6,
+     12
+    ],
+    [
+     "stick_servo/stick_servo/output",
+     6,
+     12
+    ],
+    [
+     "strap/loop",
+     14,
+     36
+    ],
+    [
+     "turret/floor",
+     38,
+     92
+    ],
+    [
+     "turret/ear",
+     14,
+     30
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "ring.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 8164.213908516475
+   },
+   "bodies": [
+    [
+     "ring",
+     4,
+     6
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "road_wheel.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 15660.211059614403
+   },
+   "bodies": [
+    [
+     "wheel",
+     4,
+     8
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "stick.wpc": {
+   "steps": 19,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 26184.10606711497
+   },
+   "bodies": [
+    [
+     "beam",
+     25,
+     62
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "strap.wpc": {
+   "steps": 5,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2043.315388818652
+   },
+   "bodies": [
+    [
+     "loop",
+     14,
+     36
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "turret.wpc": {
+   "steps": 30,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 106733.82658748553
+   },
+   "bodies": [
+    [
+     "floor",
+     38,
+     92
+    ],
+    [
+     "ear",
+     14,
+     30
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
  "rc_plane": {
   "aileron.wpc": {
    "steps": 4,
