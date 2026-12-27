@@ -8,24 +8,10 @@ use workpiece_core::world::topo::BodyKind;
 use workpiece_core::{Pose, World};
 use workpiece_rasterize::tessellate;
 
-/// How much of its radius a cable may be pressed in by what it lies
-/// against, and is not through it.
-pub(crate) const GIVES: f64 = 0.25;
-
-/// The ways round a cable it is tried.
-pub(crate) const AROUND: [(f64, f64); 8] = {
-    const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
-    [
-        (1.0, 0.0),
-        (D, D),
-        (0.0, 1.0),
-        (-D, D),
-        (-1.0, 0.0),
-        (-D, -D),
-        (0.0, -1.0),
-        (D, -D),
-    ]
-};
+/// How far a cable may be pressed in by what it lies against, and is not
+/// through it, in millimetres: what a wall is drawn off by, not more, for
+/// what is deeper shows.
+pub(crate) const GIVES: f64 = 0.05;
 
 /// How far in a connector's hull is tried: what touches it, or is within
 /// what its outline is simplified by, is not met.
@@ -204,6 +190,14 @@ pub(crate) fn fine(line: &[Point3], step: f64) -> Vec<(Point3, f64)> {
     out
 }
 
+/// The outline of `cable`, `by` further out than it is.
+pub(crate) fn pressed(cable: &workpiece_core::world::Cable, by: f64) -> Vec<[f64; 2]> {
+    let outline = cable.outline().into_iter();
+    outline
+        .map(|(at, out)| [at[0] + out[0] * by, at[1] + out[1] * by])
+        .collect()
+}
+
 /// A cable as it lies, with what is asked of it.
 struct Lying<'a> {
     name: &'a str,
@@ -264,7 +258,6 @@ fn through_in(world: &World, path: &str, pose: Pose, out: &mut Vec<Met>) {
             end.map(|p| p.instance.join("/"))
         };
         let into = [into(0), into(1)];
-        let reach = |k: usize| cable.plugs[k].length + cable.diameter;
         let met = |k: usize, plug: bool, length: f64, at: Point3| Met {
             cable: under(path, name),
             with: With::Body(under(path, &there[k].part), there[k].name.clone()),
@@ -275,23 +268,19 @@ fn through_in(world: &World, path: &str, pose: Pose, out: &mut Vec<Met>) {
         let mut found: Vec<Met> = Vec::new();
         // Along it, its middle and round it, as deep as it may be pressed
         // in.
-        let reaches = cable.reach().map(|r| r * (1.0 - GIVES));
+        let outline = pressed(cable, -GIVES);
         let ways = across(&points.iter().map(|p| p.0).collect::<Vec<_>>());
         for (k, of) in there.iter().enumerate() {
             let mut hits = (0usize, None);
             for (i, (p, along)) in points.iter().enumerate() {
                 let own = |end: usize, off: f64| {
-                    into[end].as_ref() == Some(&of.part) && off <= reach(end)
+                    into[end].as_ref() == Some(&of.part) && off <= cable.plugged(end)
                 };
                 if own(0, *along) || own(1, length - along) {
                     continue;
                 }
                 let [u, v] = ways[i];
-                if inside(k, *p)
-                    || AROUND
-                        .iter()
-                        .any(|(a, b)| inside(k, *p + u * (*a * reaches[0]) + v * (*b * reaches[1])))
-                {
+                if inside(k, *p) || outline.iter().any(|[a, b]| inside(k, *p + u * *a + v * *b)) {
                     hits.0 += 1;
                     hits.1 = hits.1.or(Some(*p));
                 }

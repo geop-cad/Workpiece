@@ -260,3 +260,40 @@ fn a_cable_that_has_no_way_is_refused_with_why() -> anyhow::Result<()> {
     assert!(why.contains("there is no way 6.0 wide"), "{why}");
     Ok(())
 }
+
+#[test]
+fn a_wire_that_is_in_a_wall_by_a_hair_is_said_as_it_is_drawn() -> anyhow::Result<()> {
+    use workpiece_core::world::cable::Wired;
+    use workpiece_core::world::harness::Colouring;
+    use workpiece_ops_cable::through;
+    let free = among(&[])?;
+    // One round, 6 thick; and one of three conductors in a row, 2 thick, over
+    // a wall that is under the outermost of them only.
+    for (flat, thick, aside) in [(false, 3.0, -20.0), (true, 1.0, 1.5)] {
+        let wired = flat.then(|| Wired {
+            harness: "harness".into(),
+            wire: "w1".into(),
+            conductors: vec![Colouring::plain([200, 0, 0]); 3],
+            straight: true,
+            jacket: None,
+            lead: None,
+        });
+        let mut cable = free.cables["supply"].clone();
+        cable.wired = wired;
+        let laid = cable.laid(&free).expect("laid");
+        let near = |p: &&Point3| (p.x - 100.0).abs();
+        let top = laid
+            .line
+            .iter()
+            .min_by(|a, b| near(a).total_cmp(&near(b)))
+            .expect("its middle");
+        for (deep, said) in [(-0.2, 0), (0.3, 1)] {
+            let high = top.z - thick + deep;
+            let mut world = among(&[([top.x - 1.0, aside, high - 20.0], [2.0, 40.0, 20.0])])?;
+            world.cables.insert("supply".into(), cable.clone());
+            let met = through(&world);
+            assert_eq!(met.len(), said, "flat {flat}, {deep} in: {met:?}");
+        }
+    }
+    Ok(())
+}

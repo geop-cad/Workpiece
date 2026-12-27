@@ -389,6 +389,40 @@ impl Cable {
         }
     }
 
+    /// Points about it where it is cut across, as it is drawn: each where
+    /// it is and the way out from there, along the ways [`across`] it. Of
+    /// one whose conductors lie side by side, over and under each of them
+    /// and round the outer two.
+    pub fn outline(&self) -> Vec<([f64; 2], [f64; 2])> {
+        let [wide, thick] = self.reach();
+        let round = |middle: f64, from: i32, to: i32| {
+            (from..=to).map(move |k| {
+                let (sin, cos) = libm::sincos(f64::from(k) * std::f64::consts::FRAC_PI_4);
+                ([middle + cos * thick, sin * thick], [cos, sin])
+            })
+        };
+        let outer = wide - thick;
+        if outer <= 0.0 {
+            return round(0.0, 0, 7).collect();
+        }
+        let count = (wide / thick).round() as i32;
+        let between = (1..count - 1).flat_map(|k| {
+            let at = f64::from(2 * k + 1) * thick - wide;
+            [1.0, -1.0].map(|side| ([at, side * thick], [0.0, side]))
+        });
+        round(outer, -2, 2)
+            .chain(round(-outer, 2, 6))
+            .chain(between)
+            .collect()
+    }
+
+    /// How far along it, from its start (0) or its end (1), it may be in the
+    /// part it is plugged into there: its connector, and twice as far as a
+    /// conductor of it is thick, no further than it is wide.
+    pub fn plugged(&self, end: usize) -> f64 {
+        self.plugs[end].length + self.diameter.min(4.0 * self.reach()[1])
+    }
+
     /// Where its points are in `world` (the cable's), as the parts are
     /// now, with the way the cable must leave each (a port's z, a hole's
     /// axis) if it must: `None` if a part it is on is gone.

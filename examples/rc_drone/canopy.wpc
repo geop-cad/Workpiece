@@ -1578,10 +1578,10 @@
                 "formula": null,
                 "label": [
                   -2.25,
-                  12.0
+                  11.0
                 ],
                 "tolerance": "General",
-                "value": 12.0
+                "value": 14.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -1601,7 +1601,7 @@
                   0.0
                 ],
                 "tolerance": "General",
-                "value": 12.0
+                "value": 8.0
               },
               "kind": {
                 "DistanceAlong": {
@@ -1827,7 +1827,7 @@
             "13": {
               "at": [
                 11.0,
-                -6.0
+                -4.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -1835,7 +1835,7 @@
             "14": {
               "at": [
                 0.0,
-                -6.0
+                -4.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -1859,7 +1859,7 @@
             "7": {
               "at": [
                 0.0,
-                6.0
+                4.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -1867,7 +1867,7 @@
             "8": {
               "at": [
                 11.0,
-                6.0
+                4.0
               ],
               "fixed": false,
               "tolerance": 1e-7
@@ -2813,8 +2813,8 @@
       12.821799876853117
     ],
     "side_openings/args": [
-      4264146761.0,
-      3190489852.0
+      1091035176.0,
+      816716686.0
     ],
     "side_openings/p1": [
       0.0,
@@ -2834,11 +2834,11 @@
     ],
     "side_openings/p13": [
       11.0,
-      -6.0
+      -4.0
     ],
     "side_openings/p14": [
       0.0,
-      -6.0
+      -4.0
     ],
     "side_openings/p3": [
       1.0,
@@ -2850,11 +2850,11 @@
     ],
     "side_openings/p7": [
       0.0,
-      6.0
+      4.0
     ],
     "side_openings/p8": [
       11.0,
-      6.0
+      4.0
     ],
     "side_openings/p9": [
       11.0,

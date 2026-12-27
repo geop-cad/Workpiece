@@ -135,15 +135,15 @@ def main(argv):
 
     # 1. The harness: what there is, and what is wired to what.
     a.harness({
-        "Battery": ("LipoPack", "4S 1500 mAh", (15, 25)),
-        "Battery socket": ("Supply", "XT60 panel mount", (15, 100)),
-        "ESC": ("SpeedController", "4-in-1 45 A 30.5x30.5", (150, 25)),
-        "Flight controller": ("FlightController", "FC 30.5x30.5", (265, 25)),
-        "Receiver": ("RadioModule", "Receiver ELRS nano", (15, 215)),
+        "Battery": ("LipoPack", "4S 1500 mAh", (15, 15)),
+        "Battery socket": ("Supply", "XT60 panel mount", (15, 82)),
+        "ESC": ("SpeedController", "4-in-1 45 A 30.5x30.5", (145, 15)),
+        "Flight controller": ("FlightController", "FC 30.5x30.5", (265, 15)),
+        "Receiver": ("RadioModule", "Receiver ELRS nano", (145, 170)),
         "Video transmitter": ("RadioModule", "Video transmitter 5.8 GHz 20x20", (265, 215)),
-        "Camera": ("Detector", "FPV camera micro 19 mm", (150, 235)),
-        "Motor 1": ("Outrunner", "2207", (15, 150)), "Motor 2": ("Outrunner", "2207", (75, 150)),
-        "Motor 3": ("Outrunner", "2207", (75, 180)), "Motor 4": ("Outrunner", "2207", (15, 180)),
+        "Camera": ("Detector", "FPV camera micro 19 mm", (145, 237)),
+        "Motor 1": ("Outrunner", "2207", (15, 137)), "Motor 2": ("Outrunner", "2207", (15, 170)),
+        "Motor 3": ("Outrunner", "2207", (15, 203)), "Motor 4": ("Outrunner", "2207", (15, 236)),
     }, [
         ("Battery.power", "Battery socket.outside", "BAT", "power"),
         ("Battery socket.inside", "ESC.battery", "PWR", "power"),

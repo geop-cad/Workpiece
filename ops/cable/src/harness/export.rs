@@ -126,9 +126,12 @@ fn svg(ink: &[Ink], [w, h]: [f64; 2]) -> String {
         let _ = match item {
             Ink::Fill { corners, colour } => {
                 let [r, g, b] = *colour;
+                let colour = format!("#{r:02x}{g:02x}{b:02x}");
+                // (A hair over its edge: between two beside each other what
+                // is under them would show as a thin line.)
                 writeln!(
                     out,
-                    "<polygon points=\"{}\" fill=\"#{r:02x}{g:02x}{b:02x}\"/>",
+                    "<polygon points=\"{}\" fill=\"{colour}\" stroke=\"{colour}\" stroke-width=\"0.05\"/>",
                     path(corners)
                 )
             }

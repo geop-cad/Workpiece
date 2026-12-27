@@ -308,9 +308,9 @@ def canopy():
     p.feature_mirror([p.faces(of="ear", normal="+Z", at=3)[0], p.faces(of="ear_hole")[0]], "Y", id="other_ear")
     # Through both sides: arches for the motors' wires, and gills.
     s = p.sketch("ZX", id="side_openings")
-    for k, v in (("front", 6), ("rear", -18)):
-        rect(s, k, 0, v, 11, 12); size(s, k, 11, 12)
-    s.point_on("front_a", "v"); s.point_on("rear_a", "v"); s.distance_v(s.origin, "front_a", 6); s.distance_v("rear_d", s.origin, 6)
+    for k, v in (("front", 4), ("rear", -18)):
+        rect(s, k, 0, v, 11, 14); size(s, k, 11, 14)
+    s.point_on("front_a", "v"); s.point_on("rear_a", "v"); s.distance_v(s.origin, "front_a", 4); s.distance_v("rear_d", s.origin, 4)
     p.cut(s, through=True, symmetric=True, id="arches")
     s = p.sketch("ZX", id="gill_outline")
     s.slot("gill", 13.5, 14, 7, 2.6); s.distance_u(s.origin, "gill_c0", 13.5); s.distance_v(s.origin, "gill_c0", 14); s.angle("gill_la", "u", 25)

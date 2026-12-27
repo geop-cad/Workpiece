@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A wire or a cable pressed into a part by up to a quarter of its thickness was let pass. It is now held against the parts as it is drawn, each conductor of a flat one by itself, by `workpiece overlaps`, the timeline and "Route it"; and "Route it" finds its way through narrower gaps.
+- Thin lines showed across the fields of a harness's diagram exported as an SVG.
+
 ## [0.5.0] - 2026-12-27
 
 ### Added
