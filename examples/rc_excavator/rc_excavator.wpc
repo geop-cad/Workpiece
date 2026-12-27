@@ -1,0 +1,6620 @@
+{
+  "program": [
+    {
+      "Harness": {
+        "args": {
+          "harness": {
+            "components": [
+              {
+                "at": [
+                  20.0,
+                  12.0
+                ],
+                "id": "c1",
+                "name": "Battery",
+                "part": {
+                  "Library": {
+                    "designation": "LiPo battery 3S 850 mAh",
+                    "kind": "LipoPack",
+                    "size": "3S 850 mAh"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "JST-XH 4-pin female",
+                    "name": "balance",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL1",
+                        "role": {
+                          "Gives": [
+                            3.7,
+                            4.2
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL2",
+                        "role": {
+                          "Gives": [
+                            7.4,
+                            8.4
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "CELL3",
+                        "role": {
+                          "Gives": [
+                            11.1,
+                            12.6
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "XT30 female",
+                    "name": "power",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "BAT",
+                        "role": {
+                          "Gives": [
+                            11.1,
+                            12.6
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  90.0,
+                  12.0
+                ],
+                "id": "c2",
+                "name": "Distribution",
+                "part": {
+                  "Library": {
+                    "designation": "DC-DC converter board Power distribution 36x36",
+                    "kind": "Converter",
+                    "size": "Power distribution 36x36"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "12 V",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "12V",
+                        "role": {
+                          "Gives": [
+                            12.0,
+                            12.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "5 V",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.5,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          1.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -3.5,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          3.5,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "esc 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.25,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.25,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "esc 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.25,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.25,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "esc 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.25,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.25,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "esc 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.25,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Gives": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.25,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  140.0,
+                  20.0
+                ],
+                "id": "c3",
+                "name": "Left ESC",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) Brushed 20 A car",
+                    "kind": "SpeedController",
+                    "size": "Brushed 20 A car"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "T-plug male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 4 mm 2-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  140.0,
+                  60.0
+                ],
+                "id": "c4",
+                "name": "Right ESC",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) Brushed 20 A car",
+                    "kind": "SpeedController",
+                    "size": "Brushed 20 A car"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "T-plug male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 4 mm 2-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  140.0,
+                  100.0
+                ],
+                "id": "c5",
+                "name": "Slew ESC",
+                "part": {
+                  "Library": {
+                    "designation": "Speed controller (ESC) Brushed 20 A car",
+                    "kind": "SpeedController",
+                    "size": "Brushed 20 A car"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "T-plug male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "VBAT",
+                        "role": {
+                          "Takes": [
+                            7.0,
+                            26.0
+                          ]
+                        }
+                      }
+                    ],
+                    "tail": 100.0
+                  },
+                  {
+                    "connector": "Bullet 4 mm 2-pin female",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ],
+                    "tail": 60.0
+                  },
+                  {
+                    "connector": "Servo female",
+                    "name": "receiver",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "5V",
+                        "role": {
+                          "Gives": [
+                            5.0,
+                            5.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 200.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  20.0
+                ],
+                "id": "c6",
+                "name": "Left motor",
+                "part": {
+                  "Library": {
+                    "designation": "Motor 370 brushed",
+                    "kind": "CanMotor",
+                    "size": "370 brushed"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  60.0
+                ],
+                "id": "c7",
+                "name": "Right motor",
+                "part": {
+                  "Library": {
+                    "designation": "Motor 370 brushed",
+                    "kind": "CanMotor",
+                    "size": "370 brushed"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  100.0
+                ],
+                "id": "c8",
+                "name": "Slew motor",
+                "part": {
+                  "Library": {
+                    "designation": "Motor 370 brushed",
+                    "kind": "CanMotor",
+                    "size": "370 brushed"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Solder pad 2-pin",
+                    "name": "motor",
+                    "pins": [
+                      {
+                        "at": [
+                          -1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR +",
+                        "role": "Drive"
+                      },
+                      {
+                        "at": [
+                          1.27,
+                          0.0
+                        ],
+                        "name": "MOTOR -",
+                        "role": "Drive"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  260.0,
+                  140.0
+                ],
+                "id": "c9",
+                "name": "Receiver",
+                "part": {
+                  "Library": {
+                    "designation": "Radio module Receiver 6-channel PWM",
+                    "kind": "RadioModule",
+                    "size": "Receiver 6-channel PWM"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "battery",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "NC",
+                        "role": "Nothing"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 1",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 2",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 3",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 4",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 5",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  },
+                  {
+                    "connector": "Dupont 3-pin male",
+                    "name": "channel 6",
+                    "pins": [
+                      {
+                        "at": [
+                          -2.54,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Gives": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          2.54,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "at": [
+                  60.0,
+                  140.0
+                ],
+                "id": "c10",
+                "name": "Boom servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo Standard 40x20",
+                    "kind": "Servo",
+                    "size": "Standard 40x20"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 300.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  20.0,
+                  140.0
+                ],
+                "id": "c11",
+                "name": "Stick servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo Low profile",
+                    "kind": "Servo",
+                    "size": "Low profile"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 300.0
+                  }
+                ]
+              },
+              {
+                "at": [
+                  340.0,
+                  140.0
+                ],
+                "id": "c12",
+                "name": "Bucket servo",
+                "part": {
+                  "Library": {
+                    "designation": "Servo 17 g mini",
+                    "kind": "Servo",
+                    "size": "17 g mini"
+                  }
+                },
+                "ports": [
+                  {
+                    "connector": "Servo female",
+                    "name": "servo",
+                    "pins": [
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "GND",
+                        "role": "Ground"
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "V+",
+                        "role": {
+                          "Takes": [
+                            4.8,
+                            6.0
+                          ]
+                        }
+                      },
+                      {
+                        "at": [
+                          0.0,
+                          0.0
+                        ],
+                        "name": "PWM",
+                        "role": "Signal"
+                      }
+                    ],
+                    "tail": 300.0
+                  }
+                ]
+              }
+            ],
+            "rules": {
+              "pairs": [
+                {
+                  "goes": true,
+                  "names": [
+                    "5V",
+                    "V+"
+                  ],
+                  "of": "Pins",
+                  "why": "the slew ESC's BEC feeds the receiver's rail; the track ESCs' feeds are cut"
+                }
+              ]
+            },
+            "types": [
+              {
+                "bend_radius": 8.049999999999999,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 4.6,
+                "id": "battery_wire",
+                "name": "2 × 10 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 8.049999999999999,
+                "conductors": [
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      40,
+                      110,
+                      200
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 4.6,
+                "id": "motor_wire",
+                "name": "2 × 12 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              },
+              {
+                "bend_radius": 5.95,
+                "conductors": [
+                  {
+                    "colour": [
+                      30,
+                      30,
+                      32
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      200,
+                      30,
+                      35
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  },
+                  {
+                    "colour": [
+                      240,
+                      200,
+                      40
+                    ],
+                    "mark": [
+                      255,
+                      255,
+                      255
+                    ],
+                    "pattern": "Plain"
+                  }
+                ],
+                "diameter": 5.1,
+                "id": "servo_wire",
+                "name": "3 × 22 AWG silicone",
+                "plugs": [
+                  "",
+                  ""
+                ],
+                "straight": true
+              }
+            ],
+            "wires": [
+              {
+                "ends": [
+                  {
+                    "component": "c1",
+                    "port": "power"
+                  },
+                  {
+                    "component": "c2",
+                    "pins": [
+                      1,
+                      0
+                    ],
+                    "port": "battery"
+                  }
+                ],
+                "id": "w1",
+                "kind": "battery_wire",
+                "label": "BAT"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "esc 1"
+                  },
+                  {
+                    "component": "c3",
+                    "pins": [
+                      1,
+                      0
+                    ],
+                    "port": "battery"
+                  }
+                ],
+                "id": "w2",
+                "kind": "battery_wire",
+                "label": "BAT_L"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "esc 2"
+                  },
+                  {
+                    "component": "c4",
+                    "pins": [
+                      1,
+                      0
+                    ],
+                    "port": "battery"
+                  }
+                ],
+                "id": "w3",
+                "kind": "battery_wire",
+                "label": "BAT_R"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c2",
+                    "port": "esc 3"
+                  },
+                  {
+                    "component": "c5",
+                    "pins": [
+                      1,
+                      0
+                    ],
+                    "port": "battery"
+                  }
+                ],
+                "id": "w4",
+                "kind": "battery_wire",
+                "label": "BAT_S"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c6",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w5",
+                "kind": "motor_wire",
+                "label": "MOT_L"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c4",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c7",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w6",
+                "kind": "motor_wire",
+                "label": "MOT_R"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "motor"
+                  },
+                  {
+                    "component": "c8",
+                    "port": "motor"
+                  }
+                ],
+                "id": "w7",
+                "kind": "motor_wire",
+                "label": "MOT_S"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c3",
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 1"
+                  }
+                ],
+                "id": "w8",
+                "kind": "servo_wire",
+                "label": "THR_L"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c4",
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 2"
+                  }
+                ],
+                "id": "w9",
+                "kind": "servo_wire",
+                "label": "THR_R"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c5",
+                    "port": "receiver"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 3"
+                  }
+                ],
+                "id": "w10",
+                "kind": "servo_wire",
+                "label": "THR_S"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c10",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 4"
+                  }
+                ],
+                "id": "w11",
+                "kind": "servo_wire",
+                "label": "ARM_B"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c11",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 5"
+                  }
+                ],
+                "id": "w12",
+                "kind": "servo_wire",
+                "label": "ARM_S"
+              },
+              {
+                "ends": [
+                  {
+                    "component": "c12",
+                    "port": "servo"
+                  },
+                  {
+                    "component": "c9",
+                    "pins": [
+                      2,
+                      1,
+                      0
+                    ],
+                    "port": "channel 6"
+                  }
+                ],
+                "id": "w13",
+                "kind": "servo_wire",
+                "label": "ARM_K"
+              }
+            ]
+          },
+          "paper": "A3"
+        },
+        "id": "harness"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                -1.0
+              ]
+            ],
+            "fixed": true,
+            "mates": []
+          },
+          "part": "base.wpc",
+          "variant": null
+        },
+        "id": "base"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "ring_clearing/end/e8"
+                    }
+                  },
+                  "source": {
+                    "Topology": "top/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "ring/start/e10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "ring/start"
+                  }
+                }
+              }
+            ],
+            "text": "Glued to the top plate, printed face down."
+          },
+          "part": "ring.wpc",
+          "variant": null
+        },
+        "id": "ring"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                0.0,
+                1.0
+              ]
+            ],
+            "mates": [
+              {
+                "angle": [
+                  -180.0,
+                  180.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "ring"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "ring/end/e10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "ring/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "skirt/end/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "floor/start#2"
+                  }
+                }
+              }
+            ],
+            "text": "Set on the ring with the spur's set screws loose on the pin, then tightened."
+          },
+          "part": "turret.wpc",
+          "variant": null
+        },
+        "id": "turret"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c8",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "slew_motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -3.5
+                ],
+                "onto": {
+                  "instance": [
+                    "slew_motor"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "slew_motor/shaft/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "slew_motor/shaft/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Pinion module 0.5 12T 2 mm bore"
+        },
+        "id": "slew_pinion"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.0
+                ],
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "pin/start/e8"
+                    }
+                  },
+                  "source": {
+                    "Topology": "pin/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Spur module 0.5 60T 5 mm bore"
+        },
+        "id": "slew_spur"
+      }
+    },
+    {
+      "Mechanism": {
+        "args": {
+          "a": "turret",
+          "b": "slew_pinion",
+          "kind": {
+            "Gear": {
+              "ratio": -5.0
+            }
+          }
+        },
+        "id": "slew"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "left_motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  3.8
+                ],
+                "onto": {
+                  "instance": [
+                    "left_motor"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_motor/boss/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_motor/boss/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Pinion module 0.5 12T 2 mm bore"
+        },
+        "id": "left_pinion"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  7.5
+                ],
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "axle_journal_l/start/e8"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[ends/e0/side/e0+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "axle.wpc",
+          "variant": null
+        },
+        "id": "left_axle"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -15.25
+                ],
+                "onto": {
+                  "instance": [
+                    "left_axle"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[ends/e0/side/e0+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Spur module 0.5 60T 5 mm bore"
+        },
+        "id": "left_spur"
+      }
+    },
+    {
+      "Mechanism": {
+        "args": {
+          "a": "left_axle",
+          "b": "left_pinion",
+          "kind": {
+            "Gear": {
+              "ratio": -5.0
+            }
+          }
+        },
+        "id": "left_gears"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  12.75
+                ],
+                "onto": {
+                  "instance": [
+                    "left_spur"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_spur/start/e240"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_spur/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_axle_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -8.0
+                ],
+                "onto": {
+                  "instance": [
+                    "left_axle"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[end+ends/e1/side/e0]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e24"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "drive_drum.wpc",
+          "variant": null
+        },
+        "id": "left_drum"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "left_drum"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e24"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_drum_washer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "left_drum_washer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_drum_washer/edge[bore/side/e0+end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_drum_washer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_drum_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "idler_hole_l/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 50.0,
+          "size": "M5"
+        },
+        "id": "left_idler_screw"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  5.5
+                ],
+                "onto": {
+                  "instance": [
+                    "left_idler_screw"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_idler_screw/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_idler_screw/head/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "idler.wpc",
+          "variant": null
+        },
+        "id": "left_idler"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.5
+                ],
+                "onto": {
+                  "instance": [
+                    "left_idler"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p12"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e15"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_idler_washer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "left_idler_washer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_idler_washer/edge[bore/side/e0+end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_idler_washer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_idler_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel_holes_l/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 50.0,
+          "size": "M5"
+        },
+        "id": "left_wheel_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "left_wheel_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "left_wheel_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -9.0
+                ],
+                "onto": {
+                  "instance": [
+                    "left_wheel_screw"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "left_wheel_screw/shank/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "left_wheel_screw/shank/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel/ring/p10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wheel/side/e13"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "road_wheel.wpc",
+          "variant": null
+        },
+        "id": "left_wheel"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "left_wheel",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "left_wheels"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.0
+                ],
+                "onto": {
+                  "instance": [
+                    "left_wheel"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel/ring/p10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wheel/side/e13"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "left_wheel_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "left_wheel_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "left_wheel_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": [],
+            "text": "The bands go on last, warmed in hot water and stretched over their wheels."
+          },
+          "part": "band.wpc",
+          "variant": null
+        },
+        "id": "left_band"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor_screw_holes_l/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wall/side/e12"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M2.5"
+        },
+        "id": "left_motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "left_motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -17.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "left_motor_screws"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "right_motor"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  3.8
+                ],
+                "onto": {
+                  "instance": [
+                    "right_motor"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_motor/boss/end/e7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_motor/boss/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Pinion module 0.5 12T 2 mm bore"
+        },
+        "id": "right_pinion"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  7.5
+                ],
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "axle_journal_r/start/e8"
+                    }
+                  },
+                  "source": {
+                    "Topology": "other_wall/wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[ends/e0/side/e0+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "axle.wpc",
+          "variant": null
+        },
+        "id": "right_axle"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -15.25
+                ],
+                "onto": {
+                  "instance": [
+                    "right_axle"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[ends/e0/side/e0+start]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Drivetrain",
+          "length": 20.0,
+          "size": "Spur module 0.5 60T 5 mm bore"
+        },
+        "id": "right_spur"
+      }
+    },
+    {
+      "Mechanism": {
+        "args": {
+          "a": "right_axle",
+          "b": "right_pinion",
+          "kind": {
+            "Gear": {
+              "ratio": -5.0
+            }
+          }
+        },
+        "id": "right_gears"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  12.75
+                ],
+                "onto": {
+                  "instance": [
+                    "right_spur"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_spur/start/e240"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_spur/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_axle_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -8.0
+                ],
+                "onto": {
+                  "instance": [
+                    "right_axle"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "rod/edge[end+ends/e1/side/e0]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "rod/end"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e24"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "drive_drum.wpc",
+          "variant": null
+        },
+        "id": "right_drum"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "right_drum"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p17"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e24"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_drum_washer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "right_drum_washer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_drum_washer/edge[bore/side/e0+end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_drum_washer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_drum_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "idler_hole_r/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "other_wall/wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 50.0,
+          "size": "M5"
+        },
+        "id": "right_idler_screw"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  5.5
+                ],
+                "onto": {
+                  "instance": [
+                    "right_idler_screw"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_idler_screw/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_idler_screw/head/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p7"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e17"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "idler.wpc",
+          "variant": null
+        },
+        "id": "right_idler"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.5
+                ],
+                "onto": {
+                  "instance": [
+                    "right_idler"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "drum/ring/p12"
+                    }
+                  },
+                  "source": {
+                    "Topology": "drum/side/e15"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Washer",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_idler_washer"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.5
+                ],
+                "onto": {
+                  "instance": [
+                    "right_idler_washer"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_idler_washer/edge[bore/side/e0+end]"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_idler_washer/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_idler_nut"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel_holes_r/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "other_wall/wall/side/e14"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 50.0,
+          "size": "M5"
+        },
+        "id": "right_wheel_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "right_wheel_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "right_wheel_screws"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -9.0
+                ],
+                "onto": {
+                  "instance": [
+                    "right_wheel_screw"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "right_wheel_screw/shank/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "right_wheel_screw/shank/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel/ring/p10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wheel/side/e13"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "road_wheel.wpc",
+          "variant": null
+        },
+        "id": "right_wheel"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "right_wheel",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "right_wheels"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  2.0
+                ],
+                "onto": {
+                  "instance": [
+                    "right_wheel"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "wheel/ring/p10"
+                    }
+                  },
+                  "source": {
+                    "Topology": "wheel/side/e13"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  180.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "right_wheel_nut"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 3,
+          "of": "right_wheel_nut",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              19.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "right_wheel_nuts"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "fixed": true,
+            "mates": []
+          },
+          "part": "band.wpc",
+          "variant": null
+        },
+        "id": "right_band"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "motor_screw_holes_r/ring/v2"
+                    }
+                  },
+                  "source": {
+                    "Topology": "other_wall/wall/side/e12"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M2.5"
+        },
+        "id": "right_motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "right_motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              -17.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "id": "right_motor_screws"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "base"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "slew_motor_holes/start/e9"
+                    }
+                  },
+                  "source": {
+                    "Topology": "slew_shelf/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 8.0,
+          "size": "M2.5"
+        },
+        "id": "slew_motor_screw"
+      }
+    },
+    {
+      "PatternPart": {
+        "args": {
+          "count": 2,
+          "of": "slew_motor_screw",
+          "step": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              -17.0,
+              0.0
+            ]
+          }
+        },
+        "id": "slew_motor_screws"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c1",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e7"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e22"
+                  }
+                },
+                "relation": "Distance",
+                "value": -2.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e20"
+                  }
+                },
+                "relation": "Distance",
+                "value": -2.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/start"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "battery"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "loop/side/e11#2"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "battery"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": -20.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "loop/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "battery"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "battery/side/e1"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.2,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "hollow/side/e14"
+                  }
+                }
+              }
+            ],
+            "stretch": true
+          },
+          "part": "strap.wpc",
+          "variant": null
+        },
+        "id": "strap"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c2",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "distribution/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e22"
+                  }
+                },
+                "relation": "Distance",
+                "value": -17.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "distribution/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e20"
+                  }
+                },
+                "relation": "Distance",
+                "value": -62.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "distribution/side/e3"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "distribution"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c3",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "left_esc/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e18"
+                  }
+                },
+                "relation": "Distance",
+                "value": -32.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "left_esc/side/e1"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "cab/side/e33[p14..p9]"
+                  }
+                },
+                "relation": "Distance",
+                "value": 2.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "left_esc/side/e3"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "left_esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c4",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "right_esc/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "cab/side/e38"
+                  }
+                },
+                "relation": "Distance",
+                "value": 13.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "right_esc/side/e1"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e16"
+                  }
+                },
+                "relation": "Distance",
+                "value": -30.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "right_esc/side/e3"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "right_esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c5",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "slew_esc/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e16"
+                  }
+                },
+                "relation": "Distance",
+                "value": -1.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "slew_esc/side/e3"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "cab/side/e38"
+                  }
+                },
+                "relation": "Distance",
+                "value": 13.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "slew_esc/side/e1"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "slew_esc"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c9",
+          "harness": "harness",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e3"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e16"
+                  }
+                },
+                "relation": "Distance",
+                "value": -21.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/end"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "floor/side/e22"
+                  }
+                },
+                "relation": "Distance",
+                "value": -11.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "receiver/side/e5"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "id": "receiver"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "turret"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "ear_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "ear/end"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 45.0,
+          "size": "M5"
+        },
+        "id": "boom_pivot"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -8.0
+                ],
+                "onto": {
+                  "instance": [
+                    "boom_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "boom_pivot/shank/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "boom_pivot/shank/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "boom_pivot_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "angle": [
+                  -10.0,
+                  85.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  5.5
+                ],
+                "onto": {
+                  "instance": [
+                    "boom_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "boom_pivot/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "boom_pivot/head/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "pivot_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "beam/end"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "boom.wpc",
+          "variant": null
+        },
+        "id": "boom"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "tip_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "tip_ear/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  35.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 40.0,
+          "size": "M5"
+        },
+        "id": "stick_pivot"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -4.0
+                ],
+                "onto": {
+                  "instance": [
+                    "stick_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "stick_pivot/shank/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "stick_pivot/shank/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "stick_pivot_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "angle": [
+                  -135.0,
+                  30.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  7.0
+                ],
+                "onto": {
+                  "instance": [
+                    "stick_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "stick_pivot/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "stick_pivot/head/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "pivot_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "beam/end"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "stick.wpc",
+          "variant": null
+        },
+        "id": "stick"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "tip_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "tip_ear/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -20.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexScrew",
+          "length": 45.0,
+          "size": "M5"
+        },
+        "id": "bucket_pivot"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -7.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bucket_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bucket_pivot/shank/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bucket_pivot/shank/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "HexNut",
+          "length": 20.0,
+          "size": "M5"
+        },
+        "id": "bucket_pivot_nut"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "angle": [
+                  -60.0,
+                  85.0
+                ],
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  8.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bucket_pivot"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bucket_pivot/shank/end/e0"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bucket_pivot/head/start"
+                  }
+                },
+                "with": {
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "pivot_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "scoop/end"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "bucket.wpc",
+          "variant": null
+        },
+        "id": "bucket"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c10",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "boom_servo"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "offset": [
+                  0.0,
+                  0.0,
+                  -0.6
+                ],
+                "onto": {
+                  "instance": [
+                    "boom_servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "boom_servo/output/start/e3"
+                    }
+                  },
+                  "source": {
+                    "Topology": "boom_servo/output/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ],
+            "text": "The horns' holes are reamed 1.6 where the clevis pins pass; the links' pins thread into the lugs."
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Servo horn 25T one arm"
+        },
+        "id": "boom_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "lug/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "bar/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "lug/side/e8"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bar/side/e17[p10..p7]"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "boom_horn"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "boom_horn/side/e14"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "pin_holes/h1/side/e1"
+                  }
+                }
+              }
+            ],
+            "text": "The links and the pushrod are set with the arm mid-stroke, then the clevises' lock tubes tightened."
+          },
+          "part": "boom_link.wpc",
+          "variant": null
+        },
+        "id": "boom_link"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  4.0
+                ],
+                "onto": {
+                  "instance": [
+                    "boom_horn"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "boom_horn/start/e14"
+                    }
+                  },
+                  "source": {
+                    "Topology": "boom_horn/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -100.6052
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M2.5"
+        },
+        "id": "boom_pin"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  4.0
+                ],
+                "onto": {
+                  "instance": [
+                    "boom"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "lug_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "lug/start"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  -35.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M2.5"
+        },
+        "id": "boom_lug_pin"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c11",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "stick_servo"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "stick_servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "stick_servo/output/start/e1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "stick_servo/output/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Servo horn 25T one arm"
+        },
+        "id": "stick_horn"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "lug_hole/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "stick_clevis_aft/pin/side/e1"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "lug_tab/start"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.5,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "stick_clevis_aft/leaf2/start"
+                  }
+                }
+              }
+            ],
+            "stretch": true
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "stick_clevis_aft"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick_clevis_aft"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "stick_clevis_aft/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "stick_pushrod/start"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick_clevis_aft"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "stick_clevis_aft/side/e4"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "stick_pushrod/side/e0"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Pushrod 2 mm x 100"
+        },
+        "id": "stick_pushrod"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick_pushrod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "stick_pushrod/side/e0"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "stick_clevis_fore/side/e4"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "stick_pushrod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "stick_pushrod/end"
+                  }
+                },
+                "relation": "Distance",
+                "value": 0.002,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "stick_clevis_fore/start"
+                  }
+                }
+              }
+            ],
+            "stretch": true
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Clevis M2"
+        },
+        "id": "stick_clevis_fore"
+      }
+    },
+    {
+      "HarnessPart": {
+        "args": {
+          "component": "c12",
+          "harness": "harness",
+          "hold": {
+            "fixed": true,
+            "mates": []
+          }
+        },
+        "id": "bucket_servo"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Revolute",
+                "onto": {
+                  "instance": [
+                    "bucket_servo"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bucket_servo/output/start/e1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bucket_servo/output/start"
+                  }
+                },
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "Linkage",
+          "length": 20.0,
+          "size": "Servo horn 25T one arm"
+        },
+        "id": "bucket_horn"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bucket"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "lug/end"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "bar/end"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bucket"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "lug_hole/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "pin_holes/side/e1"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "bucket_link.wpc",
+          "variant": null
+        },
+        "id": "bucket_link"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "bucket_horn"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "bucket_horn/end/e14"
+                    }
+                  },
+                  "source": {
+                    "Topology": "bucket_horn/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  62.8895
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 16.0,
+          "size": "M2.5"
+        },
+        "id": "bucket_pin"
+      }
+    },
+    {
+      "StandardPart": {
+        "args": {
+          "detail": "Simple",
+          "hold": {
+            "mates": [
+              {
+                "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  4.0
+                ],
+                "onto": {
+                  "instance": [
+                    "bucket"
+                  ],
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "lug_hole/ring/v1"
+                    }
+                  },
+                  "source": {
+                    "Topology": "lug/end"
+                  }
+                },
+                "turn": [
+                  0.0,
+                  0.0,
+                  5.0
+                ],
+                "with": {
+                  "snap": "Datum",
+                  "source": {
+                    "Datum": "seat"
+                  }
+                }
+              }
+            ]
+          },
+          "kind": "SocketScrew",
+          "length": 10.0,
+          "size": "M2.5"
+        },
+        "id": "bucket_lug_pin"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w1"
+        },
+        "id": "BAT"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w2"
+        },
+        "id": "BAT_L"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -27.1,
+                15.5,
+                76.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w3"
+        },
+        "id": "BAT_R"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -26.8,
+                37.4,
+                66.9
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w4"
+        },
+        "id": "BAT_S"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                5.5,
+                -13.2,
+                63.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w5"
+        },
+        "id": "MOT_L"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                39.4,
+                19.0,
+                68.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                73.7,
+                13.9,
+                48.9
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w6"
+        },
+        "id": "MOT_R"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                28.8,
+                90.7,
+                52.3
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                15.2,
+                48.0,
+                38.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                13.5,
+                31.9,
+                3.0
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w7"
+        },
+        "id": "MOT_S"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -55.3,
+                57.3,
+                92.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w8"
+        },
+        "id": "THR_L"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -26.1,
+                62.5,
+                77.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w9"
+        },
+        "id": "THR_R"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "wire": "w10"
+        },
+        "id": "THR_S"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                -18.0,
+                6.8,
+                84.5
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                -44.7,
+                63.3,
+                88.8
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w11"
+        },
+        "id": "ARM_B"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                213.5,
+                -13.2,
+                164.6
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            },
+            {
+              "at": [
+                18.1,
+                55.2,
+                104.1
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w13"
+        },
+        "id": "ARM_K"
+      }
+    },
+    {
+      "HarnessWire": {
+        "args": {
+          "harness": "harness",
+          "slack": 2.0,
+          "via": [
+            {
+              "at": [
+                27.5,
+                4.8,
+                134.2
+              ],
+              "axis": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "centre": false,
+              "face": ""
+            }
+          ],
+          "wire": "w12"
+        },
+        "id": "ARM_S"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "Instructions": {
+        "args": {
+          "camera": "IsometricFrontLeft",
+          "dpi": 200.0,
+          "drawn": "Shaded",
+          "format": "A4",
+          "notes": [
+            {
+              "step": "battery",
+              "text": "The pack lies in the back corner under its strap, its lead forward to the board."
+            },
+            {
+              "step": "distribution",
+              "text": "The board is screwed or taped down; its four ESC pairs are soldered, one to a controller."
+            },
+            {
+              "step": "left_esc",
+              "text": "The three controllers lie in a row behind the servo, their leads forward into the open."
+            },
+            {
+              "step": "boom_servo",
+              "text": "Taped to the deck inside the house, its lead to the receiver beside it."
+            },
+            {
+              "step": "stick_servo",
+              "text": "Taped to the boom's back; its lead follows the boom's, with a slack loop at the pivot."
+            },
+            {
+              "step": "bucket_servo",
+              "text": "Taped to the stick's back, the same; its lead needs a 300 extension to reach the receiver."
+            }
+          ],
+          "order": [
+            "slew_motor",
+            "slew_motor_screw",
+            "slew_motor_screws",
+            "slew_pinion",
+            "left_motor",
+            "left_motor_screw",
+            "left_motor_screws",
+            "left_pinion",
+            "left_axle",
+            "left_axle_nut",
+            "left_spur",
+            "left_drum",
+            "left_drum_washer",
+            "left_drum_nut",
+            "left_idler_screw",
+            "left_idler",
+            "left_idler_washer",
+            "left_idler_nut",
+            "left_wheel_screw",
+            "left_wheel_screws",
+            "left_wheel",
+            "left_wheels",
+            "left_wheel_nut",
+            "left_wheel_nuts",
+            "right_motor",
+            "right_motor_screw",
+            "right_motor_screws",
+            "right_pinion",
+            "right_axle",
+            "right_axle_nut",
+            "right_spur",
+            "right_drum",
+            "right_drum_washer",
+            "right_drum_nut",
+            "right_idler_screw",
+            "right_idler",
+            "right_idler_washer",
+            "right_idler_nut",
+            "right_wheel_screw",
+            "right_wheel_screws",
+            "right_wheel",
+            "right_wheels",
+            "right_wheel_nut",
+            "right_wheel_nuts",
+            "ring",
+            "turret",
+            "slew_spur",
+            "left_band",
+            "right_band",
+            "battery",
+            "strap",
+            "distribution",
+            "left_esc",
+            "right_esc",
+            "slew_esc",
+            "receiver",
+            "BAT",
+            "BAT_L",
+            "BAT_R",
+            "BAT_S",
+            "MOT_L",
+            "MOT_R",
+            "THR_L",
+            "THR_R",
+            "MOT_S",
+            "THR_S",
+            "boom_pivot",
+            "boom_pivot_nut",
+            "boom",
+            "boom_servo",
+            "boom_horn",
+            "boom_link",
+            "boom_pin",
+            "boom_lug_pin",
+            "ARM_B",
+            "stick_pivot",
+            "stick_pivot_nut",
+            "stick",
+            "stick_servo",
+            "stick_horn",
+            "stick_clevis_aft",
+            "stick_pushrod",
+            "stick_clevis_fore",
+            "ARM_S",
+            "bucket_pivot",
+            "bucket_pivot_nut",
+            "bucket",
+            "bucket_servo",
+            "bucket_horn",
+            "bucket_link",
+            "bucket_pin",
+            "bucket_lug_pin",
+            "ARM_K"
+          ],
+          "per_page": "Four",
+          "subassemblies": true,
+          "title": "RC EXCAVATOR 1/16"
+        },
+        "id": "instructions1"
+      }
+    }
+  ],
+  "properties": {
+    "Title": "RC EXCAVATOR 1/16"
+  },
+  "cache": {
+    "ARM_B/lengths": [
+      916340261.0,
+      92.1130961127696,
+      64.62702230848313,
+      49.60010069487829
+    ],
+    "ARM_K/lengths": [
+      4250572229.0,
+      17.16694876803664,
+      225.17843901482263,
+      101.24927859078487
+    ],
+    "ARM_S/lengths": [
+      1016427171.0,
+      39.0819130153548,
+      149.16168354654135
+    ],
+    "BAT/lengths": [
+      2505032422.0,
+      66.04569072507493
+    ],
+    "BAT_L/lengths": [
+      1953369286.0,
+      24.529612450261382
+    ],
+    "BAT_R/lengths": [
+      3196569449.0,
+      30.927343576705034,
+      23.51079695488344
+    ],
+    "BAT_S/lengths": [
+      3672961494.0,
+      71.19588675055036,
+      27.76832632145056
+    ],
+    "MOT_L/lengths": [
+      1765131082.0,
+      44.12145275196629,
+      69.35341422798948
+    ],
+    "MOT_R/lengths": [
+      604251148.0,
+      25.70611133834757,
+      42.44063906095871,
+      51.959486826522394
+    ],
+    "MOT_S/lengths": [
+      1272712753.0,
+      38.904405744904516,
+      49.876495237428585,
+      39.67559980069722,
+      26.400710411865003
+    ],
+    "THR_L/lengths": [
+      1766603013.0,
+      71.32775012433552,
+      53.089876754170106
+    ],
+    "THR_R/lengths": [
+      1023447608.0,
+      28.011462831733873,
+      63.75536041526339
+    ],
+    "THR_S/lengths": [
+      3232094335.0,
+      71.91626496177511
+    ],
+    "battery/2/made": [
+      1.0
+    ],
+    "battery/3/made": [
+      1.0
+    ],
+    "battery/made": [
+      1.0
+    ],
+    "battery/pose": [
+      -68.0,
+      -49.0,
+      62.0,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "boom/made": [
+      1.0
+    ],
+    "boom/pose": [
+      48.00000000000001,
+      0.0,
+      92.0,
+      0.0,
+      -0.3007057995042731,
+      0.0,
+      0.9537169507482269
+    ],
+    "boom_horn/made": [
+      1.0
+    ],
+    "boom_horn/pose": [
+      -12.999999999999998,
+      -32.00000000000002,
+      72.00000000000003,
+      -0.45164628917647665,
+      -0.5440731839312789,
+      -0.544073183931277,
+      0.45164628917647703
+    ],
+    "boom_link/2/made": [
+      1.0
+    ],
+    "boom_link/3/made": [
+      1.0
+    ],
+    "boom_link/made": [
+      1.0
+    ],
+    "boom_link/pose": [
+      44.52756090536938,
+      -20.999999999982432,
+      72.30681928346716,
+      0.10783954059212866,
+      -0.6988351976574221,
+      0.6988351976574515,
+      0.10783954059184928
+    ],
+    "boom_lug_pin/made": [
+      1.0
+    ],
+    "boom_lug_pin/pose": [
+      44.52756090537107,
+      -24.999999999981128,
+      72.30681928346716,
+      0.7071067811865476,
+      -2.862919612037666e-11,
+      2.8929137341003585e-11,
+      0.7071067811865475
+    ],
+    "boom_pin/made": [
+      1.0
+    ],
+    "boom_pin/pose": [
+      -16.68125035784945,
+      -31.999999999999964,
+      91.65829076503941,
+      0.7071067811452338,
+      -7.643651857348469e-6,
+      7.643651858761554e-6,
+      0.7071067811452353
+    ],
+    "boom_pivot/made": [
+      1.0
+    ],
+    "boom_pivot/pose": [
+      48.0,
+      18.5,
+      92.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "boom_pivot_nut/made": [
+      1.0
+    ],
+    "boom_pivot_nut/pose": [
+      48.0,
+      -18.5,
+      92.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "boom_servo/pose": [
+      -13.0,
+      -45.0,
+      72.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "bucket/made": [
+      1.0
+    ],
+    "bucket/pose": [
+      256.04784540863864,
+      1.0856217299741742e-10,
+      142.67666971640313,
+      9.615816596344726e-15,
+      -0.0436193891727963,
+      2.1191432122912689e-13,
+      0.9990482215029424
+    ],
+    "bucket_horn/made": [
+      1.0
+    ],
+    "bucket_horn/pose": [
+      204.62558022763275,
+      21.0,
+      176.82342125589895,
+      -0.6032634962750811,
+      -0.3688809483586339,
+      -0.36888094835863383,
+      0.6032634962750812
+    ],
+    "bucket_link/2/made": [
+      1.0
+    ],
+    "bucket_link/made": [
+      1.0
+    ],
+    "bucket_link/pose": [
+      262.8094243463985,
+      21.00000000011147,
+      157.1811741984019,
+      0.22639823351427185,
+      -0.6698834524464815,
+      0.6698834524465773,
+      0.22639823351398738
+    ],
+    "bucket_lug_pin/made": [
+      1.0
+    ],
+    "bucket_lug_pin/pose": [
+      262.8094243463984,
+      21.000000000111456,
+      157.18117419840183,
+      -0.7071067811865472,
+      -1.2794350313997102e-9,
+      -1.2791350313609255e-9,
+      0.7071067811865478
+    ],
+    "bucket_pin/made": [
+      1.0
+    ],
+    "bucket_pin/pose": [
+      213.7397279026756,
+      28.0,
+      194.62601410518667,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "bucket_pivot/made": [
+      1.0
+    ],
+    "bucket_pivot/pose": [
+      256.0478454086304,
+      19.00000000010853,
+      142.67666971640307,
+      -0.7071067811865472,
+      -2.0518918869196255e-10,
+      -2.0488920826414755e-10,
+      0.7071067811865478
+    ],
+    "bucket_pivot_nut/made": [
+      1.0
+    ],
+    "bucket_pivot_nut/pose": [
+      256.0478454086465,
+      -18.999999999891422,
+      142.67666971640304,
+      0.7071067811865477,
+      -2.0488920826414758e-10,
+      2.0518918869196252e-10,
+      0.7071067811865474
+    ],
+    "bucket_servo/pose": [
+      204.62558022763278,
+      10.100000000000009,
+      176.82342125589892,
+      -0.6963642403200189,
+      0.12278780396897285,
+      0.12278780396897282,
+      0.696364240320019
+    ],
+    "distribution/2/made": [
+      1.0
+    ],
+    "distribution/3/made": [
+      1.0
+    ],
+    "distribution/made": [
+      1.0
+    ],
+    "distribution/pose": [
+      -50.0,
+      0.0,
+      62.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "left_axle/made": [
+      1.0
+    ],
+    "left_axle/pose": [
+      -55.0,
+      59.5,
+      26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_axle_nut/made": [
+      1.0
+    ],
+    "left_axle_nut/pose": [
+      -55.0,
+      26.0,
+      25.999999999999996,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_band/pose": [
+      0.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_drum/made": [
+      1.0
+    ],
+    "left_drum/pose": [
+      -55.0,
+      36.5,
+      26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_drum_nut/made": [
+      1.0
+    ],
+    "left_drum_nut/pose": [
+      -55.0,
+      89.0,
+      26.000000000000007,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_drum_washer/made": [
+      1.0
+    ],
+    "left_drum_washer/pose": [
+      -55.0,
+      87.5,
+      26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_esc/2/made": [
+      1.0
+    ],
+    "left_esc/3/made": [
+      1.0
+    ],
+    "left_esc/made": [
+      1.0
+    ],
+    "left_esc/pose": [
+      5.0,
+      6.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_idler/made": [
+      1.0
+    ],
+    "left_idler/pose": [
+      55.0,
+      36.5,
+      26.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_idler_nut/made": [
+      1.0
+    ],
+    "left_idler_nut/pose": [
+      55.0,
+      75.5,
+      26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_idler_screw/made": [
+      1.0
+    ],
+    "left_idler_screw/pose": [
+      55.0,
+      30.999999999999996,
+      26.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_idler_washer/made": [
+      1.0
+    ],
+    "left_idler_washer/pose": [
+      55.0,
+      74.0,
+      26.000000000000007,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_motor/pose": [
+      -37.0,
+      31.0,
+      25.999999999999996,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_motor_screw/made": [
+      1.0
+    ],
+    "left_motor_screw/pose": [
+      -28.5,
+      36.0,
+      25.999999999999996,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_motor_screws/2/made": [
+      1.0
+    ],
+    "left_motor_screws/2/pose": [
+      -45.5,
+      36.0,
+      25.999999999999996,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_pinion/made": [
+      1.0
+    ],
+    "left_pinion/pose": [
+      -36.99999999999999,
+      36.5,
+      26.0,
+      -0.7010573846499778,
+      0.09229595564125725,
+      0.09229595564125724,
+      0.7010573846499779
+    ],
+    "left_spur/made": [
+      1.0
+    ],
+    "left_spur/pose": [
+      -55.0,
+      38.75,
+      26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel/made": [
+      1.0
+    ],
+    "left_wheel/pose": [
+      -19.0,
+      52.0,
+      22.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_wheel_nut/made": [
+      1.0
+    ],
+    "left_wheel_nut/pose": [
+      -19.0,
+      74.0,
+      22.399999999999995,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel_nuts/2/made": [
+      1.0
+    ],
+    "left_wheel_nuts/2/pose": [
+      0.0,
+      74.0,
+      22.399999999999995,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel_nuts/3/made": [
+      1.0
+    ],
+    "left_wheel_nuts/3/pose": [
+      19.0,
+      74.0,
+      22.399999999999995,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel_screw/made": [
+      1.0
+    ],
+    "left_wheel_screw/pose": [
+      -19.0,
+      31.0,
+      22.4,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel_screws/2/made": [
+      1.0
+    ],
+    "left_wheel_screws/2/pose": [
+      0.0,
+      31.0,
+      22.4,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheel_screws/3/made": [
+      1.0
+    ],
+    "left_wheel_screws/3/pose": [
+      19.0,
+      31.0,
+      22.4,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "left_wheels/2/made": [
+      1.0
+    ],
+    "left_wheels/2/pose": [
+      0.0,
+      52.0,
+      22.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "left_wheels/3/made": [
+      1.0
+    ],
+    "left_wheels/3/pose": [
+      19.0,
+      52.0,
+      22.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "receiver/2/made": [
+      1.0
+    ],
+    "receiver/3/made": [
+      1.0
+    ],
+    "receiver/made": [
+      1.0
+    ],
+    "receiver/pose": [
+      -50.0,
+      46.0,
+      75.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_axle/made": [
+      1.0
+    ],
+    "right_axle/pose": [
+      55.0,
+      -59.5,
+      26.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "right_axle_nut/made": [
+      1.0
+    ],
+    "right_axle_nut/pose": [
+      55.0,
+      -26.0,
+      25.999999999999996,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_band/pose": [
+      0.0,
+      -62.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_drum/made": [
+      1.0
+    ],
+    "right_drum/pose": [
+      55.0,
+      -36.5,
+      26.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "right_drum_nut/made": [
+      1.0
+    ],
+    "right_drum_nut/pose": [
+      55.0,
+      -89.0,
+      26.000000000000007,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_drum_washer/made": [
+      1.0
+    ],
+    "right_drum_washer/pose": [
+      55.0,
+      -87.5,
+      26.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_esc/2/made": [
+      1.0
+    ],
+    "right_esc/3/made": [
+      1.0
+    ],
+    "right_esc/made": [
+      1.0
+    ],
+    "right_esc/pose": [
+      5.0,
+      36.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "right_idler/made": [
+      1.0
+    ],
+    "right_idler/pose": [
+      -55.0,
+      -36.5,
+      26.0,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "right_idler_nut/made": [
+      1.0
+    ],
+    "right_idler_nut/pose": [
+      -55.0,
+      -75.5,
+      26.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_idler_screw/made": [
+      1.0
+    ],
+    "right_idler_screw/pose": [
+      -55.0,
+      -30.999999999999996,
+      26.0,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_idler_washer/made": [
+      1.0
+    ],
+    "right_idler_washer/pose": [
+      -55.0,
+      -74.0,
+      26.000000000000007,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_motor/pose": [
+      37.0,
+      -31.0,
+      25.999999999999996,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_motor_screw/made": [
+      1.0
+    ],
+    "right_motor_screw/pose": [
+      45.5,
+      -36.0,
+      25.999999999999996,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_motor_screws/2/made": [
+      1.0
+    ],
+    "right_motor_screws/2/pose": [
+      28.5,
+      -36.0,
+      25.999999999999996,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_pinion/made": [
+      1.0
+    ],
+    "right_pinion/pose": [
+      37.00000000000001,
+      -36.49999999999999,
+      25.999999999999993,
+      0.7010573846499778,
+      0.09229595564125725,
+      -0.09229595564125724,
+      0.7010573846499779
+    ],
+    "right_spur/made": [
+      1.0
+    ],
+    "right_spur/pose": [
+      55.0,
+      -38.75,
+      26.0,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel/made": [
+      1.0
+    ],
+    "right_wheel/pose": [
+      -19.0,
+      -52.0,
+      22.4,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "right_wheel_nut/made": [
+      1.0
+    ],
+    "right_wheel_nut/pose": [
+      -19.0,
+      -74.0,
+      22.399999999999995,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel_nuts/2/made": [
+      1.0
+    ],
+    "right_wheel_nuts/2/pose": [
+      0.0,
+      -74.0,
+      22.399999999999995,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel_nuts/3/made": [
+      1.0
+    ],
+    "right_wheel_nuts/3/pose": [
+      19.0,
+      -74.0,
+      22.399999999999995,
+      0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel_screw/made": [
+      1.0
+    ],
+    "right_wheel_screw/pose": [
+      -19.0,
+      -31.0,
+      22.4,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel_screws/2/made": [
+      1.0
+    ],
+    "right_wheel_screws/2/pose": [
+      0.0,
+      -31.0,
+      22.4,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheel_screws/3/made": [
+      1.0
+    ],
+    "right_wheel_screws/3/pose": [
+      19.0,
+      -31.0,
+      22.4,
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "right_wheels/2/made": [
+      1.0
+    ],
+    "right_wheels/2/pose": [
+      3.6863200101738274e-16,
+      -52.0,
+      22.4,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "right_wheels/3/made": [
+      1.0
+    ],
+    "right_wheels/3/pose": [
+      19.0,
+      -52.0,
+      22.4,
+      0.0,
+      0.0,
+      1.0,
+      6.123233995736766e-17
+    ],
+    "ring/made": [
+      1.0
+    ],
+    "slew_esc/2/made": [
+      1.0
+    ],
+    "slew_esc/3/made": [
+      1.0
+    ],
+    "slew_esc/made": [
+      1.0
+    ],
+    "slew_esc/pose": [
+      5.0,
+      65.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "slew_motor/pose": [
+      12.799999999999999,
+      12.8,
+      35.5,
+      0.0,
+      0.0,
+      0.7071067811865475,
+      0.7071067811865476
+    ],
+    "slew_motor_screw/made": [
+      1.0
+    ],
+    "slew_motor_screw/pose": [
+      12.8,
+      21.3,
+      39.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "slew_motor_screws/2/made": [
+      1.0
+    ],
+    "slew_motor_screws/2/pose": [
+      12.8,
+      4.300000000000001,
+      39.5,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "slew_pinion/made": [
+      1.0
+    ],
+    "slew_pinion/pose": [
+      12.8,
+      12.799999999999999,
+      42.0,
+      0.0,
+      0.0,
+      0.13052619222005157,
+      0.9914448613738104
+    ],
+    "slew_spur/made": [
+      1.0
+    ],
+    "slew_spur/pose": [
+      0.0,
+      0.0,
+      42.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "stick/made": [
+      1.0
+    ],
+    "stick/pose": [
+      166.7770464151339,
+      7.06860777811035e-11,
+      175.16858328057,
+      -3.658227260138901e-14,
+      0.1736481773813664,
+      2.089400181199864e-13,
+      0.9848077530625607
+    ],
+    "stick_clevis_aft/2/made": [
+      1.0
+    ],
+    "stick_clevis_aft/made": [
+      1.0
+    ],
+    "stick_clevis_aft/pose": [
+      162.0826266486822,
+      19.000000000068695,
+      163.0696271371657,
+      -0.7029370664746882,
+      0.07667777106802348,
+      -0.07667777106832177,
+      -0.702937066474655
+    ],
+    "stick_clevis_fore/2/made": [
+      1.0
+    ],
+    "stick_clevis_fore/made": [
+      1.0
+    ],
+    "stick_clevis_fore/pose": [
+      64.43246591492006,
+      19.00000000002728,
+      141.50933695659492,
+      0.07667777106802706,
+      0.7029370664746558,
+      -0.7029370664746876,
+      0.07667777106831818
+    ],
+    "stick_horn/made": [
+      1.0
+    ],
+    "stick_horn/pose": [
+      41.16398781584128,
+      13.499999999999993,
+      117.97689237414733,
+      -0.5558281052803689,
+      -0.43709852136610483,
+      -0.4370985213661048,
+      0.5558281052803689
+    ],
+    "stick_pivot/made": [
+      1.0
+    ],
+    "stick_pivot/pose": [
+      166.77704641512628,
+      18.000000000070685,
+      175.16858328057006,
+      -0.7071067811865474,
+      -2.8929137341003592e-11,
+      -2.8629196120376654e-11,
+      0.7071067811865477
+    ],
+    "stick_pivot_nut/made": [
+      1.0
+    ],
+    "stick_pivot_nut/pose": [
+      166.77704641514154,
+      -17.9999999999293,
+      175.16858328057003,
+      0.7071067811865476,
+      -2.862919612037666e-11,
+      2.8929137341003585e-11,
+      0.7071067811865475
+    ],
+    "stick_pushrod/2/made": [
+      1.0
+    ],
+    "stick_pushrod/made": [
+      1.0
+    ],
+    "stick_pushrod/pose": [
+      162.08262664868218,
+      19.000000000068702,
+      163.06962713716572,
+      0.07667777106802412,
+      0.7029370664746828,
+      -0.7029370664746605,
+      0.07667777106832109
+    ],
+    "stick_servo/pose": [
+      41.16398781584125,
+      2.0,
+      117.97689237414734,
+      -0.6743797232066278,
+      -0.2126311099715939,
+      -0.21263110997159387,
+      0.6743797232066279
+    ],
+    "strap/2/made": [
+      1.0
+    ],
+    "strap/3/made": [
+      1.0
+    ],
+    "strap/made": [
+      1.0
+    ],
+    "strap/pose": [
+      -68.0,
+      -49.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "turret/made": [
+      1.0
+    ],
+    "turret/pose": [
+      0.0,
+      0.0,
+      62.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  }
+}
