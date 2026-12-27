@@ -3147,7 +3147,7 @@
     {
       "AssemblyFeature": {
         "args": {
-          "assembly": ".move-tryd-5668.wpc",
+          "assembly": "rc_drone.wpc",
           "feature": "arm_bolts"
         },
         "id": "arm_bolts"
@@ -3156,7 +3156,7 @@
     {
       "AssemblyFeature": {
         "args": {
-          "assembly": ".move-tryd-5668.wpc",
+          "assembly": "rc_drone.wpc",
           "feature": "canopy_screws"
         },
         "id": "canopy_screws"

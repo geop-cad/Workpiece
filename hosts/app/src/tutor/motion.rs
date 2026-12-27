@@ -44,7 +44,10 @@ impl Player {
     /// then put where the file says to the last digit.
     pub fn straighten(&mut self, file: &Part, done: &[&str]) -> anyhow::Result<()> {
         let part = self.model().focused_part().context("no part is open")?;
-        for round in 0..4 {
+        // (What was dragged takes the rest along: looked at again.)
+        let mut tried: Vec<String> = Vec::new();
+        let mut kept = 0;
+        while kept < 4 {
             let mut off = Vec::new();
             for id in done {
                 let to = poses(file, id);
@@ -65,17 +68,23 @@ impl Player {
             if off.is_empty() {
                 break;
             }
-            for (id, name, by, to) in off {
-                if round == 0 && (by.0 > 0.5 || by.1 > 1.0) {
-                    self.moved.push(Miss {
-                        step: format!("{}: {id}", self.part),
-                        what: format!("{id} {:.2} mm, {:.2}°", by.0, by.1),
-                    });
-                    let to = to.iter().find(|(n, _)| *n == name);
-                    if let Some(to) = to.and_then(|(_, v)| pose_of(v)) {
-                        self.drag_to(&id, &name, &to)?;
-                    }
+            let far = off
+                .iter()
+                .find(|(id, _, by, _)| (by.0 > 0.5 || by.1 > 1.0) && !tried.contains(id));
+            if let Some((id, name, by, to)) = far.filter(|_| tried.len() < 3) {
+                tried.push(id.clone());
+                self.moved.push(Miss {
+                    step: format!("{}: {id}", self.part),
+                    what: format!("{id} {:.2} mm, {:.2}°", by.0, by.1),
+                });
+                let to = to.iter().find(|(n, _)| n == name);
+                if let Some(to) = to.and_then(|(_, v)| pose_of(v)) {
+                    self.drag_to(id, name, &to)?;
                 }
+                continue;
+            }
+            kept += 1;
+            for (id, _, _, to) in off {
                 let kept: Kept = to;
                 self.tell(Message::Keep {
                     part: part.clone(),
