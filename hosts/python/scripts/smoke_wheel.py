@@ -6,6 +6,8 @@
 Checks that `python -m workpiece --version`, the `workpiece` console script and the layer
 find the programs inside the wheel (nothing on the PATH, nothing from this checkout), and that
 the flange example builds with the right volume. The example runs in a temporary folder.
+Before that, that the wheel carries the programs, code and text, and nothing else: no films,
+pictures or part files.
 """
 
 import os
@@ -13,13 +15,30 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 # (The repository's root: this is hosts/python/scripts/.)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+PROGRAMS = {"workpiece", "workpiece-app", "workpiece.exe", "workpiece-app.exe"}
+TEXT = (".py", ".md", ".json", ".csv", ".txt")
+TEXT_MOST = 1_000_000
+
+
+def check_contents(wheel: str) -> None:
+    """Fails where the wheel carries a file that is no program, code or text, or a large one."""
+    with zipfile.ZipFile(wheel) as z:
+        for file in z.infolist():
+            folder, _, name = file.filename.rpartition("/")
+            if not name or ".dist-info" in folder or (folder.endswith("workpiece/bin") and name in PROGRAMS):
+                continue
+            if not name.endswith(TEXT) or file.file_size > TEXT_MOST:
+                raise SystemExit(f"{file.filename} ({file.file_size} bytes) does not belong in the wheel")
+
 
 def main() -> int:
     wheel = os.path.abspath(sys.argv[1])
+    check_contents(wheel)
     env = {k: v for k, v in os.environ.items() if not k.startswith("WORKPIECE_") and k != "PYTHONPATH"}
     with tempfile.TemporaryDirectory() as tmp:
         venv = os.path.join(tmp, "venv")
