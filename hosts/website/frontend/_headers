@@ -30,7 +30,8 @@
 /app/workpiece_bg-*.wasm
   Cache-Control: public, max-age=31536000, immutable
 
-# The home page's pictures: a day-old screenshot breaks nothing.
+# The pages' pictures and films, asked for by their contents (build_site.py `stamped`: ?v=<hash>): a
+# changed one is another address.
 /assets/*
   Cache-Control: public, max-age=86400
 

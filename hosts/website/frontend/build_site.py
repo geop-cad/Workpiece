@@ -17,6 +17,8 @@ page loads analytics.js (anonymous statistics; off unless the deploy set a key).
 
 Static output only; nothing is loaded from outside the site. The standard library only.
 """
+import functools
+import hashlib
 import html
 import json
 import os
@@ -54,10 +56,27 @@ PIP = read_pip_name()
 e = html.escape
 
 
+@functools.cache
+def stamp(rel):
+    """The first of the hash of the file at `rel` of this folder; none where it is not one of ours."""
+    path = HERE / rel
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:10] if path.is_file() else None
+
+
+def stamped(text):
+    """`text` with what it shows of assets/ asked for by contents too (`four.jpg?v=<hash>`): these are
+    kept for a day (_headers), and one that was changed under its old name would be the old one so long."""
+    def one(m):
+        v = stamp(m[2])
+        return f"{m[1]}{m[2]}?v={v}{m[3]}" if v else m[0]
+    ours = "|".join(map(re.escape, ("../", SITE_URL)))
+    return re.sub(rf'''((?:src|href|poster|content)="(?:{ours})*)(assets/[^"?#]+)(")''', one, text)
+
+
 def write(rel, text):
     path = OUT / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(stamped(text) if rel.endswith(".html") else text, encoding="utf-8")
 
 
 # ---------------------------------------------------------------- page frame
