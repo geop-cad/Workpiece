@@ -3071,13 +3071,13 @@
    "steps": 21,
    "failed": 0,
    "volumes": {
-    "(own bodies)": 20703.980514040843
+    "(own bodies)": 20471.665646541143
    },
    "bodies": [
     [
      "body",
-     109,
-     310
+     105,
+     298
     ]
    ],
    "drawing_problems": 0
@@ -3141,7 +3141,7 @@
     "camera": 4860.070720965913,
     "camera_screw": 39.52123558215961,
     "camera_screws": 39.52123558215961,
-    "canopy": 20703.980514040843,
+    "canopy": 20471.665646541143,
     "canopy_screws/1/nut": 45.90884398536536,
     "canopy_screws/1/screw": 141.9607180340888,
     "canopy_screws/2/nut": 45.90884398536536,
@@ -3365,8 +3365,8 @@
     ],
     [
      "canopy/body",
-     109,
-     310
+     105,
+     298
     ],
     [
      "canopy_screws/1/nut/nut",
