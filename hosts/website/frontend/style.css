@@ -365,3 +365,16 @@ nav a[aria-current] { color: var(--accent); font-weight: 600; }
 .prompt-bar .button { padding: .35rem .9rem; font-size: .9rem; }
 .prompt pre.code { margin: 0; border: 0; border-radius: 0; max-height: 22rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
 .shot.narrow { max-width: 30rem; }
+
+/* the home page: a design before and after its checks, and the two ways on */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; margin: 1.75rem 0; }
+.pair figure { margin: 0; }
+.pair img { width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }
+.pair figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; margin-top: .6rem; }
+.pair figcaption strong { font-size: 1.15rem; }
+.pair .bad { color: var(--warn); } .pair .good { color: var(--ok); }
+.usp-list + .small { margin-top: 1.5rem; }
+.who .tile { padding: 1.5rem; } .who .tile strong { font-size: 1.3rem; } .who .tile span { font-size: 1rem; }
+.hero h1 { font-size: clamp(2.2rem, 4.6vw, 3.2rem); text-wrap: balance; }
+.grid.four { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-bottom: 1.5rem; }
+@media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }

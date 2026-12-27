@@ -2,10 +2,11 @@
  "posts": [
   {
    "slug": "four-rc-vehicles",
+   "featured": true,
    "title": "Four RC vehicles, and tutorials that film themselves",
    "date": "2026-12-27",
    "author": "Tobias Jacob",
-   "description": "An RC car, drone, ship and aeroplane designed from their wiring diagrams outwards, each with its assembly film. And a new kind of tutorial: Workpiece reads a finished part, works out what you would have to click to make it, and films itself doing it.",
+   "description": "An RC car, drone, ship and aeroplane designed from their wiring diagrams outwards, each with its assembly film. And a new kind of tutorial: Workpiece reads a finished part, works out every click it takes to put it together, and films itself doing it.",
    "image": "assets/blog/four-rc-vehicles/four.jpg",
    "image_w": 1600,
    "image_h": 1200,
@@ -42,8 +43,7 @@
    "image": "assets/blog/three-machines/hero.jpg",
    "image_w": 1280,
    "image_h": 720,
-   "image_alt": "A model steam engine, a radio-controlled aeroplane and an espresso machine, modelled in Workpiece",
-   "featured": true
+   "image_alt": "A model steam engine, a radio-controlled aeroplane and an espresso machine, modelled in Workpiece"
   }
  ]
 }

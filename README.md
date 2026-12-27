@@ -1,19 +1,38 @@
 # Workpiece
 
-**An open-source CAD kernel and app in Rust, with a Python layer made for AI agents.**
+**Open-source CAD, remixed for the age of agents.**
+
+The best ideas from the CAD programs you know, in one open app. Your AI agent designs the part, and Workpiece checks the work.
 
 [![CI](https://github.com/geop-cad/Workpiece/actions/workflows/ci.yml/badge.svg)](https://github.com/geop-cad/Workpiece/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/workpiece)](https://pypi.org/project/workpiece/)
 [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-blue)](#licence)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2)](https://discord.gg/btRDgrcwJ5)
 
-[![A radio-controlled aeroplane, a model steam engine and an espresso machine, each designed in Workpiece](hosts/website/frontend/assets/blog/three-machines/hero.jpg)](https://workpiece.dev/blog/three-machines-in-an-evening)
+[![An RC car, a drone, a tug and an aeroplane, designed by AI agents in Workpiece](hosts/website/frontend/assets/blog/four-rc-vehicles/four.jpg)](https://workpiece.dev/blog/four-rc-vehicles)
 
-**[Try it in your browser](https://workpiece.dev/app/)** · [Website](https://workpiece.dev/) · [Documentation](https://workpiece.dev/docs/) · [Examples](https://workpiece.dev/examples/) · [Blog](https://workpiece.dev/blog/) · [Discord](https://discord.gg/btRDgrcwJ5)
+**[Try it in your browser](https://workpiece.dev/app/)** · [Website](https://workpiece.dev/) · [Documentation](https://workpiece.dev/docs/) · [Examples](https://workpiece.dev/examples/) · [Learn](https://workpiece.dev/learn) · [For teams](https://workpiece.dev/teams) · [Blog](https://workpiece.dev/blog/) · [Discord](https://discord.gg/btRDgrcwJ5)
 
 A part is a list of steps (sketches with constraints, extrudes, fillets, holes, patterns, drawings) that Workpiece applies in order to build solids on NURBS geometry. Change an early step and the ones after it are rebuilt. The same part can be edited in the app, written as a Python script, placed in an assembly and drawn on an ISO sheet.
 
-The three machines above were designed by AI agents in one evening: [the post](https://workpiece.dev/blog/three-machines-in-an-evening) has their drawings, parts lists and assembly videos.
+The four vehicles above were designed by AI agents: [the post](https://workpiece.dev/blog/four-rc-vehicles) has their films, and [an earlier one](https://workpiece.dev/blog/three-machines-in-an-evening) has three machines with their drawings and parts lists.
+
+## The agent designs, Workpiece checks
+
+AI agents make plausible mistakes. The first draft of the drone had 33 clashes, wires through its canopy among them; the finished one has none.
+
+| First draft: `33 pair(s)` | Now: `0 pair(s)` |
+|---|---|
+| ![Wires come out through the side of the canopy](hosts/website/frontend/assets/check-before.webp) | ![The wires leave the canopy through its openings](hosts/website/frontend/assets/check-after.webp) |
+
+- **Does it build?** Every step says whether it worked, and why if it did not.
+- **Is it fully defined?** Each sketch says what is still free to move.
+- **Does it fit?** Parts that stand in one another are found, and wires that run through them.
+- **Can it be put together?** A part with no way in at its step of the assembly is named.
+- **Is the drawing right?** Problems on a sheet are listed.
+- **What does it look like?** The agent gets pictures to look at, and what it does in the app can be undone.
+
+These checks are about geometry, fit and drawings. They do not say whether a part is strong enough or a design does its job.
 
 > **Status: early.** A working prototype. The `.wpc` file format and the APIs are not stable yet. [`Ribbon.md`](Ribbon.md) lists per feature what is built and what is not.
 
@@ -64,7 +83,7 @@ The app is one file that is everything: the window, the command line (`Workpiece
 - **Sheet metal**: flange, bend, unfold, flat pattern.
 - **Exchange**: STEP and IGES in and out; meshes out as STL, 3MF, OBJ, PLY, OFF, glTF/GLB, AMF, VRML, X3D, COLLADA and USD, and in from STL, 3MF, OBJ, PLY, OFF, AMF and glTF/GLB. `workpiece export part.wpc -o part.stl` picks the format by the file's ending.
 - **Parts of other CAD programs** (desktop application only): File, Open reads SolidWorks, Fusion, Inventor, NX, Creo, CATIA, Solid Edge, FreeCAD and Onshape parts, with their history where all of it can be made again, else as a fixed shape. No assemblies yet, and nothing is written back to these formats.
-- **Made for agents**: every build reports each step's result, what is left free in each sketch, problems on the sheets, and pictures to look at.
+- **Its own kernel** in Rust: B-reps on NURBS, [measured with other people's test suites](https://workpiece.dev/benchmarks).
 
 The full list is on [the features page](https://workpiece.dev/docs/features.html).
 

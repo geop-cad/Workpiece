@@ -36,8 +36,9 @@ GH = CONF["repository"]
 BLOB = f"{GH}/blob/{CONF['branch']}"
 TREE = f"{GH}/tree/{CONF['branch']}"
 NAME = "Workpiece"
-TAGLINE = ("An open-source CAD kernel and desktop app, written in Rust: parametric modelling, "
-           "a constraint sketcher, assemblies, ISO drawings and scripting.")
+HEADLINE = "Open-source CAD, remixed for the age of agents"
+TAGLINE = ("The best ideas from the CAD programs you know, in one open app. Your AI agent designs the part, "
+           "and Workpiece checks the work.")
 
 
 def read_version():
@@ -81,8 +82,8 @@ def write(rel, text):
 
 # ---------------------------------------------------------------- page frame
 
-NAV = [("Features", "features.html"), ("Examples", "examples/"), ("Benchmarks", "benchmarks.html"),
-       ("Blog", "blog/"), ("Get it", "download.html")]
+NAV = [("Features", "features.html"), ("Examples", "examples/"), ("Learn", "learn.html"),
+       ("For teams", "teams.html"), ("Blog", "blog/"), ("Get it", "download.html")]
 
 
 def pretty(path):
@@ -126,7 +127,7 @@ def page(title, description, body, root="", path="", extra_head="", script="", b
 <meta property="og:url" content="{e(canonical)}">
 <meta property="og:image" content="{SITE_URL}{image or "assets/og.png"}">
 {"" if image else '<meta property="og:image:width" content="1200">' + chr(10) + '<meta property="og:image:height" content="630">'}
-<meta property="og:image:alt" content="{e(image_alt or "Workpiece: a bracket modelled in the app, beside the name and what the program is")}">
+<meta property="og:image:alt" content="{e(image_alt or "Workpiece: open-source CAD, remixed for the age of agents, beside an RC car, a drone, a tug and an aeroplane designed in it")}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{e(title)}">
 <meta name="twitter:description" content="{e(description)}">
@@ -159,7 +160,7 @@ def footer(root=""):
     <p class="links"><a href="{GH}">Repository</a> <a href="{root}docs/">Documentation</a>
     <a href="{BLOB}/CONTRIBUTING.md">Contributing</a> <a href="{GH}/issues">Issues</a> <a href="{DISCORD}">Discord</a>
     <a href="{KOFI}">Sponsor on Ko-fi</a>
-    <a href="{BLOB}/CHANGELOG.md">Changelog</a> <a href="{root}privacy.html">Privacy</a>
+    <a href="{root}benchmarks.html">Benchmarks</a> <a href="{BLOB}/CHANGELOG.md">Changelog</a> <a href="{root}privacy.html">Privacy</a>
     <a href="{root}licenses.html">Licences</a></p>
     <p class="small">Open CASCADE, KiCad, FreeCAD, STEP and other names belong to their owners; they are
     named only to identify them. Icons and example models are original to the project.</p>
@@ -644,7 +645,7 @@ def projects_cards():
     for name, title, short in PROJECTS:
         if name not in by_name:
             continue
-        post = f"blog/{featured()['slug']}.html#{short}" if posts() else f"examples/#{name}"
+        post = f"blog/three-machines-in-an-evening.html#{short}" if posts() else f"examples/#{name}"
         cards.append(f"""<article class="card project">
   <a class="card-main" href="{post}">
     <img src="assets/blog/three-machines/{short}.webp" alt="{e(title)}, rendered" width="1200" height="900" loading="lazy" decoding="async">
@@ -668,6 +669,164 @@ def projects_cards():
 </section>"""
 
 
+# What Workpiece looks at by itself, for a person or an agent: (the question, what it says).
+CHECKS = [
+    ("Does it build?", "Every step says whether it worked, and why if it did not."),
+    ("Is it fully defined?", "Each sketch says what is still free to move."),
+    ("Does it fit?", "Parts that stand in one another are found, and wires that run through them."),
+    ("Can it be put together?", "A part with no way in at its step of the assembly is named."),
+    ("Is the drawing right?", "Problems on a sheet are listed, so they can be mended."),
+    ("What does it look like?", "The agent gets pictures to look at. What it does in the app, you can undo."),
+]
+
+
+def checks():
+    """The home page's main point: the program holds an agent's work against what can be measured. The
+    two pictures are examples/rc_drone as first drafted (commit 62ebc82) and as it is, from one
+    camera; the words are `workpiece overlaps`'s for the two."""
+    items = "".join(f"<li><strong>{e(q)}</strong>{e(a)}</li>" for q, a in CHECKS)
+    return f"""<section id="checks" aria-labelledby="ch-h">
+  <div class="wrap">
+    <h2 id="ch-h">The agent designs. Workpiece checks.</h2>
+    <p class="lead">AI agents make plausible mistakes. These two pictures are the same drone: the agents&rsquo; first draft, with
+    wires through its canopy and screws out of the bottom of its arms, and the one they ended with.</p>
+    <div class="pair">
+      <figure><img src="assets/check-before.webp" alt="The first draft: wires come out through the side of the orange canopy" width="1200" height="675" loading="lazy" decoding="async">
+        <figcaption><strong class="bad">First draft: 33 clashes</strong>
+        <code>overlap cable ESC stands in canopy</code></figcaption></figure>
+      <figure><img src="assets/check-after.webp" alt="The finished drone: the wires leave the canopy through its openings" width="1200" height="675" loading="lazy" decoding="async">
+        <figcaption><strong class="good">Now: 0 clashes</strong>
+        <code>overlaps rc_drone.wpc: 0 pair(s)</code></figcaption></figure>
+    </div>
+    <ul class="usp-list">{items}</ul>
+    <p class="small">These checks are about geometry, fit and drawings. They do not say whether a part is strong enough or a
+    design does its job: that stays with you.</p>
+    <p class="actions"><a class="button" href="download.html#agent">Give it to your agent</a>
+    <a class="button plain" href="blog/connect-claude-or-codex.html">Connect Claude or Codex to the app</a></p>
+  </div>
+</section>"""
+
+
+def audiences():
+    """The home page's two ways on: people who make things, and companies."""
+    return """<section aria-labelledby="who-h">
+  <div class="wrap">
+    <h2 id="who-h">Who it is for</h2>
+    <div class="two who">
+      <a class="tile" href="learn.html"><strong>Makers</strong><span>Design it, then get the instructions to build it.
+      Draw it yourself or describe it to an agent; watch films of whole vehicles being put together, click by click.
+      Free, in your browser or on your computer.</span></a>
+      <a class="tile" href="teams.html"><strong>Engineering teams</strong><span>Let agents work on CAD parts with every step
+      checked. STEP in and out, parts of NX and other programs read, scripts and a command line for your own
+      tools, and source code you can change.</span></a>
+    </div>
+  </div>
+</section>"""
+
+
+def learn_page():
+    """learn.html: for people who want to make something. The films are the post's."""
+    films = [("car", "The car", "70 steps", "rc_car"), ("drone", "The drone", "71 steps", "rc_drone"),
+             ("ship", "The harbour tug", "55 steps", "rc_ship"), ("sport-plane", "The aeroplane", "47 steps", "rc_sport_plane")]
+    pics = "assets/blog/four-rc-vehicles"
+    cards = "".join(f"""<article class="card project">
+  <a class="card-main" href="blog/four-rc-vehicles.html"><img src="{pics}/{f}.webp" alt="{e(t)}, rendered" width="1200" height="900" loading="lazy" decoding="async"></a>
+  <h3>{e(t)}</h3>
+  <p>Its assembly in {n}, from the wiring diagram to the last wire.</p>
+  <p class="card-links"><a href="{pics}/{f}-tutorial.mp4">Short film</a> <a href="{pics}/{f}-long.mp4">Long film</a>
+  <a class="needs-desktop" href="{app(x)}">Open in the app</a></p>
+</article>""" for f, t, n, x in films)
+    body = f"""<section aria-labelledby="learn-h">
+  <div class="wrap">
+    <h1 id="learn-h">Design it, then build it</h1>
+    <p class="lead">{NAME} is free CAD for people who make things. Draw a part or describe it to an AI agent, check that
+    it goes together, and get the assembly instructions, the parts list and the files for your printer from the same model.</p>
+    <p class="actions"><a class="button" href="app/">Try it in your browser</a>
+    <a class="button plain" href="download.html">Get it</a></p>
+  </div>
+</section>
+<section class="drawings" aria-labelledby="start-h">
+  <div class="wrap">
+    <h2 id="start-h">Three ways to start</h2>
+    <ul class="usp-list">
+      <li><strong>Take something apart.</strong><a href="examples/">Open an example</a>, click a step in its history, change
+      a number and watch what follows it change too.</li>
+      <li><strong>Draw it yourself.</strong>Start a sketch, give it its dimensions, pull it up to a solid.
+      <a href="docs/features.html">The documentation</a> has every tool.</li>
+      <li><strong>Describe it to an agent.</strong><a href="download.html#agent">Copy the prompt</a> into Claude Code or Codex and
+      say what you want. You get drawings, a parts list and the assembly film, and can change all of it in the app.</li>
+    </ul>
+  </div>
+</section>
+<section aria-labelledby="films-h">
+  <div class="wrap">
+    <h2 id="films-h">Watch a whole vehicle go together</h2>
+    <p class="lead">Every click of four assemblies: parts put in, held to one another by mates, wired. {NAME} made the films
+    itself from the finished files.</p>
+    <div class="grid four">{cards}</div>
+    <p><a class="button" href="blog/four-rc-vehicles.html">How the films are made</a></p>
+    <p class="small">They show the assemblies, not yet how each part is drawn. Beginners&rsquo; tutorials, one small
+    part at a time, are planned. Say in <a href="{DISCORD}">the Discord</a> what you would like to learn first.</p>
+  </div>
+</section>"""
+    return page(f"Learn CAD by building something – {NAME}", "Free, open-source CAD for makers: design a part or describe it to an AI agent, and get the assembly instructions, parts list and printer files.",
+                body, path="learn.html")
+
+
+def teams_page():
+    """teams.html: for companies. What there is today and what is only planned, kept apart."""
+    body = f"""<section aria-labelledby="teams-h">
+  <div class="wrap">
+    <h1 id="teams-h">AI agents for CAD, with every step checked</h1>
+    <p class="lead">Agents can already write CAD. The hard part is knowing whether what they made is right, and getting it
+    into the way your team works. {NAME} is an open framework for both.</p>
+    <p class="actions"><a class="button" href="#talk">Talk to us</a>
+    <a class="button plain" href="download.html">Try it</a></p>
+  </div>
+</section>
+<section class="drawings" aria-labelledby="today-h">
+  <div class="wrap">
+    <h2 id="today-h">What there is today</h2>
+    <ul class="usp-list">
+      <li><strong>A report for every build.</strong>Failed steps, sketches not fully defined, clashes, parts that cannot be
+      put in and problems on drawings, as text a person reads or data your tools do.</li>
+      <li><strong>A history to review.</strong>An agent leaves named steps with their dimensions, not a dead shape. An
+      engineer can open the part, follow it, change it or undo it.</li>
+      <li><strong>Works with your agent.</strong>The app is an MCP server, for Claude, Codex and others. There is a Python
+      layer and a command line for scripts and build servers.</li>
+      <li><strong>Reads what you have.</strong>STEP and IGES in and out. The desktop app opens parts of NX,
+      SolidWorks, Creo, CATIA, Inventor, Solid Edge and others: with their history where all of it can be made again,
+      otherwise as a fixed shape.</li>
+      <li><strong>Drawings to ISO.</strong>Views, tolerances, datums and parts lists that follow the model, as PDF and DXF.</li>
+      <li><strong>Yours to extend.</strong>MIT or Apache-2.0. The kernel, each kind of step and the app are separate crates
+      with <a href="docs/architecture.html">a documented structure</a>, and it runs on your own machines.</li>
+    </ul>
+    <p class="small">It is an early prototype. The file format and the APIs can still change, assemblies of other CAD programs are
+    not read yet, and nothing is written back to their own formats.</p>
+  </div>
+</section>
+<section aria-labelledby="next-h">
+  <div class="wrap">
+    <h2 id="next-h">What is planned</h2>
+    <ul class="usp-list">
+      <li><strong>Better NX support.</strong>More of an NX part&rsquo;s history kept when it is opened.</li>
+      <li><strong>Product lifecycle management (PLM).</strong>Revisions, reviews and approvals of what people and agents change.</li>
+    </ul>
+    <p class="small">Neither exists yet and there is no date. What teams tell us decides the order.</p>
+  </div>
+</section>
+<section id="talk" class="drawings" aria-labelledby="talk-h">
+  <div class="wrap">
+    <h2 id="talk-h">Tell us how you work</h2>
+    <p class="lead">Which CAD and PLM do you use, and which job would you give an agent first? We are looking for a few
+    engineering teams to work that out with.</p>
+    <p>Write to <a data-email href="#">(shown with JavaScript)</a>, or <a href="{DISCORD}">join the Discord</a>.</p>
+  </div>
+</section>"""
+    return page(f"AI agents for CAD teams – {NAME}", "Let AI agents work on CAD parts with every step checked: an open-source CAD framework with an MCP server, Python, STEP, ISO drawings and a history to review.",
+                body, path="teams.html", script=EMAIL_SCRIPT)
+
+
 def apart():
     """Near the top of the home page: what sets it apart, the two that show best each with its picture."""
     ex = next((x for x in EXAMPLES if x["name"] == "bearing_housing"), None)
@@ -685,7 +844,9 @@ def apart():
     </div>"""
     return f"""<section id="apart" class="drawings" aria-labelledby="ap-h">
   <div class="wrap">
-    <h2 id="ap-h">What sets it apart</h2>
+    <h2 id="ap-h">A remix of CAD&rsquo;s best ideas</h2>
+    <p class="lead">A history of steps, constrained sketches, mates that move, parts as code, drawings to ISO: good ideas
+    that usually live in different programs. Here they are in one, with a few that are new.</p>
     <div class="usp">
       <div class="usp-text">
         <h3>Assembly instructions and their video, made for you</h3>
@@ -700,10 +861,10 @@ def apart():
     </div>
     {drawing}
     <ul class="usp-list">
-      <li><strong>Made for AI agents.</strong> A part is a Python script; every build answers with each step&rsquo;s
-      result, what is left free in each sketch, problems on the sheets, and pictures to look at.</li>
-      <li><strong>Checked to go together.</strong> Parts that run into each other are found, and so is a part that
-      has no way in at its step of the assembly.</li>
+      <li><strong>A history you can edit.</strong> A part is a list of steps on constrained sketches. Change an early
+      one and the rest is rebuilt.</li>
+      <li><strong>Click it or write it.</strong> The same part can be modelled in the app, written as a Python script, or
+      left to an agent, and opened in any of them after.</li>
       <li><strong>A parts list you can order from.</strong> Made parts with their drawings, bought and standard parts
       (screws, nuts, bearings) counted, with their masses.</li>
       <li><strong>Mechanisms that move.</strong> Joints with limits and drives; drag a crank and the linkage follows.</li>
@@ -795,19 +956,21 @@ def home():
     body = f"""<section class="hero">
   <div class="wrap">
     <div class="hero-text">
-      <h1>{NAME}</h1>
+      <h1>{e(HEADLINE)}.</h1>
       <p class="lead">{e(TAGLINE)}</p>
       <p class="actions">
         <a class="button" href="app/">Try it in your browser</a>
-        <a class="button plain" href="download.html">Get it</a>
+        <a class="button plain" href="download.html#agent">Give it to your agent</a>
       </p>
       <p class="small">Early prototype: the part file format and the APIs are not stable. Free, MIT or Apache-2.0. Nothing is uploaded: files you open stay in your browser.{e(size)}</p>
     </div>
     <figure class="hero-shot">
-      <img src="assets/hero.webp" alt="The Workpiece app showing a cast aluminium bracket, with the list of steps that built it on the left" width="1600" height="960" fetchpriority="high">
+      <img src="assets/blog/four-rc-vehicles/four.jpg" alt="An orange RC car, a drone, a blue harbour tug and a white aeroplane, designed by AI agents in Workpiece" width="1600" height="1200" fetchpriority="high">
     </figure>
   </div>
 </section>
+
+{checks()}
 
 <section id="video" aria-labelledby="video-h">
   <div class="wrap">
@@ -823,8 +986,9 @@ def home():
   </div>
 </section>
 
-{blog_teaser()}
+{audiences()}
 {apart()}
+{blog_teaser()}
 {projects_cards()}
 
 <section aria-labelledby="more-h">
@@ -839,7 +1003,7 @@ def home():
   </div>
 </section>
 """
-    return page(f"{NAME}: an open-source CAD kernel and app in Rust", TAGLINE, body, path="", script=LIGHTBOX)
+    return page(f"{NAME}: {HEADLINE[0].lower()}{HEADLINE[1:]}", TAGLINE, body, path="", script=LIGHTBOX)
 
 
 def features_page():
@@ -962,7 +1126,18 @@ LIGHTBOX = """<dialog id="lightbox" aria-labelledby="lb-title">
 
 # What analytics.js and the app send. Change this page together with hosts/website/frontend/analytics.js,
 # the app's calls of window.workpieceTrack, and the assistant's functions in hosts/website/cloud/.
-PRIVACY_SCRIPT = """<script>
+EMAIL_SCRIPT = """<script>
+(function () {
+  // Put together here rather than written out, so a plain scrape of the page does not find the address.
+  var user = 'tobi.jacob', domain = 'gmx.net';
+  document.querySelectorAll('[data-email]').forEach(function (a) {
+    a.href = 'mailto:' + user + '@' + domain; a.textContent = user + '@' + domain;
+  });
+})();
+</script>
+"""
+
+PRIVACY_SCRIPT = EMAIL_SCRIPT + """<script>
 (function () {
   // The opt-out switch: the same flag hosts/website/frontend/analytics.js reads. One origin serves the site, the
   // book and the app, so it covers all three.
@@ -984,11 +1159,6 @@ PRIVACY_SCRIPT = """<script>
       }
     });
   }
-  // Put together here rather than written out, so a plain scrape of the page does not find the address.
-  var user = 'tobi.jacob', domain = 'gmx.net';
-  document.querySelectorAll('[data-email]').forEach(function (a) {
-    a.href = 'mailto:' + user + '@' + domain; a.textContent = user + '@' + domain;
-  });
 })();
 </script>
 """
@@ -1188,7 +1358,7 @@ def posts():
 
 
 def featured():
-    """The post the home page shows and the projects' cards lead to: the one marked "featured"
+    """The post the home page shows: the one marked "featured"
     in posts.json, or the newest."""
     ps = posts()
     return next((p for p in ps if p.get("featured")), ps[0] if ps else None)
@@ -1439,6 +1609,8 @@ def main():
     scripts = script_pages()
     write("index.html", home())
     write("features.html", features_page())
+    write("learn.html", learn_page())
+    write("teams.html", teams_page())
     write("benchmarks.html", benchmarks_page())
     write("download.html", download_page())
     posts = blog()
@@ -1449,12 +1621,12 @@ def main():
     write("agent.txt", (BLOG_DIR / "agent_guide.txt").read_text())
     write("licenses.html", licenses())
     write("examples/index.html", examples_page())
-    urls = (["", "features.html", "benchmarks.html", "download.html", "examples/", "app/", "docs/",
+    urls = (["", "features.html", "learn.html", "teams.html", "benchmarks.html", "download.html", "examples/", "app/", "docs/",
              "docs/benchmarks.html", "privacy.html", "licenses.html"]
             + posts + scripts)
     write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
           + "".join(f"  <url><loc>{e(SITE_URL + pretty(u))}</loc></url>\n" for u in urls) + "</urlset>\n")
-    print(f"build_site: {8 + len(posts) + len(scripts)} pages, version {VERSION}, pip name {PIP}, SITE_URL {SITE_URL}")
+    print(f"build_site: {10 + len(posts) + len(scripts)} pages, version {VERSION}, pip name {PIP}, SITE_URL {SITE_URL}")
 
 
 if __name__ == "__main__":

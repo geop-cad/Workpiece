@@ -1,6 +1,6 @@
 # Workpiece
 
-Workpiece is a CAD kernel and a desktop application written in Rust. A part is a list of steps that the program applies in order to build solids and surfaces on NURBS geometry; changing an early step rebuilds the ones after it. Parts can be edited in the app, scripted from Python through a command line, put together into assemblies with joints, and drawn on ISO sheets.
+Workpiece is open-source CAD, remixed for the age of agents: the best ideas from the CAD programs you know in one open app, which checks what you or your AI agent design. It is a CAD kernel and an application written in Rust. A part is a list of steps that the program applies in order to build solids and surfaces on NURBS geometry; changing an early step rebuilds the ones after it. Parts can be edited in the app, scripted from Python through a command line, put together into assemblies with joints, and drawn on ISO sheets.
 
 It is an early prototype. The part file format and the crate APIs are not stable.
 
