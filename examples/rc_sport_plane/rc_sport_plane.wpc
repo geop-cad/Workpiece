@@ -1188,86 +1188,6 @@
       }
     },
     {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                0.0,
-                1.0,
-                0.0
-              ]
-            ],
-            "mates": [
-              {
-                "flip_with": true,
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "tail_mount"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "blade/side/e15"
-                  }
-                },
-                "relation": "Coincident",
-                "with": {
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "panel/start"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "tail_mount"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "fin_rods/h1/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "rod_bores/side/e9"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "tail_mount"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "fin_rods/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "rod_bores/side/e11"
-                  }
-                }
-              }
-            ],
-            "text": "Glue the fin; the tailplane's halves are glued to the rear rod only."
-          },
-          "part": "tail_panel.wpc",
-          "variant": null
-        },
-        "id": "fin"
-      }
-    },
-    {
       "HarnessPart": {
         "args": {
           "component": "c3",
@@ -1948,34 +1868,14 @@
             ],
             "mates": [
               {
-                "flip_with": true,
                 "kind": "Fastened",
                 "onto": {
                   "instance": [
-                    "fin"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "rod_bores/end#2"
-                  }
-                },
-                "relation": "Coincident",
-                "with": {
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "rod/end"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "fin"
+                    "tail_mount"
                   ],
                   "snap": "FaceAxis",
                   "source": {
-                    "Topology": "rod_bores/side/e11"
+                    "Topology": "fin_rods/side/e1"
                   }
                 },
                 "relation": "Concentric",
@@ -1983,6 +1883,26 @@
                   "snap": "FaceAxis",
                   "source": {
                     "Topology": "rod/side/e8"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "blade/side/e20"
+                  }
+                },
+                "relation": "Distance",
+                "value": 1.0,
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "rod/start"
                   }
                 }
               }
@@ -2014,6 +1934,86 @@
           }
         },
         "id": "fin_rods"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                0.0,
+                1.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "blade/side/e15"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/start"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fin_rods/h1/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e9"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "tail_mount"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "fin_rods/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "rod_bores/side/e11"
+                  }
+                }
+              }
+            ],
+            "text": "Glue the fin; the tailplane's halves are glued to the rear rod only."
+          },
+          "part": "tail_panel.wpc",
+          "variant": null
+        },
+        "id": "fin"
       }
     },
     {
@@ -2201,9 +2201,14 @@
                   "instance": [
                     "elevator_arm"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "arm/end/e16"
+                    }
+                  },
                   "source": {
-                    "Topology": "arm/start/e16"
+                    "Topology": "arm/end"
                   }
                 },
                 "relation": "Centred",
@@ -2211,9 +2216,14 @@
                   "instance": [
                     "servo_clevis"
                   ],
-                  "snap": "ArcCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "servo_clevis/leaf2/start/e11"
+                    }
+                  },
                   "source": {
-                    "Topology": "servo_clevis/leaf/end/e11"
+                    "Topology": "servo_clevis/leaf2/start"
                   }
                 }
               }
@@ -3160,9 +3170,9 @@
           "via": [
             {
               "at": [
-                -29.2,
-                294.6,
-                11.0
+                -22.6,
+                307.8,
+                15.0
               ],
               "axis": [
                 0.0,
@@ -3174,9 +3184,9 @@
             },
             {
               "at": [
-                -12.8,
-                39.1,
-                2.0
+                -28.7,
+                225.7,
+                7.9
               ],
               "axis": [
                 0.0,
@@ -3188,9 +3198,9 @@
             },
             {
               "at": [
-                -10.9,
-                17.1,
-                0.9
+                -14.1,
+                50.4,
+                10.4
               ],
               "axis": [
                 0.0,
@@ -3202,9 +3212,9 @@
             },
             {
               "at": [
-                -8.7,
-                13.7,
-                -2.7
+                -10.6,
+                16.1,
+                -0.1
               ],
               "axis": [
                 0.0,
@@ -3216,9 +3226,9 @@
             },
             {
               "at": [
-                16.2,
-                -4.2,
-                -12.7
+                13.0,
+                -2.5,
+                -9.3
               ],
               "axis": [
                 0.0,
@@ -3383,13 +3393,13 @@
   },
   "cache": {
     "AIL-P/lengths": [
-      2873278403.0,
-      59.393657211865545,
-      256.4164705950479,
-      22.347021885143974,
-      5.511410404624594,
-      32.92481665357874,
-      44.484976970500966
+      1803977628.0,
+      42.25221379664899,
+      82.76146873417547,
+      176.26432945567433,
+      36.45770098334135,
+      32.34948260148461,
+      49.44702035692994
     ],
     "AIL-S/lengths": [
       744013469.0,
@@ -3477,13 +3487,13 @@
       1.0
     ],
     "elevator_arm/pose": [
-      16.999999999999993,
-      0.9999999999999952,
-      -17.200000000000006,
-      4.3302653442772844e-17,
-      1.8002353267451405e-15,
-      0.7070457137300716,
-      0.7071678433695453
+      16.999999999999986,
+      0.9999999999999934,
+      -17.199999999999996,
+      4.3294606780185347e-17,
+      1.8002450738770412e-15,
+      0.7071227644955138,
+      0.7070907975162893
     ],
     "elevator_horn/2/made": [
       1.0
@@ -3495,13 +3505,13 @@
       1.0
     ],
     "elevator_horn/pose": [
-      -570.7499427461182,
-      13.000000000000059,
-      -21.99998926489709,
-      -5.060576023338197e-6,
-      5.060576023656067e-6,
-      -0.707106781168439,
-      0.7071067811684391
+      -570.7499990791543,
+      13.000000000000206,
+      -21.99999982734137,
+      -8.139202753348406e-8,
+      8.139202784762188e-8,
+      -0.7071067811865428,
+      0.7071067811865429
     ],
     "elevator_link/2/made": [
       1.0
@@ -3510,13 +3520,13 @@
       1.0
     ],
     "elevator_link/pose": [
-      16.997984036846336,
-      13.0,
-      -12.900005572150368,
-      -0.0013628585561880032,
-      -3.3328196383344744e-16,
-      0.9999990713078467,
-      -1.0579533172327152e-16
+      16.999968575849394,
+      13.000000000000005,
+      -14.299999912934668,
+      -0.00017035782791764546,
+      -3.331182788449373e-16,
+      0.9999999854891052,
+      -1.1093042125512349e-16
     ],
     "elevator_servo/2/made": [
       1.0
@@ -3592,11 +3602,11 @@
     ],
     "fin_rods/2/pose": [
       -592.0,
-      5.3290705182007514e-14,
+      0.0,
       28.0,
-      3.1401849173675503e-16,
+      0.0,
       -0.7071067811865475,
-      -3.14018491736755e-16,
+      0.0,
       0.7071067811865476
     ],
     "joiner_rod/2/made": [
@@ -3607,10 +3617,10 @@
     ],
     "joiner_rod/pose": [
       -610.0,
-      2.9160654435018254e-15,
-      -25.999427461180268,
-      1.5861654281138572e-16,
-      -1.5862372649666896e-16,
+      2.887054578726466e-15,
+      -25.99999079154319,
+      1.5703512256144137e-16,
+      -1.5703523810060374e-16,
       0.7071067811865476,
       0.7071067811865475
     ],
@@ -3711,13 +3721,13 @@
       1.0
     ],
     "port_stabiliser/pose": [
-      -570.0000000000772,
-      3.4999999999999574,
-      -25.999999999590216,
-      2.2476739233398026e-16,
-      7.1567352458497505e-6,
+      -570.0000000000001,
+      3.500000000000067,
+      -25.999999999999833,
+      2.221289839649566e-16,
+      1.1510570942902652e-7,
       0.0,
-      0.9999999999743907
+      0.9999999999999933
     ],
     "prop_adapter/made": [
       1.0
@@ -3801,13 +3811,13 @@
       1.0
     ],
     "starboard_stabiliser/2/pose": [
-      -570.0000000000772,
-      -3.5000000000000475,
-      -25.999999999590212,
-      0.9999999999743907,
+      -570.0000000000001,
+      -3.4999999999999316,
+      -25.999999999999833,
+      0.9999999999999933,
       0.0,
-      -7.1567352458497505e-6,
-      -2.2476739233398026e-16
+      -1.1510570942902652e-7,
+      -2.221289839649566e-16
     ],
     "strap/2/made": [
       1.0
@@ -4158,13 +4168,13 @@
       1.0
     ],
     "wing/starboard_link/pose": [
-      -28.024824325073084,
-      -369.00000000000085,
-      -4.099974323009622,
-      -0.030401974825691017,
+      -28.02482432507309,
+      -369.0000000000008,
+      -4.099974323009623,
+      -0.03040197482569117,
       0.7064529141878109,
       0.7064529130247926,
-      0.030402000609044265
+      0.030402000609044112
     ],
     "wing/starboard_outer/made": [
       1.0

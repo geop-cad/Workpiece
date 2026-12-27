@@ -14,7 +14,10 @@
 //! from the file so that the rest can go on. With `--check` there is no
 //! film, only the findings. A film opens with the finished part, turning
 //! round once. With `--length 90` the hand is as fast as it
-//! has to be for the film to be about that many seconds long.
+//! has to be for the film to be about that many seconds long. A long film
+//! can be made in pieces: `--only part.wpc --from 21 --steps 20` begins with
+//! the first twenty steps as they are in the file, and takes its share of
+//! the `--length` of the whole.
 
 mod board;
 mod fields;
@@ -39,7 +42,7 @@ use crate::ui::marks::Mark;
 use player::{Made, Player, args_of, gap, kept_of};
 
 const USAGE: &str = "usage: workpiece-app tutorial part.wpc [-o film.mp4] [--check] \
-                     [--report report.json] [--only part.wpc] [--steps 5] [--length 90]";
+                     [--report report.json] [--only part.wpc] [--from 6] [--steps 5] [--length 90]";
 
 /// Whether `args` ask for a tutorial, and its making.
 pub fn run(args: &[String]) -> Option<anyhow::Result<()>> {
@@ -52,6 +55,9 @@ struct Asked {
     film: Option<PathBuf>,
     report: Option<PathBuf>,
     only: Option<String>,
+    /// The first step that is made (told from 1), if the film is a piece of
+    /// a longer one.
+    from: Option<usize>,
     steps: usize,
     /// How long the film is to be, in seconds.
     length: Option<f64>,
@@ -59,7 +65,7 @@ struct Asked {
 
 fn asked(args: &[String]) -> anyhow::Result<Asked> {
     let (mut part, mut film, mut report, mut only, mut check) = (None, None, None, None, false);
-    let (mut steps, mut length) = (usize::MAX, None);
+    let (mut from, mut steps, mut length) = (None, usize::MAX, None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().context(USAGE);
@@ -67,6 +73,7 @@ fn asked(args: &[String]) -> anyhow::Result<Asked> {
             "-o" => film = Some(std::path::absolute(value()?)?),
             "--report" => report = Some(std::path::absolute(value()?)?),
             "--only" => only = Some(value()?.clone()),
+            "--from" => from = Some(value()?.parse().context(USAGE)?),
             "--steps" => steps = value()?.parse().context(USAGE)?,
             "--length" => length = Some(value()?.parse().context(USAGE)?),
             "--check" => check = true,
@@ -77,11 +84,16 @@ fn asked(args: &[String]) -> anyhow::Result<Asked> {
         }
     }
     anyhow::ensure!(check != film.is_some(), USAGE);
+    anyhow::ensure!(
+        from != Some(0) && (from.is_none() || only.is_some()),
+        "steps are told from 1, and --from needs --only: the part they are of"
+    );
     Ok(Asked {
         part: part.context(USAGE)?,
         film,
         report,
         only,
+        from,
         steps,
         length,
     })
@@ -122,6 +134,9 @@ fn command(asked: &Asked, room: &Path) -> anyhow::Result<std::process::Command> 
     if let Some(only) = &asked.only {
         command.args(["--only", only]);
     }
+    if let Some(from) = asked.from {
+        command.args(["--from", &from.to_string()]);
+    }
     command.args(["--steps", &asked.steps.to_string()]);
     if let Some(length) = asked.length {
         command.args(["--length", &length.to_string()]);
@@ -157,6 +172,23 @@ fn gather(folder: &Path, name: &str, out: &mut Vec<(String, Part)>) -> anyhow::R
     }
     out.push((name.to_owned(), part));
     Ok(())
+}
+
+/// `part` with no more than its first `n` steps.
+fn begun(part: &Part, n: usize) -> Part {
+    let program: Vec<AnyOperation> = part.program.iter().take(n).cloned().collect();
+    let after = n - program.len();
+    let outputs: Vec<AnyOperation> = part.outputs.iter().take(after).cloned().collect();
+    let mut cache = part.cache.clone();
+    for op in part.program.iter().chain(&part.outputs).skip(n) {
+        cache.replace(op.id(), []);
+    }
+    Part {
+        program,
+        outputs,
+        cache,
+        ..part.clone()
+    }
 }
 
 /// A name as it is said: without what files and steps need.
@@ -204,14 +236,10 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
     }
     let mut made: Vec<(String, Part)> = Vec::new();
     let mut steps = 0;
+    let skipped = asked.from.map_or(0, |n| n - 1);
     for (path, part) in &parts {
         let aside = asked.only.as_ref().is_some_and(|only| only != path);
-        let start = Part {
-            program: Vec::new(),
-            outputs: Vec::new(),
-            cache: Default::default(),
-            ..part.clone()
-        };
+        let start = begun(part, skipped);
         let first = if aside { part } else { &start };
         std::fs::write(parts_room.join(path), serde_json::to_string(first)?)?;
         if !aside {
@@ -232,7 +260,9 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
                 crate::App::new(gl, std::slice::from_ref(last))
             };
             let mut stage = stage::Stage::new(whole, size, Some(film))?;
-            stage.show_off(TEASER, spoken(last));
+            if skipped == 0 {
+                stage.show_off(TEASER, spoken(last));
+            }
             stage.enter(begin)?;
             stage
         }
@@ -248,15 +278,22 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
         otherwise: 0,
         began: web_time::Instant::now(),
     };
-    let mut done = 0;
-    let all = made
-        .iter()
-        .flat_map(|(_, part)| part.program.iter().chain(&part.outputs).take(asked.steps));
+    let mut done = skipped;
+    let whole = (made.iter()).flat_map(|(_, part)| part.program.iter().chain(&part.outputs));
+    let whole: f64 = whole.map(much).sum();
+    let all = made.iter().flat_map(|(_, part)| {
+        let all = part.program.iter().chain(&part.outputs);
+        all.skip(skipped).take(asked.steps)
+    });
+    let left: f64 = all.map(much).sum();
     let mut pacing = asked.length.map(|length| Pacing {
-        length,
+        length: match asked.from {
+            Some(_) => length * left / whole.max(1.0),
+            None => length,
+        },
         // (A step of ten things said takes about as many seconds.)
         rate: 1.0,
-        left: all.map(much).sum(),
+        left,
         done: (0.0, 0.0),
     });
     for (path, part) in &made {
@@ -273,15 +310,17 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             })?;
         }
         player.stage.settle();
-        player.say("A new part");
-        player.stage.rest(0.8);
+        if skipped == 0 {
+            player.say("A new part");
+            player.stage.rest(0.8);
+        }
         let all: Vec<&AnyOperation> = part
             .program
             .iter()
             .chain(&part.outputs)
-            .take(asked.steps)
+            .take(skipped.saturating_add(asked.steps))
             .collect();
-        for (k, op) in all.iter().enumerate() {
+        for (k, op) in all.iter().enumerate().skip(skipped) {
             player.stage.said.title = format!("{} · {}", spoken(path), spoken(op.id()));
             player.stage.said.along = done as f32 / steps.max(1) as f32;
             player.step = op.id().to_owned();
@@ -349,12 +388,15 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
         }
         std::fs::write(path, serde_json::to_string(&is)?)?;
         player.tell(Message::Saved(path.clone()))?;
-        player.say("Done");
         player.stage.said.along = done as f32 / steps.max(1) as f32;
-        player.stage.rest(1.2);
+        if all.len() == part.program.len() + part.outputs.len() {
+            player.say("Done");
+            player.stage.rest(1.2);
+        }
     }
     println!(
-        "{done} steps, {} acts, {} not done by hand; {:.0} s of film, made in {:.0} s",
+        "{} steps, {} acts, {} not done by hand; {:.0} s of film, made in {:.0} s",
+        done - skipped,
         player.acts,
         player.misses.len(),
         player.stage.filmed(),
@@ -373,7 +415,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             .collect();
         let said = serde_json::json!({
             "part": name,
-            "steps": done,
+            "steps": done - skipped,
             "acts": player.acts,
             "seconds": player.stage.filmed(),
             "by hand": misses.is_empty(),

@@ -4,7 +4,8 @@
 
 use serde_json::Value;
 use workpiece_core::{Source, Widget};
-use workpiece_ops_instances::{Hold, Mating};
+use workpiece_ops_instances::connector::Snap;
+use workpiece_ops_instances::{Anchor, Hold, Mating};
 use workpiece_ui::Candidate;
 use workpiece_ui::view::EditDialog;
 
@@ -34,7 +35,7 @@ pub fn but_held(goal: &Made, now: &Made) -> Made {
 }
 
 /// One of the two that a mate is between.
-fn anchor(mate: &Mating, onto: bool) -> Option<&workpiece_ops_instances::Anchor> {
+fn anchor(mate: &Mating, onto: bool) -> Option<&Anchor> {
     if onto {
         mate.onto.as_ref()
     } else {
@@ -45,8 +46,17 @@ fn anchor(mate: &Mating, onto: bool) -> Option<&workpiece_ops_instances::Anchor>
 /// Whether the two mates have `onto` (or else what is placed) on the same.
 fn on_the_same(a: &Mating, b: &Mating, onto: bool) -> bool {
     match (anchor(a, onto), anchor(b, onto)) {
-        (Some(a), Some(b)) => a.instance == b.instance && a.source == b.source,
+        // (On the rim of a face, or else on the face.)
+        (Some(a), Some(b)) => a.instance == b.instance && a.source == b.source && rim(a) == rim(b),
         _ => false,
+    }
+}
+
+/// The edge of a face that was clicked for `anchor`, if it was one.
+fn rim(anchor: &Anchor) -> Option<&str> {
+    match &anchor.snap {
+        Snap::FaceEdge { edge, .. } => Some(edge),
+        _ => None,
     }
 }
 
@@ -202,12 +212,16 @@ impl Player {
             }
             self.stage.settle();
         }
-        let source = Source::placed(&instance, anchor.source.clone());
+        let own = match rim(anchor) {
+            Some(edge) => Source::Topology(edge.into()),
+            None => anchor.source.clone(),
+        };
+        let source = Source::placed(&instance, own.clone());
         self.say(format!("Pick {}", source.name()));
         let places = self.places(&source);
         let asked = |c: &Candidate| {
             matches!(c, Candidate::Reference { instance: at, source }
-                if *at == instance && *source == anchor.source)
+                if *at == instance && *source == own)
         };
         !places.is_empty()
             && match self.pick_asked(&places, &right, &asked) {

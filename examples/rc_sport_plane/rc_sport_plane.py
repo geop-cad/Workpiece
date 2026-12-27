@@ -104,7 +104,7 @@ AIL_PIN = (W.HORN_X + 0.75, -10.5)                             # the horn's seco
 AIL_LINK = round(2 * math.dist((SHAFT[0], SHAFT[1] - 12), AIL_PIN)) / 2
 AIL_ROD = round(AIL_LINK) - 22.0
 ELEV_ARM = (P.SERVO[0], P.SERVO[1])                            # its shaft: x, y
-ELEV_Z = P.SERVO[2] + 13.1                                     # (the clevis under the arm, its leaf on it)
+ELEV_Z = P.SERVO[2] + 11.7                                     # (the clevis over the arm, its upper leaf on it)
 ELEV_PIN = (T.PIVOT_X, P.AXIS_Z + 4 + 7.5)                     # x, z: the horn's first hole, over the pivot
 ELEV_Y = T.BLADE / 2 + 0.5 + T.HORN_AT[1]
 ELEV_ENDS = (ELEV_ARM[0], ELEV_ARM[1] + 12, ELEV_Z), (ELEV_PIN[0], ELEV_Y, ELEV_PIN[1])      # (straight aft: square to both pins)
@@ -201,8 +201,6 @@ def plane():
     a.add_part(stock.tube("BOOM", "boom.wpc", 500, (13, 475)), id="boom", at=(P.BOOM_FRONT, 0, P.AXIS_Z), approach=(-1, 0, 0), mates=on("pod"))
     a.add_part(T.mount(), id="tail_mount", at=(0, 0, 0), approach=(-1, 0, 0), mates=on("boom"))
     panel = T.panel()
-    a.add_part(panel, id="fin", at=(T.FIN_X, 0, T.FIN_Z), euler=(90, 0, 0), approach=(0, 1, 0), mates=on("tail_mount"),
-               text="Glue the fin; the tailplane's halves are glued to the rear rod only.")
     # 3. The components in the pod.
     a.harness_part("Motor", id="motor", at=(P.NOSE, 0, P.AXIS_Z), euler=(0, 90, 0), mates=on("pod"))
     a.harness_part("Speed controller", id="esc", at=(P.STRAP_X, 0, -45.5), mates=on("pod"))
@@ -223,8 +221,11 @@ def plane():
     rod = stock.rod("TAIL ROD 2 x 120", "carbon_rod.wpc", 2, 120)
     a.add_part(rod, id="pivot_rod", at=(T.PIVOT_X, 0, P.AXIS_Z), euler=(0, 0, 90), approach=(1, 0, 0), mates=on("tail_mount", free=1))
     a.add_part(rod, id="joiner_rod", at=(T.PIVOT_X - 40, 0, P.AXIS_Z), euler=(0, 0, 90), approach=(1, 0, 0), mates=on("port_stabiliser", free=1))
-    a.add_part(rod, id="fin_rod", at=(T.FIN_X, 0, 28), euler=(0, -90, 0), approach=(1, 0, 0), mates=on("fin", free=1))
+    a.add_part(rod, id="fin_rod", at=(T.FIN_X, 0, 28), euler=(0, -90, 0), approach=(1, 0, 0), mates=on("tail_mount", free=1))
     pair(a, "fin_rods", "fin_rod", (-40, 0, 0), (0, -90, 0))
+    # (The fin over its rods, which are glued into the mount.)
+    a.add_part(panel, id="fin", at=(T.FIN_X, 0, T.FIN_Z), euler=(90, 0, 0), approach=(0, 1, 0), mates=on("tail_mount"),
+               text="Glue the fin; the tailplane's halves are glued to the rear rod only.")
     a.add_part(horn(), id="elevator_horn", at=(T.PIVOT_X + T.HORN_AT[0], ELEV_Y, P.AXIS_Z + 4), euler=turned(cross(X, Z), Z), approach=(0, 0, 1),
                mates=on("port_stabiliser"))
     a.add_part(stock.servo_arm(), id="elevator_arm", at=(ELEV_ARM[0], ELEV_ARM[1], P.SERVO[2] + 8.8), euler=(0, 0, 90), approach=(0, 0, 1), stretch=True,
@@ -233,8 +234,8 @@ def plane():
     a.add_part(link("ELEVATOR LINK", "elevator_link.wpc", stock.pushrod("ELEVATOR ROD", "elevator_rod.wpc", ELEV_ROD, CARBON), ELEV_LINK, Y),
                id="elevator_link", at=ELEV_ENDS[0], euler=turned(along, towards((0, 0, 0), cross(along, cross(Z, along)))), approach=(1, 0, 0), stretch=True,
                mates=[touching("elevator_horn", only=["Concentric"], free=2),
-                      mate(anchor(topo("arm/start/e16"), "ArcCentre", instance="elevator_arm"),
-                           anchor(topo("servo_clevis/leaf/end/e11"), "ArcCentre", instance="servo_clevis"), "Centred")])
+                      mate(anchor(topo("arm/end"), {"FaceEdge": {"at": "Centre", "edge": "arm/end/e16"}}, instance="elevator_arm"),
+                           anchor(topo("servo_clevis/leaf2/start"), {"FaceEdge": {"at": "Centre", "edge": "servo_clevis/leaf2/start/e11"}}, instance="servo_clevis"), "Centred")])
     # The wing, over what is in the pod.
     a.add_part(wing(), id="wing", at=(0, 0, 0), mates=on("pod"), flexible=True)
     a.designate("Port aileron servo", ["wing", "port_servo", "servo"], id="port_servo_is")

@@ -76,6 +76,7 @@ impl Making {
                 (true, Some(name)) => Some(name.to_owned()),
                 _ => None,
             },
+            from: None,
             steps: usize::MAX,
             length,
         };

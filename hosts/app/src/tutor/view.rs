@@ -435,8 +435,9 @@ impl Player {
                 Some(shot) if shot.behind == 0 => {
                     self.turn(turn, places);
                     self.frame(places);
-                    if self.shoot(still, places, right, asked).is_ok() {
-                        return Ok(());
+                    match self.shoot(still, places, right, asked) {
+                        Ok(()) => return Ok(()),
+                        Err(why) => self.log(&format!("missed close by: {why:#}")),
                     }
                     self.home();
                 }
@@ -447,12 +448,15 @@ impl Player {
         for turn in behind.into_iter().take(4) {
             self.turn(turn, places);
             self.frame(places);
-            if self.shoot(still, places, right, asked).is_ok() {
-                return Ok(());
+            match self.shoot(still, places, right, asked) {
+                Ok(()) => return Ok(()),
+                Err(why) => self.log(&format!("missed close by, behind: {why:#}")),
             }
             self.home();
         }
-        self.log(&self.why_not(places));
+        let mut near = self.model().rehearsal();
+        brought_near(&mut near, places)?;
+        self.log(&self.why_not(near, places));
         anyhow::bail!("it is not seen from anywhere")
     }
 
@@ -501,7 +505,7 @@ impl Player {
             }
         }
         if behind.is_empty() {
-            self.log(&self.why_not(places));
+            self.log(&self.why_not(self.model().rehearsal(), places));
             anyhow::bail!("it is not seen from anywhere");
         }
         let mut missed = Ok(());
@@ -516,8 +520,7 @@ impl Player {
     }
 
     /// What clicks at `places` would come to as the view is.
-    fn why_not(&self, places: &[DVec3]) -> String {
-        let mut trial = self.model().rehearsal();
+    fn why_not(&self, mut trial: Model, places: &[DVec3]) -> String {
         let mut said = vec![format!("  of {} places", places.len())];
         for place in places.iter().step_by((places.len() / 4).max(1)) {
             let Some(at) = trial.on_view(*place) else {
@@ -531,7 +534,16 @@ impl Player {
                     .as_ref()
                     .zip(now.as_ref())
                     .and_then(|(m, now)| after(m, now))
-                    .map(|m| m.args.to_string().chars().take(20).collect::<String>());
+                    .map(|m| {
+                        match m.args["hold"]["mates"]
+                            .as_array()
+                            .and_then(|all| all.last())
+                        {
+                            // (Of what is mated, the mate that is being made.)
+                            Some(mate) => mate.to_string(),
+                            None => m.args.to_string().chars().take(20).collect(),
+                        }
+                    });
                 said.push(format!(
                     "  {place:.1} seen {seen}: {:?} -> {made:?}",
                     offer.candidate
