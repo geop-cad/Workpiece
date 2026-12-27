@@ -1507,6 +1507,14 @@ impl Operation for StandardPartArgs {
     const KIND: &'static str = "StandardPart";
     type EditState = Filter;
 
+    fn follow(&mut self, from: &str, to: &str) {
+        self.hold.follow(from, to, true);
+    }
+
+    fn follow_inside(&mut self, from: &str, to: &str) {
+        self.hold.follow_inside(from, to);
+    }
+
     fn settles(&self) -> bool {
         true
     }

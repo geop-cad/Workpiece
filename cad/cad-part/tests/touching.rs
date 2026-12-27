@@ -121,3 +121,52 @@ fn a_part_of_an_assembly_that_is_placed_is_told_by_its_way() -> anyhow::Result<(
     }
     Ok(())
 }
+
+#[test]
+fn what_is_renamed_stays_mated() -> anyhow::Result<()> {
+    use workpiece_ops_instances::{Anchor, Mating, connector::Snap};
+    use workpiece_ops_standard::{StandardKind, StandardPart, StandardPartArgs};
+    let on = |instance: &[&str], name: &str| Anchor {
+        instance: instance.iter().map(|&i| i.to_owned()).collect(),
+        source: workpiece_core::Source::Topology(name.to_owned()),
+        snap: Snap::FaceCentre,
+    };
+    let mates = |onto, with| Hold {
+        mates: vec![Mating::new(JointKind::Fastened, onto, with)],
+        ..Hold::default()
+    };
+    // A pin on the plate, by a face of its own, which is called after its
+    // step; and a peg on the pin.
+    let mut pin = StandardPartArgs::new("pin");
+    pin.args.kind = StandardKind::DowelPin;
+    pin.args.hold = mates(on(&["plate"], "plate/end"), on(&[], "pin/start"));
+    let mut peg = AddPart {
+        id: "peg".into(),
+        args: AddPartArgs {
+            part: "p/peg.wpc".into(),
+            ..AddPartArgs::default()
+        },
+    };
+    peg.args.hold = mates(on(&["pin"], "pin/end"), on(&[], "peg/start"));
+    let mut part = Part::new(vec![place("plate", "p/plate.wpc"), pin.into(), peg.into()]);
+    for (from, to) in [("plate", "table"), ("pin", "post"), ("peg", "stick")] {
+        part.rename_operation(from, to)?;
+    }
+    let hold = |id: &str| {
+        let op = part.operation(id).expect("the step");
+        let library = op.downcast_ref::<StandardPart>().map(|op| &op.args.hold);
+        let placed = op.downcast_ref::<AddPart>().map(|op| &op.args.hold);
+        library.or(placed).expect("it is held").clone()
+    };
+    // (A face of a part of a file is called as it is there, whatever that is
+    // placed as.)
+    assert_eq!(
+        hold("post"),
+        mates(on(&["table"], "plate/end"), on(&[], "post/start"))
+    );
+    assert_eq!(
+        hold("stick"),
+        mates(on(&["post"], "post/end"), on(&[], "peg/start"))
+    );
+    Ok(())
+}

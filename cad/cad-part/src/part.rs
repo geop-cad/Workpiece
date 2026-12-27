@@ -523,6 +523,20 @@ impl Part {
         for op in self.steps_mut() {
             op.follow_rename(id, name);
         }
+        // (What a library part's faces are called starts with its step's
+        // name; those of a part of a file are as that has them.)
+        let library = self.operation(name).is_some_and(|op| {
+            op.downcast_ref::<workpiece_ops_cable::HarnessPart>()
+                .is_some_and(|part| part.args.file.is_none())
+                || op
+                    .downcast_ref::<workpiece_ops_standard::StandardPart>()
+                    .is_some()
+        });
+        if library {
+            for op in self.steps_mut() {
+                op.follow_inside(id, name);
+            }
+        }
         self.cache.rename(id, name);
         Ok(())
     }

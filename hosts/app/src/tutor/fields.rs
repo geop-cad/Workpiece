@@ -11,7 +11,8 @@ use workpiece_core::{Source, Widget};
 use workpiece_ui::view::EditDialog;
 use workpiece_ui::{Message, Model};
 
-use super::player::{Made, Player, after, now_of, wanted};
+use super::mates;
+use super::player::{Made, Player, after, gap, now_of, wanted};
 use crate::ui::marks::{Bit, Mark, Pane};
 
 /// How a control is worked.
@@ -77,6 +78,55 @@ pub fn typed(value: f64) -> String {
         "-0" | "" => "0".to_owned(),
         text => text.to_owned(),
     }
+}
+
+/// What is typed into the field `n`, of where a part stands on its joint,
+/// for it to be at `to`; nothing for another field. (How far it moves from
+/// where it is says how much, not which way: both are said.)
+fn stood(
+    n: &workpiece_core::widgets::NumericInput<Message>,
+    to: &workpiece_core::Pose,
+    now: &Made,
+) -> Vec<String> {
+    let turns = match n.label.as_str() {
+        "Turned to (°)" => true,
+        "Along" => false,
+        _ => return Vec::new(),
+    };
+    let at = |v: f64| {
+        let made = after(&n.set(v)?, now)?;
+        let v: Vec<f64> = serde_json::from_value(made.kept.get("pose")?.clone()).ok()?;
+        let [x, y, z, a, b, c, d] = v[..] else {
+            return None;
+        };
+        let turn = glam::DQuat::from_xyzw(a, b, c, d);
+        Some(workpiece_core::Pose::from_rotation_translation(
+            turn,
+            glam::DVec3::new(x, y, z),
+        ))
+    };
+    let Some(from) = at(n.value + 1.0) else {
+        return Vec::new();
+    };
+    let by = match turns {
+        true => {
+            let by = to.rotation() * from.rotation().inverse();
+            2.0 * libm::atan2(by.xyz().length(), by.w).to_degrees()
+        }
+        false => (to.translation() - from.translation()).length(),
+    };
+    [by, -by]
+        .map(|by| {
+            let v = n.value + 1.0 + by;
+            // (As the field shows it: within half a turn.)
+            let v = if turns {
+                v - 360.0 * ((v + 180.0) / 360.0 - 1e-9).floor()
+            } else {
+                v
+            };
+            typed((v * 1e6).round() / 1e6)
+        })
+        .into()
 }
 
 /// Whether a list of `goal` has something before `source` that `now` has
@@ -249,8 +299,14 @@ pub fn acts(model: &Model, goal: &Made) -> Vec<Act> {
                 Widget::NumericInput(n) => {
                     let mut tried = BTreeSet::new();
                     let texts = numbers.iter().map(|v| typed(*v));
+                    // (How far it is turned about its joint, or along it,
+                    // is said by where it is to be.)
+                    let stood = poses.iter().flat_map(|to| stood(n, to, &now));
                     let formulas = words.iter().map(|w| (*w).to_owned());
-                    for text in texts.chain(formulas.filter(|_| n.on_text.is_some())) {
+                    for text in texts
+                        .chain(stood)
+                        .chain(formulas.filter(|_| n.on_text.is_some()))
+                    {
                         if tried.insert(text.clone())
                             && let Some(m) = n
                                 .enter(&text)
@@ -396,6 +452,23 @@ impl Player {
     /// Fills in the edited step's dialog until the step is `goal`; false
     /// where a user could not come any nearer.
     pub fn fill(&mut self, goal: &mut Made) -> bool {
+        // (Mates are made one after the other, once the part is there.)
+        if mates::classic(goal)
+            && let Some(now) = self.now()
+            && now.args["hold"]["mates"] != goal.args["hold"]["mates"]
+        {
+            let mut before = mates::but_held(goal, &now);
+            self.fill_in(&mut before, true);
+            if !self.mate_up(goal) {
+                self.fill_in(&mut before, true);
+                return false;
+            }
+        }
+        self.fill_in(goal, false)
+    }
+
+    /// The same, without the mates; `unheld`, but for how it is held.
+    fn fill_in(&mut self, goal: &mut Made, unheld: bool) -> bool {
         // What was tried, and did not come to what it was to.
         let mut failed: Vec<(Pane, Vec<usize>, String)> = Vec::new();
         let mut again = false;
@@ -408,6 +481,9 @@ impl Player {
             let Some(now) = self.now() else {
                 return false;
             };
+            if unheld {
+                *goal = mates::but_held(goal, &now);
+            }
             let off = now.off(goal);
             if off == 0 {
                 return true;
@@ -423,18 +499,30 @@ impl Player {
                     .any(|(p, w, s)| *p == a.pane && *w == a.path && *s == a.said)
             };
             let all = acts(self.model(), goal);
+            // (How it is held is not looked at, before it is mated.)
+            let wanted = goal.clone();
+            let away = |made: &Made| match unheld {
+                true => made.off(&mates::but_held(&wanted, made)),
+                false => made.off(&wanted),
+            };
             let mut best: Option<(usize, Act)> = None;
             for act in all.iter().filter(|a| fresh(a, &failed)) {
                 let Some(made) = &act.made else { continue };
-                let left = made.off(goal);
+                let left = away(made);
                 if left < off && best.as_ref().is_none_or(|(b, _)| left < *b) {
                     best = Some((left, act.clone()));
                 }
             }
             // A connector takes what is pointed at, not a name: tried in
             // the view.
-            if best.is_none() && self.connect(goal, off) == Some(true) {
+            if best.is_none() && !unheld && self.connect(goal, off) == Some(true) {
                 continue;
+            }
+            // All is said that can be, and it stands a little on in the
+            // motion its mates leave it.
+            let near = now.lies(goal).is_some_and(|by| by.0 < 10.0 && by.1 < 5.0);
+            if best.is_none() && near && now.off(goal) > 0 && gap(&now.args, &goal.args) == 0 {
+                return true;
             }
             // Nothing helps at once: what helps once the step is edited
             // another way (a mode, a row opened, a tool of the dialog).
@@ -449,10 +537,10 @@ impl Player {
                     let nearest = acts(&trial, goal)
                         .into_iter()
                         .filter(|a| fresh(a, &failed))
-                        .filter_map(|a| Some(a.made?.off(goal)))
+                        .filter_map(|a| Some(away(&a.made?)))
                         .min()
                         .unwrap_or(usize::MAX)
-                        .min(then.off(goal));
+                        .min(away(&then));
                     if nearest < off && best.as_ref().is_none_or(|(b, _)| nearest < *b) {
                         best = Some((nearest, act.clone()));
                     }
@@ -461,7 +549,7 @@ impl Player {
             let Some((_, act)) = best else {
                 return false;
             };
-            if act.made.as_ref().is_none_or(|m| m.off(goal) >= off) {
+            if act.made.as_ref().is_none_or(|m| away(m) >= off) {
                 modes.push((act.pane, act.path.clone(), act.said.clone()));
             }
             // (What is done over and over and leaves it as far off, a number

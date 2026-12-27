@@ -595,3 +595,36 @@ fn a_cutting_line_shows_in_the_view_clicked_on_the_sheet() -> anyhow::Result<()>
     assert_eq!(shows_in(&m), None);
     Ok(())
 }
+
+#[test]
+fn where_a_part_stands_that_can_still_turn_is_typed() -> anyhow::Result<()> {
+    let mut m = placing()?;
+    choose(&mut m, "", 0, "Classic")?;
+    let wall = workpiece_ops_testing::cylinder_wall("post");
+    let around = |r: f64, z: f64| {
+        let a = (-60.0_f64).to_radians();
+        [r * libm::cos(a), r * libm::sin(a), z]
+    };
+    let turned = |m: &Model| lid(m).euler_degrees()[2];
+    // In line with the post it turns about it, and slides along it.
+    click_on(&mut m, "base", &wall, around(0.3, 0.8))?;
+    click_on(&mut m, "lid", &wall, around(0.15, 0.45))?;
+    assert_eq!(relations(&m), [Some(Relating::Concentric)]);
+    let (was, high) = (turned(&m), lid(&m).translation().z);
+    enter(&mut m, "Turned to (°)", 40.0)?;
+    enter(&mut m, "Along", 0.8)?;
+    let (now, up) = (turned(&m), lid(&m).translation().z);
+    assert!((now - was).abs() > 1.0 && (up - high).abs() > 0.01);
+    enter(&mut m, "Turned to (°)", 65.0)?;
+    enter(&mut m, "Along", 1.1)?;
+    let by = (turned(&m) - now + 360.0) % 360.0;
+    assert!((by - 25.0).abs() < 1e-6, "{by}");
+    assert!((lid(&m).translation().z - up - 0.3).abs() < 1e-6);
+    // Lying on the base it only turns.
+    let face = |which: &str| side("body", which);
+    click_on(&mut m, "base", &face("top"), [0.7, -0.7, 0.25])?;
+    click_on(&mut m, "lid", &face("top"), [0.35, -0.3, 0.2])?;
+    enter(&mut m, "Turned to (°)", 10.0)?;
+    assert!(enter(&mut m, "Along", 0.0).is_err());
+    Ok(())
+}

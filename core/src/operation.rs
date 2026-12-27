@@ -862,6 +862,13 @@ pub trait Operation: crate::Arguments {
         let _ = (from, to);
     }
 
+    /// Follows the library part placed as `from`, which is `to` by now
+    /// (see [`follow`](Self::follow)), in what its own faces and edges are
+    /// called: they begin with the name of the step that places it.
+    fn follow_inside(&mut self, from: &str, to: &str) {
+        let _ = (from, to);
+    }
+
     /// The files it reads, besides parts: what is built depends on
     /// them as they are on disk.
     fn files(&self) -> Vec<&str> {

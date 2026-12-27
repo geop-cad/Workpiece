@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An assembly placed in another can move inside there ("Moves inside" where it is placed; Python: `add_part(..., flexible=True)`): a wing's ailerons turn on the plane as they do in the wing. Its joints are called after where it is placed (`wing/port_aileron`), for Motion, `Drive` and `Mechanism`, and what is mated onto a part that moves in it follows that part.
 - `workpiece touching asm.wpc part` finds the mates that hold a part where it stands: the faces it lies on, the holes it is in line with, or one joint between two round edges. Python: `mates=[touching("chassis")]`, for a script that knows where a part goes and a file in which it is held as a person would mate it.
 - Propellers that turn right ("5x4.3x3 R"), for the other half of a quadcopter's.
+- A part that its mates leave free to turn about an axis, or to slide along it, has "Turned to (°)" and "Along" in its dialog: where it stands is typed, or dragged as before.
 
 ### Changed
 
@@ -46,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - No lists drop down in the wiring tools for what can be clicked: harness components, wires, pins and route points are picked in the diagram or the view.
 - The warnings of a cable (too tight, too short) are of how it lies once every part is where its joints put it.
 - The examples' vehicles are held by mates, not by typed positions, and move as the real ones do: the car steers and its gears turn, the ship's rudder follows its servo, the plane's ailerons and tailplane move with their horns, rods and servo arms.
+- A part that is mated comes to what is there: the arm that a clevis is mated to stays where it stands, unless the mates can only hold if it moves.
 - A part with no clear way in along its first mate is looked at along its others, before the instructions say there is none.
 
 ### Fixed
@@ -53,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Joints vanished from an assembly in which a step was taken as built before, while others were changed: the joints made after it were lost until it was opened anew.
 - A joint that is driven no longer turns parts that only hang on the same fixed one, and a hinge keeps its angle while other joints are worked out.
 - A ball joint brings its part there without turning it over.
+- Mates that hold together were left not holding, and nothing said, where the part lay turned far from how they hold it.
+- A placed part renamed lost the mates of the parts on it, and a standard part or a component of a harness its own.
 - A connector typed "In words" lost what was typed after its family was made out ("Servo" of "Servo male"), and Enter then ended the step: the field moved down as others came up over it. It stands over them now.
 - "Route it" finds the same way each time: parts a millionth of a millimetre off, as mates leave them, could give another. A wire that came back into the part it is plugged into, or grazed one, was taken for clear; and a way that just fits is found more often.
 - The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.

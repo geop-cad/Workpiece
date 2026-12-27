@@ -461,11 +461,11 @@ impl Operation for HarnessPartArgs {
         if self.harness == from {
             to.clone_into(&mut self.harness);
         }
-        for mate in &mut self.hold.mates {
-            if let Some(onto) = &mut mate.onto {
-                follow_instance(&mut onto.instance, from, to);
-            }
-        }
+        self.hold.follow(from, to, self.file.is_none());
+    }
+
+    fn follow_inside(&mut self, from: &str, to: &str) {
+        self.hold.follow_inside(from, to);
     }
 
     fn summary(&self) -> String {

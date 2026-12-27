@@ -183,7 +183,7 @@ impl Player {
     }
 
     /// Places on `source` as it is drawn.
-    fn places(&self, source: &Source) -> Vec<DVec3> {
+    pub fn places(&self, source: &Source) -> Vec<DVec3> {
         let (instance, own) = apart(source);
         let pick = Pick::Entity {
             instance,
@@ -397,7 +397,7 @@ impl Player {
         false
     }
 
-    fn pick_asked(
+    pub fn pick_asked(
         &mut self,
         places: &[DVec3],
         right: &dyn Fn(&Made) -> bool,
@@ -406,10 +406,54 @@ impl Player {
         if self.pick_turned(places, right, asked).is_ok() {
             return Ok(());
         }
-        // (Beside the view or under the dialog: brought to the middle.)
+        self.pick_close(places, right, asked)
+    }
+
+    /// The same, of what is small, beside the view or under the dialog:
+    /// the view turned first and then brought near it.
+    fn pick_close(
+        &mut self,
+        places: &[DVec3],
+        right: &dyn Fn(&Made) -> bool,
+        asked: Asked<'_>,
+    ) -> anyhow::Result<()> {
+        let still = Turn {
+            drag: [0.0, 0.0],
+            nearer: 0.0,
+        };
         self.home();
-        self.frame(places);
-        self.pick_turned(places, right, asked)
+        let from = web_time::Instant::now();
+        let mut behind = Vec::new();
+        for turn in turns().into_iter().filter(|t| t.nearer == 0.0) {
+            if from.elapsed().as_secs() > 40 {
+                break;
+            }
+            let mut trial = self.model().rehearsal();
+            turned(&mut trial, turn, places)?;
+            brought_near(&mut trial, places)?;
+            match self.shot(&mut trial, places, right, asked) {
+                Some(shot) if shot.behind == 0 => {
+                    self.turn(turn, places);
+                    self.frame(places);
+                    if self.shoot(still, places, right, asked).is_ok() {
+                        return Ok(());
+                    }
+                    self.home();
+                }
+                Some(_) => behind.push(turn),
+                None => {}
+            }
+        }
+        for turn in behind.into_iter().take(4) {
+            self.turn(turn, places);
+            self.frame(places);
+            if self.shoot(still, places, right, asked).is_ok() {
+                return Ok(());
+            }
+            self.home();
+        }
+        self.log(&self.why_not(places));
+        anyhow::bail!("it is not seen from anywhere")
     }
 
     fn pick_turned(
@@ -784,6 +828,12 @@ impl Player {
                     serde_json::from_value::<Source>(what.clone()),
                 )
             {
+                // (Of a part inside the one that is being placed.)
+                let own = goal.args["hold"]["mates"]
+                    .as_array()
+                    .is_some_and(|all| all.iter().any(|m| m["with"] == part));
+                let id = self.model().editing().last().filter(|_| own).cloned();
+                let at: Vec<String> = id.into_iter().chain(at).collect();
                 sources.push((Source::placed(&at, what), part));
             } else if part.get("snap").is_some()
                 && let Some(what) = part.get("source")
@@ -871,7 +921,7 @@ impl Player {
 }
 
 /// Which candidates under the pointer are looked at.
-type Asked<'a> = &'a dyn Fn(&workpiece_ui::Candidate) -> bool;
+pub type Asked<'a> = &'a dyn Fn(&workpiece_ui::Candidate) -> bool;
 
 /// The path of the placed part `source` is on, and what of that it is.
 pub fn apart(source: &Source) -> (Vec<String>, Source) {
@@ -933,6 +983,48 @@ fn put(all: &mut serde_json::Value, said: &serde_json::Value, new: &serde_json::
 fn middle(model: &Model, places: &[DVec3]) -> Option<[f32; 2]> {
     let sum = places.iter().sum::<DVec3>() / places.len().max(1) as f64;
     model.on_view(sum)
+}
+
+/// Has `places` in the middle of `model`'s view and large in it, much as
+/// [`Player::frame`] brings the one that shows there.
+fn brought_near(model: &mut Model, places: &[DVec3]) -> anyhow::Result<()> {
+    let Some(first) = places.first() else {
+        return Ok(());
+    };
+    let [w, h] = model.viewport.size;
+    let mut near = places.to_vec();
+    let middle = places.iter().sum::<DVec3>() / places.len() as f64;
+    for by in [DVec3::X, DVec3::Y, DVec3::Z] {
+        near.extend([middle + by * 15.0, middle - by * 15.0]);
+    }
+    for _ in 0..12 {
+        let mut lo = glam::Vec2::splat(f32::INFINITY);
+        let mut hi = glam::Vec2::splat(f32::NEG_INFINITY);
+        let clip = model.viewport.camera.view_proj(w / h.max(1.0));
+        for p in &near {
+            let c = clip * p.as_vec3().extend(1.0);
+            let at = glam::vec2((c.x / c.w + 1.0) / 2.0 * w, (1.0 - c.y / c.w) / 2.0 * h);
+            (lo, hi) = (lo.min(at), hi.max(at));
+        }
+        let off = glam::vec2(w * 0.44, h * 0.44) - (lo + hi) / 2.0;
+        let span = (hi - lo).max(glam::Vec2::splat(1.0));
+        let fits = (w * 0.6 / span.x).min(h * 0.62 / span.y);
+        if (0.8..1.6).contains(&fits) && off.length() < w * 0.08 {
+            break;
+        }
+        model.update(Message::Camera(CameraMove::Pan(off.to_array())))?;
+        // (What one click of the wheel does is found out.)
+        let size = |m: &Model| f64::from(m.viewport.camera.pixel_size(first.as_vec3(), h));
+        let notch = if fits > 1.0 { 50.0 } else { -50.0 };
+        let before = size(model);
+        model.update(Message::Camera(CameraMove::Zoom(notch)))?;
+        let one = libm::log(before / size(model)).abs();
+        if one > 1e-4 {
+            let more = (libm::log(f64::from(fits)).abs() / one - 1.0).clamp(0.0, 1.5 / one);
+            model.update(Message::Camera(CameraMove::Zoom(notch * more as f32)))?;
+        }
+    }
+    Ok(())
 }
 
 /// Turns `model` as [`Player::turn`] turns the one that shows.

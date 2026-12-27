@@ -183,6 +183,14 @@ impl Operation for AddPartArgs {
     /// is, it is played again.
     type EditState = u32;
 
+    fn follow(&mut self, from: &str, to: &str) {
+        self.hold.follow(from, to, false);
+    }
+
+    fn follow_inside(&mut self, from: &str, to: &str) {
+        self.hold.follow_inside(from, to);
+    }
+
     fn settles(&self) -> bool {
         true
     }

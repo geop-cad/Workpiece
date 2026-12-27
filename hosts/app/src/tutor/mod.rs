@@ -19,6 +19,7 @@
 mod board;
 mod fields;
 pub mod making;
+mod mates;
 mod paper;
 mod player;
 mod sketch;
@@ -241,6 +242,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
         part: first,
         step: String::new(),
         misses: Vec::new(),
+        moved: Vec::new(),
         acts: 0,
         otherwise: 0,
         began: web_time::Instant::now(),
@@ -287,7 +289,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
                 println!("{}", making::said(done, steps, &step));
             }
             let kept = kept_of(part, op.id());
-            let before = player.misses.len();
+            let (before, stood) = (player.misses.len(), player.moved.len());
             let (acts, clock) = (player.acts, web_time::Instant::now());
             let from = player.stage.filmed();
             if let Some(pacing) = &pacing {
@@ -314,6 +316,9 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             );
             for miss in &player.misses[before..] {
                 println!("    {}", miss.what);
+            }
+            for moved in &player.moved[stood..] {
+                println!("    (left {} on in its motion)", moved.what);
             }
         }
         // As it was to be, and saved for what places it.
@@ -358,6 +363,11 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             .iter()
             .map(|m| serde_json::json!({"step": m.step, "what": m.what}))
             .collect();
+        let moved: Vec<_> = player
+            .moved
+            .iter()
+            .map(|m| serde_json::json!({"step": m.step, "by": m.what}))
+            .collect();
         let said = serde_json::json!({
             "part": name,
             "steps": done,
@@ -365,6 +375,7 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
             "seconds": player.stage.filmed(),
             "by hand": misses.is_empty(),
             "ways in typed as numbers": player.otherwise,
+            "left elsewhere in their motion": moved,
             "not by hand": misses,
         });
         std::fs::write(report, serde_json::to_string_pretty(&said)?)?;
@@ -527,6 +538,18 @@ impl Player {
                 op: op.clone(),
             });
         }
+        let called = op.id().to_owned();
+        // (A library part's faces are called after its step, which has the
+        // name in the file only once it is done.)
+        let mut op = op.clone();
+        if let Some(id) = self.model().edited_step().map(|e| e.id().to_owned())
+            && !matches!(op.kind(), "AddPart" | "Mate")
+            && goal.args.get("hold").is_some()
+        {
+            op.follow_rename(&called, &id);
+            goal.args["hold"]["mates"] = args_of(&op)["hold"]["mates"].take();
+        }
+        let op = &op;
         // (Earlier and Later bring a step anywhere, one place a click; the
         // assembly taken apart says it with a click a part.)
         if op.kind() == "Instructions"
@@ -566,6 +589,19 @@ impl Player {
                 self.take_over(op, &goal)?;
             }
         }
+        // (A linkage stands somewhere in its motion once its parts are mated:
+        // near where the file has it, it is put there.)
+        if let Some(now) = self.now()
+            && let Some((by, turned)) = now.lies(&goal)
+            && now.off(&goal) > 0
+            && gap(&now.args, &goal.args) == 0
+        {
+            self.moved.push(player::Miss {
+                step: format!("{}: {}", self.part, self.step),
+                what: format!("{by:.2} mm, {turned:.2}°"),
+            });
+            self.keep_as(&now, &goal)?;
+        }
         if typed {
             self.otherwise += 1;
         }
@@ -592,10 +628,10 @@ impl Player {
         if again && next.is_none_or(|n| n.kind() != op.kind()) {
             self.put_down();
         }
-        if id != op.id() {
+        if id != called {
             self.tell(Message::RenameOperation {
                 path: vec![id],
-                name: op.id().to_owned(),
+                name: called,
             })?;
         }
         Ok(())
@@ -629,6 +665,11 @@ impl Player {
         }
         self.say("The rest is taken from the file");
         self.put_right(op)?;
+        self.keep_as(&now, goal)
+    }
+
+    /// Has what is placed where `goal` has it, `now` being how it was.
+    fn keep_as(&mut self, now: &Made, goal: &Made) -> anyhow::Result<()> {
         let part = self.model().focused_part().context("no part is open")?;
         let id = self
             .model()

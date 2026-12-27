@@ -68,6 +68,8 @@ pub trait ErasedOperation: Any + Debug + Send + Sync {
     fn erased_carries_out(&self) -> Option<(&str, String)>;
     /// See [`Operation::follow`].
     fn erased_follow(&mut self, from: &str, to: &str);
+    /// See [`Operation::follow_inside`].
+    fn erased_follow_inside(&mut self, from: &str, to: &str);
     /// See [`Operation::files`].
     fn erased_files(&self) -> Vec<&str>;
     /// See [`Operation::settles`].
@@ -176,6 +178,10 @@ where
 
     fn erased_follow(&mut self, from: &str, to: &str) {
         self.args.follow(from, to);
+    }
+
+    fn erased_follow_inside(&mut self, from: &str, to: &str) {
+        self.args.follow_inside(from, to);
     }
 
     fn erased_files(&self) -> Vec<&str> {
@@ -351,6 +357,11 @@ impl AnyOperation {
             source.rename(from, to);
         }
         self.0.erased_follow(from, to);
+    }
+
+    /// See [`Operation::follow_inside`].
+    pub fn follow_inside(&mut self, from: &str, to: &str) {
+        self.0.erased_follow_inside(from, to);
     }
 
     /// Points what refers to `from` at `to` instead.

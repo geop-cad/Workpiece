@@ -80,6 +80,24 @@ impl Anchor {
         }
     }
 
+    /// Follows the step `from` being renamed `to`: the placed part it is
+    /// on, or what it is on of the assembly itself.
+    pub fn follow(&mut self, from: &str, to: &str) {
+        if self.instance.is_empty() {
+            self.source.rename(from, to);
+        }
+        workpiece_core::operation::follow_instance(&mut self.instance, from, to);
+    }
+
+    /// See [`Operation::follow_inside`].
+    pub fn follow_inside(&mut self, from: &str, to: &str) {
+        if let [placed] = &self.instance[..]
+            && (placed == to || placed.strip_prefix(to).is_some_and(|r| r.starts_with('/')))
+        {
+            self.source.rename(from, to);
+        }
+    }
+
     /// The connector the pointer offers on what was picked. The rim of
     /// a hole, or of a shaft's end, is the centre of its arc on the flat
     /// face it bounds, z that face's normal: it says which way is out.
@@ -243,6 +261,21 @@ impl Operation for MateArgs {
             .filter(|a| a.instance.is_empty())
             .map(|a| a.source.clone())
             .collect()
+    }
+
+    fn follow(&mut self, from: &str, to: &str) {
+        for on in [&mut self.a, &mut self.b].into_iter().flatten() {
+            // (What is of the assembly itself follows by itself.)
+            if !on.instance.is_empty() {
+                on.follow(from, to);
+            }
+        }
+    }
+
+    fn follow_inside(&mut self, from: &str, to: &str) {
+        for on in [&mut self.a, &mut self.b].into_iter().flatten() {
+            on.follow_inside(from, to);
+        }
     }
 
     fn refers_mut(&mut self) -> Vec<&mut Source> {

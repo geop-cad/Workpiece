@@ -694,11 +694,74 @@ fn settle_parts(world: &mut World, cache: &workpiece_core::Cache) {
         }
         held.extend(moved.clone());
     }
+    brought(world, cache);
     led(world);
     let solved = solve(world, None);
     for (name, pose) in solved.poses {
         if let Some(instance) = world.instances.get_mut(&name) {
             instance.pose = pose;
+        }
+    }
+}
+
+/// Brings each part of `world` that several mates hold, some of them just
+/// made (`cache` does not know them), to where they hold it, all else left
+/// where it stands: a clevis mated to an arm comes to the arm, and does
+/// not turn it. Where that cannot be (the last mate of a linkage), what
+/// it is mated to gives way too, in the solve of the whole.
+fn brought(world: &mut World, cache: &workpiece_core::Cache) {
+    let step = |joint: &Joint| {
+        let step = joint.name.split('/').next().unwrap_or_default();
+        step.to_owned()
+    };
+    let mut new: Vec<String> = Vec::new();
+    for joint in &world.joints {
+        let id = step(joint);
+        let made = cache.get(&entry(&joint.name, "made")).is_some();
+        if !made && !joint.kind.alone() && world.instances.contains_key(&id) && !new.contains(&id) {
+            new.push(id);
+        }
+    }
+    for id in new {
+        let own = |name: &str| {
+            name.strip_prefix(&*id)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        if world.instances[&id].fixed {
+            continue;
+        }
+        // (By itself with its mates, and what they are on.)
+        let mut alone = World {
+            joints: world
+                .joints
+                .iter()
+                .filter(|j| {
+                    let on = |c: &workpiece_core::world::Connector| {
+                        c.instance.as_deref().is_some_and(own)
+                    };
+                    step(j) == id || on(&j.a) && on(&j.b)
+                })
+                .cloned()
+                .collect(),
+            ..World::default()
+        };
+        let on = alone.joints.iter().flat_map(|j| [&j.a, &j.b]);
+        let on: std::collections::BTreeSet<&String> =
+            on.filter_map(|c| c.instance.as_ref()).collect();
+        for name in on {
+            if let Some(instance) = world.instances.get(name) {
+                let mut instance = instance.clone();
+                instance.fixed |= !own(name);
+                alone.instances.insert(name.clone(), instance);
+            }
+        }
+        let solved = solve(&alone, None);
+        if solved.converged {
+            for (name, pose) in solved.poses {
+                if let Some(instance) = world.instances.get_mut(&name) {
+                    instance.pose = pose;
+                }
+            }
         }
     }
 }
@@ -1071,6 +1134,18 @@ fn holds_fast(world: &World, joints: &[(bool, &Joint)], scale: f64) -> bool {
         let (Some(a), Some(b)) = (end(&joint.a), end(&joint.b)) else {
             return false;
         };
+        // (The equations hold as well with one side the other way around,
+        // which it is still to be turned from.)
+        let along = |axis: Axis| a.axis(axis).dot(b.axis(axis));
+        let faces = match joint.kind {
+            JointKind::Ball => true,
+            JointKind::Fastened | JointKind::Slider => along(Axis::Z) > 0.9 && along(Axis::X) > 0.9,
+            kind if kind.alone() => along(Axis::Z) > 0.9,
+            _ => leaning(joint).is_none_or(|cos| (along(Axis::Z) - cos).abs() < 0.1),
+        };
+        if !faces {
+            return false;
+        }
         let mut lies = (*joint).clone();
         (lies.a.frame, lies.b.frame) = (a, b);
         lying.push((*straight, lies));
@@ -1110,15 +1185,39 @@ fn holds_fast(world: &World, joints: &[(bool, &Joint)], scale: f64) -> bool {
         equations,
     };
     let x = numbers(&Pose::IDENTITY);
-    let far = (0..system.constraints())
-        .map(|k| {
+    furthest(&system, &x) <= 1e-8 * scale
+        && workpiece_solver::diagnose(&system, &x, 1e-8 * scale).dof == 0
+}
+
+/// How far the equation of `system` that is furthest off is off at `x`.
+fn furthest(system: &Assembly<'_>, x: &[f64]) -> f64 {
+    (0..system.constraints())
+        .flat_map(|k| {
             let mut out = Vec::new();
-            system.residuals(k, &x, &mut out);
-            out.into_iter()
-                .fold(0.0_f64, |m: f64, r: f64| m.max(r.abs()))
+            system.residuals(k, x, &mut out);
+            out
         })
-        .fold(0.0, f64::max);
-    far <= 1e-8 * scale && workpiece_solver::diagnose(&system, &x, 1e-8 * scale).dof == 0
+        .fold(0.0, |m: f64, r: f64| m.max(r.abs()))
+}
+
+/// How far the joints `joints` are from holding, their connectors where
+/// they say in one space.
+pub(crate) fn off(joints: &[Joint]) -> f64 {
+    let equations = (0..joints.len())
+        .map(|joint| Equation::Joint {
+            joint,
+            a: Body::Held(Pose::IDENTITY),
+            b: Body::Free(0),
+            held: Vec::new(),
+        })
+        .collect();
+    let system = Assembly {
+        joints,
+        bodies: 1,
+        grabbed: false,
+        equations,
+    };
+    furthest(&system, &numbers(&Pose::IDENTITY))
 }
 
 /// [`solve_each`] of the assembly with each group of parts fastened to
@@ -1783,6 +1882,89 @@ mod tests {
         // Held by its face and one axis only, it can turn.
         w.joints.remove(2);
         assert!(rigid(&w).is_none());
+    }
+
+    #[test]
+    fn a_part_that_is_mated_comes_to_what_stands() {
+        // An arm that turns on a base, and a clevis mated to a hole of it by
+        // a face and an axis: the arm stays as it stands.
+        let mut w = world(&[
+            ("base", at(0.0, 0.0, 0.0), true),
+            ("arm", at(0.0, 0.0, 5.0), false),
+            ("clevis", at(60.0, 30.0, 40.0), false),
+        ]);
+        let (flat, line) = (
+            JointKind::Apart(Holds::Plane, Holds::Plane),
+            JointKind::Apart(Holds::Line, Holds::Line),
+        );
+        let named = |name: &str, joint: Joint| Joint {
+            name: name.into(),
+            ..joint
+        };
+        let on = ("arm", at(20.0, 0.0, 0.0));
+        w.joints = vec![
+            named(
+                "arm",
+                joint(
+                    JointKind::Revolute,
+                    ("base", at(0.0, 0.0, 5.0)),
+                    ("arm", Pose::IDENTITY),
+                ),
+            ),
+            named("clevis", joint(flat, on, ("clevis", Pose::IDENTITY))),
+            named("clevis/2", joint(line, on, ("clevis", at(-7.0, 0.0, 0.0)))),
+        ];
+        let mut cache = workpiece_core::Cache::default();
+        keep(&mut cache, &w, &BTreeMap::new());
+        for joint in ["clevis", "clevis/2"] {
+            cache.set(&entry(joint, "made"), None);
+        }
+        settle(&mut w, &mut cache);
+        let arm = w.instances["arm"].pose;
+        assert!((arm.rotation() * Point3::X).x > 1.0 - 1e-12);
+        let pin = w.instances["clevis"]
+            .pose
+            .transform_point(Point3::new(-7.0, 0.0, 0.0));
+        assert!((pin - Point3::new(20.0, 0.0, 5.0)).length() < 1e-6, "{pin}");
+    }
+
+    #[test]
+    fn mates_bring_a_part_from_however_it_is_turned() {
+        // A horn upside down on a panel, on its face and by one screw, turned
+        // about that; and then the second screw is mated too, from any side.
+        let (flat, line) = (
+            JointKind::Apart(Holds::Plane, Holds::Plane),
+            JointKind::Apart(Holds::Line, Holds::Line),
+        );
+        let over = Pose::from_rotation(workpiece_core::math::rotation_x(std::f64::consts::PI));
+        let hole = at(-98.0, 369.0, 0.0);
+        for turned in (-160..=160).step_by(5) {
+            let turn = f64::from(turned).to_radians();
+            let turn = Pose::from_rotation(workpiece_core::math::rotation_z(turn));
+            let mut w = world(&[
+                ("panel", Pose::IDENTITY, true),
+                ("horn", hole * turn * over * at(0.0, -5.0, 0.0), false),
+            ]);
+            for (name, kind, a, b) in [
+                ("face", flat, Pose::IDENTITY, over),
+                ("front", line, hole, at(0.0, 5.0, 0.0) * over),
+                (
+                    "back",
+                    line,
+                    hole * at(6.0, 9.0, 0.0),
+                    at(6.0, -4.0, 0.0) * over,
+                ),
+            ] {
+                w.joints.push(Joint {
+                    name: name.into(),
+                    ..joint(kind, ("panel", a), ("horn", b))
+                });
+            }
+            let solved = solve(&w, None);
+            assert!(solved.converged, "from {turned}°");
+            let x = solved.poses["horn"].rotation() * Point3::X;
+            assert!(x.x > 1.0 - 1e-9, "from {turned}°: {x}");
+        }
     }
 
     #[test]

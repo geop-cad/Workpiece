@@ -672,6 +672,31 @@ impl Mating {
 }
 
 impl Hold {
+    /// Follows the step `from` being renamed `to`: what its mates are on.
+    /// `library`: what is held is a library part, whose own faces are
+    /// called after the step that places it.
+    pub fn follow(&mut self, from: &str, to: &str, library: bool) {
+        for mate in &mut self.mates {
+            if let Some(onto) = &mut mate.onto {
+                onto.follow(from, to);
+            }
+            if library && let Some(with) = &mut mate.with {
+                with.source.rename(from, to);
+            }
+        }
+        if let Some(along) = &mut self.along {
+            along.follow(from, to);
+        }
+    }
+
+    /// See [`Operation::follow_inside`](workpiece_core::Operation::follow_inside).
+    pub fn follow_inside(&mut self, from: &str, to: &str) {
+        let on = self.mates.iter_mut().filter_map(|m| m.onto.as_mut());
+        for anchor in on.chain(&mut self.along) {
+            anchor.follow_inside(from, to);
+        }
+    }
+
     /// Whether it is held as in classic CAD, by several mates: said, or
     /// told by the mates it has.
     pub fn classic(&self) -> bool {
@@ -1873,6 +1898,85 @@ fn mate_fields(mate: &Mating) -> Vec<Widget<Mating>> {
     fields
 }
 
+/// Where what the step `id` places stands in `world` as far as its mates
+/// let it turn about an axis or slide along it: how far it is turned, and
+/// how far along it is. Each is typed to have it there; none for what
+/// cannot move so.
+fn stands_field(id: &str, hold: &Hold, world: &World) -> Option<Widget<Pose>> {
+    let placed = world.instances.get(id)?.pose;
+    let stands = |c: &workpiece_core::world::Connector| {
+        let at = c.instance.as_ref();
+        let at = at.map_or(Some(Pose::IDENTITY), |name| {
+            Some(crate::flexible::standing(world, name)?.0)
+        })?;
+        Some(at * c.frame)
+    };
+    // (With both sides where they stand.)
+    let mut joints: Vec<Joint> = Vec::new();
+    for k in 0..hold.mates.len() {
+        let name = joint_name(id, k);
+        let Some(joint) = world.joints.iter().find(|j| j.name == name) else {
+            continue;
+        };
+        let mut joint = joint.clone();
+        (joint.a.frame, joint.b.frame) = (stands(&joint.a)?, stands(&joint.b)?);
+        joints.push(joint);
+    }
+    let (turns, slides, on, own) = if hold.classic() {
+        // About what two of them have in common, where the others let it.
+        let round = |j: &&Joint| {
+            hold.mates.iter().enumerate().any(|(k, mate)| {
+                mate.relation == Some(Relating::Concentric) && joint_name(id, k) == j.name
+            })
+        };
+        let round = joints.iter().find(round)?;
+        let (on, own) = (round.a.frame, round.b.frame);
+        let held = crate::assembly::off(&joints);
+        let free = |by: Pose| {
+            let moved: Vec<Joint> = joints
+                .iter()
+                .map(|joint| {
+                    let mut joint = joint.clone();
+                    joint.b.frame = on * by * on.inverse() * joint.b.frame;
+                    joint
+                })
+                .collect();
+            crate::assembly::off(&moved) < held + 1e-6
+        };
+        let turned = |by: f64| free(Pose::from_rotation(workpiece_core::math::rotation_z(by)));
+        let slid = |by: f64| free(Pose::from_translation(glam::DVec3::Z * by));
+        (turned(0.4) && turned(1.9), slid(0.7) && slid(-0.7), on, own)
+    } else {
+        let joint = joints.first()?;
+        let (turns, slides) = match hold.mates.first()?.kind {
+            JointKind::Revolute => (true, false),
+            JointKind::Cylindrical => (true, true),
+            JointKind::Slider => (false, true),
+            _ => return None,
+        };
+        (turns, slides, joint.a.frame, joint.b.frame)
+    };
+    // It, moved so along and about the axis.
+    let moved = move |turn: f64, by: f64| {
+        let about = workpiece_core::math::rotation_z(turn.to_radians());
+        let there = Pose::from_translation(glam::DVec3::Z * by) * Pose::from_rotation(about);
+        on * there * on.inverse() * placed
+    };
+    let (x, y, now) = (on.axis(Axis::X), on.axis(Axis::Y), own.axis(Axis::X));
+    let turned = tidy(libm::atan2(now.dot(y), now.dot(x)).to_degrees());
+    let along = tidy((own.translation() - on.translation()).dot(on.axis(Axis::Z)));
+    let mut fields: Vec<Widget<Pose>> = Vec::new();
+    if turns {
+        let to = NumericInput::new("Turned to (°)", turned, move |v| moved(v - turned, 0.0));
+        fields.push(to.into());
+    }
+    if slides {
+        let to = NumericInput::new("Along", along, move |v| moved(0.0, v - along));
+        fields.push(to.into());
+    }
+    (!fields.is_empty()).then(|| HBox::new(fields).into())
+}
+
 /// How large the gizmo of something placed is, in pixels.
 const GIZMO_SIZE: f64 = 90.0;
 
@@ -1884,7 +1988,7 @@ pub type Placement<M> = (Option<Widget<M>>, BTreeMap<String, Handle<M>>);
 /// to the part's cache, not to the step's arguments. Held by its mates,
 /// what sets how far off and how turned they hold it: a handle in the view
 /// for each (`with` makes the step's change of the hold's); as far as they
-/// leave it free it is dragged.
+/// leave it free it is dragged, or put where is typed.
 pub fn placement<A: 'static, S: 'static>(
     id: &str,
     context: &EditContext<'_>,
@@ -1898,7 +2002,9 @@ pub fn placement<A: 'static, S: 'static>(
                 .into_iter()
                 .map(|(name, handle)| (name, handle.map(with.clone()))),
         );
-        return (None, handles);
+        let stands = stands_field(id, hold, context.made);
+        let stands = stands.map(|f| f.map(|pose| Edit::kept(crate::assembly::kept(&pose))));
+        return (stands, handles);
     }
     let with_pose = |pose: Pose| Edit::kept(crate::assembly::kept(&pose));
     // Where it is now: where it was put or dragged.

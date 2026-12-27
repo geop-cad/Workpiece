@@ -26,6 +26,8 @@ impl Made {
         // said of its place, it is where it comes to be.)
         const FIRST: [f64; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
         let kept = match (pose_of(&self.kept), pose_of(&goal.kept)) {
+            // (Its mates have it there: as near as they are solved for.)
+            _ if self.lies(goal).is_some_and(|by| by.0 < 0.01 && by.1 < 0.01) => 0,
             (Some(a), Some(b)) if a.len() == 7 && b.len() == 7 => places_off(&a, &b),
             (None, Some(b)) if b.len() == 7 && self.kept == serde_json::json!({}) => {
                 places_off(&FIRST, &b)
@@ -34,6 +36,25 @@ impl Made {
             _ => gap(&self.kept, &goal.kept),
         };
         gap(&self.args, &goal.args) + kept
+    }
+
+    /// How far from where `goal` has it what is placed lies, and how far
+    /// turned (in degrees), if it is held by mates and they are those of
+    /// `goal`: what they leave it free to move by.
+    pub fn lies(&self, goal: &Self) -> Option<(f64, f64)> {
+        let mates = goal.args["hold"]["mates"].as_array()?;
+        if mates.is_empty() || gap(&self.args["hold"]["mates"], &goal.args["hold"]["mates"]) > 0 {
+            return None;
+        }
+        let (a, b) = (pose_of(&self.kept)?, pose_of(&goal.kept)?);
+        let of = |p: &[f64]| {
+            let turn = glam::DQuat::from_slice(p.get(3..7)?).normalize();
+            Some((glam::DVec3::from_slice(&p[..3]), turn))
+        };
+        let ((at, turned), (to, turn)) = (of(&a)?, of(&b)?);
+        let by = turn * turned.inverse();
+        let angle = 2.0 * libm::atan2(by.xyz().length(), by.w.abs());
+        Some((at.distance(to), angle.to_degrees()))
     }
 }
 
@@ -175,6 +196,9 @@ pub struct Player {
     /// The step being made.
     pub step: String,
     pub misses: Vec<Miss>,
+    /// What moves as in the file, but is left a little on in its motion:
+    /// it is put where the file has it.
+    pub moved: Vec<Miss>,
     /// Clicks, keys and typed fields so far.
     pub acts: usize,
     /// What a user says otherwise than the program does, by pointing: the

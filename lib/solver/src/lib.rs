@@ -249,6 +249,60 @@ fn settle<Sys: System>(
     (residual(system, which, x) <= tolerance, MAX_STEPS)
 }
 
+/// The way back onto the constraints from far off, where the whole steps
+/// of [`settle`] go astray (a part half turned from how it is to lie):
+/// steps held back as far as each has to be for the constraints to be
+/// broken less after it than before, and then [`settle`] from there.
+fn descend<Sys: System>(
+    system: &Sys,
+    which: &[usize],
+    x: &mut [f64],
+    pull: &Pull,
+    tolerance: f64,
+) -> (bool, usize) {
+    const MAX_STEPS: usize = 80;
+    let broken = |rows: &[Row]| rows.iter().map(|r| r.residual * r.residual).sum::<f64>();
+    let mut now = rows(system, which, x);
+    let mut back = 0.1;
+    for step in 0..MAX_STEPS {
+        let was = broken(&now);
+        if !was.is_finite() {
+            return (false, step);
+        }
+        let m = now.len();
+        let mut a = normal_matrix(&now, &|v| 1.0 / pull.weight[v]);
+        let most = (0..m).map(|i| a[i * m + i]).fold(0.0, f64::max);
+        for i in 0..m {
+            a[i * m + i] += back * most;
+        }
+        let b: Vec<f64> = now.iter().map(|row| row.residual).collect();
+        let lambda = Factor::new(a, m).solve(&b);
+        let before = x.to_vec();
+        for (row, l) in now.iter().zip(&lambda) {
+            for &(v, d) in &row.entries {
+                x[v] -= d * l / pull.weight[v];
+            }
+        }
+        let then = rows(system, which, x);
+        if broken(&then) < was {
+            let slow = broken(&then) > was * (1.0 - 1e-6);
+            now = then;
+            back = (back * 0.2).max(1e-9);
+            // (At the bottom: near a solution, or there is none here.)
+            if slow || broken(&now) < 1e-6 {
+                break;
+            }
+        } else {
+            x.copy_from_slice(&before);
+            back *= 8.0;
+            if back > 1e6 {
+                break;
+            }
+        }
+    }
+    settle(system, which, x, pull, tolerance)
+}
+
 /// Solves `system` from `x`, moving towards `pull`: what is pulled goes
 /// to its target, and from there everything takes the smallest steps (by
 /// the pull's weights) back onto the constraints. If that fails, the pull
@@ -299,6 +353,17 @@ pub fn solve<Sys: System>(system: &Sys, x: &mut [f64], pull: &Pull, tolerance: f
             }
             for (&v, &x0) in vars.iter().zip(&start) {
                 x[v] = x0;
+            }
+        }
+        // (What is pulled stays on its branch, or where it was.)
+        if !done && !pulled {
+            let (converged, steps) = descend(system, &which, x, pull, tolerance);
+            report.iterations += steps;
+            done = converged;
+            if !done {
+                for (&v, &x0) in vars.iter().zip(&start) {
+                    x[v] = x0;
+                }
             }
         }
         report.converged &= done;
