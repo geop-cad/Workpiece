@@ -196,17 +196,13 @@ def plane():
         ("Port aileron servo.servo", "Receiver.channel 1", "AIL-P", "servo_extension"),
         ("Starboard aileron servo.servo", "Receiver.channel 5", "AIL-S", "servo_extension"),
     ], types=TYPES, rules=[("Connectors", "Wire end", "Wire end 3-pin", True, "the motor's leads soldered to the controller's and sleeved")])
-    # 2. The pod at the origin; the wing on it, the boom in it, the tail on that.
+    # 2. The pod at the origin; the boom in it, the tail on that.
     a.add_part(P.pod(), id="pod", at=(0, 0, 0))
-    a.add_part(wing(), id="wing", at=(0, 0, 0), mates=on("pod"), flexible=True)
-    a.designate("Port aileron servo", ["wing", "port_servo", "servo"], id="port_servo_is")
-    a.designate("Starboard aileron servo", ["wing", "starboard_servo", "servo"], id="starboard_servo_is")
     a.add_part(stock.tube("BOOM", "boom.wpc", 500, (13, 475)), id="boom", at=(P.BOOM_FRONT, 0, P.AXIS_Z), approach=(-1, 0, 0), mates=on("pod"))
     a.add_part(T.mount(), id="tail_mount", at=(0, 0, 0), approach=(-1, 0, 0), mates=on("boom"))
     panel = T.panel()
     a.add_part(panel, id="fin", at=(T.FIN_X, 0, T.FIN_Z), euler=(90, 0, 0), approach=(0, 1, 0), mates=on("tail_mount"),
                text="Glue the fin; the tailplane's halves are glued to the rear rod only.")
-    a.add_part(P.canopy(), id="canopy", at=(0, 0, 0), approach=[(30, 0, 40), (30, 0, 0)], mates=on("pod"), text="Its tongue goes under the wing's leading edge.")
     # 3. The components in the pod.
     a.harness_part("Motor", id="motor", at=(P.NOSE, 0, P.AXIS_Z), euler=(0, 90, 0), mates=on("pod"))
     a.harness_part("Speed controller", id="esc", at=(P.STRAP_X, 0, -45.5), mates=on("pod"))
@@ -239,6 +235,10 @@ def plane():
                mates=[touching("elevator_horn", only=["Concentric"], free=2),
                       mate(anchor(topo("arm/start/e16"), "ArcCentre", instance="elevator_arm"),
                            anchor(topo("servo_clevis/leaf/end/e11"), "ArcCentre", instance="servo_clevis"), "Centred")])
+    # The wing, over what is in the pod.
+    a.add_part(wing(), id="wing", at=(0, 0, 0), mates=on("pod"), flexible=True)
+    a.designate("Port aileron servo", ["wing", "port_servo", "servo"], id="port_servo_is")
+    a.designate("Starboard aileron servo", ["wing", "starboard_servo", "servo"], id="starboard_servo_is")
     # The propeller on its adapter on the motor's shaft.
     a.add_part(stock.adapter(), id="prop_adapter", at=(P.NOSE + 24, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1), mates=turns("motor"))
     a.standard_part("Propeller", "9x6x2", id="propeller", at=(P.NOSE + 30, 0, P.AXIS_Z), euler=(0, 90, 0), approach=(0, 0, 1), mates=held("prop_adapter"))
@@ -255,6 +255,8 @@ def plane():
     for name, x in (("front", W.BOLTS[0][0]), ("rear", W.BOLTS[1][0])):
         a.standard_part("SocketScrew", "M3", 12, id=f"wing_bolt_{name}", at=(x, -10, 6), approach=(0, 0, 1), mates=held("wing"))
         pair(a, f"wing_bolts_{name}", f"wing_bolt_{name}", (0, 20, 0))
+    # The canopy last, over all that is in the pod.
+    a.add_part(P.canopy(), id="canopy", at=(0, 0, 0), approach=[(30, 0, 40), (30, 0, 0)], mates=on("pod"), text="Its tongue goes under the wing's leading edge.")
     a.standard_part("SocketScrew", "M3", 12, id="canopy_screw", at=(P.FIREWALL, 0, 3), approach=(0, 0, 1), mates=held("canopy"))
     for k, (joint, deg) in enumerate(AT.items()):
         a.op("Drive", f"moved{k + 1}", joint=joint, at=deg)

@@ -20,6 +20,10 @@ pin. Then the components are placed where they balance. Only then come the print
 last the wires. The program finds their way from connector to connector, round everything in between. AI agents wrote the designs as Python scripts.
 All four open in the app as ordinary files with their history.</p>
 
+<p>In the assemblies the parts are held by mates: a face on a face, a shaft in its bore, a joint where something turns. So
+they move as the real ones would. Turn the ship's servo horn and the pushrod swings its rudder; steer one front wheel of the
+car and the tie rod takes the other along.</p>
+
 <h2>The car</h2>
 <figure class="shot"><img src="../assets/blog/four-rc-vehicles/car.webp" alt="The car: an orange hot rod with a rear wing" width="1200" height="900" loading="lazy" decoding="async"></figure>
 <p>A 1/12 hot rod with its motor in the open: 1140 g, 210 mm between the axles. By the sums it does 39 km/h and turns in a
@@ -98,9 +102,9 @@ four assemblies:</p>
 <table>
   <thead><tr><th></th><th>Steps</th><th>Made by hand</th></tr></thead>
   <tbody>
-  <tr><td>Car</td><td>61</td><td>61</td></tr>
-  <tr><td>Drone</td><td>69</td><td>69</td></tr>
-  <tr><td>Ship</td><td>54</td><td>54</td></tr>
+  <tr><td>Car</td><td>70</td><td>70</td></tr>
+  <tr><td>Drone</td><td>70</td><td>70</td></tr>
+  <tr><td>Ship</td><td>55</td><td>55</td></tr>
   <tr><td>Aeroplane</td><td>47</td><td>47</td></tr>
   <tr><td>Their 57 parts</td><td>691</td><td>691</td></tr>
   </tbody>
@@ -121,6 +125,8 @@ since:</p>
   took more than 16 GB of memory.</li>
   <li>Screws put into several holes at once and flipped: only the first one turned round.</li>
   <li>A part to be repeated or mirrored could not be picked by clicking it.</li>
+  <li>A part that was mated could push parts aside that already stood where they should. It now comes to them.</li>
+  <li>Renaming a part in an assembly broke the mates of the parts on it.</li>
   <li>A view dragged on a drawing sheet stood wherever the pointer let go of it, never quite in line with the next one.</li>
 </ul>
 <p>And one it did not find: in an early version of the car a servo wire ran out through the side of the body. It showed in

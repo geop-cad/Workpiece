@@ -1073,117 +1073,6 @@
       "AddPart": {
         "args": {
           "bodies": [],
-          "flexible": true,
-          "hold": {
-            "mates": [
-              {
-                "flip_with": true,
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "body/side/e2"
-                  }
-                },
-                "relation": "Coincident",
-                "with": {
-                  "instance": [
-                    "port_inner"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "panel/side/e14"
-                  }
-                }
-              },
-              {
-                "flip_with": true,
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "bolt_threads/h4/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "instance": [
-                    "starboard_inner"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "bolt_bosses/side/e11"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "bolt_threads/h3/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "instance": [
-                    "port_inner"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "bolt_bosses/side/e11"
-                  }
-                }
-              }
-            ]
-          },
-          "part": "wing.wpc",
-          "variant": null
-        },
-        "id": "wing"
-      }
-    },
-    {
-      "Designate": {
-        "args": {
-          "component": "c6",
-          "harness": "harness",
-          "instance": [
-            "wing",
-            "port_servo",
-            "servo"
-          ]
-        },
-        "id": "port_servo_is"
-      }
-    },
-    {
-      "Designate": {
-        "args": {
-          "component": "c7",
-          "harness": "harness",
-          "instance": [
-            "wing",
-            "starboard_servo",
-            "servo"
-          ]
-        },
-        "id": "starboard_servo_is"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
           "hold": {
             "approach": [
               [
@@ -1376,91 +1265,6 @@
           "variant": null
         },
         "id": "fin"
-      }
-    },
-    {
-      "AddPart": {
-        "args": {
-          "bodies": [],
-          "hold": {
-            "approach": [
-              [
-                30.0,
-                0.0,
-                40.0
-              ],
-              [
-                30.0,
-                0.0,
-                0.0
-              ]
-            ],
-            "mates": [
-              {
-                "flip_with": true,
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "body/side/e2"
-                  }
-                },
-                "relation": "Coincident",
-                "with": {
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "hood/side/e2"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "bolt_threads/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "screw_boss/side/e18"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "pod"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "body/start"
-                  }
-                },
-                "relation": "Coincident",
-                "with": {
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "hood/start"
-                  }
-                }
-              }
-            ],
-            "text": "Its tongue goes under the wing's leading edge."
-          },
-          "part": "canopy.wpc",
-          "variant": null
-        },
-        "id": "canopy"
       }
     },
     {
@@ -2426,6 +2230,117 @@
       "AddPart": {
         "args": {
           "bodies": [],
+          "flexible": true,
+          "hold": {
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "panel/side/e14"
+                  }
+                }
+              },
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/h4/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "starboard_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_bosses/side/e11"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/h3/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "instance": [
+                    "port_inner"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_bosses/side/e11"
+                  }
+                }
+              }
+            ]
+          },
+          "part": "wing.wpc",
+          "variant": null
+        },
+        "id": "wing"
+      }
+    },
+    {
+      "Designate": {
+        "args": {
+          "component": "c6",
+          "harness": "harness",
+          "instance": [
+            "wing",
+            "port_servo",
+            "servo"
+          ]
+        },
+        "id": "port_servo_is"
+      }
+    },
+    {
+      "Designate": {
+        "args": {
+          "component": "c7",
+          "harness": "harness",
+          "instance": [
+            "wing",
+            "starboard_servo",
+            "servo"
+          ]
+        },
+        "id": "starboard_servo_is"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
           "hold": {
             "approach": [
               [
@@ -3017,6 +2932,91 @@
           }
         },
         "id": "wing_bolts_rear"
+      }
+    },
+    {
+      "AddPart": {
+        "args": {
+          "bodies": [],
+          "hold": {
+            "approach": [
+              [
+                30.0,
+                0.0,
+                40.0
+              ],
+              [
+                30.0,
+                0.0,
+                0.0
+              ]
+            ],
+            "mates": [
+              {
+                "flip_with": true,
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/side/e2"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "hood/side/e2"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "bolt_threads/side/e1"
+                  }
+                },
+                "relation": "Concentric",
+                "with": {
+                  "snap": "FaceAxis",
+                  "source": {
+                    "Topology": "screw_boss/side/e18"
+                  }
+                }
+              },
+              {
+                "kind": "Fastened",
+                "onto": {
+                  "instance": [
+                    "pod"
+                  ],
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "body/start"
+                  }
+                },
+                "relation": "Coincident",
+                "with": {
+                  "snap": "FaceCentre",
+                  "source": {
+                    "Topology": "hood/start"
+                  }
+                }
+              }
+            ],
+            "text": "Its tongue goes under the wing's leading edge."
+          },
+          "part": "canopy.wpc",
+          "variant": null
+        },
+        "id": "canopy"
       }
     },
     {
