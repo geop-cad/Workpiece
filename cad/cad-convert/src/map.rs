@@ -6,15 +6,21 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use workpiece_core::math::{Axis, Point2, Point3};
+use workpiece_core::world::topo::{EdgeId, FaceId};
 use workpiece_core::world::{AreaPick, DatumPlane, ORIGIN, Profile};
 use workpiece_core::{Measure, Pose, Reference, Source, World};
 use workpiece_ops_blend::{Chamfer, ChamferArgs, Fillet, FilletArgs};
+use workpiece_ops_bodies::{Along, Mirror, MirrorArgs, Pattern, PatternArgs};
 use workpiece_ops_datum::{AddFrame, AddFrameArgs};
+use workpiece_ops_features::{Hole, HoleArgs, HoleKind, HolePlace, ThreadEnd};
 use workpiece_ops_sketch::{Kind, Sketch, SketchAxis};
 use workpiece_ops_sweep::{Extent, Extrude, ExtrudeArgs, Revolve, RevolveArgs};
 use workpiece_part::{AnyOperation, Cancel, Engine, Part, Workspace};
 
-use crate::history::{Area, Areas, EdgeAt, Feature, History, Op, V3, What};
+use crate::history::{
+    Area, Areas, Bevel, Deep, Drill, EdgeAt, EdgePick, End, FaceName, FacePart, FacePick, Feature,
+    Head, History, Op, Places, Reach, Row, V3, What,
+};
 use crate::sketch;
 
 /// How near an edge has to be to the one picked to be it (mm).
@@ -74,6 +80,9 @@ pub struct Mapped {
     pub outcomes: Vec<Outcome>,
     /// Why the part is not the whole design, if it is not.
     pub stopped: Option<String>,
+    /// What the file does not say and was taken for granted, if there is
+    /// such: only the finished shape can tell whether it is so.
+    pub doubt: Option<String>,
 }
 
 /// A sketch already drawn.
@@ -91,6 +100,10 @@ struct Maker<'a> {
     sketches: BTreeMap<String, Drawn>,
     /// The frames added so far.
     frames: Vec<(String, Pose)>,
+    /// The features that made bodies or changed them, in order, and the
+    /// steps that do it.
+    made: Vec<(String, Vec<String>)>,
+    doubt: Option<String>,
 }
 
 /// Makes a part of `history`.
@@ -103,6 +116,8 @@ pub fn part(history: &History) -> anyhow::Result<Mapped> {
         taken: BTreeSet::from([ORIGIN.to_owned()]),
         sketches: BTreeMap::new(),
         frames: Vec::new(),
+        made: Vec::new(),
+        doubt: None,
     };
     maker.world = maker.build(&maker.part)?;
     let mut outcomes = Vec::new();
@@ -119,6 +134,9 @@ pub fn part(history: &History) -> anyhow::Result<Mapped> {
         let draws = matches!(f.what, Ok(What::Sketch(_)));
         if f.suppressed {
             outcome.fate = Fate::LeftOut;
+        } else if let Ok(What::Says(what)) = &f.what {
+            outcome.fate = Fate::LeftOut;
+            outcome.notes.push(format!("{what}: it changes no shape"));
         } else if matches!(f.what, Ok(What::Datum)) {
             outcome.fate = Fate::NotNeeded;
             let note = "what is built on it keeps its place, but does not follow it";
@@ -133,6 +151,9 @@ pub fn part(history: &History) -> anyhow::Result<Mapped> {
                     let made = maker.part.program[before.0..].iter();
                     outcome.steps = made.map(|s| s.id().to_owned()).collect();
                     outcome.notes = notes;
+                    if !draws {
+                        maker.made.push((f.id.clone(), outcome.steps.clone()));
+                    }
                 }
                 Err(e) => {
                     maker.part.program.truncate(before.0);
@@ -154,6 +175,7 @@ pub fn part(history: &History) -> anyhow::Result<Mapped> {
         world: maker.world,
         outcomes,
         stopped,
+        doubt: maker.doubt,
     })
 }
 
@@ -260,7 +282,7 @@ impl Maker<'_> {
     fn feature(&mut self, f: &Feature) -> anyhow::Result<Vec<String>> {
         let what = f.what.as_ref();
         match what.map_err(|e| anyhow::anyhow!("not supported yet: {e}"))? {
-            What::Datum => Ok(Vec::new()),
+            What::Datum | What::Says(_) => Ok(Vec::new()),
             What::Sketch(id) => self.sketch(id, &f.name),
             What::Block {
                 origin,
@@ -274,21 +296,13 @@ impl Maker<'_> {
                 Ok(Vec::new())
             }
             What::Extrude { profile, reach, op } => {
-                let (extent, distance, flip) = reached(*reach)?;
+                let mut args = self.reached(reach, &f.name)?;
                 let (sketch, areas) = self.areas(profile)?;
                 let id = self.id(&f.name);
-                self.step(Extrude {
-                    id,
-                    args: ExtrudeArgs {
-                        sketch: Some(sketch::profile(&sketch).into()),
-                        areas,
-                        extent,
-                        distance: Measure::new(distance),
-                        flip,
-                        combine: combine(*op),
-                        ..ExtrudeArgs::default()
-                    },
-                })?;
+                args.sketch = Some(sketch::profile(&sketch).into());
+                args.areas = areas;
+                args.combine = combine(*op);
+                self.step(Extrude { id, args })?;
                 Ok(Vec::new())
             }
             What::Revolve {
@@ -300,20 +314,7 @@ impl Maker<'_> {
                 op,
             } => {
                 let (sketch, areas) = self.areas(profile)?;
-                let z = p3(*direction)
-                    .try_normalize()
-                    .context("an axis without a direction")?;
-                let x = z.any_orthonormal_vector();
-                let pose = Pose::from_axes(p3(*origin), x, z.cross(x));
-                // (The axis of a frame there is, where it is that.)
-                let axis = self.axis(p3(*origin), z);
-                let axis = match axis {
-                    Some(axis) => axis,
-                    None => Source::FrameAxis {
-                        frame: self.frame(pose, &format!("{}_axis", f.name))?,
-                        axis: Axis::Z,
-                    },
-                };
+                let axis = self.axis(*origin, *direction, &f.name)?;
                 let id = self.id(&f.name);
                 self.step(Revolve {
                     id,
@@ -343,23 +344,361 @@ impl Maker<'_> {
                 })?;
                 Ok(Vec::new())
             }
-            What::Chamfer { edges, distance } => {
-                let edges = self.edges(edges)?;
+            What::Chamfer { edges: picks, cut } => {
+                let edges = self.edges(picks)?;
+                let mut args = ChamferArgs::default();
+                match cut {
+                    Bevel::Equal(distance) => args.distance = Measure::new(*distance),
+                    // (As far across both, whichever of them it is said
+                    // of, where they stand square to each other.)
+                    Bevel::Angled(distance, angle) => {
+                        args.distance = Measure::new(*distance);
+                        let half = (angle - std::f64::consts::FRAC_PI_4).abs() < 1e-6;
+                        if !(half && self.square(&edges)) {
+                            args.two = true;
+                            args.by_angle = true;
+                            args.angle = Measure::new(tidy(angle.to_degrees()));
+                            args.flip = self.second(picks, &edges)?;
+                            let doubt = || format!("which side {:?} is measured on", f.name);
+                            self.doubt.get_or_insert_with(doubt);
+                        }
+                    }
+                }
+                args.edges = Reference::each(edges);
                 let id = self.id(&f.name);
-                self.step(Chamfer {
-                    id,
-                    args: ChamferArgs {
-                        edges: Reference::each(edges),
-                        distance: Measure::new(*distance),
-                        ..ChamferArgs::default()
-                    },
-                })?;
+                self.step(Chamfer { id, args })?;
+                Ok(Vec::new())
+            }
+            What::Hole {
+                sketch,
+                face,
+                drill,
+            } => self.hole(sketch, face.as_ref(), drill, &f.name),
+            What::Repeat { features, places } => {
+                for faces in self.groups(features)? {
+                    self.repeat(faces, places, &f.name)?;
+                }
                 Ok(Vec::new())
             }
         }
     }
 
-    fn axis(&self, origin: Point3, z: Point3) -> Option<Source> {
+    fn hole(
+        &mut self,
+        sketch: &str,
+        face: Option<&FacePick>,
+        drill: &Drill,
+        name: &str,
+    ) -> anyhow::Result<Vec<String>> {
+        let drawn = self.sketches.get(sketch);
+        let step = &drawn.context("its sketch could not be drawn")?.step;
+        let profile = self.world.profiles.get(step);
+        let plane = profile.context("its sketch has no points")?.plane;
+        let mut args = HoleArgs {
+            place: HolePlace::Sketch,
+            sketch: Some(sketch::profile(step).into()),
+            diameter: Measure::new(tidy(drill.diameter)),
+            point: Measure::new(drill.point.map_or(180.0, |a| tidy(a.to_degrees()))),
+            ..HoleArgs::default()
+        };
+        // Into the flat face the sketch is on: which way that is shows by
+        // the face.
+        let flat = self.flat_at(&plane);
+        args.face = match (flat.as_slice(), face.map(|f| self.face(f))) {
+            ([one], _) => Some(one.clone()),
+            (_, Some(Ok(face))) => Some(Reference::new(Source::Topology(face))),
+            _ => None,
+        };
+        // (From a plane inside the part, it goes the way of the plane's
+        // normal, as far as the files at hand show.)
+        if args.face.is_none() {
+            args.flip = true;
+            let doubt = || format!("which way {name:?} goes is not said");
+            self.doubt.get_or_insert_with(doubt);
+        }
+        match &drill.end {
+            Deep::By(deep) => {
+                args.extent = Extent::Distance;
+                args.depth = Measure::new(tidy(*deep));
+            }
+            Deep::To(End::Through) => args.extent = Extent::ThroughAll,
+            Deep::To(End::Next) => args.extent = Extent::ToNext,
+            Deep::To(End::Face(face)) => {
+                args.extent = Extent::ToFace;
+                args.up_to = Some(Reference::new(Source::Topology(self.face(face)?)));
+            }
+            Deep::To(End::Plane { origin, normal }) => {
+                args.extent = Extent::ToFace;
+                args.up_to = Some(self.flat_plane(*origin, *normal, name)?);
+            }
+        }
+        match drill.head {
+            Head::Plain => {}
+            Head::Counterbore(diameter, depth) => {
+                args.kind = HoleKind::Counterbore;
+                args.head = Measure::new(tidy(diameter));
+                args.head_depth = Measure::new(tidy(depth));
+            }
+            Head::Countersink(diameter, angle) => {
+                args.kind = HoleKind::Countersink;
+                args.head = Measure::new(tidy(diameter));
+                args.head_angle = Measure::new(tidy(angle.to_degrees()));
+            }
+        }
+        let mut notes = Vec::new();
+        if let Some(thread) = &drill.thread {
+            // (A tapped hole is as wide as its thread less the pitch: one
+            // that is not stays a plain one.)
+            let size = metric(&thread.name).filter(|(diameter, pitch)| {
+                args.kind == HoleKind::Simple && (diameter - pitch - drill.diameter).abs() < 1e-6
+            });
+            let through = matches!(args.extent, Extent::ThroughAll | Extent::ToNext);
+            match size {
+                Some((diameter, pitch)) if through || thread.depth.is_some() => {
+                    args.kind = HoleKind::Tapped;
+                    args.diameter = Measure::new(diameter);
+                    args.pitch = Measure::new(pitch);
+                    match thread.depth {
+                        Some(depth) => args.thread_depth = Some(Measure::new(tidy(depth))),
+                        None => args.thread_end = ThreadEnd::Through,
+                    }
+                }
+                _ => notes.push(format!("its thread {} is left out", thread.name)),
+            }
+        }
+        let id = self.id(name);
+        // (One that breaks out at a side is a milled one here.)
+        let milled = HoleArgs {
+            milled: true,
+            ..args.clone()
+        };
+        let drilled = self.step(Hole {
+            id: id.clone(),
+            args,
+        });
+        if let Err(e) = drilled {
+            self.step(Hole { id, args: milled }).map_err(|_| e)?;
+        }
+        Ok(notes)
+    }
+
+    /// The flat faces in `plane`, one for each way out of the body there.
+    fn flat_at(&self, plane: &DatumPlane) -> Vec<Reference<DatumPlane>> {
+        let topo = &self.world.topo;
+        let mut found: Vec<(Point3, Reference<DatumPlane>)> = Vec::new();
+        for (id, _) in topo.faces().iter() {
+            let Some(name) = topo.name_of(id) else {
+                continue;
+            };
+            let face = Reference::new(Source::Topology(name.to_owned()));
+            let Ok(flat) = self.world.resolve::<DatumPlane>(&face) else {
+                continue;
+            };
+            let way = flat.normal();
+            let there = way.cross(plane.normal()).length() < 1e-7
+                && (flat.origin() - plane.origin()).dot(way).abs() < 1e-6;
+            if there && found.iter().all(|(w, _)| w.dot(way) < 0.0) {
+                found.push((way, face));
+            }
+        }
+        found.into_iter().map(|(_, face)| face).collect()
+    }
+
+    fn flat_plane(
+        &mut self,
+        origin: V3,
+        normal: V3,
+        name: &str,
+    ) -> anyhow::Result<Reference<DatumPlane>> {
+        let z = p3(normal).try_normalize();
+        let z = z.context("a plane without a normal")?;
+        let x = z.any_orthonormal_vector();
+        self.plane(Pose::from_axes(p3(origin), x, z.cross(x)), name)
+    }
+
+    /// A face of each of the steps of `features`: those made one right
+    /// after another together, as a pattern does with them all that is
+    /// between them too.
+    fn groups(&self, features: &[String]) -> anyhow::Result<Vec<Vec<Source>>> {
+        let mut at = BTreeSet::new();
+        for id in features {
+            let k = self.made.iter().position(|(own, _)| own == id);
+            at.insert(k.context("what is repeated was not made")?);
+        }
+        let mut groups: Vec<Vec<Source>> = Vec::new();
+        let mut last = None;
+        for k in at {
+            if last.is_none_or(|last| last + 1 != k) {
+                groups.push(Vec::new());
+            }
+            last = Some(k);
+            for step in &self.made[k].1 {
+                let mut program = self.part.program.iter();
+                let kind = program.find(|s| s.id() == step).map(|s| s.kind());
+                if matches!(kind, Some("Sketch" | "AddFrame") | None) {
+                    continue;
+                }
+                let named = self.faces_of(step, |_| true);
+                let face = named.first().and_then(|&f| self.world.topo.name_of(f));
+                let face = face.with_context(|| format!("no face of {step} is left"))?;
+                if let Some(group) = groups.last_mut() {
+                    group.push(Source::Topology(face.to_owned()));
+                }
+            }
+        }
+        groups.retain(|g| !g.is_empty());
+        anyhow::ensure!(!groups.is_empty(), "nothing to repeat");
+        Ok(groups)
+    }
+
+    fn repeat(&mut self, faces: Vec<Source>, places: &Places, name: &str) -> anyhow::Result<()> {
+        match places {
+            Places::Mirror { origin, normal } => {
+                let plane = self.flat_plane(*origin, *normal, name)?;
+                let id = self.id(name);
+                self.step(Mirror {
+                    id,
+                    args: MirrorArgs {
+                        features: Reference::each(faces),
+                        plane: Some(plane),
+                        ..MirrorArgs::default()
+                    },
+                })
+            }
+            Places::Circle {
+                origin,
+                direction,
+                count,
+                apart,
+            } => {
+                let whole = 360.0;
+                let (back, angle) = match apart {
+                    None => (false, whole),
+                    Some(a) => {
+                        let each = a.abs().to_degrees();
+                        let all = each * *count as f64;
+                        if (all - whole).abs() < 1e-6 {
+                            (*a < 0.0, whole)
+                        } else {
+                            let spread = tidy(each * count.saturating_sub(1) as f64);
+                            anyhow::ensure!(
+                                spread < whole,
+                                "not supported yet: a pattern more than once around"
+                            );
+                            (*a < 0.0, spread)
+                        }
+                    }
+                };
+                let direction = if back {
+                    direction.map(|v| -v)
+                } else {
+                    *direction
+                };
+                let axis = self.axis(*origin, direction, name)?;
+                let id = self.id(name);
+                self.step(Pattern {
+                    id,
+                    args: PatternArgs {
+                        features: Reference::each(faces),
+                        along: Along::Circle,
+                        axis: Some(axis.into()),
+                        count: *count,
+                        angle: Measure::new(angle),
+                        ..PatternArgs::default()
+                    },
+                })
+            }
+            Places::Rows {
+                first,
+                second,
+                only_first,
+            } => {
+                let row = self.row(faces.clone(), first, name)?;
+                let Some(second) = second else { return Ok(()) };
+                let mut again = faces;
+                if let (Some(row), false) = (row, only_first) {
+                    let copies = self.faces_of(&row, |_| true);
+                    let copy = copies.first().and_then(|&f| self.world.topo.name_of(f));
+                    let copy = copy.context("no face of the first row is left")?;
+                    again.push(Source::Topology(copy.to_owned()));
+                }
+                self.row(again, second, name)?;
+                Ok(())
+            }
+        }
+    }
+
+    /// Copies along a line: the step that makes them, if there are any.
+    fn row(&mut self, faces: Vec<Source>, row: &Row, name: &str) -> anyhow::Result<Option<String>> {
+        if row.count < 2 {
+            return Ok(None);
+        }
+        let back = row.apart < 0.0;
+        let direction = row.direction.map(|v| if back { -v } else { v });
+        let axis = self.axis([0.0; 3], direction, name)?;
+        let id = self.id(name);
+        self.step(Pattern {
+            id: id.clone(),
+            args: PatternArgs {
+                features: Reference::each(faces),
+                along: Along::Line,
+                axis: Some(axis.into()),
+                count: row.count,
+                spacing: Measure::new(row.apart.abs()),
+                ..PatternArgs::default()
+            },
+        })?;
+        Ok(Some(id))
+    }
+
+    /// How an extrusion that goes as far as `reach` is said.
+    fn reached(&mut self, reach: &Reach, name: &str) -> anyhow::Result<ExtrudeArgs> {
+        let mut args = ExtrudeArgs::default();
+        match reach {
+            Reach::Between(from, to) => {
+                let (extent, distance, flip) = reached((*from, *to))?;
+                args.extent = extent;
+                args.distance = Measure::new(distance);
+                args.flip = flip;
+            }
+            Reach::ThroughBoth => args.extent = Extent::ThroughBoth,
+            Reach::To { end, against } => {
+                args.flip = *against;
+                args.extent = match end {
+                    End::Through => Extent::ThroughAll,
+                    End::Next => Extent::ToNext,
+                    End::Face(_) | End::Plane { .. } => Extent::ToFace,
+                };
+                args.up_to = match end {
+                    End::Through | End::Next => None,
+                    End::Face(face) => Some(Source::Topology(self.face(face)?).into()),
+                    End::Plane { origin, normal } => {
+                        let plane = self.flat_plane(*origin, *normal, name)?;
+                        Some(Reference::new(plane.source))
+                    }
+                };
+            }
+        }
+        Ok(args)
+    }
+
+    /// The axis through `origin` along `direction`: of a frame there is,
+    /// where it is that, else of a new one.
+    fn axis(&mut self, origin: V3, direction: V3, name: &str) -> anyhow::Result<Source> {
+        let (origin, z) = (p3(origin), p3(direction).try_normalize());
+        let z = z.context("an axis without a direction")?;
+        if let Some(axis) = self.axis_there(origin, z) {
+            return Ok(axis);
+        }
+        let x = z.any_orthonormal_vector();
+        let pose = Pose::from_axes(origin, x, z.cross(x));
+        Ok(Source::FrameAxis {
+            frame: self.frame(pose, &format!("{name}_axis"))?,
+            axis: Axis::Z,
+        })
+    }
+
+    fn axis_there(&self, origin: Point3, z: Point3) -> Option<Source> {
         let frames = self.frames.iter().map(|(n, p)| (n.as_str(), *p));
         std::iter::once((ORIGIN, Pose::IDENTITY))
             .chain(frames)
@@ -389,6 +728,10 @@ impl Maker<'_> {
             id: id.clone(),
             args,
         })?;
+        if made.doubtful {
+            let doubt = || format!("a curve of {name:?} could not be read");
+            self.doubt.get_or_insert_with(doubt);
+        }
         let drawn = Drawn {
             step: id,
             curves: made.curves,
@@ -401,6 +744,7 @@ impl Maker<'_> {
     fn block(&mut self, pose: Pose, size: V3, op: Op, name: &str) -> anyhow::Result<()> {
         let plane = self.plane(pose, name)?;
         let empty = crate::history::Sketch {
+            drilled: false,
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
             normal: [0.0, 0.0, 1.0],
@@ -452,7 +796,7 @@ impl Maker<'_> {
         let profile = profile.context("its sketch has no areas")?;
         let mut found = BTreeSet::new();
         for area in &of.picks {
-            found.insert(Self::area(area, drawn, profile)?);
+            found.extend(Self::area(area, drawn, profile)?);
         }
         if profile.regions.len() <= found.len() {
             found.clear();
@@ -461,7 +805,7 @@ impl Maker<'_> {
         Ok((drawn.step.clone(), picks.collect()))
     }
 
-    fn area(area: &Area, drawn: &Drawn, profile: &Profile) -> anyhow::Result<usize> {
+    fn area(area: &Area, drawn: &Drawn, profile: &Profile) -> anyhow::Result<Vec<usize>> {
         let name = |curve: &String| -> anyhow::Result<String> {
             let id = drawn.curves.get(curve);
             Ok(format!(
@@ -470,9 +814,11 @@ impl Maker<'_> {
             ))
         };
         match area {
-            Area::Around(curves) => {
-                let wanted: BTreeSet<String> =
-                    curves.iter().map(name).collect::<anyhow::Result<_>>()?;
+            Area::Around(curves, holes) => {
+                let ring = |curves: &[String]| -> anyhow::Result<BTreeSet<String>> {
+                    curves.iter().map(name).collect()
+                };
+                let wanted = ring(curves)?;
                 let around = |r: &workpiece_core::world::ProfileRegion| {
                     let of = r
                         .outer
@@ -483,8 +829,23 @@ impl Maker<'_> {
                 let mut regions =
                     (0..profile.regions.len()).filter(|&r| around(&profile.regions[r]));
                 match (regions.next(), regions.next()) {
-                    (Some(r), None) => Ok(r),
-                    _ => bail!("not supported yet: an area other curves cut through"),
+                    (Some(r), None) => Ok(vec![r]),
+                    // Other curves cut through it: all the areas they cut
+                    // it into.
+                    _ => {
+                        let holes = holes.iter().map(|h| ring(h));
+                        let holes = holes.collect::<anyhow::Result<Vec<_>>>()?;
+                        let within = |r: &usize| {
+                            let Some(at) = inside(profile, *r) else {
+                                return false;
+                            };
+                            within(profile, &wanted, at)
+                                && !holes.iter().any(|hole| within(profile, hole, at))
+                        };
+                        let found: Vec<usize> = (0..profile.regions.len()).filter(within).collect();
+                        anyhow::ensure!(!found.is_empty(), "its area is not found in the sketch");
+                        Ok(found)
+                    }
                 }
             }
             Area::Beside(stretches) => {
@@ -506,34 +867,206 @@ impl Maker<'_> {
                 });
                 let anchors = anchors.collect::<anyhow::Result<Vec<_>>>()?;
                 let region = profile.region_at(&anchors);
-                region.map_err(|e| anyhow::anyhow!("its area is not found in the sketch: {e:?}"))
+                let region = region
+                    .map_err(|e| anyhow::anyhow!("its area is not found in the sketch: {e:?}"));
+                Ok(vec![region?])
             }
         }
     }
 
-    /// The edges of the part as it is that are where `picked` were.
-    fn edges(&self, picked: &[EdgeAt]) -> anyhow::Result<Vec<Source>> {
+    /// The edges of the part as it is that are where `pick` was.
+    fn edges_at(&self, pick: &EdgeAt) -> Vec<EdgeId> {
+        let topo = &self.world.topo;
+        let (a, b, m) = (p3(pick.start), p3(pick.end), p3(pick.between));
+        let mut here = Vec::new();
+        for (id, edge) in topo.edges().iter() {
+            let Some(curve) = topo.curve(edge.curve) else {
+                continue;
+            };
+            let (p, q) = (curve.point_at(edge.t0), curve.point_at(edge.t1));
+            // (A closed edge may start anywhere on itself.)
+            let closed = p.distance(q) < NEAR && a.distance(b) < NEAR;
+            let ends = (p.distance(a) < NEAR && q.distance(b) < NEAR)
+                || (p.distance(b) < NEAR && q.distance(a) < NEAR);
+            let on = |x| away(curve, edge.t0, edge.t1, x) < NEAR;
+            if (ends && on(m)) || (closed && on(m) && on(a)) {
+                here.push(id);
+            }
+        }
+        here
+    }
+
+    /// The edges round `face`.
+    fn round(&self, face: FaceId) -> BTreeSet<EdgeId> {
+        let topo = &self.world.topo;
+        let loops = topo.face(face).into_iter().flat_map(|f| &f.loops);
+        let coedges = loops
+            .filter_map(|&l| topo.loop_(l))
+            .flat_map(|l| &l.coedges);
+        let edges = coedges.filter_map(|&c| topo.coedge(c)?.edge_id());
+        edges.collect()
+    }
+
+    /// The faces of `step` whose name in it `is` one of those meant.
+    fn faces_of(&self, step: &str, is: impl Fn(&str) -> bool) -> Vec<FaceId> {
+        let topo = &self.world.topo;
+        let own = |name: &str| {
+            let rest = name.strip_prefix(step).and_then(|r| r.strip_prefix('/'));
+            rest.is_some_and(&is)
+        };
+        let faces = topo.faces().iter().map(|(id, _)| id);
+        faces
+            .filter(|&id| {
+                topo.name_of(id).is_some_and(own) || topo.also_of(id).into_iter().any(own)
+            })
+            .collect()
+    }
+
+    /// The faces that `name` may mean.
+    fn faces_named(&self, name: &FaceName) -> Vec<FaceId> {
+        let Some((_, steps)) = self.made.iter().find(|(f, _)| *f == name.feature) else {
+            return Vec::new();
+        };
+        let Some(step) = steps.last() else {
+            return Vec::new();
+        };
+        // (What a face is called, but for which piece of it it is.)
+        let whole = |n: &str| n.split('#').next().unwrap_or(n).to_owned();
+        match &name.part {
+            FacePart::Start => self.faces_of(step, |n| whole(n) == "start"),
+            FacePart::End => self.faces_of(step, |n| whole(n) == "end"),
+            FacePart::Side(None) => self.faces_of(step, |n| n.starts_with("side/")),
+            FacePart::Side(Some(curve)) => {
+                let mut all = self.sketches.values();
+                let Some(id) = all.find_map(|d| d.curves.get(curve)) else {
+                    return Vec::new();
+                };
+                let side = format!("side/e{id}");
+                self.faces_of(step, |n| whole(n) == side)
+            }
+            FacePart::Any => self.faces_of(step, |_| true),
+        }
+    }
+
+    /// The name of the face of the part as it is that `pick` picks.
+    fn face(&self, pick: &FacePick) -> anyhow::Result<String> {
+        let topo = &self.world.topo;
+        let round: Vec<Vec<EdgeId>> = pick.edges.iter().map(|e| self.edges_at(e)).collect();
+        let mut found = Vec::new();
+        if !round.is_empty() && round.iter().all(|e| !e.is_empty()) {
+            found.extend(topo.faces().iter().map(|(id, _)| id).filter(|&f| {
+                let own = self.round(f);
+                own.len() == round.len() && round.iter().all(|e| e.iter().any(|e| own.contains(e)))
+            }));
+        }
+        if let ([], Some(name)) = (found.as_slice(), &pick.name) {
+            found = self.faces_named(name);
+        }
+        match found.as_slice() {
+            [face] => Ok(topo
+                .name_of(*face)
+                .context("a face without a name")?
+                .to_owned()),
+            [] => bail!("a picked face is not found in the part"),
+            _ => bail!("a picked face is several in the part"),
+        }
+    }
+
+    /// The edges between the faces that `pick` names, that run up to
+    /// those it names there.
+    fn edges_named(&self, pick: &EdgePick) -> Vec<EdgeId> {
+        let round = |name: &FaceName| -> BTreeSet<EdgeId> {
+            let faces = self.faces_named(name).into_iter();
+            faces.flat_map(|f| self.round(f)).collect()
+        };
+        let [a, b] = pick.beside.as_slice() else {
+            return Vec::new();
+        };
+        let (a, b) = (round(a), round(b));
+        let mut found: Vec<EdgeId> = a.intersection(&b).copied().collect();
+        if found.len() > 1 {
+            let topo = &self.world.topo;
+            let corners = |edges: &BTreeSet<EdgeId>| -> BTreeSet<_> {
+                let edges = edges.iter().filter_map(|&e| topo.edge(e));
+                edges.flat_map(|e| [e.start, e.end]).collect()
+            };
+            for end in &pick.ends {
+                let there = corners(&round(end));
+                found.retain(|&e| {
+                    let edge = topo.edge(e);
+                    edge.is_some_and(|e| there.contains(&e.start) || there.contains(&e.end))
+                });
+            }
+        }
+        found
+    }
+
+    /// Whether the face a size is said of is the second one at each of
+    /// `edges`, not the first.
+    fn second(&self, picks: &[EdgePick], edges: &[Source]) -> anyhow::Result<bool> {
+        let topo = &self.world.topo;
+        let mut sides = BTreeSet::new();
+        for (pick, edge) in picks.iter().zip(edges) {
+            let face = FacePick {
+                edges: pick.first.clone(),
+                name: None,
+            };
+            let face = self.face(&face);
+            let face = face.context("the file does not say which side its size is of")?;
+            let Source::Topology(edge) = edge else {
+                bail!("an edge without a name")
+            };
+            let corner = workpiece_shape::on::corner(topo, edge);
+            let corner = corner.context("an edge that is not between two faces")?;
+            // (On the face, a little way in from the edge.)
+            let (solid, k) = workpiece_shape::on::face(topo, &face)?;
+            let on = corner.into.map(|into| {
+                [1e-2, 1e-3]
+                    .iter()
+                    .any(|&h| workpiece_boolean::lies_on(&solid, k, corner.at + into * h, h * 1e-2))
+            });
+            match on {
+                [true, false] => sides.insert(false),
+                [false, true] => sides.insert(true),
+                _ => bail!("the file does not say which side its size is of"),
+            };
+        }
+        let mut sides = sides.into_iter();
+        match (sides.next(), sides.next()) {
+            (Some(side), None) => Ok(side),
+            _ => bail!("not supported yet: a chamfer with its angle to either side"),
+        }
+    }
+
+    /// Whether the faces at each of `edges` stand square to each other.
+    fn square(&self, edges: &[Source]) -> bool {
+        edges.iter().all(|e| {
+            let Source::Topology(name) = e else {
+                return false;
+            };
+            let corners = workpiece_shape::on::corners(&self.world.topo, name);
+            !corners.is_empty()
+                && corners
+                    .iter()
+                    .all(|c| c.into[0].dot(c.into[1]).abs() < 1e-6)
+        })
+    }
+
+    /// The edges of the part as it is that `picked` pick.
+    fn edges(&self, picked: &[EdgePick]) -> anyhow::Result<Vec<Source>> {
         let topo = &self.world.topo;
         let mut found = Vec::new();
         for (n, pick) in picked.iter().enumerate() {
-            let (a, b, m) = (p3(pick.start), p3(pick.end), p3(pick.between));
-            let mut here = Vec::new();
-            for (id, edge) in topo.edges().iter() {
-                let (Some(curve), Some(name)) = (topo.curve(edge.curve), topo.name_of(id)) else {
-                    continue;
-                };
-                let (p, q) = (curve.point_at(edge.t0), curve.point_at(edge.t1));
-                // (A closed edge may start anywhere on itself.)
-                let closed = p.distance(q) < NEAR && a.distance(b) < NEAR;
-                let ends = (p.distance(a) < NEAR && q.distance(b) < NEAR)
-                    || (p.distance(b) < NEAR && q.distance(a) < NEAR);
-                let on = |x| away(curve, edge.t0, edge.t1, x) < NEAR;
-                if (ends && on(m)) || (closed && on(m) && on(a)) {
-                    here.push(name.to_owned());
-                }
+            let mut here = pick
+                .at
+                .as_ref()
+                .map_or_else(Vec::new, |at| self.edges_at(at));
+            if here.is_empty() {
+                here = self.edges_named(pick);
             }
+            let here: Vec<&str> = here.iter().filter_map(|&e| topo.name_of(e)).collect();
             match here.as_slice() {
-                [name] => found.push(Source::Topology(name.clone())),
+                [name] => found.push(Source::Topology((*name).to_owned())),
                 [] => bail!(
                     "picked edge {} of {} is not found in the part",
                     n + 1,
@@ -576,6 +1109,50 @@ fn same(a: &DatumPlane, b: &DatumPlane) -> bool {
         && [Axis::X, Axis::Z]
             .into_iter()
             .all(|k| a.axis(k).distance(b.axis(k)) < 1e-9)
+}
+
+/// A point of area `region` of `profile`, right beside its border.
+fn inside(profile: &Profile, region: usize) -> Option<Point2> {
+    let long = |e: usize| {
+        let e = &profile.edges[e];
+        e.curve
+            .point_at(e.t0)
+            .distance(e.curve.point_at((e.t0 + e.t1) / 2.0))
+    };
+    let outer = profile.regions[region].outer.iter();
+    let &(edge, back) = outer.max_by(|a, b| long(a.0).total_cmp(&long(b.0)))?;
+    let e = &profile.edges[edge];
+    let (t, h) = ((e.t0 + e.t1) / 2.0, (e.t1 - e.t0) * 1e-4);
+    let way = e.curve.point_at(t + h) - e.curve.point_at(t - h);
+    let way = way.try_normalize()? * if back { -1.0 } else { 1.0 };
+    Some(e.curve.point_at(t) + Point2::new(-way.y, way.x) * (long(edge) * 1e-4).min(1e-3))
+}
+
+/// Whether `at` is inside the ring that `curves` of `profile` make.
+fn within(profile: &Profile, curves: &BTreeSet<String>, at: Point2) -> bool {
+    const PIECES: usize = 256;
+    let mut crossed = 0;
+    for e in profile.edges.iter().filter(|e| curves.contains(&e.entity)) {
+        let on = |k: usize| {
+            e.curve
+                .point_at(e.t0 + (e.t1 - e.t0) * k as f64 / PIECES as f64)
+        };
+        for k in 0..PIECES {
+            let (a, b) = (on(k), on(k + 1));
+            if (a.y > at.y) != (b.y > at.y) && at.x < a.x + (b.x - a.x) * (at.y - a.y) / (b.y - a.y)
+            {
+                crossed += 1;
+            }
+        }
+    }
+    crossed % 2 == 1
+}
+
+/// The diameter and the pitch of a metric thread named with both, as
+/// `M5x0.8` is.
+fn metric(name: &str) -> Option<(f64, f64)> {
+    let (diameter, pitch) = name.trim().strip_prefix('M')?.split_once(['x', 'X'])?;
+    Some((diameter.trim().parse().ok()?, pitch.trim().parse().ok()?))
 }
 
 /// `v` without the last digits a conversion of units left: 24, not

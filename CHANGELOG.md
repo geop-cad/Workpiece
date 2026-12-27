@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- More of a SolidWorks part comes over as steps that can be changed: holes, patterns along lines and around an axis, mirrored features, extrusions through all, to the next face, to a face or a plane, and chamfers by an angle. Edges and faces are also found by the features that made them. Cosmetic threads are left out, and said.
+
 ### Fixed
 
+- A hole to the next face left slivers where it came out into a round bore.
+- Where a file does not say which way a hole goes or which side a chamfer is measured on, or a curve of a sketch could not be read, and there is no stored shape to check the part against, the conversion says so instead of passing for exact.
 - Parts and assemblies written by SolidWorks up to about 2014 are recognised: most were "not a kind of file that can be read".
 - A wire or a cable pressed into a part by up to a quarter of its thickness was let pass. It is now held against the parts as it is drawn, each conductor of a flat one by itself, by `workpiece overlaps`, the timeline and "Route it"; and "Route it" finds its way through narrower gaps.
 - Thin lines showed across the fields of a harness's diagram exported as an SVG.

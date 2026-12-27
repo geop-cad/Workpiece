@@ -1577,7 +1577,9 @@ impl Operation for HoleArgs {
                         came_out = Some(out);
                         out
                     } else {
-                        out + ((again - out) / 2.0).min(far * 0.01)
+                        // (Told by a few lines: at a round wall the bore
+                        // still meets some of it past where they are out.)
+                        out + ((again - out) / 2.0).min(bore)
                     }
                 } else {
                     match came_out.filter(|_| exit.is_some()) {

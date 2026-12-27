@@ -683,3 +683,48 @@ fn a_hole_partly_off_its_face_is_drilled_and_warned_of_unless_it_is_milled() -> 
     assert!(b.world.warnings.is_empty());
     Ok(())
 }
+
+#[test]
+fn a_hole_to_the_next_face_leaves_nothing_at_a_round_wall() -> anyhow::Result<()> {
+    use workpiece_ops_features::{Hole, HoleArgs, HolePlace};
+    // The 4 × 4 × 2 box with a bore ⌀2 down its middle; from a plane
+    // just inside its side at −x, a hole ⌀1.6 into that bore. Its rim
+    // comes out further on than its middle does.
+    let mut b = Standalone::new();
+    base(&mut b)?;
+    let under = frame_at(&mut b, "under", [0.0, 0.0, -2.0]);
+    let (sketch, mut bore) = cylinder_steps("bore", &under, 1.0, 4.0);
+    bore.args.combine = Combine::Cut;
+    sketch.apply(&mut b)?;
+    bore.apply(&mut b)?;
+    let before = volume(&b.world.topo, body(&b, "base"));
+    let side = frame_at(&mut b, "side", [-1.9, 0.0, 0.0]);
+    let mut points = SketchArgs::new("points");
+    points.args.plane = Some(Reference::frame_axis(&side, Axis::X));
+    let p = points.args.add_point(Point2::ZERO);
+    points.args.add(Shape::Point(p));
+    points.apply(&mut b)?;
+    Hole {
+        id: "hole".into(),
+        args: HoleArgs {
+            place: HolePlace::Sketch,
+            sketch: Some(Source::Profile("points".into()).into()),
+            diameter: Measure::new(1.6),
+            extent: Extent::ToNext,
+            flip: true,
+            ..HoleArgs::default()
+        },
+    }
+    .apply(&mut b)?;
+    check(&b);
+    // Over the hole's section, from the plane to the bore's wall.
+    const N: usize = 20_000;
+    let drilled: f64 = (0..N)
+        .map(|k| ((k as f64 + 0.5) / N as f64 * 2.0 - 1.0) * 0.8)
+        .map(|y| 2.0 * libm::sqrt(0.64 - y * y) * (1.9 - libm::sqrt(1.0 - y * y)))
+        .sum::<f64>()
+        * (1.6 / N as f64);
+    let after = volume(&b.world.topo, body(&b, "base"));
+    close(before - after, drilled, 0.002);
+    Ok(())
+}

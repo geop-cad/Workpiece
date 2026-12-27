@@ -14,6 +14,7 @@ fn line(id: &str, a: V2, b: V2) -> Entity {
         construction: false,
         shape: Shape::Line(a, b),
         ends: vec![],
+        alone: false,
     }
 }
 
@@ -42,6 +43,7 @@ fn rectangle(w: f64, h: f64) -> Sketch {
             line("c", [w, h], [0.0, h]),
             line("d", [0.0, h], [0.0, 0.0]),
         ],
+        drilled: false,
         constraints: vec![
             joined("a", "b"),
             joined("b", "c"),
@@ -91,7 +93,7 @@ fn plate(more: Vec<Feature>) -> History {
             "Extrude1",
             What::Extrude {
                 profile: whole("s"),
-                reach: (0.0, 10.0),
+                reach: Reach::Between(0.0, 10.0),
                 op: Op::New,
             },
         ),
@@ -114,12 +116,13 @@ fn near(a: f64, b: f64) {
 }
 
 /// The upright edge at the far corner.
-fn corner() -> Vec<EdgeAt> {
-    vec![EdgeAt {
+fn corner() -> Vec<EdgePick> {
+    let at = EdgeAt {
         start: [40.0, 20.0, 0.0],
         end: [40.0, 20.0, 10.0],
         between: [40.0, 20.0, 5.0],
-    }]
+    };
+    vec![at.into()]
 }
 
 #[test]
@@ -161,7 +164,7 @@ fn a_part_is_the_same_read_back() {
 #[test]
 fn an_edge_that_is_not_there_stops_the_history_by_name() {
     let mut edges = corner();
-    edges[0].end[2] = 11.0;
+    edges[0].at.as_mut().unwrap().end[2] = 11.0;
     let round = What::Fillet { edges, radius: 3.0 };
     let made = map::part(&plate(vec![feature("Fillet1", round)])).unwrap();
     assert!(made.stopped.unwrap().contains("Fillet1"));
@@ -220,8 +223,215 @@ fn a_ring_is_turned_about_an_axis() {
 fn an_extrusion_off_its_sketch_is_refused_not_moved() {
     let mut history = plate(vec![]);
     if let Ok(What::Extrude { reach, .. }) = &mut history.features[1].what {
-        *reach = (5.0, 15.0);
+        *reach = Reach::Between(5.0, 15.0);
     }
     let made = map::part(&history).unwrap();
     assert!(made.stopped.unwrap().contains("starts off its sketch"));
+}
+
+/// The 40 × 20 × 10 plate, and the volume it has after `more`, with
+/// these sketches besides its own.
+fn left(more: Vec<Feature>, sketches: Vec<(&str, Sketch)>) -> f64 {
+    let mut history = plate(more);
+    let more = sketches.into_iter().map(|(id, s)| (id.to_owned(), s));
+    history.sketches.extend(more);
+    sizes(&made(&history).world).unwrap().volume
+}
+
+/// A sketch of these things alone, at a height above the origin.
+fn drawn(z: f64, entities: Vec<Entity>) -> Sketch {
+    Sketch {
+        origin: [0.0, 0.0, z],
+        x: [1.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        entities,
+        drilled: false,
+        constraints: vec![],
+    }
+}
+
+fn thing(id: &str, shape: Shape) -> Entity {
+    Entity {
+        shape,
+        ..line(id, [0.0; 2], [0.0; 2])
+    }
+}
+
+fn round(id: &str, centre: V2, radius: f64) -> Entity {
+    thing(id, Shape::Circle(centre, radius))
+}
+
+/// A round pocket 2 deep and 2 wide at (5, 5), as a sketch and a cut.
+fn pocket() -> (Vec<Feature>, Sketch) {
+    let cut = What::Extrude {
+        profile: whole("round"),
+        reach: Reach::Between(-2.0, 0.0),
+        op: Op::Cut,
+    };
+    let steps = vec![
+        feature("Sketch2", What::Sketch("round".into())),
+        feature("Cut1", cut),
+    ];
+    (steps, drawn(10.0, vec![round("o", [5.0, 5.0], 1.0)]))
+}
+
+#[test]
+fn a_chamfer_at_45_degrees_is_an_equal_one_where_the_faces_are_square() {
+    let cut = Bevel::Angled(2.0, PI / 4.0);
+    let chamfer = What::Chamfer {
+        edges: corner(),
+        cut,
+    };
+    near(
+        left(vec![feature("Chamfer1", chamfer)], vec![]),
+        8000.0 - 20.0,
+    );
+}
+
+#[test]
+fn a_chamfer_at_another_angle_needs_the_side_it_is_measured_on() {
+    let cut = Bevel::Angled(2.0, PI / 6.0);
+    let chamfer = |edges| {
+        let what = What::Chamfer { edges, cut };
+        plate(vec![feature("Chamfer1", what)])
+    };
+    let refused = map::part(&chamfer(corner())).unwrap();
+    assert!(refused.stopped.is_some());
+
+    // On the side at x = 40: 2 along it, and 2 tan 30° into the other.
+    let edge = |a: V3, b: V3| EdgeAt {
+        start: a,
+        end: b,
+        between: [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0),
+    };
+    let mut edges = corner();
+    let (a, b) = ([40.0, 0.0, 0.0], [40.0, 20.0, 0.0]);
+    let (c, d) = ([40.0, 20.0, 10.0], [40.0, 0.0, 10.0]);
+    edges[0].first = vec![edge(a, b), edge(b, c), edge(c, d), edge(d, a)];
+    let made = made(&chamfer(edges));
+    let wedge = 2.0 * 2.0 * libm::tan(PI / 6.0) / 2.0 * 10.0;
+    near(sizes(&made.world).unwrap().volume, 8000.0 - wedge);
+    // The file does not say it outright: only sure once compared.
+    assert!(made.doubt.is_some());
+}
+
+#[test]
+fn a_cut_goes_through_everything_or_to_a_face() {
+    let bore = |end, against| {
+        let cut = What::Extrude {
+            profile: whole("round"),
+            reach: Reach::To { end, against },
+            op: Op::Cut,
+        };
+        let steps = vec![
+            feature("Sketch2", What::Sketch("round".into())),
+            feature("Cut1", cut),
+        ];
+        left(steps, vec![("round", pocket().1)])
+    };
+    near(bore(End::Through, true), 8000.0 - 10.0 * PI);
+    let bottom = FacePick {
+        edges: vec![],
+        name: Some(FaceName {
+            feature: "source:Extrude1".into(),
+            part: FacePart::Start,
+        }),
+    };
+    near(bore(End::Face(bottom), true), 8000.0 - 10.0 * PI);
+}
+
+#[test]
+fn what_is_repeated_is_there_again_at_each_place() {
+    let repeated = |places| {
+        let (mut steps, sketch) = pocket();
+        let features = vec!["source:Cut1".into()];
+        steps.push(feature("Pattern1", What::Repeat { features, places }));
+        left(steps, vec![("round", sketch)])
+    };
+    let pockets = |n: f64| 8000.0 - n * 2.0 * PI;
+    let row = |direction, count, apart| Row {
+        direction,
+        count,
+        apart,
+    };
+    let rows = |only_first| Places::Rows {
+        first: row([1.0, 0.0, 0.0], 3, 10.0),
+        second: Some(row([0.0, 1.0, 0.0], 2, 8.0)),
+        only_first,
+    };
+    near(repeated(rows(false)), pockets(6.0));
+    near(repeated(rows(true)), pockets(4.0));
+    let circle = Places::Circle {
+        origin: [20.0, 10.0, 0.0],
+        direction: [0.0, 0.0, 1.0],
+        count: 2,
+        apart: None,
+    };
+    near(repeated(circle), pockets(2.0));
+    let mirror = Places::Mirror {
+        origin: [20.0, 0.0, 0.0],
+        normal: [1.0, 0.0, 0.0],
+    };
+    near(repeated(mirror), pockets(2.0));
+}
+
+#[test]
+fn a_hole_is_drilled_into_the_face_its_points_are_on() {
+    let mut points = drawn(10.0, vec![thing("p", Shape::Point([20.0, 10.0]))]);
+    points.entities[0].alone = true;
+    points.drilled = true;
+    let drill = Drill {
+        diameter: 5.0,
+        end: Deep::To(End::Through),
+        point: None,
+        head: Head::Plain,
+        thread: Some(Thread {
+            name: "M6x1.0".into(),
+            depth: None,
+        }),
+    };
+    let hole = What::Hole {
+        sketch: "points".into(),
+        face: None,
+        drill,
+    };
+    let steps = vec![
+        feature("Sketch2", What::Sketch("points".into())),
+        feature("Hole1", hole),
+    ];
+    let volume = left(steps, vec![("points", points)]);
+    near(volume, 8000.0 - 6.25 * PI * 10.0);
+}
+
+#[test]
+fn an_edge_is_found_by_the_faces_it_is_between() {
+    let side = |curve: &str| FaceName {
+        feature: "source:Extrude1".into(),
+        part: FacePart::Side(Some(curve.into())),
+    };
+    let edge = EdgePick {
+        beside: vec![side("b"), side("c")],
+        ..EdgePick::default()
+    };
+    let fillet = What::Fillet {
+        edges: vec![edge],
+        radius: 3.0,
+    };
+    let volume = left(vec![feature("Fillet1", fillet)], vec![]);
+    near(volume, 8000.0 - (9.0 - 9.0 * PI / 4.0) * 10.0);
+}
+
+#[test]
+fn what_is_no_shape_is_said_and_left_out() {
+    let thread = What::Says("a cosmetic thread".into());
+    near(left(vec![feature("Thread1", thread)], vec![]), 8000.0);
+}
+
+#[test]
+fn a_curve_that_could_not_be_read_leaves_a_doubt() {
+    let mut history = plate(vec![]);
+    assert_eq!(made(&history).doubt, None);
+    let sketch = history.sketches.get_mut("s").unwrap();
+    sketch.entities.push(thing("lost", Shape::Unread));
+    assert!(made(&history).doubt.is_some());
 }

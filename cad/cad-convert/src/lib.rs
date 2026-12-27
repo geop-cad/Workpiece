@@ -74,7 +74,10 @@ pub fn convert(
                 Some(how) => format!("rebuilt, it is not the design: {how}"),
                 None => String::new(),
             },
-            (None, Err(_)) => String::new(),
+            (None, Err(_)) => match &m.doubt {
+                Some(doubt) => format!("nothing to check it against, and {doubt}"),
+                None => String::new(),
+            },
         },
     };
     let mut outcomes = mapped

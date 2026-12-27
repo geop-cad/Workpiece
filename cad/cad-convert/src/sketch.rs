@@ -25,6 +25,9 @@ pub struct Made {
     pub curves: BTreeMap<String, Id>,
     /// What was left out of it, in words.
     pub notes: Vec<String>,
+    /// Whether what it is made of could not all be read: only the
+    /// finished shape can tell whether that matters.
+    pub doubtful: bool,
 }
 
 /// The origin and the two axes every Workpiece sketch has, by the ids
@@ -105,6 +108,7 @@ pub fn draw(sketch: &Sketch) -> anyhow::Result<Made> {
                 }
             }
             Shape::Other(what) => anyhow::ensure!(e.construction, "it has a {what}"),
+            Shape::Unread => {}
         }
     }
     for e in &sketch.entities {
@@ -142,7 +146,7 @@ pub fn draw(sketch: &Sketch) -> anyhow::Result<Made> {
     let mut curves = BTreeMap::new();
     for e in &sketch.entities {
         let shape = match &e.shape {
-            Shape::Point(_) | Shape::Other(_) => continue,
+            Shape::Point(_) | Shape::Other(_) | Shape::Unread => continue,
             Shape::Line(..) => Drawn::Line(
                 point(&mut args, Locus::Start(e.id.clone()))?,
                 point(&mut args, Locus::End(e.id.clone()))?,
@@ -188,20 +192,31 @@ pub fn draw(sketch: &Sketch) -> anyhow::Result<Made> {
         let (Shape::Point(_), Some(k)) = (&e.shape, places.of(&locus)) else {
             continue;
         };
-        if let Entry::Vacant(free) = points.entry(k) {
-            let p = args.add_point(places.at[k].0);
-            free.insert(p);
-            let id = args.add(Drawn::Point(p));
-            if let Some(entity) = args.entities.get_mut(&id) {
-                entity.construction = true;
-            }
+        let drilled = sketch.drilled && e.alone;
+        let p = match points.entry(k) {
+            Entry::Vacant(free) => *free.insert(args.add_point(places.at[k].0)),
+            Entry::Occupied(p) if drilled => *p.get(),
+            Entry::Occupied(_) => continue,
+        };
+        let id = args.add(Drawn::Point(p));
+        if let Some(entity) = args.entities.get_mut(&id) {
+            entity.construction = !drilled;
         }
     }
     let mut made = Made {
         args,
         curves,
         notes: Vec::new(),
+        doubtful: false,
     };
+    let unread = sketch.entities.iter();
+    let unread = unread.filter(|e| matches!(e.shape, Shape::Unread) && !e.construction);
+    let unread = unread.count();
+    if unread > 0 {
+        made.doubtful = true;
+        made.notes
+            .push(format!("{unread} of its curves could not be read"));
+    }
     if sketch.constraints.len() > MOST {
         let n = sketch.constraints.len();
         let note = format!("its {n} constraints are too many to check: it is drawn without them");

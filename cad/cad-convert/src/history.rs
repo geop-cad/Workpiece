@@ -36,6 +36,8 @@ pub struct Feature {
 /// What a feature does.
 #[derive(Debug, Clone)]
 pub enum What {
+    /// Says something of the part that is no shape: what that is.
+    Says(String),
     /// Draws the sketch of this id.
     Sketch(String),
     /// A plane, an axis or a point to build on: makes nothing itself.
@@ -57,8 +59,8 @@ pub enum What {
     Extrude {
         /// The areas.
         profile: Areas,
-        /// How far it goes along the normal: (from, to), signed.
-        reach: (f64, f64),
+        /// How far it goes.
+        reach: Reach,
         /// What it does to the bodies there are.
         op: Op,
     },
@@ -80,17 +82,167 @@ pub enum What {
     /// Edges rounded.
     Fillet {
         /// The edges.
-        edges: Vec<EdgeAt>,
+        edges: Vec<EdgePick>,
         /// The radius.
         radius: f64,
     },
-    /// Edges bevelled, as far on both sides.
+    /// Edges bevelled.
     Chamfer {
         /// The edges.
-        edges: Vec<EdgeAt>,
-        /// The distance.
-        distance: f64,
+        edges: Vec<EdgePick>,
+        /// How.
+        cut: Bevel,
     },
+    /// Holes at the points of a sketch.
+    Hole {
+        /// The sketch.
+        sketch: String,
+        /// The face they are drilled into.
+        face: Option<FacePick>,
+        /// What each is like.
+        drill: Drill,
+    },
+    /// Features done again at other places.
+    Repeat {
+        /// The features, by their ids.
+        features: Vec<String>,
+        /// Where.
+        places: Places,
+    },
+}
+
+/// How far an extrusion goes along its sketch's normal.
+#[derive(Debug, Clone)]
+pub enum Reach {
+    /// From one distance to another, signed.
+    Between(f64, f64),
+    /// From the sketch to where it ends.
+    To {
+        /// Where that is.
+        end: End,
+        /// Whether it goes against the normal.
+        against: bool,
+    },
+    /// Through everything, both ways.
+    ThroughBoth,
+}
+
+/// Where an extrusion ends that is not said by a distance.
+#[derive(Debug, Clone)]
+pub enum End {
+    /// Beyond everything there is.
+    Through,
+    /// At the first face it meets.
+    Next,
+    /// At this face.
+    Face(FacePick),
+    /// At this plane.
+    Plane {
+        /// A point of it.
+        origin: V3,
+        /// Its normal.
+        normal: V3,
+    },
+}
+
+/// How an edge is bevelled.
+#[derive(Debug, Clone, Copy)]
+pub enum Bevel {
+    /// As far across both faces.
+    Equal(f64),
+    /// So far across the first face of each edge, and at an angle
+    /// (radians) to it.
+    Angled(f64, f64),
+}
+
+/// What a hole is like.
+#[derive(Debug, Clone)]
+pub struct Drill {
+    /// The bore's diameter.
+    pub diameter: f64,
+    /// Where its full width ends.
+    pub end: Deep,
+    /// The angle of the point at its bottom (radians); none for a flat
+    /// one.
+    pub point: Option<f64>,
+    /// Its mouth.
+    pub head: Head,
+    /// The thread in it.
+    pub thread: Option<Thread>,
+}
+
+/// How deep a hole is.
+#[derive(Debug, Clone)]
+pub enum Deep {
+    /// So deep.
+    By(f64),
+    /// To somewhere.
+    To(End),
+}
+
+/// The mouth of a hole.
+#[derive(Debug, Clone, Copy)]
+pub enum Head {
+    /// As wide as the rest.
+    Plain,
+    /// A wider bore of this diameter, so deep.
+    Counterbore(f64, f64),
+    /// A cone that starts with this diameter, of this angle (radians).
+    Countersink(f64, f64),
+}
+
+/// A thread in a hole, as the source names it.
+#[derive(Debug, Clone)]
+pub struct Thread {
+    /// Its designation.
+    pub name: String,
+    /// How deep it goes, if that is said.
+    pub depth: Option<f64>,
+}
+
+/// Where features are done again.
+#[derive(Debug, Clone)]
+pub enum Places {
+    /// Turned about an axis.
+    Circle {
+        /// A point of the axis.
+        origin: V3,
+        /// The axis's direction.
+        direction: V3,
+        /// How many there are, the first one counted.
+        count: usize,
+        /// The angle from each to the next (radians); none to share a
+        /// whole turn.
+        apart: Option<f64>,
+    },
+    /// Moved along a line, and those of it along another.
+    Rows {
+        /// The first line.
+        first: Row,
+        /// The second.
+        second: Option<Row>,
+        /// Whether only what is repeated goes along the second line too,
+        /// not its copies.
+        only_first: bool,
+    },
+    /// Mirrored in a plane.
+    Mirror {
+        /// A point of the plane.
+        origin: V3,
+        /// Its normal.
+        normal: V3,
+    },
+}
+
+/// Copies along a line.
+#[derive(Debug, Clone, Copy)]
+pub struct Row {
+    /// The way they go.
+    pub direction: V3,
+    /// How many there are, the first one counted.
+    pub count: usize,
+    /// How far each is from the one before.
+    pub apart: f64,
 }
 
 /// What a solid does to the bodies there are.
@@ -118,8 +270,9 @@ pub struct Areas {
 /// One area of a sketch.
 #[derive(Debug, Clone)]
 pub enum Area {
-    /// The area these whole curves are the outer boundary of.
-    Around(Vec<String>),
+    /// The area these whole curves are the outer boundary of, but for
+    /// what is inside each of these rings of whole curves.
+    Around(Vec<String>, Vec<Vec<String>>),
     /// The area beside these stretches of curves.
     Beside(Vec<Stretch>),
 }
@@ -148,6 +301,62 @@ pub struct EdgeAt {
     pub between: V3,
 }
 
+/// An edge that a feature picks: where it is, or what faces it is
+/// between, or both.
+#[derive(Debug, Clone, Default)]
+pub struct EdgePick {
+    /// Where it is.
+    pub at: Option<EdgeAt>,
+    /// The faces beside it.
+    pub beside: Vec<FaceName>,
+    /// The faces it runs up to.
+    pub ends: Vec<FaceName>,
+    /// The edges round that one of the faces beside it that a size said
+    /// of one of them is of.
+    pub first: Vec<EdgeAt>,
+}
+
+impl From<EdgeAt> for EdgePick {
+    fn from(at: EdgeAt) -> Self {
+        Self {
+            at: Some(at),
+            ..Self::default()
+        }
+    }
+}
+
+/// A face that a feature picks: by the edges round it, or by what made
+/// it, or both.
+#[derive(Debug, Clone, Default)]
+pub struct FacePick {
+    /// The edges round it.
+    pub edges: Vec<EdgeAt>,
+    /// What made it.
+    pub name: Option<FaceName>,
+}
+
+/// A face, by what made it.
+#[derive(Debug, Clone)]
+pub struct FaceName {
+    /// The feature that made it.
+    pub feature: String,
+    /// Which of its faces it is.
+    pub part: FacePart,
+}
+
+/// Which of a feature's faces one is.
+#[derive(Debug, Clone)]
+pub enum FacePart {
+    /// The flat one it starts at.
+    Start,
+    /// The flat one it ends at.
+    End,
+    /// The one this curve sweeps, or one a curve does.
+    Side(Option<String>),
+    /// Not known.
+    Any,
+}
+
 /// A sketch.
 #[derive(Debug, Clone)]
 pub struct Sketch {
@@ -159,6 +368,8 @@ pub struct Sketch {
     pub normal: V3,
     /// Its curves and points, in order.
     pub entities: Vec<Entity>,
+    /// Whether holes are drilled at its points.
+    pub drilled: bool,
     /// Its constraints and dimensions, in order.
     pub constraints: Vec<Constraint>,
 }
@@ -174,6 +385,8 @@ pub struct Entity {
     pub shape: Shape,
     /// The points said to be its start and its end.
     pub ends: Vec<String>,
+    /// Whether it is a point by itself, of no curve: where a hole goes.
+    pub alone: bool,
 }
 
 /// The geometry of an entity.
@@ -200,6 +413,8 @@ pub enum Shape {
     },
     /// Something not known here: what it is.
     Other(String),
+    /// Something the file could not be read of.
+    Unread,
 }
 
 /// A place on an entity.
