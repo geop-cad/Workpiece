@@ -5,8 +5,8 @@ four equal arms with a groove each for the motor's wires.
 
 ![Picture](render.png)
 
-- 689 g with its battery; the propellers lift 7.5 times that; about 7.5 minutes of hovering.
-- The arms bend first at 254 Hz, between the propellers' speed in the hover (175 Hz) and at full throttle
+- 683 g with its battery; the propellers lift 7.6 times that; about 7.6 minutes of hovering.
+- The arms bend first at 254 Hz, between the propellers' speed in the hover (174 Hz) and at full throttle
   (475 Hz): it passes through that speed.
 - At full throttle the motors ask for as much as the battery's label promises (150 A) and more than the XT60
   plug takes for long: for bursts only.
