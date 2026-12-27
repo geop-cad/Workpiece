@@ -2160,6 +2160,1783 @@
    "drawing_problems": 0
   }
  },
+ "rc_car": {
+  "axle.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2941.5779213112437
+   },
+   "bodies": [
+    [
+     "rod",
+     5,
+     7
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "body.wpc": {
+   "steps": 30,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 63777.835884180924
+   },
+   "bodies": [
+    [
+     "side",
+     221,
+     627
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "chassis.wpc": {
+   "steps": 24,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 84056.35662730379
+   },
+   "bodies": [
+    [
+     "floor",
+     110,
+     289
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "drive_frame.wpc": {
+   "steps": 30,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 69270.53719103734
+   },
+   "bodies": [
+    [
+     "base",
+     92,
+     242
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "front_axle.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "screw": 979.3878538451627,
+    "tube": 673.8716241950108,
+    "washer": 56.47798192991052
+   },
+   "bodies": [
+    [
+     "screw/screw",
+     13,
+     30
+    ],
+    [
+     "tube/tube",
+     4,
+     6
+    ],
+    [
+     "washer/washer",
+     10,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "front_hub.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "inner_bearing": 1662.5308322797187,
+    "knuckle": 11889.211643785417,
+    "outer_bearing": 1662.5308322797187
+   },
+   "bodies": [
+    [
+     "inner_bearing/inner_bearing",
+     10,
+     24
+    ],
+    [
+     "inner_bearing/inner_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "knuckle/block",
+     27,
+     62
+    ],
+    [
+     "outer_bearing/outer_bearing",
+     10,
+     24
+    ],
+    [
+     "outer_bearing/outer_bearing/inner",
+     10,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "knuckle.wpc": {
+   "steps": 15,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 11889.211643785417
+   },
+   "bodies": [
+    [
+     "block",
+     27,
+     62
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rc_car.wpc": {
+   "steps": 70,
+   "failed": 0,
+   "volumes": {
+    "axle": 2941.5779213112437,
+    "battery": 163224.5494096409,
+    "body": 63777.835884180924,
+    "brace": 21613.716479026316,
+    "brace_rear_screw": 156.09788497524292,
+    "brace_rear_screws/2": 156.09788497524292,
+    "brace_screw": 156.09788497524292,
+    "brace_screws/2": 156.09788497524292,
+    "chassis": 84056.35662730379,
+    "deck_screw": 127.82355109293472,
+    "deck_screws/2": 127.82355109293472,
+    "drive_frame": 69270.53719103734,
+    "esc": 12450.823001646928,
+    "frame_screw": 156.09788497524292,
+    "frame_screws/2": 156.09788497524292,
+    "hex": 525.3635203001148,
+    "hexs/2": 525.3635203001148,
+    "hood_screw": 127.82355109293472,
+    "hood_screws/2": 127.82355109293472,
+    "horn": 1015.2729552250466,
+    "horn_screw": 141.9607180340888,
+    "left_axle": 0.0,
+    "left_axle/screw": 979.3878538451627,
+    "left_axle/tube": 673.8716241950108,
+    "left_axle/washer": 56.47798192991052,
+    "left_front_hex": 525.3635203001148,
+    "left_front_nut": 168.21615725915902,
+    "left_front_wheel": 43930.61295295779,
+    "left_hub": 0.0,
+    "left_hub/inner_bearing": 1662.5308322797187,
+    "left_hub/knuckle": 11889.211643785417,
+    "left_hub/outer_bearing": 1662.5308322797187,
+    "left_nut": 168.21615725915902,
+    "left_tube": 673.8716241950108,
+    "left_tubes/2": 673.8716241950108,
+    "left_wheel": 43930.61295295779,
+    "lower_kingpin": 107.86454800896614,
+    "lower_kingpins/2": 107.86454800896614,
+    "motor": 14422.923263681489,
+    "motor_screw": 69.21321314940015,
+    "motor_screws/2": 69.21321314940015,
+    "pinion": 140.5414753400186,
+    "post_screw": 156.09788497524292,
+    "post_screws/2": 156.09788497524292,
+    "rear_bearing": 1662.5308322797187,
+    "rear_bearings/2": 1662.5308322797187,
+    "receiver": 16231.68141798667,
+    "right_axle": 0.0,
+    "right_axle/screw": 979.3878538451627,
+    "right_axle/tube": 673.8716241950108,
+    "right_axle/washer": 56.47798192991052,
+    "right_front_hex": 525.3635203001148,
+    "right_front_nut": 168.21615725915902,
+    "right_front_wheel": 43930.61295295779,
+    "right_hub": 0.0,
+    "right_hub/inner_bearing": 1662.5308322797187,
+    "right_hub/knuckle": 11889.211643785417,
+    "right_hub/outer_bearing": 1662.5308322797187,
+    "right_nut": 168.21615725915902,
+    "right_tube": 673.8716241950108,
+    "right_tubes/2": 673.8716241950108,
+    "right_tubes/3": 673.8716241950108,
+    "right_wheel": 43930.61295295779,
+    "rod_screw": 141.9607180340888,
+    "rod_screws/2": 141.9607180340888,
+    "servo": 10721.714559738712,
+    "servo_screw": 113.68638415178069,
+    "servo_screws/2": 113.68638415178069,
+    "spur": 3858.5608793667166,
+    "strap": 4559.715388818658,
+    "tie_rod": 2833.4727968106577,
+    "upper_kingpin": 107.86454800896614,
+    "upper_kingpins/2": 107.86454800896614,
+    "wing": 72490.05020241586,
+    "wing_screw": 156.09788497524292,
+    "wing_screws/2": 156.09788497524292
+   },
+   "bodies": [
+    [
+     "axle/rod",
+     5,
+     7
+    ],
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "body/side",
+     221,
+     627
+    ],
+    [
+     "brace/plate",
+     112,
+     278
+    ],
+    [
+     "brace_rear_screw/brace_rear_screw",
+     11,
+     24
+    ],
+    [
+     "brace_rear_screws/2/brace_rear_screw",
+     11,
+     24
+    ],
+    [
+     "brace_screw/brace_screw",
+     11,
+     24
+    ],
+    [
+     "brace_screws/2/brace_screw",
+     11,
+     24
+    ],
+    [
+     "chassis/floor",
+     110,
+     289
+    ],
+    [
+     "deck_screw/deck_screw",
+     11,
+     24
+    ],
+    [
+     "deck_screws/2/deck_screw",
+     11,
+     24
+    ],
+    [
+     "drive_frame/base",
+     92,
+     242
+    ],
+    [
+     "esc/esc",
+     10,
+     24
+    ],
+    [
+     "esc/esc/fins",
+     26,
+     72
+    ],
+    [
+     "frame_screw/frame_screw",
+     11,
+     24
+    ],
+    [
+     "frame_screws/2/frame_screw",
+     11,
+     24
+    ],
+    [
+     "hex/hex",
+     12,
+     30
+    ],
+    [
+     "hexs/2/hex",
+     12,
+     30
+    ],
+    [
+     "hood_screw/hood_screw",
+     11,
+     24
+    ],
+    [
+     "hood_screws/2/hood_screw",
+     11,
+     24
+    ],
+    [
+     "horn/horn",
+     28,
+     78
+    ],
+    [
+     "horn/horn/socket",
+     10,
+     24
+    ],
+    [
+     "horn_screw/horn_screw",
+     11,
+     24
+    ],
+    [
+     "left_axle/screw/screw",
+     13,
+     30
+    ],
+    [
+     "left_axle/tube/tube",
+     4,
+     6
+    ],
+    [
+     "left_axle/washer/washer",
+     10,
+     24
+    ],
+    [
+     "left_front_hex/left_front_hex",
+     12,
+     30
+    ],
+    [
+     "left_front_nut/left_front_nut",
+     12,
+     30
+    ],
+    [
+     "left_front_wheel/left_front_wheel",
+     30,
+     84
+    ],
+    [
+     "left_front_wheel/left_front_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "left_front_wheel/left_front_wheel/hub",
+     12,
+     30
+    ],
+    [
+     "left_front_wheel/left_front_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "left_hub/inner_bearing/inner_bearing",
+     10,
+     24
+    ],
+    [
+     "left_hub/inner_bearing/inner_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "left_hub/knuckle/block",
+     27,
+     62
+    ],
+    [
+     "left_hub/outer_bearing/outer_bearing",
+     10,
+     24
+    ],
+    [
+     "left_hub/outer_bearing/outer_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "left_nut/left_nut",
+     12,
+     30
+    ],
+    [
+     "left_tube/tube",
+     4,
+     6
+    ],
+    [
+     "left_tubes/2/tube",
+     4,
+     6
+    ],
+    [
+     "left_wheel/left_wheel",
+     30,
+     84
+    ],
+    [
+     "left_wheel/left_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "left_wheel/left_wheel/hub",
+     12,
+     30
+    ],
+    [
+     "left_wheel/left_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "lower_kingpin/lower_kingpin",
+     4,
+     7
+    ],
+    [
+     "lower_kingpins/2/lower_kingpin",
+     4,
+     7
+    ],
+    [
+     "motor/motor",
+     6,
+     12
+    ],
+    [
+     "motor/motor/front",
+     14,
+     36
+    ],
+    [
+     "motor/motor/boss",
+     10,
+     24
+    ],
+    [
+     "motor/motor/shaft",
+     6,
+     12
+    ],
+    [
+     "motor_screw/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "pinion/pinion",
+     54,
+     156
+    ],
+    [
+     "post_screw/post_screw",
+     11,
+     24
+    ],
+    [
+     "post_screws/2/post_screw",
+     11,
+     24
+    ],
+    [
+     "rear_bearing/rear_bearing",
+     10,
+     24
+    ],
+    [
+     "rear_bearing/rear_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "rear_bearings/2/rear_bearing",
+     10,
+     24
+    ],
+    [
+     "rear_bearings/2/rear_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/channel 1",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 1/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 2",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 2/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 3",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 3/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 4",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 4/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 5",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 5/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 6",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 6/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/battery",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/battery/pins",
+     14,
+     36
+    ],
+    [
+     "right_axle/screw/screw",
+     13,
+     30
+    ],
+    [
+     "right_axle/tube/tube",
+     4,
+     6
+    ],
+    [
+     "right_axle/washer/washer",
+     10,
+     24
+    ],
+    [
+     "right_front_hex/right_front_hex",
+     12,
+     30
+    ],
+    [
+     "right_front_nut/right_front_nut",
+     12,
+     30
+    ],
+    [
+     "right_front_wheel/right_front_wheel",
+     30,
+     84
+    ],
+    [
+     "right_front_wheel/right_front_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "right_front_wheel/right_front_wheel/hub",
+     12,
+     30
+    ],
+    [
+     "right_front_wheel/right_front_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "right_hub/inner_bearing/inner_bearing",
+     10,
+     24
+    ],
+    [
+     "right_hub/inner_bearing/inner_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "right_hub/knuckle/block",
+     27,
+     62
+    ],
+    [
+     "right_hub/outer_bearing/outer_bearing",
+     10,
+     24
+    ],
+    [
+     "right_hub/outer_bearing/outer_bearing/inner",
+     10,
+     24
+    ],
+    [
+     "right_nut/right_nut",
+     12,
+     30
+    ],
+    [
+     "right_tube/tube",
+     4,
+     6
+    ],
+    [
+     "right_tubes/2/tube",
+     4,
+     6
+    ],
+    [
+     "right_tubes/3/tube",
+     4,
+     6
+    ],
+    [
+     "right_wheel/right_wheel",
+     30,
+     84
+    ],
+    [
+     "right_wheel/right_wheel/rim",
+     10,
+     24
+    ],
+    [
+     "right_wheel/right_wheel/hub",
+     12,
+     30
+    ],
+    [
+     "right_wheel/right_wheel/tyre",
+     6,
+     12
+    ],
+    [
+     "rod_screw/rod_screw",
+     11,
+     24
+    ],
+    [
+     "rod_screws/2/rod_screw",
+     11,
+     24
+    ],
+    [
+     "servo/servo",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "servo_screw/servo_screw",
+     11,
+     24
+    ],
+    [
+     "servo_screws/2/servo_screw",
+     11,
+     24
+    ],
+    [
+     "spur/spur",
+     246,
+     732
+    ],
+    [
+     "spur/spur/neck",
+     10,
+     24
+    ],
+    [
+     "strap/loop",
+     14,
+     36
+    ],
+    [
+     "tie_rod/bar",
+     21,
+     57
+    ],
+    [
+     "upper_kingpin/upper_kingpin",
+     4,
+     7
+    ],
+    [
+     "upper_kingpins/2/upper_kingpin",
+     4,
+     7
+    ],
+    [
+     "wing/blade",
+     30,
+     72
+    ],
+    [
+     "wing_screw/wing_screw",
+     11,
+     24
+    ],
+    [
+     "wing_screws/2/wing_screw",
+     11,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "steering_brace.wpc": {
+   "steps": 20,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 21613.716479026316
+   },
+   "bodies": [
+    [
+     "plate",
+     112,
+     278
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "strap.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 4559.715388818658
+   },
+   "bodies": [
+    [
+     "loop",
+     14,
+     36
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tie_rod.wpc": {
+   "steps": 9,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2833.4727968106577
+   },
+   "bodies": [
+    [
+     "bar",
+     21,
+     57
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tube.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 673.8716241950108
+   },
+   "bodies": [
+    [
+     "tube",
+     4,
+     6
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wing.wpc": {
+   "steps": 9,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 72490.05020241586
+   },
+   "bodies": [
+    [
+     "blade",
+     30,
+     72
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
+ "rc_drone": {
+  "arm.wpc": {
+   "steps": 15,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 19393.472735414605
+   },
+   "bodies": [
+    [
+     "arm",
+     36,
+     87
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "bottom_plate.wpc": {
+   "steps": 22,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 26885.61564916634
+   },
+   "bodies": [
+    [
+     "plate",
+     116,
+     283
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "canopy.wpc": {
+   "steps": 21,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 20703.980514040843
+   },
+   "bodies": [
+    [
+     "body",
+     109,
+     310
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "m2_screw.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 39.52123558215961
+   },
+   "bodies": [
+    [
+     "screw",
+     7,
+     9
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "prop_spacer.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 96.76105373056566
+   },
+   "bodies": [
+    [
+     "spacer",
+     4,
+     6
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rc_drone.wpc": {
+   "steps": 71,
+   "failed": 0,
+   "volumes": {
+    "arm": 19393.472735414605,
+    "arm_bolts/1/nut": 45.90884398536536,
+    "arm_bolts/1/screw": 247.98947009274434,
+    "arm_bolts/2/nut": 45.90884398536536,
+    "arm_bolts/2/screw": 247.98947009274434,
+    "arm_bolts_1/2": 247.98947009274434,
+    "arm_bolts_1/3": 247.98947009274434,
+    "arm_bolts_1/4": 247.98947009274434,
+    "arm_bolts_2/2": 45.90884398536536,
+    "arm_bolts_2/3": 45.90884398536536,
+    "arm_bolts_2/4": 45.90884398536536,
+    "arm_bolts_3/2": 247.98947009274434,
+    "arm_bolts_3/3": 247.98947009274434,
+    "arm_bolts_3/4": 247.98947009274434,
+    "arm_bolts_4/2": 45.90884398536536,
+    "arm_bolts_4/3": 45.90884398536536,
+    "arm_bolts_4/4": 45.90884398536536,
+    "arms/2": 19393.472735414605,
+    "arms/3": 19393.472735414605,
+    "arms/4": 19393.472735414605,
+    "battery": 96752.87504117316,
+    "bottom_plate": 26885.61564916634,
+    "camera": 4860.070720965913,
+    "camera_screw": 39.52123558215961,
+    "camera_screws": 39.52123558215961,
+    "canopy": 20703.980514040843,
+    "canopy_screws/1/nut": 45.90884398536536,
+    "canopy_screws/1/screw": 141.9607180340888,
+    "canopy_screws/2/nut": 45.90884398536536,
+    "canopy_screws/2/screw": 141.9607180340888,
+    "damper": 285.0052855336662,
+    "dampers/2": 285.0052855336662,
+    "dampers/3": 285.0052855336662,
+    "dampers/4": 285.0052855336662,
+    "esc": 4503.161682279797,
+    "fc": 2734.0014000000015,
+    "motor1": 9915.574337133881,
+    "motor2": 9915.574337133881,
+    "motor3": 9915.574337133881,
+    "motor4": 9915.574337133881,
+    "motor_screw": 127.82355109293472,
+    "motor_screw_1/2": 127.82355109293472,
+    "motor_screw_1/3": 127.82355109293472,
+    "motor_screw_1/4": 127.82355109293472,
+    "motor_screw_2/2": 127.82355109293472,
+    "motor_screw_2/3": 127.82355109293472,
+    "motor_screw_2/4": 127.82355109293472,
+    "motor_screw_3/2": 127.82355109293472,
+    "motor_screw_3/3": 127.82355109293472,
+    "motor_screw_3/4": 127.82355109293472,
+    "motor_screw_4/2": 127.82355109293472,
+    "motor_screw_4/3": 127.82355109293472,
+    "motor_screw_4/4": 127.82355109293472,
+    "motor_screws/2": 127.82355109293472,
+    "motor_screws/3": 127.82355109293472,
+    "motor_screws/4": 127.82355109293472,
+    "propeller1": 2800.5732273193953,
+    "propeller1_nut": 168.21615725915902,
+    "propeller2": 2800.5732273193953,
+    "propeller2_nut": 168.21615725915902,
+    "propeller3": 2800.5732273193953,
+    "propeller3_nut": 168.21615725915902,
+    "propeller4": 2800.5732273193953,
+    "propeller4_nut": 168.21615725915902,
+    "propeller_spacer": 96.76105373056566,
+    "propeller_spacers/2": 96.76105373056566,
+    "propeller_spacers/3": 96.76105373056566,
+    "propeller_spacers/4": 96.76105373056566,
+    "receiver": 229.57158333882313,
+    "skid": 5901.803224718969,
+    "skids": 5901.803224718969,
+    "stack_nut": 45.90884398536536,
+    "stack_nuts/2": 45.90884398536536,
+    "stack_nuts/3": 45.90884398536536,
+    "stack_nuts/4": 45.90884398536536,
+    "stack_screw": 247.98947009274434,
+    "stack_screws/2": 247.98947009274434,
+    "stack_screws/3": 247.98947009274434,
+    "stack_screws/4": 247.98947009274434,
+    "strap": 4733.999999999996,
+    "top_plate": 28114.903771394802,
+    "upper_damper": 285.0052855336662,
+    "upper_dampers/2": 285.0052855336662,
+    "upper_dampers/3": 285.0052855336662,
+    "upper_dampers/4": 285.0052855336662,
+    "vtx": 1878.705274605182,
+    "vtx_screw": 39.52123558215961,
+    "vtx_screws/2": 39.52123558215961,
+    "vtx_screws/3": 39.52123558215961,
+    "vtx_screws/4": 39.52123558215961,
+    "xt60": 2401.353448739821,
+    "xt60_nut": 33.48379314675383,
+    "xt60_nuts": 33.48379314675383,
+    "xt60_screw": 88.84816723433636,
+    "xt60_screws": 88.84816723433636
+   },
+   "bodies": [
+    [
+     "arm/arm",
+     36,
+     87
+    ],
+    [
+     "arm_bolts/1/nut/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts/1/screw/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts/2/nut/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts/2/screw/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_1/2/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_1/3/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_1/4/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_2/2/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts_2/3/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts_2/4/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts_3/2/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_3/3/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_3/4/screw",
+     11,
+     24
+    ],
+    [
+     "arm_bolts_4/2/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts_4/3/nut",
+     12,
+     30
+    ],
+    [
+     "arm_bolts_4/4/nut",
+     12,
+     30
+    ],
+    [
+     "arms/2/arm",
+     36,
+     87
+    ],
+    [
+     "arms/3/arm",
+     36,
+     87
+    ],
+    [
+     "arms/4/arm",
+     36,
+     87
+    ],
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "bottom_plate/plate",
+     116,
+     283
+    ],
+    [
+     "camera/camera",
+     6,
+     12
+    ],
+    [
+     "camera/camera/left side",
+     10,
+     24
+    ],
+    [
+     "camera/camera/right side",
+     10,
+     24
+    ],
+    [
+     "camera/camera/lens holder",
+     6,
+     12
+    ],
+    [
+     "camera/camera/lens",
+     6,
+     12
+    ],
+    [
+     "camera_screw/screw",
+     7,
+     9
+    ],
+    [
+     "camera_screws/screw",
+     7,
+     9
+    ],
+    [
+     "canopy/body",
+     109,
+     310
+    ],
+    [
+     "canopy_screws/1/nut/nut",
+     12,
+     30
+    ],
+    [
+     "canopy_screws/1/screw/screw",
+     11,
+     24
+    ],
+    [
+     "canopy_screws/2/nut/nut",
+     12,
+     30
+    ],
+    [
+     "canopy_screws/2/screw/screw",
+     11,
+     24
+    ],
+    [
+     "damper/damper",
+     8,
+     16
+    ],
+    [
+     "dampers/2/damper",
+     8,
+     16
+    ],
+    [
+     "dampers/3/damper",
+     8,
+     16
+    ],
+    [
+     "dampers/4/damper",
+     8,
+     16
+    ],
+    [
+     "esc/esc",
+     26,
+     72
+    ],
+    [
+     "esc/esc/transistors",
+     6,
+     12
+    ],
+    [
+     "esc/esc/motor 1",
+     14,
+     36
+    ],
+    [
+     "esc/esc/motor 2",
+     14,
+     36
+    ],
+    [
+     "esc/esc/motor 3",
+     14,
+     36
+    ],
+    [
+     "esc/esc/motor 4",
+     14,
+     36
+    ],
+    [
+     "esc/esc/battery",
+     10,
+     24
+    ],
+    [
+     "esc/esc/signal",
+     6,
+     12
+    ],
+    [
+     "fc/fc",
+     26,
+     72
+    ],
+    [
+     "fc/fc/usb",
+     6,
+     12
+    ],
+    [
+     "fc/fc/esc",
+     6,
+     12
+    ],
+    [
+     "fc/fc/receiver",
+     6,
+     12
+    ],
+    [
+     "fc/fc/gps",
+     6,
+     12
+    ],
+    [
+     "fc/fc/video",
+     6,
+     12
+    ],
+    [
+     "fc/fc/camera",
+     14,
+     36
+    ],
+    [
+     "fc/fc/chip",
+     6,
+     12
+    ],
+    [
+     "fc/fc/chip2",
+     6,
+     12
+    ],
+    [
+     "motor1/motor1",
+     22,
+     60
+    ],
+    [
+     "motor1/motor1/windings",
+     6,
+     12
+    ],
+    [
+     "motor1/motor1/bell",
+     6,
+     11
+    ],
+    [
+     "motor1/motor1/shaft",
+     6,
+     12
+    ],
+    [
+     "motor2/motor2",
+     22,
+     60
+    ],
+    [
+     "motor2/motor2/windings",
+     6,
+     12
+    ],
+    [
+     "motor2/motor2/bell",
+     6,
+     11
+    ],
+    [
+     "motor2/motor2/shaft",
+     6,
+     12
+    ],
+    [
+     "motor3/motor3",
+     22,
+     60
+    ],
+    [
+     "motor3/motor3/windings",
+     6,
+     12
+    ],
+    [
+     "motor3/motor3/bell",
+     6,
+     11
+    ],
+    [
+     "motor3/motor3/shaft",
+     6,
+     12
+    ],
+    [
+     "motor4/motor4",
+     22,
+     60
+    ],
+    [
+     "motor4/motor4/windings",
+     6,
+     12
+    ],
+    [
+     "motor4/motor4/bell",
+     6,
+     11
+    ],
+    [
+     "motor4/motor4/shaft",
+     6,
+     12
+    ],
+    [
+     "motor_screw/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_1/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_1/3/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_1/4/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_2/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_2/3/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_2/4/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_3/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_3/3/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_3/4/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_4/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_4/3/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screw_4/4/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/3/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/4/motor_screw",
+     11,
+     24
+    ],
+    [
+     "propeller1/propeller1",
+     29,
+     81
+    ],
+    [
+     "propeller1_nut/propeller1_nut",
+     12,
+     30
+    ],
+    [
+     "propeller2/propeller2",
+     29,
+     81
+    ],
+    [
+     "propeller2_nut/propeller2_nut",
+     12,
+     30
+    ],
+    [
+     "propeller3/propeller3",
+     29,
+     81
+    ],
+    [
+     "propeller3_nut/propeller3_nut",
+     12,
+     30
+    ],
+    [
+     "propeller4/propeller4",
+     29,
+     81
+    ],
+    [
+     "propeller4_nut/propeller4_nut",
+     12,
+     30
+    ],
+    [
+     "propeller_spacer/spacer",
+     4,
+     6
+    ],
+    [
+     "propeller_spacers/2/spacer",
+     4,
+     6
+    ],
+    [
+     "propeller_spacers/3/spacer",
+     4,
+     6
+    ],
+    [
+     "propeller_spacers/4/spacer",
+     4,
+     6
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/serial",
+     18,
+     48
+    ],
+    [
+     "receiver/receiver/antenna",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/chip",
+     6,
+     12
+    ],
+    [
+     "skid/frame",
+     32,
+     88
+    ],
+    [
+     "skids/frame",
+     32,
+     88
+    ],
+    [
+     "stack_nut/stack_nut",
+     12,
+     30
+    ],
+    [
+     "stack_nuts/2/stack_nut",
+     12,
+     30
+    ],
+    [
+     "stack_nuts/3/stack_nut",
+     12,
+     30
+    ],
+    [
+     "stack_nuts/4/stack_nut",
+     12,
+     30
+    ],
+    [
+     "stack_screw/stack_screw",
+     11,
+     24
+    ],
+    [
+     "stack_screws/2/stack_screw",
+     11,
+     24
+    ],
+    [
+     "stack_screws/3/stack_screw",
+     11,
+     24
+    ],
+    [
+     "stack_screws/4/stack_screw",
+     11,
+     24
+    ],
+    [
+     "strap/strap",
+     10,
+     24
+    ],
+    [
+     "top_plate/plate",
+     122,
+     322
+    ],
+    [
+     "upper_damper/upper_damper",
+     8,
+     16
+    ],
+    [
+     "upper_dampers/2/upper_damper",
+     8,
+     16
+    ],
+    [
+     "upper_dampers/3/upper_damper",
+     8,
+     16
+    ],
+    [
+     "upper_dampers/4/upper_damper",
+     8,
+     16
+    ],
+    [
+     "vtx/vtx",
+     26,
+     72
+    ],
+    [
+     "vtx/vtx/signal",
+     6,
+     12
+    ],
+    [
+     "vtx/vtx/antenna",
+     6,
+     12
+    ],
+    [
+     "vtx/vtx/block",
+     6,
+     12
+    ],
+    [
+     "vtx_screw/screw",
+     7,
+     9
+    ],
+    [
+     "vtx_screws/2/screw",
+     7,
+     9
+    ],
+    [
+     "vtx_screws/3/screw",
+     7,
+     9
+    ],
+    [
+     "vtx_screws/4/screw",
+     7,
+     9
+    ],
+    [
+     "xt60/xt60",
+     18,
+     48
+    ],
+    [
+     "xt60/xt60/plug",
+     6,
+     12
+    ],
+    [
+     "xt60/xt60/back",
+     6,
+     12
+    ],
+    [
+     "xt60_nut/xt60_nut",
+     12,
+     30
+    ],
+    [
+     "xt60_nuts/xt60_nut",
+     12,
+     30
+    ],
+    [
+     "xt60_screw/xt60_screw",
+     11,
+     24
+    ],
+    [
+     "xt60_screws/xt60_screw",
+     11,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "skid.wpc": {
+   "steps": 13,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 5901.803224718969
+   },
+   "bodies": [
+    [
+     "frame",
+     32,
+     88
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "strap.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 4733.999999999996
+   },
+   "bodies": [
+    [
+     "strap",
+     10,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "top_plate.wpc": {
+   "steps": 25,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 28114.903771394802
+   },
+   "bodies": [
+    [
+     "plate",
+     122,
+     322
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
  "rc_plane": {
   "aileron.wpc": {
    "steps": 4,
@@ -4614,6 +6391,3188 @@
      "web_r/web",
      6,
      12
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
+ "rc_ship": {
+  "bed.wpc": {
+   "steps": 22,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 56953.06676654603
+   },
+   "bodies": [
+    [
+     "table",
+     111,
+     330
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "coupling.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 1427.7452474895676
+   },
+   "bodies": [
+    [
+     "turned",
+     10,
+     21
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "deckhouse.wpc": {
+   "steps": 13,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 57942.11918884762
+   },
+   "bodies": [
+    [
+     "house",
+     48,
+     130
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "funnel.wpc": {
+   "steps": 8,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 10676.700737826304
+   },
+   "bodies": [
+    [
+     "casing",
+     13,
+     30
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "helm.wpc": {
+   "steps": 54,
+   "failed": 0,
+   "volumes": {
+    "battery": 163224.5494096409,
+    "bed": 56953.06676654603,
+    "bed_screw1": 141.9607180340888,
+    "bed_screw1s/2": 141.9607180340888,
+    "bed_screw2": 141.9607180340888,
+    "bed_screw2s/2": 141.9607180340888,
+    "clevis_aft": 261.0277164057724,
+    "clevis_fore": 261.0277164057724,
+    "coupling": 1427.7452474895676,
+    "hull_bow": 234898.5069830865,
+    "hull_stern": 220327.40651460367,
+    "joint_screw_low": 141.9607180340888,
+    "joint_screw_lows/2": 141.9607180340888,
+    "joint_screw_port": 141.9607180340888,
+    "joint_screw_ports/2": 141.9607180340888,
+    "joint_screw_stbd": 141.9607180340888,
+    "joint_screw_stbds/2": 141.9607180340888,
+    "joint_screw_top": 141.9607180340888,
+    "joint_screw_tops/2": 141.9607180340888,
+    "motor": 50855.16430725402,
+    "motor_screw": 127.82355109293472,
+    "motor_screws/2": 127.82355109293472,
+    "propeller": 1199.402544266061,
+    "pushrod": 628.3185307179588,
+    "receiver": 16231.68141798667,
+    "rudder": 6182.126011833795,
+    "servo": 7283.437559317508,
+    "servo_horn": 189.24056731021756,
+    "servo_screw": 29.951944359325097,
+    "servo_screws/2": 29.951944359325097,
+    "speed_controller": 12450.823001646928,
+    "stern_tube": 7155.856914493763,
+    "strap": 2345.999999999998,
+    "straps/2": 2345.999999999998,
+    "superstructure": 0.0,
+    "superstructure/deckhouse": 57942.11918884762,
+    "superstructure/funnel": 10676.700737826304,
+    "superstructure/funnel_nut": 45.90884398536536,
+    "superstructure/funnel_nuts/2": 45.90884398536536,
+    "superstructure/funnel_screw": 127.82355109293472,
+    "superstructure/funnel_screws/2": 127.82355109293472,
+    "superstructure/mast": 4063.642706617787,
+    "superstructure/mast_screw": 156.09788497524292,
+    "superstructure/mast_screws/2": 156.09788497524292,
+    "superstructure/wheelhouse": 49016.856007935145,
+    "superstructure/wheelhouse_screw1": 141.9607180340888,
+    "superstructure/wheelhouse_screw1s/2": 141.9607180340888,
+    "superstructure/wheelhouse_screw2": 141.9607180340888,
+    "superstructure/wheelhouse_screw2s/2": 141.9607180340888,
+    "tiller": 654.1057443594528,
+    "tyre_nut_port": 45.90884398536536,
+    "tyre_nut_ports/2": 45.90884398536536,
+    "tyre_nut_ports/3": 45.90884398536536,
+    "tyre_nut_ports/4": 45.90884398536536,
+    "tyre_nut_starboard": 45.90884398536536,
+    "tyre_nut_starboards/2": 45.90884398536536,
+    "tyre_nut_starboards/3": 45.90884398536536,
+    "tyre_nut_starboards/4": 45.90884398536536,
+    "tyre_port": 2673.038783869839,
+    "tyre_screw_port": 156.09788497524292,
+    "tyre_screw_ports/2": 156.09788497524292,
+    "tyre_screw_ports/3": 156.09788497524292,
+    "tyre_screw_ports/4": 156.09788497524292,
+    "tyre_screw_starboard": 156.09788497524292,
+    "tyre_screw_starboards/2": 156.09788497524292,
+    "tyre_screw_starboards/3": 156.09788497524292,
+    "tyre_screw_starboards/4": 156.09788497524292,
+    "tyre_starboard": 2673.038783869839,
+    "tyres_port/2": 2673.038783869839,
+    "tyres_port/3": 2673.038783869839,
+    "tyres_port/4": 2673.038783869839,
+    "tyres_starboard/2": 2673.038783869839,
+    "tyres_starboard/3": 2673.038783869839,
+    "tyres_starboard/4": 2673.038783869839
+   },
+   "bodies": [
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "bed/table",
+     111,
+     330
+    ],
+    [
+     "bed_screw1/bed_screw1",
+     11,
+     24
+    ],
+    [
+     "bed_screw1s/2/bed_screw1",
+     11,
+     24
+    ],
+    [
+     "bed_screw2/bed_screw2",
+     11,
+     24
+    ],
+    [
+     "bed_screw2s/2/bed_screw2",
+     11,
+     24
+    ],
+    [
+     "clevis_aft/clevis_aft",
+     10,
+     24
+    ],
+    [
+     "clevis_aft/clevis_aft/bridge",
+     6,
+     12
+    ],
+    [
+     "clevis_aft/clevis_aft/leaf",
+     14,
+     36
+    ],
+    [
+     "clevis_aft/clevis_aft/leaf2",
+     14,
+     36
+    ],
+    [
+     "clevis_aft/clevis_aft/pin",
+     6,
+     12
+    ],
+    [
+     "clevis_fore/clevis_fore",
+     10,
+     24
+    ],
+    [
+     "clevis_fore/clevis_fore/bridge",
+     6,
+     12
+    ],
+    [
+     "clevis_fore/clevis_fore/leaf",
+     14,
+     36
+    ],
+    [
+     "clevis_fore/clevis_fore/leaf2",
+     14,
+     36
+    ],
+    [
+     "clevis_fore/clevis_fore/pin",
+     6,
+     12
+    ],
+    [
+     "coupling/turned",
+     10,
+     21
+    ],
+    [
+     "hull_bow/hull",
+     109,
+     288
+    ],
+    [
+     "hull_stern/hull",
+     80,
+     213
+    ],
+    [
+     "joint_screw_low/joint_screw_low",
+     11,
+     24
+    ],
+    [
+     "joint_screw_lows/2/joint_screw_low",
+     11,
+     24
+    ],
+    [
+     "joint_screw_port/joint_screw_port",
+     11,
+     24
+    ],
+    [
+     "joint_screw_ports/2/joint_screw_port",
+     11,
+     24
+    ],
+    [
+     "joint_screw_stbd/joint_screw_stbd",
+     11,
+     24
+    ],
+    [
+     "joint_screw_stbds/2/joint_screw_stbd",
+     11,
+     24
+    ],
+    [
+     "joint_screw_top/joint_screw_top",
+     11,
+     24
+    ],
+    [
+     "joint_screw_tops/2/joint_screw_top",
+     11,
+     24
+    ],
+    [
+     "motor/motor",
+     6,
+     12
+    ],
+    [
+     "motor/motor/front",
+     14,
+     36
+    ],
+    [
+     "motor/motor/boss",
+     10,
+     24
+    ],
+    [
+     "motor/motor/shaft",
+     6,
+     12
+    ],
+    [
+     "motor_screw/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "propeller/propeller",
+     22,
+     54
+    ],
+    [
+     "pushrod/pushrod",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/channel 1",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 1/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 2",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 2/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 3",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 3/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 4",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 4/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 5",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 5/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 6",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 6/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/battery",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/battery/pins",
+     14,
+     36
+    ],
+    [
+     "rudder/blade",
+     15,
+     39
+    ],
+    [
+     "rudder/tube",
+     4,
+     6
+    ],
+    [
+     "servo/servo",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "servo_horn/arm",
+     13,
+     30
+    ],
+    [
+     "servo_screw/turned",
+     5,
+     9
+    ],
+    [
+     "servo_screws/2/turned",
+     5,
+     9
+    ],
+    [
+     "speed_controller/speed_controller",
+     10,
+     24
+    ],
+    [
+     "speed_controller/speed_controller/fins",
+     26,
+     72
+    ],
+    [
+     "stern_tube/stern_tube",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/bush",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/other bush",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/shaft",
+     6,
+     12
+    ],
+    [
+     "strap/strap",
+     10,
+     24
+    ],
+    [
+     "straps/2/strap",
+     10,
+     24
+    ],
+    [
+     "superstructure/deckhouse/house",
+     48,
+     130
+    ],
+    [
+     "superstructure/funnel/casing",
+     13,
+     30
+    ],
+    [
+     "superstructure/funnel_nut/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "superstructure/funnel_nuts/2/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "superstructure/funnel_screw/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/funnel_screws/2/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/mast/frame",
+     22,
+     54
+    ],
+    [
+     "superstructure/mast_screw/mast_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/mast_screws/2/mast_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse/house",
+     76,
+     200
+    ],
+    [
+     "superstructure/wheelhouse_screw1/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw1s/2/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw2/wheelhouse_screw2",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw2s/2/wheelhouse_screw2",
+     11,
+     24
+    ],
+    [
+     "tiller/arm",
+     11,
+     27
+    ],
+    [
+     "tyre_nut_port/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/2/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/3/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/4/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboard/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/2/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/3/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/4/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_port/turned",
+     10,
+     20
+    ],
+    [
+     "tyre_screw_port/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/2/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/3/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/4/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboard/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/2/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/3/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/4/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_starboard/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/2/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/3/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/4/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/2/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/3/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/4/turned",
+     10,
+     20
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "hull_bow.wpc": {
+   "steps": 32,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 234898.5069830865
+   },
+   "bodies": [
+    [
+     "hull",
+     109,
+     288
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "hull_stern.wpc": {
+   "steps": 25,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 220327.40651460367
+   },
+   "bodies": [
+    [
+     "hull",
+     80,
+     213
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "mast.wpc": {
+   "steps": 6,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 4063.642706617787
+   },
+   "bodies": [
+    [
+     "frame",
+     22,
+     54
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rc_ship.wpc": {
+   "steps": 55,
+   "failed": 0,
+   "volumes": {
+    "battery": 163224.5494096409,
+    "bed": 56953.06676654603,
+    "bed_screw1": 141.9607180340888,
+    "bed_screw1s/2": 141.9607180340888,
+    "bed_screw2": 141.9607180340888,
+    "bed_screw2s/2": 141.9607180340888,
+    "clevis_aft": 261.0277164057724,
+    "clevis_fore": 261.0277164057724,
+    "coupling": 1427.7452474895676,
+    "hull_bow": 234898.5069830865,
+    "hull_stern": 220327.40651460367,
+    "joint_screw_low": 141.9607180340888,
+    "joint_screw_lows/2": 141.9607180340888,
+    "joint_screw_port": 141.9607180340888,
+    "joint_screw_ports/2": 141.9607180340888,
+    "joint_screw_stbd": 141.9607180340888,
+    "joint_screw_stbds/2": 141.9607180340888,
+    "joint_screw_top": 141.9607180340888,
+    "joint_screw_tops/2": 141.9607180340888,
+    "motor": 50855.16430725402,
+    "motor_screw": 127.82355109293472,
+    "motor_screws/2": 127.82355109293472,
+    "propeller": 1199.402544266061,
+    "pushrod": 628.3185307179588,
+    "receiver": 16231.68141798667,
+    "rudder": 6182.126011833795,
+    "servo": 7283.437559317508,
+    "servo_horn": 189.24056731021756,
+    "servo_screw": 29.951944359325097,
+    "servo_screws/2": 29.951944359325097,
+    "speed_controller": 12450.823001646928,
+    "stern_tube": 7155.856914493763,
+    "strap": 2345.999999999998,
+    "straps/2": 2345.999999999998,
+    "superstructure": 0.0,
+    "superstructure/deckhouse": 57942.11918884762,
+    "superstructure/funnel": 10676.700737826304,
+    "superstructure/funnel_nut": 45.90884398536536,
+    "superstructure/funnel_nuts/2": 45.90884398536536,
+    "superstructure/funnel_screw": 127.82355109293472,
+    "superstructure/funnel_screws/2": 127.82355109293472,
+    "superstructure/mast": 4063.642706617787,
+    "superstructure/mast_screw": 156.09788497524292,
+    "superstructure/mast_screws/2": 156.09788497524292,
+    "superstructure/wheelhouse": 49016.856007935145,
+    "superstructure/wheelhouse_screw1": 141.9607180340888,
+    "superstructure/wheelhouse_screw1s/2": 141.9607180340888,
+    "superstructure/wheelhouse_screw2": 141.9607180340888,
+    "superstructure/wheelhouse_screw2s/2": 141.9607180340888,
+    "tiller": 654.1057443594528,
+    "tyre_nut_port": 45.90884398536536,
+    "tyre_nut_ports/2": 45.90884398536536,
+    "tyre_nut_ports/3": 45.90884398536536,
+    "tyre_nut_ports/4": 45.90884398536536,
+    "tyre_nut_starboard": 45.90884398536536,
+    "tyre_nut_starboards/2": 45.90884398536536,
+    "tyre_nut_starboards/3": 45.90884398536536,
+    "tyre_nut_starboards/4": 45.90884398536536,
+    "tyre_port": 2673.038783869839,
+    "tyre_screw_port": 156.09788497524292,
+    "tyre_screw_ports/2": 156.09788497524292,
+    "tyre_screw_ports/3": 156.09788497524292,
+    "tyre_screw_ports/4": 156.09788497524292,
+    "tyre_screw_starboard": 156.09788497524292,
+    "tyre_screw_starboards/2": 156.09788497524292,
+    "tyre_screw_starboards/3": 156.09788497524292,
+    "tyre_screw_starboards/4": 156.09788497524292,
+    "tyre_starboard": 2673.038783869839,
+    "tyres_port/2": 2673.038783869839,
+    "tyres_port/3": 2673.038783869839,
+    "tyres_port/4": 2673.038783869839,
+    "tyres_starboard/2": 2673.038783869839,
+    "tyres_starboard/3": 2673.038783869839,
+    "tyres_starboard/4": 2673.038783869839
+   },
+   "bodies": [
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "bed/table",
+     111,
+     330
+    ],
+    [
+     "bed_screw1/bed_screw1",
+     11,
+     24
+    ],
+    [
+     "bed_screw1s/2/bed_screw1",
+     11,
+     24
+    ],
+    [
+     "bed_screw2/bed_screw2",
+     11,
+     24
+    ],
+    [
+     "bed_screw2s/2/bed_screw2",
+     11,
+     24
+    ],
+    [
+     "clevis_aft/clevis_aft",
+     10,
+     24
+    ],
+    [
+     "clevis_aft/clevis_aft/bridge",
+     6,
+     12
+    ],
+    [
+     "clevis_aft/clevis_aft/leaf",
+     14,
+     36
+    ],
+    [
+     "clevis_aft/clevis_aft/leaf2",
+     14,
+     36
+    ],
+    [
+     "clevis_aft/clevis_aft/pin",
+     6,
+     12
+    ],
+    [
+     "clevis_fore/clevis_fore",
+     10,
+     24
+    ],
+    [
+     "clevis_fore/clevis_fore/bridge",
+     6,
+     12
+    ],
+    [
+     "clevis_fore/clevis_fore/leaf",
+     14,
+     36
+    ],
+    [
+     "clevis_fore/clevis_fore/leaf2",
+     14,
+     36
+    ],
+    [
+     "clevis_fore/clevis_fore/pin",
+     6,
+     12
+    ],
+    [
+     "coupling/turned",
+     10,
+     21
+    ],
+    [
+     "hull_bow/hull",
+     109,
+     288
+    ],
+    [
+     "hull_stern/hull",
+     80,
+     213
+    ],
+    [
+     "joint_screw_low/joint_screw_low",
+     11,
+     24
+    ],
+    [
+     "joint_screw_lows/2/joint_screw_low",
+     11,
+     24
+    ],
+    [
+     "joint_screw_port/joint_screw_port",
+     11,
+     24
+    ],
+    [
+     "joint_screw_ports/2/joint_screw_port",
+     11,
+     24
+    ],
+    [
+     "joint_screw_stbd/joint_screw_stbd",
+     11,
+     24
+    ],
+    [
+     "joint_screw_stbds/2/joint_screw_stbd",
+     11,
+     24
+    ],
+    [
+     "joint_screw_top/joint_screw_top",
+     11,
+     24
+    ],
+    [
+     "joint_screw_tops/2/joint_screw_top",
+     11,
+     24
+    ],
+    [
+     "motor/motor",
+     6,
+     12
+    ],
+    [
+     "motor/motor/front",
+     14,
+     36
+    ],
+    [
+     "motor/motor/boss",
+     10,
+     24
+    ],
+    [
+     "motor/motor/shaft",
+     6,
+     12
+    ],
+    [
+     "motor_screw/motor_screw",
+     11,
+     24
+    ],
+    [
+     "motor_screws/2/motor_screw",
+     11,
+     24
+    ],
+    [
+     "propeller/propeller",
+     22,
+     54
+    ],
+    [
+     "pushrod/pushrod",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/channel 1",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 1/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 2",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 2/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 3",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 3/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 4",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 4/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 5",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 5/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 6",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 6/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/battery",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/battery/pins",
+     14,
+     36
+    ],
+    [
+     "rudder/blade",
+     15,
+     39
+    ],
+    [
+     "rudder/tube",
+     4,
+     6
+    ],
+    [
+     "servo/servo",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "servo_horn/arm",
+     13,
+     30
+    ],
+    [
+     "servo_screw/turned",
+     5,
+     9
+    ],
+    [
+     "servo_screws/2/turned",
+     5,
+     9
+    ],
+    [
+     "speed_controller/speed_controller",
+     10,
+     24
+    ],
+    [
+     "speed_controller/speed_controller/fins",
+     26,
+     72
+    ],
+    [
+     "stern_tube/stern_tube",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/bush",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/other bush",
+     10,
+     24
+    ],
+    [
+     "stern_tube/stern_tube/shaft",
+     6,
+     12
+    ],
+    [
+     "strap/strap",
+     10,
+     24
+    ],
+    [
+     "straps/2/strap",
+     10,
+     24
+    ],
+    [
+     "superstructure/deckhouse/house",
+     48,
+     130
+    ],
+    [
+     "superstructure/funnel/casing",
+     13,
+     30
+    ],
+    [
+     "superstructure/funnel_nut/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "superstructure/funnel_nuts/2/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "superstructure/funnel_screw/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/funnel_screws/2/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/mast/frame",
+     22,
+     54
+    ],
+    [
+     "superstructure/mast_screw/mast_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/mast_screws/2/mast_screw",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse/house",
+     76,
+     200
+    ],
+    [
+     "superstructure/wheelhouse_screw1/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw1s/2/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw2/wheelhouse_screw2",
+     11,
+     24
+    ],
+    [
+     "superstructure/wheelhouse_screw2s/2/wheelhouse_screw2",
+     11,
+     24
+    ],
+    [
+     "tiller/arm",
+     11,
+     27
+    ],
+    [
+     "tyre_nut_port/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/2/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/3/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_ports/4/tyre_nut_port",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboard/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/2/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/3/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_nut_starboards/4/tyre_nut_starboard",
+     12,
+     30
+    ],
+    [
+     "tyre_port/turned",
+     10,
+     20
+    ],
+    [
+     "tyre_screw_port/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/2/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/3/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_ports/4/tyre_screw_port",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboard/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/2/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/3/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_screw_starboards/4/tyre_screw_starboard",
+     11,
+     24
+    ],
+    [
+     "tyre_starboard/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/2/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/3/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_port/4/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/2/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/3/turned",
+     10,
+     20
+    ],
+    [
+     "tyres_starboard/4/turned",
+     10,
+     20
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rudder.wpc": {
+   "steps": 9,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 6182.126011833795
+   },
+   "bodies": [
+    [
+     "blade",
+     15,
+     39
+    ],
+    [
+     "tube",
+     4,
+     6
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "servo_horn.wpc": {
+   "steps": 9,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 189.24056731021756
+   },
+   "bodies": [
+    [
+     "arm",
+     13,
+     30
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "servo_screw.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 29.951944359325097
+   },
+   "bodies": [
+    [
+     "turned",
+     5,
+     9
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "strap.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2345.999999999998
+   },
+   "bodies": [
+    [
+     "strap",
+     10,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "superstructure.wpc": {
+   "steps": 15,
+   "failed": 0,
+   "volumes": {
+    "deckhouse": 57942.11918884762,
+    "funnel": 10676.700737826304,
+    "funnel_nut": 45.90884398536536,
+    "funnel_nuts/2": 45.90884398536536,
+    "funnel_screw": 127.82355109293472,
+    "funnel_screws/2": 127.82355109293472,
+    "mast": 4063.642706617787,
+    "mast_screw": 156.09788497524292,
+    "mast_screws/2": 156.09788497524292,
+    "wheelhouse": 49016.856007935145,
+    "wheelhouse_screw1": 141.9607180340888,
+    "wheelhouse_screw1s/2": 141.9607180340888,
+    "wheelhouse_screw2": 141.9607180340888,
+    "wheelhouse_screw2s/2": 141.9607180340888
+   },
+   "bodies": [
+    [
+     "deckhouse/house",
+     48,
+     130
+    ],
+    [
+     "funnel/casing",
+     13,
+     30
+    ],
+    [
+     "funnel_nut/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "funnel_nuts/2/funnel_nut",
+     12,
+     30
+    ],
+    [
+     "funnel_screw/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "funnel_screws/2/funnel_screw",
+     11,
+     24
+    ],
+    [
+     "mast/frame",
+     22,
+     54
+    ],
+    [
+     "mast_screw/mast_screw",
+     11,
+     24
+    ],
+    [
+     "mast_screws/2/mast_screw",
+     11,
+     24
+    ],
+    [
+     "wheelhouse/house",
+     76,
+     200
+    ],
+    [
+     "wheelhouse_screw1/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "wheelhouse_screw1s/2/wheelhouse_screw1",
+     11,
+     24
+    ],
+    [
+     "wheelhouse_screw2/wheelhouse_screw2",
+     11,
+     24
+    ],
+    [
+     "wheelhouse_screw2s/2/wheelhouse_screw2",
+     11,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tiller.wpc": {
+   "steps": 8,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 654.1057443594528
+   },
+   "bodies": [
+    [
+     "arm",
+     11,
+     27
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tyre.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2673.038783869839
+   },
+   "bodies": [
+    [
+     "turned",
+     10,
+     20
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wheelhouse.wpc": {
+   "steps": 20,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 49016.856007935145
+   },
+   "bodies": [
+    [
+     "house",
+     76,
+     200
+    ]
+   ],
+   "drawing_problems": 0
+  }
+ },
+ "rc_sport_plane": {
+  "aileron.wpc": {
+   "steps": 11,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 17548.441593610954
+   },
+   "bodies": [
+    [
+     "aileron",
+     32,
+     86
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "aileron_link.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "horn_clevis": 261.0277164057724,
+    "rod": 143.0052975914074,
+    "servo_clevis": 261.0277164057724
+   },
+   "bodies": [
+    [
+     "horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "rod/rod",
+     7,
+     9
+    ],
+    [
+     "servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "aileron_rod.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 143.0052975914074
+   },
+   "bodies": [
+    [
+     "rod",
+     7,
+     9
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "aileron_servo.wpc": {
+   "steps": 6,
+   "failed": 0,
+   "volumes": {
+    "arm": 212.75084318484613,
+    "hatch": 4010.112927782833,
+    "servo": 6525.113082751321,
+    "servo_screw": 25.402918196927075,
+    "servo_screws/2": 25.402918196927075
+   },
+   "bodies": [
+    [
+     "arm/arm",
+     12,
+     25
+    ],
+    [
+     "hatch/plate",
+     28,
+     72
+    ],
+    [
+     "servo/servo",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "servo_screws/2/screw",
+     6,
+     11
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "boom.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 14104.455308369039
+   },
+   "bodies": [
+    [
+     "tube",
+     8,
+     30
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "canopy.wpc": {
+   "steps": 16,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 17692.55402843721
+   },
+   "bodies": [
+    [
+     "hood",
+     30,
+     81
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "carbon_rod.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 376.99111843077526
+   },
+   "bodies": [
+    [
+     "rod",
+     3,
+     3
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "control_horn.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "horn": 502.24442547128115,
+    "screw": 25.402918196927075,
+    "screw_front": 25.402918196927075,
+    "screws/2": 25.402918196927075
+   },
+   "bodies": [
+    [
+     "horn/horn",
+     22,
+     60
+    ],
+    [
+     "horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "screw/screw",
+     6,
+     11
+    ],
+    [
+     "screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "screws/2/screw",
+     6,
+     11
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "elevator_link.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "horn_clevis": 261.0277164057724,
+    "rod": 1754.6423288829715,
+    "servo_clevis": 261.0277164057724
+   },
+   "bodies": [
+    [
+     "horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "rod/rod",
+     7,
+     9
+    ],
+    [
+     "servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "elevator_rod.wpc": {
+   "steps": 4,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 1754.6423288829715
+   },
+   "bodies": [
+    [
+     "rod",
+     7,
+     9
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "pod.wpc": {
+   "steps": 37,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 88045.04071227052
+   },
+   "bodies": [
+    [
+     "body",
+     121,
+     356
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "prop_adapter.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 863.5609886187625
+   },
+   "bodies": [
+    [
+     "adapter",
+     7,
+     13
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "rc_sport_plane.wpc": {
+   "steps": 47,
+   "failed": 0,
+   "volumes": {
+    "battery": 85043.7350576424,
+    "boom": 14104.455308369039,
+    "canopy": 17692.55402843721,
+    "canopy_screw": 156.09788497524292,
+    "elevator_arm": 212.75084318484613,
+    "elevator_horn": 0.0,
+    "elevator_horn/horn": 502.24442547128115,
+    "elevator_horn/screw": 25.402918196927075,
+    "elevator_horn/screw_front": 25.402918196927075,
+    "elevator_horn/screws/2": 25.402918196927075,
+    "elevator_link": 0.0,
+    "elevator_link/horn_clevis": 261.0277164057724,
+    "elevator_link/rod": 1754.6423288829715,
+    "elevator_link/servo_clevis": 261.0277164057724,
+    "elevator_servo": 6525.113082751321,
+    "esc": 9702.617251235195,
+    "fin": 22529.024142230144,
+    "fin_rod": 376.99111843077526,
+    "fin_rods/2": 376.99111843077526,
+    "joiner_rod": 376.99111843077526,
+    "motor": 12169.230291714572,
+    "motor_screw_side": 127.82355109293472,
+    "motor_screw_upright": 127.82355109293472,
+    "motor_screws_side/2": 127.82355109293472,
+    "motor_screws_upright/2": 127.82355109293472,
+    "pivot_rod": 376.99111843077526,
+    "pod": 88045.04071227052,
+    "pod_bolt": 283.3323874456296,
+    "port_stabiliser": 22529.024142230144,
+    "prop_adapter": 863.5609886187625,
+    "prop_nut": 303.30667377990585,
+    "propeller": 9178.945952980655,
+    "receiver": 16231.68141798667,
+    "servo_screw": 25.402918196927075,
+    "servo_screws/2": 25.402918196927075,
+    "starboard_stabiliser/2": 22529.024142230144,
+    "strap": 2655.9192653589844,
+    "tail_bolt": 212.64655273985915,
+    "tail_mount": 16407.359151792487,
+    "wing": 0.0,
+    "wing/port_aileron": 17548.441593610954,
+    "wing/port_hatch_screw": 69.21321314940015,
+    "wing/port_hatch_screws/2": 69.21321314940015,
+    "wing/port_hinge_wire": 628.3185307179588,
+    "wing/port_horn": 0.0,
+    "wing/port_horn/horn": 502.24442547128115,
+    "wing/port_horn/screw": 25.402918196927075,
+    "wing/port_horn/screw_front": 25.402918196927075,
+    "wing/port_horn/screws/2": 25.402918196927075,
+    "wing/port_inner": 104906.38742419533,
+    "wing/port_link": 0.0,
+    "wing/port_link/horn_clevis": 261.0277164057724,
+    "wing/port_link/rod": 143.0052975914074,
+    "wing/port_link/servo_clevis": 261.0277164057724,
+    "wing/port_outer": 71994.58023812181,
+    "wing/port_servo": 0.0,
+    "wing/port_servo/arm": 212.75084318484613,
+    "wing/port_servo/hatch": 4010.112927782833,
+    "wing/port_servo/servo": 6525.113082751321,
+    "wing/port_servo/servo_screw": 25.402918196927075,
+    "wing/port_servo/servo_screws/2": 25.402918196927075,
+    "wing/spar": 18378.317023500284,
+    "wing/starboard_aileron": 17548.441593610954,
+    "wing/starboard_hatch_screw": 69.21321314940015,
+    "wing/starboard_hatch_screws/2": 69.21321314940015,
+    "wing/starboard_hinge_wire": 628.3185307179588,
+    "wing/starboard_horn": 0.0,
+    "wing/starboard_horn/horn": 502.24442547128115,
+    "wing/starboard_horn/screw": 25.402918196927075,
+    "wing/starboard_horn/screw_front": 25.402918196927075,
+    "wing/starboard_horn/screws/2": 25.402918196927075,
+    "wing/starboard_inner": 104906.38742419533,
+    "wing/starboard_link": 0.0,
+    "wing/starboard_link/horn_clevis": 261.0277164057724,
+    "wing/starboard_link/rod": 143.0052975914074,
+    "wing/starboard_link/servo_clevis": 261.0277164057724,
+    "wing/starboard_outer": 71994.58023812181,
+    "wing/starboard_servo": 0.0,
+    "wing/starboard_servo/arm": 212.75084318484613,
+    "wing/starboard_servo/hatch": 4010.112927782833,
+    "wing/starboard_servo/servo": 6525.113082751321,
+    "wing/starboard_servo/servo_screw": 25.402918196927075,
+    "wing/starboard_servo/servo_screws/2": 25.402918196927075,
+    "wing_bolt_front": 156.09788497524292,
+    "wing_bolt_rear": 156.09788497524292,
+    "wing_bolts_front/2": 156.09788497524292,
+    "wing_bolts_rear/2": 156.09788497524292
+   },
+   "bodies": [
+    [
+     "battery/battery",
+     10,
+     24
+    ],
+    [
+     "battery/battery/label",
+     6,
+     12
+    ],
+    [
+     "boom/tube",
+     8,
+     30
+    ],
+    [
+     "canopy/hood",
+     30,
+     81
+    ],
+    [
+     "canopy_screw/canopy_screw",
+     11,
+     24
+    ],
+    [
+     "elevator_arm/arm",
+     12,
+     25
+    ],
+    [
+     "elevator_horn/horn/horn",
+     22,
+     60
+    ],
+    [
+     "elevator_horn/horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "elevator_horn/screw/screw",
+     6,
+     11
+    ],
+    [
+     "elevator_horn/screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "elevator_horn/screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "elevator_link/horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "elevator_link/horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "elevator_link/horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "elevator_link/horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "elevator_link/horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "elevator_link/rod/rod",
+     7,
+     9
+    ],
+    [
+     "elevator_link/servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "elevator_link/servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "elevator_link/servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "elevator_link/servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "elevator_link/servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "elevator_servo/elevator_servo",
+     10,
+     24
+    ],
+    [
+     "elevator_servo/elevator_servo/ear",
+     10,
+     24
+    ],
+    [
+     "elevator_servo/elevator_servo/ear2",
+     10,
+     24
+    ],
+    [
+     "elevator_servo/elevator_servo/boss",
+     6,
+     12
+    ],
+    [
+     "elevator_servo/elevator_servo/output",
+     6,
+     12
+    ],
+    [
+     "esc/esc",
+     10,
+     24
+    ],
+    [
+     "fin/panel",
+     36,
+     87
+    ],
+    [
+     "fin_rod/rod",
+     3,
+     3
+    ],
+    [
+     "fin_rods/2/rod",
+     3,
+     3
+    ],
+    [
+     "joiner_rod/rod",
+     3,
+     3
+    ],
+    [
+     "motor/motor",
+     22,
+     60
+    ],
+    [
+     "motor/motor/windings",
+     6,
+     12
+    ],
+    [
+     "motor/motor/bell",
+     6,
+     11
+    ],
+    [
+     "motor/motor/shaft",
+     6,
+     12
+    ],
+    [
+     "motor_screw_side/motor_screw_side",
+     11,
+     24
+    ],
+    [
+     "motor_screw_upright/motor_screw_upright",
+     11,
+     24
+    ],
+    [
+     "motor_screws_side/2/motor_screw_side",
+     11,
+     24
+    ],
+    [
+     "motor_screws_upright/2/motor_screw_upright",
+     11,
+     24
+    ],
+    [
+     "pivot_rod/rod",
+     3,
+     3
+    ],
+    [
+     "pod/body",
+     121,
+     356
+    ],
+    [
+     "pod_bolt/pod_bolt",
+     11,
+     24
+    ],
+    [
+     "port_stabiliser/panel",
+     36,
+     87
+    ],
+    [
+     "prop_adapter/adapter",
+     7,
+     13
+    ],
+    [
+     "prop_nut/prop_nut",
+     12,
+     30
+    ],
+    [
+     "propeller/propeller",
+     24,
+     66
+    ],
+    [
+     "receiver/receiver",
+     10,
+     24
+    ],
+    [
+     "receiver/receiver/channel 1",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 1/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 2",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 2/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 3",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 3/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 4",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 4/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 5",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 5/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/channel 6",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/channel 6/pins",
+     14,
+     36
+    ],
+    [
+     "receiver/receiver/battery",
+     6,
+     12
+    ],
+    [
+     "receiver/receiver/battery/pins",
+     14,
+     36
+    ],
+    [
+     "servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "servo_screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "starboard_stabiliser/2/panel",
+     36,
+     87
+    ],
+    [
+     "strap/strap",
+     14,
+     36
+    ],
+    [
+     "tail_bolt/tail_bolt",
+     11,
+     24
+    ],
+    [
+     "tail_mount/blade",
+     37,
+     113
+    ],
+    [
+     "wing/port_aileron/aileron",
+     32,
+     86
+    ],
+    [
+     "wing/port_hatch_screw/port_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "wing/port_hatch_screws/2/port_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "wing/port_hinge_wire/port_hinge_wire",
+     6,
+     12
+    ],
+    [
+     "wing/port_horn/horn/horn",
+     22,
+     60
+    ],
+    [
+     "wing/port_horn/horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "wing/port_horn/screw/screw",
+     6,
+     11
+    ],
+    [
+     "wing/port_horn/screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "wing/port_horn/screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "wing/port_inner/panel",
+     42,
+     96
+    ],
+    [
+     "wing/port_link/horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "wing/port_link/horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "wing/port_link/horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "wing/port_link/horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "wing/port_link/horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "wing/port_link/rod/rod",
+     7,
+     9
+    ],
+    [
+     "wing/port_link/servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "wing/port_link/servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "wing/port_link/servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "wing/port_link/servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "wing/port_link/servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "wing/port_outer/panel",
+     71,
+     215
+    ],
+    [
+     "wing/port_servo/arm/arm",
+     12,
+     25
+    ],
+    [
+     "wing/port_servo/hatch/plate",
+     28,
+     72
+    ],
+    [
+     "wing/port_servo/servo/servo",
+     10,
+     24
+    ],
+    [
+     "wing/port_servo/servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "wing/port_servo/servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "wing/port_servo/servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "wing/port_servo/servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "wing/port_servo/servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "wing/port_servo/servo_screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "wing/spar/tube",
+     4,
+     6
+    ],
+    [
+     "wing/starboard_aileron/aileron",
+     32,
+     86
+    ],
+    [
+     "wing/starboard_hatch_screw/starboard_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "wing/starboard_hatch_screws/2/starboard_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "wing/starboard_hinge_wire/starboard_hinge_wire",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_horn/horn/horn",
+     22,
+     60
+    ],
+    [
+     "wing/starboard_horn/horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "wing/starboard_horn/screw/screw",
+     6,
+     11
+    ],
+    [
+     "wing/starboard_horn/screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "wing/starboard_horn/screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "wing/starboard_inner/panel",
+     42,
+     96
+    ],
+    [
+     "wing/starboard_link/horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "wing/starboard_link/horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_link/horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "wing/starboard_link/horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "wing/starboard_link/horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_link/rod/rod",
+     7,
+     9
+    ],
+    [
+     "wing/starboard_link/servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "wing/starboard_link/servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_link/servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "wing/starboard_link/servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "wing/starboard_link/servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_outer/panel",
+     71,
+     215
+    ],
+    [
+     "wing/starboard_servo/arm/arm",
+     12,
+     25
+    ],
+    [
+     "wing/starboard_servo/hatch/plate",
+     28,
+     72
+    ],
+    [
+     "wing/starboard_servo/servo/servo",
+     10,
+     24
+    ],
+    [
+     "wing/starboard_servo/servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "wing/starboard_servo/servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "wing/starboard_servo/servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_servo/servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "wing/starboard_servo/servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "wing/starboard_servo/servo_screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "wing_bolt_front/wing_bolt_front",
+     11,
+     24
+    ],
+    [
+     "wing_bolt_rear/wing_bolt_rear",
+     11,
+     24
+    ],
+    [
+     "wing_bolts_front/2/wing_bolt_front",
+     11,
+     24
+    ],
+    [
+     "wing_bolts_rear/2/wing_bolt_rear",
+     11,
+     24
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "screw_2x6.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 25.402918196927075
+   },
+   "bodies": [
+    [
+     "screw",
+     6,
+     11
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "servo_arm.wpc": {
+   "steps": 5,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 212.75084318484613
+   },
+   "bodies": [
+    [
+     "arm",
+     12,
+     25
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "servo_hatch.wpc": {
+   "steps": 8,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 4010.112927782833
+   },
+   "bodies": [
+    [
+     "plate",
+     28,
+     72
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "spar.wpc": {
+   "steps": 2,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 18378.317023500284
+   },
+   "bodies": [
+    [
+     "tube",
+     4,
+     6
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "strap.wpc": {
+   "steps": 3,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 2655.9192653589844
+   },
+   "bodies": [
+    [
+     "strap",
+     14,
+     36
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tail_mount.wpc": {
+   "steps": 14,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 16407.359151792487
+   },
+   "bodies": [
+    [
+     "blade",
+     37,
+     113
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "tail_panel.wpc": {
+   "steps": 15,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 22529.024142230144
+   },
+   "bodies": [
+    [
+     "panel",
+     36,
+     87
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wing.wpc": {
+   "steps": 20,
+   "failed": 0,
+   "volumes": {
+    "port_aileron": 17548.441593610954,
+    "port_hatch_screw": 69.21321314940015,
+    "port_hatch_screws/2": 69.21321314940015,
+    "port_hinge_wire": 628.3185307179588,
+    "port_horn": 0.0,
+    "port_horn/horn": 502.24442547128115,
+    "port_horn/screw": 25.402918196927075,
+    "port_horn/screw_front": 25.402918196927075,
+    "port_horn/screws/2": 25.402918196927075,
+    "port_inner": 104906.38742419533,
+    "port_link": 0.0,
+    "port_link/horn_clevis": 261.0277164057724,
+    "port_link/rod": 143.0052975914074,
+    "port_link/servo_clevis": 261.0277164057724,
+    "port_outer": 71994.58023812181,
+    "port_servo": 0.0,
+    "port_servo/arm": 212.75084318484613,
+    "port_servo/hatch": 4010.112927782833,
+    "port_servo/servo": 6525.113082751321,
+    "port_servo/servo_screw": 25.402918196927075,
+    "port_servo/servo_screws/2": 25.402918196927075,
+    "spar": 18378.317023500284,
+    "starboard_aileron": 17548.441593610954,
+    "starboard_hatch_screw": 69.21321314940015,
+    "starboard_hatch_screws/2": 69.21321314940015,
+    "starboard_hinge_wire": 628.3185307179588,
+    "starboard_horn": 0.0,
+    "starboard_horn/horn": 502.24442547128115,
+    "starboard_horn/screw": 25.402918196927075,
+    "starboard_horn/screw_front": 25.402918196927075,
+    "starboard_horn/screws/2": 25.402918196927075,
+    "starboard_inner": 104906.38742419533,
+    "starboard_link": 0.0,
+    "starboard_link/horn_clevis": 261.0277164057724,
+    "starboard_link/rod": 143.0052975914074,
+    "starboard_link/servo_clevis": 261.0277164057724,
+    "starboard_outer": 71994.58023812181,
+    "starboard_servo": 0.0,
+    "starboard_servo/arm": 212.75084318484613,
+    "starboard_servo/hatch": 4010.112927782833,
+    "starboard_servo/servo": 6525.113082751321,
+    "starboard_servo/servo_screw": 25.402918196927075,
+    "starboard_servo/servo_screws/2": 25.402918196927075
+   },
+   "bodies": [
+    [
+     "port_aileron/aileron",
+     32,
+     86
+    ],
+    [
+     "port_hatch_screw/port_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "port_hatch_screws/2/port_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "port_hinge_wire/port_hinge_wire",
+     6,
+     12
+    ],
+    [
+     "port_horn/horn/horn",
+     22,
+     60
+    ],
+    [
+     "port_horn/horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "port_horn/screw/screw",
+     6,
+     11
+    ],
+    [
+     "port_horn/screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "port_horn/screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "port_inner/panel",
+     42,
+     96
+    ],
+    [
+     "port_link/horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "port_link/horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "port_link/horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "port_link/horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "port_link/horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "port_link/rod/rod",
+     7,
+     9
+    ],
+    [
+     "port_link/servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "port_link/servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "port_link/servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "port_link/servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "port_link/servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "port_outer/panel",
+     71,
+     215
+    ],
+    [
+     "port_servo/arm/arm",
+     12,
+     25
+    ],
+    [
+     "port_servo/hatch/plate",
+     28,
+     72
+    ],
+    [
+     "port_servo/servo/servo",
+     10,
+     24
+    ],
+    [
+     "port_servo/servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "port_servo/servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "port_servo/servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "port_servo/servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "port_servo/servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "port_servo/servo_screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "spar/tube",
+     4,
+     6
+    ],
+    [
+     "starboard_aileron/aileron",
+     32,
+     86
+    ],
+    [
+     "starboard_hatch_screw/starboard_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "starboard_hatch_screws/2/starboard_hatch_screw",
+     11,
+     24
+    ],
+    [
+     "starboard_hinge_wire/starboard_hinge_wire",
+     6,
+     12
+    ],
+    [
+     "starboard_horn/horn/horn",
+     22,
+     60
+    ],
+    [
+     "starboard_horn/horn/horn/arm",
+     22,
+     60
+    ],
+    [
+     "starboard_horn/screw/screw",
+     6,
+     11
+    ],
+    [
+     "starboard_horn/screw_front/screw",
+     6,
+     11
+    ],
+    [
+     "starboard_horn/screws/2/screw",
+     6,
+     11
+    ],
+    [
+     "starboard_inner/panel",
+     42,
+     96
+    ],
+    [
+     "starboard_link/horn_clevis/horn_clevis",
+     10,
+     24
+    ],
+    [
+     "starboard_link/horn_clevis/horn_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "starboard_link/horn_clevis/horn_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "starboard_link/horn_clevis/horn_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "starboard_link/horn_clevis/horn_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "starboard_link/rod/rod",
+     7,
+     9
+    ],
+    [
+     "starboard_link/servo_clevis/servo_clevis",
+     10,
+     24
+    ],
+    [
+     "starboard_link/servo_clevis/servo_clevis/bridge",
+     6,
+     12
+    ],
+    [
+     "starboard_link/servo_clevis/servo_clevis/leaf",
+     14,
+     36
+    ],
+    [
+     "starboard_link/servo_clevis/servo_clevis/leaf2",
+     14,
+     36
+    ],
+    [
+     "starboard_link/servo_clevis/servo_clevis/pin",
+     6,
+     12
+    ],
+    [
+     "starboard_outer/panel",
+     71,
+     215
+    ],
+    [
+     "starboard_servo/arm/arm",
+     12,
+     25
+    ],
+    [
+     "starboard_servo/hatch/plate",
+     28,
+     72
+    ],
+    [
+     "starboard_servo/servo/servo",
+     10,
+     24
+    ],
+    [
+     "starboard_servo/servo/servo/ear",
+     10,
+     24
+    ],
+    [
+     "starboard_servo/servo/servo/ear2",
+     10,
+     24
+    ],
+    [
+     "starboard_servo/servo/servo/boss",
+     6,
+     12
+    ],
+    [
+     "starboard_servo/servo/servo/output",
+     6,
+     12
+    ],
+    [
+     "starboard_servo/servo_screw/screw",
+     6,
+     11
+    ],
+    [
+     "starboard_servo/servo_screws/2/screw",
+     6,
+     11
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wing_inner.wpc": {
+   "steps": 15,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 104906.38742419533
+   },
+   "bodies": [
+    [
+     "panel",
+     42,
+     96
+    ]
+   ],
+   "drawing_problems": 0
+  },
+  "wing_outer.wpc": {
+   "steps": 27,
+   "failed": 0,
+   "volumes": {
+    "(own bodies)": 71994.58023812181
+   },
+   "bodies": [
+    [
+     "panel",
+     71,
+     215
     ]
    ],
    "drawing_problems": 0
