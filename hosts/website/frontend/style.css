@@ -154,7 +154,7 @@ section > .wrap > h2 { margin-bottom: .5rem; }
 .mini-code pre { margin: 0; border: 0; border-radius: 0; height: 100%; font-size: .78rem; }
 
 /* code */
-pre { margin: 0 0 1rem; }
+pre { margin: 0 0 1rem; overflow-x: auto; }
 .code, .shell { background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; overflow: auto; font-size: .85rem; line-height: 1.55; tab-size: 4; }
 .code code, .shell code { background: none; padding: 0; font-size: inherit; }
 .k { color: var(--c-k); font-weight: 600; } .s { color: var(--c-s); } .c { color: var(--c-c); font-style: italic; } .n { color: var(--c-n); } .f { color: var(--c-f); }
