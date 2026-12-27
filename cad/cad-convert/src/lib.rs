@@ -119,13 +119,17 @@ fn import(path: &str) -> workpiece_part::AnyOperation {
     .into()
 }
 
-/// Measures the shape of a STEP file, as Workpiece imports it.
-fn measured(step: &str) -> anyhow::Result<check::Sizes> {
+/// The shape of a STEP file, as Workpiece imports it.
+pub fn imported(step: &str) -> anyhow::Result<std::sync::Arc<workpiece_core::World>> {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("shape.step");
     std::fs::write(&path, step)?;
-    let part = Part::new(vec![import(&path.to_string_lossy())]);
-    let sizes = check::sizes(&*map::build(&part)?)?;
+    map::build(&Part::new(vec![import(&path.to_string_lossy())]))
+}
+
+/// Measures the shape of a STEP file, as Workpiece imports it.
+fn measured(step: &str) -> anyhow::Result<check::Sizes> {
+    let sizes = check::sizes(&*imported(step)?)?;
     anyhow::ensure!(sizes.pieces > 0, "it has no solids");
     Ok(sizes)
 }

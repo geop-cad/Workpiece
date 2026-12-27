@@ -46,6 +46,45 @@ use crate::reader;
 pub struct Source {
     ir: CadIr,
     fidelity: SourceFidelity,
+    losses: Vec<(String, String)>,
+}
+
+/// How well one feature of a file was read, before anything is made of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// What it does is known.
+    Typed,
+    /// Only what kind it is.
+    KindOnly,
+    /// Not even that.
+    Unknown,
+    /// It makes nothing: an image, a note of what was placed when.
+    Marker,
+}
+
+/// What a file holds, counted: for the survey (`examples/survey.rs`).
+#[derive(Debug, Clone, Default)]
+pub struct Contents {
+    /// Whether it places parts.
+    pub assembly: bool,
+    /// The parts and assemblies it knows, and how often they are placed.
+    pub products: usize,
+    /// How many times something is placed.
+    pub occurrences: usize,
+    /// Of the products, those kept in another file: what file.
+    pub external: Vec<String>,
+    /// Its bodies, by kind.
+    pub bodies: BTreeMap<String, usize>,
+    /// Its faces.
+    pub faces: usize,
+    /// Its edges.
+    pub edges: usize,
+    /// The meshes it keeps for display.
+    pub meshes: usize,
+    /// Each feature: its kind, how it was read, whether it is left out.
+    pub features: Vec<(String, Read, bool)>,
+    /// What its reader says was lost: how bad, and what.
+    pub losses: Vec<(String, String)>,
 }
 
 /// Reads the file at `path`: what kind it is shows by what is in it.
@@ -63,11 +102,61 @@ pub fn read(path: &Path) -> anyhow::Result<Source> {
         ..DecodeOptions::default()
     };
     let read = (reader.decode)(&mut file, &options);
-    let (ir, _, fidelity) = read.map_err(|e| anyhow::anyhow!("{e}"))?.into_parts();
-    Ok(Source { ir, fidelity })
+    let (ir, report, fidelity) = read.map_err(|e| anyhow::anyhow!("{e}"))?.into_parts();
+    let losses = report.losses.iter();
+    let losses = losses.map(|l| (format!("{:?}", l.severity), format!("{:?}", l.code)));
+    Ok(Source {
+        losses: losses.collect(),
+        ir,
+        fidelity,
+    })
 }
 
 impl Source {
+    /// What it holds, counted.
+    pub fn contents(&self) -> Contents {
+        use cadmpeg_ir::products::Storage;
+        let ir = &self.ir;
+        let mut bodies = BTreeMap::new();
+        for b in &ir.geometry.bodies {
+            *bodies.entry(format!("{:?}", b.kind)).or_default() += 1;
+        }
+        let (order, after_mark) = order(ir).unwrap_or_default();
+        let features = order.into_iter().map(|f| {
+            let of = &f.definition.operation;
+            let read = match of {
+                FeatureOperation::Native {
+                    marker: Some(_), ..
+                } => Read::Marker,
+                FeatureOperation::Native { .. } => Read::Unknown,
+                FeatureOperation::Unresolved { .. } => Read::KindOnly,
+                _ => Read::Typed,
+            };
+            let suppressed = f.suppressed.as_ref();
+            let suppressed =
+                suppressed.is_some_and(|s| ir.dimension_value(s).ok() == Some(Some(true)));
+            let out = suppressed || after_mark.contains(&f.id.to_string());
+            (kind(of), read, out)
+        });
+        let products = &ir.model.product_definitions;
+        let external = products.iter().filter_map(|p| match &p.storage {
+            Storage::External(of) => Some(of.path.as_ref().map(|p| p.to_string())),
+            _ => None,
+        });
+        Contents {
+            assembly: self.is_assembly(),
+            products: products.len(),
+            occurrences: ir.model.occurrences.len(),
+            external: external.map(Option::unwrap_or_default).collect(),
+            bodies,
+            faces: ir.geometry.faces.len(),
+            edges: ir.geometry.edges.len(),
+            meshes: ir.model.tessellations.len(),
+            features: features.collect(),
+            losses: self.losses.clone(),
+        }
+    }
+
     /// Whether it places parts, rather than being one.
     pub fn is_assembly(&self) -> bool {
         use cadmpeg_ir::products::ProductDefinitionKind as Kind;

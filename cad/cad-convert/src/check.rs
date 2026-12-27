@@ -2,6 +2,7 @@
 //! those of the final shape.
 
 use workpiece_core::World;
+use workpiece_core::math::Point3;
 use workpiece_core::world::topo::BodyKind;
 
 /// What the solids of a world come to. (Their moments say where they are
@@ -81,6 +82,103 @@ pub fn difference(got: &Sizes, want: &Sizes) -> Option<String> {
         return Some("as large, but not in the same place or not of the same form".to_owned());
     }
     None
+}
+
+/// How far (mm) an edge of the one may be off the other, besides what the
+/// edge itself is known to.
+const OFF: f64 = 1e-3;
+
+/// A point off a shape: where it is, and by how much at most (of 0.01,
+/// 0.1 and 1 mm or more).
+pub type Stray = ([f64; 3], f64);
+
+/// Those of the ends and middles of the edges of `a` that are not on the
+/// boundary of `b`, forty at most, and how many
+/// there are in all. However the two are cut into
+/// faces, a hole, a round or a step only one of them has leaves edges
+/// here, which volume and area may be too coarse to show.
+pub fn strays(a: &World, b: &World) -> anyhow::Result<(Vec<Stray>, usize)> {
+    let (a, b) = (solids(a)?, solids(b)?);
+    let mut points = Vec::new();
+    for solid in &a {
+        for e in &solid.edges {
+            let (from, to) = e.range;
+            for t in [from, (from + to) / 2.0, to] {
+                points.push((e.curve.point_at(t), OFF + e.tolerance));
+            }
+        }
+    }
+    let mut off: Vec<bool> = vec![true; points.len()];
+    for solid in &b {
+        for (k, face) in solid.faces.iter().enumerate() {
+            // (A surface stays within its poles.)
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for q in face.surface.control_points() {
+                for (k, x) in q.to_array().into_iter().enumerate() {
+                    (lo[k], hi[k]) = (lo[k].min(x), hi[k].max(x));
+                }
+            }
+            for ((p, tol), off) in points.iter().zip(&mut off) {
+                let tol = tol + face.tolerance;
+                let at = p.to_array();
+                let near = (0..3).all(|k| lo[k] - tol <= at[k] && at[k] <= hi[k] + tol);
+                if *off && near {
+                    *off = !on(solid, k, *p, tol);
+                }
+            }
+        }
+    }
+    let strays = points.iter().zip(&off).filter(|(_, off)| **off);
+    let strays = strays.map(|((p, _), _)| {
+        let mut within = 1e-2;
+        let near = |tol: f64| {
+            let faces = b
+                .iter()
+                .flat_map(|s| (0..s.faces.len()).map(move |k| (s, k)));
+            faces.into_iter().any(|(s, k)| on(s, k, *p, tol))
+        };
+        while within < 1.0 && !near(within) {
+            within *= 10.0;
+        }
+        (p.to_array(), within)
+    });
+    Ok((strays.take(40).collect(), points.len()))
+}
+
+/// Whether `p` is on face `k` of `solid`. A point right where a face
+/// closes on itself may be on neither side of that seam: one a hair
+/// beside it tells.
+fn on(solid: &workpiece_boolean::Solid, k: usize, p: Point3, tol: f64) -> bool {
+    const HAIR: f64 = 0.3 * OFF;
+    let [x, y, z] = p.to_array();
+    let beside = [-HAIR, HAIR].into_iter().flat_map(|h| {
+        let sides = [[x + h, y, z], [x, y + h, z], [x, y, z + h]];
+        sides.map(Point3::from_array)
+    });
+    std::iter::once(p)
+        .chain(beside)
+        .any(|p| workpiece_boolean::lies_on(solid, k, p, tol))
+}
+
+/// The volume of each solid body.
+pub fn volumes(world: &World) -> anyhow::Result<Vec<f64>> {
+    let solids = solids(world)?;
+    let each = solids.iter().map(|s| workpiece_boolean::measure(s).volume);
+    Ok(each.collect())
+}
+
+fn solids(world: &World) -> anyhow::Result<Vec<workpiece_boolean::Solid>> {
+    let topo = &world.topo;
+    let solid = topo
+        .bodies()
+        .iter()
+        .filter(|(_, b)| b.kind == BodyKind::Solid);
+    solid
+        .map(|(id, _)| {
+            workpiece_boolean::read(topo, id)
+                .map_err(|e| anyhow::anyhow!("a body cannot be read: {e}"))
+        })
+        .collect()
 }
 
 #[cfg(test)]

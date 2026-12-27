@@ -5,7 +5,7 @@
 //! application, never used. Here is only what reads.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Seek, SeekFrom};
 
 use cadmpeg_core::decode::{DecodeArena, DecodeContext, DecodePolicy, View, WholeInput};
 use cadmpeg_core::{CodecError, ReadSeek};
@@ -61,16 +61,18 @@ const READERS: &[Reader] = &[
 ];
 
 /// How much of the beginning of a file its kind is told by.
-const PREFIX: u64 = 128 * 1024;
+const PREFIX: usize = 128 * 1024;
 
 /// What `file` is to be read with, by what is in it; `None` if it is of
 /// no kind that can be read.
 pub fn of(file: &mut File, policy: &DecodePolicy) -> anyhow::Result<Option<&'static Reader>> {
-    let mut prefix = Vec::new();
-    file.by_ref().take(PREFIX).read_to_end(&mut prefix)?;
-    file.seek(SeekFrom::Start(0))?;
     let arena = DecodeArena::new();
     let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, policy)?;
+    // (Of a compound file, which SolidWorks wrote up to 2014 and Inventor
+    // still does, this goes on to the list of what is in it, wherever in
+    // the file that is.)
+    let prefix = cadmpeg_container::compound::read_detection_prefix(&ctx, file, PREFIX)?;
+    file.seek(SeekFrom::Start(0))?;
     let begins = View::over_retained(&prefix);
     let (mut found, sure) = surest(|r| (r.detect)(&ctx, begins))?;
     // (Of an archive the beginning may say little: what is in it says
@@ -116,4 +118,76 @@ fn surest(
         }
     }
     Ok((found, most))
+}
+
+#[cfg(all(test, feature = "sldprt"))]
+mod tests {
+    use super::*;
+    use cadmpeg_core::decode::ResourceLimits;
+    use std::io::Write;
+
+    /// A compound file, as SolidWorks wrote up to 2014, that lists what
+    /// is in it (one empty stream) in its last sector of 300.
+    fn listed_at_the_end(stream: &str) -> Vec<u8> {
+        const SECTOR: usize = 512;
+        const SECTORS: usize = 300;
+        const END: u32 = 0xffff_fffe;
+        const FREE: u32 = 0xffff_ffff;
+        const TABLE: u32 = 0xffff_fffd;
+        fn put(at: &mut [u8], v: u32) {
+            at[..4].copy_from_slice(&v.to_le_bytes());
+        }
+        let mut file = vec![0_u8; SECTOR * (1 + SECTORS)];
+        file[..8].copy_from_slice(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+        for (at, v) in [(24, 0x3e_u16), (26, 3), (28, 0xfffe), (30, 9), (32, 6)] {
+            file[at..at + 2].copy_from_slice(&v.to_le_bytes());
+        }
+        let last = SECTORS as u32 - 1;
+        for (at, v) in [(44, 3), (48, last), (56, 4096), (60, END), (68, END)] {
+            put(&mut file[at..], v);
+        }
+        // Three sectors say what follows each sector.
+        for k in 0..109 {
+            put(&mut file[76 + 4 * k..], if k < 3 { k as u32 } else { FREE });
+        }
+        for k in 0..3 * SECTOR / 4 {
+            let next = match k {
+                0..3 => TABLE,
+                k if k == SECTORS - 1 => END,
+                _ => FREE,
+            };
+            put(&mut file[SECTOR + 4 * k..], next);
+        }
+        let list = SECTOR * SECTORS;
+        for (k, (name, kind, child)) in [("Root Entry", 5, 1), (stream, 2, FREE)]
+            .into_iter()
+            .enumerate()
+        {
+            let entry = &mut file[list + 128 * k..][..128];
+            let wide: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            entry[..wide.len()].copy_from_slice(&wide);
+            entry[64] = wide.len() as u8 + 2;
+            (entry[66], entry[67]) = (kind, 1);
+            for (at, v) in [(68, FREE), (72, FREE), (76, child), (116, END)] {
+                put(&mut entry[at..], v);
+            }
+        }
+        file
+    }
+
+    fn known(bytes: &[u8]) -> bool {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(bytes).unwrap();
+        file.seek(SeekFrom::Start(0)).unwrap();
+        let policy = DecodePolicy {
+            limits: ResourceLimits::desktop(),
+        };
+        of(&mut file, &policy).unwrap().is_some()
+    }
+
+    #[test]
+    fn an_old_solidworks_file_is_known_wherever_it_lists_what_is_in_it() {
+        assert!(known(&listed_at_the_end("ISolidWorksInformation")));
+        assert!(!known(&listed_at_the_end("Something else")));
+    }
 }

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Parts and assemblies written by SolidWorks up to about 2014 are recognised: most were "not a kind of file that can be read".
 - A wire or a cable pressed into a part by up to a quarter of its thickness was let pass. It is now held against the parts as it is drawn, each conductor of a flat one by itself, by `workpiece overlaps`, the timeline and "Route it"; and "Route it" finds its way through narrower gaps.
 - Thin lines showed across the fields of a harness's diagram exported as an SVG.
 
