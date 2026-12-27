@@ -1,5 +1,8 @@
 # workpiece
 
+Open-source CAD, remixed for the age of agents: your AI agent designs the part, and Workpiece
+checks the work.
+
 Workpiece is a parametric CAD kernel (B-reps on NURBS), a desktop application and a command
 line, with a Python layer for writing parts as scripts. This package brings all of it: the
 wheel carries the `workpiece` command line and the `workpiece-app` desktop application for

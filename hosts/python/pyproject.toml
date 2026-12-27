@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "workpiece"
 dynamic = ["version"]
-description = "Workpiece: a parametric CAD kernel and desktop app, with a Python layer for writing parts as scripts."
+description = "Open-source CAD, remixed for AI agents: they design, Workpiece checks. Kernel, desktop app, command line and Python."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT OR Apache-2.0"
