@@ -681,7 +681,7 @@ impl Hold {
                 onto.follow(from, to);
             }
             if library && let Some(with) = &mut mate.with {
-                with.source.rename(from, to);
+                with.rename(from, to);
             }
         }
         if let Some(along) = &mut self.along {

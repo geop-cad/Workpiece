@@ -463,6 +463,13 @@ impl Player {
                 self.fill_in(&mut before, true);
                 return false;
             }
+        } else if let Some(now) = self.now()
+            && mates::by_its_own(goal, &now)
+        {
+            // (Its own first, while it still stands clear: once it is where
+            // it goes that may well be hidden.)
+            self.fill_in(&mut mates::but_held(goal, &now), true);
+            self.take_own(goal);
         }
         self.fill_in(goal, false)
     }

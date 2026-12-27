@@ -124,12 +124,17 @@ fn a_part_of_an_assembly_that_is_placed_is_told_by_its_way() -> anyhow::Result<(
 
 #[test]
 fn what_is_renamed_stays_mated() -> anyhow::Result<()> {
-    use workpiece_ops_instances::{Anchor, Mating, connector::Snap};
+    use workpiece_ops_instances::connector::{EdgeAt, Snap};
+    use workpiece_ops_instances::{Anchor, Mating};
     use workpiece_ops_standard::{StandardKind, StandardPart, StandardPartArgs};
     let on = |instance: &[&str], name: &str| Anchor {
         instance: instance.iter().map(|&i| i.to_owned()).collect(),
         source: workpiece_core::Source::Topology(name.to_owned()),
-        snap: Snap::FaceCentre,
+        // (At its rim, which is called after the same step.)
+        snap: Snap::FaceEdge {
+            edge: format!("{name}/e1"),
+            at: EdgeAt::Centre,
+        },
     };
     let mates = |onto, with| Hold {
         mates: vec![Mating::new(JointKind::Fastened, onto, with)],

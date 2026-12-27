@@ -175,17 +175,6 @@ def main(argv):
     a.harness_part("Video transmitter", id="vtx", at=(VTX_X, 0, PLATE + 3), euler=(0, 0, -90), mates=on("bottom_plate"))
     for k, (name, (x, y, turn)) in enumerate(MOTORS.items()):
         a.harness_part(name, id=f"motor{k + 1}", at=(x, y, UNDER_DECK), euler=(0, 0, turn), mates=on("arm", "arms"))
-    # The camera between its cheeks: on the axis of its screws, clear of the cheek, and looking up.
-    of_plate = lambda face, snap: anchor(topo(face), snap, instance="top_plate")
-    cheek_face = P["top_plate"].faces(normal="-Y", at=9.6, near=(CAMERA_X, 9.6, 16))[0]
-    a.harness_part("Camera", id="camera", at=(43, 0, 28.7), euler=(90 - TILT, 0, 90), mates=[
-        mate(of_plate(P["top_plate"].faces(of="camera_hole", surface="cylinder")[0], "FaceAxis"),
-             anchor(topo("camera/right side/side/e7"), "FaceAxis"), "Concentric"),
-        mate(of_plate(cheek_face, "FaceCentre"), anchor(topo("camera/right side/end"), "FaceCentre"), "Distance",
-             value=0.1, flip_with=True),
-        mate(of_plate(P["top_plate"].faces(normal="+Z", at=PLATE)[0], "FaceCentre"), anchor(topo("camera/side/e1"), "FaceCentre"),
-             "Angle", value=TILT)])
-
     # 4. The fasteners. Each stands on the rim of its hole.
     # (The centre of the rim, on the face it is in: as a click on it says it.)
     def on_face(part, edge, normal, at, near):
@@ -196,6 +185,15 @@ def main(argv):
         y = side * 12.6
         hole = lambda e: not e["straight"] and abs(e["middle"][1] - y) < .01 and math.hypot(e["middle"][0] - CAMERA_X, e["middle"][2] - 16) < 1.3
         return on_face("top_plate", P["top_plate"].edges(where=hole)[0], "Y" if side > 0 else "-Y", y, (CAMERA_X, y, 16))
+
+    # The camera between its cheeks: by the screw's hole in its side on the hole in the cheek, clear of the cheek, and
+    # turned to look up. (Not by an angle between two faces: 25 degrees up and 25 down are the same to that.)
+    hole = lambda e: (not e["straight"] and abs(e["middle"][1] - 9.6) < .01
+                      and math.hypot(e["middle"][0] - CAMERA_X, e["middle"][2] - 16) < 1.3)
+    a.harness_part("Camera", id="camera", mates=[
+        mate(on_face("top_plate", P["top_plate"].edges(where=hole)[0], "-Y", 9.6, (CAMERA_X, 9.6, 16)),
+             anchor(topo("camera/right side/end"), {"FaceEdge": {"at": "Centre", "edge": "camera/right side/end/e7"}}),
+             "Fastened", flip_with=True, offset=(0, 0, 0.1), turn=(0, 0, 90 + TILT))])
 
     def rim(part, at, z, r=1.7):
         near = lambda e: not e["straight"] and abs(math.hypot(e["middle"][0] - at[0], e["middle"][1] - at[1]) - r) < 0.02

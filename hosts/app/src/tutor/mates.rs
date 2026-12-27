@@ -23,6 +23,19 @@ pub fn classic(goal: &Made) -> bool {
     hold_of(goal).is_some_and(|h| !h.fixed && h.mates.iter().any(|m| m.relation.is_some()))
 }
 
+/// Whether `goal` places something by one joint on a face or an edge of its
+/// own, and `now` is on neither side of it yet.
+pub fn by_its_own(goal: &Made, now: &Made) -> bool {
+    let first = |m: &Made| hold_of(m)?.mates.first().cloned();
+    let own = |m: &Mating| {
+        let with = m.with.as_ref().map(|a| &a.source);
+        m.relation.is_none() && matches!(with, Some(Source::Topology(_)))
+    };
+    hold_of(goal).is_some_and(|h| !h.fixed && h.mates.len() == 1)
+        && first(goal).is_some_and(|m| own(&m))
+        && first(now).is_none_or(|m| m.onto.is_none() && !own(&m))
+}
+
 /// `goal` but for how it is held, which is as `now` has it: what is filled
 /// in before the first mate is made (which part it is, its size).
 pub fn but_held(goal: &Made, now: &Made) -> Made {
@@ -147,6 +160,14 @@ impl Player {
             };
         }
         true
+    }
+
+    /// Clicks what the one joint of `goal` has of the part it places. (Where
+    /// that is not to be clicked yet it is once the part is held.)
+    pub fn take_own(&mut self, goal: &Made) {
+        if let Some(mate) = hold_of(goal).and_then(|h| h.mates.first().cloned()) {
+            self.pick_side(0, &mate, false, goal);
+        }
     }
 
     /// Works the one control of the dialog that has the step as `right`

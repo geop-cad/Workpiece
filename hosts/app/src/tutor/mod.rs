@@ -231,12 +231,25 @@ fn make(asked: &Asked, room: &Path) -> anyhow::Result<()> {
     }
     // (What an assembly drills into its parts it puts into them itself, once
     // its step is made.)
+    // (All but those of the steps before the first: they are made already.)
+    let skipped = asked.from.map_or(0, |n| n - 1);
+    let whole = parts
+        .iter()
+        .find(|(path, _)| Some(path) == asked.only.as_ref());
+    let before: Vec<String> = whole.map_or_else(Vec::new, |(_, part)| {
+        let before = part.program.iter().take(skipped);
+        before.map(|op| op.id().to_owned()).collect()
+    });
     for (_, part) in &mut parts {
-        part.program.retain(|op| op.kind() != "AssemblyFeature");
+        part.program.retain(|op| {
+            let of = workpiece_part::features::stands_for(op);
+            of.is_none_or(|of| {
+                asked.only.as_ref() == Some(&of.assembly) && before.contains(&of.feature)
+            })
+        });
     }
     let mut made: Vec<(String, Part)> = Vec::new();
     let mut steps = 0;
-    let skipped = asked.from.map_or(0, |n| n - 1);
     for (path, part) in &parts {
         let aside = asked.only.as_ref().is_some_and(|only| only != path);
         let start = begun(part, skipped);

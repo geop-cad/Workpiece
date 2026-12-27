@@ -84,7 +84,7 @@ impl Anchor {
     /// on, or what it is on of the assembly itself.
     pub fn follow(&mut self, from: &str, to: &str) {
         if self.instance.is_empty() {
-            self.source.rename(from, to);
+            self.rename(from, to);
         }
         workpiece_core::operation::follow_instance(&mut self.instance, from, to);
     }
@@ -94,7 +94,20 @@ impl Anchor {
         if let [placed] = &self.instance[..]
             && (placed == to || placed.strip_prefix(to).is_some_and(|r| r.starts_with('/')))
         {
-            self.source.rename(from, to);
+            self.rename(from, to);
+        }
+    }
+
+    /// Follows the step `from` being renamed `to` in what it is on, down
+    /// to the edge or the corner of a face that was clicked.
+    pub(crate) fn rename(&mut self, from: &str, to: &str) {
+        self.source.rename(from, to);
+        if let Snap::FaceEdge { edge: name, .. } | Snap::FaceVertex { vertex: name } =
+            &mut self.snap
+            && let Some(rest) = name.strip_prefix(from)
+            && rest.starts_with('/')
+        {
+            *name = format!("{to}{rest}");
         }
     }
 
@@ -265,10 +278,7 @@ impl Operation for MateArgs {
 
     fn follow(&mut self, from: &str, to: &str) {
         for on in [&mut self.a, &mut self.b].into_iter().flatten() {
-            // (What is of the assembly itself follows by itself.)
-            if !on.instance.is_empty() {
-                on.follow(from, to);
-            }
+            on.follow(from, to);
         }
     }
 

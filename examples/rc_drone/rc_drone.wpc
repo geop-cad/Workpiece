@@ -2646,62 +2646,41 @@
           "hold": {
             "mates": [
               {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "top_plate"
-                  ],
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "camera_hole/side/e1"
-                  }
-                },
-                "relation": "Concentric",
-                "with": {
-                  "snap": "FaceAxis",
-                  "source": {
-                    "Topology": "camera/right side/side/e7"
-                  }
-                }
-              },
-              {
                 "flip_with": true,
                 "kind": "Fastened",
+                "offset": [
+                  0.0,
+                  0.0,
+                  0.1
+                ],
                 "onto": {
                   "instance": [
                     "top_plate"
                   ],
-                  "snap": "FaceCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "camera_hole/ring/v2"
+                    }
+                  },
                   "source": {
                     "Topology": "cheek/side/e11"
                   }
                 },
-                "relation": "Distance",
-                "value": 0.1,
+                "turn": [
+                  0.0,
+                  0.0,
+                  115.0
+                ],
                 "with": {
-                  "snap": "FaceCentre",
+                  "snap": {
+                    "FaceEdge": {
+                      "at": "Centre",
+                      "edge": "camera/right side/end/e7"
+                    }
+                  },
                   "source": {
                     "Topology": "camera/right side/end"
-                  }
-                }
-              },
-              {
-                "kind": "Fastened",
-                "onto": {
-                  "instance": [
-                    "top_plate"
-                  ],
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "plate/end"
-                  }
-                },
-                "relation": "Angle",
-                "value": 25.0,
-                "with": {
-                  "snap": "FaceCentre",
-                  "source": {
-                    "Topology": "camera/side/e1"
                   }
                 }
               }
@@ -5355,7 +5334,7 @@
     ],
     "CAM/lengths": [
       450912343.0,
-      44.35060969689578,
+      44.35060969689575,
       10.91617861893239
     ],
     "ESC/lengths": [
@@ -5393,8 +5372,8 @@
     ],
     "VID/lengths": [
       963147998.0,
-      23.380330807468333,
-      34.40183471664896,
+      23.380330807468294,
+      34.40183471664897,
       12.51793089632628,
       34.02714374585242
     ],
@@ -5668,23 +5647,17 @@
       1.0,
       6.123233995736766e-17
     ],
-    "camera/2/made": [
-      1.0
-    ],
-    "camera/3/made": [
-      1.0
-    ],
     "camera/made": [
       1.0
     ],
     "camera/pose": [
-      43.01530717129844,
-      3.552713678800501e-15,
-      28.67559956042613,
-      0.37992819659091503,
-      0.37992819659091437,
-      0.5963678105290184,
-      0.5963678105290185
+      43.015307171298446,
+      -3.552713678800501e-15,
+      28.675599560426164,
+      -0.37992819659091526,
+      -0.3799281965909154,
+      -0.5963678105290182,
+      -0.5963678105290182
     ],
     "camera_screw/made": [
       1.0

@@ -58,7 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A joint that is driven no longer turns parts that only hang on the same fixed one, and a hinge keeps its angle while other joints are worked out.
 - A ball joint brings its part there without turning it over.
 - Mates that hold together were left not holding, and nothing said, where the part lay turned far from how they hold it.
-- A placed part renamed lost the mates of the parts on it, and a standard part or a component of a harness its own.
+- A placed part renamed lost the mates of the parts on it, and a standard part or a component of a harness its own, also where a mate is at a rim or a corner of a face.
 - A connector typed "In words" lost what was typed after its family was made out ("Servo" of "Servo male"), and Enter then ended the step: the field moved down as others came up over it. It stands over them now.
 - "Route it" finds the same way each time: parts a millionth of a millimetre off, as mates leave them, could give another. A wire that came back into the part it is plugged into, or grazed one, was taken for clear; and a way that just fits is found more often.
 - The panel at the side (a wire's type with its plugs, what is selected in a sketch) scrolls where it is longer than the window: its last fields were out of reach.
