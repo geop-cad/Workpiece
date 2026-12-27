@@ -14,17 +14,22 @@ name: Site
 # repository variable POSTHOG_KEY.
 # Build it by hand: hosts/website/frontend/app/build.sh, then hosts/website/frontend/assemble.sh <dir> (see assemble.sh).
 
-# Called by ci.yml on every push and pull request (and run by hand).
+# Called by ci.yml on every push and pull request (and run by hand). ci.yml deploys by itself
+# (deploy.yml), once everything else has passed too: the build here waits for nothing.
+#
+# The application for the browser, built and checked, is kept under a hash of all it is made of:
+# a push that changes only pages, posts or the book takes it from there, and is out in minutes.
 
 on:
   workflow_call:
+    outputs:
+      deploy:
+        description: "'true' when what was built is to be deployed (main, with the token)"
+        value: ${{ jobs.build.outputs.deploy }}
   workflow_dispatch:
 
 env:
   SITE_URL: https://workpiece.dev/
-  CLOUDFLARE_ACCOUNT_ID: 9f1c6a47335dac47c8e580e269b0ae8d
-  # Wrangler for the budget worker, and for hosts/website/cloud/ until its package.json brings its own.
-  WRANGLER_VERSION: "4.152.0"
   # PostHog's browser bundle, served from the site itself (see hosts/website/frontend/analytics.js).
   POSTHOG_JS_VERSION: "1.434.15"
   POSTHOG_JS_INTEGRITY: "sha512-ZfBkNrQiFr1Q43G3dR0USzTRdfx+6gKPebyoWDmKnLUhG3yRgYjLH914J6ifEDRnH+RaGOx7rsWKxKcvaSJXHg=="
@@ -73,10 +78,23 @@ jobs:
           targets: wasm32-unknown-unknown
           # (The standard library is built again with atomics for the build threads: build.sh.)
           components: rust-src
+      - name: What the application is made of
+        id: app
+        run: |
+          echo "rustc=$(rustc --version | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
+      - name: The application, if it was built and checked already
+        id: built
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: hosts/website/frontend/app/dist
+          key: web-app-${{ steps.app.outputs.rustc }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'core/**', 'lib/**', 'ops/**', 'cad/**', 'hosts/app/**', 'hosts/python/workpiece/**', 'hosts/python/agent/README.md', 'hosts/website/frontend/app/**', 'examples/**/*.wpc', 'examples/**/*.st*p', 'examples/*.json', 'examples/*.mjs', '.github/workflows/site.yml') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           key: web
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install wasm-bindgen (of the version Cargo.lock has) and wasm-opt
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
           echo "WASM_BINDGEN_VERSION=$version" >> "$GITHUB_ENV"
@@ -90,23 +108,34 @@ jobs:
           tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/binaryen-$binaryen/bin" >> "$GITHUB_PATH"
       - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Build the application for the browser
+        if: steps.built.outputs.cache-hit != 'true'
         run: hosts/website/frontend/app/build.sh
       # Every example's part files build in the browser's kernel as the command line built them
       # on the desktop (examples/built.json, which examples/build_all.py writes): the same steps,
       # volumes, faces and edges. One that does not stops the deploy.
       - name: The examples build in the browser as on the desktop
+        if: steps.built.outputs.cache-hit != 'true'
         run: node examples/wasm_check.mjs hosts/website/frontend/app/dist
       # The page keeps drawing while a dimension is dragged (on the model and on a drawing
       # sheet) and while a part builds: builds run on the build threads, not the page's
       # (hosts/website/frontend/app/drag.mjs says what it holds the page to). About half a minute.
       - name: The browser app stays responsive while dragging and building
+        if: steps.built.outputs.cache-hit != 'true'
         run: node hosts/website/frontend/app/drag.mjs hosts/website/frontend/app/dist
+      # (Only once it has passed both.)
+      - name: Keep the application
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: hosts/website/frontend/app/dist
+          key: ${{ steps.built.outputs.cache-primary-key }}
       # The assistant's Pages Functions and budget worker (hosts/website/cloud/, docs/assistant.md), once there.
       - name: Check the functions in hosts/website/cloud/
         if: hashFiles('hosts/website/cloud/package-lock.json') != ''
@@ -142,72 +171,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # (Run by hand; ci.yml does this itself, once everything has passed.)
   deploy:
-    name: Deploy to workpiece.dev
+    name: Deploy
     needs: build
-    if: needs.build.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: deploy-workpiece
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: site
-          # Where hosts/website/cloud/wrangler.toml's pages_build_output_dir expects it.
-          path: site
-      - name: What there is to deploy
-        id: parts
-        run: |
-          if [ -d hosts/website/cloud/budget-worker ]; then echo "budget=true" >> "$GITHUB_OUTPUT"; fi
-          if [ -f hosts/website/cloud/wrangler.toml ]; then echo "cloud=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.parts.outputs.cloud == 'true'
-        with:
-          node-version: 24
-      # The functions bundle their dependencies (the Anthropic SDK) when Wrangler uploads them.
-      - name: Install the functions' dependencies
-        if: steps.parts.outputs.cloud == 'true' && hashFiles('hosts/website/cloud/package-lock.json') != ''
-        working-directory: hosts/website/cloud
-        run: npm ci
-      - name: Make sure the Pages project exists
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        continue-on-error: true
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: ${{ env.WRANGLER_VERSION }}
-          command: pages project create workpiece --production-branch main
-      # The assistant's budget: the Durable Object the Pages project binds (hosts/website/cloud/wrangler.toml,
-      # script_name), so it goes first. Its vars are the money caps.
-      - name: Deploy the assistant's budget worker
-        if: steps.parts.outputs.budget == 'true'
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: ${{ env.WRANGLER_VERSION }}
-          workingDirectory: hosts/website/cloud/budget-worker
-          command: deploy
-      # Run from hosts/website/cloud/ so Wrangler finds its functions/ (Pages Functions are found relative to the
-      # working directory, not to the folder deployed) and its wrangler.toml, which holds every
-      # binding and var of the project; the secrets stay set on the project.
-      - name: Deploy the site and the functions
-        if: steps.parts.outputs.cloud == 'true'
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: ${{ env.WRANGLER_VERSION }}
-          workingDirectory: hosts/website/cloud
-          command: pages deploy ../../../site --project-name=workpiece --branch=main --commit-dirty=true
-      - name: Deploy the site (no functions yet)
-        if: steps.parts.outputs.cloud != 'true'
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: ${{ env.WRANGLER_VERSION }}
-          command: pages deploy site --project-name=workpiece --branch=main --commit-dirty=true
+    if: github.workflow == 'Site' && needs.build.outputs.deploy == 'true'
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

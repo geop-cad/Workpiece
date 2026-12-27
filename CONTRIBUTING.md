@@ -59,6 +59,10 @@ Workpiece is licensed under MIT OR Apache-2.0. Unless you say otherwise, a contr
 
 Bugs and ideas go to the issue tracker; use the templates. Security problems go through [`SECURITY.md`](SECURITY.md), not a public issue.
 
+## What CI runs
+
+A push that changes only the site's pages and posts, the book or other texts builds and deploys the site, and nothing else; the application for the browser is taken as it was last built. Anything else runs the lints, the tests, the builds on Windows and macOS, and the site with the application built anew. To try a branch without a pull request: Actions > CI > Run workflow.
+
 ## Releasing
 
 A release is made by raising the version and pushing to `main`:
@@ -67,6 +71,6 @@ A release is made by raising the version and pushing to `main`:
 2. In `CHANGELOG.md`, give what is under "Unreleased" the new version's heading.
 3. Commit and push to `main`.
 
-The CI run (`.github/workflows/ci.yml`, which calls `release.yml` once the lints and the tests have passed) sees a version with no tag `v<version>`, builds the programs and wheels for Linux, Windows and macOS, publishes a GitHub release `v<version>` with the archives (which makes the tag), and uploads the wheels and the sdist to PyPI, so that `pip install --upgrade workpiece` gets it. A push that leaves the version as it is releases nothing. The site's download buttons point at the files of the version in `Cargo.toml`.
+The CI run (`.github/workflows/ci.yml`) sees a version with no tag `v<version>`, builds the programs and wheels for Linux, Windows and macOS (`release.yml`) beside the lints and the tests, and once all of that has passed publishes a GitHub release `v<version>` with the archives (which makes the tag), and uploads the wheels and the sdist to PyPI, so that `pip install --upgrade workpiece` gets it. A push that leaves the version as it is releases nothing. The site's download buttons point at the files of the version in `Cargo.toml`.
 
 PyPI needs setting up once (trusted publishing, no token): on pypi.org, project `workpiece` > Publishing > add a GitHub publisher with repository `geop-cad/Workpiece`, workflow `ci.yml` and environment `pypi` (a release that is out but not on PyPI: Actions > CI > Run workflow, with its tag); in the repository's settings, an environment named `pypi`.

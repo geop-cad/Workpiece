@@ -2,17 +2,25 @@ name: CI
 
 # Everything a push or a pull request sets off, in one run:
 #
+#   Changes        whether there is more than the site's pages and texts to look at
 #   Lints          format and clippy
 #   Tests          the workspace's tests, and a part built through the Python layer
 #   Builds         the programs compile and start on Windows and macOS
-#   Site           the website with the app for the browser (site.yml); deployed from main
-#   Release        on main, when Cargo.toml's version has no tag yet and the lints and tests
-#                  passed: the programs, wheels and GitHub release (release.yml)
+#   Site           the website with the app for the browser (site.yml)
+#   Release        on main, when Cargo.toml's version has no tag yet: the programs, wheels and
+#                  archives (release.yml)
+#   Publish        what Release packed, as the GitHub release (publish-release.yml)
 #   Upload to PyPI after a release, its wheels and sdist. (Here and not in release.yml: PyPI
 #                  holds an upload to the workflow the run started from.) By hand for a release
 #                  that is out already: Run workflow, with its tag.
+#   Deploy         the site, from main (deploy.yml)
 #
-# The jobs run side by side, each with its own build cache.
+# All that builds starts at once, each with its own build cache; what goes out (Publish, Upload,
+# Deploy) waits until all of it has passed. A push that changes only pages, posts, the book or
+# other texts builds and deploys the site, and nothing else.
+#
+# The caches are kept from main only, and read everywhere: GitHub keeps 10 GB of them, and each
+# branch's own would push main's out.
 
 on:
   push:
@@ -37,9 +45,51 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Changes
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      code: ${{ steps.look.outputs.code }}
+      release: ${{ steps.look.outputs.release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      # Held against the last commit of main that passed, not the push before: what failed there
+      # is looked at again, whatever this push changes.
+      - name: What has changed since main last passed
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)
+            if [ -n "$passed" ] && base=$(git merge-base "$passed" HEAD); then
+              echo "held against $base"
+              changed=$(git diff --name-only "$base" HEAD)
+              echo "$changed"
+              # (The page of the application, hosts/website/frontend/app/, is the site's too: its
+              # job builds and checks that. A change to these workflows runs everything.)
+              if ! grep -qvE '^(hosts/website/|docs/|[^/]+\.md$|\.github/ISSUE_TEMPLATE/|\.github/pull_request_template\.md$|$)' <<<"$changed"; then code=false; fi
+            fi
+          fi
+          release=false
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then release=true; code=true; fi
+          echo "code=$code, release=$release"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   lint:
     name: Lints
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -53,12 +103,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: lint
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
     name: Tests
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     # The tests took 46 s with a warm build cache on a developer machine;
     # a cold build of the dependencies and the workspace takes much longer.
@@ -73,69 +125,98 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # (nextest runs the tests of all programs side by side; cargo runs one program after the
+      # other, each waiting for its slowest test. The examples in the documentation are cargo's.)
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2
+        with:
+          tool: nextest@0.9.114
       - name: Test
-        run: cargo test --workspace --locked
-      # (With the command line as the tests built it: the layer takes target/debug's where
-      # there is no release build.)
+        run: |
+          cargo nextest run --workspace --locked --no-fail-fast
+          cargo test --workspace --locked --doc
+      # (The layer takes target/debug's command line where there is no release build. --workspace:
+      # with the features the tests had, so that nothing they built is built again.)
       - name: The Python layer builds a part
         run: |
-          cargo build --locked -p workpiece-cli
+          cargo build --locked --workspace --bin workpiece
           PYTHONPATH=hosts/python python3 hosts/python/agent/examples/flange.py /tmp/flange.wpc
 
   build:
     name: Builds (${{ matrix.os }})
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
+    needs: changes
+    # (A release builds them itself, on every platform.)
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.release != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        # macOS minutes cost ten times a Linux minute, so the whole workspace is only
-        # compiled there (no tests); release.yml builds and packs both for real.
-        os: [windows-latest, macos-15]
+        # (No tests, and hardly optimized (the profile `ci`): whether the programs compile and
+        # start. release.yml builds and packs both for real. An Intel Mac: the Apple silicon
+        # ones are often not to be had, and a job that waits for one is cancelled in the end.)
+        os: [windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable (a branch: the toolchain is named below)
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: ci
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Compile the programs
-        run: cargo build --release --locked -p workpiece-app -p workpiece-cli
+        run: cargo build --profile ci --locked -p workpiece-app -p workpiece-cli
       - name: Run the command line
         shell: bash
         run: |
           ext=""; [ "${{ runner.os }}" = Windows ] && ext=.exe
-          target/release/workpiece$ext --version
-          target/release/workpiece-app$ext --version
+          target/ci/workpiece$ext --version
+          target/ci/workpiece-app$ext --version
 
   site:
     name: Site
-    # After the release, where a push makes one: the site's download buttons lead to the
-    # release's files, which must be there when the site says so. (always(): a release that
-    # was not wanted, as on a pull request or with the version unchanged, holds nothing up; one
-    # that was wanted and not made, for whatever reason, holds the site back.)
-    needs: [release]
-    if: ${{ always() && (needs.release.outputs.wanted != 'true' || needs.release.outputs.released == 'true') && (github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '') }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.pypi_tag == '' }}
     uses: ./.github/workflows/site.yml
     secrets: inherit
 
   release:
     name: Release
-    # Only from main, and only what passed. (release.yml itself releases nothing while the
-    # version has its tag.)
-    needs: [lint, test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only from main. (release.yml itself builds nothing while the version has its tag.)
+    needs: changes
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true' }}
     uses: ./.github/workflows/release.yml
     secrets: inherit
     permissions:
       contents: write
       id-token: write
 
+  publish:
+    name: Publish
+    needs: [lint, test, release]
+    if: ${{ needs.release.outputs.wanted == 'true' }}
+    uses: ./.github/workflows/publish-release.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: write
+
+  deploy:
+    name: Deploy
+    # After the release, where a push makes one: the site's download buttons lead to the
+    # release's files, which must be there when the site says so. (always(), for what was left
+    # out: nothing that failed is deployed, and of what was left out only what was not wanted.)
+    needs: [changes, lint, test, site, release, publish]
+    if: ${{ always() && needs.site.result == 'success' && needs.site.outputs.deploy == 'true' && !contains(needs.*.result, 'failure') && (needs.changes.outputs.code != 'true' || (needs.lint.result == 'success' && needs.test.result == 'success')) && (needs.changes.outputs.release != 'true' || needs.publish.outputs.released == 'true') }}
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+
   pypi:
     name: Upload to PyPI
     # After a release of this run (not a trial tag such as v0.0.0-test1), or by hand for a tag.
-    needs: release
-    if: ${{ always() && ((needs.release.outputs.released == 'true' && !contains(needs.release.outputs.tag, '-')) || (github.event_name == 'workflow_dispatch' && inputs.pypi_tag != '')) }}
+    needs: [release, publish]
+    if: ${{ always() && ((needs.publish.outputs.released == 'true' && !contains(needs.release.outputs.tag, '-')) || (github.event_name == 'workflow_dispatch' && inputs.pypi_tag != '')) }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

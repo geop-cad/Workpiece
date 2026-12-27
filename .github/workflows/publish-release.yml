@@ -1,0 +1,50 @@
+name: Publish release
+
+# Publishes what this run built and packed (release.yml, wheels.yml) as the GitHub release
+# `tag`, at the commit that was built; that makes the tag where there is none.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+    outputs:
+      released:
+        description: "'true' once the release is out"
+        value: ${{ jobs.release.outputs.released }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    outputs:
+      released: ${{ steps.publish.outputs.released }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: "{archive-*,wheel-*,sdist}"
+          merge-multiple: true
+          path: files
+      - name: Publish the release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          ls -l files
+          # (--target: the tag is made here, at the commit that was built, where it does not exist.)
+          gh release create "$TAG" files/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Workpiece ${{ inputs.version }}" \
+            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The archives are unsigned; the wheels are for pip install workpiece."
+          echo "released=true" >> "$GITHUB_OUTPUT"

@@ -101,11 +101,35 @@ eframe = { version = "0.36.2", default-features = false }
 [profile.release]
 strip = "symbols"
 
+# (Lines for a panic's backtrace, not what a debugger shows of variables,
+# and nothing for the dependencies: that is most of what is compiled and
+# linked. With a debugger: CARGO_PROFILE_DEV_DEBUG=full.)
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
+
+# Whether the programs compile and start, for CI's Windows and macOS builds:
+# the quickest build there is, and slow programs.
+[profile.ci]
+inherits = "dev"
+opt-level = 0
+debug = false
+incremental = false
+
+[profile.ci.package."*"]
+opt-level = 0
+
+# The app as quick as a release's, built again soon after an edit:
+# cargo run --profile quick -p workpiece-app
+[profile.quick]
+inherits = "release"
+incremental = true
+codegen-units = 256
+strip = false
 
 # What reads other programs' files (cad/cad-convert) is a million and a
 # half lines that run once for each file opened: built to be small in a

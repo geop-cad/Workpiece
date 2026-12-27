@@ -1,0 +1,85 @@
+name: Deploy
+
+# Puts the site that this run built (site.yml's artifact) on Cloudflare Pages, with the
+# assistant's functions. Called by ci.yml after all has passed and any release is out, and by
+# site.yml when that is run by hand; what it needs set up once is said there.
+
+on:
+  workflow_call:
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: 9f1c6a47335dac47c8e580e269b0ae8d
+  # Wrangler for the budget worker, and for hosts/website/cloud/ until its package.json brings its own.
+  WRANGLER_VERSION: "4.152.0"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to workpiece.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-workpiece
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          # Where hosts/website/cloud/wrangler.toml's pages_build_output_dir expects it.
+          path: site
+      - name: What there is to deploy
+        id: parts
+        run: |
+          if [ -d hosts/website/cloud/budget-worker ]; then echo "budget=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -f hosts/website/cloud/wrangler.toml ]; then echo "cloud=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.parts.outputs.cloud == 'true'
+        with:
+          node-version: 24
+      # The functions bundle their dependencies (the Anthropic SDK) when Wrangler uploads them.
+      - name: Install the functions' dependencies
+        if: steps.parts.outputs.cloud == 'true' && hashFiles('hosts/website/cloud/package-lock.json') != ''
+        working-directory: hosts/website/cloud
+        run: npm ci
+      - name: Make sure the Pages project exists
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: pages project create workpiece --production-branch main
+      # The assistant's budget: the Durable Object the Pages project binds (hosts/website/cloud/wrangler.toml,
+      # script_name), so it goes first. Its vars are the money caps.
+      - name: Deploy the assistant's budget worker
+        if: steps.parts.outputs.budget == 'true'
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          workingDirectory: hosts/website/cloud/budget-worker
+          command: deploy
+      # Run from hosts/website/cloud/ so Wrangler finds its functions/ (Pages Functions are found relative to the
+      # working directory, not to the folder deployed) and its wrangler.toml, which holds every
+      # binding and var of the project; the secrets stay set on the project.
+      - name: Deploy the site and the functions
+        if: steps.parts.outputs.cloud == 'true'
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          workingDirectory: hosts/website/cloud
+          command: pages deploy ../../../site --project-name=workpiece --branch=main --commit-dirty=true
+      - name: Deploy the site (no functions yet)
+        if: steps.parts.outputs.cloud != 'true'
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: pages deploy site --project-name=workpiece --branch=main --commit-dirty=true

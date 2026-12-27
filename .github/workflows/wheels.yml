@@ -207,7 +207,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "/tmp/sdist-build/src/rust -> target"
+      # (Whether it builds and works, not how fast it is: hardly optimized.)
       - name: Build a wheel from the sdist and try it
+        env:
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
         run: |
           # (One folder whatever the version, which the cache above may have put there already
           # with the last build in it.)

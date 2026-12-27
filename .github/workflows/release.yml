@@ -34,7 +34,8 @@ name: Release
 #   SmartScreen warns on the first start ("More info" > "Run anyway").
 #   The wheels carry unsigned programs; pip does not set the macOS quarantine flag.
 
-# Called by ci.yml on a push to main, once the lints and the tests have passed.
+# Called by ci.yml on a push to main, beside the lints and the tests: this only builds and packs.
+# What it packed is published (publish-release.yml) once those have passed too.
 
 on:
   push:
@@ -51,9 +52,9 @@ on:
       wanted:
         description: "'true' when this run was to make a release (the version has no tag yet)"
         value: ${{ jobs.version.outputs.go }}
-      released:
-        description: "true if a GitHub release was published by this run"
-        value: ${{ jobs.release.outputs.released }}
+      version:
+        description: "The version in Cargo.toml"
+        value: ${{ jobs.version.outputs.version }}
   workflow_dispatch:
     inputs:
       platforms:
@@ -217,37 +218,19 @@ jobs:
           path: archives/*
           if-no-files-found: error
 
+  # (For a tag pushed by hand. On main ci.yml publishes, once the lints and the tests have
+  # passed as well, which this does not wait for.)
+  # always(): the macOS jobs may have been left out by a manual run.
   release:
     name: Release
-    # always(): the macOS jobs may have been left out by a manual run. From main (a new version)
-    # or from a tag.
-    if: ${{ always() && needs.version.outputs.go == 'true' && (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main') && needs.package.result == 'success' && needs.wheels.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.package-macos.result) }}
+    if: ${{ always() && github.workflow == 'Release' && needs.version.outputs.go == 'true' && startsWith(github.ref, 'refs/tags/') && needs.package.result == 'success' && needs.wheels.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.package-macos.result) }}
     needs: [version, wheels, package, package-macos]
-    runs-on: ubuntu-22.04
+    uses: ./.github/workflows/publish-release.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      version: ${{ needs.version.outputs.version }}
     permissions:
       contents: write
-    outputs:
-      released: ${{ steps.publish.outputs.released }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          pattern: "{archive-*,wheel-*,sdist}"
-          merge-multiple: true
-          path: files
-      - name: Publish the release
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
-        run: |
-          ls -l files
-          # (--target: the tag is made here, at the commit that was built, where it does not exist.)
-          gh release create "$TAG" files/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Workpiece ${{ needs.version.outputs.version }}" \
-            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The archives are unsigned; the wheels are for pip install workpiece."
-          echo "released=true" >> "$GITHUB_OUTPUT"
 
   pypi:
     name: Upload to PyPI
