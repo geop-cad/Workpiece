@@ -66,7 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An assembly built anew from its script put its fasteners' holes into its parts too late for a wire routed after them, and could not be built.
 - A flat face with a hole beside a window could be drawn and exported (STL and the other meshes) with the hole filled and a corner of the window covered. The solid was right.
 - Screws go into the threaded holes of the standard brushed and inrunner motors, and into the sides of the micro FPV camera: the holes were a millimetre deep, or not there.
-- A number typed for a part's position while the assembly was still being worked out lost what had been typed so far, and the rest was taken for the whole number.
+- A number typed for a part's position while the assembly was still being worked out lost what had been typed so far, and the rest was taken for the whole number. The same in every number of a dialog: −90 typed for a joint that stops at −45 was −45 with the rest of the keys behind it.
 - A hole's rim, and any other round edge, is taken where an axis is asked for: a fastener is put into a hole by clicking its rim.
 - Fasteners in several holes flipped: all of them turn round, not only the first.
 - A part changed from a mate that was only begun to Fixed kept the half of it, and could not be built.

@@ -37,6 +37,32 @@ fn exact(value: &mut f64, decimals: usize) -> egui::DragValue<'_> {
         })
 }
 
+/// Draws the field of a number that is `now`, as `draw` has it, and gives
+/// what it says then. While it is typed into it goes on from what was typed:
+/// a step often settles on another number (a joint at its limit, a turn
+/// given back in the last digit nearly), and egui drops the text of a
+/// number that changes under it, so that the next key would be added to
+/// that one. What it settled on shows once the field is left.
+fn typed_on(
+    ui: &mut egui::Ui,
+    held: egui::Id,
+    now: f64,
+    draw: impl FnOnce(&mut egui::Ui, &mut f64) -> egui::Response,
+) -> (egui::Response, f64) {
+    let mut value = ui.data(|d| d.get_temp(held)).unwrap_or(now);
+    let response = draw(ui, &mut value);
+    let typing = response.has_focus();
+    ui.data_mut(|d| match typing {
+        true => {
+            d.insert_temp(held, value);
+        }
+        false => {
+            d.remove::<f64>(held);
+        }
+    });
+    (response, value)
+}
+
 /// A row of a list of `size` with a picture of what it is: `picture`, once
 /// it is there (`coming`, till then), then its `name`. The pointer on it
 /// shows the picture larger.
@@ -628,22 +654,25 @@ impl Fields<'_> {
                     }
                     let typed = std::cell::RefCell::new(None);
                     // (A whole number — a count — shows and drags as one.)
-                    let mut field = if input.integer {
-                        egui::DragValue::new(&mut value).speed(0.05).fixed_decimals(0)
-                    } else {
-                        exact(&mut value, 4).speed(0.01)
-                    };
-                    if input.on_text.is_some() {
-                        field = field.custom_parser(|text| {
-                            let number = text.trim().parse::<f64>().ok();
-                            if number.is_none() {
-                                *typed.borrow_mut() = Some(text.to_owned());
-                            }
-                            // What is no number leaves the value as it is.
-                            number.or(Some(input.value))
-                        });
-                    }
-                    let mut response = ui.add(field);
+                    let held = ui.id().with(("held", path.clone()));
+                    let (mut response, value) = typed_on(ui, held, value, |ui, value| {
+                        let mut field = if input.integer {
+                            egui::DragValue::new(value).speed(0.05).fixed_decimals(0)
+                        } else {
+                            exact(value, 4).speed(0.01)
+                        };
+                        if input.on_text.is_some() {
+                            field = field.custom_parser(|text| {
+                                let number = text.trim().parse::<f64>().ok();
+                                if number.is_none() {
+                                    *typed.borrow_mut() = Some(text.to_owned());
+                                }
+                                // What is no number leaves the value as it is.
+                                number.or(Some(input.value))
+                            });
+                        }
+                        ui.add(field)
+                    });
                     self.mark(ui, response.rect, path, Bit::Whole);
                     if input.on_text.is_some() {
                         response = response.on_hover_text(
@@ -846,27 +875,16 @@ impl Fields<'_> {
                             caption(ui, label, Some(icon));
                             for (k, (axis, value)) in Axis::ALL.into_iter().zip(values).enumerate()
                             {
-                                // (What is typed is dropped once the value under it
-                                // changes, as it does in the last digit when the
-                                // part is placed anew: it is held meanwhile.)
                                 let held = egui::Id::new(("held", &*path, row, k));
-                                let mut v = ui.data(|d| d.get_temp(held)).unwrap_or(value);
-                                let before = v;
                                 // (Taken once it is entered: the pose gives back what is
                                 // typed only nearly, and the field would show that,
                                 // rounded, while it is typed.)
-                                let field = exact(&mut v, if row == 0 { 4 } else { 2 })
-                                    .update_while_editing(false)
-                                    .speed(speed)
-                                    .suffix(suffix);
-                                let response = ui.add_sized([56.0, 20.0], field);
-                                let typing = response.has_focus();
-                                ui.data_mut(|d| {
-                                    if typing {
-                                        d.insert_temp(held, before);
-                                    } else {
-                                        d.remove::<f64>(held);
-                                    }
+                                let (response, v) = typed_on(ui, held, value, |ui, v| {
+                                    let field = exact(v, if row == 0 { 4 } else { 2 })
+                                        .update_while_editing(false)
+                                        .speed(speed)
+                                        .suffix(suffix);
+                                    ui.add_sized([56.0, 20.0], field)
                                 });
                                 self.mark(ui, response.rect, path, Bit::Number(3 * row + k));
                                 if response.changed() {
@@ -2338,5 +2356,72 @@ pub fn pinned(
                     });
             });
         super::marks::note_over(shown.response.rect, k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a number is that is kept from -135 to -45, once `keys` are typed
+    /// over it one a frame, and what each made of it.
+    fn typed_over(keys: &str) -> (f64, Vec<f64>) {
+        let ctx = egui::Context::default();
+        let (mut now, mut said) = (-45.0_f64, Vec::new());
+        let mut at = egui::Pos2::ZERO;
+        let mut frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut drawn = ctx.run_ui(input, |ui| {
+                let (response, v) = typed_on(ui, egui::Id::new("held"), now, |ui, v| {
+                    ui.add(exact(v, 4).speed(0.01))
+                });
+                at = response.rect.center();
+                if response.changed() {
+                    said.push(v);
+                    now = v.clamp(-135.0, -45.0);
+                }
+            });
+            drawn.textures_delta.clear();
+            at
+        };
+        let at = frame(Vec::new());
+        for pressed in [true, false] {
+            frame(vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+        }
+        // (Clicked, it takes the keyboard with all of it selected.)
+        frame(Vec::new());
+        for key in keys.chars() {
+            frame(vec![egui::Event::Text(key.to_string())]);
+            frame(Vec::new());
+        }
+        frame(vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        frame(Vec::new());
+        (now, said)
+    }
+
+    #[test]
+    fn what_is_typed_stays_where_the_number_stops_at_a_limit() {
+        // (-9 is past the limit: it stands at -45 till the 0 comes.)
+        assert_eq!(typed_over("-90.5").0, -90.5);
+        assert_eq!(typed_over("-100").1.last(), Some(&-100.0));
+        // Left past the limit, it is at that.
+        assert_eq!(typed_over("-9").0, -45.0);
     }
 }

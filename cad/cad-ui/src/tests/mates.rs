@@ -656,3 +656,65 @@ fn two_round_edges_are_held_centre_on_centre() -> anyhow::Result<()> {
     assert!(lid(&m).axis(Axis::Z).z < 0.95, "laid over");
     Ok(())
 }
+
+#[test]
+fn an_angle_typed_a_key_at_a_time_is_where_it_ends_up() -> anyhow::Result<()> {
+    let mut m = placing()?;
+    choose(&mut m, "Constraint", 0, "Revolute: concentric, coincident")?;
+    let rim = "post/end/e8";
+    let around = |r: f64, z: f64| {
+        let a = (-60.0_f64).to_radians();
+        [r * libm::cos(a), r * libm::sin(a), z]
+    };
+    choose(&mut m, "Angle", 0, "Limited")?;
+    enter(&mut m, "from", -135.0)?;
+    enter(&mut m, "to", -45.0)?;
+    click_on(&mut m, "base", rim, around(0.3, 1.25))?;
+    click_on(&mut m, "lid", rim, around(0.15, 0.7))?;
+    let stands = |m: &Model| {
+        let view = View::new(m);
+        let mut at = None;
+        view.edit_dialog
+            .as_ref()
+            .expect("it")
+            .fields()
+            .visit(&mut |w| {
+                if let Widget::NumericInput(n) = w
+                    && n.label == "Turned to (°)"
+                {
+                    at = Some(n.value);
+                }
+            });
+        at.expect("the field")
+    };
+    m.engine = workpiece_part::Engine::threaded(2);
+    m.background = true;
+    let wait = |m: &mut Model| {
+        while m.poll() {
+            std::thread::yield_now();
+        }
+    };
+    // Whichever of the keys its build is waited for after.
+    for waited in 0..64 {
+        enter(&mut m, "Turned to (°)", -60.0)?;
+        wait(&mut m);
+        for (k, v) in [-9.0, -90.0, -90.0008].into_iter().enumerate() {
+            enter(&mut m, "Turned to (°)", v)?;
+            if waited >> k & 1 == 1 {
+                wait(&mut m);
+            }
+            if waited >> (k + 3) & 1 == 1 {
+                m.poll();
+            }
+        }
+        wait(&mut m);
+        m.update(Message::EndEdit)?;
+        wait(&mut m);
+        assert!(
+            (stands(&m) + 90.0008).abs() < 1e-6,
+            "{waited}: {}",
+            stands(&m)
+        );
+    }
+    Ok(())
+}
