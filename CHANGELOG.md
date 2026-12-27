@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Added
 
 - Assembly features: a step of an assembly can change the parts placed in it. An extrusion, a revolution, a hole, a boolean, a fillet or any other step that changes bodies takes those of placed parts, picked in the view (none picked: the assembly's own, as before). Each part it changes gets a step for it in its own program, and goes on from there: opened alone it has the cut too. Edited from the part, the assembly opens and the step is edited in it, and closes again after. Undo, rename, delete and save go through all the files. Where a part is placed depends only on what it is before the first such step; a reference to anything later is refused and says so. Features of which each waits for the other (two assemblies that edit the same parts in different orders, as after a merge) are refused, naming the features and the parts; a feature that cannot be made in one of its parts is made in none, and every one of them says why when it is opened alone.
