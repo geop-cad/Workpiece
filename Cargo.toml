@@ -123,14 +123,6 @@ incremental = false
 [profile.ci.package."*"]
 opt-level = 0
 
-# The app as quick as a release's, built again soon after an edit:
-# cargo run --profile quick -p workpiece-app
-[profile.quick]
-inherits = "release"
-incremental = true
-codegen-units = 256
-strip = false
-
 # What reads other programs' files (cad/cad-convert) is a million and a
 # half lines that run once for each file opened: built to be small in a
 # release, and quickly while developing.
