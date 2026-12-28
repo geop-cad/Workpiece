@@ -1409,7 +1409,14 @@ fn the_context_menu_offers_what_fits() -> anyhow::Result<()> {
     // One face: what is made of one — a sketch on it, a plane off it,
     // a frame on it, and what works on faces; an axis is not.
     let offered = labels(&m);
-    for wanted in ["Sketch", "Plane", "Frame", "Shell", "Clear selection"] {
+    for wanted in [
+        "Sketch",
+        "Plane",
+        "Frame",
+        "Extrude",
+        "Shell",
+        "Clear selection",
+    ] {
         assert!(
             offered.iter().any(|l| l == wanted),
             "{wanted} of {offered:?}"

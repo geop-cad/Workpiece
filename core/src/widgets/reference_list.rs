@@ -108,9 +108,18 @@ impl<M: 'static> ReferenceList<M> {
     /// The same box, taking the curves of sketches one by one too
     /// (`sketch1/e7`).
     #[must_use]
-    pub fn with_sketch_curves(mut self) -> Self {
-        if !self.kinds.contains(&ReferenceKind::SketchCurve) {
-            self.kinds.push(ReferenceKind::SketchCurve);
+    pub fn with_sketch_curves(self) -> Self {
+        self.also(ReferenceKind::SketchCurve)
+    }
+
+    /// Takes faces too: each for the edges round it.
+    pub fn with_faces(self) -> Self {
+        self.also(ReferenceKind::Face)
+    }
+
+    fn also(mut self, kind: ReferenceKind) -> Self {
+        if !self.kinds.contains(&kind) {
+            self.kinds.push(kind);
         }
         self
     }

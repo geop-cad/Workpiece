@@ -55,10 +55,10 @@ pub enum What {
         /// What it does to the bodies there are.
         op: Op,
     },
-    /// Areas of a sketch, swept along its normal.
+    /// Areas of a sketch, or a face, swept along the normal.
     Extrude {
         /// The areas.
-        profile: Areas,
+        profile: Swept,
         /// How far it goes.
         reach: Reach,
         /// What it does to the bodies there are.
@@ -102,6 +102,54 @@ pub enum What {
         /// What each is like.
         drill: Drill,
     },
+    /// Bodies made into one, or one cut by others.
+    Combine {
+        /// The body that is changed.
+        target: BodyPick,
+        /// The bodies it is changed with; they are used up.
+        tools: Vec<BodyPick>,
+        /// How.
+        op: Op,
+    },
+    /// Bodies cut in two by a plane.
+    Split {
+        /// The bodies.
+        bodies: Vec<BodyPick>,
+        /// A point of the plane.
+        origin: V3,
+        /// Its normal.
+        normal: V3,
+    },
+    /// Bodies turned, then moved.
+    Move {
+        /// The bodies.
+        bodies: Vec<BodyPick>,
+        /// The axis they are turned about, a point of it and its
+        /// direction, and by how much (radians).
+        turn: Option<(V3, V3, f64)>,
+        /// How far they are moved then.
+        by: V3,
+        /// Whether they stay, and copies of them go there.
+        copy: bool,
+    },
+    /// Bodies taken away.
+    Delete(Vec<BodyPick>),
+    /// A body hollowed.
+    Shell {
+        /// The faces it is open at.
+        open: Vec<FacePick>,
+        /// How thick its wall is.
+        thickness: f64,
+    },
+    /// Whole bodies done again at other places.
+    RepeatBodies {
+        /// The bodies.
+        bodies: Vec<BodyPick>,
+        /// Where.
+        places: Places,
+        /// Whether each copy is one with the body.
+        join: bool,
+    },
     /// Features done again at other places.
     Repeat {
         /// The features, by their ids.
@@ -116,8 +164,11 @@ pub enum What {
 pub enum Reach {
     /// From one distance to another, signed.
     Between(f64, f64),
-    /// From the sketch to where it ends.
+    /// From the sketch, or so far off it the way it goes, to where it
+    /// ends.
     To {
+        /// How far off the sketch it starts.
+        start: f64,
         /// Where that is.
         end: End,
         /// Whether it goes against the normal.
@@ -153,6 +204,9 @@ pub enum Bevel {
     /// So far across the first face of each edge, and at an angle
     /// (radians) to it.
     Angled(f64, f64),
+    /// So far across the first face of each edge, and so far across the
+    /// other.
+    Two(f64, f64),
 }
 
 /// What a hole is like.
@@ -258,6 +312,15 @@ pub enum Op {
     Intersect,
 }
 
+/// What an extrusion sweeps.
+#[derive(Debug, Clone)]
+pub enum Swept {
+    /// Areas of a sketch, along its plane's normal.
+    Areas(Areas),
+    /// A flat face, out of its body.
+    Face(FacePick),
+}
+
 /// The areas of a sketch that a feature takes.
 #[derive(Debug, Clone)]
 pub struct Areas {
@@ -333,6 +396,16 @@ pub struct FacePick {
     pub edges: Vec<EdgeAt>,
     /// What made it.
     pub name: Option<FaceName>,
+    /// The plane it is in: a point of that, and its normal.
+    pub flat: Option<(V3, V3)>,
+}
+
+/// A body that a feature picks, by the edges it has just before that;
+/// none where the source does not say it.
+#[derive(Debug, Clone, Default)]
+pub struct BodyPick {
+    /// The edges.
+    pub edges: Vec<EdgeAt>,
 }
 
 /// A face, by what made it.

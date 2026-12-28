@@ -10,16 +10,20 @@ use workpiece_core::world::topo::{EdgeId, FaceId};
 use workpiece_core::world::{AreaPick, DatumPlane, ORIGIN, Profile};
 use workpiece_core::{Measure, Pose, Reference, Source, World};
 use workpiece_ops_blend::{Chamfer, ChamferArgs, Fillet, FilletArgs};
-use workpiece_ops_bodies::{Along, Mirror, MirrorArgs, Pattern, PatternArgs};
+use workpiece_ops_bodies::{
+    Along, CombineArgs, CombineBodies, DeleteBody, DeleteBodyArgs, Mirror, MirrorArgs, Motion,
+    Pattern, PatternArgs, Repeat, Split, SplitArgs, Transform, TransformArgs,
+};
 use workpiece_ops_datum::{AddFrame, AddFrameArgs};
+use workpiece_ops_faces::{Shell, ShellArgs};
 use workpiece_ops_features::{Hole, HoleArgs, HoleKind, HolePlace, ThreadEnd};
 use workpiece_ops_sketch::{Kind, Sketch, SketchAxis};
 use workpiece_ops_sweep::{Extent, Extrude, ExtrudeArgs, Revolve, RevolveArgs};
 use workpiece_part::{AnyOperation, Cancel, Engine, Part, Workspace};
 
 use crate::history::{
-    Area, Areas, Bevel, Deep, Drill, EdgeAt, EdgePick, End, FaceName, FacePart, FacePick, Feature,
-    Head, History, Op, Places, Reach, Row, V3, What,
+    Area, Areas, Bevel, BodyPick, Deep, Drill, EdgeAt, EdgePick, End, FaceName, FacePart, FacePick,
+    Feature, Head, History, Op, Places, Reach, Row, Swept, V3, What,
 };
 use crate::sketch;
 
@@ -205,6 +209,47 @@ fn combine(op: Op) -> workpiece_shape::bodies::Combine {
     }
 }
 
+/// What a pattern or a mirror does again.
+#[derive(Clone)]
+enum Again {
+    /// What the steps did that made these faces.
+    Features(Vec<Source>),
+    /// These bodies, each copy one with its body or not.
+    Bodies(Vec<Source>, bool),
+}
+
+impl Again {
+    fn of(&self) -> Repeat {
+        match self {
+            Again::Features(_) => Repeat::Features,
+            Again::Bodies(..) => Repeat::Bodies,
+        }
+    }
+
+    fn features<T>(&self) -> Vec<Reference<T>> {
+        match self {
+            Again::Features(faces) => Reference::each(faces.clone()),
+            Again::Bodies(..) => Vec::new(),
+        }
+    }
+
+    fn bodies<T>(&self) -> Vec<Reference<T>> {
+        match self {
+            Again::Features(_) => Vec::new(),
+            Again::Bodies(bodies, _) => Reference::each(bodies.clone()),
+        }
+    }
+
+    /// What becomes of copies of bodies.
+    fn becomes(&self) -> workpiece_shape::bodies::Combine {
+        use workpiece_shape::bodies::Combine;
+        match self {
+            Again::Bodies(_, true) => Combine::Join,
+            _ => Combine::NewBody,
+        }
+    }
+}
+
 impl Maker<'_> {
     fn build(&self, part: &Part) -> anyhow::Result<Arc<World>> {
         build_with(&self.engine, part)
@@ -297,10 +342,17 @@ impl Maker<'_> {
             }
             What::Extrude { profile, reach, op } => {
                 let mut args = self.reached(reach, &f.name)?;
-                let (sketch, areas) = self.areas(profile)?;
+                match profile {
+                    Swept::Areas(areas) => {
+                        let (sketch, areas) = self.areas(areas)?;
+                        args.sketch = Some(sketch::profile(&sketch).into());
+                        args.areas = areas;
+                    }
+                    Swept::Face(face) => {
+                        args.curves = vec![Source::Topology(self.face(face)?).into()];
+                    }
+                }
                 let id = self.id(&f.name);
-                args.sketch = Some(sketch::profile(&sketch).into());
-                args.areas = areas;
                 args.combine = combine(*op);
                 self.step(Extrude { id, args })?;
                 Ok(Vec::new())
@@ -349,6 +401,14 @@ impl Maker<'_> {
                 let mut args = ChamferArgs::default();
                 match cut {
                     Bevel::Equal(distance) => args.distance = Measure::new(*distance),
+                    Bevel::Two(first, second) => {
+                        args.distance = Measure::new(*first);
+                        args.second = Measure::new(*second);
+                        args.two = true;
+                        args.flip = self.second(picks, &edges)?;
+                        let doubt = || format!("which side {:?} is measured on", f.name);
+                        self.doubt.get_or_insert_with(doubt);
+                    }
                     // (As far across both, whichever of them it is said
                     // of, where they stand square to each other.)
                     Bevel::Angled(distance, angle) => {
@@ -376,8 +436,90 @@ impl Maker<'_> {
             } => self.hole(sketch, face.as_ref(), drill, &f.name),
             What::Repeat { features, places } => {
                 for faces in self.groups(features)? {
-                    self.repeat(faces, places, &f.name)?;
+                    self.repeat(&Again::Features(faces), places, &f.name)?;
                 }
+                Ok(Vec::new())
+            }
+            What::RepeatBodies {
+                bodies,
+                places,
+                join,
+            } => {
+                let bodies = self.bodies(bodies)?;
+                self.repeat(&Again::Bodies(bodies, *join), places, &f.name)?;
+                Ok(Vec::new())
+            }
+            What::Combine { target, tools, op } => {
+                let target = self.body(target)?;
+                let tools = self.bodies(tools)?;
+                for tool in tools {
+                    // (What was one body with it before needs nothing.)
+                    if tool == target {
+                        continue;
+                    }
+                    let id = self.id(&f.name);
+                    self.step(CombineBodies {
+                        id,
+                        args: CombineArgs {
+                            target: Some(target.clone().into()),
+                            how: combine(*op),
+                            tool: Some(tool.into()),
+                        },
+                    })?;
+                }
+                Ok(Vec::new())
+            }
+            What::Split {
+                bodies,
+                origin,
+                normal,
+            } => {
+                let bodies = self.bodies(bodies)?;
+                let plane = self.flat_plane(*origin, *normal, &f.name)?;
+                let id = self.id(&f.name);
+                self.step(Split {
+                    id,
+                    args: SplitArgs {
+                        target: workpiece_core::Targets(Reference::each(bodies)),
+                        by: vec![Reference::new(plane.source)],
+                        ..SplitArgs::default()
+                    },
+                })?;
+                Ok(Vec::new())
+            }
+            What::Move {
+                bodies,
+                turn,
+                by,
+                copy,
+            } => {
+                for body in self.bodies(bodies)? {
+                    self.carry(body, turn.as_ref(), *by, *copy, &f.name)?;
+                }
+                Ok(Vec::new())
+            }
+            What::Delete(bodies) => {
+                let bodies = self.bodies(bodies)?;
+                let id = self.id(&f.name);
+                self.step(DeleteBody {
+                    id,
+                    args: DeleteBodyArgs {
+                        bodies: Reference::each(bodies),
+                    },
+                })?;
+                Ok(Vec::new())
+            }
+            What::Shell { open, thickness } => {
+                let open = open.iter().map(|f| Ok(Source::Topology(self.face(f)?)));
+                let faces = Reference::each(open.collect::<anyhow::Result<Vec<_>>>()?);
+                let id = self.id(&f.name);
+                self.step(Shell {
+                    id,
+                    args: ShellArgs {
+                        faces,
+                        thickness: Measure::new(*thickness),
+                    },
+                })?;
                 Ok(Vec::new())
             }
         }
@@ -551,7 +693,90 @@ impl Maker<'_> {
         Ok(groups)
     }
 
-    fn repeat(&mut self, faces: Vec<Source>, places: &Places, name: &str) -> anyhow::Result<()> {
+    /// `body` (or a copy of it) turned about an axis, and moved then.
+    fn carry(
+        &mut self,
+        mut body: Source,
+        turn: Option<&(V3, V3, f64)>,
+        by: V3,
+        mut copy: bool,
+        name: &str,
+    ) -> anyhow::Result<()> {
+        let mut steps = Vec::new();
+        if let Some((origin, direction, angle)) = turn {
+            steps.push(TransformArgs {
+                motion: Motion::Rotate,
+                axis: Some(self.axis(*origin, *direction, name)?.into()),
+                angle: Measure::new(tidy(angle.to_degrees())),
+                ..TransformArgs::default()
+            });
+        }
+        if by.iter().any(|v| v.abs() > 1e-9) || steps.is_empty() {
+            steps.push(TransformArgs {
+                motion: Motion::Move,
+                by: by.map(|v| Measure::new(tidy(v))),
+                ..TransformArgs::default()
+            });
+        }
+        for mut args in steps {
+            let id = self.id(name);
+            args.body = Some(body.clone().into());
+            args.copy = copy;
+            self.step(Transform {
+                id: id.clone(),
+                args,
+            })?;
+            if copy {
+                (body, copy) = (Source::Topology(id), false);
+            }
+        }
+        Ok(())
+    }
+
+    /// The bodies of the part as it is that `picked` pick, each once.
+    fn bodies(&self, picked: &[BodyPick]) -> anyhow::Result<Vec<Source>> {
+        let mut found = Vec::new();
+        for pick in picked {
+            let body = self.body(pick)?;
+            if !found.contains(&body) {
+                found.push(body);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The body of the part as it is that `pick` picks: the only one
+    /// there is, or the one with the most of its edges.
+    fn body(&self, pick: &BodyPick) -> anyhow::Result<Source> {
+        let topo = &self.world.topo;
+        let all = workpiece_shape::bodies::solids(topo);
+        if let [(_, name)] = all.as_slice() {
+            return Ok(Source::Topology(name.clone()));
+        }
+        anyhow::ensure!(
+            !pick.edges.is_empty(),
+            "the file does not say which body is picked"
+        );
+        // (A few of its edges tell it from the others.)
+        let every = pick.edges.len().div_ceil(40);
+        let picked = pick.edges.iter().step_by(every);
+        let places: Vec<Vec<EdgeId>> = picked.map(|e| self.edges_at(e)).collect();
+        let mut found: Vec<(usize, &String)> = Vec::new();
+        for (id, name) in &all {
+            let faces = topo.body_faces(*id).unwrap_or_default();
+            let own: BTreeSet<EdgeId> = faces.into_iter().flat_map(|f| self.round(f)).collect();
+            let has = |e: &&Vec<EdgeId>| e.iter().any(|e| own.contains(e));
+            found.push((places.iter().filter(has).count(), name));
+        }
+        found.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+        match found.as_slice() {
+            [(n, name), (next, _), ..] if n > next => Ok(Source::Topology((*name).clone())),
+            [] => bail!("there is no body"),
+            _ => bail!("a picked body is not found in the part"),
+        }
+    }
+
+    fn repeat(&mut self, again: &Again, places: &Places, name: &str) -> anyhow::Result<()> {
         match places {
             Places::Mirror { origin, normal } => {
                 let plane = self.flat_plane(*origin, *normal, name)?;
@@ -559,9 +784,11 @@ impl Maker<'_> {
                 self.step(Mirror {
                     id,
                     args: MirrorArgs {
-                        features: Reference::each(faces),
+                        of: again.of(),
+                        features: again.features(),
+                        bodies: again.bodies(),
                         plane: Some(plane),
-                        ..MirrorArgs::default()
+                        combine: again.becomes(),
                     },
                 })
             }
@@ -599,7 +826,10 @@ impl Maker<'_> {
                 self.step(Pattern {
                     id,
                     args: PatternArgs {
-                        features: Reference::each(faces),
+                        of: again.of(),
+                        features: again.features(),
+                        bodies: again.bodies(),
+                        combine: again.becomes(),
                         along: Along::Circle,
                         axis: Some(axis.into()),
                         count: *count,
@@ -613,23 +843,34 @@ impl Maker<'_> {
                 second,
                 only_first,
             } => {
-                let row = self.row(faces.clone(), first, name)?;
+                let row = self.row(again, first, name)?;
                 let Some(second) = second else { return Ok(()) };
-                let mut again = faces;
-                if let (Some(row), false) = (row, only_first) {
-                    let copies = self.faces_of(&row, |_| true);
-                    let copy = copies.first().and_then(|&f| self.world.topo.name_of(f));
-                    let copy = copy.context("no face of the first row is left")?;
-                    again.push(Source::Topology(copy.to_owned()));
+                let mut again = again.clone();
+                match (row, &mut again) {
+                    (Some(row), Again::Features(faces)) if !only_first => {
+                        let copies = self.faces_of(&row, |_| true);
+                        let copy = copies.first().and_then(|&f| self.world.topo.name_of(f));
+                        let copy = copy.context("no face of the first row is left")?;
+                        faces.push(Source::Topology(copy.to_owned()));
+                    }
+                    (Some(row), Again::Bodies(bodies, false)) if !only_first => {
+                        let all = workpiece_shape::bodies::solids(&self.world.topo);
+                        let own = format!("{row}/");
+                        let copies = all.into_iter().map(|b| b.1);
+                        let copies = copies.filter(|n| *n == row || n.starts_with(&own));
+                        bodies.extend(copies.map(Source::Topology));
+                    }
+                    // (Joined with it, they go with it.)
+                    _ => {}
                 }
-                self.row(again, second, name)?;
+                self.row(&again, second, name)?;
                 Ok(())
             }
         }
     }
 
     /// Copies along a line: the step that makes them, if there are any.
-    fn row(&mut self, faces: Vec<Source>, row: &Row, name: &str) -> anyhow::Result<Option<String>> {
+    fn row(&mut self, again: &Again, row: &Row, name: &str) -> anyhow::Result<Option<String>> {
         if row.count < 2 {
             return Ok(None);
         }
@@ -640,7 +881,10 @@ impl Maker<'_> {
         self.step(Pattern {
             id: id.clone(),
             args: PatternArgs {
-                features: Reference::each(faces),
+                of: again.of(),
+                features: again.features(),
+                bodies: again.bodies(),
+                combine: again.becomes(),
                 along: Along::Line,
                 axis: Some(axis.into()),
                 count: row.count,
@@ -656,14 +900,20 @@ impl Maker<'_> {
         let mut args = ExtrudeArgs::default();
         match reach {
             Reach::Between(from, to) => {
-                let (extent, distance, flip) = reached((*from, *to))?;
+                let (extent, start, distance, flip) = reached((*from, *to))?;
                 args.extent = extent;
+                args.start = Measure::new(start);
                 args.distance = Measure::new(distance);
                 args.flip = flip;
             }
             Reach::ThroughBoth => args.extent = Extent::ThroughBoth,
-            Reach::To { end, against } => {
+            Reach::To {
+                start,
+                end,
+                against,
+            } => {
                 args.flip = *against;
+                args.start = Measure::new(tidy(*start));
                 args.extent = match end {
                     End::Through => Extent::ThroughAll,
                     End::Next => Extent::ToNext,
@@ -962,6 +1212,22 @@ impl Maker<'_> {
         if let ([], Some(name)) = (found.as_slice(), &pick.name) {
             found = self.faces_named(name);
         }
+        // (By its plane alone where no other face is in that.)
+        if let ([], Some((origin, normal))) = (found.as_slice(), pick.flat) {
+            let (origin, normal) = (p3(origin), p3(normal));
+            let faces = topo.faces().iter().map(|(id, _)| id);
+            found = faces
+                .filter(|&f| {
+                    let name = topo.name_of(f);
+                    let face = name.map(|n| Reference::new(Source::Topology(n.to_owned())));
+                    let flat = face.and_then(|f| self.world.resolve::<DatumPlane>(&f).ok());
+                    flat.is_some_and(|flat| {
+                        flat.normal().cross(normal).length() < 1e-7
+                            && (flat.origin() - origin).dot(normal).abs() < 1e-6
+                    })
+                })
+                .collect();
+        }
         match found.as_slice() {
             [face] => Ok(topo
                 .name_of(*face)
@@ -1009,7 +1275,7 @@ impl Maker<'_> {
         for (pick, edge) in picks.iter().zip(edges) {
             let face = FacePick {
                 edges: pick.first.clone(),
-                name: None,
+                ..FacePick::default()
             };
             let face = self.face(&face);
             let face = face.context("the file does not say which side its size is of")?;
@@ -1167,19 +1433,20 @@ fn tidy(v: f64) -> f64 {
 }
 
 /// How an extrusion from `from` to `to` along the sketch's normal is
-/// said.
-fn reached((from, to): (f64, f64)) -> anyhow::Result<(Extent, f64, bool)> {
+/// said: where it ends, how far off the sketch it starts, how long it is,
+/// and whether it goes against the normal.
+fn reached((from, to): (f64, f64)) -> anyhow::Result<(Extent, f64, f64, bool)> {
     let (lo, hi) = (tidy(from.min(to)), tidy(from.max(to)));
     anyhow::ensure!(hi - lo > 1e-9, "an extrusion of no height");
     if lo.abs() < 1e-12 {
-        Ok((Extent::Distance, hi, false))
+        Ok((Extent::Distance, 0.0, hi, false))
     } else if hi.abs() < 1e-12 {
-        Ok((Extent::Distance, -lo, true))
+        Ok((Extent::Distance, 0.0, -lo, true))
     } else if (lo + hi).abs() < 1e-9 {
-        Ok((Extent::Symmetric, tidy(hi - lo), false))
-    } else if lo * hi < 0.0 {
-        bail!("not supported by Workpiece yet: an extrusion both ways, not as far")
+        Ok((Extent::Symmetric, 0.0, tidy(hi - lo), false))
+    } else if hi < 0.0 {
+        Ok((Extent::Distance, -hi, tidy(hi - lo), true))
     } else {
-        bail!("not supported by Workpiece yet: an extrusion that starts off its sketch")
+        Ok((Extent::Distance, lo, tidy(hi - lo), false))
     }
 }

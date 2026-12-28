@@ -6,7 +6,7 @@
 use anyhow::{Context, ensure};
 use workpiece_boolean::{Op, Solid, combine, read};
 use workpiece_core::math::{Point2, Point3};
-use workpiece_core::world::topo::Topo;
+use workpiece_core::world::topo::{CoedgeKind, EdgeId, Topo};
 use workpiece_core::world::{AreaPick, Profile, World};
 use workpiece_core::{Anything, Reference, Sketched};
 
@@ -399,21 +399,44 @@ pub fn curve_pieces(
     Ok(pieces)
 }
 
-/// [`curve_pieces`] of the model's edges and curve bodies only.
+/// The edges round `face`, each once: not one it meets itself along.
+fn round(topo: &Topo, face: workpiece_core::world::topo::FaceId) -> Option<Vec<EdgeId>> {
+    let mut edges: Vec<EdgeId> = Vec::new();
+    let mut twice: Vec<EdgeId> = Vec::new();
+    for l in &topo.face(face)?.loops {
+        for c in &topo.loop_(*l)?.coedges {
+            let CoedgeKind::Edge { edge, .. } = topo.coedge(*c)?.kind else {
+                continue;
+            };
+            match edges.contains(&edge) {
+                true => twice.push(edge),
+                false => edges.push(edge),
+            }
+        }
+    }
+    edges.retain(|e| !twice.contains(e));
+    Some(edges)
+}
+
+/// [`curve_pieces`] of the model's edges, faces (the edges round each)
+/// and curve bodies only.
 fn topo_pieces(
     topo: &Topo,
     curves: &[&str],
 ) -> anyhow::Result<Vec<(workpiece_core::world::topo::Curve3, f64, f64)>> {
-    use workpiece_core::world::topo::{BodyId, BodyKind, EdgeId};
+    use workpiece_core::world::topo::{BodyId, BodyKind};
     let mut pieces = Vec::new();
     for &name in curves {
         let edges: Vec<EdgeId> = match topo.resolve::<BodyId>(name).and_then(|b| topo.body(b)) {
             Some(body) if body.kind == BodyKind::Wire => body.free_edges.clone(),
             Some(_) => anyhow::bail!("{name:?} is a body, but no curve: pick its edges"),
-            None => vec![
-                topo.resolve(name)
-                    .with_context(|| format!("there is no edge or curve {name:?}"))?,
-            ],
+            None => match topo.resolve(name) {
+                Some(edge) => vec![edge],
+                None => topo
+                    .resolve(name)
+                    .and_then(|face| round(topo, face))
+                    .with_context(|| format!("there is no edge, face or curve {name:?}"))?,
+            },
         };
         for id in edges {
             let edge = topo.edge(id).context("an edge is gone")?;

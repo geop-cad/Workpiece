@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Extrude has a "Start": how far off its sketch it begins, behind it when negative. And it takes a flat face in place of a sketch.
+- More of a Fusion part comes over as steps that can be changed: bodies combined, split by a plane, moved, copied, deleted, hollowed, mirrored and repeated; flat faces extruded; extrusions that start off their sketch; and chamfers of two distances.
 - More of a SolidWorks part comes over as steps that can be changed: holes, patterns along lines and around an axis, mirrored features, extrusions through all, to the next face, to a face or a plane, and chamfers by an angle. Edges and faces are also found by the features that made them. Cosmetic threads are left out, and said.
 
 - More STEP files, and more of the shapes stored in SolidWorks parts, are read: threads and other faces that go around many times, holes across the place where a round surface starts and ends, edges that are given by a few points of where two surfaces meet, and faces or loops written the wrong way around.

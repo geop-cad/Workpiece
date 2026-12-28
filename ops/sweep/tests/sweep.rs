@@ -1582,3 +1582,77 @@ fn a_loft_runs_on_from_a_face_to_the_third_derivative() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn an_extrusion_starts_off_its_sketch_and_ends_where_it_is_said_from_there() -> anyhow::Result<()> {
+    let mut b = Standalone::new();
+    sketch(&mut b, "s", xy(), Some(([-2.0, -2.0], [2.0, 2.0])), &[])?;
+    let volume = |b: &Standalone, id: &str| -> anyhow::Result<(f64, f64, f64)> {
+        let solid = workpiece_boolean::read(&b.world.topo, body(b, id))?;
+        let (lo, hi) = solid.extent();
+        Ok((workpiece_boolean::measure(&solid).volume, lo.z, hi.z))
+    };
+    let near = |(v, lo, hi): (f64, f64, f64), want: (f64, f64, f64)| {
+        let off = (v - want.0)
+            .abs()
+            .max((lo - want.1).abs())
+            .max((hi - want.2).abs());
+        assert!(off < 1e-6, "{:?}, not {want:?}", (v, lo, hi));
+    };
+    // One way more than the other.
+    let mut both = ExtrudeArgs::of("both", Some("s".into()), false);
+    both.args.start = Measure::new(-1.0);
+    both.args.distance = Measure::new(4.0);
+    both.args.combine = Combine::NewBody;
+    both.apply(&mut b)?;
+    near(volume(&b, "both")?, (64.0, -1.0, 3.0));
+    // Off the sketch, against its normal: from there on.
+    let mut off = ExtrudeArgs::of("off", Some("s".into()), false);
+    off.args.start = Measure::new(5.0);
+    off.args.distance = Measure::new(2.0);
+    off.args.flip = true;
+    off.args.combine = Combine::NewBody;
+    off.apply(&mut b)?;
+    near(volume(&b, "off")?, (32.0, -7.0, -5.0));
+    // From between the two, up to the face of one.
+    let mut up = ExtrudeArgs::of("up", Some("s".into()), false);
+    up.args.start = Measure::new(4.0);
+    up.args.extent = Extent::ToFace;
+    up.args.up_to = Some(workpiece_core::Source::Topology("both/start".into()).into());
+    up.args.flip = true;
+    up.args.combine = Combine::NewBody;
+    up.apply(&mut b)?;
+    near(volume(&b, "up")?, (48.0, -4.0, -1.0));
+    check(&b);
+    // One that says nothing of it is written as before.
+    let plain = ExtrudeArgs::of("plain", Some("s".into()), false);
+    let text = serde_json::to_string(&plain)?;
+    assert!(!text.contains("start"), "{text}");
+    Ok(())
+}
+
+#[test]
+fn a_flat_face_is_pulled_out_the_way_it_looks() -> anyhow::Result<()> {
+    let mut b = Standalone::new();
+    sketch(&mut b, "s", xy(), Some(([-2.0, -2.0], [2.0, 2.0])), &[])?;
+    let mut block = ExtrudeArgs::of("block", Some("s".into()), false);
+    block.args.distance = Measure::new(3.0);
+    block.apply(&mut b)?;
+    // The bottom, which looks down: joined on there.
+    let pull = Extrude {
+        id: "pull".into(),
+        args: ExtrudeArgs {
+            curves: vec![workpiece_core::Source::Topology("block/start".into()).into()],
+            distance: Measure::new(2.0),
+            ..ExtrudeArgs::default()
+        },
+    };
+    pull.apply(&mut b)?;
+    check(&b);
+    let solid = workpiece_boolean::read(&b.world.topo, body(&b, "block"))?;
+    let (lo, hi) = solid.extent();
+    assert!((lo.z + 2.0).abs() < 1e-6 && (hi.z - 3.0).abs() < 1e-6);
+    let volume = workpiece_boolean::measure(&solid).volume;
+    assert!((volume - 80.0).abs() < 1e-9, "{volume}");
+    Ok(())
+}

@@ -92,7 +92,7 @@ fn plate(more: Vec<Feature>) -> History {
         feature(
             "Extrude1",
             What::Extrude {
-                profile: whole("s"),
+                profile: Swept::Areas(whole("s")),
                 reach: Reach::Between(0.0, 10.0),
                 op: Op::New,
             },
@@ -220,13 +220,25 @@ fn a_ring_is_turned_about_an_axis() {
 }
 
 #[test]
-fn an_extrusion_off_its_sketch_is_refused_not_moved() {
+fn an_extrusion_starts_off_its_sketch() {
     let mut history = plate(vec![]);
     if let Ok(What::Extrude { reach, .. }) = &mut history.features[1].what {
-        *reach = Reach::Between(5.0, 15.0);
+        *reach = Reach::Between(5.0, 12.0);
     }
-    let made = map::part(&history).unwrap();
-    assert!(made.stopped.unwrap().contains("starts off its sketch"));
+    let sizes = sizes(&made(&history).world).unwrap();
+    near(sizes.volume, 40.0 * 20.0 * 7.0);
+    let edge = EdgeAt {
+        start: [40.0, 20.0, 5.0],
+        end: [40.0, 20.0, 12.0],
+        between: [40.0, 20.0, 8.0],
+    };
+    let cut = What::Chamfer {
+        edges: vec![edge.into()],
+        cut: Bevel::Two(2.0, 3.0),
+    };
+    history.features.push(feature("Chamfer1", cut));
+    // (Which side is which the file has to say.)
+    assert!(map::part(&history).unwrap().stopped.is_some());
 }
 
 /// The 40 × 20 × 10 plate, and the volume it has after `more`, with
@@ -264,7 +276,7 @@ fn round(id: &str, centre: V2, radius: f64) -> Entity {
 /// A round pocket 2 deep and 2 wide at (5, 5), as a sketch and a cut.
 fn pocket() -> (Vec<Feature>, Sketch) {
     let cut = What::Extrude {
-        profile: whole("round"),
+        profile: Swept::Areas(whole("round")),
         reach: Reach::Between(-2.0, 0.0),
         op: Op::Cut,
     };
@@ -319,8 +331,12 @@ fn a_chamfer_at_another_angle_needs_the_side_it_is_measured_on() {
 fn a_cut_goes_through_everything_or_to_a_face() {
     let bore = |end, against| {
         let cut = What::Extrude {
-            profile: whole("round"),
-            reach: Reach::To { end, against },
+            profile: Swept::Areas(whole("round")),
+            reach: Reach::To {
+                start: 0.0,
+                end,
+                against,
+            },
             op: Op::Cut,
         };
         let steps = vec![
@@ -336,6 +352,7 @@ fn a_cut_goes_through_everything_or_to_a_face() {
             feature: "source:Extrude1".into(),
             part: FacePart::Start,
         }),
+        flat: None,
     };
     near(bore(End::Face(bottom), true), 8000.0 - 10.0 * PI);
 }
@@ -434,4 +451,148 @@ fn a_curve_that_could_not_be_read_leaves_a_doubt() {
     let sketch = history.sketches.get_mut("s").unwrap();
     sketch.entities.push(thing("lost", Shape::Unread));
     assert!(made(&history).doubt.is_some());
+}
+
+/// The straight edges of a box's top, from `low` to `high`.
+fn top(low: V3, high: V3) -> Vec<EdgeAt> {
+    let z = high[2];
+    let corners = [
+        [low[0], low[1], z],
+        [high[0], low[1], z],
+        [high[0], high[1], z],
+        [low[0], high[1], z],
+    ];
+    (0..4)
+        .map(|i| {
+            let (start, end) = (corners[i], corners[(i + 1) % 4]);
+            let between = std::array::from_fn(|k| (start[k] + end[k]) / 2.0);
+            EdgeAt {
+                start,
+                end,
+                between,
+            }
+        })
+        .collect()
+}
+
+/// The plate as a body.
+fn the_plate() -> BodyPick {
+    let edges = top([0.0; 3], [40.0, 20.0, 10.0]);
+    BodyPick { edges }
+}
+
+/// A box of its own from (30, 0, 0), 20 × 20 × 10: it overlaps the
+/// plate by half of it.
+fn second() -> (Feature, BodyPick) {
+    let block = What::Block {
+        origin: [30.0, 0.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        size: [20.0, 20.0, 10.0],
+        op: Op::New,
+    };
+    let edges = top([30.0, 0.0, 0.0], [50.0, 20.0, 10.0]);
+    (feature("Box1", block), BodyPick { edges })
+}
+
+#[test]
+fn bodies_are_made_into_one_or_cut_by_each_other() {
+    for (op, volume) in [
+        (Op::Join, 10_000.0),
+        (Op::Cut, 6000.0),
+        (Op::Intersect, 2000.0),
+    ] {
+        let (block, other) = second();
+        let combine = What::Combine {
+            target: the_plate(),
+            tools: vec![other],
+            op,
+        };
+        near(
+            left(vec![block, feature("Combine1", combine)], vec![]),
+            volume,
+        );
+    }
+}
+
+#[test]
+fn a_body_is_split_and_one_half_deleted() {
+    let split = What::Split {
+        bodies: vec![the_plate()],
+        origin: [10.0, 0.0, 0.0],
+        normal: [1.0, 0.0, 0.0],
+    };
+    let split = feature("Split1", split);
+    near(left(vec![split.clone()], vec![]), 8000.0);
+    let edges = top([0.0; 3], [10.0, 20.0, 10.0]);
+    let delete = feature("Remove1", What::Delete(vec![BodyPick { edges }]));
+    near(left(vec![split, delete], vec![]), 6000.0);
+}
+
+#[test]
+fn a_body_is_moved_or_copied_and_which_is_not_guessed() {
+    let shifted = |copy, bodies| {
+        let what = What::Move {
+            bodies,
+            turn: Some(([0.0; 3], [0.0, 0.0, 1.0], PI / 2.0)),
+            by: [0.0, 0.0, 100.0],
+            copy,
+        };
+        feature("Move1", what)
+    };
+    let moved = made(&plate(vec![shifted(false, vec![the_plate()])]));
+    let sizes = sizes(&moved.world).unwrap();
+    near(sizes.volume, 8000.0);
+    near(
+        left(vec![shifted(true, vec![the_plate()])], vec![]),
+        16_000.0,
+    );
+    // Turned a quarter, then up: a pick of where it is now finds it.
+    let mut there = vec![shifted(false, vec![the_plate()])];
+    let (block, _) = second();
+    there.push(block);
+    let edges = top([-20.0, 0.0, 100.0], [0.0, 40.0, 110.0]);
+    let gone = What::Delete(vec![BodyPick { edges }]);
+    there.push(feature("Remove1", gone));
+    near(left(there, vec![]), 4000.0);
+    // Of two bodies, one that is not said is not picked.
+    let (block, _) = second();
+    let unsaid = shifted(false, vec![BodyPick::default()]);
+    let stopped = map::part(&plate(vec![block, unsaid])).unwrap().stopped;
+    assert!(stopped.unwrap().contains("which body"));
+}
+
+#[test]
+fn a_body_is_hollowed_and_mirrored() {
+    let upper = FacePick {
+        edges: top([0.0; 3], [40.0, 20.0, 10.0]),
+        name: None,
+        flat: None,
+    };
+    let shell = What::Shell {
+        open: vec![upper.clone()],
+        thickness: 1.0,
+    };
+    let hollow = 8000.0 - 38.0 * 18.0 * 9.0;
+    near(left(vec![feature("Shell1", shell)], vec![]), hollow);
+    let mirror = What::RepeatBodies {
+        bodies: vec![the_plate()],
+        places: Places::Mirror {
+            origin: [0.0; 3],
+            normal: [1.0, 0.0, 0.0],
+        },
+        join: true,
+    };
+    near(left(vec![feature("Mirror1", mirror)], vec![]), 16_000.0);
+    // And a face is pulled out of it, found by its plane alone.
+    let pulled = What::Extrude {
+        profile: Swept::Face(FacePick {
+            edges: vec![],
+            name: None,
+            flat: Some(([20.0, 10.0, 10.0], [0.0, 0.0, 1.0])),
+        }),
+        reach: Reach::Between(0.0, 5.0),
+        op: Op::Join,
+    };
+    near(left(vec![feature("Extrude2", pulled)], vec![]), 12_000.0);
 }

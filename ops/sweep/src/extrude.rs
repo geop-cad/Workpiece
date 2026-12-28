@@ -56,6 +56,11 @@ impl Extent {
         Extent::ToFace,
     ];
 
+    /// Whether it goes from where it starts one way only.
+    fn goes_one_way(self) -> bool {
+        Self::ONE_WAY.contains(&self)
+    }
+
     fn label(self) -> &'static str {
         match self {
             Extent::Distance => "Distance",
@@ -90,13 +95,15 @@ pub struct ExtrudeArgs {
     /// Instead of a sketch, curves of the model: edges of bodies and
     /// surfaces, curve bodies (all their edges) — in space, any shape.
     /// A surface of them is their curves swept; a solid only of curves
-    /// that close around an area in one plane.
+    /// that close around an area in one plane. A face is the edges round
+    /// it, and goes the way it looks: a flat one is pulled out or pushed
+    /// in.
     #[serde(default)]
     #[arg(with = "curves_field", when = "self.sketch.is_none()")]
     pub curves: Vec<Reference<Anything>>,
     /// The way curves are swept: along an axis, a straight edge, or a
     /// plane's or flat face's normal; none for the normal of the plane
-    /// the curves lie in.
+    /// the curves lie in (of a face, out of its body).
     #[serde(default)]
     #[arg(with = "direction_field", when = "!self.curves.is_empty()")]
     pub direction: Option<Reference<Anything>>,
@@ -107,6 +114,12 @@ pub struct ExtrudeArgs {
     /// The distance, for the extents that have one.
     #[arg(with = "how_far")]
     pub distance: Measure,
+    /// How far from the sketch it starts, the way it goes: less than
+    /// nothing for behind it. (With a distance, that is counted from
+    /// there: from -5 a distance of 15 goes 5 one way and 10 the other.)
+    #[serde(default = "at_the_sketch", skip_serializing_if = "is_at_the_sketch")]
+    #[arg(label = "Start", when = "self.extent.goes_one_way()")]
+    pub start: Measure,
     /// Whether it goes against the sketch plane's normal.
     #[serde(default)]
     #[arg(hidden)]
@@ -143,6 +156,14 @@ pub struct ExtrudeArgs {
     pub caps: bool,
 }
 
+fn at_the_sketch() -> Measure {
+    Measure::new(0.0)
+}
+
+fn is_at_the_sketch(start: &Measure) -> bool {
+    *start == at_the_sketch()
+}
+
 impl Default for ExtrudeArgs {
     fn default() -> Self {
         Self {
@@ -152,6 +173,7 @@ impl Default for ExtrudeArgs {
             direction: None,
             extent: Extent::Distance,
             distance: Measure::new(10.0),
+            start: at_the_sketch(),
             flip: false,
             up_to: None,
             combine: Combine::Join,
@@ -194,6 +216,11 @@ impl Operation for ExtrudeArgs {
         // the builder.)
         let mut out = workpiece_shape::bodies::Out::default();
         let distance = (*builder).measure(&self.distance, "the distance")?;
+        let start = match self.extent.goes_one_way() {
+            true => (*builder).measure(&self.start, "the start")?,
+            false => 0.0,
+        };
+        anyhow::ensure!(start.is_finite(), "the start is no number");
         let world = builder.tracked();
         // Of curves: a surface, their curves swept; or a solid of those
         // that close around an area in a plane, as of a sketch.
@@ -217,10 +244,10 @@ impl Operation for ExtrudeArgs {
             );
             if args.surface {
                 anyhow::ensure!(!args.caps, "a surface of curves has no ends to close");
-                return self.of_curves(id, builder, &curves, distance);
+                return self.of_curves(id, builder, &curves, (start, distance));
             }
             let profile = workpiece_shape::outline::solid_profile(&world.topo, &curves)?;
-            if let Some(way) = &args.direction {
+            if let Some(way) = args.toward(world) {
                 let way = workpiece_shape::outline::direction_of(world, way)?.normalize_or_zero();
                 let along = way.dot(Frame::of(&profile).normal());
                 anyhow::ensure!(
@@ -247,8 +274,10 @@ impl Operation for ExtrudeArgs {
         // material the way it is said to go (from a sketch on a body's
         // outside), and would the other way, goes the other way. (One
         // from inside the material goes the way it is said: through
-        // both ways is an extent of its own.)
+        // both ways is an extent of its own; and one that starts off the
+        // sketch starts on the side that is said.)
         let turning = args.combine == Combine::Cut
+            && start == 0.0
             && matches!(
                 args.extent,
                 Extent::Distance | Extent::ThroughAll | Extent::ToNext
@@ -264,6 +293,7 @@ impl Operation for ExtrudeArgs {
         let turned = turning && !ahead && behind;
         let flipped = args.flip != turned;
         let direction = frame.normal() * if flipped { -1.0 } else { 1.0 };
+        let started = direction * start;
         // The bodies it is combined with, or ends at: none for a surface,
         // nor for a new body swept a distance — which then reads no
         // other body, and is made again only when what it is made of
@@ -285,8 +315,11 @@ impl Operation for ExtrudeArgs {
             );
             Ok(distance)
         };
+        // (Of where it starts, on the sketch's normal.)
+        let sign = if flipped { -1.0 } else { 1.0 };
+        let near = start * sign;
         let beyond = |topo: &workpiece_core::world::Topo, bodies: Vec<_>| {
-            let far = bodies::reach(topo, &bodies, frame.origin, direction)
+            let far = bodies::reach(topo, &bodies, frame.origin + started, direction)
                 .filter(|far| *far > 1e-9)
                 .context("no body lies that way")?;
             anyhow::Ok(far * 1.1 + 1.0)
@@ -306,7 +339,7 @@ impl Operation for ExtrudeArgs {
             Some(plane) => {
                 // (From a point of the outline: its extension lines start
                 // on the edges of the ends, not in the air.)
-                let from = frame.place(ui::on_outline(&profile, &args.areas));
+                let from = frame.place(ui::on_outline(&profile, &args.areas)) + started;
                 let across = frame.normal().dot(plane.normal());
                 anyhow::ensure!(
                     across.abs() > 1e-9,
@@ -315,7 +348,7 @@ impl Operation for ExtrudeArgs {
                 let along = (plane.origin() - from).dot(plane.normal()) / across;
                 anyhow::ensure!(
                     along.abs() > 1e-9,
-                    "the face is where the sketch is: nothing to sweep"
+                    "the face is where it starts: nothing to sweep"
                 );
                 let size = world.extent().map_or(1.0, |(lo, hi)| (hi - lo).length());
                 Some((
@@ -336,11 +369,12 @@ impl Operation for ExtrudeArgs {
             _ => None,
         };
         let all_solids = || bodies::solids(topo).into_iter().map(|b| b.0).collect();
-        let sign = if flipped { -1.0 } else { 1.0 };
         let range = match args.extent {
-            Extent::Distance => (0.0, positive()? * sign),
+            Extent::Distance => (near, near + positive()? * sign),
             Extent::Symmetric => (-positive()? / 2.0, positive()? / 2.0),
-            Extent::ThroughAll | Extent::ToNext => (0.0, beyond(topo, all_solids())? * sign),
+            Extent::ThroughAll | Extent::ToNext => {
+                (near, near + beyond(topo, all_solids())? * sign)
+            }
             Extent::ThroughBoth => {
                 // As far as the bodies reach, each way from the sketch.
                 let all: Vec<_> = all_solids();
@@ -354,8 +388,11 @@ impl Operation for ExtrudeArgs {
                 (-back, on)
             }
             Extent::ToFace => match &to_plane {
-                Some((.., far)) => (0.0, *far),
-                None => (0.0, beyond(topo, stop.into_iter().collect())? * sign),
+                Some((.., far)) => (near, near + *far),
+                None => (
+                    near,
+                    near + beyond(topo, stop.into_iter().collect())? * sign,
+                ),
             },
         };
         // How far it is swept is a size of the model.
@@ -401,7 +438,7 @@ impl Operation for ExtrudeArgs {
         let mut tool = read(&scratch, body)?;
         match (args.extent, stop) {
             (Extent::ToFace, _) if to_plane.is_some() => {
-                // What of it is on the sketch's side of the plane.
+                // What of it is on the side of the plane it starts on.
                 let (plane, from, _) = to_plane.as_ref().expect("just asked");
                 let [front, behind] =
                     workpiece_shape::halves(&tool, plane.origin(), plane.normal())?;
@@ -410,7 +447,8 @@ impl Operation for ExtrudeArgs {
             }
             (Extent::ToFace, Some(stop)) => tool = bodies::up_to(topo, id, &tool, &[stop])?,
             (Extent::ToNext, _) if args.combine == Combine::Cut => {
-                tool = bodies::first_common(topo, &tool, &targets, frame.origin, direction)?;
+                tool =
+                    bodies::first_common(topo, &tool, &targets, frame.origin + started, direction)?;
             }
             (Extent::ToNext, _) => {
                 let stops: Vec<_> = targets.iter().map(|t| t.0).collect();
@@ -432,6 +470,11 @@ impl Operation for ExtrudeArgs {
         // The fields the arguments give; the handles are its own.
         let fields = workpiece_core::Arguments::fields(args, context);
         let mut handles = BTreeMap::new();
+        let start = match args.extent.goes_one_way() {
+            true => args.start.resolve(context.parameters),
+            false => Ok(0.0),
+        };
+        let start = start.unwrap_or(args.start.value);
         // Of curves: an arrow from their middle along the way they go.
         let names: Vec<&str> = args.curves.iter().map(|c| c.name()).collect();
         let pieces = (!names.is_empty())
@@ -455,7 +498,7 @@ impl Operation for ExtrudeArgs {
                             }
                             a.distance = Measure::new(x.abs());
                         });
-                        LinearHandle::new(from, way * sign, value, drag)
+                        LinearHandle::new(from + way * (sign * start), way * sign, value, drag)
                     }
                     Extent::Symmetric => {
                         let drag =
@@ -496,7 +539,8 @@ impl Operation for ExtrudeArgs {
                         }
                         a.distance = Measure::new(x.abs());
                     });
-                    LinearHandle::new(from, frame.normal() * sign, value, drag)
+                    let way = frame.normal() * sign;
+                    LinearHandle::new(from + way * start, way, value, drag)
                 }
                 Extent::Symmetric => {
                     let drag = ui::set(args, |a, x: f64| a.distance = Measure::new(2.0 * x.abs()));
@@ -533,7 +577,11 @@ impl Operation for ExtrudeArgs {
         } else {
             a.combine.label()
         };
-        format!("{of}, {how}, {}", what.to_lowercase())
+        let from = match a.extent.goes_one_way() && !is_at_the_sketch(&a.start) {
+            true => format!(" from {}", a.start),
+            false => String::new(),
+        };
+        format!("{of}, {how}{from}, {}", what.to_lowercase())
     }
 }
 
@@ -548,6 +596,15 @@ fn world_face(
 }
 
 impl ExtrudeArgs {
+    /// What says the way curves are swept: the direction, or a face that
+    /// is swept itself.
+    fn toward(&self, world: &workpiece_core::World) -> Option<&Reference<Anything>> {
+        let face = |c: &&Reference<Anything>| world.topo.resolve::<FaceId>(c.name()).is_some();
+        self.direction
+            .as_ref()
+            .or_else(|| self.curves.iter().find(face))
+    }
+
     /// A surface of the curves `curves`: each swept along the direction,
     /// the distance; sewn where they meet.
     fn of_curves<'a>(
@@ -555,12 +612,13 @@ impl ExtrudeArgs {
         id: &'a str,
         builder: &dyn Builder,
         curves: &[&str],
-        distance: f64,
+        (from, distance): (f64, f64),
     ) -> anyhow::Result<workpiece_core::Made<'a>> {
         let args = self;
         let world = builder.tracked();
         let pieces = workpiece_shape::outline::curve_pieces(world, curves)?;
         let (direction, range) = curves_way(world, args, &pieces, distance)?;
+        let range = (range.0 + from, range.1 + from);
         let sheet = workpiece_shape::outline::swept_curves(&pieces, id, |curve, t, name| {
             let start = direction * range.0;
             let moved = Curve3::new(
@@ -609,7 +667,7 @@ fn curves_way(
             .all(|p| p.is_some_and(|p| p.normal().cross(first.normal()).length() < 1e-9))
             .then(|| first.normal())
     };
-    let way = match &args.direction {
+    let way = match args.toward(world) {
         Some(way) => workpiece_shape::outline::direction_of(world, way)?,
         None if sketch().is_some() => sketch().unwrap_or_default(),
         None => {
@@ -646,7 +704,9 @@ fn curves_field(args: &ExtrudeArgs, _: &EditContext<'_>) -> Vec<Widget<ExtrudeAr
     let set = ui::set(args, |a, picked: Vec<Source>| {
         a.curves = Reference::each(picked);
     });
-    let list = ui::curves_list(&args.curves, set).with_sketch_curves();
+    let list = ui::curves_list(&args.curves, set)
+        .with_sketch_curves()
+        .with_faces();
     // (A surface is made of curves: they are picked first.)
     let list = if args.surface && args.sketch.is_none() {
         list.required()

@@ -4368,6 +4368,7 @@ dependencies = [
  "workpiece-ops-blend",
  "workpiece-ops-bodies",
  "workpiece-ops-datum",
+ "workpiece-ops-faces",
  "workpiece-ops-features",
  "workpiece-ops-sketch",
  "workpiece-ops-step",

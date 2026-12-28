@@ -8,21 +8,25 @@ use std::path::Path;
 
 use anyhow::{Context, bail};
 use cadmpeg_core::decode::{DecodePolicy, ResourceLimits};
-use cadmpeg_ir::design::construction::{Construction, FrameValue, kinds};
+use cadmpeg_ir::design::construction::{Construction, FrameValue, InputReference, kinds};
 use cadmpeg_ir::design::container::{Container, Rollback};
 use cadmpeg_ir::design::dimension::Dimension;
 use cadmpeg_ir::design::evaluation::Evaluation;
 use cadmpeg_ir::design::feature::{Feature as SourceFeature, FeatureOperation};
 use cadmpeg_ir::design::ids::ContainerId;
 use cadmpeg_ir::design::names::{GenerationRole, Generator, NameKind, TopoName};
-use cadmpeg_ir::design::ops::body::{Pattern, PatternInstances, PatternSeeds};
+use cadmpeg_ir::design::ops::body::{
+    Combine, Kept, Pattern, PatternInstances, PatternSeeds, Retention, Split, SplitMode, SplitTool,
+    TransformBodies, TransformMode,
+};
 use cadmpeg_ir::design::ops::datum::DatumElement;
 use cadmpeg_ir::design::ops::dressup::{
     ChamferSize, Cone, DepthTo, FilletProfile, FilletSet, FilletSize, Hole, HoleBottom, HoleHead,
-    HolePositions, HoleShape, ThreadLength,
+    HolePositions, HoleShape, ShellFeature, ThreadLength,
 };
 use cadmpeg_ir::design::ops::shared::{
     InstanceOrientation, Limit, LinearRun, PatternLayout, PatternRun, RunSides, Spacing, Span,
+    ToolDisposition,
 };
 use cadmpeg_ir::design::ops::sketch::{
     AngleOperands, DefiningRole, DistanceAxis, EntityDefinition, Operand, Planar, PlanarCurve,
@@ -31,6 +35,7 @@ use cadmpeg_ir::design::ops::sketch::{
 use cadmpeg_ir::design::ops::swept::{Extrude, ExtrudeDirection, ExtrudeOrigin, PrimitiveShape};
 use cadmpeg_ir::design::options::{
     BodyForm, Boolean, BooleanOp, LoopNesting, ProfileRef, SolidOutput, SymmetricMeasure,
+    Thickness, WallSide,
 };
 use cadmpeg_ir::design::parameter::ParameterDefinition;
 use cadmpeg_ir::design::refs::{EntityRef, Evaluated, Member, Position};
@@ -45,9 +50,9 @@ use cadmpeg_ir::topology::Sense;
 use cadmpeg_ir::{DecodeOptions, SourceFidelity};
 
 use crate::history::{
-    Area, Areas, Bevel, Constraint, Deep, Drill, EdgeAt, EdgePick, End, Entity, FaceName, FacePart,
-    FacePick, Feature, Head, History, Locus, Op, Places, Reach, Row, Says, Shape, Sketch, Stretch,
-    Thread, V2, V3, What,
+    Area, Areas, Bevel, BodyPick, Constraint, Deep, Drill, EdgeAt, EdgePick, End, Entity, FaceName,
+    FacePart, FacePick, Feature, Head, History, Locus, Op, Places, Reach, Row, Says, Shape, Sketch,
+    Stretch, Swept, Thread, V2, V3, What,
 };
 use crate::reader;
 
@@ -507,11 +512,11 @@ impl Reader<'_> {
                     }) => {
                         let first = self.value(first, "distance")?;
                         let second = self.value(second, "second distance")?;
-                        anyhow::ensure!(
-                            (first - second).abs() < 1e-9,
-                            "a chamfer of two distances"
-                        );
-                        Bevel::Equal(first)
+                        if (first - second).abs() < 1e-9 {
+                            Bevel::Equal(first)
+                        } else {
+                            Bevel::Two(first, second)
+                        }
                     }
                     Some(ChamferSize::DistanceAngle {
                         distance: Some(distance),
@@ -532,6 +537,17 @@ impl Reader<'_> {
             }
             FeatureOperation::Pattern(p) => self.pattern(p)?,
             FeatureOperation::Hole(h) => self.hole(h)?,
+            FeatureOperation::TransformBodies(t) => self.moved(t)?,
+            FeatureOperation::Combine(c) => self.combine(c)?,
+            FeatureOperation::Split(s) => self.split(s)?,
+            FeatureOperation::Shell(s) => self.shell(s)?,
+            FeatureOperation::DeleteBodies(d) => {
+                anyhow::ensure!(
+                    d.retain == Some(Retention::DeleteSelected),
+                    "bodies that are kept rather than deleted"
+                );
+                What::Delete(self.bodies(&d.bodies)?)
+            }
             // (A thread that is only said of a face, not cut into it.)
             FeatureOperation::Thread(t) if matches!(&t.spec.modeled, Some(d) if !self.yes(Some(d), "thread")?) => {
                 What::Says("a cosmetic thread".to_owned())
@@ -558,7 +574,7 @@ impl Reader<'_> {
             !self.yes(e.outside.as_ref(), "side")?,
             "a cut of what is outside its profile"
         );
-        let profile = self.profile(&e.profile, e.loops.as_ref())?;
+        let (profile, normal) = self.swept(e)?;
         let along = match &e.direction {
             None => 1.0,
             Some(ExtrudeDirection::ProfileNormal { reversed }) => {
@@ -574,9 +590,8 @@ impl Reader<'_> {
                         .resolved
                         .context("the file does not say its direction")?,
                 );
-                let normal = self.sketches.get(&profile.sketch);
-                let normal = normal.context("a sketch without a plane")?.normal;
-                let cos: f64 = way.iter().zip(normal).map(|(a, b)| a * b).sum();
+                let (_, normal) = normal.context("a face whose plane is not said")?;
+                let cos = dot(way, normal);
                 anyhow::ensure!((cos.abs() - 1.0).abs() < 1e-9, "a slanted extrusion");
                 cos.signum()
             }
@@ -584,7 +599,26 @@ impl Reader<'_> {
         let start = match &e.origin {
             None | Some(ExtrudeOrigin::ProfilePlane) => 0.0,
             Some(ExtrudeOrigin::Offset(d)) => self.value(d, "offset")?,
-            Some(_) => bail!("an extrusion that starts at something picked"),
+            Some(ExtrudeOrigin::Plane(plane)) => {
+                let plane = self.plane(plane);
+                let plane =
+                    plane.context("the file does not say where the plane it starts at is")?;
+                along * off(normal, plane)?
+            }
+            Some(ExtrudeOrigin::Faces { faces, offset }) => {
+                let picks = picked(faces).context("the face it starts at could not be read")?;
+                let [pick] = picks.as_slice() else {
+                    bail!("an extrusion that starts at several faces")
+                };
+                let face =
+                    flat(pick).context("the file does not say where the face it starts at is")?;
+                let offset = match offset {
+                    None => 0.0,
+                    Some(d) => self.value(d, "offset")?,
+                };
+                along * off(normal, face)? + offset
+            }
+            Some(_) => bail!("an extrusion that starts at a picked point"),
         };
         let span = e.span.as_ref();
         let span = span.context("the file does not say how far it goes")?;
@@ -594,17 +628,22 @@ impl Reader<'_> {
                 (None, None) => None,
                 (Some(End::Through), Some(End::Through)) => Some(Reach::ThroughBoth),
                 (None, Some(end)) if here(s) => Some(Reach::To {
+                    start,
                     end,
                     against: along < 0.0,
                 }),
                 (Some(back), None) if here(end) => Some(Reach::To {
+                    start: -start,
                     end: back,
                     against: along > 0.0,
                 }),
                 _ => bail!("an extrusion both ways, not to the same kind of end"),
             };
             if let Some(reach) = end {
-                anyhow::ensure!(start == 0.0, "an extrusion that starts off its sketch");
+                anyhow::ensure!(
+                    start == 0.0 || !matches!(reach, Reach::ThroughBoth),
+                    "an extrusion both ways that starts off its sketch"
+                );
                 return Ok(What::Extrude {
                     profile,
                     reach,
@@ -670,6 +709,7 @@ impl Reader<'_> {
         if let PickTarget::Entity(name) = &pick.target {
             out.name = face_name(name);
         }
+        out.flat = flat(pick);
         for e in pick.resolved.iter().flatten() {
             let EntityRef::Face(id) = e else {
                 bail!("something picked where a face is meant")
@@ -680,7 +720,7 @@ impl Reader<'_> {
             }
         }
         anyhow::ensure!(
-            out.name.is_some() || !out.edges.is_empty(),
+            out.name.is_some() || !out.edges.is_empty() || out.flat.is_some(),
             "the file does not say where a picked face is"
         );
         Ok(out)
@@ -784,28 +824,36 @@ impl Reader<'_> {
     }
 
     fn pattern(&self, p: &Pattern) -> anyhow::Result<What> {
-        let PatternSeeds::Features { features, .. } = &p.seeds else {
-            bail!("a pattern of faces or bodies")
-        };
+        enum Seeds {
+            Features(Vec<String>),
+            Bodies(Vec<BodyPick>, bool),
+        }
         anyhow::ensure!(
             matches!(&p.instances, PatternInstances::Implicit(own) if own.is_empty()),
             "a pattern with places left out or changed"
         );
-        let picks = picked(features).context("the file does not say what is repeated")?;
-        let picks = picks.iter().map(|p| match &p.target {
-            PickTarget::FeatureResult(f) | PickTarget::Feature(f) => Ok(f.to_string()),
-            _ => bail!("a pattern of something that is no feature"),
-        });
-        let features = picks.collect::<anyhow::Result<Vec<_>>>()?;
+        let seeds = match &p.seeds {
+            PatternSeeds::Features { features, .. } => {
+                let picks = picked(features).context("the file does not say what is repeated")?;
+                let picks = picks.iter().map(|p| match &p.target {
+                    PickTarget::FeatureResult(f) | PickTarget::Feature(f) => Ok(f.to_string()),
+                    _ => bail!("a pattern of something that is no feature"),
+                });
+                Seeds::Features(picks.collect::<anyhow::Result<_>>()?)
+            }
+            PatternSeeds::Bodies { bodies, join } => {
+                let join = *join == Some(true);
+                Seeds::Bodies(self.bodies(bodies)?, join)
+            }
+            PatternSeeds::Faces(_) => bail!("a pattern of faces"),
+        };
         let axis = "the file does not say where its axis is";
         let places = match &p.layout {
             PatternLayout::Mirror(m) => {
-                let plane = m.plane.resolved.as_ref();
-                let plane = plane.context("the file does not say where the mirror plane is")?;
-                Places::Mirror {
-                    origin: xyz(plane.origin.get()),
-                    normal: unit(plane.normal),
-                }
+                let plane = self.plane(&m.plane);
+                let (origin, normal) =
+                    plane.context("the file does not say where the mirror plane is")?;
+                Places::Mirror { origin, normal }
             }
             PatternLayout::Circular(c) => {
                 anyhow::ensure!(c.radial.is_none(), "a circular pattern of several rings");
@@ -850,7 +898,14 @@ impl Reader<'_> {
             }
             _ => bail!("a pattern along something else than a line or a circle"),
         };
-        Ok(What::Repeat { features, places })
+        Ok(match seeds {
+            Seeds::Features(features) => What::Repeat { features, places },
+            Seeds::Bodies(bodies, join) => What::RepeatBodies {
+                bodies,
+                places,
+                join,
+            },
+        })
     }
 
     /// Whether a run of copies goes one way from what is repeated, all of
@@ -932,6 +987,202 @@ impl Reader<'_> {
                 _ => bail!("the way it is combined with the bodies there are"),
             },
         })
+    }
+
+    /// What an extrusion sweeps, and the plane that is in, if it is
+    /// said.
+    fn swept(&self, e: &Extrude) -> anyhow::Result<(Swept, Option<(V3, V3)>)> {
+        // (The areas of a sketch, and what else there may be, is said of
+        // each pick alone.)
+        let picks = picked(&e.profile).unwrap_or_default();
+        let face = |p: &&Picked| {
+            flat(p).is_some()
+                || matches!(p.resolved.as_deref(), Some([EntityRef::Face(_), ..]))
+                || matches!(&p.target, PickTarget::Entity(name) if face_name(name).is_some())
+        };
+        if picks.iter().any(face) {
+            let [pick] = picks.as_slice() else {
+                bail!("an extrusion of several faces")
+            };
+            let face = self.face(pick)?;
+            let flat = face.flat;
+            return Ok((Swept::Face(face), flat));
+        }
+        let areas = self.profile(&e.profile, e.loops.as_ref())?;
+        let sketch = self.sketches.get(&areas.sketch);
+        let plane = sketch.map(|s| (s.origin, s.normal));
+        Ok((Swept::Areas(areas), plane))
+    }
+
+    /// Where a plane is that a feature is given: a point of it, and its
+    /// normal.
+    fn plane(&self, of: &Construction<kinds::Plane>) -> Option<(V3, V3)> {
+        if let Some(plane) = &of.resolved {
+            return Some((xyz(plane.origin.get()), unit(plane.normal)));
+        }
+        // One that is there, taken as it is.
+        let [input] = of.inputs.as_slice() else {
+            return None;
+        };
+        let coincident = serde_json::to_value(input).ok()?;
+        if coincident.pointer("/role/relation/kind")?.as_str()? != "coincident" {
+            return None;
+        }
+        let Some(InputReference::Picks(selection)) = &input.reference else {
+            return None;
+        };
+        let picks = picked(selection)?;
+        let [pick] = picks.as_slice() else {
+            return None;
+        };
+        match &pick.target {
+            PickTarget::Principal {
+                entity,
+                container: None,
+            } => {
+                let normal = match entity {
+                    PrincipalEntity::XyPlane => [0.0, 0.0, 1.0],
+                    PrincipalEntity::XzPlane => [0.0, 1.0, 0.0],
+                    PrincipalEntity::YzPlane => [1.0, 0.0, 0.0],
+                    _ => return None,
+                };
+                Some(([0.0; 3], normal))
+            }
+            PickTarget::Datum {
+                feature,
+                part: None,
+            } => {
+                let mut all = self.ir.design.features.iter();
+                let f = all.find(|f| f.id == *feature)?;
+                let FeatureOperation::Datum(d) = &f.definition.operation else {
+                    return None;
+                };
+                match &d.element {
+                    DatumElement::Plane(plane) => self.plane(plane),
+                    _ => None,
+                }
+            }
+            _ => flat(pick),
+        }
+    }
+
+    fn moved(&self, t: &TransformBodies) -> anyhow::Result<What> {
+        let copy = match &t.mode {
+            Some(TransformMode::Move) => false,
+            Some(TransformMode::Copy {
+                count,
+                divisions: None,
+            }) => {
+                let count = count.as_ref().map_or(Ok(1), |c| self.count(c))?;
+                anyhow::ensure!(count == 1, "bodies copied more than once");
+                true
+            }
+            _ => bail!("the file does not say whether bodies are moved or copied"),
+        };
+        let to = t.transformation.resolved;
+        let to = to.context("the file does not say where bodies are moved to")?;
+        anyhow::ensure!(to.is_proper_rigid(), "bodies grown or mirrored");
+        let (turn, by) = turned(to.affine_rows());
+        Ok(What::Move {
+            bodies: self.bodies(&t.bodies)?,
+            turn,
+            by,
+            copy,
+        })
+    }
+
+    fn combine(&self, c: &Combine) -> anyhow::Result<What> {
+        anyhow::ensure!(
+            c.tools_after != Some(ToolDisposition::Kept),
+            "bodies combined whose tools stay"
+        );
+        let target = c.target.as_ref();
+        let target = target.context("the file does not say which body is changed")?;
+        let mut target = self.bodies(target)?;
+        anyhow::ensure!(target.len() == 1, "several bodies combined with others");
+        let op = c.op.as_ref();
+        Ok(What::Combine {
+            target: target.remove(0),
+            tools: self.bodies(&c.tools)?,
+            op: match op.context("the file does not say how the bodies are combined")? {
+                BooleanOp::Join => Op::Join,
+                BooleanOp::Cut => Op::Cut,
+                BooleanOp::Intersect => Op::Intersect,
+                _ => bail!("the way the bodies are combined"),
+            },
+        })
+    }
+
+    fn split(&self, s: &Split) -> anyhow::Result<What> {
+        let SplitMode::ByTools {
+            targets: Some(targets),
+            tools,
+            kept,
+            ..
+        } = &s.mode
+        else {
+            bail!("a split of what is not said")
+        };
+        let form = kept.as_ref().and_then(|k| serde_json::to_value(k).ok());
+        let form = form.as_ref().and_then(|v| v.pointer("/value/form"));
+        anyhow::ensure!(
+            matches!(kept, Some(Kept::All { .. })) && form.is_some_and(|f| f == "bodies"),
+            "a split that does not keep all the bodies it makes"
+        );
+        let plane = match tools {
+            SplitTool::Plane(plane) => self.plane(plane),
+            SplitTool::Geometry { tools, .. } => match picked(tools).as_deref() {
+                Some([pick]) => flat(pick),
+                _ => None,
+            },
+            SplitTool::Silhouette(_) => bail!("a split along an outline"),
+        };
+        let (origin, normal) = plane.context("a split by something else than a plane")?;
+        Ok(What::Split {
+            bodies: self.bodies(targets)?,
+            origin,
+            normal,
+        })
+    }
+
+    fn shell(&self, s: &ShellFeature) -> anyhow::Result<What> {
+        anyhow::ensure!(s.faces.is_empty(), "a shell of several thicknesses");
+        let Some(Thickness::OneSide {
+            value: Some(value),
+            side: Some(WallSide::Inside),
+        }) = &s.thickness
+        else {
+            bail!("a shell whose wall is not all inside")
+        };
+        let removed = picked(&s.removed).context("the file does not say where it is open")?;
+        anyhow::ensure!(!removed.is_empty(), "a shell that is open nowhere");
+        let open = removed.iter().map(|p| self.face(p));
+        Ok(What::Shell {
+            open: open.collect::<anyhow::Result<_>>()?,
+            thickness: self.value(value, "thickness")?,
+        })
+    }
+
+    /// The picked bodies.
+    fn bodies<O: MemberOrder>(&self, of: &Selection<O>) -> anyhow::Result<Vec<BodyPick>> {
+        let picks = picked(of).context("the file does not say which bodies")?;
+        anyhow::ensure!(!picks.is_empty(), "it names no bodies");
+        let states = self.states();
+        let picks = picks.iter().map(|p| {
+            // (One that has become several by the end is said by all of
+            // them: what each was then is not known.)
+            let edges = match p.resolved.as_deref() {
+                Some([EntityRef::Body(id)]) => {
+                    let id = id.to_string();
+                    states.iter().find_map(|t| edges_of_body(t, &id))
+                }
+                _ => None,
+            };
+            BodyPick {
+                edges: edges.unwrap_or_default(),
+            }
+        });
+        Ok(picks.collect())
     }
 
     /// The areas of its sketch a feature takes.
@@ -1392,6 +1643,91 @@ fn first(state: &Topology, id: &str) -> Option<Vec<EdgeAt>> {
     let along = uses.find(|c| c.edge.to_string() == id && c.sense == Sense::Forward)?;
     let of = state.loops.iter().find(|l| l.id == along.owner_loop)?;
     round(state, &of.face.to_string())
+}
+
+/// Where the edges of body `id` are.
+fn edges_of_body(state: &Topology, id: &str) -> Option<Vec<EdgeAt>> {
+    let regions: BTreeSet<_> = {
+        let own = state.regions.iter().filter(|r| r.body.to_string() == id);
+        own.map(|r| &r.id).collect()
+    };
+    let shells: BTreeSet<_> = {
+        let own = state.shells.iter().filter(|s| regions.contains(&s.region));
+        own.map(|s| &s.id).collect()
+    };
+    let faces = state.faces.iter().filter(|f| shells.contains(&f.shell));
+    let edges: Vec<EdgeAt> = faces
+        .filter_map(|f| round(state, &f.id.to_string()))
+        .flatten()
+        .collect();
+    Some(edges).filter(|e| !e.is_empty())
+}
+
+/// The plane a picked face was seen in: a point of it, and its normal.
+fn flat(pick: &Picked) -> Option<(V3, V3)> {
+    let seen = pick.witness.as_ref()?.surface.as_ref()?;
+    let v = serde_json::to_value(seen).ok()?;
+    if v.get("kind")?.as_str()? != "plane" {
+        return None;
+    }
+    let three = |of: &str| -> Option<V3> {
+        let of = v.get(of)?;
+        let at = |k: &str| of.get(k)?.as_f64();
+        Some([at("x")?, at("y")?, at("z")?])
+    };
+    Some((three("origin")?, three("normal")?))
+}
+
+/// A motion as a turn about an axis (a point of it, its direction, how
+/// far), and a shift after that, along the axis.
+fn turned(rows: [[f64; 4]; 3]) -> (Option<(V3, V3, f64)>, V3) {
+    let by = [rows[0][3], rows[1][3], rows[2][3]];
+    let r = |i: usize, j: usize| rows[i][j];
+    // Twice the sine of the angle, along the axis.
+    let sine = [r(2, 1) - r(1, 2), r(0, 2) - r(2, 0), r(1, 0) - r(0, 1)];
+    let (long, cos) = (
+        dot(sine, sine).sqrt(),
+        (r(0, 0) + r(1, 1) + r(2, 2) - 1.0) / 2.0,
+    );
+    let angle = libm::atan2(long / 2.0, cos);
+    if angle < 1e-9 {
+        return (None, by);
+    }
+    let axis = if long > 1e-6 {
+        sine.map(|v| v / long)
+    } else {
+        // Half a turn: the matrix is twice the axis by itself, less one.
+        let k = (0..3).fold(0, |k, i| if r(i, i) > r(k, k) { i } else { k });
+        let column = [0, 1, 2].map(|i| r(i, k) + if i == k { 1.0 } else { 0.0 });
+        let long = dot(column, column).sqrt();
+        column.map(|v| v / long)
+    };
+    let along = dot(by, axis);
+    let across = [0, 1, 2].map(|k| by[k] - along * axis[k]);
+    // What is square to the axis is where it stands.
+    let cross = [
+        axis[1] * across[2] - axis[2] * across[1],
+        axis[2] * across[0] - axis[0] * across[2],
+        axis[0] * across[1] - axis[1] * across[0],
+    ];
+    let cot = 1.0 / libm::tan(angle / 2.0);
+    let origin = [0, 1, 2].map(|k| (across[k] + cot * cross[k]) / 2.0);
+    (Some((origin, axis, angle)), axis.map(|a| a * along))
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+/// How far the plane `to` is from the plane `from` along the normal of
+/// that.
+fn off(from: Option<(V3, V3)>, to: (V3, V3)) -> anyhow::Result<f64> {
+    let (origin, normal) = from.context("a face whose plane is not said")?;
+    anyhow::ensure!(
+        (dot(normal, to.1).abs() - 1.0).abs() < 1e-9,
+        "an extrusion that starts at a face that is not along its sketch"
+    );
+    Ok(dot(normal, to.0) - dot(normal, origin))
 }
 
 /// Where the edges round face `id` are.
