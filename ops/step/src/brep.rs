@@ -44,8 +44,15 @@ pub struct Imported {
     pub refused: Vec<String>,
 }
 
-/// How many points of an edge are looked at to see where it runs.
+/// How many points of an edge are looked at to see where it runs, for
+/// each turn it makes.
 const SAMPLES: usize = 16;
+
+/// How many points of `curve` are looked at to see where it runs: more
+/// the more it turns (a thread's edge goes around many times).
+fn samples(curve: &Curve3) -> usize {
+    SAMPLES * workpiece_boolean::turns(curve).min(64)
+}
 
 /// An edge of the file: its curve from its first vertex to its second,
 /// and where it has to be cut.
@@ -174,7 +181,15 @@ struct Plan {
     outward: bool,
     loops: Vec<Loop>,
     shape: Shape,
+    /// Its one loop, if the face is a part of the file's: stretches of
+    /// rims, each with whether it is walked backwards and where on the
+    /// rim's curve it is.
+    parts: Option<Vec<Stretch>>,
 }
+
+/// A stretch of a rim: the rim, whether it is walked backwards, and
+/// from where to where on its curve it is.
+type Stretch = (usize, bool, (f64, f64));
 
 struct Builder<'r, 'a> {
     r: &'r Reader<'a>,
@@ -201,6 +216,88 @@ impl Builder<'_, '_> {
     fn on_surface(&self) -> f64 {
         (self.size * 1e-4).max(self.closeness.min(self.size * 1e-3))
     }
+}
+
+/// Whether a loop once around an axis, along the angles `walks`, goes
+/// around no further than that, and comes by the angle `seam` only once.
+fn once_by(walks: &[Vec<f64>], seam: f64) -> bool {
+    let (lo, hi) = walks
+        .iter()
+        .flatten()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |m, a| {
+            (m.0.min(*a), m.1.max(*a))
+        });
+    if hi - lo > TAU + 1e-4 {
+        return false;
+    }
+    // (A loop that starts there is at it at both its ends, a hair to
+    // either side.)
+    let off = |a: &f64| a - (seam + TAU * ((a - seam) / TAU).round());
+    let sides: Vec<bool> = walks
+        .iter()
+        .flatten()
+        .filter(|a| off(a).abs() > 1e-6)
+        .map(|a| off(a) > 0.0)
+        .collect();
+    // From a little on one side to a little on the other: at the seam,
+    // and half a turn away.
+    (0..sides.len())
+        .filter(|&k| sides[k] != sides[(k + 1) % sides.len()])
+        .count()
+        <= 2
+}
+
+/// Where, around an axis, to cut a face whose loops run at `angles`:
+/// angles within a turn, in order, that each loop comes by at one of
+/// them at least, as far as can be from where an edge starts or ends or
+/// turns back; the angle 0 with them, if the surface has a `seam` of its
+/// own there. `None` where there is no such place.
+fn meridians(angles: &[Vec<Vec<f64>>], seam: bool) -> Option<Vec<f64>> {
+    let mut avoid: Vec<f64> = Vec::new();
+    for walk in angles.iter().flatten() {
+        avoid.extend([walk.first(), walk.last()].into_iter().flatten());
+        for w in walk.windows(3) {
+            if (w[1] - w[0]) * (w[2] - w[1]) <= 0.0 {
+                avoid.push(w[1]);
+            }
+        }
+    }
+    let mut out: Vec<f64> = Vec::new();
+    if seam {
+        // (No edge along it, or to and from it.)
+        if avoid.iter().any(|a| unwrap(*a, 0.0).abs() < 1e-6) {
+            return None;
+        }
+        out.push(0.0);
+    }
+    for walks in angles {
+        let (lo, hi) = walks
+            .iter()
+            .flatten()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |m, a| {
+                (m.0.min(*a), m.1.max(*a))
+            });
+        if out.iter().any(|m| m + TAU * ((lo - m) / TAU).ceil() < hi) {
+            continue;
+        }
+        const PLACES: usize = 97;
+        let over = (hi - lo).min(TAU);
+        let clear = |a: f64| {
+            let all = avoid.iter().chain(&out);
+            all.map(|b| (unwrap(a, *b) - b).abs())
+                .fold(f64::INFINITY, f64::min)
+        };
+        let (best, room) = (1..PLACES)
+            .map(|k| lo + over * k as f64 / PLACES as f64)
+            .map(|a| (a, clear(a)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))?;
+        if room < 1e-6 {
+            return None;
+        }
+        out.push(best.rem_euclid(TAU));
+    }
+    out.sort_by(f64::total_cmp);
+    Some(out)
 }
 
 /// `raw`, moved by whole turns to be nearest to `near`.
@@ -331,6 +428,70 @@ impl<'r, 'a> Builder<'r, 'a> {
         Ok(self.rims.len() - 1)
     }
 
+    /// Edges the file gives by a few of their points, with straight
+    /// pieces between that leave the two faces there: made to follow
+    /// where those meet, through the same points.
+    fn follow(&mut self, faces: &[(u32, bool)]) -> anyhow::Result<()> {
+        // The faces' surfaces along each such edge.
+        let mut along: std::collections::BTreeMap<u32, Vec<u32>> =
+            std::collections::BTreeMap::new();
+        for &(face, _) in faces {
+            let args = self.r.get(face)?.own();
+            let surface = args.reference(2).context("a face has no surface")?;
+            let bounds = args.list(1).context("a face has no bounds")?;
+            for bound in bounds.values().filter_map(|v| v.reference()) {
+                let walk = self.r.get(bound)?.own().reference(1).context("no loop")?;
+                let walk = self.r.get(walk)?;
+                let Some(edges) = walk.own().list(1).filter(|_| walk.name() == "EDGE_LOOP") else {
+                    continue;
+                };
+                for oriented in edges.values().filter_map(|v| v.reference()) {
+                    let edge = self.r.get(oriented)?.own().reference(3);
+                    let edge = edge.context("no edge")?;
+                    let curve = self.r.get(edge)?.own().reference(3);
+                    if self.r.is_polyline(curve.context("an edge has no curve")?) {
+                        along.entry(edge).or_default().push(surface);
+                    }
+                }
+            }
+        }
+        let mut kinds: HashMap<u32, SurfaceKind> = HashMap::new();
+        for (edge, surfaces) in along {
+            let [a, b] = surfaces[..] else {
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            for s in [a, b] {
+                if let std::collections::hash_map::Entry::Vacant(e) = kinds.entry(s) {
+                    e.insert(self.r.surface(s, &self.corners)?);
+                }
+            }
+            let rim = self.rim(edge)?;
+            let Rim { curve, range, .. } = &self.rims[rim];
+            if curve.degree() != 1 {
+                continue;
+            }
+            let mut points = vec![curve.point_at(range.0)];
+            let inner = curve
+                .knots()
+                .iter()
+                .filter(|t| **t > range.0 && **t < range.1);
+            points.extend(inner.map(|t| curve.point_at(*t)));
+            points.push(curve.point_at(range.1));
+            points.dedup_by(|a, b| a.distance(*b) <= self.tol);
+            let followed =
+                crate::meeting::edge(&points, [&kinds[&a], &kinds[&b]], self.size, self.tol);
+            if let Some(curve) = followed {
+                let range = curve.domain();
+                let rim = &mut self.rims[rim];
+                (rim.curve, rim.range) = (Arc::new(curve), range);
+            }
+        }
+        Ok(())
+    }
+
     /// The loops of face `id`, each walked with the face on its left
     /// seen from where the surface's normal points.
     fn loops(
@@ -396,7 +557,7 @@ impl<'r, 'a> Builder<'r, 'a> {
         Ok(loops)
     }
 
-    fn plan(&mut self, id: u32, flipped: bool) -> anyhow::Result<Plan> {
+    fn plan(&mut self, id: u32, flipped: bool) -> anyhow::Result<Vec<Plan>> {
         let args = self.r.get(id)?.own();
         let surface = args.reference(2).context("a face has no surface")?;
         let mut kind = self.r.surface(surface, &self.corners)?;
@@ -537,7 +698,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                 })
                 .collect()
         };
-        let points: Vec<Vec<Vec<Point3>>> = loops.iter().map(|l| samples(self, l)).collect();
+        let mut points: Vec<Vec<Vec<Point3>>> = loops.iter().map(|l| samples(self, l)).collect();
         let pad = |lo: f64, hi: f64| {
             let more = (hi - lo) * 0.15 + self.size * 1e-3;
             (lo - more, hi + more)
@@ -652,7 +813,33 @@ impl<'r, 'a> Builder<'r, 'a> {
             | SurfaceKind::Tube { .. }
             | SurfaceKind::Closed { .. } => {
                 ensure!(!loops.is_empty(), "a closed face without edges");
-                self.turned(&kind, &loops, &points)?
+                self.right_ways(&kind, &mut loops, &mut points)?;
+                let cuts: Vec<usize> = self.rims.iter().map(|r| r.cuts.len()).collect();
+                match self.turned(&kind, &loops, &points) {
+                    Ok(shape) => shape,
+                    Err(why) => {
+                        // Not one region of its surface: in sectors.
+                        for (rim, n) in self.rims.iter_mut().zip(cuts) {
+                            rim.cuts.truncate(n);
+                        }
+                        let outward = same != flipped;
+                        let sectors = self.sectors(&kind, &loops, &points)?;
+                        return match sectors {
+                            Some(sectors) => Ok(sectors
+                                .into_iter()
+                                .map(|(shape, parts)| Plan {
+                                    id,
+                                    outward,
+                                    kind: kind.clone(),
+                                    loops: vec![Vec::new()],
+                                    shape,
+                                    parts: Some(parts),
+                                })
+                                .collect()),
+                            None => Err(why),
+                        };
+                    }
+                }
             }
         };
         if let Shape::Turned { across: at, .. } = &mut shape
@@ -660,24 +847,398 @@ impl<'r, 'a> Builder<'r, 'a> {
         {
             *at = Some(across(&kind, &points)?);
         }
-        Ok(Plan {
+        Ok(vec![Plan {
             id,
             outward: same != flipped,
             kind,
             loops,
             shape,
-        })
+            parts: None,
+        }])
+    }
+
+    /// Two loops that both go around an axis the same way bound nothing:
+    /// a file that has them so has one of them the wrong way around. The
+    /// face, on the left of both, lies between them: the lower one runs
+    /// with the angle, and the upper one against it.
+    fn right_ways(
+        &self,
+        kind: &SurfaceKind,
+        loops: &mut [Loop],
+        points: &mut [Vec<Vec<Point3>>],
+    ) -> anyhow::Result<()> {
+        if !matches!(kind, SurfaceKind::Turned { .. }) {
+            return Ok(());
+        }
+        let mut around = Vec::new();
+        for (k, lp) in points.iter().enumerate() {
+            let (mut last, mut first) = (None::<f64>, 0.0);
+            let (mut height, mut many) = (0.0, 0.0);
+            for p in lp.iter().flatten() {
+                let (raw, rho) = kind.turn(*p).context("no axis")?;
+                if rho <= self.size * 1e-6 {
+                    return Ok(());
+                }
+                let at = unwrap(raw, last.unwrap_or(raw));
+                if last.is_none() {
+                    first = at;
+                }
+                last = Some(at);
+                height += kind.height(*p).context("no profile")?;
+                many += 1.0;
+            }
+            let turns = ((last.unwrap_or(first) - first) / TAU).round();
+            if turns != 0.0 {
+                around.push((k, turns, height / many));
+            }
+        }
+        let [a, b] = around[..] else {
+            return Ok(());
+        };
+        if a.1 != b.1 {
+            return Ok(());
+        }
+        let (low, high) = if a.2 < b.2 { (a, b) } else { (b, a) };
+        let wrong = if low.1 < 0.0 { low.0 } else { high.0 };
+        let turn = |steps: &mut Vec<Vec<Point3>>| {
+            steps.reverse();
+            steps.iter_mut().for_each(|s| s.reverse());
+        };
+        turn(&mut points[wrong]);
+        loops[wrong].reverse();
+        loops[wrong].iter_mut().for_each(|s| s.1 = !s.1);
+        Ok(())
+    }
+
+    /// The edges that the stretches `parts` have become.
+    fn pieces_of(&self, parts: &[Stretch]) -> anyhow::Result<Vec<(usize, bool)>> {
+        let mut steps = Vec::new();
+        for &(rim, reversed, (from, to)) in parts {
+            let within = |e: &&usize| {
+                let (a, b) = self.edges[**e].range;
+                let middle = (a + b) / 2.0;
+                middle > from && middle < to
+            };
+            let mut some: Vec<_> = self.rims[rim].pieces.iter().filter(within).collect();
+            if reversed {
+                some.reverse();
+            }
+            steps.extend(some.into_iter().map(|&e| (e, reversed)));
+        }
+        ensure!(!steps.is_empty(), "a part of a face without edges");
+        Ok(steps)
+    }
+
+    /// A face around an axis that is no one region of its surface — it
+    /// goes around more than once, as a thread does, or has a hole
+    /// where it would be cut open, or holes and a point its surface
+    /// comes to — cut along meridians into sectors, each with one loop:
+    /// what each is of its surface, and its loop. `None` if this is not
+    /// such a surface, or its loops do not bound a face of it.
+    ///
+    /// Every loop is cut at least once, so no sector has a hole. Where
+    /// a loop comes by a meridian with the angle rising the face, on its
+    /// left, goes on up the profile from there to where one comes by
+    /// falling; that stretch of the meridian becomes an edge, walked up
+    /// by the sector before it and down by the one after.
+    #[allow(clippy::type_complexity)]
+    fn sectors(
+        &mut self,
+        kind: &SurfaceKind,
+        loops: &[Loop],
+        points: &[Vec<Vec<Point3>>],
+    ) -> anyhow::Result<Option<Vec<(Shape, Vec<Stretch>)>>> {
+        // Between which places the profile runs, and the point the
+        // surface comes to at each, if it does.
+        let ((start, end), poles) = match kind {
+            SurfaceKind::Turned { frame, profile } => {
+                let (a, b) = profile.domain();
+                let tip = |t: f64| {
+                    let p = profile.point_at(t);
+                    (frame.around(p).1 <= self.size * 1e-9).then_some(p)
+                };
+                ((a, b), [tip(a), tip(b)])
+            }
+            SurfaceKind::Closed {
+                surface,
+                both: false,
+                poles,
+                ..
+            } => (surface.domain().1, *poles),
+            _ => return Ok(None),
+        };
+        let own_seam = matches!(kind, SurfaceKind::Closed { .. });
+        let near_axis = self.size * 1e-6;
+        // The angles along each loop, without jumps.
+        let mut angles: Vec<Vec<Vec<f64>>> = Vec::new();
+        for lp in points {
+            let mut last: Option<f64> = None;
+            let mut walks = Vec::new();
+            for walk in lp {
+                let mut out = Vec::with_capacity(walk.len());
+                for p in walk {
+                    let Some((raw, _)) = kind.turn(*p).filter(|a| a.1 > near_axis) else {
+                        return Ok(None);
+                    };
+                    let at = unwrap(raw, last.unwrap_or(raw));
+                    last = Some(at);
+                    out.push(at);
+                }
+                walks.push(out);
+            }
+            angles.push(walks);
+        }
+        let Some(meridians) = meridians(&angles, own_seam) else {
+            return Ok(None);
+        };
+        // Where each loop comes by each meridian, in the loop's order.
+        struct Crossing {
+            /// Its loop, the step of it, and where on the rim's curve.
+            lp: usize,
+            step: usize,
+            t: f64,
+            meridian: usize,
+            rising: bool,
+            vertex: usize,
+            /// Where on the profile.
+            height: f64,
+        }
+        let mut all: Vec<Crossing> = Vec::new();
+        let mut of: Vec<Vec<usize>> = vec![Vec::new(); loops.len()];
+        for (l, walks) in angles.iter().enumerate() {
+            for (step, walk) in walks.iter().enumerate() {
+                let (rim, reversed) = loops[l][step];
+                let fractions = self.fractions(rim, reversed);
+                for k in 0..walk.len() - 1 {
+                    let (a, b) = (walk[k], walk[k + 1]);
+                    let mut by: Vec<(f64, usize)> = Vec::new();
+                    for (m, angle) in meridians.iter().enumerate() {
+                        let first = angle + TAU * ((a.min(b) - angle) / TAU).ceil();
+                        if first < a.max(b) {
+                            by.push((first, m));
+                        }
+                    }
+                    by.sort_by(|x, y| x.0.total_cmp(&y.0));
+                    if b < a {
+                        by.reverse();
+                    }
+                    for (angle, meridian) in by {
+                        let (mut lo, mut hi) = (fractions[k], fractions[k + 1]);
+                        for _ in 0..60 {
+                            let mid = (lo + hi) / 2.0;
+                            let p = self.rims[rim].at(reversed, mid);
+                            let at = unwrap(kind.turn(p).context("no axis")?.0, angle);
+                            if (at < angle) == (a < b) {
+                                lo = mid;
+                            } else {
+                                hi = mid;
+                            }
+                        }
+                        let (vertex, t) = self.cut_at(rim, reversed, (lo + hi) / 2.0);
+                        let p = self.vertices[vertex].point;
+                        of[l].push(all.len());
+                        all.push(Crossing {
+                            lp: l,
+                            step,
+                            t,
+                            meridian,
+                            rising: a < b,
+                            vertex,
+                            height: kind.height(p).context("no profile")?,
+                        });
+                    }
+                }
+            }
+        }
+        // The meridians' stretches inside the face: at each crossing the
+        // rim that goes from it, and the crossing it comes to — or none
+        // for the point the surface comes to at the profile's end.
+        let mut tips: [Option<usize>; 2] = [None; 2];
+        let mut along: Vec<Option<(usize, Option<usize>)>> = all.iter().map(|_| None).collect();
+        for (m, angle) in meridians.iter().enumerate() {
+            let mut here: Vec<usize> = (0..all.len()).filter(|&c| all[c].meridian == m).collect();
+            here.sort_by(|a, b| all[*a].height.total_cmp(&all[*b].height));
+            let mut pairs: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+            for c in here {
+                match (all[c].rising, pairs.last_mut()) {
+                    (true, Some((_, None))) => return Ok(None),
+                    (true, _) => pairs.push((Some(c), None)),
+                    (false, Some((_, upper @ None))) => *upper = Some(c),
+                    (false, None) => pairs.push((None, Some(c))),
+                    (false, Some(_)) => return Ok(None),
+                }
+            }
+            for (low, high) in pairs {
+                let mut tip = |b: &mut Self, k: usize, t: f64| -> Option<(usize, f64)> {
+                    let p = poles[k]?;
+                    let v = *tips[k].get_or_insert_with(|| {
+                        b.vertices.push(Vertex {
+                            point: p,
+                            tolerance: b.tol,
+                            name: None,
+                        });
+                        b.vertices.len() - 1
+                    });
+                    Some((v, t))
+                };
+                let place = |c: usize| Some((all[c].vertex, all[c].height));
+                let from = low.map_or_else(|| tip(self, 0, start), place);
+                let to = high.map_or_else(|| tip(self, 1, end), place);
+                let (Some((from, a)), Some((to, b))) = (from, to) else {
+                    return Ok(None);
+                };
+                if b - a <= (end - start) * 1e-12 {
+                    return Ok(None);
+                }
+                let rim = self.rims.len();
+                self.rims.push(Rim {
+                    curve: Arc::new(kind.meridian(*angle)?),
+                    range: (a, b),
+                    ends: [from, to],
+                    cuts: Vec::new(),
+                    poles: Vec::new(),
+                    pieces: Vec::new(),
+                });
+                for (c, other) in [(low, high), (high, low)] {
+                    if let Some(c) = c {
+                        along[c] = Some((rim, other));
+                    }
+                }
+            }
+        }
+        // Around each sector: along a loop to the next meridian, along
+        // that, and on along the loop met there.
+        let many = meridians.len();
+        // From the point the surface comes to: down (or up) the
+        // meridian at the sector's other side.
+        let beyond = |m: usize, rising: bool| {
+            (0..all.len()).find(|&c| {
+                let from_tip = matches!(along[c], Some((_, None)));
+                all[c].meridian == m && all[c].rising == rising && from_tip
+            })
+        };
+        let mut used = vec![false; all.len()];
+        let mut out = Vec::new();
+        for first in 0..all.len() {
+            if used[first] {
+                continue;
+            }
+            let sector = |c: usize| {
+                let m = all[c].meridian;
+                if all[c].rising {
+                    m
+                } else {
+                    (m + many - 1) % many
+                }
+            };
+            let mut parts: Vec<Stretch> = Vec::new();
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            let mut at = first;
+            loop {
+                if std::mem::replace(&mut used[at], true) || sector(at) != sector(first) {
+                    return Ok(None);
+                }
+                // Along the loop, from the crossing to the next.
+                let (c, lp) = (&all[at], all[at].lp);
+                let place = of[lp].iter().position(|&x| x == at).unwrap_or_default();
+                let next = of[lp][(place + 1) % of[lp].len()];
+                let n = &all[next];
+                let steps = &loops[lp];
+                let ahead = |from: f64, to: f64, reversed: bool| {
+                    if reversed { to < from } else { to > from }
+                };
+                let mut step = c.step;
+                let mut from = Some(c.t);
+                loop {
+                    let (rim, reversed) = steps[step];
+                    let range = self.rims[rim].range;
+                    let (begin, finish) = if reversed { (range.1, range.0) } else { range };
+                    let a = from.take();
+                    let last = step == n.step && a.is_none_or(|a| ahead(a, n.t, reversed));
+                    let (a, b) = (a.unwrap_or(begin), if last { n.t } else { finish });
+                    if a != b {
+                        parts.push((rim, reversed, (a.min(b), a.max(b))));
+                        for f in 0..=SAMPLES {
+                            let t = a + (b - a) * f as f64 / SAMPLES as f64;
+                            let p = self.rims[rim].curve.point_at(t);
+                            let h = kind.height(p).context("no profile")?;
+                            (lo, hi) = (lo.min(h), hi.max(h));
+                        }
+                    }
+                    if last {
+                        break;
+                    }
+                    step = (step + 1) % steps.len();
+                }
+                // Along the meridian it comes to.
+                let Some((rim, other)) = along[next] else {
+                    return Ok(None);
+                };
+                let up = all[next].rising;
+                let range = self.rims[rim].range;
+                parts.push((rim, !up, range));
+                (lo, hi) = (lo.min(range.0), hi.max(range.1));
+                at = match other {
+                    Some(other) => other,
+                    None => {
+                        let m = all[next].meridian;
+                        let m = if up { m + many - 1 } else { m + 1 } % many;
+                        let Some(c) = beyond(m, up) else {
+                            return Ok(None);
+                        };
+                        let Some((rim, _)) = along[c] else {
+                            return Ok(None);
+                        };
+                        parts.push((rim, up, self.rims[rim].range));
+                        c
+                    }
+                };
+                if at == first {
+                    break;
+                }
+            }
+            let from = meridians[sector(first)];
+            let to = meridians[(sector(first) + 1) % many];
+            let over = if to > from {
+                to - from
+            } else {
+                to - from + TAU
+            };
+            let starts = vec![if all[first].rising { from } else { from + over }];
+            let more = (over * 0.05).min((TAU - over) / 2.0);
+            let wide = (hi - lo) * 0.15 + (end - start) * 1e-3;
+            // (A surface closed as it is stays whole.)
+            let (from, over, more, part) = if own_seam {
+                (0.0, TAU, 0.0, (start, end))
+            } else {
+                let part = ((lo - wide).max(start), (hi + wide).min(end));
+                (from, over, more, part)
+            };
+            out.push((
+                Shape::Turned {
+                    from: from - more,
+                    over: over + 2.0 * more,
+                    part,
+                    starts,
+                    seam: None,
+                    across: None,
+                },
+                parts,
+            ));
+        }
+        Ok(Some(out))
     }
 
     /// How far along the rim `rim` (walked backwards if `reversed`) its
     /// points are looked at: evenly, but exactly where it goes through a
     /// pole.
     fn fractions(&self, rim: usize, reversed: bool) -> Vec<f64> {
-        let mut at: Vec<f64> = (0..=SAMPLES).map(|k| k as f64 / SAMPLES as f64).collect();
+        let many = samples(&self.rims[rim].curve);
+        let mut at: Vec<f64> = (0..=many).map(|k| k as f64 / many as f64).collect();
         for &pole in &self.rims[rim].poles {
             let pole = if reversed { 1.0 - pole } else { pole };
             let nearest =
-                (1..SAMPLES).min_by(|a, b| (at[*a] - pole).abs().total_cmp(&(at[*b] - pole).abs()));
+                (1..many).min_by(|a, b| (at[*a] - pole).abs().total_cmp(&(at[*b] - pole).abs()));
             if let Some(k) = nearest
                 && pole > at[k - 1]
                 && pole < at[k + 1]
@@ -874,6 +1435,10 @@ impl<'r, 'a> Builder<'r, 'a> {
                 frame.context("no axis")?.around(profile.point_at(end)).1 <= self.size * 1e-9,
                 "a face around its axis with one edge"
             );
+            ensure!(
+                once_by(&angles[*k], angles[*k][0][0]),
+                "an edge around an axis that turns back over where it starts"
+            );
             let part = if above { (part.0, b) } else { (a, part.1) };
             return Ok(Shape::Turned {
                 from: angles[*k][0][0],
@@ -929,6 +1494,12 @@ impl<'r, 'a> Builder<'r, 'a> {
         } else {
             (begin, None)
         };
+        if matches!(kind, SurfaceKind::Turned { .. }) {
+            ensure!(
+                once_by(&angles[plus], from) && once_by(&angles[minus], from),
+                "an edge around an axis that turns back over where it starts"
+            );
+        }
         // Where the other loop comes by there: it runs down from its
         // start by a whole turn.
         let start = unwrap(angles[minus][0][0], from + TAU / 2.0);
@@ -1020,30 +1591,39 @@ impl<'r, 'a> Builder<'r, 'a> {
             }
         }
         let f = (lo + hi) / 2.0;
+        Ok(self.cut_at(rim, reversed, f).0)
+    }
+
+    /// Cuts the rim `rim` (walked backwards if `reversed`) `f` of the
+    /// way along it: the vertex there, and its place on the rim's curve
+    /// — an end of the rim, or where it is cut already, if that is
+    /// there.
+    fn cut_at(&mut self, rim: usize, reversed: bool, f: f64) -> (usize, f64) {
         let point = self.rims[rim].at(reversed, f);
+        let f = if reversed { 1.0 - f } else { f };
         let r = &self.rims[rim];
-        let ends = if reversed {
-            [r.ends[1], r.ends[0]]
-        } else {
-            r.ends
-        };
+        let t = r.range.0 + (r.range.1 - r.range.0) * f;
+        // (Of a closed rim, the end that is on this side.)
+        let mut there = [(r.range.0, r.ends[0]), (r.range.1, r.ends[1])];
+        if f > 0.5 {
+            there.reverse();
+        }
         let near = self.tol * 4.0;
-        Ok(if point.distance(self.vertices[ends[0]].point) <= near {
-            ends[0]
-        } else if point.distance(self.vertices[ends[1]].point) <= near {
-            ends[1]
-        } else {
-            self.vertices.push(Vertex {
-                point,
-                tolerance: self.tol,
-                name: None,
-            });
-            let v = self.vertices.len() - 1;
-            let f = if reversed { 1.0 - f } else { f };
-            let r = &mut self.rims[rim];
-            r.cuts.push((r.range.0 + (r.range.1 - r.range.0) * f, v));
-            v
-        })
+        let known = there
+            .into_iter()
+            .chain(r.cuts.iter().copied())
+            .find(|c| point.distance(self.vertices[c.1].point) <= near);
+        if let Some((t, v)) = known {
+            return (v, t);
+        }
+        self.vertices.push(Vertex {
+            point,
+            tolerance: self.tol,
+            name: None,
+        });
+        let v = self.vertices.len() - 1;
+        self.rims[rim].cuts.push((t, v));
+        (v, t)
     }
 
     /// Whether `p`, on the axis of a turned surface, is where its
@@ -1148,7 +1728,10 @@ impl<'r, 'a> Builder<'r, 'a> {
                 Some(Seam::Band { plus, first, .. }) if *plus == k => *first,
                 _ => None,
             };
-            let steps = self.walk(lp, rotate)?;
+            let steps = match &plan.parts {
+                Some(parts) => self.pieces_of(parts)?,
+                None => self.walk(lp, rotate)?,
+            };
             // The angle the loop starts at, and from there on without
             // jumps.
             let mut angle = match &plan.shape {
@@ -1189,13 +1772,14 @@ impl<'r, 'a> Builder<'r, 'a> {
                 let mut middle = angle;
                 let mut beside = other;
                 if let Some(at) = angle.as_mut() {
-                    for i in 0..=SAMPLES {
-                        let p = edge.point(along(i as f64 / SAMPLES as f64));
+                    let many = samples(&edge.curve);
+                    for i in 0..=many {
+                        let p = edge.point(along(i as f64 / many as f64));
                         if let Some(at) = other.as_mut()
                             && let Some((_, raw)) = plan.kind.around_both(p)
                         {
                             *at = unwrap(raw, *at);
-                            if i == SAMPLES / 2 {
+                            if i == many / 2 {
                                 beside = Some(*at);
                             }
                         }
@@ -1210,7 +1794,7 @@ impl<'r, 'a> Builder<'r, 'a> {
                         } else {
                             pole = Some(self.at_start(&plan.kind, p));
                         }
-                        if i == SAMPLES / 2 {
+                        if i == many / 2 {
                             middle = Some(*at);
                         }
                     }
@@ -1254,7 +1838,12 @@ impl<'r, 'a> Builder<'r, 'a> {
                     None => {
                         // Anywhere on the surface: the place nearest
                         // to where the loop last was.
-                        let found = locate(&surface, p, self.on_surface());
+                        // (or, where the file's edge strays from it
+                        // further, as far as is let pass below).
+                        let mut found = locate(&surface, p, self.on_surface());
+                        if found.is_empty() {
+                            found = locate(&surface, p, self.size * 1e-3);
+                        }
                         let near = last.unwrap_or(Point2::ZERO);
                         found
                             .into_iter()
@@ -1688,8 +2277,65 @@ fn shell_faces(
     Ok(())
 }
 
+/// Turns over the faces of `solid` that disagree with those around them
+/// on which side is outside. Two faces that do walk the edge between them
+/// opposite ways: a file that has a face's side wrong is told by all the
+/// others. Where no choice makes all agree, nothing is changed.
+fn agree(solid: &mut Solid) {
+    let mut along: Vec<Vec<(usize, bool)>> = vec![Vec::new(); solid.edges.len()];
+    for (f, face) in solid.faces.iter().enumerate() {
+        for step in face.loops.iter().flatten() {
+            if let Walk::Edge { edge, reversed } = step.walk {
+                along[edge].push((f, reversed == face.outward));
+            }
+        }
+    }
+    // Which faces are beside each, and whether they agree as they are.
+    let mut beside: Vec<Vec<(usize, bool)>> = vec![Vec::new(); solid.faces.len()];
+    for uses in &along {
+        if let [(f, a), (g, b)] = uses[..] {
+            beside[f].push((g, a != b));
+            beside[g].push((f, a != b));
+        }
+    }
+    let mut over: Vec<Option<bool>> = vec![None; solid.faces.len()];
+    let mut wrong = Vec::new();
+    for first in 0..over.len() {
+        if over[first].is_some() {
+            continue;
+        }
+        over[first] = Some(false);
+        let mut shell = vec![first];
+        let mut at = 0;
+        while at < shell.len() {
+            let f = shell[at];
+            at += 1;
+            for &(g, agrees) in &beside[f] {
+                // (As this one if they agree, else the other way.)
+                let want = over[f] == Some(agrees);
+                match over[g] {
+                    None => {
+                        over[g] = Some(want);
+                        shell.push(g);
+                    }
+                    Some(is) if is != want => return,
+                    Some(_) => {}
+                }
+            }
+        }
+        // The fewer of the two are the ones that are wrong.
+        let (yes, no): (Vec<usize>, Vec<usize>) =
+            shell.into_iter().partition(|f| over[*f] == Some(true));
+        wrong.extend(if yes.len() <= no.len() { yes } else { no });
+    }
+    for f in wrong {
+        solid.faces[f].outward = !solid.faces[f].outward;
+    }
+}
+
 fn body(r: &Reader<'_>, root: u32) -> anyhow::Result<Solid> {
-    let solid = faces_of(r, root)?;
+    let mut solid = faces_of(r, root)?;
+    agree(&mut solid);
     // A solid's edges are each walked twice, once each way.
     let mut walked: Vec<Vec<bool>> = vec![Vec::new(); solid.edges.len()];
     for face in &solid.faces {
@@ -1845,7 +2491,8 @@ fn faces_of(r: &Reader<'_>, root: u32) -> anyhow::Result<Solid> {
     for v in &mut builder.vertices {
         v.tolerance = builder.tol;
     }
-    let plans: Vec<Plan> = faces
+    builder.follow(&faces)?;
+    let plans: Vec<Vec<Plan>> = faces
         .iter()
         .map(|&(face, flipped)| {
             builder
@@ -1855,7 +2502,7 @@ fn faces_of(r: &Reader<'_>, root: u32) -> anyhow::Result<Solid> {
         .collect::<Result<_, _>>()?;
     builder.cut();
     let mut solid = Solid::default();
-    for plan in &plans {
+    for plan in plans.iter().flatten() {
         let face = builder
             .face(plan)
             .with_context(|| format!("face #{}", plan.id))?;
@@ -1912,6 +2559,7 @@ pub fn import(bytes: &[u8]) -> anyhow::Result<Imported> {
     });
     let assembly = Assembly::new(&reader);
     let mut exact = false;
+    let mut open = Vec::new();
     for root in roots {
         exact = true;
         // A solid is only what stands as one: written to a topology of
@@ -1949,7 +2597,11 @@ pub fn import(bytes: &[u8]) -> anyhow::Result<Imported> {
             Ok(solid) => solid,
             // Surfaces that do not close into a solid are no solid
             // that was refused: they are surfaces, which are not read.
-            Err(_) if root.is("SHELL_BASED_SURFACE_MODEL") => continue,
+            // (Where there is nothing else, why they are none is told.)
+            Err(why) if root.is("SHELL_BASED_SURFACE_MODEL") => {
+                open.push(format!("surfaces #{}: {why:#}", root.id));
+                continue;
+            }
             Err(why) => {
                 out.refused.push(format!("solid #{}: {why:#}", root.id));
                 continue;
@@ -2002,6 +2654,9 @@ pub fn import(bytes: &[u8]) -> anyhow::Result<Imported> {
                 solid: moved,
             });
         }
+    }
+    if out.bodies.is_empty() {
+        out.refused.append(&mut open);
     }
     Ok(out)
 }

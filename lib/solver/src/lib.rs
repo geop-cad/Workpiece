@@ -40,7 +40,7 @@ pub trait System {
     /// ones.
     fn constraints(&self) -> usize;
 
-    /// The variables constraint `k` depends on (at most [`MAX_LOCALS`]).
+    /// The variables constraint `k` depends on.
     fn uses(&self, k: usize) -> Vec<usize>;
 
     /// The equations of constraint `k`: pushes onto `out` one residual
@@ -117,29 +117,44 @@ fn rows<Sys: System>(system: &Sys, which: &[usize], x: &[f64]) -> Vec<Row> {
     let mut out = Vec::new();
     for &k in which {
         let vars = system.uses(k);
-        assert!(
-            vars.len() <= MAX_LOCALS,
-            "constraint {k} uses too many variables"
-        );
-        let local: Vec<Dual> = vars
-            .iter()
-            .enumerate()
-            .map(|(i, &v)| Dual::variable(x[v], i))
-            .collect();
-        out.clear();
-        system.residuals(k, &local, &mut out);
-        for r in &out {
-            let entries = vars
+        let first = rows.len();
+        // (By so many of its variables at a time as a value has
+        // derivatives by: the others stand still meanwhile.)
+        for (block, some) in vars.chunks(MAX_LOCALS).enumerate() {
+            let from = block * MAX_LOCALS;
+            let local: Vec<Dual> = vars
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| (v, r.d[i]))
-                .filter(|(_, d)| *d != 0.0)
+                .map(|(i, &v)| match i.checked_sub(from) {
+                    Some(i) if i < MAX_LOCALS => Dual::variable(x[v], i),
+                    _ => Dual::constant(x[v]),
+                })
                 .collect();
-            rows.push(Row {
+            out.clear();
+            system.residuals(k, &local, &mut out);
+            for (n, r) in out.iter().enumerate() {
+                if block == 0 {
+                    rows.push(Row {
+                        constraint: k,
+                        residual: r.v,
+                        entries: Vec::new(),
+                    });
+                }
+                let entries = some.iter().zip(r.d).map(|(&v, d)| (v, d));
+                rows[first + n]
+                    .entries
+                    .extend(entries.filter(|(_, d)| *d != 0.0));
+            }
+        }
+        // (One with nothing to move has its residuals all the same.)
+        if vars.is_empty() {
+            out.clear();
+            system.residuals(k, &[], &mut out);
+            rows.extend(out.iter().map(|r: &Dual| Row {
                 constraint: k,
                 residual: r.v,
-                entries,
-            });
+                entries: Vec::new(),
+            }));
         }
     }
     rows

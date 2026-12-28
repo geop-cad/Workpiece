@@ -28,6 +28,7 @@ mod brep;
 mod export;
 mod geometry;
 mod iges;
+mod meeting;
 mod mesh;
 pub mod mesh_files;
 mod operation;

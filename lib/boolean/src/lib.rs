@@ -77,6 +77,7 @@ mod tests;
 
 pub use apart::{Meeting, distance, face_gaps, interference};
 pub use drawn::{Drawn, project};
+pub use fit::turns;
 pub use fuse::{Outcome, combine, cut_apart, cut_by, meeting_curves};
 pub use inertia::spread;
 pub use io::{Out, Sheet, read, read_sheet, remove, write, write_sheet};

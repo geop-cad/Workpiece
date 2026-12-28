@@ -15,6 +15,8 @@ enum C {
     At(usize, f64, f64),
     /// a and b have the same y.
     Level(usize, usize),
+    /// The middle of all the points is at this position.
+    Middle(f64, f64),
 }
 
 impl System for Points {
@@ -31,6 +33,7 @@ impl System for Points {
             C::Distance(a, b, _) => vec![2 * a, 2 * a + 1, 2 * b, 2 * b + 1],
             C::At(a, ..) => vec![2 * a, 2 * a + 1],
             C::Level(a, b) => vec![2 * a + 1, 2 * b + 1],
+            C::Middle(..) => (0..2 * self.n).collect(),
         }
     }
 
@@ -45,11 +48,35 @@ impl System for Points {
                 out.push(x[1] - S::constant(py));
             }
             C::Level(..) => out.push(x[1] - x[0]),
+            C::Middle(px, py) => {
+                for (k, p) in [(0, px), (1, py)] {
+                    let all = x.iter().skip(k).step_by(2);
+                    let sum = all.fold(S::constant(0.0), |sum, &x| sum + x);
+                    out.push(sum - S::constant(p * self.n as f64));
+                }
+            }
         }
     }
 }
 
 const TOLERANCE: f64 = 1e-10;
+
+#[test]
+fn a_constraint_may_be_of_many_variables() {
+    // Twenty points, all at the origin, their middle at (3, 4): each
+    // goes there, the last as far as the first.
+    let system = Points {
+        n: 20,
+        constraints: vec![C::Middle(3.0, 4.0)],
+    };
+    let mut x = vec![0.0; 40];
+    let pull = Pull::none(&x);
+    let report = solve(&system, &mut x, &pull, TOLERANCE);
+    assert!(report.residual <= TOLERANCE);
+    for at in x.chunks(2) {
+        assert!((at[0] - 3.0).abs() < 1e-9 && (at[1] - 4.0).abs() < 1e-9);
+    }
+}
 
 #[test]
 fn solving_moves_as_little_as_it_can() {

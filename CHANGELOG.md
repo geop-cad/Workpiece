@@ -10,8 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - More of a SolidWorks part comes over as steps that can be changed: holes, patterns along lines and around an axis, mirrored features, extrusions through all, to the next face, to a face or a plane, and chamfers by an angle. Edges and faces are also found by the features that made them. Cosmetic threads are left out, and said.
 
+- More STEP files, and more of the shapes stored in SolidWorks parts, are read: threads and other faces that go around many times, holes across the place where a round surface starts and ends, edges that are given by a few points of where two surfaces meet, and faces or loops written the wrong way around.
+
 ### Fixed
 
+- A point held on a spline of six or more points stopped the program.
 - A hole to the next face left slivers where it came out into a round bore.
 - Where a file does not say which way a hole goes or which side a chamfer is measured on, or a curve of a sketch could not be read, and there is no stored shape to check the part against, the conversion says so instead of passing for exact.
 - Parts and assemblies written by SolidWorks up to about 2014 are recognised: most were "not a kind of file that can be read".

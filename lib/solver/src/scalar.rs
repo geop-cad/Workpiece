@@ -45,7 +45,8 @@ impl Scalar for f64 {
     }
 }
 
-/// A value with its partial derivatives by up to [`MAX_LOCALS`] variables.
+/// A value with its partial derivatives by [`MAX_LOCALS`] variables
+/// at a time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Dual {
     /// The value.

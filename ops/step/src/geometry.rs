@@ -150,6 +150,7 @@ pub(crate) enum CurveKind {
 }
 
 /// A surface of the file.
+#[derive(Clone)]
 pub(crate) enum SurfaceKind {
     /// The frame's xy plane.
     Plane(Frame),
@@ -549,6 +550,15 @@ impl SurfaceKind {
         })
     }
 
+    /// Where on a turned surface's profile `p` is, or on a closed one's
+    /// second parameter.
+    pub(crate) fn height(&self, p: Point3) -> Option<f64> {
+        let SurfaceKind::Closed { surface, reach, .. } = self else {
+            return self.along_profile(p);
+        };
+        Some(locate(surface, p, *reach).first()?.y)
+    }
+
     /// The angle of `p` around the tube of a ring, from its outside
     /// towards z.
     pub(crate) fn around_tube(&self, p: Point3) -> Option<f64> {
@@ -752,6 +762,48 @@ impl SurfaceKind {
             closed: None,
             plane: None,
         })
+    }
+
+    /// The profile of a turned surface, turned to `angle`; or, of one
+    /// that closes around its first parameter, its line across there.
+    pub(crate) fn meridian(&self, angle: f64) -> anyhow::Result<Curve3> {
+        if let SurfaceKind::Closed { surface, .. } = self {
+            let ((u0, u1), _) = surface.domain();
+            let u = u0 + (u1 - u0) * angle / TAU;
+            let (nu, nv) = surface.counts();
+            let (degree, _) = surface.degrees();
+            let (knots, across) = surface.knots();
+            let (mut points, mut weights) = (Vec::new(), Vec::new());
+            for j in 0..nv {
+                let row: Vec<Point3> = (0..nu).map(|i| surface.control_point(i, j)).collect();
+                let heavy: Vec<f64> = (0..nu).map(|i| surface.weights()[i * nv + j]).collect();
+                let as_points = heavy.iter().map(|w| Point3::X * *w).collect();
+                let weight = Curve3::new(degree, knots.to_vec(), as_points, None)?;
+                weights.push(weight.point_at(u).x);
+                points.push(Curve3::new(degree, knots.to_vec(), row, Some(heavy))?.point_at(u));
+            }
+            let across = across.to_vec();
+            return Ok(Curve3::new(
+                surface.degrees().1,
+                across,
+                points,
+                Some(weights),
+            )?);
+        }
+        let SurfaceKind::Turned { frame, profile } = self else {
+            bail!("not a surface around an axis");
+        };
+        let points = profile.control_points().iter().map(|p| {
+            let (theta, rho, h) = frame.around(*p);
+            let (s, c) = libm::sincos(theta + angle);
+            frame.o + frame.z * h + (frame.x * c + frame.y * s) * rho
+        });
+        Ok(Curve3::new(
+            profile.degree(),
+            profile.knots().to_vec(),
+            points.collect(),
+            Some(profile.weights().to_vec()),
+        )?)
     }
 
     /// A NURBS surface as its own patch.
@@ -1039,6 +1091,23 @@ impl<'a> Reader<'a> {
         // Knots that run on past the curve's ends: cut down to them.
         let (lo, hi) = curve.domain();
         Ok(curve.trimmed(lo, hi)?)
+    }
+
+    /// Whether the curve `#id` is straight pieces from point to point.
+    pub(crate) fn is_polyline(&self, id: u32) -> bool {
+        let Ok(instance) = self.get(id) else {
+            return false;
+        };
+        let own = instance.own();
+        match instance.name() {
+            "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE" => own
+                .reference(1)
+                .is_some_and(|inner| self.is_polyline(inner)),
+            "B_SPLINE_CURVE" | "B_SPLINE_CURVE_WITH_KNOTS" => {
+                matches!(own.at(1), Some(Value::Int(1)))
+            }
+            _ => false,
+        }
     }
 
     /// The curve `#id`.
@@ -1568,8 +1637,25 @@ pub(crate) fn edge_curve(
                 bail!("an edge's ends are not on its curve");
             };
             // An end at the start of a closed curve is at its end too.
-            let b = if b <= a + (hi - lo) * 1e-12 { hi } else { b };
-            ensure!(b > a, "an edge runs over the end of its curve");
+            let b = if b <= a && b - lo <= (hi - lo) * 1e-12 {
+                hi
+            } else {
+                b
+            };
+            // One that is closed can be run through from anywhere: over
+            // its end and on from its start.
+            if b <= a {
+                let shut = curve.point_at(lo).distance(curve.point_at(hi)) <= tol * 4.0;
+                if !shut {
+                    // There is but one stretch of an open curve between
+                    // two places: the file has it the wrong way around.
+                    ensure!(b < a, "an edge of no length on its curve");
+                    return Ok((curve.reversed(), (lo + hi - a, lo + hi - b)));
+                }
+                let curve = curve.trimmed(a, hi)?.joined(&curve.trimmed(lo, b)?, 1.0)?;
+                let range = curve.domain();
+                return Ok((curve, range));
+            }
             Ok((curve, (a, b)))
         }
     }

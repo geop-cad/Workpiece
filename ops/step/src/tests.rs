@@ -909,3 +909,119 @@ fn a_3mf_file_is_what_it_says_to_build() -> anyhow::Result<()> {
     assert_eq!(solids.len(), 2);
     Ok(())
 }
+
+#[test]
+fn a_loop_or_a_face_the_wrong_way_around_is_told_by_the_others() -> anyhow::Result<()> {
+    let right = measure(&import(ROD.as_bytes())?.bodies[0].solid);
+    let swaps = [
+        // The top's side of its plane.
+        ("#26),#9,.T.);", "#26),#9,.F.);"),
+        // The upper circle as the side goes along it: both go the same
+        // way around then.
+        (
+            "#21=ORIENTED_EDGE('',*,*,#17,.F.);",
+            "#21=ORIENTED_EDGE('',*,*,#17,.T.);",
+        ),
+    ];
+    for (is, was) in swaps {
+        let found = import(ROD.replace(is, was).as_bytes())?;
+        assert!(found.refused.is_empty(), "{was}: {:?}", found.refused);
+        let m = measure(&found.bodies[0].solid);
+        assert!(
+            (m.volume - right.volume).abs() < 1e-6,
+            "{was}: {}",
+            m.volume
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_bore_across_a_rod_is_read_from_a_few_points_of_its_rims() -> anyhow::Result<()> {
+    // The rod with a radius of 5 and a height of 10, and a bore of
+    // radius 1 along x through its middle: one of its mouths is where
+    // the rod's surface starts and ends. The rims are said by the
+    // corners of a polyline, as some systems write what two surfaces
+    // have in common.
+    const N: usize = 24;
+    let mut more = String::new();
+    for (k, side) in [1.0_f64, -1.0].into_iter().enumerate() {
+        let at = 100 + 100 * k;
+        for i in 0..=N {
+            let (z, y) = libm::sincos(std::f64::consts::TAU * i as f64 / N as f64);
+            let x = side * (25.0 - y * y).sqrt();
+            more += &format!(
+                "#{}=CARTESIAN_POINT('',({x:?},{y:?},{:?}));\n",
+                at + i,
+                5.0 + z
+            );
+        }
+        let points: Vec<String> = (0..=N).map(|i| format!("#{}", at + i)).collect();
+        let knots: Vec<String> = (0..=N).map(|i| format!("{i}.")).collect();
+        let times: Vec<&str> = (0..=N)
+            .map(|i| if i % N == 0 { "2" } else { "1" })
+            .collect();
+        let (on_rod, on_bore) = if side > 0.0 {
+            (".F.", ".T.")
+        } else {
+            (".T.", ".F.")
+        };
+        more += &format!(
+            "#{c}=B_SPLINE_CURVE_WITH_KNOTS('',1,({}),.UNSPECIFIED.,.F.,.F.,({}),({}),.UNSPECIFIED.);
+#{v}=VERTEX_POINT('',#{at});
+#{e}=EDGE_CURVE('',#{v},#{v},#{c},.T.);
+#{a}=ORIENTED_EDGE('',*,*,#{e},{on_rod});
+#{b}=ORIENTED_EDGE('',*,*,#{e},{on_bore});
+#{la}=EDGE_LOOP('',(#{a}));
+#{lb}=EDGE_LOOP('',(#{b}));
+#{fa}=FACE_BOUND('',#{la},.T.);
+#{fb}=FACE_BOUND('',#{lb},.T.);
+",
+            points.join(","),
+            times.join(","),
+            knots.join(","),
+            c = at + 50,
+            v = at + 51,
+            e = at + 52,
+            a = at + 53,
+            b = at + 54,
+            la = at + 55,
+            lb = at + 56,
+            fa = at + 57,
+            fb = at + 58,
+        );
+    }
+    more += "#300=CARTESIAN_POINT('',(0.,0.,5.));
+#301=AXIS2_PLACEMENT_3D('',#300,#3,#2);
+#302=CYLINDRICAL_SURFACE('',#301,1.);
+#303=ADVANCED_FACE('',(#158,#258),#302,.F.);
+#40=";
+    let text = ROD
+        .replace("#4,1.)", "#4,5.)")
+        .replace("#6,1.)", "#6,5.)")
+        .replace("(1.,0.,0.));\n#13", "(5.,0.,0.));\n#13")
+        .replace("(1.,0.,2.)", "(5.,0.,10.)")
+        .replace("(0.,0.,2.)", "(0.,0.,10.)")
+        .replace("(#30,#31)", "(#30,#31,#157,#257)")
+        .replace("#27,#32)", "#27,#32,#303)")
+        .replace("LENGTH_MEASURE(25.4)", "LENGTH_MEASURE(1.)")
+        .replace("#40=", &more);
+    let found = import(text.as_bytes())?;
+    assert!(found.refused.is_empty(), "{:?}", found.refused);
+    let solid = &found.bodies[0].solid;
+    // What the bore takes away: its chords, over its width.
+    let steps = 20_000;
+    let bored: f64 = (0..steps)
+        .map(|i| {
+            let a = PI * (i as f64 + 0.5) / steps as f64;
+            let (sin, cos) = libm::sincos(a);
+            // (Across it by the angle, where nothing is steep.)
+            2.0 * (25.0 - cos * cos).sqrt() * 2.0 * sin * sin * PI / steps as f64
+        })
+        .sum();
+    let want = 250.0 * PI - bored;
+    let volume = measure(solid).volume;
+    // (Of the corners alone it would be off by a hundredth of the bore.)
+    assert!((volume - want).abs() < 1e-4 * bored, "{volume}, not {want}");
+    Ok(())
+}

@@ -12,13 +12,19 @@ use crate::solve::{At, Over, closest};
 /// the way on at a node where `surface` folds and the curve runs away
 /// in (u, v) — many times faster than it goes from node to node there —
 /// taken from the nodes beside it instead: a cubic through it with the
-/// way it is given would swing far out past its neighbours.
+/// way it is given would swing far out past its neighbours. So too where
+/// the way on would carry it many times across the whole surface before
+/// the next node, as beside a point the surface all but comes to.
 pub(crate) fn unfold(surface: &NurbsSurface, nodes: &mut [(f64, Point2, Point2)]) {
     let n = nodes.len();
+    let ((u0, u1), (v0, v1)) = surface.domain();
     for i in 0..n {
         let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
         let chord = (nodes[b].1 - nodes[a].1) / (nodes[b].0 - nodes[a].0);
-        if nodes[i].2.length() > chord.length() * 8.0 && surface.folds(nodes[i].1) {
+        let d = nodes[i].2;
+        let h = (nodes[i].0 - nodes[a].0).max(nodes[b].0 - nodes[i].0);
+        let wild = (d.x * h).abs() > (u1 - u0) * 8.0 || (d.y * h).abs() > (v1 - v0) * 8.0;
+        if wild || d.length() > chord.length() * 8.0 && surface.folds(nodes[i].1) {
             nodes[i].2 = chord;
         }
     }
@@ -39,14 +45,19 @@ pub(crate) struct Fitted {
     /// The largest distance seen between its image and the curve in
     /// space.
     pub off: f64,
+    /// How far the curve in space itself is from the surface, where it
+    /// was looked at: no fit strays less. (0 where that was not asked.)
+    pub apart: f64,
 }
 
 /// The curve in (u, v) that `at` describes over `[t0, t1]`: `at(t, near)`
 /// gives the (u, v) at `t` (looked for near `near`, the (u, v) of a
 /// neighbour) and its derivative. Nodes are added until the fit is
 /// within `target`, on the surface, of what `at` gives between them (as
-/// far as that can be had). `space(t)` is the curve in space the fit
+/// far as that can be had). `turns` is how many times it goes around.
+/// `space(t)` is the curve in space the fit
 /// stands for; how far its image strays from that is reported.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn fit(
     surface: &NurbsSurface,
     space: &dyn Fn(f64) -> Point3,
@@ -54,8 +65,12 @@ pub(crate) fn fit(
     seed: (f64, Point2),
     (t0, t1): (f64, f64),
     breaks: &[f64],
+    turns: usize,
     target: f64,
 ) -> Option<Fitted> {
+    if t1 <= t0 {
+        return None;
+    }
     // The first nodes: the ends, the curve's own breaks, and a few
     // between — more are added where the fit needs them — found
     // outwards from the seed.
@@ -63,7 +78,10 @@ pub(crate) fn fit(
     ts.extend(breaks.iter().copied().filter(|&t| t > t0 && t < t1));
     ts.sort_by(f64::total_cmp);
     ts.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * (t1 - t0));
-    let per = (8 / (ts.len() - 1)).clamp(1, 4);
+    // (A curve that goes around many times, a thread's edge, has them
+    // as near each other on each of its turns: from further away the
+    // foot found may be another turn's.)
+    let per = ((8 / (ts.len() - 1)).clamp(1, 4)).max((8 * turns).div_ceil(ts.len() - 1));
     let mut first: Vec<f64> = Vec::new();
     for pair in ts.windows(2) {
         for k in 0..per {
@@ -244,7 +262,32 @@ pub(crate) fn fit(
             off = off.max(on(curve.point_at(t)).distance(space(t)));
         }
     }
-    Some(Fitted { curve, off })
+    Some(Fitted { curve, off, apart })
+}
+
+/// How many times around `curve` goes, as its control points turn: 1 for
+/// any that goes around once at most. (What it turns one way and back
+/// again does not count.)
+pub fn turns(curve: &Curve3) -> usize {
+    let points = curve.control_points();
+    // (Not as many points as a second turn takes.)
+    if points.len() < 8 {
+        return 1;
+    }
+    let mut turned = Point3::ZERO;
+    let mut last: Option<Point3> = None;
+    for pair in points.windows(2) {
+        let Some(leg) = (pair[1] - pair[0]).try_normalize() else {
+            continue;
+        };
+        if let Some(last) = last {
+            let about = last.cross(leg).normalize_or_zero();
+            turned += about * workpiece_core::math::angle_between(last, leg);
+        }
+        last = Some(leg);
+    }
+    let around = turned.length() / std::f64::consts::TAU;
+    ((around - 1e-6).ceil() as usize).clamp(1, 256)
 }
 
 /// The parameters at which `curve` may have a corner: its knots as
@@ -333,9 +376,14 @@ pub(crate) fn project(
         seed,
         range,
         &corners(curve),
+        turns(curve),
         target,
     )?;
-    if whole.off <= target {
+    // (One that strays only as far as the curve itself is off the
+    // surface is as near as any can be, in pieces too. But one that is
+    // far off has rather lost its feet.)
+    let least = Some(whole.apart * 1.01).filter(|a| *a < target * 1e3);
+    if whole.off <= target.max(least.unwrap_or(0.0)) {
         return Some(whole);
     }
     // Where the surface's own parameters turn a corner (a knot of it as
@@ -382,6 +430,8 @@ pub(crate) fn project(
             seed,
             (a, b),
             &corners(curve),
+            // (Its share of them.)
+            (turns(curve) as f64 * (b - a) / (range.1 - range.0)).ceil() as usize,
             target,
         )?);
     }
@@ -485,7 +535,11 @@ fn joined(pieces: &[Fitted]) -> Option<Fitted> {
     }
     let off = pieces.iter().map(|f| f.off).fold(0.0, f64::max);
     let curve = NurbsCurve::new(p, knots, points, None).ok()?;
-    Some(Fitted { curve, off })
+    Some(Fitted {
+        curve,
+        off,
+        apart: pieces.iter().map(|p| p.apart).fold(0.0, f64::max),
+    })
 }
 
 /// The straight line in (u, v) from `from` to `to`, with the parameters
@@ -532,7 +586,11 @@ pub(crate) fn straight(
     if !own && least <= most * 1e-3 {
         return None;
     }
-    Some(Fitted { curve: line, off })
+    Some(Fitted {
+        curve: line,
+        off,
+        apart: 0.0,
+    })
 }
 
 /// The curve in the (u, v) of `surface` under `curve` over `range`, for
@@ -584,7 +642,11 @@ pub(crate) fn on_flat(surface: &NurbsSurface, curve: &Curve3, range: (f64, f64))
             surface.point_at(uv.x, uv.y).distance(curve.point_at(t))
         })
         .fold(0.0, f64::max);
-    Some(Fitted { curve: flat, off })
+    Some(Fitted {
+        curve: flat,
+        off,
+        apart: 0.0,
+    })
 }
 
 /// The curve `pcurve` (the image in the (u, v) of `surface` of `other`
@@ -650,6 +712,7 @@ pub(crate) fn reparametrize(
         (range.0, Point2::ZERO),
         range,
         &corners(curve),
+        turns(curve),
         target,
     )
 }
@@ -658,6 +721,43 @@ pub(crate) fn reparametrize(
 mod tests {
     use super::*;
     use std::f64::consts::FRAC_1_SQRT_2;
+
+    #[test]
+    fn a_helix_is_fitted_on_its_surface_however_often_it_goes_around() {
+        // A band around the z axis that climbs as it goes, eight points
+        // a turn, and the curve along its middle.
+        let turns_made = 9;
+        let at = |k: usize, z: f64| {
+            let (sin, cos) = libm::sincos(k as f64 * std::f64::consts::FRAC_PI_4);
+            Point3::new(5.0 * cos, 5.0 * sin, 0.1 * k as f64 + z)
+        };
+        let n = 8 * turns_made + 1;
+        let mut knots = vec![0.0; 3];
+        knots.extend((1..n - 2).map(|k| k as f64));
+        knots.extend([(n - 2) as f64; 3]);
+        let rows = (0..n).flat_map(|k| [at(k, 0.0), at(k, 1.0)]).collect();
+        let band = NurbsSurface::new(
+            2,
+            1,
+            knots.clone(),
+            vec![0.0, 0.0, 1.0, 1.0],
+            n,
+            2,
+            rows,
+            None,
+        )
+        .expect("a band");
+        let middle = (0..n).map(|k| at(k, 0.5)).collect();
+        let helix = Curve3::new(2, knots, middle, None).expect("a helix");
+        assert_eq!(turns(&helix), turns_made);
+        let range = helix.domain();
+        let made =
+            project(&band, &helix, range, (0.0, Point2::new(0.0, 0.5)), 1e-7).expect("fitted");
+        assert!(made.off <= 1e-7, "{}", made.off);
+        // (Nowhere on the turn before or after.)
+        let far = made.curve.point_at(range.1 / 3.0).x - range.1 / 3.0;
+        assert!(far.abs() < 1e-3, "{far}");
+    }
 
     #[test]
     fn a_curve_onto_a_surface_whose_parameters_turn_a_corner_is_fitted_in_pieces() {
